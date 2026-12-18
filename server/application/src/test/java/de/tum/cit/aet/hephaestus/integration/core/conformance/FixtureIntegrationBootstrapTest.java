@@ -198,7 +198,8 @@ class FixtureIntegrationBootstrapTest extends BaseUnitTest {
                 null,
                 null,
                 false,
-                new PracticeGuidance(null, null, null, null, null));
+                new PracticeGuidance(null, null, null, null, null),
+                null);
         practice.setCurrentVersion(TestEntities.version(practice, 1, new ObjectMapper().valueToTree(definition), null));
         return practice;
     }

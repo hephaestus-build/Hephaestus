@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProvider;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.integration.core.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequestRepository;
@@ -101,6 +102,36 @@ class ReviewRepositoryPreparerTest extends BaseUnitTest {
         assertThatThrownBy(() -> preparer.authorize(context))
                 .isInstanceOf(ItemCaptureException.class)
                 .hasMessageContaining("does not monitor");
+    }
+
+    /** A repository that Hephaestus stored with a path that is no provider path is invalid: no retry repairs it. */
+    @Test
+    void shouldRefuseARepositoryWithAnInvalidProviderPathAsAnInvalidStoredRecord() {
+        var provider = new IdentityProvider(IdentityProviderType.GITHUB, "https://scm.example");
+        provider.setId(4L);
+        var repository = new Repository();
+        repository.setId(2L);
+        repository.setProvider(provider);
+        repository.setNameWithOwner("owner/../repo");
+        var pr = new PullRequest();
+        pr.setId(3L);
+        pr.setRepository(repository);
+        when(pullRequests.findByIdWithAuthorAndRepository(3L)).thenReturn(Optional.of(pr));
+        var invalid = ScmCaptureFixtures.context(
+                new ObjectMapper()
+                        .createObjectNode()
+                        .put("pull_request_id", 3)
+                        .put("repository_id", 2)
+                        .put("repository_full_name", "owner/../repo")
+                        .put("commit_sha", "a".repeat(40))
+                        .put("base_ref_oid", "b".repeat(40)),
+                1L,
+                false);
+
+        assertThatThrownBy(() -> preparer.authorize(invalid))
+                .isInstanceOfSatisfying(
+                        ItemCaptureException.class,
+                        refused -> assertThat(refused.code()).isEqualTo(ItemCaptureCode.STORED_RECORD_INVALID));
     }
 
     @Test

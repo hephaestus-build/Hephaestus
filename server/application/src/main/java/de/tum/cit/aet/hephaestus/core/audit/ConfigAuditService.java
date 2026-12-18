@@ -5,7 +5,6 @@ import de.tum.cit.aet.hephaestus.core.audit.spi.ConfigAuditEntryViewDTO;
 import de.tum.cit.aet.hephaestus.core.audit.spi.ConfigAuditFilter;
 import de.tum.cit.aet.hephaestus.core.audit.spi.ConfigAuditFilterParams;
 import de.tum.cit.aet.hephaestus.core.audit.spi.ConfigAuditQuery;
-import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.core.web.CursorPageDTO;
 import de.tum.cit.aet.hephaestus.core.web.TimeIdCursor;
 import java.util.HashSet;
@@ -13,7 +12,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.PageRequest;
@@ -26,7 +24,7 @@ import org.springframework.transaction.annotation.Transactional;
 class ConfigAuditService implements ConfigAuditQuery {
 
     private final ConfigAuditEventRepository repository;
-    private final AccountRepository accountRepository;
+    private final AuditAccounts accounts;
 
     @Override
     @Transactional(readOnly = true)
@@ -95,14 +93,7 @@ class ConfigAuditService implements ConfigAuditQuery {
                 ids.add(e.getActingAccountId());
             }
         }
-        Map<Long, ConfigAuditActorRefDTO> identities = ids.isEmpty()
-                ? Map.of()
-                : accountRepository.findAllById(ids).stream()
-                        .collect(Collectors.toMap(
-                                a -> Objects.requireNonNull(a.getId()),
-                                a -> new ConfigAuditActorRefDTO(
-                                        Objects.requireNonNull(a.getId()), a.getDisplayName(), a.getPrimaryEmail()),
-                                (a, b) -> a));
+        var identities = accounts.auditIdentities(ids);
         return events.stream().map(e -> toView(e, identities)).toList();
     }
 

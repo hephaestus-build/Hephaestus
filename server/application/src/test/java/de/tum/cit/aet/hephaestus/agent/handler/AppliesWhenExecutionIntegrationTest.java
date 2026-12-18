@@ -254,7 +254,8 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
                 d.script(),
                 d.scan(),
                 d.lineNotes(),
-                d.guidance());
+                d.guidance(),
+                null);
         return pending(definition);
     }
 
@@ -828,7 +829,8 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
                 d.script(),
                 d.scan(),
                 d.lineNotes(),
-                d.guidance()));
+                d.guidance(),
+                null));
         var practiceRow = practiceRows.findById(scenario.practice().getId()).orElseThrow();
         practiceRow.setCurrentVersion(versionRows.saveAndFlush(TestEntities.version(practiceRow, 2, retained, null)));
         practiceRows.saveAndFlush(practiceRow);
@@ -918,7 +920,8 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
                 d.script(),
                 d.scan(),
                 d.lineNotes(),
-                d.guidance()));
+                d.guidance(),
+                null));
         var row = practiceRows.findById(unsupported.getId()).orElseThrow();
         row.setCurrentVersion(versionRows.saveAndFlush(TestEntities.version(row, 2, retained, null)));
         practiceRows.saveAndFlush(row);
@@ -1018,7 +1021,8 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
                 d.script(),
                 d.scan(),
                 d.lineNotes(),
-                d.guidance());
+                d.guidance(),
+                null);
     }
 
     /**

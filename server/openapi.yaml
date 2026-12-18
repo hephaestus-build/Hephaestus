@@ -4351,8 +4351,9 @@ paths:
   /host/pairings/{pairingId}/session:
     post:
       description: "Redeems the request once. The session covers every team of the\
-        \ member who approved it. With the right verifier, ask again after 5 seconds\
-        \ while approval is pending or the account is changing."
+        \ member who approved it. With the right verifier, a pending approval answers\
+        \ 202 with status PENDING: ask again after 5 seconds. The same applies when\
+        \ the account is changing (409)."
       operationId: redeemHostPairing
       parameters:
       - in: path
@@ -4374,6 +4375,13 @@ paths:
               schema:
                 $ref: "#/components/schemas/HostSession"
           description: The pairing was redeemed for a session
+        "202":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HostPairingPending"
+          description: The member has not approved the pairing yet. Ask again after
+            5 seconds.
         "404":
           content:
             application/problem+json:
@@ -4385,8 +4393,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-          description: Approval is pending (pairing-pending) or the account is changing
-            (concurrent-modification)
+          description: The account is changing (concurrent-modification)
         "429":
           content:
             application/problem+json:
@@ -11183,7 +11190,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: "Hephaestus could not read the version (work-unreadable). Another\
-            \ attempt may pass, and no time is known"
+            \ attempt can pass, and no time is known"
         "5XX":
           content:
             application/problem+json:
@@ -14540,9 +14547,9 @@ paths:
             \ review.refused.practices-not-eligible, review.refused.out-of-review-scope,\
             \ review.refused.bot-work, review.refused.own-ai-choice or review.refused.cannot-try,\
             \ which carries withheldReason. work-unreadable: work-unreadable.item-removed,\
-            \ work-unreadable.item-not-visible, work-unreadable.version-unavailable\
-            \ or work-unreadable.source-too-large. Accept codes that the client does\
-            \ not know"
+            \ work-unreadable.item-not-visible, work-unreadable.version-unavailable,\
+            \ work-unreadable.source-too-large or work-unreadable.unreadable-file-kind.\
+            \ Accept codes that the client does not know"
         "4XX":
           content:
             application/problem+json:
@@ -14556,7 +14563,7 @@ paths:
                 $ref: "#/components/schemas/ProblemDetail"
           description: "Hephaestus could not read the work (work-unreadable): work-unreadable.source-not-ready,\
             \ work-unreadable.capture-failed or work-unreadable.checkout-unverified.\
-            \ Another attempt may pass, and no time is known"
+            \ Another attempt can pass, and no time is known"
         "5XX":
           content:
             application/problem+json:
@@ -15965,8 +15972,9 @@ paths:
             \ review.refused.requested-reviews-disabled, review.refused.practices-not-eligible,\
             \ review.refused.out-of-review-scope, review.refused.bot-work or review.refused.own-ai-choice.\
             \ work-unreadable: work-unreadable.item-removed, work-unreadable.item-not-visible,\
-            \ work-unreadable.version-unavailable or work-unreadable.source-too-large.\
-            \ Accept codes that the client does not know"
+            \ work-unreadable.version-unavailable, work-unreadable.source-too-large\
+            \ or work-unreadable.unreadable-file-kind. Accept codes that the client\
+            \ does not know"
         "4XX":
           content:
             application/problem+json:
@@ -15980,7 +15988,7 @@ paths:
                 $ref: "#/components/schemas/ProblemDetail"
           description: "Hephaestus could not read the work (work-unreadable): work-unreadable.source-not-ready,\
             \ work-unreadable.capture-failed or work-unreadable.checkout-unverified.\
-            \ Another attempt may pass, and no time is known"
+            \ Another attempt can pass, and no time is known"
         "5XX":
           content:
             application/problem+json:
@@ -20998,7 +21006,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: "Hephaestus could not read the version (work-unreadable). Another\
-            \ attempt may pass, and no time is known"
+            \ attempt can pass, and no time is known"
         "5XX":
           content:
             application/problem+json:
@@ -21135,7 +21143,8 @@ paths:
       description: "Deletes the content of the version at once. A cleanup that runs\
         \ every hour deletes its review results and the feedback that rests on them.\
         \ The team's decisions stay. This cannot be undone: submit the work again.\
-        \ A version that has already ended stays as it is."
+        \ A version that has already ended stays as it is. It works while the team\
+        \ mentor is off too."
       operationId: withdrawTeamVersion
       parameters:
       - description: Workspace slug
@@ -21168,8 +21177,8 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: "You cannot withdraw this version: its workspace is not active,\
-            \ the team mentor is off, your account is not active, you are not a current\
-            \ member of the team project, or the team project has no such version"
+            \ your account is not active, you are not a current member of the team\
+            \ project, or the team project has no such version"
         "409":
           content:
             application/problem+json:
@@ -26712,6 +26721,17 @@ components:
       required:
       - expectedAccountId
       - userCode
+    HostPairingPending:
+      type: object
+      description: A pairing request that the member has not approved yet. Waiting
+        is no error
+      properties:
+        status:
+          type: string
+          enum:
+          - PENDING
+      required:
+      - status
     HostPairingRefusalRequest:
       type: object
       description: The account that the approval page showed
@@ -26763,6 +26783,10 @@ components:
       properties:
         audienceText:
           type: string
+        closed:
+          type: boolean
+          description: "True once the review has closed. A closed review does not\
+            \ reopen, so a host stops reading it again."
         evidenceAvailable:
           type: boolean
           description: "False once the reviewed version has ended: the review shows\
@@ -26779,6 +26803,12 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/HostReviewObservation"
+        observationsText:
+          type: string
+          description: "What a host shows in place of the observations when the review\
+            \ shows none while its evidence is available: why it has none, by its\
+            \ status. It never says that the work was checked and nothing was found.\
+            \ Absent when the review shows observations, or when evidenceText applies."
         reviewId:
           type: string
           format: uuid
@@ -26793,6 +26823,7 @@ components:
           format: uuid
       required:
       - audienceText
+      - closed
       - evidenceAvailable
       - itemId
       - observations
@@ -28168,6 +28199,10 @@ components:
         slug:
           type: string
           description: Unique slug within the connection
+        toolChoiceTestError:
+          $ref: "#/components/schemas/ToolChoiceTestError"
+          description: Why the tool-choice test that this save ran did not finish;
+            null when it finished or none ran
         updatedAt:
           type: string
           format: date-time
@@ -28197,6 +28232,9 @@ components:
       description: "A synthetic probe result, not a claim about the quality of the\
         \ model's answers."
       properties:
+        error:
+          $ref: "#/components/schemas/ToolChoiceTestError"
+          description: Why the test did not finish; null when it finished
         forcedToolChoice:
           type: boolean
           description: forced_tool_choice; null when the probe could not establish
@@ -29384,6 +29422,7 @@ components:
       - off-format
       - refused
       - error
+      - unchecked-answer
       - cancelled
     OpenQuestion:
       type: object
@@ -30095,6 +30134,12 @@ components:
           type: boolean
         name:
           type: string
+        questions:
+          type:
+          - "null"
+          - array
+          items:
+            $ref: "#/components/schemas/PracticeQuestion"
         reads:
           $ref: "#/components/schemas/PracticeReads"
         reviewOn:
@@ -30135,6 +30180,7 @@ components:
       - SCAN
       - LINE_NOTES
       - GUIDANCE
+      - QUESTIONS
     PracticeDefinitionInput:
       type: object
       additionalProperties: false
@@ -30157,6 +30203,12 @@ components:
         name:
           type: string
           minLength: 1
+        questions:
+          type:
+          - "null"
+          - array
+          items:
+            $ref: "#/components/schemas/PracticeQuestion"
         reads:
           $ref: "#/components/schemas/PracticeReads"
         reviewOn:
@@ -30863,6 +30915,36 @@ components:
       - tried
       - versionId
       - versionNumber
+    PracticeQuestion:
+      type: object
+      additionalProperties: false
+      description: |-
+        One question of a practice that Hephaestus asks on its own, in the order of the definition. A Not met names the
+         first question that the work does not answer yes, by its key, and quotes its text as the criterion.
+      properties:
+        key:
+          type: string
+          description: stable within the practice; a problem of a Not met carries
+            it
+        text:
+          type: string
+          description: "one question, which a reviewer can answer yes, no or open\
+            \ from the captured work"
+      required:
+      - key
+      - text
+    PracticeQuestionAnswer:
+      type: string
+      enum:
+      - "YES"
+      - "NO"
+      - OPEN
+      - INAPPLICABLE
+    PracticeQuestionCheck:
+      type: string
+      enum:
+      - FORMAT
+      - EVIDENCE
     PracticeReadSource:
       type: object
       properties:
@@ -31779,7 +31861,6 @@ components:
       - https://docs.hephaestus.build/contributor/api-error-handling#oauth-callback-failed
       - https://docs.hephaestus.build/contributor/api-error-handling#outline-rate-limited
       - https://docs.hephaestus.build/contributor/api-error-handling#outline-unreachable
-      - https://docs.hephaestus.build/contributor/api-error-handling#pairing-pending
       - https://docs.hephaestus.build/contributor/api-error-handling#pairing-unavailable
       - https://docs.hephaestus.build/contributor/api-error-handling#passkey-required
       - https://docs.hephaestus.build/contributor/api-error-handling#request-key-reused
@@ -37319,6 +37400,7 @@ components:
       - INVALID_SCRIPT
       - INVALID_CANDIDATE
       - UNREAD_EVIDENCE
+      - UNCHECKED_ANSWER
     SearchWarrant:
       type: object
       properties:
@@ -39069,6 +39151,17 @@ components:
       - DAY
       - WEEK
       - MONTH
+    ToolChoiceTestError:
+      type: string
+      description: "Extensible enum: a client accepts a value that the examples do\
+        \ not name."
+      examples:
+      - PROBE_UNAVAILABLE
+      - BUDGET
+      - AUTH
+      - TIMEOUT
+      - PROVIDER_ERROR
+      - NO_CALL
     TotalCount:
       type: object
       description: How many rows match
@@ -39198,6 +39291,13 @@ components:
         practiceVersionNumber:
           type: integer
           format: int32
+        questions:
+          type: array
+          description: |-
+            how the practice answered its questions, in order; empty when it asks none or the outcome is not
+                 shown
+          items:
+            $ref: "#/components/schemas/TrialQuestionAnswer"
         status:
           $ref: "#/components/schemas/ReviewStatus"
         stopReason:
@@ -39215,7 +39315,27 @@ components:
       - practiceState
       - practiceVersionId
       - practiceVersionNumber
+      - questions
       - status
+    TrialAnswerCitation:
+      type: object
+      description: "The lines that an answer to a practice question cites, by path.\
+        \ An answer keeps no quoted text."
+      properties:
+        endLine:
+          type: integer
+          format: int32
+        path:
+          type: string
+        side:
+          $ref: "#/components/schemas/CitationSide"
+        startLine:
+          type: integer
+          format: int32
+      required:
+      - endLine
+      - path
+      - startLine
     TrialCitation:
       type: object
       description: "Where a trial's candidate cites the work, and the quoted text:\
@@ -39284,6 +39404,41 @@ components:
       - explanation
       - severity
       - summary
+    TrialQuestionAnswer:
+      type: object
+      description: "How a trial's practice answered one of its questions, in order.\
+        \ The trial's outcome derives from these answers."
+      properties:
+        answer:
+          $ref: "#/components/schemas/PracticeQuestionAnswer"
+          description: the answer; absent when this answer failed its check and stopped
+            the trial
+        citations:
+          type: array
+          items:
+            $ref: "#/components/schemas/TrialAnswerCitation"
+        corrected:
+          type: boolean
+          description: whether the answer came after the practice's one correction
+        key:
+          type: string
+        nextStep:
+          type: string
+          description: "for no, the change that would make the answer yes; for open,\
+            \ the evidence that would settle it"
+        question:
+          type: string
+          description: the question's text in the tried version
+        refused:
+          $ref: "#/components/schemas/PracticeQuestionCheck"
+          description: the check that stopped the trial at this question
+        summary:
+          type: string
+          description: the fact about the work that decides the answer
+      required:
+      - citations
+      - corrected
+      - key
     TriggerSyncJobRequest:
       type: object
       description: Manual sync trigger request body
@@ -40944,6 +41099,10 @@ components:
         slug:
           type: string
           description: Unique slug within the workspace
+        toolChoiceTestError:
+          $ref: "#/components/schemas/ToolChoiceTestError"
+          description: Why the tool-choice test that this save ran did not finish;
+            null when it finished or none ran
         updatedAt:
           type: string
           format: date-time

@@ -116,8 +116,9 @@ public class ReviewJobCompletionService {
         var refusal = RefusalOutcome.INSUFFICIENT_EVIDENCE.name().equals(outcome)
                 ? ReviewStopReason.READINESS_REFUSED
                 : RefusalOutcome.WORKSPACE_REFUSED.name().equals(outcome) ? ReviewStopReason.EVIDENCE_TOO_LARGE : null;
-        // A preparation that no attempt could pass leaves its open practices owed when its capture code gives a carried
-        // reason, as when an earlier attempt's staged work is sealed (ReviewAttemptResults.keptStaged).
+        // A preparation that no attempt could pass gives its open practices the reason that its capture code names, as
+        // when an earlier attempt's staged work is sealed (ReviewAttemptResults.keptStaged). A carried one leaves them
+        // owed.
         var carried = reason == ReviewStopReason.PREPARATION_FAILED
                 ? PreparationFailure.carriedReason(job.getCapture())
                 : null;

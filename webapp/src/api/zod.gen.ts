@@ -1681,6 +1681,13 @@ export const zHostPairingApprovalRequest = z.object({
 });
 
 /**
+ * A pairing request that the member has not approved yet. Waiting is no error
+ */
+export const zHostPairingPending = z.object({
+	status: z.enum(["PENDING"]),
+});
+
+/**
  * The account that the approval page showed
  */
 export const zHostPairingRefusalRequest = z.object({
@@ -1734,10 +1741,12 @@ export const zHostReviewObservation = z.object({
  */
 export const zHostReview = z.object({
 	audienceText: z.string(),
+	closed: z.boolean(),
 	evidenceAvailable: z.boolean(),
 	evidenceText: z.string().optional(),
 	itemId: z.int(),
 	observations: z.array(zHostReviewObservation),
+	observationsText: z.string().optional(),
 	reviewId: z.uuid(),
 	sequence: z
 		.int()
@@ -2444,13 +2453,6 @@ export const zLlmDataOperator = z.enum(["OWN_ORGANISATION", "PROVIDER"]);
 export const zLlmLimitSource = z.enum(["ADMIN", "DISCOVERED", "CATALOG", "DERIVED"]);
 
 /**
- * A synthetic probe result, not a claim about the quality of the model's answers.
- */
-export const zLlmModelCapabilities = z.object({
-	forcedToolChoice: z.boolean().optional(),
-});
-
-/**
  * Token limits the model runs with, each with where its value comes from
  */
 export const zLlmModelLimits = z.object({
@@ -2781,6 +2783,7 @@ export const zOmissionReason = z.enum([
 	"off-format",
 	"refused",
 	"error",
+	"unchecked-answer",
 	"cancelled",
 ]);
 
@@ -3059,6 +3062,7 @@ export const zPracticeDefinitionField = z.enum([
 	"SCAN",
 	"LINE_NOTES",
 	"GUIDANCE",
+	"QUESTIONS",
 ]);
 
 export const zCatalogOrigin = z.object({
@@ -3225,6 +3229,19 @@ export const zPracticePageCard = z.discriminatedUnion("kind", [
 	zPracticePageFeedback.extend({ kind: z.literal("REPLACED") }),
 	zPracticePageCopyOnly.extend({ kind: z.literal("COPY_ONLY") }),
 ]);
+
+/**
+ * One question of a practice that Hephaestus asks on its own, in the order of the definition. A Not met names the
+ * first question that the work does not answer yes, by its key, and quotes its text as the criterion.
+ */
+export const zPracticeQuestion = z.object({
+	key: z.string(),
+	text: z.string(),
+});
+
+export const zPracticeQuestionAnswer = z.enum(["YES", "NO", "OPEN", "INAPPLICABLE"]);
+
+export const zPracticeQuestionCheck = z.enum(["FORMAT", "EVIDENCE"]);
 
 export const zPracticeReleaseChoice = z.enum(["CURRENT", "OFFERED"]);
 
@@ -4106,43 +4123,6 @@ export const zCreateWorkspaceLlmModelRequest = z.object({
 	reasoningEffort: zReasoningEffort.optional(),
 	slug: z.string().min(0).max(63).optional(),
 	upstreamModelId: z.string().min(0).max(256),
-});
-
-/**
- * Instance catalog model
- */
-export const zLlmModel = z.object({
-	brand: zAiModelBrand.optional(),
-	callPoolId: z.int().optional(),
-	connectionDisplayName: z.string(),
-	connectionId: z.int(),
-	contextWindow: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
-		.optional(),
-	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	currentPrice: zLlmModelPrice.optional(),
-	dataHandlingNote: z.string().optional(),
-	dataHandlingTier: zDataHandlingTier,
-	displayName: z.string(),
-	enabled: z.boolean(),
-	forcedToolChoice: z.boolean().optional(),
-	grantedWorkspaceIds: z.array(z.int()),
-	id: z.int(),
-	limits: zLlmModelLimits,
-	maxOutputTokens: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
-		.optional(),
-	operatedBy: zLlmDataOperator.optional(),
-	readiness: zLlmModelReadiness,
-	reasoningEffort: zReasoningEffort.optional(),
-	slug: z.string(),
-	updatedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-	upstreamModelId: z.string(),
-	visibility: zModelVisibility,
 });
 
 export const zRecordResearchRemovals = z.object({
@@ -5559,6 +5539,7 @@ export const zPracticeDefinition = z.object({
 	guidance: zPracticeGuidance,
 	lineNotes: z.boolean(),
 	name: z.string(),
+	questions: z.array(zPracticeQuestion).nullish(),
 	reads: zPracticeReads,
 	reviewOn: zReviewOn,
 	reviewedBy: zReviewedBy,
@@ -5617,6 +5598,7 @@ export const zPracticeDefinitionInput = z.object({
 	guidance: zPracticeGuidance,
 	lineNotes: z.boolean(),
 	name: z.string().min(1),
+	questions: z.array(zPracticeQuestion).nullish(),
 	reads: zPracticeReads,
 	reviewOn: zReviewOn,
 	reviewedBy: zReviewedByInput,
@@ -5949,6 +5931,7 @@ export const zScriptStopReason = z.enum([
 	"INVALID_SCRIPT",
 	"INVALID_CANDIDATE",
 	"UNREAD_EVIDENCE",
+	"UNCHECKED_ANSWER",
 ]);
 
 export const zPracticeScriptRun = z.object({
@@ -7059,6 +7042,57 @@ export const zReviewOverview = z.object({
 });
 
 /**
+ * Extensible enum: a client accepts a value that the examples do not name.
+ */
+export const zToolChoiceTestError = z.string();
+
+/**
+ * Instance catalog model
+ */
+export const zLlmModel = z.object({
+	brand: zAiModelBrand.optional(),
+	callPoolId: z.int().optional(),
+	connectionDisplayName: z.string(),
+	connectionId: z.int(),
+	contextWindow: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
+		.optional(),
+	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	currentPrice: zLlmModelPrice.optional(),
+	dataHandlingNote: z.string().optional(),
+	dataHandlingTier: zDataHandlingTier,
+	displayName: z.string(),
+	enabled: z.boolean(),
+	forcedToolChoice: z.boolean().optional(),
+	grantedWorkspaceIds: z.array(z.int()),
+	id: z.int(),
+	limits: zLlmModelLimits,
+	maxOutputTokens: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
+		.optional(),
+	operatedBy: zLlmDataOperator.optional(),
+	readiness: zLlmModelReadiness,
+	reasoningEffort: zReasoningEffort.optional(),
+	slug: z.string(),
+	toolChoiceTestError: zToolChoiceTestError.optional(),
+	updatedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	upstreamModelId: z.string(),
+	visibility: zModelVisibility,
+});
+
+/**
+ * A synthetic probe result, not a claim about the quality of the model's answers.
+ */
+export const zLlmModelCapabilities = z.object({
+	error: zToolChoiceTestError.optional(),
+	forcedToolChoice: z.boolean().optional(),
+});
+
+/**
  * How many rows match
  */
 export const zTotalCount = z.object({
@@ -7162,6 +7196,22 @@ export const zPracticeStanding = z.object({
 });
 
 /**
+ * The lines that an answer to a practice question cites, by path. An answer keeps no quoted text.
+ */
+export const zTrialAnswerCitation = z.object({
+	endLine: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	path: z.string(),
+	side: zCitationSide.optional(),
+	startLine: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+});
+
+/**
  * Where a trial's candidate cites the work, and the quoted text: text from the reviewed work.
  */
 export const zTrialCitation = z.object({
@@ -7198,6 +7248,20 @@ export const zTrialOutcome = z.object({
 });
 
 /**
+ * How a trial's practice answered one of its questions, in order. The trial's outcome derives from these answers.
+ */
+export const zTrialQuestionAnswer = z.object({
+	answer: zPracticeQuestionAnswer.optional(),
+	citations: z.array(zTrialAnswerCitation),
+	corrected: z.boolean(),
+	key: z.string(),
+	nextStep: z.string().optional(),
+	question: z.string().optional(),
+	refused: zPracticeQuestionCheck.optional(),
+	summary: z.string().optional(),
+});
+
+/**
  * A trial of one practice version on one item (ADR 0118 decision 8).
  */
 export const zTrial = z.object({
@@ -7216,6 +7280,7 @@ export const zTrial = z.object({
 		.int()
 		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
 		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	questions: z.array(zTrialQuestionAnswer),
 	status: zReviewStatus,
 	stopReason: zReviewStopReason.optional(),
 	withheldReason: z.string().optional(),
@@ -8393,6 +8458,7 @@ export const zWorkspaceLlmModel = z.object({
 	readiness: zLlmModelReadiness,
 	reasoningEffort: zReasoningEffort.optional(),
 	slug: z.string(),
+	toolChoiceTestError: zToolChoiceTestError.optional(),
 	updatedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	upstreamModelId: z.string(),
 });

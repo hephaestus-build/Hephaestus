@@ -2,6 +2,7 @@ import { Pencil, Plus, ShieldCheck, Trash2 } from "lucide-react";
 import { useState } from "react";
 
 import type { LlmConnection, LlmModel } from "@/api/types.gen";
+import { LlmModelToolChoiceStatus } from "@/components/admin/llm/LlmModelToolChoiceStatus";
 import { ConfirmDialog } from "@/components/common/ConfirmDialog";
 import { TableRowsSkeleton } from "@/components/common/TableRowsSkeleton";
 import { AiMark } from "@/components/icons/AiMark";
@@ -141,7 +142,13 @@ export function AdminLlmModelsSection({
 									<TableCell numeric>{priceLabel(priceFieldsOf(model), "instance")}</TableCell>
 									<TableCell>{shareLabel(model, workspaceOptions)}</TableCell>
 									<TableCell>
-										<ModelReadinessStatus readiness={model.readiness} />
+										<div className="flex flex-col items-start gap-1">
+											<ModelReadinessStatus readiness={model.readiness} />
+											<LlmModelToolChoiceStatus
+												apiProtocol={connection.apiProtocol}
+												forcedToolChoice={model.forcedToolChoice}
+											/>
+										</div>
 									</TableCell>
 									<TableCell className="text-right">
 										<div className="flex justify-end gap-1">

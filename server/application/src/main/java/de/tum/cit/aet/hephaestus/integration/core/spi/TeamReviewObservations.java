@@ -23,6 +23,9 @@ public interface TeamReviewObservations {
      */
     Set<String> STATUSES = Set.of("QUEUED", "RUNNING", "COMPLETE", "PARTIAL", "FAILED", "CANCELLED");
 
+    /** The names of {@link #STATUSES} that a closed review takes. A closed review does not reopen. */
+    Set<String> CLOSED_STATUSES = Set.of("COMPLETE", "PARTIAL", "FAILED", "CANCELLED");
+
     /** The names that {@link Observation#outcome()} takes: those of the result outcome. */
     Set<String> OUTCOMES = Set.of("MET", "NOT_MET", "DOES_NOT_APPLY", "COULD_NOT_DETERMINE");
 

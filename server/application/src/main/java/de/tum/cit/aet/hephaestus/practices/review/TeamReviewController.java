@@ -112,7 +112,7 @@ public class TeamReviewController {
                             schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(
             responseCode = "503",
-            description = "Hephaestus could not read the version (work-unreadable). Another attempt may pass, and"
+            description = "Hephaestus could not read the version (work-unreadable). Another attempt can pass, and"
                     + " no time is known",
             content =
                     @Content(

@@ -82,7 +82,6 @@ public class AuthMetrics {
     private final Timer tokenRefresh;
     private final Counter revocationCheckFailed;
     private final Counter rateLimitBackendError;
-    private final Counter auditWriteFailed;
 
     public AuthMetrics(MeterRegistry registry) {
         this.registry = registry;
@@ -99,13 +98,6 @@ public class AuthMetrics {
         this.rateLimitBackendError = Counter.builder(CoreMetrics.AUTH_RATELIMIT_BACKEND_ERROR)
                 .description(
                         "Rate-limit bucket-store failures. Authentication fails open; costly operations fail closed.")
-                .register(registry);
-        this.auditWriteFailed = Counter.builder(CoreMetrics.AUTH_AUDIT_WRITE_FAILED)
-                .description(
-                        "Auth-audit persist failures in AuthEventWriter (the sequence value was already consumed → "
-                                + "a permanent gap in auth_event.id). An independent audit is swallowed so it never "
-                                + "breaks the request; a Settings sign-out whose audit fails is refused instead. A "
-                                + "nonzero rate means the trail is losing events or people cannot sign out sessions.")
                 .register(registry);
         // An alert reads the increase of this counter, and increase() misses the event that creates a series.
         for (InstalledClientKind kind : InstalledClientKind.values()) {
@@ -192,15 +184,6 @@ public class AuthMetrics {
      */
     public void recordRateLimitBackendError() {
         rateLimitBackendError.increment();
-    }
-
-    /**
-     * Count one swallowed auth-audit persist failure ({@code AuthEventWriter} could not save an
-     * {@code AuthEvent} after the id sequence was already advanced). Makes the otherwise-silent gap in
-     * the append-only trail alertable.
-     */
-    public void recordAuditWriteFailed() {
-        auditWriteFailed.increment();
     }
 
     /**

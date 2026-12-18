@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.testconfig;
 
+import de.tum.cit.aet.hephaestus.core.database.RowSweepAdmissionKey;
 import de.tum.cit.aet.hephaestus.core.privacy.IdentityRestriction;
 import de.tum.cit.aet.hephaestus.core.privacy.IdentityRestrictionRepository;
 import de.tum.cit.aet.hephaestus.core.privacy.IdentityRestrictionService;
-import de.tum.cit.aet.hephaestus.core.privacy.spi.RowSweepAdmission;
 import de.tum.cit.aet.hephaestus.core.tenancy.TenancyBypass;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
@@ -140,7 +140,7 @@ public class DatabaseTestUtils {
                         .executeUpdate();
                 currentEntityManager
                         .createNativeQuery("DELETE FROM system_secret WHERE name <> :sweepKey")
-                        .setParameter("sweepKey", RowSweepAdmission.KEY_NAME)
+                        .setParameter("sweepKey", RowSweepAdmissionKey.NAME)
                         .executeUpdate();
             }
         }

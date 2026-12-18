@@ -23,14 +23,21 @@ import de.tum.cit.aet.hephaestus.agent.proxy.dto.AdmissionRequestDTO;
 import de.tum.cit.aet.hephaestus.agent.proxy.dto.StageResponseDTO;
 import de.tum.cit.aet.hephaestus.agent.runtime.ProvenanceDigest;
 import de.tum.cit.aet.hephaestus.agent.runtime.SandboxLayout;
+import de.tum.cit.aet.hephaestus.practices.PracticeQuestion;
+import de.tum.cit.aet.hephaestus.practices.review.admission.QuestionAnswer;
+import de.tum.cit.aet.hephaestus.practices.review.admission.QuestionAnswersDTO;
 import de.tum.cit.aet.hephaestus.practices.review.admission.RuntimeNonResultDTO;
 import de.tum.cit.aet.hephaestus.practices.review.admission.SubmittedResultDTO;
 import de.tum.cit.aet.hephaestus.practices.spi.PracticeStagingStore;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultCandidate;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewAssignmentSnapshot;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewAssignmentStore;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewKind;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewOrigin;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewSnapshot;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -38,6 +45,9 @@ import java.util.UUID;
 import java.util.function.BiConsumer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.context.ApplicationEventPublisher;
 import tools.jackson.databind.json.JsonMapper;
@@ -66,14 +76,21 @@ class PracticeResultStagingTest extends BaseUnitTest {
             mock(ReviewJobRepository.class),
             ResultAdmissionServiceTest.legacyProducer(mock(ApplicationEventPublisher.class)));
 
+    /** The pinned practice asks two questions, so a stage request can carry answers to them. */
+    private static final ReviewAssignmentSnapshot ASKING = RuntimeReviewTestData.asking(
+            RuntimeReviewTestData.assignment(5L, null),
+            List.of(
+                    new PracticeQuestion("names-goal", "Does the description name the goal of the change?"),
+                    new PracticeQuestion("names-risk", "Does the description name what the change can break?")));
+
     @BeforeEach
     void setup() {
-        when(assignments.load(job)).thenReturn(List.of(RuntimeReviewTestData.assignment(5L, null)));
+        when(assignments.load(job)).thenReturn(List.of(ASKING));
     }
 
     private AdmissionRequestDTO request(List<SubmittedResultDTO> results, List<RuntimeNonResultDTO> nonResults) {
         return new AdmissionRequestDTO(
-                SandboxLayout.PRACTICE_CONTRACT_VERSION, job.getReviewId(), job.getId(), 0, results, nonResults);
+                SandboxLayout.PRACTICE_CONTRACT_VERSION, job.getReviewId(), job.getId(), 0, results, nonResults, null);
     }
 
     private AdmissionRequestDTO nonResult(String slug) {
@@ -230,6 +247,124 @@ class PracticeResultStagingTest extends BaseUnitTest {
         assertThat(staged.getValue().attempt()).isZero();
         assertThat(staged.getValue().digest()).isEqualTo(digest(request));
         assertThat(receipt).isEqualTo(new StageResponseDTO(SLUG, digest(request)));
+    }
+
+    private static QuestionAnswersDTO answers(String slug) {
+        return answers(slug, "names-goal");
+    }
+
+    /** Answers to the questions with these keys: the last one failed its check, as a run that stopped there leaves it. */
+    private static QuestionAnswersDTO answers(String slug, String... keys) {
+        var answers = new ArrayList<QuestionAnswer>();
+        for (int at = 0; at < keys.length; at++) {
+            answers.add(
+                    at == keys.length - 1
+                            ? new QuestionAnswer(
+                                    keys[at], null, null, null, List.of(), true, QuestionAnswer.Check.EVIDENCE)
+                            : new QuestionAnswer(
+                                    keys[at],
+                                    QuestionAnswer.Answer.YES,
+                                    "The description names it.",
+                                    null,
+                                    List.of(),
+                                    false,
+                                    null));
+        }
+        return new QuestionAnswersDTO(slug, answers);
+    }
+
+    @ParameterizedTest
+    @EnumSource(
+            value = ReviewOrigin.class,
+            names = {"TRIAL", "REQUEST"})
+    void shouldStageTheAnswersToThePracticesQuestionsOnlyForATrial(ReviewOrigin origin) {
+        var request = new AdmissionRequestDTO(
+                SandboxLayout.PRACTICE_CONTRACT_VERSION,
+                job.getReviewId(),
+                job.getId(),
+                0,
+                List.of(),
+                List.of(new RuntimeNonResultDTO(SLUG, ReviewStopReason.EXECUTION_FAILED)),
+                List.of(answers(SLUG)));
+        verifiedWithoutCandidates(request);
+        var assignment = RuntimeReviewTestData.assignment(5L, null);
+        var copy = UUID.randomUUID();
+        var capture = EvidenceSnapshotFixtures.snapshot(mapper);
+        var source = EvidenceSnapshotFixtures.availableSource(capture, "docs.document.core", null);
+        EvidenceSnapshotFixtures.file(capture, source, "context/body.txt", "a".repeat(64));
+        job.setCapture(capture);
+        when(assignments.review(job))
+                .thenReturn(new ReviewSnapshot(
+                        RuntimeReviewTestData.REVIEW,
+                        1,
+                        RuntimeReviewTestData.ITEM,
+                        ReviewKind.ITEM,
+                        assignment.version(),
+                        origin,
+                        1,
+                        List.of(assignment.practice())));
+        when(reads.originalCompositionInputs(identity)).thenReturn(Optional.of(Map.of()));
+        when(receipts.completeReceipt(identity)).thenReturn(Optional.of(copy));
+        when(receipts.holdVouchingReceipt(identity, copy)).thenReturn(true);
+
+        stage(request);
+
+        var staged = ArgumentCaptor.forClass(PracticeStagingStore.StagedPractice.class);
+        verify(store).stage(eq(1L), eq(job.getId()), staged.capture());
+        var evidence = staged.getValue().evidence();
+        if (origin == ReviewOrigin.TRIAL)
+            assertThat(mapper.treeToValue(evidence.get("questions"), QuestionAnswersDTO.class))
+                    .isEqualTo(answers(SLUG));
+        else assertThat(evidence.has("questions")).isFalse();
+    }
+
+    @Test
+    void shouldRefuseAnswersThatNameAnotherPractice() {
+        var request = new AdmissionRequestDTO(
+                SandboxLayout.PRACTICE_CONTRACT_VERSION,
+                job.getReviewId(),
+                job.getId(),
+                0,
+                List.of(),
+                List.of(new RuntimeNonResultDTO(SLUG, ReviewStopReason.EXECUTION_FAILED)),
+                List.of(answers("another-practice")));
+
+        assertThatThrownBy(() -> stage(request)).isInstanceOf(AdmissionConflictException.class);
+    }
+
+    /**
+     * The runtime asks the pinned questions in order and stops at the first that is not yes: answers to other keys, in
+     * another order, twice to one key, or to a version that asks nothing answer none of them.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"names-risk", "names-risk,names-goal", "names-goal,names-goal", "names-goal,names-risk,x"})
+    void shouldRefuseAnswersThatAreNoPrefixOfThePinnedQuestions(String keys) {
+        var request = new AdmissionRequestDTO(
+                SandboxLayout.PRACTICE_CONTRACT_VERSION,
+                job.getReviewId(),
+                job.getId(),
+                0,
+                List.of(),
+                List.of(new RuntimeNonResultDTO(SLUG, ReviewStopReason.EXECUTION_FAILED)),
+                List.of(answers(SLUG, keys.split(",", -1))));
+
+        assertThatThrownBy(() -> stage(request)).isInstanceOf(AdmissionConflictException.class);
+        verify(store, never()).stage(anyLong(), any(), any());
+    }
+
+    @Test
+    void shouldRefuseAnswersToAVersionThatAsksNoQuestions() {
+        when(assignments.load(job)).thenReturn(List.of(RuntimeReviewTestData.assignment(5L, null)));
+        var request = new AdmissionRequestDTO(
+                SandboxLayout.PRACTICE_CONTRACT_VERSION,
+                job.getReviewId(),
+                job.getId(),
+                0,
+                List.of(),
+                List.of(new RuntimeNonResultDTO(SLUG, ReviewStopReason.EXECUTION_FAILED)),
+                List.of(answers(SLUG)));
+
+        assertThatThrownBy(() -> stage(request)).isInstanceOf(AdmissionConflictException.class);
     }
 
     @Test

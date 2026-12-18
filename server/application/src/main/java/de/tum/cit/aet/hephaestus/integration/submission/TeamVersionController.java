@@ -78,13 +78,13 @@ public class TeamVersionController {
             summary = "Withdraw a version of your team's work",
             description = "Deletes the content of the version at once. A cleanup that runs every hour deletes its"
                     + " review results and the feedback that rests on them. The team's decisions stay. This cannot be"
-                    + " undone: submit the work again. A version that has already ended stays as it is.")
+                    + " undone: submit the work again. A version that has already ended stays as it is. It works"
+                    + " while the team mentor is off too.")
     @ApiResponse(responseCode = "204", description = "The version is withdrawn or had already ended")
     @ApiResponse(
             responseCode = "404",
-            description = "You cannot withdraw this version: its workspace is not active, the team mentor is off, your"
-                    + " account is not active, you are not a current member of the team project, or the team project"
-                    + " has no such version",
+            description = "You cannot withdraw this version: its workspace is not active, your account is not active,"
+                    + " you are not a current member of the team project, or the team project has no such version",
             content =
                     @Content(
                             mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,

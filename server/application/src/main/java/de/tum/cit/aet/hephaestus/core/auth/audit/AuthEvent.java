@@ -18,6 +18,7 @@ import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 import org.jspecify.annotations.Nullable;
+import org.springframework.modulith.NamedInterface;
 
 /**
  * Monthly partition retention is the only deletion; authorized erasure can redact personal fields.
@@ -98,6 +99,7 @@ public class AuthEvent {
     @Column(name = "elevated_via_instance_admin", nullable = false)
     private boolean elevatedViaInstanceAdmin;
 
+    @NamedInterface("auth-audit")
     public enum EventType {
         /** A read through View as user, which ADR 0164 removed. Only earlier rows carry it. */
         USER_VIEW,
@@ -180,6 +182,7 @@ public class AuthEvent {
         MCP_CLIENT_REVOKED,
     }
 
+    @NamedInterface("auth-audit")
     public enum Result {
         SUCCESS,
         FAILURE,

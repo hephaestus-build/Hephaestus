@@ -11,11 +11,14 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.practices.PracticeDrafts;
 import de.tum.cit.aet.hephaestus.practices.PracticeVersionRepository;
+import de.tum.cit.aet.hephaestus.practices.review.admission.QuestionAnswer;
 import de.tum.cit.aet.hephaestus.practices.review.dto.StartTrialRequestDTO;
+import de.tum.cit.aet.hephaestus.practices.review.dto.TrialAnswerCitationDTO;
 import de.tum.cit.aet.hephaestus.practices.review.dto.TrialCitationDTO;
 import de.tum.cit.aet.hephaestus.practices.review.dto.TrialDTO;
 import de.tum.cit.aet.hephaestus.practices.review.dto.TrialOutcomeDTO;
 import de.tum.cit.aet.hephaestus.practices.review.dto.TrialProblemDTO;
+import de.tum.cit.aet.hephaestus.practices.review.dto.TrialQuestionAnswerDTO;
 import de.tum.cit.aet.hephaestus.practices.review.report.TrialReport;
 import de.tum.cit.aet.hephaestus.practices.spi.EvidenceCitation;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultCandidate;
@@ -37,8 +40,10 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -153,7 +158,12 @@ public class PracticeTrialService {
                 review.getCompletedAt(),
                 reason,
                 candidate == null ? null : outcome(candidate),
-                outcomeRemoved);
+                outcomeRemoved,
+                report == null
+                        ? List.of()
+                        : answers(
+                                report.answersOf(assignment.getPracticeId(), review.getItemId()),
+                                version.getDefinition()));
         return withTeamRule(trial, teamWork, mayReadTeam);
     }
 
@@ -186,11 +196,16 @@ public class PracticeTrialService {
      *
      * <p>Any other withheld reason belongs to the run, not to a result: a readiness refusal, too much evidence, the
      * team AI rule, a failure or no result. It says nothing about the work, so every trial that has one reads as it is.
+     *
+     * <p>The answers to a practice's questions go out only with an outcome that admission accepted and that the
+     * requester may read. A run that stopped, or a result that admission refused, shows its reason and no answer: a
+     * refused answer, or one that a refused result rests on, must never read as a claim about the work.
      */
     private static TrialDTO withTeamRule(TrialDTO trial, boolean teamWork, boolean mayRead) {
         boolean refused = trial.withheldReason() != null && CANDIDATE_REFUSALS.contains(trial.withheldReason());
         boolean hasResult = trial.outcome() != null || refused || trial.outcomeRemoved();
-        if (mayRead || !teamWork || !hasResult) return trial;
+        boolean answered = trial.outcome() != null && !refused;
+        if (mayRead || !teamWork || !hasResult) return answered ? trial : withoutAnswers(trial);
         boolean ended = trial.status() == ReviewStatus.COMPLETE || trial.status() == ReviewStatus.PARTIAL;
         return new TrialDTO(
                 trial.id(),
@@ -207,7 +222,29 @@ public class PracticeTrialService {
                 trial.completedAt(),
                 ended ? ReviewStopReason.RESULT_WITHHELD.name() : null,
                 null,
-                false);
+                false,
+                // The answers say what the run found, so they stay out with the outcome.
+                List.of());
+    }
+
+    private static TrialDTO withoutAnswers(TrialDTO trial) {
+        return new TrialDTO(
+                trial.id(),
+                trial.status(),
+                trial.stopReason(),
+                trial.practiceSlug(),
+                trial.practiceVersionId(),
+                trial.practiceVersionNumber(),
+                trial.practiceState(),
+                trial.currentVersion(),
+                trial.itemId(),
+                trial.itemVersion(),
+                trial.createdAt(),
+                trial.completedAt(),
+                trial.withheldReason(),
+                trial.outcome(),
+                trial.outcomeRemoved(),
+                List.of());
     }
 
     /**
@@ -270,6 +307,31 @@ public class PracticeTrialService {
                                 problem.nextStep()))
                         .toList(),
                 citations(candidate.evidence().citations()));
+    }
+
+    private static List<TrialQuestionAnswerDTO> answers(List<QuestionAnswer> answers, JsonNode definition) {
+        return answers.stream()
+                .map(answer -> new TrialQuestionAnswerDTO(
+                        answer.key(),
+                        questionText(definition, answer.key()),
+                        answer.answer(),
+                        answer.summary(),
+                        answer.nextStep(),
+                        answer.citations().stream()
+                                .map(line -> new TrialAnswerCitationDTO(
+                                        line.path(), line.side(), line.startLine(), line.endLine()))
+                                .toList(),
+                        answer.corrected(),
+                        answer.refused()))
+                .toList();
+    }
+
+    private static @Nullable String questionText(JsonNode definition, String key) {
+        for (var question : definition.path("questions"))
+            if (key.equals(question.path("key").asString())
+                    && question.path("text").isString())
+                return question.path("text").asString();
+        return null;
     }
 
     private static List<TrialCitationDTO> citations(List<EvidenceCitation> citations) {

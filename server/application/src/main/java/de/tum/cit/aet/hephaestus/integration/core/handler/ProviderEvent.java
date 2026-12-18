@@ -18,6 +18,16 @@ public record ProviderEvent(String subject, Map<String, String> headers, byte[] 
     /** Installation identity copied from the verified GitHub payload, never from an HTTP header. */
     public static final String GITHUB_INSTALLATION_ID = "Hephaestus-GitHub-Installation-Id";
 
+    /** The key and route IDs from the verified Outline endpoint, stored together as keyId/routeId. */
+    public static final String OUTLINE_ROUTE = "Hephaestus-Route";
+
+    /** Claims from the verified GitLab route. Only connection-scoped subjects carry these headers. */
+    public static final String ROUTE_WORKSPACE = "Hephaestus-Route-Workspace";
+
+    public static final String ROUTE_ORIGIN = "Hephaestus-Route-Origin";
+    public static final String ROUTE_GROUP_ID = "Hephaestus-Route-Group-Id";
+    public static final String ROUTE_GROUP_PATH = "Hephaestus-Route-Group-Path";
+
     /** The producer recorded by the receiver. Existing queued rows are legacy. */
     public static final String PRODUCER = "Hephaestus-Producer";
 

@@ -97,4 +97,25 @@ public interface WorkspaceLlmModelRepository extends JpaRepository<WorkspaceLlmM
     @Query("SELECT m FROM WorkspaceLlmModel m JOIN FETCH m.connection c JOIN FETCH m.workspace"
             + " WHERE m.enabled = true AND c.enabled = true ORDER BY m.id")
     List<WorkspaceLlmModel> findAllEnabledWithEnabledConnection();
+
+    @Query("SELECT m.id FROM WorkspaceLlmModel m"
+            + " WHERE m.connection.id = :connectionId AND m.workspace.id = :workspaceId ORDER BY m.id")
+    List<Long> findIdsByConnectionIdAndWorkspaceId(
+            @Param("connectionId") Long connectionId, @Param("workspaceId") Long workspaceId);
+
+    /** A workspace's own model that no finished tool-choice test has decided. */
+    interface UntestedModel {
+        Long getId();
+
+        Long getWorkspaceId();
+
+        Long getConnectionId();
+    }
+
+    @WorkspaceAgnostic("The tool-choice test at start finds every workspace's untested models; each runs in its own")
+    @Query("SELECT m.id AS id, m.workspace.id AS workspaceId, c.id AS connectionId"
+            + " FROM WorkspaceLlmModel m JOIN m.connection c"
+            + " WHERE m.enabled = true AND c.enabled = true AND m.forcedToolChoice IS NULL"
+            + " ORDER BY m.workspace.id, m.id")
+    List<UntestedModel> findUntestedEnabled();
 }

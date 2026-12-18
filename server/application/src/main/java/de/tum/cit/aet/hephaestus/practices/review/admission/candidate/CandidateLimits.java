@@ -27,5 +27,8 @@ public final class CandidateLimits {
     public static final int PATH_CHARS = 4096;
     public static final int VERSION_CHARS = 1024;
 
+    /** The fewest words of a prerequisite that a guarded review quotes from the criteria. */
+    public static final int PREREQUISITE_WORDS = 3;
+
     private CandidateLimits() {}
 }

@@ -134,6 +134,7 @@ final class FixtureIntegration {
                         List.of(),
                         Set.of(),
                         Set.of(),
+                        Set.of(),
                         Set.of());
             }
         };

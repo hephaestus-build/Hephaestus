@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.practices.spi;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -31,6 +32,9 @@ public interface ConversationClaims {
      */
     Optional<CopyWriteFence> claimConversationCopy(
             long workspaceId, long accountId, UUID feedbackId, UUID conversationTurnId, int attempt);
+
+    /** Holds the feedback in id order against withdrawal until the transaction that admits a reply ends. */
+    void shareForReply(long workspaceId, Collection<UUID> feedbackIds);
 
     void recordConversationReceipt(long workspaceId, CopyWriteFence fence, ConversationCopyReceipt receipt);
 }

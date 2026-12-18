@@ -10,12 +10,26 @@ Maintainers can use the [publishing checklist, listing and icons](PUBLISHING.md)
 
 ## Build and import for development
 
-1. Run `vp run build:figma-plugin`. It writes `figma-plugin/dist/code.js` and `figma-plugin/dist/ui.html`.
-2. In the Figma desktop app, select **Plugins → Development → Import plugin from manifest…** and choose `figma-plugin/manifest.json`.
-3. Open it from **Actions**: search for "Hephaestus".
+Use the Figma desktop app. The browser version of Figma cannot import a development plugin.
 
-The plugin connects to `https://hephaestus.build` by default.
-For a development import that uses staging, run `HEPHAESTUS_PLUGIN_ORIGIN=https://staging.hephaestus.build vp run build:figma-plugin`.
+1. Build the folder for the Hephaestus instance that you use. The command prints the path of its manifest.
+
+   | Instance | Command | Folder |
+   |---|---|---|
+   | `https://hephaestus.build` | `vp run build:figma-plugin` | `figma-plugin/build/production/` |
+   | `https://staging.hephaestus.build` | `vp run build:figma-plugin:staging` | `figma-plugin/build/staging/` |
+   | Your local server | `vp run build:figma-plugin:local` | `figma-plugin/build/local/` |
+
+   The local build connects to `http://localhost:<SERVER_PORT>`, with the port from your shell or `server/.env` (8080 by default).
+   Run `vp run build:webapp` before you start the server, so that the server serves the pairing page.
+2. In a FigJam or Figma Design file, select **Plugins → Development → Import plugin from manifest…** and choose `manifest.json` in that folder.
+   The file dialog of macOS hides folders whose names start with a dot. If your checkout is in such a folder, copy the build folder to a visible folder first.
+3. Open the plugin from **Plugins → Development**. It is called "Hephaestus", "Hephaestus (staging)" or "Hephaestus (local)".
+
+The manifest has the ID that Figma assigned to the plugin. Do not edit the built manifest: build again instead.
+After a new build into the same folder, Figma runs the new files the next time you open the plugin.
+
+The plugin works in FigJam and Figma Design. It does not support Figma Slides or Figma Buzz: it cannot capture their content for a review.
 
 ## Connect your account
 
@@ -41,7 +55,8 @@ If Hephaestus asks you to review a notice, open it in your browser. After you fi
    If the preview changes before the plugin has sent it, the plugin sends nothing and says so.
 5. The panel shows the review in the words that Hephaestus writes: status, audience, practice, outcome, summary, problems and the elements they cite.
    It shows the newest observations. The review page of the team in Hephaestus shows all of them.
-   It reads the review every 5 seconds for 2 minutes, then every 30 seconds, for at most 30 minutes. **Check again** reads it again.
+   It reads the review every 5 seconds for 2 minutes, then every 30 seconds, for at most 30 minutes. It stops when the review closes.
+   Until then, **Check again** reads it again. A closed review does not reopen, so the panel does not offer **Check again** for it.
 6. Choose **Show in file** under a finding to select its cited elements and zoom to them. For a table cell, the plugin selects the table.
    This action is available for the latest version you sent from this panel for the current team. After you close the plugin or switch teams, it cannot verify which file the citations belong to.
    The plugin adds nothing to the board.
@@ -69,6 +84,8 @@ The panels send tokens only to your Hephaestus instance, so this race does not e
   The panel shows how many items it leaves out for each reason. The stored copy also counts them by Figma node type. These counts include no names, text or IDs.
   For a hidden section, the plugin counts the types of its direct children and reads nothing below them.
   The plugin reads no colour, authors, comments or plugin data. It uses a note’s position only to identify the table cell under its centre.
+- The manifest asks for `dynamic-page` document access, under which Figma refuses its synchronous document APIs.
+  Oxlint refuses the deprecated methods, and `src/dynamic-page.test.ts` refuses the properties that become read-only or write-only.
 - Every relaunch and plugin-data call checks that the node has the method. Some FigJam table nodes lack them, and an unguarded call throws.
 - The only thing the plugin writes into a file is the **Review with Hephaestus** relaunch button, on an instructor's act.
 

@@ -48,6 +48,7 @@ public record ScmOccasionEvidence(
         List<Participant> participants,
         Instant observedAt,
         FoundBy foundBy) {
+    // A new schema needs an upcast of the records of the old one, or each retained record of it becomes invalid.
     public static final int SCHEMA = 1;
 
     /**

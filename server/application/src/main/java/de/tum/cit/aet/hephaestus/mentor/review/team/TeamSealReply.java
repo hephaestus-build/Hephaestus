@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.review.team;
 
 import de.tum.cit.aet.hephaestus.core.StorableText;
+import de.tum.cit.aet.hephaestus.mentor.review.team.TeamSealLoop.ChoiceDropped;
 import de.tum.cit.aet.hephaestus.mentor.review.team.TeamSealLoop.ChoicePoint;
 import de.tum.cit.aet.hephaestus.mentor.runtime.ReplyShape;
 import de.tum.cit.aet.hephaestus.mentor.runtime.ReplyShape.Path;
@@ -23,7 +24,9 @@ import tools.jackson.databind.ObjectMapper;
 /**
  * The check of what the model wrote for a seal post (RV3 V25). The model's output is untrusted: a reply passes only
  * with the exact shape, at least one citation, and only citations of results that the packet holds. Its text names
- * no member and grades nothing, because every current member reads it in the shared discussion.
+ * no member and grades nothing, because every current member reads it in the shared discussion. The optional parts
+ * fail alone: a choice or a guidance change that fails its check is dropped, a due revisit is refused, and the body
+ * goes out without it. Revisits that are no list, or that do not name a due decision once, refuse the whole reply.
  */
 public final class TeamSealReply {
 
@@ -81,6 +84,7 @@ public final class TeamSealReply {
     /**
      * @param citations the cited results, each once, in the order the model gave
      * @param choice the one optional choice point, null for none
+     * @param droppedChoice why the check dropped the reply's choice, null when the reply offered none or it passed
      * @param revisits the revisits that passed
      * @param refusedRevisits the due revisits that were missing or did not pass; another call may write them (V53)
      * @param guidance one change of the team's guidance for each entry of the reply: a revise or retire, at most one for
@@ -90,11 +94,15 @@ public final class TeamSealReply {
             String body,
             List<UUID> citations,
             @Nullable ChoicePoint choice,
+            @Nullable ChoiceDropped droppedChoice,
             List<TeamSealLoop.Revisit> revisits,
             List<TeamSealLoop.RevisitRefusal> refusedRevisits,
             List<TeamGuidanceChange> guidance)
             implements Checked {
         public Accepted {
+            if (choice != null && droppedChoice != null) {
+                throw new IllegalArgumentException("A reply keeps its choice or drops it, never both");
+            }
             citations = List.copyOf(citations);
             revisits = List.copyOf(revisits);
             refusedRevisits = List.copyOf(refusedRevisits);
@@ -104,8 +112,9 @@ public final class TeamSealReply {
         @Override
         public String toString() {
             return "TeamSealReply.Accepted[citations=" + citations.size() + ", choice=" + (choice != null)
-                    + ", revisits=" + revisits.size() + ", refusedRevisits=" + refusedRevisits.size() + ", guidance="
-                    + guidance.size() + "]";
+                    + ", droppedChoice=" + (droppedChoice == null ? "none" : droppedChoice.reason()) + ", revisits="
+                    + revisits.size() + ", refusedRevisits=" + refusedRevisits.size() + ", guidance=" + guidance.size()
+                    + "]";
         }
     }
 
@@ -181,17 +190,14 @@ public final class TeamSealReply {
         if (!packet.citable().containsAll(cited)) return new Refused(Reason.UNKNOWN_CITATION);
         var wording = wording(body, memberNames);
         if (wording != null) return new Refused(wording);
-        TeamSealLoop.@Nullable ChoicePoint choice;
-        switch (TeamSealLoop.choice(reply.get("choice"), candidates, packet, memberNames)) {
-            case TeamSealLoop.ChoiceRefused(var reason, var shape) -> {
-                return new Refused(reason, shape);
-            }
-            case TeamSealLoop.ChoiceOf(var read) -> choice = read;
-        }
+        // The post does not need its choice: one that fails its check is dropped alone, and the reply stands.
+        var choiceRead = TeamSealLoop.choice(reply.get("choice"), candidates, packet, memberNames);
+        var choice = choiceRead instanceof TeamSealLoop.ChoiceOf(var kept) ? kept : null;
+        var dropped = choiceRead instanceof ChoiceDropped drop ? drop : null;
         return switch (TeamSealLoop.revisits(reply.get("revisits"), packet, memberNames)) {
             case TeamSealLoop.RevisitsRefused(var reason, var shape) -> new Refused(reason, shape);
             case TeamSealLoop.RevisitsOf(var read) ->
-                new Accepted(body, new ArrayList<>(cited), choice, read.revisits(), read.refused(), guidance);
+                new Accepted(body, new ArrayList<>(cited), choice, dropped, read.revisits(), read.refused(), guidance);
         };
     }
 

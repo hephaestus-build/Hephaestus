@@ -24,7 +24,7 @@ import {
 	versionBelow,
 } from "./lib/buildpack-descriptor.ts";
 import { ciToolPin } from "./lib/ci-tool-catalog.ts";
-import { asArray, asRecord } from "./lib/json.ts";
+import { asArray, asRecord, isRecord } from "./lib/json.ts";
 
 void describe("ci-contract: images", () => {
 	void test("every Dockerfile build refreshes OS packages through its exported runtime", async () => {
@@ -429,24 +429,44 @@ void describe("ci-contract: images", () => {
 			preflight,
 			/COMMIT: \$\{\{ github\.event\.pull_request\.head\.sha \|\| github\.sha \}\}/u,
 		);
-		const preflightJob = parseDocument(source).getIn(["jobs", "Release-preflight"]);
-		assert.ok(isMap(preflightJob));
-		const steps = asArray(
-			asRecord(preflightJob.toJSON(), "preflight job").steps,
-			"preflight steps",
-		).map((entry) => asRecord(entry, "step"));
-		const checkout = steps.find(
-			(entry) => typeof entry.uses === "string" && entry.uses.startsWith("actions/checkout@"),
+		// A pull request builds its images from the merge commit `github.sha` and only tags them with its
+		// head. A job that runs them checks out the same tree: a head checkout tests other chart and scripts,
+		// and reads CI files that can predate the workflow that runs it.
+		assert.equal(checkoutRef(String(reusable), ["jobs", "build"]), undefined);
+		for (const consumer of ["Release-preflight", "Sandbox-qualification"]) {
+			assert.equal(
+				checkoutRef(source, ["jobs", consumer]),
+				undefined,
+				`${consumer} checks out github.sha`,
+			);
+		}
+		const upgrade = await readFile(".github/workflows/chart-upgrade.yml", "utf8");
+		assert.equal(checkoutRef(upgrade, ["jobs", "upgrade"]), `\${{ env.CHECKOUT }}`);
+		// A pull request checks out its merge commit. Every other caller passes the commit that its images
+		// were built from: CI/CD its own `github.sha`, the nightly run the newest green commit of main.
+		assert.match(
+			upgrade,
+			/CHECKOUT: \$\{\{ github\.event_name == 'pull_request' && github\.sha \|\| inputs\.commit \|\| github\.sha \}\}/u,
 		);
-		const generate = steps.find(
-			(entry) =>
-				typeof entry.run === "string" && entry.run.includes("generate-release-evidence.ts"),
+		assert.match(
+			job(source, "Chart-upgrade"),
+			/commit: \$\{\{ github\.event\.pull_request\.head\.sha \|\| github\.sha \}\}/u,
 		);
-		assert.ok(checkout && generate);
-		assert.equal(
-			asRecord(checkout.with, "checkout inputs").ref,
-			asRecord(generate.env, "generation env").COMMIT,
-		);
+		const nightly = await readFile(".github/workflows/kubernetes-nightly.yml", "utf8");
+		const nightlyUpgrade = parseDocument(nightly).getIn(["jobs", "chart-upgrade"]);
+		assert.ok(isMap(nightlyUpgrade));
+		assert.equal(nightlyUpgrade.get("uses"), "./.github/workflows/chart-upgrade.yml");
+		assert.equal(nightlyUpgrade.getIn(["with", "commit"]), `\${{ needs.build.outputs.commit }}`);
+		const nightlyCluster = parseDocument(nightly).getIn(["jobs", "Kubernetes"]);
+		assert.ok(isMap(nightlyCluster));
+		for (const input of ["commit", "ref"]) {
+			assert.equal(
+				nightlyCluster.getIn(["with", input]),
+				`\${{ needs.build.outputs.commit }}`,
+				`the nightly run checks out the commit whose images it resolves (${input})`,
+			);
+		}
+		assert.doesNotMatch(job(source, "Kubernetes"), /^\s+ref:/mu);
 		assert.match(preflight, /resolve-release-images\.ts "\$COMMIT"/u);
 		assert.match(preflight, /--commit "\$COMMIT"/u);
 		const cluster = job(source, "Kubernetes");
@@ -615,6 +635,20 @@ void test("a JRE pin below the fix of the 2026-11-17 OpenJDK advisory is refused
 	assert.throws(() => versionBelow("27.0.1_1", JRE_FLOOR), /not on the Java 25 line/u);
 });
 
+/** The ref that a job's workspace checkout takes, or undefined for the run's own commit. */
+function checkoutRef(document: string, at: string[]): unknown {
+	const node = parseDocument(document).getIn(at);
+	assert.ok(isMap(node), `${at.join(".")} is a job`);
+	const steps = asArray(asRecord(node.toJSON(), "job").steps, "steps").map((entry) =>
+		asRecord(entry, "step"),
+	);
+	const checkout = steps.find(
+		(entry) => typeof entry.uses === "string" && entry.uses.startsWith("actions/checkout@"),
+	);
+	assert.ok(checkout, `${at.join(".")} checks out the repository`);
+	return isRecord(checkout.with) ? checkout.with.ref : undefined;
+}
+
 /** A first component without a dot or a port names a Docker Hub namespace, not a registry. */
 function dockerHub(image: string): boolean {
 	const head = image.includes("/") ? (image.split("/")[0] ?? "") : "";
@@ -667,15 +701,74 @@ await test("CI reads Docker Hub images from the cache or through the mirror", as
 			}
 		}
 	}
+	// A k3d node image comes from the cache, and k3s's containerd reads Docker Hub through the mirror.
+	const registries = asRecord(
+		parseDocument(
+			await readFile(".github/actions/docker-hub-mirror/k3s-registries.yaml", "utf8"),
+		).toJSON(),
+		"k3s registries",
+	);
+	assert.deepEqual(registries, {
+		mirrors: { "docker.io": { endpoint: ["https://mirror.gcr.io"] } },
+	});
+	let clusters = 0;
+	for (const [file, source] of sources) {
+		const { jobs } = asRecord(parseDocument(source).toJS(), file);
+		for (const [name, definition] of Object.entries(isRecord(jobs) ? jobs : {})) {
+			const sequence = asArray(asRecord(definition, name).steps ?? [], name).map((item) =>
+				asRecord(item, name),
+			);
+			const create = sequence.findIndex(
+				(item) => typeof item.run === "string" && item.run.includes("k3d cluster create"),
+			);
+			if (create === -1) {
+				continue;
+			}
+			clusters += 1;
+			const run = String(sequence[create]?.run);
+			assert.match(
+				run,
+				/--registry-config \.github\/actions\/docker-hub-mirror\/k3s-registries\.yaml/u,
+				`${file} ${name}`,
+			);
+			assert.match(run, /--image "\$NODE_IMAGE"/u, `${file} ${name}`);
+			assert.doesNotMatch(run, /pull-images\.ts [^\n]*\$NODE_IMAGE/u, `${file} ${name}`);
+			assert.ok(
+				sequence
+					.slice(0, create)
+					.some(
+						(item) =>
+							item.uses === "./.github/actions/pinned-images" &&
+							asRecord(item.with, name).images === `\${{ env.NODE_IMAGE }}`,
+					),
+				`${file} ${name} loads its node image from the cache`,
+			);
+		}
+	}
+	assert.ok(clusters >= 2, "the k3d legs and the chart upgrade create clusters");
 	// The workflow loads the image that the script runs.
-	const quality = sources.get(".github/workflows/ci-quality-gates.yml") ?? "";
-	for (const [script, pattern] of [
-		["scripts/check-alert-rules.ts", /prom\/prometheus:[^@\s]+@sha256:[a-f0-9]{64}/u],
-		["scripts/check-client-generators.ts", /swift:[^@\s"]+@sha256:[a-f0-9]{64}/u],
+	for (const [script, pattern, workflow] of [
+		[
+			"scripts/check-alert-rules.ts",
+			/prom\/prometheus:[^@\s]+@sha256:[a-f0-9]{64}/u,
+			"ci-quality-gates.yml",
+		],
+		[
+			"scripts/check-client-generators.ts",
+			/swift:[^@\s"]+@sha256:[a-f0-9]{64}/u,
+			"ci-quality-gates.yml",
+		],
+		["scripts/postgres-init-test.ts", /postgres:18-bookworm@sha256:[a-f0-9]{64}/u, "ci-build.yml"],
+		[
+			"scripts/release-upgrade-test.ts",
+			/node:[^@\s"]+-trixie-slim@sha256:[a-f0-9]{64}/u,
+			"release-upgrade.yml",
+		],
 	] as const) {
 		const pinned = pattern.exec(await readFile(script, "utf8"))?.[0];
 		assert.ok(pinned !== undefined, script);
-		assert.ok(quality.includes(`images: ${pinned}`), `ci-quality-gates.yml loads ${pinned}`);
+		const source = sources.get(`.github/workflows/${workflow}`) ?? "";
+		assert.ok(source.includes(`images: ${pinned}`), `${workflow} loads ${pinned}`);
 	}
 });
 
@@ -724,4 +817,12 @@ await test("The warm job writes every image list that a job reads from the cache
 	assert.deepEqual(read, [], `${warmer} writes no entry for these lists`);
 	const unread = [...lists].filter(([, files]) => files.size === 1 && files.has(warmer));
 	assert.deepEqual(unread, [], `${warmer} writes an entry that no job reads`);
+});
+
+// Ryuk is a Docker Hub image that each integration JVM would pull, and a discarded runner needs no reaper.
+await test("The integration jobs start no Ryuk", async () => {
+	const tests = parseDocument(await readFile(".github/workflows/ci-tests.yml", "utf8"));
+	const run = namedStep(tests, ["jobs", "server-integration"], "Run integration tests");
+	assert.equal(run.getIn(["env", "TESTCONTAINERS_RYUK_DISABLED"]), "true");
+	assert.equal(tests.getIn(["jobs", "server-integration", "runs-on"]), "ubuntu-latest");
 });

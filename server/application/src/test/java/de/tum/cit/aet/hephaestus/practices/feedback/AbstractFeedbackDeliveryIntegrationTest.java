@@ -15,11 +15,12 @@ import de.tum.cit.aet.hephaestus.core.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.core.action.ActionKind;
 import de.tum.cit.aet.hephaestus.core.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.core.action.AgentActions;
+import de.tum.cit.aet.hephaestus.core.egress.SilentModeQuery;
 import de.tum.cit.aet.hephaestus.core.security.ScmOrigin;
-import de.tum.cit.aet.hephaestus.core.settings.spi.SilentModeQuery;
 import de.tum.cit.aet.hephaestus.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CopyDisposition;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CopyForm;
+import de.tum.cit.aet.hephaestus.integration.core.spi.CopyNotSentReason;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CopyReceipt;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CopyUpdateKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CopyUpdateReceipt;
@@ -511,6 +512,8 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
          */
         @Override
         public CopyWriteResult postPackage(FeedbackTarget target, OnWorkPackage publication, CopyWriteFence fence) {
+            if (summaryFailure == Failure.NOT_SENT)
+                return publication.notSent(CopyNotSentReason.DISCUSSION_READ_INCOMPLETE);
             var receipts = new ArrayList<CopyReceipt>();
             var summary = publication.summary();
             if (summary != null) {
@@ -530,7 +533,7 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
                 return CopyWriteResult.of(receipts);
             for (var note : notes) {
                 if (noteFailure == Failure.NOT_SENT) {
-                    receipts.add(CopyReceipt.notSent(note.copyId()));
+                    receipts.add(CopyReceipt.notSent(note.copyId(), CopyNotSentReason.RATE_LIMITED));
                     continue;
                 }
                 committed(note.copyId());

@@ -33,6 +33,7 @@ class HostReviewDTOTest {
     void shouldHaveATextForEveryStatusOutcomeAndSeverityThatTheReviewReadCanSend() {
         Map<String, Set<String>> groups = Map.of(
                 "status", TeamReviewObservations.STATUSES,
+                "no-observations", TeamReviewObservations.STATUSES,
                 "outcome", TeamReviewObservations.OUTCOMES,
                 "severity", TeamReviewObservations.SEVERITIES);
 
@@ -107,8 +108,10 @@ class HostReviewDTOTest {
                         VERSION,
                         2,
                         "Review complete",
+                        true,
                         "Only current members of your team can see this review’s observations.",
                         true,
+                        null,
                         null,
                         List.of(new HostReviewObservationDTO(
                                 observation,
@@ -126,6 +129,35 @@ class HostReviewDTOTest {
                                         new HostObservationCitationDTO(VERSION, null, "1:4", null))))));
     }
 
+    /**
+     * A review that shows no observation says why, by its status. None of these says that the work was checked and
+     * nothing was found: a capture failure or withheld feedback is never "no observations".
+     */
+    @ParameterizedTest
+    @CsvSource(
+            delimiter = '|',
+            value = {
+                "QUEUED|false|Hephaestus is waiting to review this version."
+                        + " Its observations appear here once it records them.",
+                "RUNNING|false|Hephaestus is still reviewing this version."
+                        + " Its observations appear here once it records them.",
+                "COMPLETE|true|This review has no observations to show. That says nothing about your work.",
+                "PARTIAL|true|Hephaestus did not finish this review, or it held back what it found."
+                        + " That says nothing about your work.",
+                "FAILED|true|This review failed before it recorded an observation. That says nothing about your work.",
+                "CANCELLED|true|This review was cancelled before it recorded an observation."
+                        + " That says nothing about your work."
+            })
+    void shouldSayWhyAReviewOfEachStatusShowsNoObservationAndWhetherItHasClosed(
+            String status, boolean closed, String text) {
+        var page = new TeamReviewObservations.Page(REVIEW, TEAM, ITEM, VERSION, 2, status, true, List.of(), null);
+
+        var review = HostReviewDTO.from(page, Map.of());
+
+        assertThat(review.observationsText()).isEqualTo(text);
+        assertThat(review.closed()).isEqualTo(closed);
+    }
+
     @Test
     void shouldSayEvidenceNoLongerAvailableOnceTheVersionHasEnded() {
         var page = new TeamReviewObservations.Page(REVIEW, TEAM, ITEM, VERSION, 2, "COMPLETE", false, List.of(), null);
@@ -137,9 +169,11 @@ class HostReviewDTOTest {
                         VERSION,
                         2,
                         "Review complete",
+                        true,
                         "Only current members of your team can see this review’s observations.",
                         false,
                         "Evidence no longer available",
+                        null,
                         List.of()));
     }
 }

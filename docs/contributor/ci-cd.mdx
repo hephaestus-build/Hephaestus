@@ -711,6 +711,8 @@ A run that a regroup cancelled has the verdict `cancelled`, and CI does not comm
 The merge-queue experiment did not exercise the reporter after a cancel. The first failed merge group on `main` confirms it.
 The gate does not publish the `All CI Passed` status after a cancel.
 No ruleset requires that status.
+A fork's token cannot write statuses, so a fork's run publishes no `All CI Passed` status.
+Its `CI Status Gate` job ends in the verdict instead.
 
 **The cheap legs run first.**
 The heavy legs start only after `Security / Dependencies, secrets and policy` succeeded or skipped, in every event.
@@ -882,6 +884,7 @@ The required checks are job names, so a display name does not change them.
 | `openapi-autocommit.yml`              | `autocommit-openapi` label                                                    | Regenerates the OpenAPI spec and client and commits them to the pull request                                                                                                                                                     |
 | `security-mutation.yml`               | PR touching the suite's inputs, manual                                        | Runs the security mutation suite                                                                                                                                                                                                 |
 | `practice-guidance-links.yml`         | PR touching practice guidance, weekly, manual                                 | Checks the web links in bundled practice guides                                                                                                                                                                                  |
+| `figma-rest-oracle.yml` | Manual, on main | Compares the Figma plugin's recorded captures with Figma's REST API for the fixture file. Without `FIGMA_TOKEN`, `FIGMA_FIXTURE_FILE_KEY` or a recording, it checks nothing and fails. The pull request that commits the first recordings adds a weekly schedule (`figma-plugin/test-fixtures/README.md`) |
 | `scorecard.yml`                       | Push to main, branch-protection change, weekly                                | Publishes the OpenSSF Scorecard                                                                                                                                                                                                  |
 | `semgrep.yml`                         | Pull request, push to main                                                    | Tests and scans the repository's own TLS rule pack                                                                                                                                                                               |
 | `kubernetes-nightly.yml`              | Nightly, manual                                                               | Runs every Kubernetes leg, the chart upgrade, the sandbox qualification and the sandbox footprint benchmark. They use the newest main build that passed CI, with its chart and images. Reports each failed job on its tracking issue |
@@ -932,7 +935,7 @@ credential is still `GITHUB_TOKEN`, so these commits start no further workflow r
 | `setup-browsers`               | Pulls the digest-pinned Playwright image that matches the package version                                                                                                                                                                                                                                                                                                                                                                |
 | `setup-release-security-tools` | Installs Cosign, Trivy, and optionally Syft and Grype with its database for release-evidence jobs                                                                                                                                                                                                                                                                                                                                                                                  |
 | `download-trivy-db`            | Downloads with retries and mirror fallback, or restores the CI run's immutable advisory artifact. Checks freshness at consumption and records metadata as requested — [database identity](./vulnerability-remediation.mdx#advisory-database-identity) owns the rerun contract                                                                                                                                                                          |
-| `docker-hub-mirror`            | Logs out of Docker Hub, and holds the `buildkitd.toml` that gives BuildKit `mirror.gcr.io` as its Docker Hub mirror. `setup-toolchain` and the image build run it first — [Docker Hub images](#docker-hub-images) |
+| `docker-hub-mirror`            | Logs out of Docker Hub, and holds the `buildkitd.toml` and `k3s-registries.yaml` that give BuildKit and k3d clusters `mirror.gcr.io` as their Docker Hub mirror. `setup-toolchain` and the image build run it first — [Docker Hub images](#docker-hub-images) |
 | `pinned-images`                | Loads digest-pinned Docker Hub images from the Actions cache that `main` fills, or pulls them with backoff — [Docker Hub images](#docker-hub-images) |
 | `ghcr-login`                   | Authenticates Docker to GHCR                                                                                                                                                                                                                                                                                                                                                                                                                           |
 
@@ -1511,19 +1514,31 @@ CI then reads Docker Hub images in three ways:
    dockerd gets no mirror. A reload of its configuration empties its `host-gateway` address, and k3d then cannot start a cluster.
 3. A job `container:` names the image on `mirror.gcr.io` directly.
    The runner pulls it before any step, so no other path is possible, and it has no fallback.
+4. Each CI `k3d cluster create` passes the action's `k3s-registries.yaml` with `--registry-config`.
+   The cluster's containerd then reads Docker Hub images through `mirror.gcr.io` first and Docker Hub second.
+   This covers the k3s system images and the images that the legs run in the cluster.
 
 | Image | Job | Path |
 | --- | --- | --- |
 | `semgrep/semgrep` | Security / Semgrep | Cache |
 | `prom/prometheus` | Quality / Tooling and docs | Cache |
+| `postgres:18-bookworm` | Build / PostgreSQL drills, init drill | Cache |
+| `node` (trixie-slim) | Migrate a seeded database, provider recorder | Cache |
 | `swift` | Quality / Client generators | Pull with backoff. At 1.2 GB the image is too large for the cache budget |
 | `swift` | Quality / Swift format | Job container on `mirror.gcr.io` |
+| `rancher/k3s` | The k3d legs and the chart upgrade | Cache. An arm64 leg pulls with backoff: the warm job runs on amd64 |
+| Images in a k3d cluster | The k3d legs and the chart upgrade | containerd: mirror, then Docker Hub |
 | The Dockerfiles' base images | Images | BuildKit: mirror, then Docker Hub |
 | Any other Docker Hub image that dockerd pulls | Every job after `setup-toolchain` | Docker Hub |
+
+The integration jobs set `TESTCONTAINERS_RYUK_DISABLED`, so Testcontainers starts no Ryuk and pulls no `testcontainers/ryuk` image.
+Ryuk removes a JVM's containers after the JVM exits. The hosted runner is discarded after the job, so CI does not need it.
+Local runs keep Ryuk.
 
 The release evidence and the image scans read Docker Hub images anonymously through Syft, Trivy and `docker buildx imagetools`, with no mirror and no cache.
 The Syft SBOM is bound to the image's repository, and a mirror must never serve evidence.
 Changing `pinned-images` requires the same reference in the script that runs the image. `scripts/ci-contract-images.test.ts` checks both.
+A script that runs a cached image pulls it only when no local copy exists, so a local run still works.
 
 ## Image identity
 
@@ -1532,6 +1547,9 @@ Every consumer resolves an image through its build commit.
 Pushes, dispatches, and merge groups use `github.sha`.
 A push that reuses its merge group's image publishes the same digest under that tag.
 Pull requests use their head SHA because `github.sha` is a merge commit with no image tag.
+
+The image is still built from that merge commit, and the head SHA only tags it.
+Thus, a job that runs a pull request's images checks out `github.sha`, so that its chart, scripts and CI files are the tree of the images.
 
 Within a run, the vulnerability scan ignores tags.
 It reads the digest that its own build job exported.

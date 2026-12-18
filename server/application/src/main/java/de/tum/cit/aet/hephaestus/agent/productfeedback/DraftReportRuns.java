@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.agent.productfeedback;
 
+import de.tum.cit.aet.hephaestus.agent.productfeedback.drafting.ProductFeedbackDrafts;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRun;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRunFence;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRunHandler;
@@ -8,7 +9,6 @@ import de.tum.cit.aet.hephaestus.agent.run.AgentRunRef;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRunStopReason;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.productfeedback.drafting.ProductFeedbackDrafts;
 import java.util.Locale;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;

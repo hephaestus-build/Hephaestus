@@ -3,8 +3,7 @@ package de.tum.cit.aet.hephaestus.practices.research;
 import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.core.release.RunningRelease;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.practices.PracticeReviewDigest;
-import de.tum.cit.aet.hephaestus.practices.curated.BundledPracticeCatalogLoader;
+import de.tum.cit.aet.hephaestus.practices.BundledStandards;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
@@ -13,11 +12,8 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.HexFormat;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
-import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
@@ -43,26 +39,22 @@ public class ResearchDisclosureService {
 
     private final ResearchDatasetSource source;
     private final ResearchDisclosureRecorder recorder;
-    private final BundledPracticeCatalogLoader bundled;
-    private final PracticeReviewDigest digest;
+    private final BundledStandards bundled;
     private final RunningRelease release;
     private final JsonMapper mapper;
     private final Clock clock;
     private final SecureRandom random = new SecureRandom();
-    private volatile @Nullable Map<String, ResearchDatasetAssembler.BundledStandard> bundledStandards;
 
     public ResearchDisclosureService(
             ResearchDatasetSource source,
             ResearchDisclosureRecorder recorder,
-            BundledPracticeCatalogLoader bundled,
-            PracticeReviewDigest digest,
+            BundledStandards bundled,
             RunningRelease release,
             JsonMapper mapper,
             Clock clock) {
         this.source = source;
         this.recorder = recorder;
         this.bundled = bundled;
-        this.digest = digest;
         this.release = release;
         this.mapper = mapper;
         this.clock = clock;
@@ -107,7 +99,7 @@ public class ResearchDisclosureService {
                 from,
                 to,
                 useUntil,
-                bundledStandards(),
+                bundled.bySlug(),
                 standardSource(),
                 ResearchPseudonyms.fresh(random));
         byte[] content = mapper.writeValueAsBytes(assembled.dataset());
@@ -154,27 +146,6 @@ public class ResearchDisclosureService {
 
     public void close(UUID datasetId, ResearchDisclosure.Closure closure, long adminId) {
         recorder.close(datasetId, closure, adminId, clock.instant());
-    }
-
-    /**
-     * Slug → review digest and criteria of the definition this release ships. Read from the bundled
-     * catalogue only, never from the effective catalogue, which instance overrides can change. Scripts
-     * are not taken.
-     */
-    Map<String, ResearchDatasetAssembler.BundledStandard> bundledStandards() {
-        Map<String, ResearchDatasetAssembler.BundledStandard> known = bundledStandards;
-        if (known == null) {
-            Map<String, ResearchDatasetAssembler.BundledStandard> computed = new LinkedHashMap<>();
-            for (var entry : bundled.catalog().practices()) {
-                var definition = entry.definition().definition();
-                computed.put(
-                        entry.slug(),
-                        new ResearchDatasetAssembler.BundledStandard(digest.of(definition), definition.criteria()));
-            }
-            known = Map.copyOf(computed);
-            bundledStandards = known;
-        }
-        return known;
     }
 
     ResearchDataset.StandardSource standardSource() {

@@ -347,6 +347,77 @@ await test("captureSelection: places a note in the one table cell under its cent
 	);
 });
 
+await test("captureSelection: calls cellAt on its table, as Figma requires, in a table inside a frame in a section", () => {
+	const table: CaptureNode = {
+		...grid("8:5"),
+		// Figma's own method: called without its node as `this`, it throws.
+		cellAt(row, column) {
+			if (this !== table) {
+				throw new Error("in cellAt: Expected node, got undefined");
+			}
+			return { text: { characters: `${row}${column}` }, width: 100, height: 50 };
+		},
+	};
+	const document = captureSelection([
+		{
+			id: "8:3",
+			type: "SECTION",
+			name: "Journey",
+			children: [{ id: "8:4", type: "FRAME", children: [table, noteAt("in", 250, 75)] }],
+		},
+	]);
+	assert.deepStrictEqual(placed(document), { in: "8:5/1/2" });
+	assert.equal(document.elements.filter((element) => element.kind === "cell").length, 6);
+});
+
+await test("captureSelection: leaves out and counts a node that Figma cannot give, and reads the rest", () => {
+	const throwing: CaptureNode = {
+		...grid("8:6"),
+		cellAt: () => {
+			throw new Error("in cellAt: Expected node, got undefined");
+		},
+	};
+	const unreadable: CaptureNode = {
+		id: "8:8",
+		type: "STICKY",
+		get text(): { characters: string } {
+			throw new Error("The node with id 8:8 does not exist");
+		},
+	};
+	const document = captureSelection([
+		{
+			id: "8:3",
+			type: "SECTION",
+			name: "Journey",
+			children: [
+				{ id: "8:4", type: "FRAME", children: [throwing, unreadable] },
+				noteAt("kept", 250, 75),
+			],
+		},
+	]);
+	assert.deepStrictEqual(
+		document.elements.map((element) => element.id),
+		["8:3", "kept"],
+	);
+	assert.deepStrictEqual(document.limitations, [
+		{ code: "NOT_CAPTURED", count: 2, nodeTypes: { TABLE: 1, STICKY: 1 } },
+	]);
+});
+
+await test("captureSelection: counts a table that Figma cannot give once, not also the cells left out of it", () => {
+	const table: CaptureNode = {
+		...grid("8:9"),
+		cellAt: () => {
+			throw new Error("in cellAt: Expected node, got undefined");
+		},
+	};
+	const document = captureSelection([table], { excluded: new Set([cellId("8:9", 0, 0)]) });
+	assert.deepStrictEqual(document.elements, []);
+	assert.deepStrictEqual(document.limitations, [
+		{ code: "NOT_CAPTURED", count: 1, nodeTypes: { TABLE: 1 } },
+	]);
+});
+
 await test("captureSelection: places no note over two tables, a left-out cell, a table without sizes or a turned or mirrored table", () => {
 	const unsized: CaptureNode = {
 		...grid("9:3", 1000),

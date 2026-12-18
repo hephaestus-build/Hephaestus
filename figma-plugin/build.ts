@@ -1,6 +1,8 @@
-// Builds the two files Figma loads: dist/code.js (the main thread) and dist/ui.html (the panel, with its script
-// inlined, because Figma loads the panel from a string and cannot fetch a second file).
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+// Builds the folder that the Figma desktop app imports, build/<target>/: manifest.json, code.js (the main thread) and
+// ui.html (the panel, with its script inlined, because Figma loads the panel from a string and cannot fetch a file).
+// The target names the one Hephaestus instance that the plugin talks to, and its manifest allows only that origin.
+//   node build.ts [production | staging | local]
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import { build } from "vite";
@@ -8,16 +10,55 @@ import { build } from "vite";
 import manifest from "./manifest.json" with { type: "json" };
 
 const root = import.meta.dirname;
-const dist = path.join(root, "dist");
 // Figma's main-thread sandbox runs ES2017 reliably; the panel is a browser frame, held to the same target for one rule.
 const target = "es2017";
-const { allowedDomains, devAllowedDomains } = manifest.networkAccess;
-const origin = process.env.HEPHAESTUS_PLUGIN_ORIGIN ?? allowedDomains[0];
-if (origin === undefined || ![...allowedDomains, ...devAllowedDomains].includes(origin)) {
-	throw new Error("HEPHAESTUS_PLUGIN_ORIGIN must match a domain in the plugin manifest.");
+
+/** The server port of this checkout: the shell's SERVER_PORT, else server/.env's, else the default of the port map. */
+async function serverPort(): Promise<string> {
+	const env = await readFile(path.join(root, "../server/.env"), "utf8").catch(() => "");
+	const port =
+		process.env.SERVER_PORT ?? /^SERVER_PORT=(?<port>\d+)\s*$/mu.exec(env)?.groups?.port ?? "8080";
+	if (!/^\d{1,5}$/u.test(port) || Number(port) > 65_535) {
+		throw new Error(`SERVER_PORT must be a port number, not "${port}".`);
+	}
+	return port;
 }
 
-async function bundle(entry: string, name: string): Promise<string> {
+const name = process.argv[2] ?? "production";
+// Figma accepts a localhost origin only as a development domain. The local server serves the /pair page only after
+// `vp run build:webapp`; the Vite dev server answers no request from the panel's `null` origin.
+async function originOf(instance: string): Promise<string> {
+	switch (instance) {
+		case "production": {
+			const [domain] = manifest.networkAccess.allowedDomains;
+			if (domain === undefined) {
+				throw new Error("The manifest allows no production origin.");
+			}
+			return domain;
+		}
+		case "staging": {
+			return "https://staging.hephaestus.build";
+		}
+		case "local": {
+			return `http://localhost:${await serverPort()}`;
+		}
+		default: {
+			throw new Error(`Build for production, staging or local, not "${instance}".`);
+		}
+	}
+}
+const origin = await originOf(name);
+const development = name === "local";
+const { reasoning } = manifest.networkAccess;
+const targetManifest = {
+	...manifest,
+	name: name === "production" ? manifest.name : `${manifest.name} (${name})`,
+	networkAccess: development
+		? { allowedDomains: ["none"], devAllowedDomains: [origin], reasoning }
+		: { allowedDomains: [origin], reasoning },
+};
+
+async function bundle(entry: string, global: string): Promise<string> {
 	const result = await build({
 		configFile: false,
 		root,
@@ -27,7 +68,7 @@ async function bundle(entry: string, name: string): Promise<string> {
 			write: false,
 			target,
 			minify: false,
-			lib: { entry, formats: ["iife"], name, fileName: () => `${name}.js` },
+			lib: { entry, formats: ["iife"], name: global, fileName: () => `${global}.js` },
 		},
 	});
 	if (!Array.isArray(result) && !("output" in result)) {
@@ -55,10 +96,16 @@ const [code, ui] = await Promise.all([
 	bundle("src/code.ts", "hephaestusPlugin"),
 	bundle("src/ui.ts", "hephaestusPanel"),
 ]);
-await mkdir(dist, { recursive: true });
-await writeFile(path.join(dist, "code.js"), code);
+const out = path.join(root, "build", name);
+await rm(out, { recursive: true, force: true });
+await mkdir(out, { recursive: true });
+await writeFile(path.join(out, "manifest.json"), `${JSON.stringify(targetManifest, null, "\t")}\n`);
+await writeFile(path.join(out, manifest.main), code);
 // A function replacement, so a `$` in the bundle is never read as a replacement pattern.
 await writeFile(
-	path.join(dist, "ui.html"),
+	path.join(out, manifest.ui),
 	template.replace(scriptTag, () => `<script>${ui}</script>`),
+);
+console.log(
+	`Built ${targetManifest.name} for ${origin}. Import ${path.join(out, "manifest.json")}`,
 );

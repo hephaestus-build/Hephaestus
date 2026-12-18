@@ -343,7 +343,8 @@ class TeamReviewSetupControllerIntegrationTest extends BaseIntegrationTest {
                         board.script(),
                         board.scan(),
                         board.lineNotes(),
-                        board.guidance()));
+                        board.guidance(),
+                        null));
 
         offer(team, List.of(practice, reviewedByNobody), UUID.randomUUID())
                 .expectStatus()

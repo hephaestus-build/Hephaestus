@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.core.auth;
 
 import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.core.auth.adapter.RowSweepAdmission;
 import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.core.auth.domain.Identity;
@@ -11,7 +12,6 @@ import de.tum.cit.aet.hephaestus.core.auth.spi.HumanAccount;
 import de.tum.cit.aet.hephaestus.core.auth.spi.HumanAccount.Refusal;
 import de.tum.cit.aet.hephaestus.core.auth.spi.PeopleRegistry;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentity;
-import de.tum.cit.aet.hephaestus.core.privacy.spi.RowSweepAdmission;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import java.util.Collection;
 import java.util.HashSet;
@@ -168,6 +168,8 @@ public class PeopleRegistryService implements PeopleRegistry {
                 .toList();
         if (!sourceKeys.contains(verifiedIdentity)) throw conflict("The verified identity does not own this account.");
         identityKeys.holdAndLock(sourceKeys);
+        // The keys, then the workspace rows, then the account rows: the order of a member sync (ProviderSyncLocks).
+        for (var contributor : contributors) contributor.beforeAbsorb(claimedAccountId, unclaimedAccountId);
         var first = accounts.findByIdForUpdate(Math.min(claimedAccountId, unclaimedAccountId))
                 .orElseThrow(() -> conflict("This account is unavailable."));
         var second = accounts.findByIdForUpdate(Math.max(claimedAccountId, unclaimedAccountId))
@@ -182,7 +184,6 @@ public class PeopleRegistryService implements PeopleRegistry {
                 verifiedIdentity.providerId(),
                 verifiedIdentity.subject(),
                 verifiedIdentity.teamKey())) throw conflict("The verified identity does not own this account.");
-        for (var contributor : contributors) contributor.beforeAbsorb(claimedAccountId, unclaimedAccountId);
         sweepAdmission.admitAccountAbsorption(claim);
         for (var contributor : contributors) contributor.absorb(claimedAccountId, unclaimedAccountId);
         accounts.flush();

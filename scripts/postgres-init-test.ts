@@ -238,7 +238,14 @@ async function collationDrill(): Promise<void> {
 	const data = `${id}-data`;
 	const backup = `${id}-backup`;
 	try {
-		docker("pull", "--quiet", BOOKWORM);
+		// CI loads the image from the Actions cache (the pinned-images step in ci-build.yml), because Docker Hub
+		// limits anonymous reads per runner address. A local run without it pulls.
+		if (
+			spawnSync("docker", ["image", "inspect", BOOKWORM], { stdio: "ignore", ...quick }).status !==
+			0
+		) {
+			docker("pull", "--quiet", BOOKWORM);
+		}
 		for (const volume of [data, backup]) {
 			docker("volume", "create", volume);
 			docker(

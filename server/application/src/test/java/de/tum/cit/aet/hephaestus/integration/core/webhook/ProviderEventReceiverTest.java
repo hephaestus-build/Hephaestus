@@ -25,8 +25,6 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationState;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ProviderEventSubscriptions;
 import de.tum.cit.aet.hephaestus.integration.core.spi.VerifiedWebhookHandoff;
-import de.tum.cit.aet.hephaestus.integration.outline.webhook.OutlineWebhookController;
-import de.tum.cit.aet.hephaestus.integration.scm.gitlab.webhook.GitLabRouteCredential;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspace.Workspace;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -231,21 +229,21 @@ class ProviderEventReceiverTest extends BaseUnitTest {
                         IntegrationKind.GITLAB,
                         config(IntegrationKind.GITLAB),
                         Map.of(
-                                GitLabRouteCredential.HEADER_WORKSPACE,
+                                ProviderEvent.ROUTE_WORKSPACE,
                                 "7",
-                                GitLabRouteCredential.HEADER_ORIGIN,
+                                ProviderEvent.ROUTE_ORIGIN,
                                 "https://other.example.test",
-                                GitLabRouteCredential.HEADER_GROUP_ID,
+                                ProviderEvent.ROUTE_GROUP_ID,
                                 "31")),
                 Arguments.of(
                         IntegrationKind.GITLAB,
                         config(IntegrationKind.GITLAB),
                         Map.of(
-                                GitLabRouteCredential.HEADER_WORKSPACE,
+                                ProviderEvent.ROUTE_WORKSPACE,
                                 "7",
-                                GitLabRouteCredential.HEADER_ORIGIN,
+                                ProviderEvent.ROUTE_ORIGIN,
                                 "https://gitlab.example.test",
-                                GitLabRouteCredential.HEADER_GROUP_ID,
+                                ProviderEvent.ROUTE_GROUP_ID,
                                 "99")),
                 Arguments.of(IntegrationKind.OUTLINE, config(IntegrationKind.SLACK), headers(IntegrationKind.OUTLINE)),
                 Arguments.of(
@@ -507,14 +505,14 @@ class ProviderEventReceiverTest extends BaseUnitTest {
             case GITHUB -> Map.of(ProviderEvent.GITHUB_INSTALLATION_ID, "17");
             case GITLAB ->
                 Map.of(
-                        GitLabRouteCredential.HEADER_WORKSPACE,
+                        ProviderEvent.ROUTE_WORKSPACE,
                         "7",
-                        GitLabRouteCredential.HEADER_ORIGIN,
+                        ProviderEvent.ROUTE_ORIGIN,
                         "https://gitlab.example.test",
-                        GitLabRouteCredential.HEADER_GROUP_ID,
+                        ProviderEvent.ROUTE_GROUP_ID,
                         "31");
             case SLACK -> Map.of();
-            case OUTLINE -> Map.of(OutlineWebhookController.HEADER_ROUTE, "key/route");
+            case OUTLINE -> Map.of(ProviderEvent.OUTLINE_ROUTE, "key/route");
         };
     }
 }

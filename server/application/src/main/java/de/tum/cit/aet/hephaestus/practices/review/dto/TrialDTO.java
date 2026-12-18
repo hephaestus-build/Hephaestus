@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewStopReason;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
@@ -15,6 +16,8 @@ import org.jspecify.annotations.Nullable;
  * @param withheldReason why the outcome is unavailable
  * @param outcome what the practice found, once admission accepted it
  * @param outcomeRemoved whether the trial's report was cleared, after its retention or by person erasure
+ * @param questions how the practice answered its questions, in order; empty when it asks none or the outcome is not
+ *     shown
  */
 public record TrialDTO(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) UUID id,
@@ -37,4 +40,5 @@ public record TrialDTO(
         @Nullable Instant completedAt,
         @Nullable String withheldReason,
         @Nullable TrialOutcomeDTO outcome,
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean outcomeRemoved) {}
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean outcomeRemoved,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<TrialQuestionAnswerDTO> questions) {}

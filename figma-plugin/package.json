@@ -4,7 +4,9 @@
 	"private": true,
 	"type": "module",
 	"scripts": {
-		"build": "node build.ts",
+		"build": "node build.ts production",
+		"build:staging": "node build.ts staging",
+		"build:local": "node build.ts local",
 		"generate:api": "vp run --filter api-generator generate:figma-plugin",
 		"test": "node --test 'src/**/*.test.ts'"
 	},

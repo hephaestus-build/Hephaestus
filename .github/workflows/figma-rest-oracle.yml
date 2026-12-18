@@ -1,0 +1,36 @@
+name: CI / Figma plugin REST oracle
+
+# Figma can change what its plugin API gives without any change here, so this run compares the plugin's recorded
+# captures with Figma's REST API for the same fixture file (figma-plugin/test-fixtures/README.md). Only a person starts
+# it, and only on main: no pull request ref, fork commit or other branch runs with the token. The pull request that
+# commits the first recordings adds the weekly schedule and the scheduled-failures entry.
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  oracle:
+    name: REST oracle
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-toolchain
+        with:
+          install: "none"
+      # Without the secrets or a recording, the script checks nothing and fails, with the reason in the job summary.
+      - name: Compare the recordings with Figma's REST API
+        env:
+          FIGMA_TOKEN: ${{ secrets.FIGMA_TOKEN }}
+          FIGMA_FIXTURE_FILE_KEY: ${{ secrets.FIGMA_FIXTURE_FILE_KEY }}
+        run: node figma-plugin/rest-oracle.ts

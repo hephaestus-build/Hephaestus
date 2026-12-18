@@ -26,10 +26,10 @@ Hephaestus stores the copy you send and shares the feedback with current members
 
 - [ ] Choose the audience first. Use [an internal plugin](https://help.figma.com/hc/en-us/articles/4404228629655) for one organization.
       Choose [Community](https://help.figma.com/hc/en-us/articles/360042293394) only for an approved public release.
-- [ ] Check the publisher and the plugin ID. Use the ID Figma assigned to this plugin.
-      The development ID in the repository is a placeholder. Keep the same ID for updates.
-- [ ] [Build and import the plugin](README.md#build-and-import-for-development) from the release revision.
-      Check that the release uses the intended Hephaestus instance and that the manifest restricts network access to it.
+- [ ] Check the publisher and the plugin ID. The manifest has the ID that Figma assigned to this plugin, `1715679490644501769`.
+      Keep this ID for every update.
+- [ ] [Build the production folder and import it](README.md#build-and-import-for-development) from the release revision.
+      Check that its manifest allows network access to `https://hephaestus.build` only.
 - [ ] In a test team, connect and select a sample board. Exclude one note.
       Confirm that the submitted copy omits it. Read the feedback, then sign out.
 - [ ] In **Plugins → Manage plugins**, open the plugin menu and choose **Publish**.

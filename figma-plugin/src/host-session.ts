@@ -181,9 +181,11 @@ const isReview = (value: unknown): value is HostReview =>
 	isText(value.reviewId) &&
 	isNumber(value.sequence) &&
 	typeof value.statusText === "string" &&
+	typeof value.closed === "boolean" &&
 	typeof value.audienceText === "string" &&
 	typeof value.evidenceAvailable === "boolean" &&
 	isOptionalText(value.evidenceText) &&
+	isOptionalText(value.observationsText) &&
 	isList(value.observations) &&
 	value.observations.every(isObservation);
 
@@ -502,10 +504,8 @@ export function createHostSession({
 				if (status === 404 && problem === "pairing-unavailable") {
 					break;
 				}
-				if (
-					status === 409 &&
-					(problem === "pairing-pending" || problem === "concurrent-modification")
-				) {
+				// 202: the member has not approved the request yet. Waiting is no error.
+				if (status === 202 || (status === 409 && problem === "concurrent-modification")) {
 					continue;
 				}
 				const granted = checked(reply, (value) => hasSessionTokens(value) && hasAccess(value));

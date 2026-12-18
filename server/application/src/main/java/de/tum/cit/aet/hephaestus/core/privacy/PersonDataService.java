@@ -1,11 +1,10 @@
 package de.tum.cit.aet.hephaestus.core.privacy;
 
 import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
-import de.tum.cit.aet.hephaestus.core.auth.jwt.IssuedJwt;
-import de.tum.cit.aet.hephaestus.core.auth.jwt.IssuedJwtRepository;
 import de.tum.cit.aet.hephaestus.core.exception.JournalPendingException;
 import de.tum.cit.aet.hephaestus.core.metrics.CoreMetrics;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.ExternalRemovals;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.HoldsWorkspaceRows;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCopyUnresolved;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataSelection;
@@ -58,7 +57,7 @@ import tools.jackson.databind.ObjectMapper;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 @WorkspaceAgnostic("Verified instance-admin rights requests span all of a person's workspaces")
-public class PersonDataService {
+public class PersonDataService implements AccountErasure {
     private static final Logger log = LoggerFactory.getLogger(PersonDataService.class);
 
     /** A copy outside Hephaestus stops the erasure until an administrator settles it and resumes. */
@@ -68,7 +67,7 @@ public class PersonDataService {
     private final PersonDataRegistry registry;
     private final PersonDataRequestRepository requests;
     private final PersonDataErasureHold hold;
-    private final IssuedJwtRepository issuedTokens;
+    private final ErasureTokens issuedTokens;
     private final PlatformTransactionManager transactions;
     private final ObjectMapper mapper;
     private final JdbcTemplate jdbc;
@@ -287,8 +286,7 @@ public class PersonDataService {
                     "UPDATE account SET status='DELETING',deleted_at=CURRENT_TIMESTAMP,version=version+1"
                             + " WHERE id=? AND status<>'DELETED'",
                     person.accountId());
-            issuedTokens.revokeAllForAccount(
-                    person.accountId(), Instant.now(), IssuedJwt.RevokedReason.ACCOUNT_DELETED);
+            issuedTokens.revokeForErasure(person.accountId());
         }
         r.startErasure(administratorId);
         if (unresolved != null) {
@@ -373,6 +371,7 @@ public class PersonDataService {
     }
 
     /** Resumes accepted deletion off the request thread. Older deletions may still need their first frozen request. */
+    @Override
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public void eraseForAccount(long accountId) {
         if (shipping.accountErasurePending(accountId)) throw new JournalPendingException();
@@ -387,7 +386,7 @@ public class PersonDataService {
                                             + " WHERE id=? AND status NOT IN ('DELETING','DELETED')",
                                     accountId)
                             != 0) {
-                issuedTokens.revokeAllForAccount(accountId, Instant.now(), IssuedJwt.RevokedReason.ACCOUNT_DELETED);
+                issuedTokens.revokeForErasure(accountId);
             }
             return admitted;
         });
@@ -490,6 +489,12 @@ public class PersonDataService {
                         activeStore.set(null);
                     }
                     Boolean proceed = tx.execute(status -> {
+                        if (store instanceof HoldsWorkspaceRows rows) {
+                            // Workspace rows before the account rows, the order of every writer (#6803).
+                            activeStore.set(store.store());
+                            rows.holdWorkspaceRows(Objects.requireNonNull(frozen.get(store.store())), admitted.scope());
+                            activeStore.set(null);
+                        }
                         PersonDataRequest r = lockAdmittedErasure(id);
                         if (r == null) return false;
                         var completed = completed(r);

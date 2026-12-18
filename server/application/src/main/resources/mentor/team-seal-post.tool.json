@@ -3,7 +3,8 @@
   "properties": {
     "body": {
       "type": "string",
-      "description": "The message for the team, in Markdown, at most 4000 characters."
+      "description": "The message for the team, in Markdown, at most 4000 characters.",
+      "maxLength": 4000
     },
     "citations": {
       "type": "array",
@@ -23,7 +24,8 @@
       "description": "The one choice point, or null. Its problem is one of CAUSE.choiceProblems.",
       "properties": {
         "problem": {
-          "type": "string"
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
         },
         "options": {
           "type": "array",
@@ -31,16 +33,19 @@
             "type": "object",
             "properties": {
               "id": {
-                "type": "string"
+                "type": "string",
+                "pattern": "^[a-z0-9-]{1,16}$"
               },
               "text": {
-                "type": "string"
+                "type": "string",
+                "maxLength": 280
               }
             },
             "required": [
               "id",
               "text"
-            ]
+            ],
+            "additionalProperties": false
           },
           "minItems": 2,
           "maxItems": 3
@@ -48,15 +53,19 @@
         "citations": {
           "type": "array",
           "items": {
-            "type": "string"
-          }
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "minItems": 1,
+          "maxItems": 8
         }
       },
       "required": [
         "problem",
         "options",
         "citations"
-      ]
+      ],
+      "additionalProperties": false
     },
     "revisits": {
       "type": "array",
@@ -65,7 +74,8 @@
         "type": "object",
         "properties": {
           "decision": {
-            "type": "string"
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
           },
           "conclusion": {
             "type": "string",
@@ -77,13 +87,17 @@
             ]
           },
           "statement": {
-            "type": "string"
+            "type": "string",
+            "maxLength": 600
           },
           "citations": {
             "type": "array",
             "items": {
-              "type": "string"
-            }
+              "type": "string",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            },
+            "minItems": 1,
+            "maxItems": 8
           },
           "parts": {
             "type": "array",
@@ -94,13 +108,15 @@
                   "type": "string"
                 },
                 "citation": {
-                  "type": "string"
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
                 }
               },
               "required": [
                 "text",
                 "citation"
-              ]
+              ],
+              "additionalProperties": false
             }
           }
         },
@@ -110,7 +126,8 @@
           "statement",
           "citations",
           "parts"
-        ]
+        ],
+        "additionalProperties": false
       }
     },
     "guidance": {

@@ -25,23 +25,26 @@ import tools.jackson.databind.JsonNode;
 /**
  * The closing loop of a seal post (RV3 § 3 D; TEAM-MENTOR § 11): the one optional choice point, and a revisit of
  * each current decision that the team recorded on an earlier version. The mentor drafts no note (V51): the team's
- * own note is the only text a decision has.
+ * own note is the only text a decision has. A choice that fails its check is dropped alone, as a guidance change is.
  */
 public final class TeamSealLoop {
     static final int MAX_OPTION = 280;
 
     static final int MAX_STATEMENT = 600;
 
-    private static final Set<String> CHOICE_FIELDS = Set.of("problem", "options", "citations");
+    static final int MIN_OPTIONS = 2;
 
-    private static final Set<String> OPTION_FIELDS = Set.of("id", "text");
+    static final int MAX_OPTIONS = 3;
 
-    private static final Set<String> REVISIT_FIELDS =
-            Set.of("decision", "conclusion", "statement", "citations", "parts");
+    static final Set<String> CHOICE_FIELDS = Set.of("problem", "options", "citations");
 
-    private static final Set<String> PART_FIELDS = Set.of("text", "citation");
+    static final Set<String> OPTION_FIELDS = Set.of("id", "text");
 
-    private static final Pattern OPTION_ID = Pattern.compile("[a-z0-9-]{1,16}");
+    static final Set<String> REVISIT_FIELDS = Set.of("decision", "conclusion", "statement", "citations", "parts");
+
+    static final Set<String> PART_FIELDS = Set.of("text", "citation");
+
+    static final Pattern OPTION_ID = Pattern.compile("[a-z0-9-]{1,16}");
 
     /**
      * A claim that the decision's matter is settled, which only a fully evidenced revisit may make (V52). Every form of
@@ -98,23 +101,29 @@ public final class TeamSealLoop {
         }
     }
 
-    /** The choice point, null for none, or the refusal of the whole reply. */
+    /** The choice point, null for none, or why the check dropped it. */
     sealed interface ChoiceRead {}
 
     record ChoiceOf(@Nullable ChoicePoint choice) implements ChoiceRead {}
 
-    /** @param shape where and how a malformed choice breaks the tool's shape; set exactly for {@code MALFORMED} */
-    record ChoiceRefused(Reason reason, @Nullable ReplyShape shape) implements ChoiceRead {
-        ChoiceRefused {
+    /**
+     * A choice that failed its check. The post goes out without it; a malformed choice never refuses the whole reply.
+     *
+     * @param reason why the check dropped it: {@code MALFORMED}, {@code UNKNOWN_CITATION}, {@code NO_CITATION}, {@code
+     *     MEMBER_NAME} or {@code GRADE_WORD}
+     * @param shape where and how a malformed choice breaks the tool's shape; set exactly for {@code MALFORMED}
+     */
+    public record ChoiceDropped(Reason reason, @Nullable ReplyShape shape) implements ChoiceRead {
+        public ChoiceDropped {
             TeamSealReply.shaped(reason, shape);
         }
 
-        ChoiceRefused(Reason reason) {
+        ChoiceDropped(Reason reason) {
             this(reason, null);
         }
 
-        static ChoiceRefused malformed(Path path, Rule rule) {
-            return new ChoiceRefused(Reason.MALFORMED, new ReplyShape(path, rule));
+        static ChoiceDropped malformed(Path path, Rule rule) {
+            return new ChoiceDropped(Reason.MALFORMED, new ReplyShape(path, rule));
         }
     }
 
@@ -124,53 +133,53 @@ public final class TeamSealLoop {
             TeamSealPacket packet,
             TeamSealReply.MemberNames names) {
         if (node.isNull()) return new ChoiceOf(null);
-        if (!node.isObject()) return ChoiceRefused.malformed(Path.CHOICE, Rule.WRONG_TYPE);
+        if (!node.isObject()) return ChoiceDropped.malformed(Path.CHOICE, Rule.WRONG_TYPE);
         var keys = Set.copyOf(node.propertyNames());
         if (!CHOICE_FIELDS.equals(keys)) {
-            return ChoiceRefused.malformed(Path.CHOICE, TeamSealReply.keysRule(keys, CHOICE_FIELDS));
+            return ChoiceDropped.malformed(Path.CHOICE, TeamSealReply.keysRule(keys, CHOICE_FIELDS));
         }
         var problem = TeamSealReply.id(node.get("problem"));
-        if (problem == null) return ChoiceRefused.malformed(Path.CHOICE_PROBLEM, Rule.WRONG_FORM);
+        if (problem == null) return ChoiceDropped.malformed(Path.CHOICE_PROBLEM, Rule.WRONG_FORM);
         // The model names a candidate by its key only. Another team's problem, a person's or one with no choice is
         // not among them, so nothing it names can carry an identity the rows do not hold.
         var candidate = candidates.stream()
                 .filter(each -> each.problemId().equals(problem))
                 .findFirst()
                 .orElse(null);
-        if (candidate == null) return new ChoiceRefused(Reason.UNKNOWN_CITATION);
+        if (candidate == null) return new ChoiceDropped(Reason.UNKNOWN_CITATION);
         var optionNodes = node.get("options");
-        if (!optionNodes.isArray()) return ChoiceRefused.malformed(Path.CHOICE_OPTIONS, Rule.WRONG_TYPE);
-        if (optionNodes.size() < 2 || optionNodes.size() > 3) {
-            return ChoiceRefused.malformed(Path.CHOICE_OPTIONS, Rule.OUT_OF_RANGE);
+        if (!optionNodes.isArray()) return ChoiceDropped.malformed(Path.CHOICE_OPTIONS, Rule.WRONG_TYPE);
+        if (optionNodes.size() < MIN_OPTIONS || optionNodes.size() > MAX_OPTIONS) {
+            return ChoiceDropped.malformed(Path.CHOICE_OPTIONS, Rule.OUT_OF_RANGE);
         }
         var options = new ArrayList<TeamPost.Option>();
         var ids = new HashSet<String>();
         for (var option : optionNodes) {
-            if (!option.isObject()) return ChoiceRefused.malformed(Path.CHOICE_OPTION, Rule.WRONG_TYPE);
+            if (!option.isObject()) return ChoiceDropped.malformed(Path.CHOICE_OPTION, Rule.WRONG_TYPE);
             var optionKeys = Set.copyOf(option.propertyNames());
             if (!OPTION_FIELDS.equals(optionKeys)) {
-                return ChoiceRefused.malformed(Path.CHOICE_OPTION, TeamSealReply.keysRule(optionKeys, OPTION_FIELDS));
+                return ChoiceDropped.malformed(Path.CHOICE_OPTION, TeamSealReply.keysRule(optionKeys, OPTION_FIELDS));
             }
             var id = option.get("id");
             var text = option.get("text");
-            if (!id.isString()) return ChoiceRefused.malformed(Path.CHOICE_OPTION_ID, Rule.WRONG_TYPE);
+            if (!id.isString()) return ChoiceDropped.malformed(Path.CHOICE_OPTION_ID, Rule.WRONG_TYPE);
             if (!OPTION_ID.matcher(id.asString()).matches()) {
-                return ChoiceRefused.malformed(Path.CHOICE_OPTION_ID, Rule.WRONG_FORM);
+                return ChoiceDropped.malformed(Path.CHOICE_OPTION_ID, Rule.WRONG_FORM);
             }
-            if (!ids.add(id.asString())) return ChoiceRefused.malformed(Path.CHOICE_OPTION_ID, Rule.DUPLICATE);
-            if (!text.isString()) return ChoiceRefused.malformed(Path.CHOICE_OPTION_TEXT, Rule.WRONG_TYPE);
+            if (!ids.add(id.asString())) return ChoiceDropped.malformed(Path.CHOICE_OPTION_ID, Rule.DUPLICATE);
+            if (!text.isString()) return ChoiceDropped.malformed(Path.CHOICE_OPTION_TEXT, Rule.WRONG_TYPE);
             var textRule = TeamSealReply.textRule(text.asString(), MAX_OPTION);
-            if (textRule != null) return ChoiceRefused.malformed(Path.CHOICE_OPTION_TEXT, textRule);
+            if (textRule != null) return ChoiceDropped.malformed(Path.CHOICE_OPTION_TEXT, textRule);
             var refused = TeamSealReply.wording(text.asString(), names);
-            if (refused != null) return new ChoiceRefused(refused);
+            if (refused != null) return new ChoiceDropped(refused);
             options.add(new TeamPost.Option(id.asString(), text.asString()));
         }
         var citations = TeamSealReply.ids(node.get("citations"));
         if (citations == null) {
-            return ChoiceRefused.malformed(Path.CHOICE_CITATIONS, TeamSealReply.idsRule(node.get("citations")));
+            return ChoiceDropped.malformed(Path.CHOICE_CITATIONS, TeamSealReply.idsRule(node.get("citations")));
         }
-        if (citations.isEmpty()) return new ChoiceRefused(Reason.NO_CITATION);
-        if (!packet.citable().containsAll(citations)) return new ChoiceRefused(Reason.UNKNOWN_CITATION);
+        if (citations.isEmpty()) return new ChoiceDropped(Reason.NO_CITATION);
+        if (!packet.citable().containsAll(citations)) return new ChoiceDropped(Reason.UNKNOWN_CITATION);
         return new ChoiceOf(new ChoicePoint(candidate, options, List.copyOf(citations)));
     }
 

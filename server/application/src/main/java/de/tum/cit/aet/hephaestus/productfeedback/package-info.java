@@ -1,6 +1,8 @@
 @org.springframework.modulith.ApplicationModule(
         displayName = "Product Feedback",
         allowedDependencies = {
+            "agent::draft-calls",
+            "agent::drafts",
             "core",
             "core::action",
             "core::auth-reference",
@@ -12,6 +14,7 @@
             "core::runtime",
             "core::web",
             "integration.scm::spi",
+            "notification::reports",
             "workspace::context",
             "workspace::spi",
         })

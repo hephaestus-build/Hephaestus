@@ -193,7 +193,6 @@ import type {
 	ReadSupportShareResponse,
 	RecheckFeedbackDeliveryResponse,
 	RecordTeamDecisionResponse,
-	RedeemHostPairingResponse,
 	RefreshClientSessionResponse,
 	RefreshHostSessionResponse,
 	RefusedCardCommand,
@@ -835,19 +834,6 @@ export const createHostPairingResponseTransformer = async (
 	data: any,
 ): Promise<CreateHostPairingResponse> => {
 	data = hostPairingSchemaResponseTransformer(data);
-	return data;
-};
-
-const hostSessionSchemaResponseTransformer = (data: any) => {
-	data.accessTokenExpiresAt = new Date(data.accessTokenExpiresAt);
-	data.sessionExpiresAt = new Date(data.sessionExpiresAt);
-	return data;
-};
-
-export const redeemHostPairingResponseTransformer = async (
-	data: any,
-): Promise<RedeemHostPairingResponse> => {
-	data = hostSessionSchemaResponseTransformer(data);
 	return data;
 };
 

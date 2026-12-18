@@ -288,6 +288,21 @@ The server log shows `reason=nameHeldByAnotherMonitor` with the workspace and th
 
 **Check:** On the **AI models** page of the workspace, the **Practice reviews** row shows the model and does not read **Not ready**.
 
+## Reviews run without a required tool call
+
+**Cause:** The review model shows **Not tested** or **The model decides**, so reviews let the model decide when to call its tool.
+`llm_review_models_unforced_tool_choice` in [Metrics](./metrics.mdx#review-model-tool-choice-metric) counts these models.
+**Not tested** means that no tool-choice test finished. **The model decides** means that the model rejected a required tool.
+
+**Fix:**
+
+1. Open the model on the **AI models** page of the instance or the workspace.
+2. Click **Test tool choice**.
+3. If the test does not finish, correct the cause that the form names, such as the key or the budget. Then test again.
+4. If the result is **The model decides**, assign a model that accepts a required tool, or accept less reliable reviews.
+
+**Check:** The model row shows no tool-choice badge. On the next sample, the gauge no longer counts the model.
+
 ## A sandbox Pod is refused or cannot start
 
 **Cause:** An admission policy, a full quota, an image pull, or a missing [sandbox prerequisite](./sandboxes#sandbox-prerequisites) stops the Pod.
@@ -374,6 +389,25 @@ No row keeps the text of a reply.
 
 **Check:** The next seal of the team's work gets a post, or the reasons show which check refuses it.
 
+## A team post goes out without the team's choice
+
+**Cause:** A team post can offer the team a choice between two or three strategies for one problem.
+The mentor checks the choice apart from the rest of the post.
+The mentor drops a choice that fails its check, and the post goes out without it.
+The team then gets no options on that problem, and the post makes no claim about them.
+A rising count means that the model's choices drift from the tool's schema, or name a problem that leaves no choice.
+No alert fires, because the team still gets its post.
+
+**Fix:**
+
+1. Read `mentor_review_team_choice_dropped_total` by `reason`, as [Mentor metrics](./metrics#mentor-metrics) describes. The reason names the check that each choice failed.
+2. For `MALFORMED`, read `mentor_review_team_reply_shape_total` with `part="choice"` by `rule`. The rule names how the choices break the tool's shape.
+3. Find the `mentor.review.team_choice_dropped` warning of a review in the server logs, as [Log records](./log-records) describes. `mentor.reply.shapes` names the field of the choice and the rule that it breaks.
+4. Note the release version. The prompt and the tool schema that the model answered come with that release.
+5. Report the reasons, the rules, the count and the release version to the maintainers. Do not send the content of the review.
+
+**Check:** The count of the reason stops rising.
+
 ## A team post goes out without some of its guidance changes
 
 **Cause:** A team post can also revise or retire the team's guidance on a practice.
@@ -387,7 +421,7 @@ No alert fires, because the team still gets its post.
 
 1. Read `mentor_review_team_guidance_invalid_total` by `reason`, as [Mentor metrics](./metrics#mentor-metrics) describes. The reason names the check that each change failed.
 2. For `SHAPE` and `UNKNOWN_VALUE`, read `mentor_review_team_reply_shape_total` with `part="guidance"` by `rule`. The rule names how the changes break the tool's shape.
-3. Note the release version. The release fixes the prompt and the tool schema that the model answered.
+3. Note the release version. The prompt and the tool schema that the model answered come with that release.
 4. When most changes fail for `SHAPE` or `UNKNOWN_VALUE`, ask the workspace admins to change the model. They assign another model to **Practice reviews** on the **AI models** page of the workspace.
 5. Report the reasons, the rules, the count and the release version to the maintainers. Do not send the content of the review.
 

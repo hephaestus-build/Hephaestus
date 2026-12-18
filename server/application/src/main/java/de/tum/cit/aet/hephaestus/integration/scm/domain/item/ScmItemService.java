@@ -343,7 +343,7 @@ public class ScmItemService implements ItemSource {
 
     private Retained occasion(ItemRef item, ItemVersion requested, UUID eventId) {
         var evidence = occasionEvidence.occasion(item, eventId);
-        // A record that names other work is corrupt: a fault that is retried, never a routine withholding.
+        // A record that names other work is corrupt: only a repair helps, and it is never a routine withholding.
         if (!evidence.describes(item)) throw otherWork();
         if (!evidence.matches(item, requested)) throw versionUnavailable();
         items.require(item);
@@ -378,7 +378,7 @@ public class ScmItemService implements ItemSource {
 
     private static ItemCaptureException otherWork() {
         return new ItemCaptureException(
-                ItemCaptureCode.CAPTURE_FAILED, "The occasion's retained record names other work");
+                ItemCaptureCode.STORED_RECORD_INVALID, "The occasion's retained record names other work");
     }
 
     private ItemSnapshot repository(ItemRef item, @Nullable ItemVersion requested) {
@@ -526,7 +526,9 @@ public class ScmItemService implements ItemSource {
                     .anyMatch(request -> !request.sourceContractVersion()
                                     .equals(ClasspathSourceCatalogRegistry.CURRENT_VERSION_VALUE)
                             || request.scriptContractVersion() != 3))
-                throw new ItemCaptureException(ItemCaptureCode.CAPTURE_FAILED, "Capture contract is unavailable");
+                // Each request is built in this process from this build's contract, and none is stored or sent, so a
+                // queued job or a rolling deploy cannot reach this. A mismatch is a defect, not a record of the work.
+                throw new IllegalArgumentException("Unsupported capture contract");
             if (pinned.item().kind().equals(ScmItemEvents.REPOSITORY)
                     || pinned.item().kind().equals(ScmItemEvents.FILE))
                 return CaptureContribution.composeEach(requests, request -> captureTree(pinned, request));
@@ -556,14 +558,15 @@ public class ScmItemService implements ItemSource {
                 && !kind.equals(ScmItemEvents.PULL_REQUEST_REVIEW)) throw invisible();
         byte[] bytes = capturedFiles.get(treeRecord ? "context/item.json" : "context/metadata.json");
         if (bytes == null)
-            throw new ItemCaptureException(ItemCaptureCode.CAPTURE_FAILED, "Governed SCM item record is unavailable");
+            throw new ItemCaptureException(
+                    ItemCaptureCode.STORED_RECORD_INVALID, "Governed SCM item record is unavailable");
         try {
             JsonNode record = mapper.reader()
                     .with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
                     .readTree(bytes);
             if (!record.isObject())
                 throw new ItemCaptureException(
-                        ItemCaptureCode.CAPTURE_FAILED, "Captured SCM item record is not an object");
+                        ItemCaptureCode.STORED_RECORD_INVALID, "Captured SCM item record is not an object");
             if (kind.equals(ScmItemEvents.FILE)) {
                 var version = ScmFileVersions.parse(pinned.version()).orElseThrow(ScmItemService::versionUnavailable);
                 if (!Objects.equals(pinned.item().path(), record.path("path").asString())
@@ -583,7 +586,7 @@ public class ScmItemService implements ItemSource {
             return record;
         } catch (JacksonException malformed) {
             throw new ItemCaptureException(
-                    ItemCaptureCode.CAPTURE_FAILED, "Captured SCM item record is invalid", malformed);
+                    ItemCaptureCode.STORED_RECORD_INVALID, "Captured SCM item record is invalid", malformed);
         }
     }
 

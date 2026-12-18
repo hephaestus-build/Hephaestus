@@ -9,6 +9,8 @@ import com.tngtech.archunit.core.domain.JavaMethodCall;
 import com.tngtech.archunit.core.domain.JavaModifier;
 import com.tngtech.archunit.core.domain.JavaParameterizedType;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
+import de.tum.cit.aet.hephaestus.conversation.TeamQuestionWithdrawals;
+import de.tum.cit.aet.hephaestus.integration.core.spi.ContentAudienceGuard;
 import de.tum.cit.aet.hephaestus.practices.review.TeamAudience;
 import java.io.IOException;
 import java.io.InputStream;
@@ -142,6 +144,26 @@ class TeamAudienceReadersArchTest extends HephaestusArchitectureTest {
                                 + " ALL_ROWS and a reason; remove the line of a read that is now guarded or gone",
                         LIST)
                 .isEqualTo(Map.of("unlisted", Set.of(), "stale", Set.of()));
+    }
+
+    /**
+     * The audience of a person's own words answers without the team mentoring setting, so it reads no content: only the
+     * withdrawal of the person's own question asks it, and the guard itself, which adds the setting for every read.
+     */
+    @Test
+    void shouldAskTheAudienceOfOwnWordsOnlyToTakeAQuestionBack() {
+        var callers = new TreeSet<String>();
+        for (JavaClass caller : classes)
+            for (JavaMethodCall call : caller.getMethodCallsFromSelf())
+                if (call.getName().equals("inAudienceForOwnWords")
+                        && call.getTargetOwner().isAssignableTo(ContentAudienceGuard.class))
+                    callers.add(caller.getName());
+
+        assertThat(callers)
+                .containsExactlyInAnyOrder(
+                        // The adapter is package-private to its module.
+                        "de.tum.cit.aet.hephaestus.practices.adapter.ContentAudienceGuardAdapter",
+                        TeamQuestionWithdrawals.class.getName());
     }
 
     @Test

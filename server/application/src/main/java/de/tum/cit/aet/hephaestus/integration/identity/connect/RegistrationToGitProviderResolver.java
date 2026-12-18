@@ -1,13 +1,11 @@
 package de.tum.cit.aet.hephaestus.integration.identity.connect;
 
 import de.tum.cit.aet.hephaestus.core.auth.spi.GitProviderRegistry;
+import de.tum.cit.aet.hephaestus.core.auth.spi.ScmIdentityLookup;
 import de.tum.cit.aet.hephaestus.core.security.ProviderNamespace;
 import de.tum.cit.aet.hephaestus.core.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.integration.core.connection.SourceProviderNamespaces;
-import de.tum.cit.aet.hephaestus.integration.core.spi.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IdentityProviderLookup;
-import de.tum.cit.aet.hephaestus.integration.scm.spi.ScmIdentityLookup;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -26,14 +24,14 @@ public class RegistrationToGitProviderResolver implements GitProviderRegistry {
 
     private final IdentityProviderLookup providers;
     private final ScmIdentityLookup users;
-    private final ConnectionQueries connections;
-    private final SourceProviderNamespaces namespaces;
+    private final IdentityProviderLookup.WorkspaceSources connections;
+    private final IdentityProviderLookup.Registration namespaces;
 
     public RegistrationToGitProviderResolver(
             IdentityProviderLookup providers,
             ScmIdentityLookup users,
-            ConnectionQueries connections,
-            SourceProviderNamespaces namespaces) {
+            IdentityProviderLookup.WorkspaceSources connections,
+            IdentityProviderLookup.Registration namespaces) {
         this.providers = providers;
         this.users = users;
         this.connections = connections;

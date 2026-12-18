@@ -23,6 +23,14 @@ class TeamReviewObservationsNamesTest {
         assertThat(TeamReviewObservations.SEVERITIES).isEqualTo(names(Severity.values()));
     }
 
+    @Test
+    void shouldNameExactlyTheReviewStatusesThatDoNotReopenAsClosed() {
+        assertThat(TeamReviewObservations.CLOSED_STATUSES)
+                .isEqualTo(names(Arrays.stream(ReviewStatus.values())
+                        .filter(ReviewStatus::isTerminal)
+                        .toArray(ReviewStatus[]::new)));
+    }
+
     private static Set<String> names(Enum<?>[] values) {
         return Arrays.stream(values).map(Enum::name).collect(Collectors.toUnmodifiableSet());
     }

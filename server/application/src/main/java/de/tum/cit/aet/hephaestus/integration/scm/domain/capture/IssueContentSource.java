@@ -181,8 +181,8 @@ public class IssueContentSource {
                     OUTPUT_PREFIX + name,
                     objectMapper.writerWithDefaultPrettyPrinter().writeValueAsBytes(node));
         } catch (JacksonException e) {
-            throw new ItemCaptureException(
-                    ItemCaptureCode.CAPTURE_FAILED, "Failed to serialize " + name + ": " + e.getMessage(), e);
+            // The serializer's message can quote the record, so the capture's message names only the file.
+            throw new ItemCaptureException(ItemCaptureCode.STORED_RECORD_INVALID, "Failed to serialize " + name, e);
         }
     }
 

@@ -20,6 +20,7 @@
             "core::runtime",
             "core::security",
             "core::settings-spi",
+            "core::silent-mode",
             "core::team-redaction",
             "core::time",
             "core::web",
@@ -28,6 +29,8 @@
             "integration.core::events",
             "integration.core::framework",
             "integration.core::items",
+            // An event review counts a stored record that it cannot read on the review refusal meter.
+            "integration.core::review-metrics",
             "integration.core::spi",
             "workspace",
             "workspace::authorization",

@@ -336,7 +336,7 @@ export default defineConfig({
 				"node --test scripts/check-api-operation-classification.test.ts && node scripts/check-api-operation-classification.ts",
 			),
 			"gate:architecture-debt": run(
-				"node --test scripts/check-architecture-debt.test.ts && node scripts/check-architecture-debt.ts",
+				"node --test scripts/check-architecture-debt.test.ts && node scripts/check-architecture-debt.ts && node --test scripts/check-moved-literals.test.ts && node scripts/check-moved-literals.ts",
 			),
 			"test:server:selection": run("node scripts/verify-server-test-selection.ts"),
 			"test:server:unit": run(
@@ -393,6 +393,8 @@ export default defineConfig({
 			// The zip the Chrome Web Store takes, from the production build.
 			"build:extension": run("vp run --filter extension zip"),
 			"build:figma-plugin": run("vp run --filter figma-plugin build"),
+			"build:figma-plugin:staging": run("vp run --filter figma-plugin build:staging"),
+			"build:figma-plugin:local": run("vp run --filter figma-plugin build:local"),
 			"dev:extension": run("vp run --filter extension dev"),
 
 			"gate:agents-format": cached(`vp fmt --check ${agentSources}`),
@@ -609,6 +611,10 @@ export default defineConfig({
 			"job:start": run("node scripts/job.ts start"),
 			"job:wait": run("node scripts/job.ts wait"),
 			"pr:rebase-generated": run("node scripts/rebase-generated.ts"),
+			"move:vertical": run("node scripts/move-vertical.ts apply"),
+			"move:plan": run("node scripts/move-vertical.ts plan"),
+			"move:proof": run("node scripts/move-vertical.ts proof"),
+			"move:rebase": run("node scripts/rebase-over-move.ts"),
 			"report:decisions": run("node scripts/decisions-index.ts"),
 			"release:version": run("changeset version && node scripts/sync-release-version.ts"),
 

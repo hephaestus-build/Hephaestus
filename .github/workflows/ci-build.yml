@@ -325,6 +325,12 @@ jobs:
         env:
           HEPHAESTUS_APPLICATION_JAR: ${{ steps.server.outputs.executable-jar }}
         run: node scripts/postgres-pitr-test.ts --target-image hephaestus-postgres:ci
+      # The collation drill writes a data directory with Debian bookworm's glibc. scripts/postgres-init-test.ts
+      # pins the same reference.
+      - uses: ./.github/actions/pinned-images
+        if: ${{ !cancelled() && steps.backup_restore.outcome != 'skipped' }}
+        with:
+          images: postgres:18-bookworm@sha256:1c59e2c3c818eaa0f0628f695b36e7c9e362d6b219b36a54a32df645cbd7e1af
       - name: Run the PostgreSQL init drill
         if: ${{ !cancelled() && steps.backup_restore.outcome != 'skipped' }}
         timeout-minutes: 6

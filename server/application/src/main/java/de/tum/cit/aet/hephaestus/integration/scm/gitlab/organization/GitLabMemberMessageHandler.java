@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.integration.scm.gitlab.organization;
 
 import static de.tum.cit.aet.hephaestus.core.LoggingUtils.sanitizeForLog;
 
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.integration.core.handler.AbstractIntegrationMessageHandler;
 import de.tum.cit.aet.hephaestus.integration.core.handler.EventPayloadDeserializer;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
@@ -25,7 +26,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.gitlab.team.GitLabTeamSyncServi
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.user.GitLabUserService;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.workspace.GitLabRouteAdmission;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.workspace.GitLabRouteWrites;
-import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceSummaryQuery;
+import de.tum.cit.aet.hephaestus.workspace.ProviderSyncLocks;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
@@ -61,7 +62,7 @@ public class GitLabMemberMessageHandler extends AbstractIntegrationMessageHandle
     private final GitLabRouteWrites routeWrites;
     private final GitLabUserService gitLabUserService;
     private final ErasedScmPeople erased;
-    private final WorkspaceSummaryQuery workspaces;
+    private final ProviderSyncLocks syncLocks;
 
     @Nullable
     private final OrganizationMembershipListener membershipListener;
@@ -75,7 +76,7 @@ public class GitLabMemberMessageHandler extends AbstractIntegrationMessageHandle
             GitLabRouteWrites routeWrites,
             GitLabUserService gitLabUserService,
             ErasedScmPeople erased,
-            WorkspaceSummaryQuery workspaces,
+            ProviderSyncLocks syncLocks,
             @Nullable OrganizationMembershipListener membershipListener,
             EventPayloadDeserializer deserializer,
             TransactionTemplate transactionTemplate) {
@@ -93,7 +94,7 @@ public class GitLabMemberMessageHandler extends AbstractIntegrationMessageHandle
         this.routeWrites = routeWrites;
         this.gitLabUserService = gitLabUserService;
         this.erased = erased;
-        this.workspaces = workspaces;
+        this.syncLocks = syncLocks;
         this.membershipListener = membershipListener;
     }
 
@@ -116,8 +117,11 @@ public class GitLabMemberMessageHandler extends AbstractIntegrationMessageHandle
             return;
         }
         Optional<GitLabRouteAdmission.ReportedMembership> reported = GitLabRouteAdmission.reportedMembership();
+        // The person's keys come before the workspace row, and the workspace before the connection: the order of every
+        // provider sync (ProviderSyncLocks), which the membership listener runs in this transaction (#6803).
+        var person = new PersonIdentity(route.get().providerId(), Long.toString(event.userId()), null);
         if (reported.isPresent()
-                && workspaces.findStateForUpdate(route.get().workspaceId()).isPresent()
+                && syncLocks.lock(route.get().workspaceId(), List.of(person)).isPresent()
                 && routeWrites.holdActive(route.get())) {
             applyReportedMembership(event.userId(), route.get(), reported.get());
         }

@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.mentor.runtime;
 
 /**
- * Where a team mentor's reply breaks the shape of its tool, and how. It refines a refusal of the whole reply, of one
- * revisit and of one guidance change by one vocabulary. A closed code for the log and the metrics: it names a schema
+ * Where a team mentor's reply breaks the shape of its tool, and how. It refines a refusal of the whole reply or of one
+ * revisit, a dropped choice and a left-out guidance change by one vocabulary. A closed code for the log and the metrics: it names a schema
  * path and a rule, never the reply's text, a key that the model chose or an id.
  */
 public record ReplyShape(Path path, Rule rule) {

@@ -7,8 +7,6 @@ import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataWriteFence;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.Collections;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -290,24 +288,19 @@ public class ConversationTurnService {
         ConversationTurn.Status outcome = ending.outcome();
         // Whatever the agent sent, a context tool's output is not stored (ADR 0154).
         List<JsonNode> appended = ContextToolNotes.stored(ending.appended());
+        List<JsonNode> kept = outcome != ConversationTurn.Status.FAILED
+                ? appended
+                : appended.stream()
+                        .filter(piEntry -> ConversationPiEntries.kind(piEntry) == ConversationEntry.Kind.SUMMARY)
+                        .toList();
+        // Answers can copy earlier context without a new tool call in this attempt. The copy fence comes before the
+        // write fence and any row lock: a person erasure holds it while it waits for the person's key (#6803).
+        if (!kept.isEmpty()) copies.holdForCapture();
         // Before any row lock: a person erasure holds this fence while it deletes the ledger.
         boolean writable = turns.findAccountIdByIdAndWorkspaceId(turnId, workspaceId)
                 .map(writeFence::holdForAccountWrite)
                 .orElse(false);
-        List<JsonNode> stored = !writable
-                ? List.of()
-                : outcome != ConversationTurn.Status.FAILED
-                        ? appended
-                        : appended.stream()
-                                .filter(piEntry ->
-                                        ConversationPiEntries.kind(piEntry) == ConversationEntry.Kind.SUMMARY)
-                                .toList();
-        // Answers can copy earlier context without a new tool call in this attempt.
-        boolean hasAppendedContext = !stored.isEmpty();
-        if (hasAppendedContext) {
-            // Before any row lock: a person erasure holds this fence while it locks ledger rows.
-            copies.holdForCapture();
-        }
+        List<JsonNode> stored = writable ? kept : List.of();
         ConversationTurn turn = held(workspaceId, turnId, epoch, runId);
         Set<UUID> feedbackCalled = ConversationPiEntries.feedbackCalled(appended, ending.lastPartial());
         boolean contextLost = append(
@@ -548,15 +541,8 @@ public class ConversationTurnService {
             return Optional.of(new Answer(turn, accountId, null, Map.of()));
         }
         Set<ConversationPiEntries.ShownCall> succeeded = entries.shownLinkCalls(workspaceId, List.of(turnId));
-        Map<UUID, UUID> shown = new LinkedHashMap<>();
-        for (ConversationEntry message : messages) {
-            for (ConversationPiEntries.Link link : ConversationPiEntries.links(message.getPayload())) {
-                if (link.kind() == ConversationPiEntries.LinkKind.FEEDBACK && succeeded.contains(link.in(turnId))) {
-                    shown.putIfAbsent(link.id(), message.getId());
-                }
-            }
-        }
-        return Optional.of(new Answer(turn, accountId, messages.getLast().getId(), Collections.unmodifiableMap(shown)));
+        var shown = ConversationPiEntries.shownFeedback(turnId, messages, succeeded);
+        return Optional.of(new Answer(turn, accountId, messages.getLast().getId(), shown));
     }
 
     /**
@@ -578,8 +564,6 @@ public class ConversationTurnService {
         }
         UUID attemptBasis = turn.getBasisId();
         List<ConversationEntry> inserted = new ArrayList<>(appended.size());
-        Set<ConversationPiEntries.ShownCall> succeeded =
-                ConversationPiEntries.succeededLinkCalls(turn.getId(), appended);
         for (JsonNode piEntry : appended) {
             ConversationEntry.Kind kind = ConversationPiEntries.kind(piEntry);
             if (kind == ConversationEntry.Kind.USER) {
@@ -592,7 +576,6 @@ public class ConversationTurnService {
                             kind,
                             turn.getSurface().entrySurface(),
                             ConversationPiEntries.text(piEntry),
-                            kind.isMessage() ? ConversationPiEntries.searchText(piEntry, turn.getId(), succeeded) : "",
                             piEntry,
                             turn.getId(),
                             null,

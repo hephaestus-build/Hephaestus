@@ -210,7 +210,10 @@ public class LinkedWorkItemContentSource {
                     List.of(),
                     List.of(),
                     ScmCitableTexts.files(files, this::sourceKindFor, objectMapper));
-        } catch (JacksonException | GitRepositoryManager.GitOperationException e) {
+        } catch (JacksonException e) {
+            throw new ItemCaptureException(
+                    ItemCaptureCode.STORED_RECORD_INVALID, "Linked-work-item collection failed", e);
+        } catch (GitRepositoryManager.GitOperationException e) {
             throw new ItemCaptureException(ItemCaptureCode.CAPTURE_FAILED, "Linked-work-item collection failed", e);
         }
     }

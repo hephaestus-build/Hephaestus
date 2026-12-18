@@ -20,6 +20,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class IssueWriter {
     private final IssueRepository issues;
 
+    @NamedInterface("spi")
     public record Snapshot(
             long nativeId,
             long providerId,
@@ -41,6 +42,7 @@ public class IssueWriter {
             @Nullable Long issueTypeId) {}
 
     /** A refused write can still return a newer issue or a different issue at the same number. */
+    @NamedInterface("spi")
     public record Result(Optional<Issue> stored, boolean applied) {}
 
     /** GitHub keeps the number even when two sources report different IDs. */

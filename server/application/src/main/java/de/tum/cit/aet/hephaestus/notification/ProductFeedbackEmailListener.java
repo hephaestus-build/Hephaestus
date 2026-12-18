@@ -11,7 +11,7 @@ import de.tum.cit.aet.hephaestus.notification.email.EmailUnsubscribeLinks;
 import de.tum.cit.aet.hephaestus.notification.email.Emails;
 import de.tum.cit.aet.hephaestus.notification.preferences.NotificationSubscriptionKind;
 import de.tum.cit.aet.hephaestus.notification.preferences.NotificationSubscriptionService;
-import de.tum.cit.aet.hephaestus.productfeedback.notification.ProductFeedbackNotificationQuery;
+import de.tum.cit.aet.hephaestus.notification.reports.ProductFeedbackNotificationQuery;
 import java.time.Clock;
 import java.util.List;
 import java.util.Map;

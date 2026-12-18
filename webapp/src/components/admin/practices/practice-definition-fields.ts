@@ -34,6 +34,7 @@ export const PRACTICE_DEFINITION_FIELDS = {
 	READS: { label: "Reads", key: "reads" },
 	REVIEWED_BY: { label: "Reviewed by", key: "reviewedBy" },
 	CRITERIA: { label: "Review criteria", key: "criteria" },
+	QUESTIONS: { label: "Questions", key: "questions" },
 	SCRIPT: { label: "Practice script", key: "script" },
 	SCAN: { label: "Scans", key: "scan" },
 	LINE_NOTES: { label: "Line notes", key: "lineNotes" },
@@ -48,6 +49,7 @@ export const FIELD_ORDER = [
 	"READS",
 	"REVIEWED_BY",
 	"CRITERIA",
+	"QUESTIONS",
 	"SCRIPT",
 	"SCAN",
 	"LINE_NOTES",
@@ -124,6 +126,12 @@ export function definitionFieldText(
 		}
 		case "CRITERIA": {
 			return definition.criteria;
+		}
+		case "QUESTIONS": {
+			const questions = definition.questions ?? [];
+			return questions.length === 0
+				? "No questions"
+				: questions.map((question, index) => `${index + 1}. ${question.text}`).join("\n");
 		}
 		case "SCRIPT": {
 			return definition.script ?? "Built-in";

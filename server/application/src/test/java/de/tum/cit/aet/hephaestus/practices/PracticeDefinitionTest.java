@@ -52,7 +52,8 @@ class PracticeDefinitionTest extends BaseUnitTest {
                 null,
                 null,
                 false,
-                new PracticeGuidance(null, null, null, null, null));
+                new PracticeGuidance(null, null, null, null, null),
+                null);
         assertThat(definition.about()).isNull();
         assertThat(definition.reviewOn().events()).isEmpty();
     }
@@ -93,7 +94,8 @@ class PracticeDefinitionTest extends BaseUnitTest {
                 script,
                 null,
                 true,
-                original.guidance());
+                original.guidance(),
+                null);
         assertThat(definition.criteria()).isEqualTo(criteria);
         assertThat(definition.script()).isEqualTo(script);
     }

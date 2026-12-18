@@ -84,7 +84,7 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
                             BASE_PACKAGE + ".core.auth.spi",
                             BASE_PACKAGE + ".core.authority.spi",
                             BASE_PACKAGE + ".core.privacy.spi",
-                            BASE_PACKAGE + ".core.settings.spi",
+                            BASE_PACKAGE + ".core.egress",
                             BASE_PACKAGE + ".practices.spi",
                             BASE_PACKAGE + ".project.spi",
                             BASE_PACKAGE + ".workspace.spi",

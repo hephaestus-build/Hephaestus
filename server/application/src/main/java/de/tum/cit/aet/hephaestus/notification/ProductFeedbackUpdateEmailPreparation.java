@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.notification;
 
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.notification.preferences.NotificationSubscriptionService;
-import de.tum.cit.aet.hephaestus.productfeedback.notification.ProductFeedbackUpdatedEvent;
+import de.tum.cit.aet.hephaestus.notification.reports.ProductFeedbackUpdatedEvent;
 import java.time.Duration;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;

@@ -659,7 +659,7 @@ class GitLabReturningProblemContractIntegrationTest extends BaseIntegrationTest 
         admission.stage(
                 identity,
                 new AdmissionRequestDTO(
-                        3, review.reviewId(), identity.jobId(), identity.attempt(), List.of(result), List.of()));
+                        3, review.reviewId(), identity.jobId(), identity.attempt(), List.of(result), List.of(), null));
         return admission.admit(
                 identity,
                 new SealResultsRequestDTO(3, review.reviewId(), identity.jobId(), identity.attempt()),
