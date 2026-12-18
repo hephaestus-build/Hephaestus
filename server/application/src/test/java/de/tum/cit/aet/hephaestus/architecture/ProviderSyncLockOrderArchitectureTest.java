@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.architecture;
 
-import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.BASE_PACKAGE;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.methods;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
+import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.BASE_PACKAGE;
 
 import com.tngtech.archunit.base.DescribedPredicate;
 import com.tngtech.archunit.core.domain.JavaClass;
@@ -105,9 +105,9 @@ class ProviderSyncLockOrderArchitectureTest extends HephaestusArchitectureTest {
     void shouldLockWorkspaceRowsBeforeAccountRows() {
         methods()
                 .should(takeNoLockAfter(
-                        "an account row",
+                        "an account row lock",
                         access -> locks(access, AccountRepository.class),
-                        "a workspace row",
+                        "workspace row lock",
                         access -> locks(access, WorkspaceRepository.class)))
                 .because("a member sync holds the workspace and then waits for the account rows (#6803)")
                 .check(classes);
@@ -118,9 +118,9 @@ class ProviderSyncLockOrderArchitectureTest extends HephaestusArchitectureTest {
     void shouldWaitForTheCopyFenceBeforeAWorkspaceRow() {
         methods()
                 .should(takeNoLockAfter(
-                        "a workspace row",
+                        "a workspace row lock",
                         access -> locks(access, WorkspaceRepository.class),
-                        "a wait for the copy fence",
+                        "copy fence wait",
                         ProviderSyncLockOrderArchitectureTest::waitsForTheCopyFence))
                 .because("an erasure holds the copy fence while it waits for a person's key, and a member sync holds"
                         + " that key while it waits for the workspace (#6803)")
@@ -134,7 +134,7 @@ class ProviderSyncLockOrderArchitectureTest extends HephaestusArchitectureTest {
                 .should(takeNoLockAfter(
                         "a person's key",
                         ProviderSyncLockOrderArchitectureTest::holdsAPersonsKey,
-                        "a wait for the copy fence",
+                        "copy fence wait",
                         ProviderSyncLockOrderArchitectureTest::waitsForTheCopyFence))
                 .because("an erasure admission holds the copy fence and then waits for the person's key (#6803)")
                 .check(classes);
@@ -148,16 +148,12 @@ class ProviderSyncLockOrderArchitectureTest extends HephaestusArchitectureTest {
         return new ArchCondition<>("take no " + later + " after " + first) {
             @Override
             public void check(JavaMethod method, ConditionEvents events) {
-                int firstLine = accesses(method)
-                        .filter(firstLock)
-                        .mapToInt(JavaCodeUnitAccess::getLineNumber)
-                        .min()
-                        .orElse(Integer.MAX_VALUE);
+                int firstLine = firstLine(method, firstLock);
                 accesses(method)
                         .filter(access -> access.getLineNumber() > firstLine && laterLock.test(access))
                         .forEach(access -> events.add(SimpleConditionEvent.violated(
                                 method,
-                                access.getDescription() + " takes " + later + " after " + first + " of line "
+                                access.getDescription() + " is a " + later + " after " + first + " of line "
                                         + firstLine)));
             }
         };
@@ -170,13 +166,36 @@ class ProviderSyncLockOrderArchitectureTest extends HephaestusArchitectureTest {
 
     /** Whether the access waits for the copy fence, or runs a method that does. */
     private static boolean waitsForTheCopyFence(JavaCodeUnitAccess<?> access) {
-        return reaches(access, inner -> inner.getTargetOwner().isAssignableTo(PersonDataCopyFence.class)
-                && COPY_FENCE_WAITS.contains(inner.getName()));
+        return reaches(access, ProviderSyncLockOrderArchitectureTest::copyFenceWait);
     }
 
-    /** Whether the access holds a person's key through the write fence, or runs a method that does. */
+    /**
+     * Whether the access holds a person's key through the write fence, or runs a method that holds one before it waits
+     * for the copy fence. A method that waits for the copy fence first, such as a mentor attempt's prepare, holds the
+     * fence already when a later step of its caller asks for it again.
+     */
     private static boolean holdsAPersonsKey(JavaCodeUnitAccess<?> access) {
-        return reaches(access, inner -> inner.getTargetOwner().isAssignableTo(PersonDataWriteFence.class));
+        return keyHold(access)
+                || runs(access)
+                        .anyMatch(method -> firstLine(method, ProviderSyncLockOrderArchitectureTest::keyHold)
+                                < firstLine(method, ProviderSyncLockOrderArchitectureTest::copyFenceWait));
+    }
+
+    private static boolean copyFenceWait(JavaCodeUnitAccess<?> access) {
+        return access.getTargetOwner().isAssignableTo(PersonDataCopyFence.class)
+                && COPY_FENCE_WAITS.contains(access.getName());
+    }
+
+    private static boolean keyHold(JavaCodeUnitAccess<?> access) {
+        return access.getTargetOwner().isAssignableTo(PersonDataWriteFence.class);
+    }
+
+    private static int firstLine(JavaCodeUnit unit, Predicate<JavaCodeUnitAccess<?>> lock) {
+        return accesses(unit)
+                .filter(lock)
+                .mapToInt(JavaCodeUnitAccess::getLineNumber)
+                .min()
+                .orElse(Integer.MAX_VALUE);
     }
 
     /** Whether the access row-locks the repository's table, or runs a method that does. */
@@ -185,7 +204,8 @@ class ProviderSyncLockOrderArchitectureTest extends HephaestusArchitectureTest {
     }
 
     private static boolean reaches(JavaCodeUnitAccess<?> access, Predicate<JavaCodeUnitAccess<?>> lock) {
-        return lock.test(access) || runs(access).anyMatch(method -> accesses(method).anyMatch(lock));
+        return lock.test(access)
+                || runs(access).anyMatch(method -> accesses(method).anyMatch(lock));
     }
 
     private static boolean rowLock(JavaCodeUnitAccess<?> access, Class<?> repository) {

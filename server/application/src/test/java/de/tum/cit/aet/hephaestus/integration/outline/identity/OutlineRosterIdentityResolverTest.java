@@ -99,8 +99,7 @@ class OutlineRosterIdentityResolverTest extends BaseUnitTest {
         document.setUpdatedByName("Grace");
         document.setCollaboratorSubjects(List.of("editor", "colleague"));
 
-        new OutlineRosterIdentityResolver(
-                        connections, providers, mock(MembershipRoster.class), fence)
+        new OutlineRosterIdentityResolver(connections, providers, mock(MembershipRoster.class), fence)
                 .admitAuthors(document);
 
         assertThat(document.getCreatedBySubject()).isEqualTo("creator");
@@ -141,8 +140,7 @@ class OutlineRosterIdentityResolverTest extends BaseUnitTest {
         document.setCreatedBySubject("creator");
         document.setCollaboratorSubjects(List.of("colleague"));
 
-        new OutlineRosterIdentityResolver(
-                        connections, providers, mock(MembershipRoster.class), fence)
+        new OutlineRosterIdentityResolver(connections, providers, mock(MembershipRoster.class), fence)
                 .admitAuthors(document);
 
         assertThat(document.getCreatedBySubject()).isEqualTo("creator");

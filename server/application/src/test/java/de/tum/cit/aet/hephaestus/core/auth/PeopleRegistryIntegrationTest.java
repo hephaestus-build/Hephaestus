@@ -202,7 +202,8 @@ class PeopleRegistryIntegrationTest extends BaseIntegrationTest {
         workspace.setAccountType(AccountType.ORG);
         workspace.setDisplayName("Claim order test");
         workspace.setAccountLogin("claim-order");
-        long workspaceId = Objects.requireNonNull(workspaces.saveAndFlush(workspace).getId());
+        long workspaceId =
+                Objects.requireNonNull(workspaces.saveAndFlush(workspace).getId());
         memberships.saveAndFlush(
                 member(workspace, sourceId, Membership.WorkspaceRole.MEMBER, Instant.parse("2026-01-01T00:00:00Z")));
         var template = new TransactionTemplate(transactions);
@@ -239,7 +240,8 @@ class PeopleRegistryIntegrationTest extends BaseIntegrationTest {
             }
         }
         assertThat(accounts.findById(sourceId)).isEmpty();
-        assertThat(memberships.findById(new Membership.Id(workspaceId, targetId))).isPresent();
+        assertThat(memberships.findById(new Membership.Id(workspaceId, targetId)))
+                .isPresent();
     }
 
     @Test
@@ -497,7 +499,9 @@ class PeopleRegistryIntegrationTest extends BaseIntegrationTest {
     private void awaitBlockedBy(AtomicInteger waiter, int blocker, Future<?> contender) throws InterruptedException {
         Instant deadline = Instant.now().plus(Duration.ofSeconds(30));
         while (Instant.now().isBefore(deadline)) {
-            assertThat(contender.isDone()).as("the contender must wait for the lock").isFalse();
+            assertThat(contender.isDone())
+                    .as("the contender must wait for the lock")
+                    .isFalse();
             if (waiter.get() != 0
                     && Boolean.TRUE.equals(jdbc.queryForObject(
                             "SELECT ? = ANY(pg_blocking_pids(?))", Boolean.class, blocker, waiter.get()))) return;
