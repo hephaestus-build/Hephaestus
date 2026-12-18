@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { groupOf, ledger } from "./owned-interaction-ledger.ts";
 
-test("groups a component by its area and anything else by its directory under src", () => {
+void test("groups a component by its area and anything else by its directory under src", () => {
 	assert.equal(groupOf("src/components/ui/sidebar.tsx"), "components/ui");
 	assert.equal(groupOf("src/components/admin/usage/MonthNavigator.tsx"), "components/admin");
 	assert.equal(groupOf("src/routes/_authenticated/w/$workspaceSlug/index.tsx"), "routes");
@@ -12,7 +12,7 @@ test("groups a component by its area and anything else by its directory under sr
 	assert.equal(groupOf("src/main.tsx"), "src");
 });
 
-test("sums each kind and the files per directory, with a total row", () => {
+void test("sums each kind and the files per directory, with a total row", () => {
 	assert.equal(
 		ledger({
 			"src/routes/__root.tsx": { keydown: 2 },
@@ -29,6 +29,6 @@ test("sums each kind and the files per directory, with a total row", () => {
 	);
 });
 
-test("refuses a count that is not a number", () => {
+void test("refuses a count that is not a number", () => {
 	assert.throws(() => ledger({ "src/main.tsx": { focus: "1" } }), /main\.tsx\.focus/u);
 });
