@@ -42,6 +42,7 @@ const SUMMARY_STATE = new Map<string, CopyState>(
 		WITHDRAWN: "WITHDRAWN",
 		DEADLINE_PASSED: "DEADLINE_PASSED",
 		WITHHELD: "WITHHELD",
+		UPDATED_LATER: "UPDATED_LATER",
 	} satisfies Record<FeedbackCopySummary["state"], CopyState>),
 );
 
@@ -109,6 +110,9 @@ export function toCopyOnTheWork(card: FeedbackCard): CopyOnTheWork & CopyCommand
 		}
 		case "WITHHELD": {
 			return { ...commands, copyState: "WITHHELD", item, reason: card.reason };
+		}
+		case "UPDATED_LATER": {
+			return { ...commands, copyState: "UPDATED_LATER", item };
 		}
 		default: {
 			// An open code that a newer server sends.

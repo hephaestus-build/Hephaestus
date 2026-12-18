@@ -407,6 +407,32 @@ export const WithheldOtherReason = meta.story({
 	},
 });
 
+/**
+ * A later review of the same work updated the copy. The newer card has its buttons, so this card offers
+ * none.
+ */
+export const UpdatedLater = meta.story({
+	args: {
+		state: {
+			status: "ready",
+			copy: {
+				revision: REVISION,
+				allowedCommands: [],
+				copyState: "UPDATED_LATER",
+				item: ITEM,
+			},
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(
+			canvas.getByText(
+				"A later review of this work updated the copy. Use the newer card for this work to manage it.",
+			),
+		).toBeVisible();
+		await expect(canvas.queryByRole("button")).toBeNull();
+	},
+});
+
 export const Loading = meta.story({
 	args: { state: { status: "loading" } },
 	play: async ({ canvas }) => {

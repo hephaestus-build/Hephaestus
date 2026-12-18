@@ -365,6 +365,9 @@ function CopyBody({
 		case "WITHHELD": {
 			return <Lead text={COPY_STATE_TEXT.WITHHELD} detail={withheldReasonText(copy.reason)} />;
 		}
+		case "UPDATED_LATER": {
+			return <p className="text-sm">{COPY_STATE_TEXT.UPDATED_LATER}</p>;
+		}
 		case "UNKNOWN": {
 			return <p className="text-sm">{UNKNOWN_COPY_STATE_TEXT}</p>;
 		}

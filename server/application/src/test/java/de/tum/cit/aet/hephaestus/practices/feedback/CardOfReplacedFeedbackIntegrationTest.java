@@ -58,8 +58,8 @@ import tools.jackson.databind.node.MissingNode;
 import tools.jackson.databind.node.ObjectNode;
 
 /**
- * Each live copy on the person's work has one card on their practice page, and the copy decides which: the newest
- * feedback that reads it. A replaced card keeps the copy that no newer card reads, with the commands that take it off
+ * Each live copy on the person's work has one set of controls on their practice page, and the copy decides which card
+ * has them: the newest feedback that reads it. A replaced card keeps the copy that no newer card reads, with the commands that take it off
  * the work and put it back. The page keeps a replaced card with its words for its answer, and otherwise shows only its
  * copy while the copy offers the person a command. No card leaves the page while its copy offers one.
  */
@@ -376,6 +376,64 @@ class CardOfReplacedFeedbackIntegrationTest extends AbstractCardCommandIntegrati
         assertThat(notFound(withdraw(path(first)))).isEqualTo(unknown);
         assertThat(notFound(card(path(between)))).isEqualTo(unknown);
         assertThat(writes()).isEqualTo(writes);
+    }
+
+    /**
+     * The first review of the work posted a copy, with a card for one practice. A later review of the same work has a card
+     * for another practice and edited that copy in place. Both cards are current, and both walk to the edit. The copy has
+     * one set of controls, on the later card. The first card says that a later comment updated its feedback, and takes
+     * no command.
+     */
+    @Test
+    void shouldGiveTheCopyThatALaterReviewEditedOneSetOfControls() {
+        var first = posted();
+        withEvidence(first);
+        UUID later = review(itemId);
+        jdbc.update(
+                "UPDATE feedback SET state = 'REPLACED' WHERE workspace_id = ? AND id = ?",
+                workspace.getId(),
+                feedbackId);
+        var edit = feedback.saveAndFlush(Feedback.builder()
+                .id(FeedbackIds.onWork(workspace.getId(), later, developerId))
+                .workspaceId(workspace.getId())
+                .reviewId(later)
+                .itemId(itemId)
+                .developerId(developerId)
+                .destination(FeedbackDestination.ON_WORK)
+                .state(FeedbackState.DELIVERED)
+                .body("Name the failure case.")
+                .replacesId(feedbackId)
+                .composition(mapper.createObjectNode().put("editOf", feedbackId.toString()))
+                .createdAt(Instant.now())
+                .deliveredAt(Instant.now())
+                .build());
+        summary(edit, FeedbackCopyState.POSTED);
+        var newest = page(developerId, later, Instant.now());
+        withEvidence(newest);
+        long writes = writes();
+
+        var earlier = card(first);
+        assertThat(earlier.path("copyState").asString()).isEqualTo("UPDATED_LATER");
+        assertThat(allowed(earlier)).isEmpty();
+        assertThat(onThePage(first).path("copy").path("state").asString()).isEqualTo("UPDATED_LATER");
+        assertThat(rejected(
+                        send(first, UUID.randomUUID(), earlier.path("revision").asString(), "WITHDRAW")))
+                .isEqualTo("card-command.rejected.not-allowed-now");
+        assertThat(writes()).isEqualTo(writes);
+
+        var owner = card(newest);
+        assertThat(owner.path("copyState").asString()).isEqualTo("POSTED");
+        assertThat(allowed(owner)).containsExactly("WITHDRAW");
+        assertThat(onThePage(newest).path("copy").path("state").asString()).isEqualTo("POSTED");
+        accepted(send(newest, UUID.randomUUID(), owner.path("revision").asString(), "WITHDRAW"));
+        assertThat(jdbc.queryForList(
+                        "SELECT feedback_id FROM feedback_decision WHERE workspace_id = ? AND action = 'WITHDRAW'",
+                        UUID.class,
+                        workspace.getId()))
+                .containsExactly(edit.getId());
+        assertThat(jdbc.queryForList(
+                        "SELECT feedback_id FROM card_command WHERE workspace_id = ?", UUID.class, workspace.getId()))
+                .containsExactly(newest);
     }
 
     /**

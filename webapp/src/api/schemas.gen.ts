@@ -4620,6 +4620,7 @@ export const FeedbackCardSchema = {
 			POSTING: "#/components/schemas/WriteStartedCard",
 			READBACK_FAILED: "#/components/schemas/WriteStartedCard",
 			STAGED: "#/components/schemas/StagedCard",
+			UPDATED_LATER: "#/components/schemas/UpdatedLaterCard",
 			WITHDRAWN: "#/components/schemas/WithdrawnCard",
 			WITHHELD: "#/components/schemas/WithheldCard",
 		},
@@ -4647,6 +4648,9 @@ export const FeedbackCardSchema = {
 		{
 			$ref: "#/components/schemas/WithheldCard",
 		},
+		{
+			$ref: "#/components/schemas/UpdatedLaterCard",
+		},
 	],
 } as const;
 
@@ -4661,6 +4665,7 @@ export const FeedbackCardCopyStateSchema = {
 		"WITHDRAWN",
 		"DEADLINE_PASSED",
 		"WITHHELD",
+		"UPDATED_LATER",
 	],
 } as const;
 
@@ -22271,6 +22276,35 @@ export const UpdateWorkspaceTokenRequestSchema = {
 		},
 	},
 	required: ["personalAccessToken"],
+} as const;
+
+export const UpdatedLaterCardSchema = {
+	type: "object",
+	description:
+		"A later review of the same work edited or replaced this feedback's copy, and that review's card reads it. This card\n offers no command: one copy has one set of controls.",
+	properties: {
+		allowedCommands: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/CardCommandKind",
+			},
+		},
+		copyState: {
+			type: "string",
+			enum: ["UPDATED_LATER"],
+		},
+		item: {
+			$ref: "#/components/schemas/ItemRef",
+		},
+		pendingCommand: {
+			$ref: "#/components/schemas/CardCommand",
+		},
+		revision: {
+			type: "string",
+			description: "Digest of every row the card read. A command names it.",
+		},
+	},
+	required: ["allowedCommands", "copyState", "item", "revision"],
 } as const;
 
 export const UsageFigureSchema = {

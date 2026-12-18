@@ -63,6 +63,16 @@ describe("the card read as the copy on the work", () => {
 		});
 	});
 
+	it("reads a copy that a later review updated, with no command of its own", () => {
+		expect(toCopyOnTheWork({ ...read, copyState: "UPDATED_LATER" })).toStrictEqual({
+			revision: "rev-1",
+			allowedCommands: [],
+			pendingCommand: undefined,
+			copyState: "UPDATED_LATER",
+			item,
+		});
+	});
+
 	it.each(["APPROVAL_REQUIRED", "SOMETHING_NEW"])(
 		"reads the copy state %s as one this page cannot show, with no words or problems",
 		(copyState) => {
@@ -88,6 +98,12 @@ describe("the page's summary of a card's copy", () => {
 			copyState: "STAGED",
 			deadlineAt: deadline,
 		});
+	});
+
+	it("reads the summary of a copy that a later review updated", () => {
+		expect(toCopySummary({ state: "UPDATED_LATER", deadline: null }).copyState).toBe(
+			"UPDATED_LATER",
+		);
 	});
 
 	it.each(["APPROVAL_REQUIRED", "SOMETHING_NEW"])(

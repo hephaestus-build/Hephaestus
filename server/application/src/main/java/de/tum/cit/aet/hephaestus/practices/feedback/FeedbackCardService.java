@@ -117,14 +117,16 @@ public class FeedbackCardService {
         owners.ofWorkspaceJob(workspaceId);
         var row = carded.row();
         var facts = facts(workspaceId, developerId, row == null ? List.of() : List.of(row));
-        var status = row == null ? Status.of(FeedbackCardCopyState.NONE) : status(row, developerId, facts);
+        var status = status(carded, developerId, facts);
         if (!held(carded, status.state(), developerId, facts)) throw unknown(feedbackId);
         // A card whose words the page does not show shows only its copy: none of the copy's words or problems either.
         boolean copyOnly = (carded.replaced() && !carded.kept())
                 || !pageWords.withWords(workspaceId, List.of(carded.page())).contains(feedbackId);
-        FeedbackCardDTO card = row == null
-                ? new FeedbackCardDTO.NoCopy(carded.item())
-                : card(row, carded.item(), status, facts, copyOnly);
+        FeedbackCardDTO card = row != null
+                ? card(row, carded.item(), status, facts, copyOnly)
+                : carded.updatedLater()
+                        ? new FeedbackCardDTO.UpdatedLater(carded.item())
+                        : new FeedbackCardDTO.NoCopy(carded.item());
         return new Read(
                 withCommands(card, status.state(), row, carded.replaced() || copyOnly, developerId, facts),
                 developerId,
@@ -170,7 +172,7 @@ public class FeedbackCardService {
         var cards = new HashMap<UUID, CardCopy>();
         carded.cards().forEach((id, card) -> {
             var row = card.row();
-            var status = row == null ? Status.of(FeedbackCardCopyState.NONE) : status(row, developerId, facts);
+            var status = status(card, developerId, facts);
             if (held(card, status.state(), developerId, facts))
                 cards.put(
                         id,
@@ -189,19 +191,25 @@ public class FeedbackCardService {
 
     /**
      * A practice-page feedback that has a card: the feedback, its work, the on-work feedback whose copy the card reads,
-     * whether newer feedback replaced it, and whether the page keeps it whatever its copy says: current feedback, and
-     * replaced feedback that the page keeps for its answer.
+     * whether newer feedback replaced it, whether the page keeps it whatever its copy says (current feedback, and replaced
+     * feedback that the page keeps for its answer), and whether a later review's card took over its copy. Such a card
+     * reads no copy and has no controls: the copy has one set of them ({@link FeedbackCopyWalk#readers}).
      */
     private record Carded(
-            Feedback page, ItemRefDTO item, @Nullable Feedback row, boolean replaced, boolean kept) {}
+            Feedback page,
+            ItemRefDTO item,
+            @Nullable Feedback row,
+            boolean replaced,
+            boolean kept,
+            boolean updatedLater) {}
 
     /** The cards, and the replaced feedback among them that the caller did not ask about. */
     private record CardedRead(Map<UUID, Carded> cards, List<Feedback> discovered) {}
 
     /**
-     * The cards of these practice-page feedback. Every card of current feedback reads its copy. A replaced feedback has a
-     * card only if it reads its copy ({@link FeedbackCopyWalk#readers}), so the read also takes each other feedback of
-     * the person on the same work. With {@code withLiveCopies}, it also takes the feedback on each work where the person
+     * The cards of these practice-page feedback. A card of current feedback reads its copy, unless a later review's card
+     * reads it. A replaced feedback has a card only if it reads its copy ({@link FeedbackCopyWalk#readers}). Both rules
+     * look at every other feedback of the person on the same work, so the read takes it too. With {@code withLiveCopies}, it also takes the feedback on each work where the person
      * has a copy that reached the work, and cards the replaced ones that read their copy.
      */
     private CardedRead carded(
@@ -214,11 +222,8 @@ public class FeedbackCardService {
                             && row.getDestination() == FeedbackDestination.PRACTICE_PAGE
                             && CARDED.contains(row.getState()))
                     .forEach(row -> pages.put(row.getId(), row));
-        var sameWork = pages.values().stream()
-                .filter(row -> row.getState() == FeedbackState.REPLACED)
-                .map(Feedback::getReviewId)
-                .distinct()
-                .toArray(UUID[]::new);
+        var sameWork =
+                pages.values().stream().map(Feedback::getReviewId).distinct().toArray(UUID[]::new);
         if (sameWork.length > 0 || withLiveCopies)
             feedback.findPracticePageOnTheSameWork(workspaceId, developerId, sameWork, withLiveCopies)
                     .forEach(row -> pages.putIfAbsent(row.getId(), row));
@@ -244,17 +249,15 @@ public class FeedbackCardService {
             var row = composed == null ? null : current.get(composed.getId());
             if (row != null) rows.put(page.getId(), row);
         });
-        var readers = FeedbackCopyWalk.readers(
-                pages.values(),
-                rows.entrySet().stream()
-                        .collect(Collectors.toMap(
-                                Map.Entry::getKey, entry -> entry.getValue().getId())));
+        var readers = FeedbackCopyWalk.readers(pages.values(), rows);
         var carded = new HashMap<UUID, Carded>();
         var discovered = new ArrayList<Feedback>();
         for (var page : pages.values()) {
             boolean isReplaced = page.getState() == FeedbackState.REPLACED;
+            boolean updatedLater = readers.updatedLater().contains(page.getId());
             // Another feedback of the same work is the card of its copy, or the caller did not ask for a current one.
-            if (!readers.contains(page.getId()) || (!isReplaced && !asked.contains(page.getId()))) continue;
+            if ((!readers.reading().contains(page.getId()) && !updatedLater)
+                    || (!isReplaced && !asked.contains(page.getId()))) continue;
             Long itemId = itemIds.get(page.getReviewId());
             var item = itemId == null ? null : references.get(itemId);
             if (item == null || !walk.takesCopy(item.ref().kind())) continue;
@@ -263,9 +266,10 @@ public class FeedbackCardService {
                     new Carded(
                             page,
                             item.reference(),
-                            rows.get(page.getId()),
+                            updatedLater ? null : rows.get(page.getId()),
                             isReplaced,
-                            !isReplaced || kept.contains(page.getId())));
+                            !isReplaced || kept.contains(page.getId()),
+                            updatedLater));
             if (!asked.contains(page.getId())) discovered.add(page);
         }
         return new CardedRead(carded, discovered);
@@ -487,6 +491,13 @@ public class FeedbackCardService {
         }
     }
 
+    /** What the card says about its copy: a later review's card has it, the card has none, or its rows decide. */
+    private Status status(Carded carded, long developerId, Facts facts) {
+        var row = carded.row();
+        if (carded.updatedLater()) return Status.of(FeedbackCardCopyState.UPDATED_LATER);
+        return row == null ? Status.of(FeedbackCardCopyState.NONE) : status(row, developerId, facts);
+    }
+
     /**
      * The rules of CARD-COMMANDS § 3.4 with § 11 G2, G3, G6 and G7, in order; the first that matches decides. A state
      * that {@link FeedbackState#VISIBLE_TO_DEVELOPER} keeps from the person reads as no copy.
@@ -598,6 +609,7 @@ public class FeedbackCardService {
                 new FeedbackCardDTO.DeadlinePassed(
                         item, copyOnly ? NO_WORDS : missedWords(row, own, facts.incorrectCopies()));
             case WITHHELD -> new FeedbackCardDTO.Withheld(item, Objects.requireNonNull(status.reason()));
+            case UPDATED_LATER -> new FeedbackCardDTO.UpdatedLater(item);
         };
     }
 

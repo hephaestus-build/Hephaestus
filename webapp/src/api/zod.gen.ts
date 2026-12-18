@@ -1066,6 +1066,7 @@ export const zFeedbackCardCopyState = z.enum([
 	"WITHDRAWN",
 	"DEADLINE_PASSED",
 	"WITHHELD",
+	"UPDATED_LATER",
 ]);
 
 /**
@@ -7909,6 +7910,18 @@ export const zUpdateWorkspaceTokenRequest = z.object({
 });
 
 /**
+ * A later review of the same work edited or replaced this feedback's copy, and that review's card reads it. This card
+ * offers no command: one copy has one set of controls.
+ */
+export const zUpdatedLaterCard = z.object({
+	allowedCommands: z.array(zCardCommandKind),
+	copyState: z.enum(["UPDATED_LATER"]),
+	item: zItemRef,
+	pendingCommand: zCardCommand.optional(),
+	revision: z.string(),
+});
+
+/**
  * Extensible enum: a client accepts a value that the examples do not name.
  */
 export const zUsageFigure = z.string();
@@ -9028,6 +9041,7 @@ export const zFeedbackCard = z.discriminatedUnion("copyState", [
 	zWithdrawnCard.extend({ copyState: z.literal("WITHDRAWN") }),
 	zDeadlinePassedCard.extend({ copyState: z.literal("DEADLINE_PASSED") }),
 	zWithheldCard.extend({ copyState: z.literal("WITHHELD") }),
+	zUpdatedLaterCard.extend({ copyState: z.literal("UPDATED_LATER") }),
 ]);
 
 /**
