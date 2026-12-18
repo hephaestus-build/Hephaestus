@@ -161,11 +161,17 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
             Map.of(Reader.MEMBER, Reader.REMOVED, Reader.ADMIN_MEMBER, Reader.ADMIN_OUTSIDE);
 
     /**
-     * Reads that are gone for everyone while team mentoring is off: each answers 404 to a reader it answered while on.
-     * The team project lists say that team projects are not available, which an empty list could not.
+     * Reads that are gone for everyone while team mentoring is off: each answers 404 to a reader it answered while on,
+     * the same to every admin, in the team or not. They say that team projects are not available, which an empty
+     * answer could not: the team project lists, and the admin's reads of a project's work end and of the workspace's
+     * team work retention.
      */
     private static final Set<String> GONE_WHILE_OFF = Set.of(
-            W + "/team-projects/mine", W + "/admin/team-projects", W + "/admin/team-projects/{teamId}/join-link");
+            W + "/team-projects/mine",
+            W + "/admin/team-projects",
+            W + "/admin/team-projects/{teamId}/join-link",
+            W + "/admin/team-projects/{teamProjectId}/work-end",
+            W + "/admin/team-work/retention");
 
     /**
      * GET routes that the sweep does not probe, by path below the API prefix, with the reason. A route that serves review
