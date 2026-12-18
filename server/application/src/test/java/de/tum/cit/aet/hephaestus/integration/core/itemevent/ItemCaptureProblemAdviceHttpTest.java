@@ -12,7 +12,9 @@ import de.tum.cit.aet.hephaestus.core.web.MentoringCopy;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.http.HttpHeaders;
@@ -30,7 +32,7 @@ import org.springframework.web.bind.annotation.RestController;
 @Tag("unit")
 class ItemCaptureProblemAdviceHttpTest extends BaseUnitTest {
     private final MockMvc mvc = MockMvcBuilders.standaloneSetup(new CapturingController())
-            .setControllerAdvice(new ItemCaptureProblemAdvice(), new GlobalControllerAdvice())
+            .setControllerAdvice(new ItemCaptureProblemAdvice(new SimpleMeterRegistry()), new GlobalControllerAdvice())
             .build();
 
     @ParameterizedTest
@@ -49,10 +51,23 @@ class ItemCaptureProblemAdviceHttpTest extends BaseUnitTest {
                 .andExpect(jsonPath("$.detail").value(MentoringCopy.text(label)));
     }
 
+    /** An invalid record that Hephaestus stored itself is the server's fault: the answer says only that it could not read. */
+    @Test
+    void shouldAnswerAnInvalidStoredRecordWith500ThatSaysOnlyThatHephaestusCouldNotRead() throws Exception {
+        var label = MentoringCopy.code("work-unreadable.", ItemCaptureCode.STORED_RECORD_INVALID);
+        mvc.perform(get("/capture/{code}", ItemCaptureCode.STORED_RECORD_INVALID.name()))
+                .andExpect(status().isInternalServerError())
+                .andExpect(header().doesNotExist(HttpHeaders.RETRY_AFTER))
+                .andExpect(jsonPath("$.type")
+                        .value(ProblemType.WORK_UNREADABLE.uri().toString()))
+                .andExpect(jsonPath("$.label.code").value(label))
+                .andExpect(jsonPath("$.detail").value("Hephaestus could not read this work."));
+    }
+
     @ParameterizedTest
     @EnumSource(
             value = ItemCaptureCode.class,
-            names = {"SOURCE_NOT_READY", "CAPTURE_FAILED", "CHECKOUT_UNVERIFIED"},
+            names = {"SOURCE_NOT_READY", "CAPTURE_FAILED", "CHECKOUT_UNVERIFIED", "STORED_RECORD_INVALID"},
             mode = EnumSource.Mode.EXCLUDE)
     void shouldAnswerEveryOtherCodeWith422AndNoRetryAfter(ItemCaptureCode code) throws Exception {
         mvc.perform(get("/capture/{code}", code.name()))

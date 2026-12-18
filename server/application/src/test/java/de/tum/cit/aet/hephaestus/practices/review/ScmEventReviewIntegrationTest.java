@@ -2231,11 +2231,11 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
 
     @ParameterizedTest
     @ValueSource(strings = {"{sourceId}", "{work,sourceId}"})
-    void shouldRetryAnOccasionWhoseRetainedRecordNamesOtherWork(String path) {
+    void shouldWithholdAnOccasionWhoseRetainedRecordNamesOtherWork(String path) {
         var prepared = prepare(IdentityProviderType.GITHUB, false);
         var occasion = waitingOccasion(prepared);
-        // The record still reads, but it names other work, at its top or in its work: a corrupt record, never a reason
-        // to withhold.
+        // The record still reads, but it names other work, at its top or in its work: a corrupt record that only a repair
+        // helps.
         jdbc.update(
                 "UPDATE item_event SET evidence = jsonb_set(evidence, CAST(? AS text[]), '0') WHERE id = ?",
                 path,
@@ -2243,17 +2243,20 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         assertThatThrownBy(() -> source.pinOccasion(prepared.item(), prepared.version(), occasion.getId()))
                 .isInstanceOfSatisfying(
                         ItemCaptureException.class,
-                        failure -> assertThat(failure.code()).isEqualTo(ItemCaptureCode.CAPTURE_FAILED));
+                        failure -> assertThat(failure.code()).isEqualTo(ItemCaptureCode.STORED_RECORD_INVALID));
 
         offerAgain(prepared, occasion);
 
-        assertThat(events.findById(occasion.getId()).orElseThrow().getState()).isEqualTo(ItemEventState.WAITING);
+        // No retry repairs the record: the occasion is withheld with no usable record, and the publication completes.
+        var decided = events.findById(occasion.getId()).orElseThrow();
+        assertThat(decided.getState()).isEqualTo(ItemEventState.WITHHELD);
+        assertThat(decided.getReason()).isEqualTo(ReviewRequestReason.OCCASION_EVIDENCE_UNAVAILABLE);
         assertThat(itemReviews(prepared)).isEmpty();
-        assertThat(incompletePublications(occasion)).containsExactly("FAILED");
+        assertThat(incompletePublications(occasion)).isEmpty();
     }
 
     @Test
-    void shouldRetryAnOccasionWhoseRetainedRecordPinsAnotherVersionThanItsOccasion() {
+    void shouldWithholdAnOccasionWhoseRetainedRecordPinsAnotherVersionThanItsOccasion() {
         var prepared = prepare(IdentityProviderType.GITHUB, false);
         var occasion = waitingOccasion(prepared);
         // One hex digit of the retained digest changes. The occasion's own version, the base and the head stay.
@@ -2265,20 +2268,24 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         assertThatThrownBy(() -> source.pinOccasion(prepared.item(), prepared.version(), occasion.getId()))
                 .isInstanceOfSatisfying(
                         ItemCaptureException.class,
-                        failure -> assertThat(failure.code()).isEqualTo(ItemCaptureCode.CAPTURE_FAILED));
+                        failure -> assertThat(failure.code()).isEqualTo(ItemCaptureCode.STORED_RECORD_INVALID));
 
         offerAgain(prepared, occasion);
 
-        assertThat(events.findById(occasion.getId()).orElseThrow().getState()).isEqualTo(ItemEventState.WAITING);
+        // No retry repairs the record: the occasion is withheld with no usable record, and the publication completes.
+        var decided = events.findById(occasion.getId()).orElseThrow();
+        assertThat(decided.getState()).isEqualTo(ItemEventState.WITHHELD);
+        assertThat(decided.getReason()).isEqualTo(ReviewRequestReason.OCCASION_EVIDENCE_UNAVAILABLE);
         assertThat(itemReviews(prepared)).isEmpty();
-        assertThat(incompletePublications(occasion)).containsExactly("FAILED");
+        assertThat(incompletePublications(occasion)).isEmpty();
     }
 
     @Test
-    void shouldRetryAPinnedOccasionWhoseRetainedRecordPinsNoVersion() {
+    void shouldWithholdAPinnedOccasionWhoseRetainedRecordPinsNoVersion() {
         var prepared = prepare(IdentityProviderType.GITHUB, false);
         var occasion = waitingOccasion(prepared);
-        // The record reads as an unpinned one, while the ledger pinned the occasion: a corrupt record, never a stop.
+        // The record reads as an unpinned one, while the ledger pinned the occasion: a corrupt record that only a repair
+        // helps. A manual request still captures the current work.
         jdbc.update(
                 "UPDATE item_event SET evidence = jsonb_set(jsonb_set(jsonb_set(evidence, '{itemVersion}', 'null'),"
                         + " '{baseVersion}', 'null'), '{work,base}', 'null') WHERE id = ?",
@@ -2286,13 +2293,16 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         assertThatThrownBy(() -> source.pinOccasion(prepared.item(), prepared.version(), occasion.getId()))
                 .isInstanceOfSatisfying(
                         ItemCaptureException.class,
-                        failure -> assertThat(failure.code()).isEqualTo(ItemCaptureCode.CAPTURE_FAILED));
+                        failure -> assertThat(failure.code()).isEqualTo(ItemCaptureCode.STORED_RECORD_INVALID));
 
         offerAgain(prepared, occasion);
 
-        assertThat(events.findById(occasion.getId()).orElseThrow().getState()).isEqualTo(ItemEventState.WAITING);
+        // No retry repairs the record: the occasion is withheld with no usable record, and the publication completes.
+        var decided = events.findById(occasion.getId()).orElseThrow();
+        assertThat(decided.getState()).isEqualTo(ItemEventState.WITHHELD);
+        assertThat(decided.getReason()).isEqualTo(ReviewRequestReason.OCCASION_EVIDENCE_UNAVAILABLE);
         assertThat(itemReviews(prepared)).isEmpty();
-        assertThat(incompletePublications(occasion)).containsExactly("FAILED");
+        assertThat(incompletePublications(occasion)).isEmpty();
     }
 
     @Test
@@ -4158,7 +4168,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
     }
 
     @Test
-    void shouldKeepAWaitingOccasionWaitingWhenItsRetainedRecordIsCorrupt() {
+    void shouldWithholdAWaitingOccasionWhenItsRetainedRecordIsCorrupt() {
         var prepared = prepare(IdentityProviderType.GITHUB, false);
         long workspaceId = prepared.item().workspaceId();
         when(budget.canRequest(anyLong(), eq(ReviewKind.ITEM), isNull())).thenReturn(false);
@@ -4167,28 +4177,18 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         when(budget.canRequest(anyLong(), eq(ReviewKind.ITEM), isNull())).thenReturn(true);
         jdbc.update("UPDATE item_event SET evidence = '{\"schema\":99}' WHERE id = ?", occasion.getId());
 
-        // A corrupt record is a fault, not a missing original: it fails and is offered again, never withheld.
+        // A corrupt record is no missing original, and no retry repairs it: the occasion is withheld with no usable
+        // record, an operator reads an error, and the publication completes.
         assertThatThrownBy(() -> source.pinOccasion(prepared.item(), prepared.version(), occasion.getId()))
                 .isInstanceOfSatisfying(
                         ItemCaptureException.class,
-                        failure -> assertThat(failure.code()).isEqualTo(ItemCaptureCode.CAPTURE_FAILED));
+                        failure -> assertThat(failure.code()).isEqualTo(ItemCaptureCode.STORED_RECORD_INVALID));
         transactions.executeWithoutResult(ignored -> publisher.publishEvent(new ItemEventRecorded(
                 workspaceId, occasion.getId(), prepared.item().itemId())));
-        // The AFTER_COMMIT listener records its fault for retry; it does not throw back to the publisher.
-        assertThat(jdbc.queryForList(
-                        "SELECT status FROM event_publication WHERE event_type=?"
-                                + " AND serialized_event::jsonb->>'eventId'=? AND completion_date IS NULL",
-                        String.class,
-                        ItemEventRecorded.class.getName(),
-                        occasion.getId().toString()))
-                .containsExactly("FAILED");
-        var stillWaiting = events.findById(occasion.getId()).orElseThrow();
-        assertThat(OccasionSettlement.next(
-                        occasion.getState(), OccasionSettlement.Role.NEWEST, OccasionSettlement.Outcome.FAULT, null))
-                .isEmpty();
-        assertThat(stillWaiting.getState()).isEqualTo(occasion.getState());
-        assertThat(stillWaiting.getReason()).isEqualTo(occasion.getReason());
-        assertThat(stillWaiting.getDecidedAt()).isEqualTo(occasion.getDecidedAt());
+        assertThat(incompletePublications(occasion)).isEmpty();
+        var decided = events.findById(occasion.getId()).orElseThrow();
+        assertThat(decided.getState()).isEqualTo(ItemEventState.WITHHELD);
+        assertThat(decided.getReason()).isEqualTo(ReviewRequestReason.OCCASION_EVIDENCE_UNAVAILABLE);
         assertThat(reviews.findByWorkspaceIdAndEventId(workspaceId, occasion.getId()))
                 .isEmpty();
     }

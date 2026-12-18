@@ -132,7 +132,8 @@ Expiry, erasure and removal of the item replace it with a statement of why it is
 
 `OCCASION_EVIDENCE_UNAVAILABLE` marks a withheld item event for which Hephaestus has no usable record of the original work.
 The source could not read a version or a fence, or the retained occasion evidence is missing, expired, erased or too large to keep.
-The same name is the source capture code that causes it.
+It also marks an occasion whose record is not valid, or whose work holds a kind of file that Hephaestus cannot read.
+The source capture code of the same name causes it, and so do `STORED_RECORD_INVALID` and `UNREADABLE_FILE_KIND`.
 It is not `EVIDENCE_TOO_LARGE`: there the record exists, and it is too large for a review.
 
 ### Origins

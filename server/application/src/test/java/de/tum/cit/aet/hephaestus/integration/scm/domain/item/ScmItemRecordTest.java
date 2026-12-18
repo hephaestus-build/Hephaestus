@@ -346,6 +346,29 @@ class ScmItemRecordTest extends BaseUnitTest {
         verifyNoInteractions(items, repositories, workLookup);
     }
 
+    /** A stored request whose capture contract this server no longer reads fails on every attempt. */
+    @Test
+    void shouldRefuseARequestOfAnUnavailableCaptureContractAsAnInvalidStoredRecord() {
+        var pinned = snapshot("scm.repository");
+        var repository = new Repository();
+        repository.setId(3L);
+        repository.setNameWithOwner("owner/repository");
+        when(repositories.findById(3L)).thenReturn(Optional.of(repository));
+        when(access.authorize(1, repository)).thenReturn(Objects.requireNonNull(pinned.integration()));
+        when(access.remote(1, repository))
+                .thenReturn(new ScmRepositoryAccess.Remote(
+                        new RepositoryKey(1, 3),
+                        "https://scm.example/owner/repository.git",
+                        mock(ScmTokenSource.class)));
+        var request = new CaptureRequest(
+                UUID.randomUUID(), UUID.randomUUID(), 0, Set.of(RepositoryTreeContentSource.KIND), "2.0.0", 3);
+
+        assertThatThrownBy(() -> service.captureEach(pinned, List.of(request), ScmCapturePreparation.fromMirror()))
+                .isInstanceOfSatisfying(
+                        ItemCaptureException.class,
+                        failure -> assertThat(failure.code()).isEqualTo(ItemCaptureCode.STORED_RECORD_INVALID));
+    }
+
     @Test
     void shouldRefuseMissingOrMalformedGovernedBytesWithoutFallingBackToCurrentState() {
         var pinned = snapshot("scm.issue");
@@ -360,7 +383,7 @@ class ScmItemRecordTest extends BaseUnitTest {
             assertThatThrownBy(() -> source.record(pinned, files))
                     .isInstanceOfSatisfying(
                             ItemCaptureException.class,
-                            failure -> assertThat(failure.code()).isEqualTo(ItemCaptureCode.CAPTURE_FAILED));
+                            failure -> assertThat(failure.code()).isEqualTo(ItemCaptureCode.STORED_RECORD_INVALID));
         }
         verifyNoInteractions(items, repositories, workLookup);
     }

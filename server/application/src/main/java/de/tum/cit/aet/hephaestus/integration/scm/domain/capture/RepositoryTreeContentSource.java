@@ -148,17 +148,20 @@ public class RepositoryTreeContentSource {
         ScmCapturedWork metadata = request.work();
         if (metadata.repositoryId() <= 0) {
             throw new ItemCaptureException(
-                    ItemCaptureCode.CAPTURE_FAILED, "Pull request job has no repository_id: jobId=" + request.jobId());
+                    ItemCaptureCode.STORED_RECORD_INVALID,
+                    "Pull request job has no repository_id: jobId=" + request.jobId());
         }
         String commitSha = metadata.head();
         if (commitSha == null || commitSha.isBlank()) {
             throw new ItemCaptureException(
-                    ItemCaptureCode.CAPTURE_FAILED, "Pull request job has no commit_sha: jobId=" + request.jobId());
+                    ItemCaptureCode.STORED_RECORD_INVALID,
+                    "Pull request job has no commit_sha: jobId=" + request.jobId());
         }
         String base = metadata.base();
         if (base == null || base.isBlank()) {
             throw new ItemCaptureException(
-                    ItemCaptureCode.CAPTURE_FAILED, "Pull request job has no base commit: jobId=" + request.jobId());
+                    ItemCaptureCode.STORED_RECORD_INVALID,
+                    "Pull request job has no base commit: jobId=" + request.jobId());
         }
         long repositoryId = metadata.repositoryId();
         if (!gitRepositoryManager.isRepositoryCloned(new RepositoryKey(request.workspaceId(), repositoryId))) {

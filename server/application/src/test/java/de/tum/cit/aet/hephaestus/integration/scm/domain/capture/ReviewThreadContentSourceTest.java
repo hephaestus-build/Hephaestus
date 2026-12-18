@@ -2,9 +2,12 @@ package de.tum.cit.aet.hephaestus.integration.scm.domain.capture;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.agent.context.JobFolderIndexBuilder;
@@ -19,6 +22,8 @@ import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderTyp
 import de.tum.cit.aet.hephaestus.integration.core.spi.AboutRole;
 import de.tum.cit.aet.hephaestus.integration.core.spi.DeliveredPullRequestCommentLookup;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IdentityProviderLookup;
+import de.tum.cit.aet.hephaestus.integration.core.spi.ItemCaptureCode;
+import de.tum.cit.aet.hephaestus.integration.core.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequest;
@@ -48,6 +53,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
 import org.springframework.test.util.ReflectionTestUtils;
+import tools.jackson.core.exc.StreamWriteException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
@@ -209,6 +215,20 @@ class ReviewThreadContentSourceTest extends BaseUnitTest {
                 .containsEntry(ReviewThreadContentSource.KIND, SourceCompleteness.PARTIAL);
         assertThat(contribution.captureLimitations().get(ReviewThreadContentSource.KIND))
                 .containsExactly(ScmCapturedWork.DISCUSSION_NOT_READ_WHOLE);
+    }
+
+    /** Stored threads that Hephaestus cannot write as a record read the same on every attempt: no retry passes. */
+    @Test
+    void shouldRefuseThreadsThatCannotBeWrittenAsAnInvalidStoredRecord() {
+        var failing = spy(objectMapper);
+        doThrow(StreamWriteException.class).when(failing).createArrayNode();
+        var source = new ReviewThreadContentSource(
+                failing, pullRequestRepository, threadRepository, reviewRepository, deliveredComments);
+
+        assertThatThrownBy(() -> source.capture(request(metadataWithPr()), Set.of(ReviewThreadContentSource.KIND)))
+                .isInstanceOfSatisfying(
+                        ItemCaptureException.class,
+                        failure -> assertThat(failure.code()).isEqualTo(ItemCaptureCode.STORED_RECORD_INVALID));
     }
 
     @Test

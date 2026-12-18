@@ -351,7 +351,9 @@
   "work-unreadable.source-too-large": "Hephaestus cannot read this work, because its source is larger than the capture limit.",
   "work-unreadable.occasion-evidence-unavailable": "Hephaestus cannot read this work as it was then, because no record of it was kept.",
   "work-unreadable.source-not-ready": "Hephaestus cannot read this work yet, because its source is not ready. Try again later.",
-  "work-unreadable.capture-failed": "Hephaestus could not read this work.",
+  "work-unreadable.capture-failed": "Hephaestus could not read this work. Try again later.",
   "work-unreadable.checkout-unverified": "Hephaestus could not verify its copy of this work. Try again later.",
+  "work-unreadable.unreadable-file-kind": "Hephaestus cannot read this work, because it cannot read this kind of file.",
+  "work-unreadable.stored-record-invalid": "Hephaestus could not read this work.",
   "problem.work-unreadable": "Hephaestus cannot read this work now."
 }

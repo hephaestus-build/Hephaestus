@@ -9,9 +9,11 @@ import ch.qos.logback.core.read.ListAppender;
 import de.tum.cit.aet.hephaestus.core.exception.ProblemType;
 import de.tum.cit.aet.hephaestus.core.web.LabelDTO;
 import de.tum.cit.aet.hephaestus.core.web.MentoringCopy;
+import de.tum.cit.aet.hephaestus.integration.core.metrics.IntegrationCoreMetrics;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
@@ -22,9 +24,11 @@ import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
+import org.springframework.http.ResponseEntity;
 
 class ItemCaptureProblemAdviceTest extends BaseUnitTest {
-    private final ItemCaptureProblemAdvice advice = new ItemCaptureProblemAdvice();
+    private final SimpleMeterRegistry meters = new SimpleMeterRegistry();
+    private final ItemCaptureProblemAdvice advice = new ItemCaptureProblemAdvice(meters);
 
     @ParameterizedTest
     @EnumSource(
@@ -34,6 +38,7 @@ class ItemCaptureProblemAdviceTest extends BaseUnitTest {
                 "ITEM_NOT_VISIBLE",
                 "VERSION_UNAVAILABLE",
                 "SOURCE_TOO_LARGE",
+                "UNREADABLE_FILE_KIND",
                 "OCCASION_EVIDENCE_UNAVAILABLE"
             })
     void shouldAnswerALastingConditionWith422AndItsCaptureCode(ItemCaptureCode code) {
@@ -106,6 +111,44 @@ class ItemCaptureProblemAdviceTest extends BaseUnitTest {
                         "Hephaestus cannot read this work, because the work or the version to read is not available.")
                 .doesNotContain("removed")
                 .doesNotContain(site);
+    }
+
+    /**
+     * An invalid record that Hephaestus stored itself answers 500 with only "could not read". The operator reads an error
+     * with the record's id and a count, never the cause's message, which can quote the record.
+     */
+    @Test
+    void shouldAnswerAnInvalidStoredRecordWith500AndTellTheOperatorWithoutItsContent() {
+        var logger = (Logger) LoggerFactory.getLogger(ItemCaptureProblemAdvice.class);
+        var appender = new ListAppender<ILoggingEvent>();
+        appender.start();
+        logger.addAppender(appender);
+        ResponseEntity<ProblemDetail> answer;
+        try {
+            var cause = new IllegalArgumentException("Unexpected character: 'private words of the work'");
+            answer = advice.handle(new ItemCaptureException(
+                    ItemCaptureCode.STORED_RECORD_INVALID, "Retained occasion evidence is unreadable: eventId=9", cause));
+        } finally {
+            logger.detachAppender(appender);
+        }
+
+        assertThat(answer.getStatusCode()).isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR);
+        assertThat(answer.getHeaders().containsHeader(HttpHeaders.RETRY_AFTER)).isFalse();
+        var code = MentoringCopy.code("work-unreadable.", ItemCaptureCode.STORED_RECORD_INVALID);
+        assertWorkUnreadable(answer.getBody(), code);
+        assertThat(MentoringCopy.text(code)).isEqualTo("Hephaestus could not read this work.");
+        var line = appender.list.getFirst();
+        assertThat(line.getLevel()).isEqualTo(Level.ERROR);
+        assertThat(line.getThrowableProxy()).isNull();
+        assertThat(line.getKeyValuePairs())
+                .anySatisfy(pair -> assertThat(pair.value).isEqualTo("Retained occasion evidence is unreadable: eventId=9"))
+                .noneSatisfy(pair -> assertThat(String.valueOf(pair.value)).contains("private words"));
+        assertThat(meters.get(IntegrationCoreMetrics.PRACTICE_REVIEW_REFUSED)
+                        .tag("phase", "submission")
+                        .tag("reason", "STORED_RECORD_INVALID")
+                        .counter()
+                        .count())
+                .isEqualTo(1.0);
     }
 
     /** ADR 0125 decision 1: staff never read that a consent is not in place, so it answers as work not visible. */

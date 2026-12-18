@@ -607,6 +607,28 @@ The diff source is `PARTIAL`, with the limitation `CHANGED_FILE_NOT_CAPTURED`. W
 
 A binary file is not text at any size, so leaving it out limits nothing.
 
+### Capture failures
+
+A capture that cannot read the work stops with a capture code.
+The code tells whether another attempt can pass.
+It never becomes a claim about the work.
+
+| Code | Cause | Another attempt | Stop of a review job | Item event | HTTP answer |
+| --- | --- | --- | --- | --- | --- |
+| `CAPTURE_FAILED` | A temporary failure of the provider, the network, the local Git mirror or a file on this server | Yes, the job is queued again | Retried | The publication is sent again | 503 |
+| `SOURCE_TOO_LARGE` | A file or a record of the work is over its byte limit | No | Withheld with `EVIDENCE_TOO_LARGE` | Withheld with `EVIDENCE_TOO_LARGE` | 422 |
+| `UNREADABLE_FILE_KIND` | The work holds a kind of file that Hephaestus cannot read, such as a binary file | No | Withheld with `READINESS_REFUSED` | Withheld with `OCCASION_EVIDENCE_UNAVAILABLE` | 422 |
+| `STORED_RECORD_INVALID` | A record that Hephaestus stored itself is not valid | No | Withheld with `PREPARATION_FAILED` | Withheld with `OCCASION_EVIDENCE_UNAVAILABLE` | 500 |
+
+A stopped job records the code in its preparation diagnosis as `captureCode`.
+Its preparation reason is `REQUIRED_SOURCE_TOO_LARGE` for `SOURCE_TOO_LARGE`, and `REQUIRED_SOURCE_COLLECTION_FAILED` for the other codes.
+
+A stored record is the copy that Hephaestus keeps of the work, such as a retained occasion, a team version or a capture request.
+Only a repair of the record helps, so the server tells the operator.
+It logs the record's id at ERROR, never the record's content.
+It counts the stop on `practice_review_refused_total` with the reason `STORED_RECORD_INVALID`.
+The person who asked sees only that Hephaestus could not read the work.
+
 A practice of an item review stays Queued until capture records it as Ready or Withheld.
 The request does not make it Ready.
 
@@ -651,9 +673,10 @@ Each open practice gets a withheld membership whose reason follows the cause:
 
 - `NOT_RUN` when the reviewed version can no longer be read.
 - `EVIDENCE_TOO_LARGE` when the workspace or a source is over its limit.
-- `PREPARATION_FAILED` for any other preparation failure.
+- `READINESS_REFUSED` when the work holds a kind of file that Hephaestus cannot read.
+- `PREPARATION_FAILED` for any other preparation failure, such as a stored record that is not valid.
 
-The first two reasons are carried, so the next readiness edge selects the practice again.
+The first three reasons are carried, so the next readiness edge selects the practice again.
 With nothing staged, settlement gives the open practices the same reasons.
 
 A consent refusal is not a preparation failure.
@@ -734,7 +757,9 @@ A retained original can exist and still hold more evidence than a review holds.
 Then the occasion ends withheld with `EVIDENCE_TOO_LARGE` on the first attempt, with no retry.
 Older open occasions of the same item go on at their own pinned versions.
 
-Temporary source failures during capture and corrupt retained records remain faults that can be retried.
+Temporary source failures during capture remain faults that can be retried.
+A retained record that is not valid cannot pass again, so its occasion ends withheld with `OCCASION_EVIDENCE_UNAVAILABLE`.
+Older open occasions of the same item keep their own records.
 A manual request still captures the current work under its normal version checks.
 Other item kinds, Slack and Outline retain their existing source contracts.
 

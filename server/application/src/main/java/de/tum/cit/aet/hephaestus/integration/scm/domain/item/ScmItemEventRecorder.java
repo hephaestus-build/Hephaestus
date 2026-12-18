@@ -306,11 +306,12 @@ public class ScmItemEventRecorder {
                     try {
                         completed = occasionEvidence.complete(events.pendingEvidence(workspace, event.id()), version);
                     } catch (ItemCaptureException invalid) {
-                        if (invalid.code() != ItemCaptureCode.CAPTURE_FAILED) throw invalid;
-                        // A bad retained record is local to its occasion, not a failed shared provider read.
+                        if (invalid.code() != ItemCaptureCode.STORED_RECORD_INVALID) throw invalid;
+                        // A bad retained record is local to its occasion, not a failed shared provider read. Only a
+                        // repair of the record helps, so an operator is told.
                         ReviewRefusalRecorder.record(
                                 meters, "submission", invalid.code().name());
-                        log.warn(
+                        log.error(
                                 "Pending occasion evidence could not be completed: workspaceId={}, itemId={}, eventId={}, reason={}",
                                 workspace,
                                 item.itemId(),

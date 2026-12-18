@@ -91,7 +91,9 @@ class DurableListenerFailureArchTest extends HephaestusArchitectureTest {
                                     "integration.scm.domain.workdir.GitRepositoryManager$RepositoryFetchException",
                                     "practices.review.ReviewRequestRefused"),
                             "#5196: kept on purpose. The listener settles the item's absence, an unavailable version,"
-                                    + " missing occasion evidence, evidence that is too large (SOURCE_TOO_LARGE), work"
+                                    + " missing occasion evidence, a record that Hephaestus cannot read"
+                                    + " (UNREADABLE_FILE_KIND, STORED_RECORD_INVALID), evidence that is too large"
+                                    + " (SOURCE_TOO_LARGE), work"
                                     + " that may not be read yet (CONSENT_WITHHELD waits on the newest occasion) and"
                                     + " each refusal that has a reason. The rest repeats only while its cause lasts,"
                                     + " or it names no truthful reason. A capture fault (SOURCE_NOT_READY,"

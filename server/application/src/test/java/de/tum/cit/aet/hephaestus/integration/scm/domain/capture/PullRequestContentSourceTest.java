@@ -6,9 +6,11 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -80,8 +82,10 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.test.util.ReflectionTestUtils;
+import tools.jackson.core.exc.StreamWriteException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectWriter;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 
@@ -200,6 +204,37 @@ class PullRequestContentSourceTest extends BaseUnitTest {
         lenient()
                 .when(gitRepositoryManager.changedPaths(REPOSITORY, BASE, HEAD))
                 .thenReturn(Set.of("a.txt"));
+    }
+
+    /**
+     * A record that Hephaestus built from what it stored and cannot write out is an invalid stored record: no retry
+     * writes it, so the capture says so and keeps the serializer's message out of its own.
+     */
+    @ParameterizedTest
+    @CsvSource({
+        "scm.pull-request.core, Failed to serialize pull request metadata",
+        "scm.pull-request.diff, Failed to serialize the reviewed change",
+        "scm.pull-request.comments, Failed to serialize review comments"
+    })
+    void shouldRefuseARecordThatCannotBeWrittenAsAnInvalidStoredRecord(String kind, String message) {
+        stubGit();
+        var failing = spy(objectMapper);
+        var writer = mock(ObjectWriter.class);
+        when(writer.writeValueAsBytes(any())).thenThrow(StreamWriteException.class);
+        doReturn(writer).when(failing).writerWithDefaultPrettyPrinter();
+        var source = new PullRequestContentSource(
+                failing,
+                gitRepositoryManager,
+                pullRequestRepository,
+                reviewCommentRepository,
+                repositoryPreparer,
+                deliveredCommentLookup);
+
+        assertThatThrownBy(() -> source.capture(request(sampleMetadata()), Set.of(new SourceKind(kind))))
+                .isInstanceOfSatisfying(ItemCaptureException.class, failure -> {
+                    assertThat(failure.code()).isEqualTo(ItemCaptureCode.STORED_RECORD_INVALID);
+                    assertThat(failure).hasMessage(message);
+                });
     }
 
     private Map<String, byte[]> captureFiles(ScmCaptureContext request) {
@@ -1131,14 +1166,35 @@ class PullRequestContentSourceTest extends BaseUnitTest {
             assertThat(record.path("commits").isEmpty()).isTrue();
         }
 
+        /** The same commits have the same size on every attempt, so the size refuses them for good. */
         @Test
-        void shouldFailCaptureWhenThePinnedCommitRecordsExceedTheByteLimit() {
+        void shouldRefuseCommitRecordsOverTheByteLimitAsASourceTooLarge() {
             stubGit();
             emitCommit("x".repeat(4 * 1024 * 1024 + 1));
             assertThatThrownBy(() -> provider.capture(request(sampleMetadata()), Set.of(CORE, DIFF)))
                     .isInstanceOfSatisfying(
                             ItemCaptureException.class,
-                            failure -> assertThat(failure.code()).isEqualTo(ItemCaptureCode.CAPTURE_FAILED));
+                            failure -> assertThat(failure.code()).isEqualTo(ItemCaptureCode.SOURCE_TOO_LARGE));
+        }
+
+        /** A record at the limit fits, and its staged file, which indents it, is over the limit. */
+        @Test
+        void shouldRefuseAStagedCommitFileOverTheByteLimitAsASourceTooLarge() {
+            stubGit();
+            emitCommit("m");
+            byte[] small = Objects.requireNonNull(provider.capture(request(sampleMetadata()), Set.of(CORE, DIFF))
+                    .files()
+                    .get(PullRequestContentSource.COMMITS_FILE));
+            int overhead = objectMapper
+                            .writeValueAsBytes(
+                                    objectMapper.readTree(small).path("commits").path(0))
+                            .length
+                    - 1;
+            emitCommit("m".repeat(4 * 1024 * 1024 - overhead));
+            assertThatThrownBy(() -> provider.capture(request(sampleMetadata()), Set.of(CORE, DIFF)))
+                    .isInstanceOfSatisfying(
+                            ItemCaptureException.class,
+                            failure -> assertThat(failure.code()).isEqualTo(ItemCaptureCode.SOURCE_TOO_LARGE));
         }
 
         @Test
