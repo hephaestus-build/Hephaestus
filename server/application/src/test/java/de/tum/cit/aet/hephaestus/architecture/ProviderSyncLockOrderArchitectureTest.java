@@ -165,8 +165,10 @@ class ProviderSyncLockOrderArchitectureTest extends HephaestusArchitectureTest {
     }
 
     /**
-     * A copy fence wait after the first lock is a violation, unless the method waited for the copy fence before that
-     * lock: it holds the fence then, so a later wait returns at once.
+     * A copy fence wait after the first lock is a violation, unless the method took the copy fence itself before that
+     * lock: it holds the fence then, so a later wait returns at once. Only a hold that the method takes directly counts.
+     * A callee's wait can end with the callee's own transaction (REQUIRES_NEW), or never happen (a transition that
+     * activates nothing), so it would exempt a later wait that still blocks.
      */
     private static ArchCondition<JavaMethod> waitForTheCopyFenceBefore(
             String first, Predicate<JavaCodeUnitAccess<?>> firstLock) {
@@ -174,7 +176,7 @@ class ProviderSyncLockOrderArchitectureTest extends HephaestusArchitectureTest {
             @Override
             public void check(JavaMethod method, ConditionEvents events) {
                 int lock = firstLine(method, firstLock);
-                if (firstLine(method, ProviderSyncLockOrderArchitectureTest::waitsForTheCopyFence) < lock) return;
+                if (firstLine(method, ProviderSyncLockOrderArchitectureTest::holdsTheCopyFence) < lock) return;
                 accesses(method)
                         .filter(access -> access.getLineNumber() > lock && waitsForTheCopyFence(access))
                         .forEach(access -> events.add(SimpleConditionEvent.violated(
@@ -207,6 +209,14 @@ class ProviderSyncLockOrderArchitectureTest extends HephaestusArchitectureTest {
     /** The methods that the code unit calls or references. */
     private static Stream<JavaCodeUnitAccess<?>> accesses(JavaCodeUnit unit) {
         return Stream.concat(unit.getMethodCallsFromSelf().stream(), unit.getMethodReferencesFromSelf().stream());
+    }
+
+    /** A hold of the copy fence that the calling method takes in its own transaction. */
+    private static boolean holdsTheCopyFence(JavaCodeUnitAccess<?> access) {
+        JavaClass owner = access.getTargetOwner();
+        String name = access.getName();
+        return (owner.isAssignableTo(PersonDataCopyFence.class) && COPY_FENCE_WAITS.contains(name))
+                || (owner.isEquivalentTo(SourceProviderNamespaces.class) && name.equals("holdBeforeConnection"));
     }
 
     /** Whether the access waits for the copy fence, or runs a method that does. */

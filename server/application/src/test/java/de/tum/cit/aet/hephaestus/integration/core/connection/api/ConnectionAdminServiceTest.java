@@ -72,6 +72,9 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
     @Mock
     private ProviderResourceRegistrations registrations;
 
+    @Mock
+    private SourceProviderNamespaces namespaces;
+
     private CredentialBundleConverter credentialConverter;
     private ConnectionAdminService service;
 
@@ -89,7 +92,7 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
                 repairs,
                 registrations,
                 mock(ApplicationEventPublisher.class),
-                mock(SourceProviderNamespaces.class));
+                namespaces);
         ReflectionTestUtils.setField(service, "entityManager", entityManager);
     }
 
@@ -249,7 +252,9 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
         assertThatThrownBy(() -> service.createInlineConnection(17L, IntegrationKind.GITLAB, reconnect, 42L))
                 .isInstanceOf(TransientDataAccessResourceException.class);
 
-        var order = inOrder(workspaces, repairs, connectionRepository, entityManager);
+        var order = inOrder(namespaces, workspaces, repairs, connectionRepository, entityManager);
+        // The copy fence comes before the workspace row (ProviderSyncLocks).
+        order.verify(namespaces).holdBeforeConnection();
         order.verify(workspaces).findStateForUpdate(17L);
         order.verify(repairs).requireAdoptableChange(previous, config, token);
         order.verify(connectionRepository).acquireLifecycleLock(99L, 17L);

@@ -24,7 +24,8 @@ public class SourceProviderNamespaces {
 
     /**
      * Waits for the copy fence that {@link #ensure} takes. A caller that may register a namespace, such as a connection
-     * activation, calls this before it locks a workspace or connection row: the copy fence comes before every row, in the order that {@code ProviderSyncLocks} states.
+     * activation, calls this before it locks a workspace or connection row. The copy fence comes before every row, in
+     * the order that {@code ProviderSyncLocks} states.
      * An erasure admission holds the copy fence while it waits for a person's key, and a member sync holds that key while
      * it waits for the connection, so a connection held first can close a cycle with them.
      */
