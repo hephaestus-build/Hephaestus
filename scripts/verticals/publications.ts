@@ -120,6 +120,125 @@ function declaresListener(file: string, prefix: string) {
 	return enclosing?.name === typeName(file).split(".").at(-1);
 }
 
+// Reads the header after a declared or created type up to its body.
+// Type arguments, record components and constructor arguments are skipped.
+function header(code: string, start: number) {
+	let text = "";
+	let angles = 0;
+	let parens = 0;
+	for (let index = start; index < code.length; index += 1) {
+		const char = code[index] ?? "";
+		if (parens > 0 || char === "(") {
+			parens += Number(char === "(") - Number(char === ")");
+		} else if (char === "<" || (char === ">" && angles > 0)) {
+			angles += char === "<" ? 1 : -1;
+		} else if (angles === 0 && /[{};)]/u.test(char)) {
+			return char === "{" ? { text, body: index } : null;
+		} else if (angles === 0) {
+			text += char;
+		}
+	}
+	return null;
+}
+
+// Yields each named and anonymous class body with the names of its direct supertypes.
+function* declarations(file: string, code: string) {
+	const scope: string[] = [];
+	let pending: { name: string; body: number } | undefined;
+	for (const token of code.matchAll(
+		/(?<![\w.$@])(?:(?<kind>class|interface|record|enum)\s+(?<name>[\p{ID_Continue}$]+)|new\s+(?<created>[\p{ID_Continue}$.]+))|[{}]/gu,
+	)) {
+		if (token[0] === "{") {
+			scope.push(pending?.body === token.index ? pending.name : "");
+			continue;
+		}
+		if (token[0] === "}") {
+			scope.pop();
+			continue;
+		}
+		const { kind, name = "", created } = token.groups ?? {};
+		const found = header(code, token.index + token[0].length);
+		if (found === null || (created !== undefined && found.text.trim() !== "")) {
+			continue;
+		}
+		const outer = [packageName(file), ...scope.filter(Boolean)].join(".");
+		if (created !== undefined) {
+			yield { file, name: `${outer}.new ${created}`, abstract: false, supers: [created] };
+			continue;
+		}
+		pending = { name, body: found.body };
+		const modifiers = code.slice(
+			Math.max(...[";", "{", "}"].map((end) => code.lastIndexOf(end, token.index))) + 1,
+			token.index,
+		);
+		const clauses = found.text
+			.replaceAll(/@[\p{ID_Continue}$.]+/gu, " ")
+			.split(/\b(?<keyword>extends|implements|permits)\b/u);
+		yield {
+			file,
+			name: `${outer}.${name}`,
+			abstract: kind === "interface" || /\babstract\b/u.test(modifiers),
+			supers: clauses.flatMap((clause, index) =>
+				clauses[index - 1] === "extends" || clauses[index - 1] === "implements"
+					? clause
+							.split(",")
+							.map((type) => type.trim())
+							.filter(Boolean)
+					: [],
+			),
+		};
+	}
+}
+
+// Spring also finds a listener annotation on an interface method and on an
+// overridden or inherited method. The stored ID names the class that declares
+// the method that runs. An override or a compiler bridge method changes that
+// class, so a listener on a type with a subtype has no provable ID.
+function inherited(files: Sources, definitions: Map<string, string>) {
+	const blocked: string[] = [];
+	const bearing = new Set<string>();
+	const types = [];
+	for (const [type, file] of definitions) {
+		const source = files.get(file) ?? "";
+		const code = source.replaceAll(javaTokens, " ");
+		const declares = listeners(file, source).next().done === false;
+		const wildcards = [...code.matchAll(/\bimport\s+(?<scope>[\w.]+)\.\*\s*;/gu)].map(
+			(match) => match.groups?.scope ?? "",
+		);
+		for (const declared of declarations(file, code)) {
+			types.push({
+				...declared,
+				supers: declared.supers.flatMap((name) => [
+					resolve(file, code, name),
+					...wildcards.map((scope) => `${scope}.${name}`),
+				]),
+			});
+			if (declares && declared.abstract && declared.name === type) {
+				blocked.push(`event_publication inherited listener on abstract ${type} in ${file}`);
+			}
+		}
+		if (declares) {
+			bearing.add(type);
+		}
+	}
+	for (let grown = true; grown;) {
+		grown = false;
+		for (const { name, supers } of types) {
+			if (!bearing.has(name) && supers.some((base) => bearing.has(base))) {
+				bearing.add(name);
+				grown = true;
+			}
+		}
+	}
+	for (const { file, name, supers } of types) {
+		const base = supers.find((candidate) => bearing.has(candidate));
+		if (base !== undefined) {
+			blocked.push(`event_publication inherited listener ${name} from ${base} in ${file}`);
+		}
+	}
+	return blocked;
+}
+
 // An explicit ID can predate either move. The outer type moves as one
 // file and the nested part of the binary name must match exactly.
 function matchesType(original: string, current: string) {
@@ -349,6 +468,7 @@ export function publications(files: Sources, move: Move) {
 			fixed.push([file, handler, events.size]);
 		}
 	}
+	blocked.push(...inherited(files, definitions));
 	for (const [type, file] of definitions) {
 		scan(type, file);
 	}

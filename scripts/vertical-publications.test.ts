@@ -270,3 +270,187 @@ class ExportGenerationWorker {
 	);
 	assert.ok(inventory(input, move).blocked.length > 0);
 });
+
+const imported = (type: string) => `import ${root}.core.auth.export.${type};`;
+const abstractListener = (file: string) =>
+	`event_publication inherited listener on abstract ${typeName(file)} in ${file}`;
+const extending = (type: string, parent: string, file: string) =>
+	`event_publication inherited listener ${type} from ${parent} in ${file}`;
+
+void test("a listener that a subtype can inherit or override stops the move", () => {
+	const base = `${directory}ExportWorkerBase.java`;
+	const step = `${main}core/auth/ExportStep.java`;
+	const contract = `${directory}ExportHandler.java`;
+	const notices = `${main}notification/`;
+	const cases: [string, [string, string][], string[]][] = [
+		[
+			"an abstract base and a subclass in another package",
+			[
+				[
+					base,
+					`package ${packageName(base)};
+public abstract class ExportWorkerBase {
+ @ApplicationModuleListener public void on(AccountExportRequested request) {}
+}`,
+				],
+				[
+					`${notices}ExportNotice.java`,
+					`package ${root}.notification;
+${imported("ExportWorkerBase")}
+@Component
+class ExportNotice extends ExportWorkerBase {}`,
+				],
+			],
+			[
+				abstractListener(base),
+				extending(
+					`${root}.notification.ExportNotice`,
+					typeName(base),
+					`${notices}ExportNotice.java`,
+				),
+			],
+		],
+		[
+			"a concrete listener reached through an intervening class",
+			[
+				[
+					step,
+					`package ${root}.core.auth;
+${imported("ExportGenerationWorker")}
+public class ExportStep extends ExportGenerationWorker {}`,
+				],
+				[
+					`${notices}LateExport.java`,
+					`package ${root}.notification;
+@Component
+final class LateExport extends ${root}.core.auth.ExportStep {
+ @Override public void on(${root}.core.auth.export.AccountExportRequested request) {}
+}`,
+				],
+			],
+			[
+				extending(typeName(step), handler, step),
+				extending(`${root}.notification.LateExport`, typeName(step), `${notices}LateExport.java`),
+			],
+		],
+		[
+			"an interface method through a subinterface and a wildcard import",
+			[
+				[
+					contract,
+					`package ${packageName(contract)};
+public interface ExportHandler {
+ @ApplicationModuleListener void on(AccountExportRequested request);
+}`,
+				],
+				[
+					`${notices}NoticeHandler.java`,
+					`package ${root}.notification;
+import ${root}.core.auth.export.*;
+public interface NoticeHandler extends Comparable<NoticeHandler>, ExportHandler {}`,
+				],
+				[
+					`${notices}Mailer.java`,
+					`package ${root}.notification;
+@Component
+record Mailer(@Value("\${mail.from}") String from) implements Runnable, NoticeHandler {
+ public void run() {}
+ public int compareTo(NoticeHandler other) { return 0; }
+ public void on(${root}.core.auth.export.AccountExportRequested request) {}
+}`,
+				],
+			],
+			[
+				abstractListener(contract),
+				extending(
+					`${root}.notification.NoticeHandler`,
+					typeName(contract),
+					`${notices}NoticeHandler.java`,
+				),
+				extending(
+					`${root}.notification.Mailer`,
+					`${root}.notification.NoticeHandler`,
+					`${notices}Mailer.java`,
+				),
+			],
+		],
+		[
+			"a nested, generic and anonymous subclass",
+			[
+				[
+					`${notices}ExportBeans.java`,
+					`package ${root}.notification;
+${imported("ExportGenerationWorker")}
+@Configuration
+class ExportBeans<T extends Comparable<T>> {
+ static class Nested<K> extends ExportGenerationWorker implements java.util.function.Supplier<java.util.Map<K, String>> {
+  public java.util.Map<K, String> get() { return java.util.Map.of(); }
+ }
+ @Bean Object worker(java.util.List<String> names) {
+  return new ExportGenerationWorker(/* ) { */) {
+   @Override public String toString() { return names.toString(); }
+  };
+ }
+}`,
+				],
+			],
+			[
+				extending(`${root}.notification.ExportBeans.Nested`, handler, `${notices}ExportBeans.java`),
+				extending(
+					`${root}.notification.ExportBeans.new ExportGenerationWorker`,
+					handler,
+					`${notices}ExportBeans.java`,
+				),
+			],
+		],
+	];
+	for (const [name, added, expected] of cases) {
+		const input = new Map([...files, ...added]);
+		const report = inventory(input, plan("pilot", input));
+		const inheritedLines = report.blocked.filter((line) => line.includes("inherited listener"));
+		assert.deepEqual(inheritedLines.toSorted(), expected.toSorted(), name);
+		assert.equal(report.registry.change, undefined, name);
+	}
+});
+
+void test("hierarchies without an inherited listener keep the generated rewrite", () => {
+	const support = `${directory}ExportSupport.java`;
+	const input = new Map([
+		...files,
+		[
+			worker,
+			source.replace(
+				"class ExportGenerationWorker {",
+				"class ExportGenerationWorker extends ExportSupport implements Runnable {\n public void run() {}",
+			),
+		],
+		[
+			support,
+			`package ${packageName(support)};
+public abstract class ExportSupport implements java.io.Serializable {}`,
+		],
+		[
+			`${directory}ExportUses.java`,
+			`package ${packageName(worker)};
+// final class Copy extends ExportGenerationWorker {}
+class ExportUses {
+ /* class Other extends ExportGenerationWorker {} */
+ String text = "final class Copy extends ExportGenerationWorker {}";
+ char brace = '{';
+ Class<?> type = ExportGenerationWorker.class;
+ ExportGenerationWorker[] none = new ExportGenerationWorker[] {};
+ Object make() { Object record = new ExportGenerationWorker(); return record; }
+}`,
+		],
+		[
+			`${main}notification/ExportGenerationWorker.java`,
+			`package ${root}.notification;\nclass ExportGenerationWorker {}`,
+		],
+		[
+			`${main}notification/LaterExport.java`,
+			`package ${root}.notification;\nfinal class LaterExport extends ExportGenerationWorker {}`,
+		],
+	]);
+	const { changes } = project("pilot", input);
+	assert.deepEqual(changes, project("pilot", files).changes);
+});
