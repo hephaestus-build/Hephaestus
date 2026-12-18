@@ -311,6 +311,7 @@ const READ = new Set(
 		].map((name) => String(cicd.getIn(["jobs", name, "if"]))),
 		JSON.stringify(buildInputs),
 		JSON.stringify(cicd.getIn(["jobs", "Docker", "with"])),
+		JSON.stringify(cicd.getIn(["jobs", "Security", "with"])),
 	]
 		.join("\n")
 		.matchAll(/needs\.detect-changes\.outputs\.(?<name>[\w-]+)/gu)
@@ -682,9 +683,12 @@ void test("a new advisory snapshot builds every image on both platforms before i
 			skip: "",
 			...overrides,
 		});
-		return { built, platforms: needs["detect-changes"]?.outputs?.platforms };
+		const outputs = needs["detect-changes"]?.outputs;
+		return { built, platforms: outputs?.platforms, snapshot: outputs?.["advisory-snapshot"] };
 	};
 	const everyImage = {
+		// The status gate and the whole-tree dependency scan read this output, not the filter.
+		snapshot: "true",
 		built: { server: true, agent: true, postgres: true },
 		platforms: '["linux/amd64","linux/arm64"]',
 	};

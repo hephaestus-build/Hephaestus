@@ -271,6 +271,15 @@ void test(
 	{ skip: process.platform === "win32" },
 	async (context) => {
 		const workflow = parseDocument(await readFile(".github/workflows/rescan-images.yml", "utf8"));
+		for (const owner of [[], ["steps", 1]]) {
+			for (const key of ["if", "continue-on-error"]) {
+				assert.equal(
+					workflow.getIn(["jobs", "advisory-snapshot", ...owner, key]),
+					undefined,
+					`${key} must not switch off the age check`,
+				);
+			}
+		}
 		const script: unknown = workflow.getIn(["jobs", "advisory-snapshot", "steps", 1, "run"]);
 		if (typeof script !== "string") {
 			throw new TypeError("The snapshot job has no executable step");

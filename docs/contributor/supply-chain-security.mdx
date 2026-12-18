@@ -55,7 +55,7 @@ Application lockfiles and container scans do not cover build plugins.
 A pull request and a merge group read the advisory snapshot, so they do not see an advisory that is published after it.
 The daily rescan reports such an advisory in code scanning, and the Version PR refuses it.
 The pull request that moves the snapshot carries the fix or the exception.
-It applies the [vulnerability remediation](./vulnerability-remediation.mdx) severity policy: fixable high or critical.
+The dependency gate applies the [vulnerability remediation](./vulnerability-remediation.mdx) severity policy: fixable high or critical.
 `security/trivy-dependency-ignore.yaml` records its exceptions, the sole exception path for dependency findings.
 
 Dependency review compares the base and head dependency graphs, so it cannot hold that verdict. It
