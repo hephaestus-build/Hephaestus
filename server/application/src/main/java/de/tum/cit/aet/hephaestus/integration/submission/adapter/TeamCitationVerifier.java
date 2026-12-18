@@ -9,9 +9,9 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.CitationToCheck;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CitationVerdict;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CitationVerifier;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.integration.submission.TeamItemVersionRepository;
-import de.tum.cit.aet.hephaestus.integration.submission.TeamItemVersionRepository.ElementLines;
-import de.tum.cit.aet.hephaestus.integration.submission.TeamSnapshotRole;
+import de.tum.cit.aet.hephaestus.integration.core.spi.TeamVersionElements;
+import de.tum.cit.aet.hephaestus.integration.core.spi.TeamVersionElements.ElementSpan;
+import de.tum.cit.aet.hephaestus.integration.core.spi.TeamVersionElements.SnapshotRef;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -26,25 +26,24 @@ import org.springframework.stereotype.Component;
 /**
  * Names the element that each citation of a submitted team version cites. One citation names one element: a cited
  * range that lies outside every element, or across two, refuses the candidate. The element comes from the stored rows,
- * never from the model.
+ * never from the model. The module that stores submitted work reads them and names the snapshot that a path cites.
  */
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 public class TeamCitationVerifier implements CitationVerifier {
-    private final TeamItemVersionRepository versions;
-    private final TeamItemSource source;
+    private final TeamVersionElements versions;
 
     @Override
     public Set<ItemKind> kinds() {
-        return source.kinds();
+        return versions.kinds();
     }
 
     @Override
     public CitationVerdict verify(CitationCheck check) {
         var item = check.item();
         Long itemId = item.sourceId();
-        if (!source.supports(item) || itemId == null)
+        if (!versions.supports(item) || itemId == null)
             throw new IllegalArgumentException("Unsupported team citation kind");
         if (!check.bases().isEmpty())
             return refused(-1, CandidateRefusal.BASIS_REVISION_UNSUPPORTED, "Team work has no change basis");
@@ -53,8 +52,7 @@ public class TeamCitationVerifier implements CitationVerifier {
             return refused(-1, CandidateRefusal.SOURCE_UNAVAILABLE, "The reviewed team version is not available");
         // A candidate without citations names no element; the seal checks the version under its hold.
         if (check.citations().isEmpty()) return new CitationVerdict(List.of(), Map.of());
-        var elements = versions.findAvailableElements(
-                check.workspaceId(), itemId, item.kind().value(), versionId);
+        var elements = versions.elements(check.workspaceId(), itemId, item.kind(), versionId);
         if (elements.isEmpty())
             return refused(-1, CandidateRefusal.SOURCE_UNAVAILABLE, "The reviewed team version is not available");
         var refusals = new ArrayList<CitationRefusal>();
@@ -72,23 +70,22 @@ public class TeamCitationVerifier implements CitationVerifier {
                     citation.index(),
                     new ElementAnchor(
                             versionId.toString(),
-                            element.getSnapshotKey(),
-                            element.getElementId(),
-                            element.getKind(),
-                            element.getLabel()));
+                            element.snapshot().key(),
+                            element.elementId(),
+                            element.kind(),
+                            element.label()));
         }
         return refusals.isEmpty() ? new CitationVerdict(List.of(), anchors) : CitationVerdict.refused(refusals);
     }
 
     /** The one element whose lines hold the whole cited range, in the snapshot that the citation's path names. */
-    private static @Nullable ElementLines element(CitationToCheck citation, List<ElementLines> elements) {
-        var snapshot = snapshot(citation);
+    private @Nullable ElementSpan element(CitationToCheck citation, List<ElementSpan> elements) {
+        var snapshot = versions.snapshot(citation.source(), citation.path()).orElse(null);
         if (snapshot == null) return null;
         for (var element : elements) {
-            if (element.getRole().equals(snapshot.role().name())
-                    && element.getSnapshotKey().equals(snapshot.key())
-                    && element.getFirstLine() <= citation.startLine()
-                    && citation.endLine() <= element.getLastLine()) return element;
+            if (element.snapshot().equals(snapshot)
+                    && element.firstLine() <= citation.startLine()
+                    && citation.endLine() <= element.lastLine()) return element;
         }
         return null;
     }
@@ -97,48 +94,24 @@ public class TeamCitationVerifier implements CitationVerifier {
      * Why a citation names no one element, with the elements its range crosses, so a correction can cite one of them. It
      * names at most three, by id and lines, and never their text.
      */
-    private static String unresolved(CitationToCheck citation, List<ElementLines> elements) {
+    private String unresolved(CitationToCheck citation, List<ElementSpan> elements) {
         String range = citation.path() + ":" + citation.startLine() + "-" + citation.endLine();
         String unresolved = "The cited lines " + range + " are not within exactly one element";
-        var named = snapshot(citation);
+        var named = versions.snapshot(citation.source(), citation.path()).orElse(null);
         if (named == null) return unresolved;
-        CitedSnapshot cited = named;
+        SnapshotRef cited = named;
         var crossed = elements.stream()
-                .filter(element -> element.getRole().equals(cited.role().name())
-                        && element.getSnapshotKey().equals(cited.key())
-                        && element.getFirstLine() <= citation.endLine()
-                        && citation.startLine() <= element.getLastLine())
+                .filter(element -> element.snapshot().equals(cited)
+                        && element.firstLine() <= citation.endLine()
+                        && citation.startLine() <= element.lastLine())
                 .toList();
         if (crossed.isEmpty()) return unresolved;
         var listed = crossed.stream()
                 .limit(3)
-                .map(element -> "[" + element.getElementId() + "] lines " + element.getFirstLine() + "-"
-                        + element.getLastLine())
+                .map(element -> "[" + element.elementId() + "] lines " + element.firstLine() + "-" + element.lastLine())
                 .collect(Collectors.joining(", "));
         String more = crossed.size() > 3 ? " and " + (crossed.size() - 3) + " more" : "";
         return unresolved + ": they cross " + listed + more;
-    }
-
-    private record CitedSnapshot(TeamSnapshotRole role, String key) {}
-
-    /** The snapshot that a citation's source and path name, as the capture staged it. */
-    private static @Nullable CitedSnapshot snapshot(CitationToCheck citation) {
-        String prefix;
-        TeamSnapshotRole role;
-        if (citation.source().equals(TeamItemSource.ELEMENTS.value())) {
-            prefix = citablePrefix(TeamItemSource.SNAPSHOT_PREFIX);
-            role = TeamSnapshotRole.MAIN;
-        } else if (citation.source().equals(TeamItemSource.SUPPORTING.value())) {
-            prefix = citablePrefix(TeamItemSource.SUPPORTING_PREFIX);
-            role = TeamSnapshotRole.SUPPORTING;
-        } else return null;
-        String path = citation.path();
-        if (!path.startsWith(prefix) || !path.endsWith(".txt")) return null;
-        return new CitedSnapshot(role, path.substring(prefix.length(), path.length() - ".txt".length()));
-    }
-
-    private static String citablePrefix(String stagedPrefix) {
-        return stagedPrefix.substring("inputs/".length());
     }
 
     /** The pinned version's id, or null if the check names no team version. */
