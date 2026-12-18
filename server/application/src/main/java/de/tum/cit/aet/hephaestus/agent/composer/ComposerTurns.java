@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.agent.composer;
 
-import de.tum.cit.aet.hephaestus.agent.handler.ResultAdmissionService;
+import de.tum.cit.aet.hephaestus.agent.handler.CompositionAdmissions;
 import de.tum.cit.aet.hephaestus.agent.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCompositionTrace;
 import java.nio.charset.StandardCharsets;
@@ -112,7 +112,7 @@ final class ComposerTurns {
     }
 
     /** A review on the work that an attempt prepared, as a composition holds one it composed. */
-    static ReviewOnWork.ComposedReview review(ResultAdmissionService.PreparedReview prepared) {
+    static ReviewOnWork.ComposedReview review(CompositionAdmissions.PreparedReview prepared) {
         String summary = prepared.summary();
         return new ReviewOnWork.ComposedReview(
                 summary == null ? null : new ReviewOnWork.Summary(summary, evidence(prepared.summaryBasis())),

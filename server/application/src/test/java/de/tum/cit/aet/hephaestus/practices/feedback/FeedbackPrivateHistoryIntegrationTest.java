@@ -16,7 +16,7 @@ import de.tum.cit.aet.hephaestus.agent.catalog.LlmModelResolver;
 import de.tum.cit.aet.hephaestus.agent.config.WorkspaceModelAssignmentRepository;
 import de.tum.cit.aet.hephaestus.agent.context.JobEvidenceFiles;
 import de.tum.cit.aet.hephaestus.agent.context.PreparedEvidence;
-import de.tum.cit.aet.hephaestus.agent.handler.ResultAdmissionService;
+import de.tum.cit.aet.hephaestus.agent.handler.CompositionAdmissions;
 import de.tum.cit.aet.hephaestus.agent.handler.RetainedFeedbackTestData;
 import de.tum.cit.aet.hephaestus.agent.handler.spi.PreparedJobInputs;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewJob;
@@ -105,7 +105,7 @@ class FeedbackPrivateHistoryIntegrationTest extends BaseIntegrationTest {
     private PracticeModelTestFixtures fixtures;
 
     @Autowired
-    private ResultAdmissionService admission;
+    private CompositionAdmissions compositionAdmissions;
 
     @Autowired
     private ReviewAdmissionData admissionData;
@@ -254,7 +254,7 @@ class FeedbackPrivateHistoryIntegrationTest extends BaseIntegrationTest {
             var current = captured.job();
             assertThat(captured.inputs().filesOnDisk()).containsKey("context/history-fixture.txt");
             assertThat(copiedJobs(current)).isEmpty();
-            var response = admission.admittedResponse(current);
+            var response = compositionAdmissions.admittedResponse(current);
             assertThat(response.admissionDigest()).isEqualTo(ADMISSION_DIGEST);
             assertThat(response.attempt()).isZero();
             assertThat(response.admitted()).hasSize(1);
@@ -315,7 +315,7 @@ class FeedbackPrivateHistoryIntegrationTest extends BaseIntegrationTest {
         try (var captured = admittedResult(scenario, Instant.now(), "999")) {
             var current = captured.job();
             assertThat(captured.inputs().filesOnDisk()).containsKey("context/history-fixture.txt");
-            var firstResponse = admission.admittedResponse(current);
+            var firstResponse = compositionAdmissions.admittedResponse(current);
             assertConversationOpen(firstResponse);
             var first = Objects.requireNonNull(firstResponse.privateHistory());
             assertThat(first.delivered())
@@ -336,8 +336,8 @@ class FeedbackPrivateHistoryIntegrationTest extends BaseIntegrationTest {
                     .decidedAt(Instant.now())
                     .build());
 
-            var withdrawn =
-                    Objects.requireNonNull(admission.admittedResponse(current).privateHistory());
+            var withdrawn = Objects.requireNonNull(
+                    compositionAdmissions.admittedResponse(current).privateHistory());
             assertThat(withdrawn.delivered()).singleElement().satisfies(row -> {
                 assertThat(row.id()).isEqualTo(delivered.feedback().getId());
                 assertThat(row.withdrawn()).isTrue();
@@ -346,7 +346,7 @@ class FeedbackPrivateHistoryIntegrationTest extends BaseIntegrationTest {
             });
             unavailableItems.add(delivered.result().getItemId());
             unavailableItems.add(queued.result().getItemId());
-            var refusedResponse = admission.admittedResponse(current);
+            var refusedResponse = compositionAdmissions.admittedResponse(current);
             assertConversationOpen(refusedResponse);
             var refused = Objects.requireNonNull(refusedResponse.privateHistory());
             assertThat(refused.delivered()).isEmpty();
@@ -371,7 +371,7 @@ class FeedbackPrivateHistoryIntegrationTest extends BaseIntegrationTest {
         try (var captured = admittedResult(scenario, Instant.now(), "999")) {
             var current = captured.job();
             assertThat(captured.inputs().filesOnDisk()).containsKey("context/history-fixture.txt");
-            var response = admission.admittedResponse(current);
+            var response = compositionAdmissions.admittedResponse(current);
             assertConversationOpen(response);
             assertThat(Objects.requireNonNull(response.privateHistory()).delivered())
                     .hasSize(1);
@@ -380,7 +380,8 @@ class FeedbackPrivateHistoryIntegrationTest extends BaseIntegrationTest {
                     current.getWorkspaceId(),
                     current.getId());
             String before = receipt(current).toString();
-            assertThatThrownBy(() -> admission.admittedResponse(current)).isInstanceOf(CopyUnavailableException.class);
+            assertThatThrownBy(() -> compositionAdmissions.admittedResponse(current))
+                    .isInstanceOf(CopyUnavailableException.class);
             assertThat(jdbc.queryForObject(
                             "SELECT state FROM person_evidence_copy WHERE workspace_id=? AND job_id=?",
                             String.class,
@@ -416,7 +417,7 @@ class FeedbackPrivateHistoryIntegrationTest extends BaseIntegrationTest {
             assertThat(old.getEndedAt()).isNotNull();
             assertThat(replacement.getId()).isNotEqualTo(original.getId());
             assertThat(replacement.getEndedAt()).isNull();
-            var response = admission.admittedResponse(current);
+            var response = compositionAdmissions.admittedResponse(current);
             assertConversationOpen(response);
             assertThat(response.admitted())
                     .singleElement()
@@ -467,7 +468,7 @@ class FeedbackPrivateHistoryIntegrationTest extends BaseIntegrationTest {
                     scenario.practice().getId());
             var before = receipt(current).toString();
             clearInvocations(historyQuery);
-            var response = admission.admittedResponse(current);
+            var response = compositionAdmissions.admittedResponse(current);
             assertThat(Objects.requireNonNull(response.conversationEligibility())
                             .results())
                     .singleElement()
@@ -536,7 +537,7 @@ class FeedbackPrivateHistoryIntegrationTest extends BaseIntegrationTest {
                                 .isNull();
                     });
 
-            var response = admission.admittedResponse(current);
+            var response = compositionAdmissions.admittedResponse(current);
 
             // A posted public summary is not a reason to close the private conversation route.
             assertConversationOpen(response);

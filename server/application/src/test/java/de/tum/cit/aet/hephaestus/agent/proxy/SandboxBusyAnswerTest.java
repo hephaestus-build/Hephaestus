@@ -10,7 +10,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import de.tum.cit.aet.hephaestus.agent.attempt.AttemptJwt;
 import de.tum.cit.aet.hephaestus.agent.composer.ComposerTranscript;
 import de.tum.cit.aet.hephaestus.agent.gateway.AgentGatewayErrors;
-import de.tum.cit.aet.hephaestus.agent.handler.ResultAdmissionService;
+import de.tum.cit.aet.hephaestus.agent.handler.CompositionAdmissions;
 import de.tum.cit.aet.hephaestus.agent.handler.ResultCorrections;
 import de.tum.cit.aet.hephaestus.agent.job.AttemptCaptureFailures;
 import de.tum.cit.aet.hephaestus.agent.job.AttemptServerErrors;
@@ -53,9 +53,9 @@ class SandboxBusyAnswerTest extends BaseUnitTest {
 
     @Test
     void shouldAnswerAResultAdmissionBusyWhenItWaitedPastTheLockBound() throws Exception {
-        var admission = mock(ResultAdmissionService.class);
+        var answers = mock(CompositionAdmissions.class);
         var failures = mock(AttemptCaptureFailures.class);
-        when(admission.admit(any(), any(), any())).thenThrow(LOCK_TIMEOUT);
+        when(answers.admit(any(), any(), any())).thenThrow(LOCK_TIMEOUT);
         var now = Instant.now();
         var jwt = new AttemptJwt(
                 AttemptJwt.Kind.REVIEW,
@@ -70,7 +70,7 @@ class SandboxBusyAnswerTest extends BaseUnitTest {
                 now.plusSeconds(30));
 
         var response = gateway(new ResultAdmissionController(
-                        admission,
+                        answers,
                         failures,
                         mock(AttemptServerErrors.class),
                         mock(AgentRunAuthority.class),

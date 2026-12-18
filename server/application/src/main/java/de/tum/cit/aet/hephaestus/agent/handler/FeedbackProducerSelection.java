@@ -52,6 +52,8 @@ import org.springframework.transaction.annotation.Transactional;
 @ConditionalOnServerRole
 public class FeedbackProducerSelection {
     private static final Logger log = LoggerFactory.getLogger(FeedbackProducerSelection.class);
+    /** The one item kind with a work place in 1.0: a GitHub pull request or a GitLab merge request. */
+    static final ItemKind PULL_REQUEST = new ItemKind("scm.pull_request");
 
     public record Choice(FeedbackProducer producer, FeedbackProducerReason reason) {}
 
@@ -222,7 +224,7 @@ public class FeedbackProducerSelection {
      * fails closed: it gets only its sealed observations until the team's mentor can produce for it.
      */
     static final Set<ItemKind> LEGACY_KINDS = Set.of(
-            WorkPlaceHandoffEnrolment.PULL_REQUEST,
+            PULL_REQUEST,
             new ItemKind("scm.pull_request_review"),
             new ItemKind("scm.issue"),
             new ItemKind("scm.file"),
@@ -270,7 +272,7 @@ public class FeedbackProducerSelection {
             return legacy(FeedbackProducerReason.NOT_SELECTED);
         var assigned = assignments.load(job);
         // A reviewer's practice has a private destination with no cutover yet, so only author practices may leave it.
-        if (!WorkPlaceHandoffEnrolment.PULL_REQUEST.equals(review.item().kind())
+        if (!PULL_REQUEST.equals(review.item().kind())
                 || review.origin() == ReviewOrigin.BACKFILL
                 || assigned.stream()
                         .map(assignment -> assignment.practice().definition().about())
