@@ -194,18 +194,26 @@ function* declarations(file: string, code: string) {
 // overridden or inherited method. The stored ID names the class that declares
 // the method that runs. An override or a compiler bridge method changes that
 // class, so a listener on a type with a subtype has no provable ID.
-function inherited(files: Sources, definitions: Map<string, string>) {
+function inherited(
+	files: Sources,
+	definitions: Map<string, string>,
+	durable: ReadonlySet<string>,
+	listenersOfMovedEvents: ReadonlySet<string>,
+	move: Move,
+) {
 	const blocked: string[] = [];
-	const bearing = new Set<string>();
+	const affected = new Set(listenersOfMovedEvents);
 	const types = [];
-	for (const [type, file] of definitions) {
+	for (const file of definitions.values()) {
 		const source = files.get(file) ?? "";
 		const code = source.replaceAll(javaTokens, " ");
-		const declares = listeners(file, source).next().done === false;
 		const wildcards = [...code.matchAll(/\bimport\s+(?<scope>[\w.]+)\.\*\s*;/gu)].map(
 			(match) => match.groups?.scope ?? "",
 		);
 		for (const declared of declarations(file, code)) {
+			if (move.paths.has(file)) {
+				affected.add(declared.name);
+			}
 			types.push({
 				...declared,
 				supers: declared.supers.flatMap((name) => [
@@ -213,12 +221,19 @@ function inherited(files: Sources, definitions: Map<string, string>) {
 					...wildcards.map((scope) => `${scope}.${name}`),
 				]),
 			});
-			if (declares && declared.abstract && declared.name === type) {
-				blocked.push(`event_publication inherited listener on abstract ${type} in ${file}`);
-			}
 		}
-		if (declares) {
-			bearing.add(type);
+	}
+	// A moved override can change the stored ID even when its base and event stay put.
+	const parents = new Map(types.map(({ name, supers }) => [name, supers]));
+	for (const name of affected) {
+		for (const base of parents.get(name) ?? []) {
+			affected.add(base);
+		}
+	}
+	const bearing = durable.intersection(affected);
+	for (const { name, file, abstract } of types) {
+		if (abstract && bearing.has(name)) {
+			blocked.push(`event_publication inherited listener on abstract ${name} in ${file}`);
 		}
 	}
 	for (let grown = true; grown;) {
@@ -351,6 +366,8 @@ export function publications(files: Sources, move: Move) {
 	const pairs = new Map<string, string>();
 	const changes = new Set<string>();
 	const excluded: string[] = [];
+	const durableTypes = new Set<string>();
+	const listenersOfMovedEvents = new Set<string>();
 	const definitions = new Map(
 		[...files.keys()].filter((file) => file.startsWith(main)).map((file) => [typeName(file), file]),
 	);
@@ -449,6 +466,10 @@ export function publications(files: Sources, move: Move) {
 				}
 				continue;
 			}
+			durableTypes.add(type);
+			if (eventMoved) {
+				listenersOfMovedEvents.add(type);
+			}
 			const nextEvent = target(event, "event_type", file);
 			const nextId = stable ?? `${target(type, "listener_id", file)}.${method}(${nextEvent})`;
 			if (stable === undefined) {
@@ -468,10 +489,10 @@ export function publications(files: Sources, move: Move) {
 			fixed.push([file, handler, events.size]);
 		}
 	}
-	blocked.push(...inherited(files, definitions));
 	for (const [type, file] of definitions) {
 		scan(type, file);
 	}
+	blocked.push(...inherited(files, definitions, durableTypes, listenersOfMovedEvents, move));
 	for (const id of explicit) {
 		if (implicit.has(id)) {
 			blocked.push(`event_publication.listener_id ambiguous explicit ID ${id}`);

@@ -9,7 +9,7 @@ WITH classes(old_name, new_name) AS (
 ), listeners AS (
     SELECT ids.listener_id,
            string_agg(coalesce(c.new_name, part[1]), '' ORDER BY pos) AS new_id
-      FROM (SELECT DISTINCT listener_id FROM event_publication WHERE listener_id NOT IN ('de.tum.cit.aet.hephaestus.original.Handler.fixed')) ids
+      FROM (SELECT DISTINCT listener_id FROM event_publication WHERE listener_id NOT IN ('de.tum.cit.aet.hephaestus.moved.Handler.fixed', 'de.tum.cit.aet.hephaestus.original.Handler.fixed')) ids
      CROSS JOIN LATERAL regexp_matches(ids.listener_id, '(?<![^.,()])de[.]tum[.]cit[.]aet[.]hephaestus(?:[.][a-z][a-z0-9_]*)+[.][A-Z][a-zA-Z0-9_$]*(?![^.,()])|.', 'g')
            WITH ORDINALITY AS parts(part, pos)
       LEFT JOIN classes c ON c.old_name = part[1]
@@ -36,7 +36,7 @@ WITH classes(old_name, new_name) AS (
 ), listeners AS (
     SELECT ids.listener_id,
            string_agg(coalesce(c.new_name, part[1]), '' ORDER BY pos) AS new_id
-      FROM (SELECT DISTINCT listener_id FROM event_publication WHERE listener_id NOT IN ('de.tum.cit.aet.hephaestus.original.Handler.fixed')) ids
+      FROM (SELECT DISTINCT listener_id FROM event_publication WHERE listener_id NOT IN ('de.tum.cit.aet.hephaestus.moved.Handler.fixed', 'de.tum.cit.aet.hephaestus.original.Handler.fixed')) ids
      CROSS JOIN LATERAL regexp_matches(ids.listener_id, '(?<![^.,()])de[.]tum[.]cit[.]aet[.]hephaestus(?:[.][a-z][a-z0-9_]*)+[.][A-Z][a-zA-Z0-9_$]*(?![^.,()])|.', 'g')
            WITH ORDINALITY AS parts(part, pos)
       LEFT JOIN classes c ON c.old_name = part[1]

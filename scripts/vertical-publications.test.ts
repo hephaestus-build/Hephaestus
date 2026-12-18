@@ -190,6 +190,7 @@ void test("the SQL recognizes only whole binary names in overloaded and repeated
 	assert.ok(up !== undefined && down !== undefined);
 	assert.match(up, /c.old_name = p.event_type/u);
 	assert.match(up, /NOT IN \('stable'\)/u);
+	assert.match(down, /NOT IN \('stable'\)/u);
 	assert.doesNotMatch(up, /completion_date|serialized_event|status/u);
 	const apply = rewrite(up);
 	const undo = rewrite(down);
@@ -205,6 +206,11 @@ void test("the SQL recognizes only whole binary names in overloaded and repeated
 	const target = id.replaceAll(".core.auth.", ".accounts.core.auth.");
 	assert.equal(apply(id), target);
 	assert.equal(undo(target), id);
+	for (const suffix of ["[]", ":x"]) {
+		assert.equal(apply(event + suffix), event + suffix);
+		const moved = event.replace(".core.auth.", ".accounts.core.auth.");
+		assert.equal(undo(moved + suffix), moved + suffix);
+	}
 	for (const left of ["", ".", "(", ",", ")"]) {
 		for (const right of ["", ".", "(", ",", ")"]) {
 			assert.equal(
@@ -411,6 +417,61 @@ class ExportBeans<T extends Comparable<T>> {
 		assert.deepEqual(inheritedLines.toSorted(), expected.toSorted(), name);
 		assert.equal(report.registry.change, undefined, name);
 	}
+});
+
+void test("a transaction listener excluded by the registry can have an abstract base", () => {
+	const base = `${directory}ExportWorkerBase.java`;
+	const input = new Map([
+		...files,
+		[
+			`${application}src/main/resources/application.yml`,
+			"spring:\n  modulith:\n    events:\n      registry-trigger-annotation: org.springframework.modulith.events.ApplicationModuleListener\n",
+		],
+		[
+			base,
+			`package ${packageName(base)};
+import org.springframework.transaction.event.TransactionalEventListener;
+abstract class ExportWorkerBase {
+ @TransactionalEventListener void on(AccountExportRequested request) {}
+}`,
+		],
+		[
+			`${directory}Child.java`,
+			`package ${packageName(base)}; class Child extends ExportWorkerBase {}`,
+		],
+	]);
+	const report = publications(input, plan("pilot", input));
+	assert.deepEqual(report.blocked, []);
+	assert.equal(report.excluded.length, 1);
+	assert.deepEqual(report.change, publications(files, plan("pilot", files)).change);
+});
+
+void test("only a move of a durable listener, subtype or event needs the inherited ID", () => {
+	const base = `${main}notification/Send.java`;
+	const input = new Map([
+		...files,
+		[
+			base,
+			`package ${root}.notification;
+abstract class Send { @ApplicationModuleListener void on(Notice event) {} }`,
+		],
+		[`${main}notification/Relay.java`, `package ${root}.notification; class Relay extends Send {}`],
+	]);
+	const report = () => publications(input, plan("pilot", input));
+	assert.deepEqual(report().blocked, []);
+	input.set(
+		`${directory}Child.java`,
+		`package ${packageName(worker)};
+class Child extends ${root}.notification.Relay {}`,
+	);
+	assert.ok(report().blocked.includes(abstractListener(base)));
+	input.delete(`${directory}Child.java`);
+	input.set(
+		base,
+		`package ${root}.notification;
+abstract class Send { @ApplicationModuleListener void on(${event} event) {} }`,
+	);
+	assert.ok(report().blocked.includes(abstractListener(base)));
 });
 
 void test("hierarchies without an inherited listener keep the generated rewrite", () => {

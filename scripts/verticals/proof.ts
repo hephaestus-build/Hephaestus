@@ -175,6 +175,7 @@ export function prove(before: Sources, after: Sources, move: Move) {
 	const remainder: string[] = [];
 	let ok = true;
 	const extra = new Map(after);
+	// Recompute expected stores from the original files. The proof and recipe share the projection rules.
 	const stores = projectStores(before, move.paths);
 	const declared = new Set(
 		[...before.keys()].filter((file) => file.endsWith(".java")).map(typeName),

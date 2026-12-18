@@ -45,8 +45,9 @@ Review the inventory on the **old** tree. It includes consumers outside the sele
   that the registry trigger in `application.yml` excludes. An ambiguous trigger or a missing pair stops the move.
   The registry stores the runtime class. The check stops unless it can identify the exact listener parameter
   as a record or final class. It checks each overload and the enclosing types of nested events.
-  An inherited listener can run under a different declaring class. The move stops for a listener on an
-  abstract class, an interface or a class with a subtype in the application sources.
+  An inherited listener can run under a different declaring class. For listeners in the registry,
+  the move stops if it changes the event, the declaring type or a subtype and the listener belongs
+  to an abstract class, an interface or a class with a subtype in the application sources.
 - Check Jackson type IDs, job classes and lock names, JSON writers, `jsonb` columns and literal class names in changelogs.
   Jackson can store a class name even when the class literal is inside a nested call such as `Map.of(...)`.
   Keep stored values readable. Never edit a released migration to change a reference.
@@ -109,7 +110,8 @@ The runner applies the result to the worktree only after the proof passes.
 The changes remain unstaged. The source-only parser lacks the server dependency classpath.
 Compilation must still check type resolution, imports and package-private access.
 
-The proof reads the original Git blobs and compares each destination independently of the recipe output.
+The proof reads the original Git blobs and computes the expected result independently of the recipe output.
+It uses the same projection rules as the recipe to calculate the expected architecture stores.
 It checks declarations, projected imports and the newly explicit imports that a split permits.
 It prints changes to qualified references, literals, package metadata and external files.
 It rejects unexpected paths, headers, body changes and unrelated edits.
@@ -136,7 +138,7 @@ Do not resolve package renames by hand.
 
 ## Test the tooling
 
-Run `node --test scripts/ci-contract.test.ts scripts/*vertical*.test.ts scripts/check-moved-literals.test.ts` for the offline fixtures.
+Run `node --test scripts/ci-contract.test.ts scripts/*vertical*.test.ts scripts/check-moved-literals.test.ts scripts/check-architecture-debt.test.ts` for the offline fixtures.
 Run `node scripts/move-vertical.test.ts --rewrite` with Maven and JDK 25 for the OpenRewrite fixtures.
 The tooling tests compare the database fixture with the generated change set.
 The database tier runs `PublicationRewriteDatabaseTest` on PostgreSQL to check class boundaries,

@@ -36,12 +36,19 @@ class PublicationRewriteDatabaseTest {
             String old = ORIGINAL + "Batch$Requested";
             String next = MOVED + "Batch$Requested";
             String untouched = "x" + old + ".on(" + old + "More," + old + "$Child,:" + old + ")";
+            String suffixes = old + "[]," + old + ":x," + next + "[]," + next + ":x";
             var before = List.of(
+                    new Row(old, suffixes),
+                    new Row(old, MOVED + "Handler.fixed"),
+                    new Row(old, ORIGINAL + "Handler.route(" + old + ",int," + ORIGINAL + "Handler)"),
                     new Row(old, ORIGINAL + "Handler.on(" + old + "," + old + ")"),
                     new Row(old, ORIGINAL + "Handler.fixed"),
                     new Row(old + "$Child", untouched),
                     new Row(old + "More", old));
             var after = List.of(
+                    new Row(next, suffixes),
+                    new Row(next, MOVED + "Handler.fixed"),
+                    new Row(next, MOVED + "Handler.route(" + next + ",int," + MOVED + "Handler)"),
                     new Row(next, MOVED + "Handler.on(" + next + "," + next + ")"),
                     new Row(next, ORIGINAL + "Handler.fixed"),
                     new Row(old + "$Child", untouched),
