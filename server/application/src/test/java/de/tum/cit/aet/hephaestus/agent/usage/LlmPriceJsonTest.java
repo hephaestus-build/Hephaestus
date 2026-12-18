@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.UsagePricingState;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.math.BigDecimal;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.JsonNodeFactory;
 import tools.jackson.databind.node.ObjectNode;
@@ -35,9 +36,14 @@ class LlmPriceJsonTest extends BaseUnitTest {
         return (ObjectNode) JSON.readTree(STORED);
     }
 
+    /** The node as the database gives it back, where a whole number has no Java width. */
+    private static JsonNode afterStorage(JsonNode written) {
+        return JSON.readTree(written.toString());
+    }
+
     @Test
     void shouldWriteTheRatesAsATurnStoredThemBefore() {
-        assertThat(LlmPriceJson.write(PRICED)).isEqualTo(stored());
+        assertThat(afterStorage(LlmPriceJson.write(PRICED))).isEqualTo(stored());
     }
 
     @Test

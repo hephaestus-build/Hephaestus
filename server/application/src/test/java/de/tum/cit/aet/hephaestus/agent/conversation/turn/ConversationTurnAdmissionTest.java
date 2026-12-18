@@ -38,6 +38,11 @@ class ConversationTurnAdmissionTest extends BaseUnitTest {
         return (ObjectNode) JSON.readTree(STORED);
     }
 
+    /** The node as the database gives it back, where a whole number has no Java width. */
+    private static JsonNode afterStorage(JsonNode written) {
+        return JSON.readTree(written.toString());
+    }
+
     private static boolean anyObject(JsonNode price) {
         return price.isObject();
     }
@@ -67,7 +72,7 @@ class ConversationTurnAdmissionTest extends BaseUnitTest {
 
         JsonNode written = admitted.toJson();
 
-        assertThat(written).isEqualTo(before);
+        assertThat(afterStorage(written)).isEqualTo(before);
         assertThat(written.path("price").path("per1mCacheReadUsd").isString()).isTrue();
         assertThat(written.path("price").path("per1mInputUsd").asString()).isEqualTo("3.500000");
     }
