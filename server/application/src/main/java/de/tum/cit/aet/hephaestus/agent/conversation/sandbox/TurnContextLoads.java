@@ -117,14 +117,15 @@ public class TurnContextLoads implements AutoCloseable {
     }
 
     /** The same build supplies the model's receipt and every file extracted in the sandbox. */
-    public byte[] documentsArchive(TurnAttempt turn, Map<String, byte[]> documents, String builtAt) {
+    public byte[] documentsArchive(TurnAttempt turn, Map<String, byte[]> documents, String builtAt, boolean full) {
         Map<String, byte[]> files = new LinkedHashMap<>(documents);
         List<String> sections = new ArrayList<>();
-        loaders.orderedStream().forEach(loader -> sections.add(section(loader, turn)));
+        if (full) loaders.orderedStream().forEach(loader -> sections.add(section(loader, turn)));
         files.put(ContextFolderIndex.FIELDS_PATH, ContextFolderIndex.FIELDS);
         files.put(
                 ContextFolderIndex.PATH,
-                ContextFolderIndex.render(files.keySet(), builtAt, sections).getBytes(StandardCharsets.UTF_8));
+                ContextFolderIndex.render(files.keySet(), builtAt, sections, full)
+                        .getBytes(StandardCharsets.UTF_8));
         return FolderArchive.files(files);
     }
 

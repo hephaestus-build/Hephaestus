@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataSelection.RowKey;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.LoginProviderRows;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspace.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
@@ -338,11 +339,7 @@ class ProjectTeamPlacementPersonDataIntegrationTest extends BaseIntegrationTest 
 
     private String provider() {
         String registrationId = "test-" + UUID.randomUUID();
-        jdbc.update("""
-            INSERT INTO login_provider(registration_id, type, display_name, base_url, client_id,
-                                       client_secret, scopes, enabled, seeded_from_env)
-            VALUES (?, 'OIDC', 'Test provider', ?, 'test-client', 'unused', 'openid', false, false)
-            """, registrationId, "https://example.invalid/" + registrationId);
+        LoginProviderRows.insertDisabled(jdbc, registrationId);
         return registrationId;
     }
 

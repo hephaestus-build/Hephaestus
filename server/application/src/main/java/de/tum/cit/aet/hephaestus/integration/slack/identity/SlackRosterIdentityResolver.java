@@ -38,7 +38,7 @@ public class SlackRosterIdentityResolver {
     }
 
     /**
-     * The name Slack holds for a human sender, or empty for a suppressed or non-human one. It asks Slack, which can wait
+     * The name of a full team member, or empty for a suppressed or ineligible sender. It asks Slack, which can wait
      * out a rate limit, so it runs with no transaction open.
      */
     public Optional<String> displayName(long workspaceId, String teamId, String subject) {
@@ -56,7 +56,8 @@ public class SlackRosterIdentityResolver {
     public Optional<Long> humanAccountId(long workspaceId, String teamId, String subject, String name) {
         long providerId = providers.resolveProviderId("SLACK", "https://slack.com");
         if (suppression.isSuppressed(providerId, subject, teamId)) return Optional.empty();
-        long accountId = people.ensureHuman(new PersonIdentity(providerId, subject, teamId), name);
-        return memberships.ensureMember(workspaceId, accountId) ? Optional.of(accountId) : Optional.empty();
+        return people.ensureHuman(new PersonIdentity(providerId, subject, teamId), name)
+                .account()
+                .filter(accountId -> memberships.ensureMember(workspaceId, accountId));
     }
 }

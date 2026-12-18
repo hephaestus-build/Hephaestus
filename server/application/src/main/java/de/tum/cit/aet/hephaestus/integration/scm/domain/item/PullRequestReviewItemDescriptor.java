@@ -1,14 +1,15 @@
 package de.tum.cit.aet.hephaestus.integration.scm.domain.item;
 
-import de.tum.cit.aet.hephaestus.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.AboutRole;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemEventDefinition;
+import de.tum.cit.aet.hephaestus.integration.core.spi.ItemEvidence;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ReviewCapabilities;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ReviewLimitation;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.capture.PullRequestContentSource;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.capture.ScmDiscussionSource;
 import java.util.List;
 import java.util.Set;
 import org.springframework.stereotype.Component;
@@ -59,13 +60,12 @@ public class PullRequestReviewItemDescriptor implements ItemDescriptor {
     }
 
     @Override
-    public String recordSchemaResource() {
-        return "contracts/items/scm/pull_request_review.schema.json";
-    }
-
-    @Override
-    public SourceKind recordSource() {
-        return PullRequestContentSource.CORE;
+    public ItemEvidence evidence() {
+        // The change and its checks are context for a submitted review.
+        return new ItemEvidence(
+                "contracts/items/scm/pull_request_review.schema.json",
+                PullRequestContentSource.CORE,
+                ScmDiscussionSource.PULL_REQUEST);
     }
 
     @Override

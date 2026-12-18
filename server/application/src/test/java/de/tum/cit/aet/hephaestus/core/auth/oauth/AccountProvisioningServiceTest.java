@@ -11,8 +11,10 @@ import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.core.auth.AuthPropertiesFixture;
 import de.tum.cit.aet.hephaestus.core.auth.PeopleRegistryService;
 import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
@@ -22,6 +24,7 @@ import de.tum.cit.aet.hephaestus.core.auth.provider.LoginProvider;
 import de.tum.cit.aet.hephaestus.core.auth.provider.LoginProvider.ProviderType;
 import de.tum.cit.aet.hephaestus.core.auth.provider.LoginProviderRepository;
 import de.tum.cit.aet.hephaestus.core.auth.spi.GitProviderRegistry;
+import de.tum.cit.aet.hephaestus.core.auth.spi.HumanAccount;
 import de.tum.cit.aet.hephaestus.core.event.AccountSecurityChangedEvent;
 import de.tum.cit.aet.hephaestus.core.event.RoleChangedEvent;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataWriteFence;
@@ -102,11 +105,14 @@ class AccountProvisioningServiceTest extends BaseUnitTest {
                 Clock.fixed(NOW, ZoneOffset.UTC),
                 events,
                 writeFence,
-                people);
+                people,
+                AuthPropertiesFixture.defaults());
     }
 
     @Test
     void linkingNewNativeIdentityToDeletingAccountIsRejectedBeforeWriting() {
+        // The new native identity takes an unclaimed account of its own; the deleting account must not absorb it.
+        when(people.ensureHuman(any(), any())).thenReturn(new HumanAccount.Ensured(52L));
         when(accountRepository.lockStatusForUpdate(42L)).thenReturn(Optional.of("DELETING"));
 
         assertThatThrownBy(() -> service.resolveOrProvision(
@@ -265,9 +271,10 @@ class AccountProvisioningServiceTest extends BaseUnitTest {
 
     private void afterVerifiedClaim(String subject, String team) {
         var identity = linkOn(accountWithId(42L));
+        identity.setId(17L);
         identity.setProviderUserKey(subject);
         identity.setTeamKey(team);
-        when(people.ensureHuman(any(), any())).thenReturn(52L);
+        when(people.ensureHuman(any(), any())).thenReturn(new HumanAccount.Ensured(52L));
         when(accountRepository.findById(42L)).thenReturn(Optional.of(identity.getAccount()));
         when(identityRepository.findActiveByProviderSubject(eq(PROVIDER_ID), eq(subject), any()))
                 .thenReturn(Optional.empty())
@@ -453,15 +460,38 @@ class AccountProvisioningServiceTest extends BaseUnitTest {
 
     @Test
     void link_nullBinding_failsClosed() {
-        when(identityRepository.findActiveByProviderSubject(eq(PROVIDER_ID), eq("sub-1"), any()))
-                .thenReturn(Optional.empty());
-
         assertThatThrownBy(() -> service.resolveOrProvision(
                         "github", "sub-1", principal(), AuthIntentCookie.Intent.link(null, null)))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("authenticated account binding");
 
+        verifyNoInteractions(people, identityRepository);
         verify(accountRepository, never()).save(any());
+    }
+
+    @Test
+    void erasedFigmaSubjectIsRefusedBeforeTakingOwnership() {
+        var provider = new LoginProvider();
+        provider.setType(LoginProvider.ProviderType.FIGMA);
+        provider.setRegistrationId("figma");
+        provider.setBaseUrl("https://figma.example");
+        when(loginProviderRepository.findByRegistrationId("figma")).thenReturn(Optional.of(provider));
+        when(gitProviderRegistry.findProviderId("FIGMA", "https://figma.example"))
+                .thenReturn(Optional.of(PROVIDER_ID));
+        when(writeFence.holdForWrite(List.of(new PersonIdentity(PROVIDER_ID, "42", null))))
+                .thenReturn(false);
+        assertThatThrownBy(() ->
+                        service.resolveOrProvision("figma", "42", principal(), AuthIntentCookie.Intent.link(42L, null)))
+                .isInstanceOfSatisfying(
+                        OAuth2AuthenticationException.class,
+                        ex -> assertThat(ex.getError().getErrorCode()).isEqualTo("identity_processing_suppressed"));
+        assertThatThrownBy(() ->
+                        service.resolveOrProvision("figma", "42", new LinkedAccountPrincipal("42", "Alice"), null))
+                .isInstanceOfSatisfying(
+                        OAuth2AuthenticationException.class,
+                        ex -> assertThat(ex.getError().getErrorCode()).isEqualTo("identity_processing_suppressed"));
+        verify(identityRepository, never()).lockOwnership(any(), any(), any());
+        verify(identityRepository, never()).save(any());
     }
 
     @Test

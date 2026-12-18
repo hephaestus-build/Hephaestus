@@ -6,7 +6,7 @@ import { isHostFrame } from "./bridge.ts";
 import { DEFAULT_SIZE, type MainMessage, type PreviewRequest } from "./messages.ts";
 import { previewOf, selectionLabel, type PreviewRow } from "./preview.ts";
 import { createReviewFlow, newRequestKey } from "./review-flow.ts";
-import { byId, reviewRenderer, showHeaders, showSamples } from "./review-view.ts";
+import { byId, reviewRenderer, showHeaders, showSamples, type ReportShow } from "./review-view.ts";
 import type { SelectionSummary } from "./selection-summary.ts";
 import { mountSession, wait } from "./session-panel.ts";
 
@@ -56,7 +56,14 @@ const preview = byId("preview", HTMLElement);
 const previewStatus = byId("preview-status", HTMLParagraphElement);
 const previewRows = byId("preview-rows", HTMLUListElement);
 const previewNotes = byId("preview-notes", HTMLUListElement);
-const review = reviewRenderer(document);
+let showId = 0;
+let reportShow: ReportShow | undefined;
+const review = reviewRenderer(document, (nodes, report) => {
+	reportShow?.("cancelled");
+	reportShow = report;
+	showId += 1;
+	parent.postMessage({ pluginMessage: { type: "show", id: showId, nodes } }, "*");
+});
 
 const { session, reloadTeams } = mountSession({
 	status: byId("session-status", HTMLParagraphElement),
@@ -132,7 +139,8 @@ function previewStatusText(elements: number, tooLarge: boolean): string {
 	return `${count(elements, "item", "items")} included.`;
 }
 
-// The member's choices for this selection. A new selection starts again with everything included and no headers.
+// The member's choices for this selection. A new selection starts again with everything included and the headers that
+// the preview detects.
 const excluded = new Set<string>();
 const headers = new Map<string, { row: boolean; column: boolean }>();
 // The main thread answers synchronously, in order. A newer request invalidates earlier replies.
@@ -297,7 +305,10 @@ globalThis.addEventListener(
 			return;
 		}
 		const message = event.data?.pluginMessage;
-		if (message?.type === "selection") {
+		if (message?.type === "shown" && message.id === showId) {
+			reportShow?.(message.result);
+			reportShow = undefined;
+		} else if (message?.type === "selection") {
 			ready = message.summary.kind === "READY";
 			selection.hidden = false;
 			selection.textContent = selectionText(message.summary);

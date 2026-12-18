@@ -77,9 +77,20 @@ final class MentorSlackWire {
     /** A history that Slack did not give proves nothing: read it again while Slack may still give it, else give up. */
     ActionResult unreadable(ActionAttempt attempt, Instant deadline, SlackSendException failure) {
         Duration delay = retryDelay(failure);
-        if ((!failure.isRateLimited() && !failure.isOutcomeUnknown()) || !canWait(deadline, delay))
-            return unconfirmed();
+        if (!passes(failure) || !canWait(deadline, delay)) return unconfirmed();
         return attempt.writeStarted() ? new ActionResult.Reread(delay) : new ActionResult.Retry(delay);
+    }
+
+    /**
+     * Whether a failed Slack call can pass with time: a rate limit, or an error whose outcome Slack did not give. Slack
+     * can also throttle in the body of an HTTP 200 response.
+     */
+    static boolean passes(SlackSendException failure) {
+        var code = failure.slackError();
+        return failure.isRateLimited()
+                || failure.isOutcomeUnknown()
+                || "ratelimited".equals(code)
+                || "rate_limited".equals(code);
     }
 
     boolean canWait(Instant deadline, Duration delay) {

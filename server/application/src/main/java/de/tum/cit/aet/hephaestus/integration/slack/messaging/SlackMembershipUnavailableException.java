@@ -11,6 +11,6 @@ public final class SlackMembershipUnavailableException extends RuntimeException 
     private static final long serialVersionUID = 1L;
 
     SlackMembershipUnavailableException(MembershipStatus status, @Nullable Throwable cause) {
-        super("Slack DM membership lookup failed: " + status.reason(), cause);
+        super("Slack membership lookup failed: " + status.reason(), cause);
     }
 }

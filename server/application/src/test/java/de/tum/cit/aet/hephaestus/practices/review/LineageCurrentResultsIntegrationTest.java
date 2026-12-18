@@ -357,7 +357,7 @@ class LineageCurrentResultsIntegrationTest extends BaseIntegrationTest {
 
     private ResultQueryFilter filter(@Nullable UUID reviewId) {
         return new ResultQueryFilter(
-                reviewId, item(), null, null, null, null, null, null, null, null, null, null, null, null);
+                reviewId, item(), null, null, null, null, null, null, null, null, null, null, null);
     }
 
     /** The stored end reason, or OPEN, read past the persistence context that a native update leaves stale. */

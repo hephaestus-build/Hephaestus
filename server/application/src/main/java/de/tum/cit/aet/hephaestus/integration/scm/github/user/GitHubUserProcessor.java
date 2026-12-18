@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.integration.scm.github.user;
 
+import de.tum.cit.aet.hephaestus.integration.scm.domain.user.ErasedScmPeople;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.github.user.dto.GitHubUserDTO;
@@ -34,14 +35,17 @@ public class GitHubUserProcessor {
             .build();
 
     private final UserRepository userRepository;
+    private final ErasedScmPeople erased;
     private final TransactionTemplate requiresNewTransaction;
     private final RetryTemplate retries = new RetryTemplate(CONFLICTS);
 
     @PersistenceContext
     private @Nullable EntityManager entityManager;
 
-    public GitHubUserProcessor(UserRepository userRepository, TransactionTemplate transactionTemplate) {
+    public GitHubUserProcessor(
+            UserRepository userRepository, ErasedScmPeople erased, TransactionTemplate transactionTemplate) {
         this.userRepository = userRepository;
+        this.erased = erased;
         this.requiresNewTransaction =
                 new TransactionTemplate(Objects.requireNonNull(transactionTemplate.getTransactionManager()));
         this.requiresNewTransaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
@@ -67,6 +71,9 @@ public class GitHubUserProcessor {
     }
 
     private void upsert(UserWrite write) {
+        // An erased person's row keeps its tombstone; skipping before the login lock also keeps their stale login from
+        // renaming another person's row (#6185).
+        if (erased.erased(write.providerId(), write.userId())) return;
         var dto = write.dto();
         if (!userRepository.tryAcquireLoginLock(dto.login(), write.providerId()))
             throw new CannotAcquireLockException("The provider login is being changed by another transaction");
@@ -92,6 +99,15 @@ public class GitHubUserProcessor {
         if (user != null) entityManager().refresh(user);
         else log.warn("User not found after upsert: nativeId={}, providerId={}", write.userId(), write.providerId());
         return user;
+    }
+
+    /**
+     * Whether the native ID names an erased person. An item refresh links them as no assignee, requested reviewer or
+     * thread resolver again (#6188). The database triggers refuse such a row too, but a skipped row would stay in the
+     * session's collection.
+     */
+    public boolean erased(long providerId, @Nullable Long nativeId) {
+        return nativeId != null && erased.erased(providerId, nativeId);
     }
 
     public @Nullable User ensureExists(GitHubUserDTO dto, Long providerId) {

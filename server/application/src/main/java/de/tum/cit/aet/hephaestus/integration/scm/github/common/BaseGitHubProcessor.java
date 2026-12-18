@@ -72,6 +72,11 @@ public abstract class BaseGitHubProcessor {
         return gitHubUserProcessor.findOrCreate(dto, providerId);
     }
 
+    /** Whether the person is erased: an item refresh assigns them to nothing and asks them for no review (#6188). */
+    protected boolean erased(GitHubUserDTO dto, Long providerId) {
+        return gitHubUserProcessor.erased(providerId, dto.getDatabaseId());
+    }
+
     /**
      * Find an existing label or create a new one from the DTO.
      * <p>
@@ -256,6 +261,8 @@ public abstract class BaseGitHubProcessor {
 
         Set<User> newAssignees = new HashSet<>();
         for (GitHubUserDTO assigneeDto : assigneeDtos) {
+            // A null entry names nobody; an erased person is assigned to nothing again (#6188).
+            if (assigneeDto == null || erased(assigneeDto, providerId)) continue;
             User assignee = findOrCreateUser(assigneeDto, providerId);
             if (assignee != null) {
                 newAssignees.add(assignee);
@@ -316,7 +323,7 @@ public abstract class BaseGitHubProcessor {
         }
         Map<User, RequestedReviewer.@Nullable ReviewState> reviewers = new HashMap<>();
         for (GitHubUserDTO reviewerDto : reviewerDtos) {
-            if (reviewerDto.type() == User.Type.BOT) {
+            if (reviewerDto == null || reviewerDto.type() == User.Type.BOT || erased(reviewerDto, providerId)) {
                 continue;
             }
             User reviewer = findOrCreateUser(reviewerDto, providerId);

@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SyncTargetProvider.SyncPass;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SyncTargetProvider.SyncSession;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SyncTargetProvider.SyncTarget;
+import de.tum.cit.aet.hephaestus.integration.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.integration.scm.common.ScmTransportErrors;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.Issue;
@@ -647,18 +648,19 @@ public class GitHubHistoricalBackfillService {
                 // exchange, and PrematureCloseException occurs during body consumption.
                 final String currentCursor = cursor;
                 Instant fetchedAt = Instant.now();
-                ClientGraphQlResponse response = Mono.defer(() -> client.documentName(ISSUES_HISTORICAL_QUERY)
-                                .variable("owner", ownerAndName.owner())
-                                .variable("name", ownerAndName.name())
-                                .variable(
-                                        "first",
-                                        adaptPageSize(
-                                                DEFAULT_PAGE_SIZE,
-                                                graphQlClientProvider.getRateLimitRemaining(scopeId)))
-                                .variable("after", currentCursor)
-                                .execute())
-                        .retryWhen(createTransportRetrySpec("issues backfill", repoNameForLog, pageCount))
-                        .block(timeout);
+                ClientGraphQlResponse response = ScmGraphQlRead.execute(
+                        Mono.defer(() -> client.documentName(ISSUES_HISTORICAL_QUERY)
+                                        .variable("owner", ownerAndName.owner())
+                                        .variable("name", ownerAndName.name())
+                                        .variable(
+                                                "first",
+                                                adaptPageSize(
+                                                        DEFAULT_PAGE_SIZE,
+                                                        graphQlClientProvider.getRateLimitRemaining(scopeId)))
+                                        .variable("after", currentCursor)
+                                        .execute())
+                                .retryWhen(createTransportRetrySpec("issues backfill", repoNameForLog, pageCount)),
+                        timeout);
 
                 if (response == null) {
                     log.warn("Null GraphQL response for issues backfill: repo={}", sanitizeForLog(repoNameForLog));
@@ -847,14 +849,16 @@ public class GitHubHistoricalBackfillService {
                 final String currentCursor = cursor;
                 final int prPageSize = resolveBackfillPrPageSize(scopeId, syncTargetId);
                 final Instant fetchedAt = Instant.now();
-                ClientGraphQlResponse response = Mono.defer(() -> client.documentName(PRS_HISTORICAL_QUERY)
-                                .variable("owner", ownerAndName.owner())
-                                .variable("name", ownerAndName.name())
-                                .variable("first", prPageSize)
-                                .variable("after", currentCursor)
-                                .execute())
-                        .retryWhen(createTransportRetrySpec("pull requests backfill", repoNameForLog, pageCount))
-                        .block(timeout);
+                ClientGraphQlResponse response = ScmGraphQlRead.execute(
+                        Mono.defer(() -> client.documentName(PRS_HISTORICAL_QUERY)
+                                        .variable("owner", ownerAndName.owner())
+                                        .variable("name", ownerAndName.name())
+                                        .variable("first", prPageSize)
+                                        .variable("after", currentCursor)
+                                        .execute())
+                                .retryWhen(
+                                        createTransportRetrySpec("pull requests backfill", repoNameForLog, pageCount)),
+                        timeout);
 
                 if (response == null) {
                     log.warn(

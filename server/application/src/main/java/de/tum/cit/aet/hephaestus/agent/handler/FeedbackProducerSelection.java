@@ -169,7 +169,7 @@ public class FeedbackProducerSelection {
     @Transactional(propagation = Propagation.MANDATORY)
     public Choice choose(ReviewJob job, ReviewSnapshot review, String admissionDigest, TeamHold team) {
         var pinned = pins.pinned(job.getWorkspaceId(), job.getReviewId());
-        if (pinned.isPresent()) return new Choice(pinned.get(), FeedbackProducerReason.INHERITED);
+        if (pinned.isPresent()) return chosen(job, new Choice(pinned.get(), FeedbackProducerReason.INHERITED));
         var choice = LEGACY_KINDS.contains(review.item().kind())
                 ? decide(job, review, admissionDigest)
                 : decideTeam(job, review, admissionDigest, team);
@@ -177,7 +177,7 @@ public class FeedbackProducerSelection {
         // The record's database rule reads the pin, so it follows it. The mentor records a TEAM review's outcome.
         if (choice.producer() == FeedbackProducer.OBSERVATIONS && forTeam(team))
             teamFeedback.withheld(job.getWorkspaceId(), job.getReviewId(), choice.reason());
-        return choice;
+        return chosen(job, choice);
     }
 
     /**
@@ -187,15 +187,28 @@ public class FeedbackProducerSelection {
     @Transactional(propagation = Propagation.MANDATORY)
     public Choice observationsOnly(ReviewJob job, TeamHold team) {
         var pinned = pins.pinned(job.getWorkspaceId(), job.getReviewId());
-        if (pinned.isPresent()) return new Choice(pinned.get(), FeedbackProducerReason.INHERITED);
+        if (pinned.isPresent()) return chosen(job, new Choice(pinned.get(), FeedbackProducerReason.INHERITED));
         pins.pin(job.getWorkspaceId(), job.getReviewId(), FeedbackProducer.OBSERVATIONS);
-        return new Choice(
-                FeedbackProducer.OBSERVATIONS,
-                switch (team) {
-                    case TeamHold.Refused refused -> refused.reason();
-                    case TeamHold.Locked ignored -> FeedbackProducerReason.NO_CURRENT_TEAM;
-                    case TeamHold.None ignored -> FeedbackProducerReason.TEAM_MENTORING_OFF;
-                });
+        return chosen(
+                job,
+                new Choice(
+                        FeedbackProducer.OBSERVATIONS,
+                        switch (team) {
+                            case TeamHold.Refused refused -> refused.reason();
+                            case TeamHold.Locked ignored -> FeedbackProducerReason.NO_CURRENT_TEAM;
+                            case TeamHold.None ignored -> FeedbackProducerReason.TEAM_MENTORING_OFF;
+                        }));
+    }
+
+    /**
+     * Announces the choice, so a listener counts and logs it once the seal that made it commits: a seal that rolls back
+     * chose nothing. Each seal announces once, also a later seal of a pinned review, which takes the pin with the reason
+     * {@code inherited}.
+     */
+    private Choice chosen(ReviewJob job, Choice choice) {
+        events.publishEvent(new ReviewProducerChosen(
+                job.getId(), job.getReviewId(), job.getWorkspaceId(), choice.producer(), choice.reason()));
+        return choice;
     }
 
     /** Hands the sealed review to its producer's listeners, once the seal kept its inputs and saved the job. */

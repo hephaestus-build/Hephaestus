@@ -5,7 +5,7 @@ import { REVIEW_STOP_REASON_SENTENCES } from "@/components/practice-vocabulary/r
 
 import { reviewDetailCompleted } from "./fixtures";
 import { at } from "./lineage-fixtures";
-import { lineageStateCase, STATE_FEEDBACK_ID } from "./lineage-state-fixtures";
+import { lineageStateCase, STATE_FEEDBACK_ID, STATE_RESULT_ID } from "./lineage-state-fixtures";
 import type { TraceNode } from "./review-trace";
 import { bottleneckText, feedbackLoss, traceBottleneck, traceSpans } from "./trace-bottleneck";
 
@@ -274,10 +274,13 @@ describe("traceBottleneck for the review itself", () => {
 		expect(bottleneckOf("record-gone")).toMatchObject({ kind: "none", title: "Not known" });
 	});
 
-	it("says that not-met results led to no feedback", () => {
-		const bottleneck = bottleneckOf("not-met-silent");
-		expect(bottleneck).toMatchObject({ kind: "lost", title: "Not told" });
-		expect(bottleneck.text).toMatch(/not met, but the review composed no feedback/u);
+	it("does not infer a delivery failure from a missing feedback row", () => {
+		for (const node of [REVIEW, { kind: "result", id: STATE_RESULT_ID }] as const) {
+			expect(bottleneckOf("not-met-silent", node)).toMatchObject({
+				kind: "none",
+				text: "This trace lists no feedback on this path.",
+			});
+		}
 	});
 });
 
@@ -304,7 +307,7 @@ describe("traceBottleneck for lost feedback", () => {
 		const bottleneck = bottleneckOf("delivery-states");
 		expect(bottleneck).toMatchObject({ kind: "lost", title: "Partly lost", tone: "destructive" });
 		expect(bottleneck.text).toBe(
-			"2 of 8 pieces reached the developer; 3 did not: withheld (1), rejected (1), delivery failed (1).",
+			"2 of 8 listed pieces reached the developer, with 3 recorded losses — withheld (1), rejected (1), delivery failed (1).",
 		);
 	});
 
@@ -374,8 +377,8 @@ describe("traceBottleneck for feedback on its way", () => {
 });
 
 describe("traceBottleneck where nothing was lost", () => {
-	it("says nothing had to be sent where nothing was recorded", () => {
-		expect(bottleneckOf("empty").text).toBe("Nothing on this path had to be sent.");
+	it("reports only the absence of listed feedback", () => {
+		expect(bottleneckOf("empty").text).toBe("This trace lists no feedback on this path.");
 	});
 
 	it("finds no bottleneck on a quick delivered path", () => {
@@ -383,7 +386,7 @@ describe("traceBottleneck where nothing was lost", () => {
 		expect(bottleneckOf("complete", PIECE)).toMatchObject({
 			kind: "none",
 			title: "No bottleneck",
-			text: "Nothing was lost and no wait took half an hour or more.",
+			text: "The listed feedback has no recorded losses or waits of half an hour or more.",
 			tone: "secondary",
 		});
 	});

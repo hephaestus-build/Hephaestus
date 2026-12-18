@@ -22,6 +22,7 @@ import { expectGenuinelyDisabled } from "@/test/controls";
 import { levelsOpenedBy } from "@/test/detail-stack";
 import { precedes } from "@/test/dom";
 
+import { feedbackMarkdownLoader } from "./feedback-markdown-loader";
 import { FeedbackLevel } from "./FeedbackLevel";
 import {
 	approvedFeedbackDetail,
@@ -38,7 +39,6 @@ import {
 	replacedFeedbackDetail,
 	restoredFeedbackDetail,
 	reviewFeedbackDetail,
-	unconfirmedFeedbackDetail,
 	uncertainWriteFeedbackDetail,
 	withdrawnFeedbackDetail,
 } from "./fixtures";
@@ -214,6 +214,7 @@ const UNACKNOWLEDGED_REMOVAL = {
 
 const meta = preview.meta({
 	component: FeedbackLevel,
+	loaders: [feedbackMarkdownLoader],
 	parameters: { layout: "fullscreen" },
 	// A workspace page lists the hosts that model-written links may reach; here, the fixtures' hosts.
 	decorators: [
@@ -440,32 +441,6 @@ export const PartialPackage = meta.story({
 	},
 });
 
-/**
- * The panel says nothing of the developer's answer (ADR 0125), also when a server of the previous release still sends
- * one during an upgrade.
- */
-export const SaysNothingOfTheDevelopersAnswer = meta.story({
-	args: {
-		feedback: ready({
-			...longFeedbackDetail,
-			destination: "ON_WORK",
-			disagreedAt: new Date("2026-07-26T09:12:00Z"),
-			answer: {
-				resolution: "DISAGREE",
-				comment: "The two cases share a cause, so one status is right here.",
-				createdAt: new Date("2026-07-26T09:12:00Z"),
-			},
-		}),
-	},
-	play: async () => {
-		const panelElement = await settledDrawerPanel();
-		const panel = within(panelElement);
-		await expect(panel.queryByText("Disagreed")).toBeNull();
-		await expect(panel.queryByText(/The two cases share a cause/u)).toBeNull();
-		await expect(panel.queryByText(/disagreement stands/u)).toBeNull();
-	},
-});
-
 // An uncertain provider write must be checked before another send.
 export const UncertainWrite = meta.story({
 	args: { feedback: ready(uncertainWriteFeedbackDetail) },
@@ -528,7 +503,6 @@ export const WithheldAfterTheWorkChanged = meta.story({
 				externalUrl: null,
 			})),
 			sends: [],
-			answer: null,
 		}),
 	},
 	play: async () => {
@@ -962,22 +936,6 @@ export const WithdrawFeedbackFails = meta.story({
 	},
 });
 
-// Without an appearance receipt, a conversation link cannot establish delivery.
-export const DeliveryUnconfirmed = meta.story({
-	args: { feedback: ready(unconfirmedFeedbackDetail) },
-	play: async () => {
-		const panelElement = await settledDrawerPanel();
-		const panel = within(panelElement);
-		await expectHeaderChip(panelElement, "Delivery unconfirmed");
-		panel.getByText(
-			"A conversation linked it, but its appearance was not recorded, so it does not count as delivered.",
-		);
-		await expect(history(panelElement).queryByText("Delivered")).toBeNull();
-		// A conversation has nothing on the work to read again.
-		await expect(panel.queryByRole("button", { name: "Check delivery" })).toBeNull();
-	},
-});
-
 /**
  * The post stopped trying while the provider never confirmed whether the summary appeared. Reading
  * the work again is offered, not another write.
@@ -1036,8 +994,6 @@ export const PartlyDeliveredCheckAvailable = meta.story({
 				attemptCount: 8,
 				awaitingWriteProof: false,
 			}),
-			disagreedAt: null,
-			answer: null,
 		}),
 	},
 	play: async () => {
@@ -1061,8 +1017,6 @@ export const PartlyDeliveredCheckInProgress = meta.story({
 				attemptCount: 8,
 				awaitingWriteProof: false,
 			}),
-			disagreedAt: null,
-			answer: null,
 		}),
 	},
 	play: async () => {
@@ -1140,46 +1094,6 @@ export const WithdrawnDeliveryCheckInProgress = meta.story({
 		events.getByText("Write the comment, or read back the one already started · 8 attempts");
 		events.getByText("The record does not say which.");
 		await expect(panel.queryByRole("button", { name: "Check delivery" })).toBeNull();
-	},
-});
-
-export const ReadyForConversation = meta.story({
-	args: { feedback: ready(feedbackDetail("11111111-4444-4444-4444-444444444444")) },
-	play: async () => {
-		const panelElement = await settledDrawerPanel();
-		await expectHeaderChip(panelElement, "Ready for conversation");
-		within(panelElement).getByText("For their conversation with Hephaestus");
-		within(panelElement).getByText(/which is what delivers it/u);
-	},
-});
-
-/**
- * Withdrawn while it waited for a conversation: the stored state stays ready, but Hephaestus does not
- * raise it, so the sheet does not promise the next conversation and names the withdrawal once.
- */
-export const WithdrawnBeforeConversation = meta.story({
-	args: {
-		feedback: ready({
-			...feedbackDetail("11111111-4444-4444-4444-444444444444"),
-			withdrawn: true,
-			decisions: withdrawnFeedbackDetail.decisions.map((decision) => ({
-				...decision,
-				feedbackId: "11111111-4444-4444-4444-444444444444",
-			})),
-		}),
-	},
-	play: async () => {
-		const panelElement = await settledDrawerPanel();
-		const panel = within(panelElement);
-		await expectHeaderChip(panelElement, "Ready, then withdrawn");
-		await expect(panelElement.querySelector("[data-sheet-status]")).not.toHaveTextContent(
-			/Withdrawn|Ready for conversation/u,
-		);
-		panel.getByText(
-			"It is withdrawn, so Hephaestus does not raise it in a conversation. The observations behind it are unchanged.",
-		);
-		await expect(panel.queryByText(/which is what delivers it/u)).toBeNull();
-		await expect(panel.getByRole("button", { name: "Restore feedback" })).toBeEnabled();
 	},
 });
 

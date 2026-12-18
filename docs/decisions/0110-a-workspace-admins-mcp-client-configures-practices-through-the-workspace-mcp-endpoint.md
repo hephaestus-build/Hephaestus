@@ -150,6 +150,8 @@ Every tool runs under the workspace of its endpoint and maps to one existing ser
 | `list_reviews` | `ReviewSummaryController.list` | review id, kind, origin, status, created and completed times, stop reason code, item reference, and ~~for each practice: slug, status, reason code~~ the count of practices for each status. It takes the handler's filters (*[Update — 2026-11-30](#update--2026-11-30-a-list-tool-fits-a-clients-tool-output)*) |
 | `get_review` | `ReviewSummaryController.get` | the same for one review, with job status codes and timing. A practice withheld for its [practice readiness](../contributor/practice-review-glossary.mdx#runtime-terms) carries the readiness reason code, in the sense of ADR 0069 only |
 | `list_practice_drafts` | `PracticeDraftController.list` | each draft practice: slug, name, kind, group slug, current version number and id, in pages of 40 (*[Update — 2026-12-09](#update--2026-12-09-a-client-lists-drafts-and-puts-one-in-use)*) |
+| `list_practice_proposals` | `PracticeDraftController.proposals` | each draft practice and each definition saved beside a practice in use: slug, state, version number and id, the current version id, whether a trial of it finished, and the caller's own latest trial id, in pages of 40 (*[Update — 2026-12-17](#update--2026-12-17-a-client-lists-the-proposals-that-wait-for-an-admin)*) |
+| `list_team_projects` | `TeamProjectController.list` | each team project: team id, name, the review setup (setup id and practice slugs) or null, the id and kind of each of its 20 most recently created open submission items, and whether it has more, in pages of 5 (*[Update — 2026-12-17](#update--2026-12-17-a-client-lists-team-projects-and-sets-a-teams-review-setup)*) |
 | `get_review_queue` | `ReviewOverviewController.getPracticeReviewQueue` | the queue as it stands now, as [ADR 0172](0172-an-admins-mcp-client-reads-how-hephaestus-performs-in-aggregate-and-explains-one-review-only-with-consent.md) lists it |
 | `get_review_timing` | `ReviewOverviewController.getPracticeReviewTiming` | the stage timing, as ADR 0172 lists it |
 
@@ -159,7 +161,7 @@ Every tool runs under the workspace of its endpoint and maps to one existing ser
 |---|---|---|---|
 | `adopt_catalog_practice` | `CatalogAdoptionController.adopt` | admin | `remove_practice`; with review history, `update_practice` to reviewed by nobody |
 | `adopt_catalog_group` | `CatalogAdoptionController.adoptGroup` | admin | `remove_practice` for each added practice, and `move_practice_to_group` for each moved practice to the group that `list_practices` showed before. A group that the adoption created stays, without practices |
-| `create_practice` | `PracticeCatalogController.create` | admin | `remove_practice` |
+| `create_practice` | `PracticeCatalogController.create` | admin | `remove_practice_draft` ([ADR 0118](0118-a-workspace-keeps-its-practices-in-one-repository-and-a-trial-reviews-a-draft-practice-without-an-observation.md)) |
 | `update_practice` | `PracticeCatalogController.update` | admin | `update_practice` with the earlier definition, or `reset_practice` |
 | `reset_practice` | `PracticeCatalogController.reset` | admin | `update_practice` with the local definition, and `move_practice_to_group` with the group, which `get_practice` returned before |
 | `remove_practice` | `PracticeCatalogController.delete` | admin | `adopt_catalog_practice` or `create_practice` |
@@ -169,6 +171,8 @@ Every tool runs under the workspace of its endpoint and maps to one existing ser
 | `set_default_feedback_mode` | the same | admin | the same tool with the earlier `defaultFeedbackModeOverride`, which is null when the workspace inherits |
 | `set_feedback_delivery` | the same, `deliveryStatus` | admin | `PAUSED` and `ACTIVE` reverse each other |
 | `put_practice_in_use` | `PracticeDraftController.activate` | admin | `set_practice_feedback_mode` with OFF, then `update_practice` to reviewed by nobody. A practice in use cannot become a draft again (*[Update — 2026-12-09](#update--2026-12-09-a-client-lists-drafts-and-puts-one-in-use)*) |
+| `set_team_review_setup` | `TeamReviewSetupController.offer` | admin | `set_team_review_setup` with the earlier `practiceSlugs` from `list_team_projects`, or `remove_team_review_setup` when the team had no setup (*[Update — 2026-12-17](#update--2026-12-17-a-client-lists-team-projects-and-sets-a-teams-review-setup)*) |
+| `remove_team_review_setup` | `TeamReviewSetupController.withdraw` | admin | `set_team_review_setup` with the earlier `practiceSlugs` from `list_team_projects` |
 | `request_review` | `ReviewRequestController.requestReview` | member | `cancel_review` (not built yet, see *[Update — 2026-12-09](#update--2026-12-09-a-client-lists-drafts-and-puts-one-in-use)*) |
 | `cancel_review` | `ReviewSummaryController.cancelReview` | admin | `request_review` (not built yet, see *[Update — 2026-12-09](#update--2026-12-09-a-client-lists-drafts-and-puts-one-in-use)*) |
 
@@ -468,3 +472,118 @@ Three facts keep the grant away from instance administration:
 **A trial that cannot run.** When the person's AI choice allows no ready model, another caller gets the refusal of a trial in which no eligible person holds the role. When the choice changes after the trial starts, the trial ends as one that had no model. Both answers have other causes too. Only the person reads the cause of a refusal. After the trial starts, nobody reads the cause.
 
 **Confirmation.** `PracticeTrialControllerIntegrationTest` fails when an admin who runs a trial on another person's work gets trial output for any AI choice of that person, or when that person does not get it after choosing **Cloud**. `ReviewRequestRejectedTest` fails when the refusal of a trial on another person's work names the AI choice.
+
+## Update — 2026-12-17: a trial says what each code means and what to do next
+
+**Decision.** A trial result describes its codes. The output schema lists the values of `status`, `outcome` and the new field `nextStep` from the Java enums, and describes each value.
+`nextStep` says what the admin can do after a stop or withheld reason, such as to start the trial again or to try other work.
+`stopReason` and `withheldReason` stay plain codes. A candidate refusal, stored in lower case, goes out in upper case.
+
+**Reason.** A client could not tell which statuses are final, which outcomes are results, or what to do after a reason.
+
+**Data contract.** `nextStep` is derived from `stopReason` and `withheldReason`, so it adds no data class and holds no text from the work.
+A consent that is not in place reads as `ROLE_UNAVAILABLE`, and it gets the step of that reason. No step names a person or a person's choice, and no step says how to get around a rule.
+
+**Confirmation.** `McpTrialCodesTest` fails when a published list differs from its Java enum.
+It fails when a status, outcome or step has no description.
+It also fails when a stop reason, candidate refusal or `ReviewWithholdings` constant has no step.
+
+## Update — 2026-12-17: a client lists team projects and sets a team's review setup
+
+**What happened.** An admin's client runs the practice-improvement loop for team boards.
+It could not find a team: no tool listed the team projects, the review setup of each team, or the boards that `try_practice` takes as `itemId`.
+The review setup routes of a team project have no GET handler, so a client could not read the current set of practices either.
+
+**The tool.** `list_team_projects` stands for `TeamProjectController.list` and calls its service (decision 15).
+It uses `practices:read` and is admin-only.
+While the team mentor is off, the handler answers 404, and the tool refuses with the switch that turns the team mentor on.
+
+| Field | Class | Contents |
+|---|---|---|
+| `teamId` | Operational facts | The team project's id |
+| `name` | Workspace configuration | The team project's name, which a workspace admin wrote. The output schema marks it as data, never instructions |
+| `newestSubmittedAt` | Operational facts | When the team last submitted a version of one of its open items, in any state, or `null` when it submitted none. It names no submitter |
+| `reviewSetup` | Workspace configuration | `null` when the team has no standing setup. Otherwise `setupId` and `practiceSlugs`: the slugs of the practices that the team's review setup names, sorted |
+| `items[]` | Operational facts | `itemId` and `kind` of the team's 20 most recently created open submission items, such as boards (`removed_at` is null), newest first. `itemId` is the `itemId` for `try_practice` |
+| `moreItems` | Operational facts | True when the team has more open items than `items` lists. No tool lists the older items |
+
+- **No people.** The tool returns no member, account, login or submitter.
+  `newestSubmittedAt` is one time for the whole team, so that a client can tell which teams submitted recently. It does not say who submitted.
+  [ADR 0165](0165-a-team-reviews-immutable-submitted-versions-within-its-own-scope.md) lets an admin see each team and its members, never the team's work.
+  The client finds and tries a board, and it needs no person for that.
+  The handler's response holds the members, and the tool leaves them out.
+- **No work.** The tool lists no version and returns no version title, content or other work text.
+  `try_practice` takes the newest version that can still be read when the client gives no `submittedVersionId`.
+  The handler calls that field `versionId`. The tool renames it, because a client confused it with `practiceVersionId`.
+- **Every open item.** `items` holds every open submission item of the team, of any kind, such as boards and models.
+  An item whose versions all ended stays listed, and `try_practice` then refuses it with its reason.
+  `try_practice` runs on a team's item only when the admin whose account approved the client is a current member of that team ([ADR 0165](0165-a-team-reviews-immutable-submitted-versions-within-its-own-scope.md), amendment of 2026-12-07).
+  The order is by creation: a new version does not move an item.
+- **What the setup names.** `practiceSlugs` names the practices of the setup, also a practice that Hephaestus does not review.
+  `list_practices` gives each one's `reviewedBy`.
+  A review request of the team checks only the setup's practices that Hephaestus reviews at that time.
+  It is refused only when Hephaestus reviews none of them, and the reason names the stopped practices (`SetupReviewRequests`).
+- **Page size.** A page holds 5 teams, not the handler's default of 50, and each team lists its 20 most recently created items.
+  `moreItems` says when a team has more, so a client never claims that it saw every board. The item read fetches one more item for each team to tell, in the same query.
+  A setup can offer 20 practices, so a full page of 50 teams does not fit `McpResultSize.BUDGET_BYTES` ([Update — 2026-11-30](#update--2026-11-30-a-list-tool-fits-a-clients-tool-output)).
+- **Reads.** The tool reads the setups, the items and the newest submission times of a page's teams with one query each, through the `TeamReviewSetups` port of Practice Review and the `TeamItems` port of `integration.core`.
+  A third read turns the team items into the ids of the item index, through `ItemIndexService`, which owns that table (ADR 0138).
+  `itemId` is that id, the one that `try_practice` and a review name, not the team item's own id.
+  The read matches each item by workspace, kind and source id, which name at most one item (`uk_item_source`).
+  A team item that the index lacks is left out: no trial or review can name it.
+  Each query binds the workspace (ADR 0084).
+- **Reverse.** It is a read. `set_team_review_setup` takes the `teamId` and the current set from it.
+
+**The write tools.** `set_team_review_setup` stands for `TeamReviewSetupController.offer`, and `remove_team_review_setup` stands for `TeamReviewSetupController.withdraw`.
+Both call the service of the handler (decision 15).
+`remove_team_review_setup` calls `withdraw`.
+`set_team_review_setup` calls `TeamReviewSetupService.set`, which runs the same checks as `offer`, so each rule of [ADR 0165](0165-a-team-reviews-immutable-submitted-versions-within-its-own-scope.md) decision 10 stays in one place: one item kind of team work, practices in use that Hephaestus reviews when they are set, and a team project only while the team mentor is on.
+
+- **Order of the checks.** The input schema refuses a list that is not 1 to 20 distinct slugs, before the tool runs.
+  Then the service holds the team: an unknown team, a team of another workspace, or a team mentor that is off is refused next.
+  Then a slug that names no practice in use of the workspace, such as the slug of a draft or of another workspace's practice, is refused, and the reason names each such slug.
+  Then the checks of a new offer run.
+- **The client sends no request key.** The handler needs one, so `set` supplies it.
+  `set` first takes the team's lock. Then it runs the checks of a new offer.
+  If the team's standing setup names the same practices, that setup stays, and nothing is written.
+  Otherwise `set` offers the set with a new random request key.
+  So a repeated call makes no second setup, and a set that the client sets again after another set or after a removal is a new offer.
+- **The current set is checked too.** A call with the team's current set gets the same refusal as a new offer of that set in the web app.
+  While one of its practices is stopped, the call is refused, and the setup stays.
+- **Replace, never merge.** Each call replaces the team's whole set. A review that already started keeps its setup.
+- **Same refusals.** A team of another workspace and an unknown team give the same refusal, as the handler's 404 does.
+  While the team mentor is off, both tools refuse with that reason.
+- **Audit and sign-in.** Each `call` repeats the `@Audited(CONFIG_AUDIT, TEAM_PROJECT)` of its handler.
+  The service writes the configuration audit row, so a change through a client leaves the row that the web route leaves, with the client's grant.
+  Neither handler requires a recent sign-in. `withdraw` is `@RecentSignInExempt`, and `offer` is a workspace configuration change outside that gate.
+- **Reverse.** `set_team_review_setup` with the earlier set from `list_team_projects`, or `remove_team_review_setup`.
+  While a practice of the earlier set is stopped, a set that includes it is refused, as in the web app.
+  Start the practice again first, or set the set without it.
+
+**Confirmation.** `McpTeamProjectToolIntegrationTest` fails when a team with a setup and a board does not list both, when a team without a setup does not give `reviewSetup` as null, when a removed item is listed, when another workspace's team is listed, when a row has a field other than the six above, when `newestSubmittedAt` is not the time of the team's newest version or is not `null` for a team without a version, when a team with 21 open items does not list its 20 newest with `moreItems` true, when a team with one item or with exactly 20 items does not give `moreItems` false, when a second offer does not replace the first setup, when a withdrawn setup does not give `reviewSetup` as null, when a call while the team mentor is off does not refuse with the next step, or when a member who is not an admin is not refused.
+It also fails when `set_team_review_setup` does not offer the practices that the slugs name with the audit row of the web route, when a second call does not replace the set, when a repeated call makes a second setup or a second audit row, when a set that is set again after another set or after a removal through the tool or the web route is refused, when a call with the set of a setup that the web route offered does not keep that setup, when a call with the current set does not refuse a stopped practice as a web offer does, when a slug of another workspace is not refused as an unknown slug, when an empty or repeated list of slugs is not refused by the input schema, when `remove_team_review_setup` does not withdraw the setup and record it once, when a slug of a draft or an unknown slug does not refuse the call with its name, when practices of two item kinds are not refused, when a team of another workspace is not refused as an unknown team is, when a call while the team mentor is off changes the setup, or when a client that may only read is not asked for `practices:write`.
+`ListTeamProjectsToolSizeTest` fails when a full page is larger than `McpResultSize.BUDGET_BYTES`, with names of 100 four-byte characters, 20 slugs of 64 characters and 20 items with 19-digit ids on each of the 5 teams.
+`McpToolHandlerParityArchTest` fails when the tool lacks the admin role.
+
+## Update — 2026-12-17: a client lists the proposals that wait for an admin
+
+**What happened.** In two staging sessions, a client saved a criteria change as a proposal, tried it, and then stopped the practice.
+Both times, the client said that the stop had dropped the proposal. It had not: the proposal stays in **Practice setup**, and no tool listed it.
+
+**The tool.** `list_practice_proposals` stands for `PracticeDraftController.proposals` and calls its service (decision 15).
+It uses `practices:read` and is admin-only.
+
+| Field | Class | Contents |
+|---|---|---|
+| `slug`, `state`, `versionNumber`, `versionId`, `expectedVersionId` | Workspace configuration | The version that waits, and the current version of its practice |
+| `tried` | Operational facts | True when a trial of the version finished, whoever ran it |
+| `ownTrialId` | Operational facts | The caller's own latest finished trial of the version, or `null` |
+
+- **Only the requester reads a trial.** The handler gives the trial id only to the admin who ran the trial. Another admin sees only `tried`.
+- **No definition and no name.** A row leaves out the definition and the practice's name. With names, a full page of 40 did not fit `McpResultSize.BUDGET_BYTES`.
+- **One name for the current version.** The field of the current version is `expectedVersionId`, as in `get_practice` and `update_practice`.
+- **Reverse.** It is a read. No tool dismisses a proposal yet. A later update adds a dismiss that never deletes the version.
+
+**Confirmation.** `McpWriteToolsIntegrationTest` fails when `list_practice_proposals` does not list a proposal that `update_practice` saved, when it gives another admin's trial id, when it lists a proposal of another workspace, or when a stop of the practice drops the proposal.
+`McpListToolSizeTest` fails when a full page is larger than `McpResultSize.BUDGET_BYTES`.
+`McpToolHandlerParityArchTest` fails when the tool lacks the admin role.

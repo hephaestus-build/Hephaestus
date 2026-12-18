@@ -915,6 +915,13 @@ export const zDeliveredFeedbackPractice = z.object({
 	slug: z.string(),
 });
 
+/**
+ * The <code>restoredAt</code> of the notice that the person saw. A value of an older restore dismisses nothing.
+ */
+export const zDismissRestoreNoticeRequest = z.object({
+	restoredAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+});
+
 export const zDispatchHoldEvidence = z.object({
 	admitted: z.int(),
 	congested: z.int(),
@@ -1050,6 +1057,17 @@ export const zFeedbackAccountRef = z.object({
 	id: z.int(),
 });
 
+export const zFeedbackCardCopyState = z.enum([
+	"NONE",
+	"STAGED",
+	"POSTING",
+	"READBACK_FAILED",
+	"POSTED",
+	"WITHDRAWN",
+	"DEADLINE_PASSED",
+	"WITHHELD",
+]);
+
 /**
  * The facts of a check that staff read. It leaves out whether the person allows a model and comments (ADR 0125 decision 1).
  */
@@ -1138,6 +1156,14 @@ export const zFeedbackCopyState = z.enum([
 	"RETRACTED",
 ]);
 
+/**
+ * What a practice-page card says about its copy on the work before the person opens the copy.
+ */
+export const zFeedbackCopySummary = z.object({
+	deadline: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
+	state: zFeedbackCardCopyState,
+});
+
 export const zFeedbackDecisionAction = z.enum(["APPROVE", "REJECT", "WITHDRAW", "RESTORE"]);
 
 export const zFeedbackDecisionReason = z.enum([
@@ -1151,10 +1177,6 @@ export const zFeedbackDecisionReason = z.enum([
 
 export const zCreateFeedbackDecisionRequest = z.object({
 	action: zFeedbackDecisionAction,
-	contentDigest: z
-		.string()
-		.regex(/^[0-9a-f]{64}$/)
-		.optional(),
 	note: z.string().min(0).max(500).optional(),
 	reasonCode: zFeedbackDecisionReason.optional(),
 });
@@ -1163,16 +1185,6 @@ export const zCreateFeedbackDecisionRequest = z.object({
  * Extensible enum: a client accepts a value that the examples do not name.
  */
 export const zFeedbackDestination = z.string();
-
-/**
- * A developer's current disagreement with feedback, as a workspace admin reads it on a result.
- */
-export const zFeedbackDisagreement = z.object({
-	comment: z.string().nullable(),
-	destination: zFeedbackDestination,
-	feedbackId: z.uuid(),
-	respondedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-});
 
 export const zFeedbackFilter = z.enum(["OPEN", "IN_FLIGHT", "ON_GITHUB", "RESOLVED", "ALL"]);
 
@@ -1227,15 +1239,6 @@ export const zFeedbackModeAssignment = z.object({
  * Extensible enum: a client accepts a value that the examples do not name.
  */
 export const zFeedbackResolution = z.string();
-
-/**
- * Not sent: a staff feedback read says nothing of the developer's answer
- */
-export const zFeedbackAnswer = z.object({
-	comment: z.string().nullable(),
-	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	resolution: zFeedbackResolution,
-});
 
 export const zFeedbackSendAction = z.enum(["POST", "EDIT", "READBACK", "RETRACT"]);
 
@@ -1327,7 +1330,6 @@ export const zFeedbackCheck = z.object({
 
 export const zFeedbackCopy = z.object({
 	body: z.string().nullable(),
-	conversationEntryId: z.uuid().nullable(),
 	endLine: z
 		.int()
 		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
@@ -1938,6 +1940,8 @@ export const zIdentityView = z.object({
 	displayName: z.string().optional(),
 	id: z.int(),
 	lastLoginAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	linkConfirmation: z.string().optional(),
+	linkedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	providerType: z.string(),
 	subject: z.string(),
 	username: z.string().optional(),
@@ -2230,7 +2234,7 @@ export const zConversationTurn = z.object({
 	partial: zConversationTurnPartial.optional(),
 	phase: zConversationTurnPhase.optional(),
 	requestId: z.string(),
-	scopeEpoch: z.int().optional(),
+	scopeEpoch: z.int(),
 	status: zConversationTurnStatus,
 	surface: zConversationTurnSurface,
 	waitingFor: zConversationTurnWaitingFor.optional(),
@@ -2245,7 +2249,7 @@ export const zConversation = z.object({
 	lastAnswerAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	lastReadAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	latestSeq: z.int(),
-	scopeEpoch: z.int().optional(),
+	scopeEpoch: z.int(),
 	threads: z.array(zConversationThreadSummary),
 });
 
@@ -2554,7 +2558,14 @@ export const zLlmUsageByJobType = z.object({
 	unpricedEventCount: z.int(),
 });
 
-export const zLoginProviderProviderType = z.enum(["GITHUB", "GITLAB", "SLACK", "OUTLINE", "OIDC"]);
+export const zLoginProviderProviderType = z.enum([
+	"GITHUB",
+	"GITLAB",
+	"SLACK",
+	"OUTLINE",
+	"OIDC",
+	"FIGMA",
+]);
 
 export const zCreateLoginProviderRequest = z.object({
 	baseUrl: z.string().optional(),
@@ -3152,6 +3163,19 @@ export const zPracticePageCleanWork = z.object({
 	reviewId: z.uuid(),
 });
 
+/**
+ * A card whose words the page cannot show, while its copy on the work offers the person a command or a send of it runs:
+ * only the work and the copy. The feedback was replaced before anyone answered it, never passed delivery, its practice
+ * no longer sends feedback to the page, or its evidence is gone. It takes no answer and is never new.
+ */
+export const zPracticePageCopyOnly = z.object({
+	copy: zFeedbackCopySummary,
+	id: z.uuid(),
+	item: zItemRef,
+	kind: z.enum(["COPY_ONLY"]),
+	preparedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+});
+
 export const zPracticePageEvidence = z.object({
 	item: zItemRef,
 	recordedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
@@ -3160,6 +3184,10 @@ export const zPracticePageEvidence = z.object({
 	summary: z.string().nullable(),
 });
 
+/**
+ * A card whose words the page shows. <code>REPLACED</code> is replaced feedback that the page keeps for its answer: the
+ * card shows its words and that answer, and offers no answer controls.
+ */
 export const zPracticePageFeedback = z.object({
 	body: z.string().nullable(),
 	cleanNeeded: z
@@ -3169,11 +3197,13 @@ export const zPracticePageFeedback = z.object({
 	cleanWork: z.array(zPracticePageCleanWork),
 	closedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
 	closedBy: zFeedbackClosedBy.nullable(),
+	copy: zFeedbackCopySummary.nullable(),
 	evidence: z.array(zPracticePageEvidence),
 	groupName: z.string().nullable(),
 	groupSlug: z.string().nullable(),
 	headline: z.string(),
 	id: z.uuid(),
+	kind: z.enum(["FEEDBACK", "REPLACED"]),
 	nextStep: z.string().nullable(),
 	practiceName: z.string(),
 	practiceSlug: z.string(),
@@ -3185,6 +3215,16 @@ export const zPracticePageFeedback = z.object({
 	whyItMatters: z.string().nullable(),
 	withdrawn: z.boolean(),
 });
+
+/**
+ * One card on the person's practice page. <code>kind</code> says what the card can show: the words of the feedback, or only
+ * the work and the copy on it, when the page cannot show the words but the copy is still live.
+ */
+export const zPracticePageCard = z.discriminatedUnion("kind", [
+	zPracticePageFeedback.extend({ kind: z.literal("FEEDBACK") }),
+	zPracticePageFeedback.extend({ kind: z.literal("REPLACED") }),
+	zPracticePageCopyOnly.extend({ kind: z.literal("COPY_ONLY") }),
+]);
 
 export const zPracticeReleaseChoice = z.enum(["CURRENT", "OFFERED"]);
 
@@ -4159,18 +4199,6 @@ export const zCardCommand = z.discriminatedUnion("state", [
 ]);
 
 /**
- * A workspace admin approves this practice's feedback before it is posted. The card states only that fact: what an
- * admin has not yet decided, or decided, stays with the admins (<code>FeedbackState.VISIBLE_TO_DEVELOPER</code>).
- */
-export const zApprovalRequiredCard = z.object({
-	allowedCommands: z.array(zCardCommandKind),
-	copyState: z.enum(["APPROVAL_REQUIRED"]),
-	item: zItemRef,
-	pendingCommand: zCardCommand.optional(),
-	revision: z.string(),
-});
-
-/**
  * A composed copy whose first write did not start by its deadline; its words are kept.
  */
 export const zDeadlinePassedCard = z.object({
@@ -4404,6 +4432,16 @@ export const zResourceCounts = z.object({
 	pending: z.int(),
 	stale: z.int(),
 	total: z.int(),
+});
+
+/**
+ * What a person sees after a database restore: when it finished, the time of the backup that the database came from,
+ * and whether they dismissed the notice for this restore.
+ */
+export const zRestoreNotice = z.object({
+	dismissed: z.boolean(),
+	restorePoint: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	restoredAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 });
 
 export const zResultCoverage = z.object({
@@ -4661,10 +4699,6 @@ export const zReviewExcludedFile = z.object({
 });
 
 export const zReviewFeedbackCounts = z.object({
-	awaitingApproval: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
 	delivered: z
 		.int()
 		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
@@ -4819,11 +4853,6 @@ export const zReviewOrigin = z.string();
  * Feedback by delivery state. A count read from 1 to 4 reviews is null
  */
 export const zReviewOverviewFeedbackCounts = z.object({
-	awaitingApproval: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
-		.nullable(),
 	delivered: z
 		.int()
 		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
@@ -4932,7 +4961,6 @@ export const zReviewFeedback = z.object({
 	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	deliveredAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
 	destination: zFeedbackDestination,
-	disagreedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
 	id: z.uuid(),
 	item: zItemRef.nullable(),
 	location: zFeedbackLocation,
@@ -5013,7 +5041,6 @@ export const zReviewReadinessBlocker = z.enum([
  * Whether and how the workspace reviews one member's work, from the rules that start and admit a review.
  */
 export const zMemberReviewReadiness = z.object({
-	approvalBeforePosting: z.boolean(),
 	blocker: zReviewReadinessBlocker.nullable(),
 	events: z.array(z.string()),
 });
@@ -6199,6 +6226,7 @@ export const zSlackUserWorkspacePreferences = z.object({
 	channelMessagesAllowed: z.boolean().optional(),
 	paused: z.boolean(),
 	personalContext: zSlackPersonalContext,
+	slackAccountConnected: z.boolean(),
 	slackTeamId: z.string(),
 	slackTeamName: z.string().optional(),
 	workspaceName: z.string(),
@@ -6722,7 +6750,7 @@ export const zTeamPrivacy = z.enum(["SECRET", "VISIBLE"]);
 export const zTeamProjectDisclosure = z.enum([
 	"JOINING_MAKES_YOU_A_WORKSPACE_MEMBER",
 	"TEAM_HISTORY_IS_SHARED",
-	"COURSE_AI_RULE",
+	"TEAM_AI_RULE",
 	"PERSONAL_CONVERSATIONS_STAY_PRIVATE",
 ]);
 
@@ -6731,6 +6759,7 @@ export const zTeamProjectDisclosure = z.enum([
  */
 export const zTeamProjectJoinLink = z.object({
 	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	expiresAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	onlyCurrentMembersCanJoin: z.boolean(),
 	token: z.string(),
 });
@@ -6782,12 +6811,29 @@ export const zTeamProjectMember = z.object({
 });
 
 /**
+ * A team project that the reader is a current member of
+ */
+export const zTeamProjectRef = z.object({
+	id: z.uuid(),
+	name: z.string(),
+});
+
+/**
+ * The review setup that a team project is offered
+ */
+export const zTeamProjectReviewSetup = z.object({
+	practiceSlugs: z.array(z.string()),
+	setupId: z.uuid(),
+});
+
+/**
  * A team project as a workspace admin sees it: that it exists and who is in it, never its work
  */
 export const zTeamProject = z.object({
 	id: z.uuid(),
 	members: z.array(zTeamProjectMember),
 	name: z.string(),
+	reviewSetup: zTeamProjectReviewSetup.optional(),
 });
 
 /**
@@ -6808,14 +6854,6 @@ export const zOffsetPageDtoTeamProject = z.object({
 		.int()
 		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
 		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
-});
-
-/**
- * A team project that the reader is a current member of
- */
-export const zTeamProjectRef = z.object({
-	id: z.uuid(),
-	name: z.string(),
 });
 
 /**
@@ -7329,7 +7367,6 @@ export const zFeedbackBasis = z.object({
 });
 
 export const zReviewFeedbackDetail = z.object({
-	answer: zFeedbackAnswer.nullable(),
 	basis: z.array(zFeedbackBasis),
 	body: z.string().nullable(),
 	bodyPreview: z.string().nullable(),
@@ -7342,7 +7379,6 @@ export const zReviewFeedbackDetail = z.object({
 	decisions: z.array(zFeedbackDecision),
 	deliveredAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
 	destination: zFeedbackDestination,
-	disagreedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
 	id: z.uuid(),
 	item: zItemRef.nullable(),
 	location: zFeedbackLocation,
@@ -7381,7 +7417,6 @@ export const zReviewProblem = z.object({
 	acceptedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
 	capturedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
 	currentness: zCurrentness,
-	disagreedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
 	endLine: z
 		.int()
 		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
@@ -8830,7 +8865,6 @@ export const zReviewProblemDetail = z.object({
 	acceptedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
 	capturedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
 	currentness: zCurrentness,
-	disagreedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
 	endLine: z
 		.int()
 		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
@@ -8866,7 +8900,6 @@ export const zReviewResultDetail = z.object({
 	capturedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
 	coverage: zHostCoverage.nullable(),
 	currentness: zCurrentness,
-	disagreements: z.array(zFeedbackDisagreement),
 	endReason: zResultEndReason.nullable(),
 	endedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
 	evidence: zResultEvidence.nullable(),
@@ -8938,7 +8971,6 @@ export const zWriteStartedCard = z.object({
 export const zFeedbackCard = z.discriminatedUnion("copyState", [
 	zNoCopyCard.extend({ copyState: z.literal("NONE") }),
 	zStagedCard.extend({ copyState: z.literal("STAGED") }),
-	zApprovalRequiredCard.extend({ copyState: z.literal("APPROVAL_REQUIRED") }),
 	zWriteStartedCard.extend({ copyState: z.literal("POSTING") }),
 	zWriteStartedCard.extend({ copyState: z.literal("READBACK_FAILED") }),
 	zPostedCard.extend({ copyState: z.literal("POSTED") }),

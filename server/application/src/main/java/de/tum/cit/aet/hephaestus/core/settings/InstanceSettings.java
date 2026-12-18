@@ -84,6 +84,17 @@ public class InstanceSettings {
     @Column(name = "support_resources", length = 4000)
     private @Nullable String supportResources;
 
+    /**
+     * When the last database restore finished, set once per restore by the erasure recovery (ADR 0140 decision 8). Null:
+     * the instance was never restored. A client that reads a new value drops its cached data.
+     */
+    @Column(name = "restored_at")
+    private @Nullable Instant restoredAt;
+
+    /** The recovery point of that restore: the time of the backup that the database came from. */
+    @Column(name = "restore_point")
+    private @Nullable Instant restorePoint;
+
     static InstanceSettings failSafeDefault() {
         InstanceSettings settings = new InstanceSettings();
         settings.setId(SINGLETON_ID);

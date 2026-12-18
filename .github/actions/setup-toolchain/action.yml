@@ -12,6 +12,8 @@ inputs:
 runs:
   using: "composite"
   steps:
+    # Every job that reads a Docker Hub image sets up this toolchain first.
+    - uses: ./.github/actions/docker-hub-mirror
     - if: inputs.install != 'none' && inputs.install != 'frozen'
       shell: bash
       run: |

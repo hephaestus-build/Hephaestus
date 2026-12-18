@@ -12,14 +12,29 @@ import de.tum.cit.aet.hephaestus.conversation.ConversationTurnContextStore;
 import de.tum.cit.aet.hephaestus.conversation.ConversationTurnService;
 import de.tum.cit.aet.hephaestus.conversation.spi.ConversationAccess;
 import de.tum.cit.aet.hephaestus.conversation.spi.ConversationTurnAccess;
+import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.core.auth.domain.Identity;
+import de.tum.cit.aet.hephaestus.core.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.core.auth.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataWriteFence;
+import de.tum.cit.aet.hephaestus.integration.core.connection.Connection;
+import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionFixtures;
+import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProvider;
+import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderRepository;
+import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.integration.core.fabric.FabricLayout;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ContextLoader;
+import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationState;
 import de.tum.cit.aet.hephaestus.practices.spi.AssessmentPort;
 import de.tum.cit.aet.hephaestus.practices.spi.ConversationClaims;
+import de.tum.cit.aet.hephaestus.workspace.Workspace;
 import java.time.Clock;
+import java.util.Objects;
+import java.util.Set;
 import org.springframework.context.ApplicationContext;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
@@ -71,5 +86,31 @@ final class ConversationTurnFixtures {
                 beans.getBean(ObjectMapper.class),
                 beans.getBean(Clock.class),
                 folder);
+    }
+
+    /** Connects Slack to the workspace and links the developer's Slack account, as a verified direct message needs. */
+    static void connectSlack(ApplicationContext beans, Workspace workspace, long account, String team) {
+        var slack = new Connection(
+                workspace,
+                IntegrationKind.SLACK,
+                team,
+                new ConnectionConfig.SlackConfig(team, "UHEPHAESTUS", null, "Slack", null, Set.of()));
+        ConnectionFixtures.reachState(slack, IntegrationState.ACTIVE);
+        beans.getBean(ConnectionRepository.class).saveAndFlush(slack);
+        var providers = beans.getBean(IdentityProviderRepository.class);
+        var provider = providers
+                .findByTypeAndServerUrl(IdentityProviderType.SLACK, "https://slack.com")
+                .orElseGet(() ->
+                        providers.saveAndFlush(new IdentityProvider(IdentityProviderType.SLACK, "https://slack.com")));
+        var identity = new Identity();
+        identity.setAccount(
+                beans.getBean(AccountRepository.class).findById(account).orElseThrow());
+        identity.setProviderId(Objects.requireNonNull(provider.getId()));
+        identity.setTeamKey(team);
+        identity.setProviderUserKey("UDEVELOPER");
+        beans.getBean(IdentityRepository.class).saveAndFlush(identity);
+        var conversations = beans.getBean(ConversationService.class);
+        var main = conversations.findOrCreateMain(workspace.getId(), account);
+        conversations.bindSlackIdentity(workspace.getId(), main.getId(), team, "UDEVELOPER", "D1");
     }
 }

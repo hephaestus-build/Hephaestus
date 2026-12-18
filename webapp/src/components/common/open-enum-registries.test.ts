@@ -128,6 +128,11 @@ const REGISTRIES: [
 ];
 
 describe("open enum registries", () => {
+	it("names Figma without offering an integration page", () => {
+		expect(PROVIDER_NAMES.FIGMA).toBe("Figma");
+		expect(DETAIL_ROUTE.FIGMA).toBeUndefined();
+	});
+
 	it.each(REGISTRIES)("the %s words name every value that the API lists", (_name, keys, schema) => {
 		expect([...keys].sort()).toStrictEqual([...schema.examples].sort());
 	});

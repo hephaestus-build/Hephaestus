@@ -23,6 +23,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProp
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
+import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -49,19 +50,21 @@ class TryPracticeTool implements McpTool {
                            "description": "The address of a GitHub pull request or issue, or a GitLab merge request or issue. Give it or itemId"},
                "itemId": {"type": "string", "pattern": "^[1-9][0-9]*$",
                           "description": "The item to try it on: a pull request, merge request or issue, or a team's board. Give it or itemUrl"},
-               "versionId": {"type": "string", "format": "uuid",
-                             "description": "For a team's board, the submitted version to try; without it the newest version that can still be read"},
+               "submittedVersionId": {"type": "string", "format": "uuid",
+                                      "description": "For a team's board, the submitted version of the board to try; without it the newest version that can still be read. Not a practice version: that is practiceVersionId"},
                "waitSeconds": {"type": "integer", "minimum": 0, "maximum": %d,
                                "description": "How long to wait for the trial to end before the tool returns it still running. Default 30"}}}
             """.formatted(MAX_WAIT_SECONDS);
 
     private final PracticeTrialService trials;
+    private final McpTrialOutput output;
     private final JsonMapper jsonMapper;
     private final Validator validator;
     private final McpSchema.Tool definition;
 
-    TryPracticeTool(PracticeTrialService trials, JsonMapper jsonMapper, Validator validator) {
+    TryPracticeTool(PracticeTrialService trials, McpTrialOutput output, JsonMapper jsonMapper, Validator validator) {
         this.trials = trials;
+        this.output = output;
         this.jsonMapper = McpTools.withNulls(jsonMapper);
         this.validator = validator;
         this.definition = McpTools.writeTool(
@@ -71,6 +74,10 @@ class TryPracticeTool implements McpTool {
                         "Try a practice on one item",
                         "Runs one version of a practice on one pull request, merge request or issue, or on one"
                                 + " submitted version of a team's board, as a review does, and returns the trial. Save the version first with save_practice_draft."
+                                + " For a team's board, give itemId. submittedVersionId is optional: without it the trial"
+                                + " reads the newest submitted version that can still be read. practiceVersionId still"
+                                + " names the practice version to try, such as a draft or a proposal. Without it the"
+                                + " trial runs the current version."
                                 + " The trial counts against the workspace's AI budget, and a workspace runs only a"
                                 + " few trials at once. It needs no undo: it changes no configuration, and its trial output"
                                 + " expires. If the trial is still running after waitSeconds, read it later with"
@@ -97,14 +104,29 @@ class TryPracticeTool implements McpTool {
         int waitSeconds = Math.clamp(McpTools.optionalInt(arguments, "waitSeconds", 30), 0, MAX_WAIT_SECONDS);
         var request = new HashMap<>(arguments);
         request.remove("waitSeconds");
+        // The handler's field is versionId. The tool names it submittedVersionId, so that a client never confuses it
+        // with practiceVersionId. A refusal must name it the same way, so the tool reads it before the handler's type.
+        Object submitted = request.remove("submittedVersionId");
+        if (submitted != null) request.put("versionId", submittedVersion(submitted));
         var start = McpTools.input(jsonMapper, validator, request, StartTrialRequestDTO.class);
         long workspaceId = WorkspaceContextHolder.getContext().id();
         long account = SecurityUtils.getCurrentAccountId()
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
         UUID id = trials.start(workspaceId, start, account);
         TrialDTO trial = awaitEnd(workspaceId, id, account, Instant.now().plusSeconds(waitSeconds));
-        return McpTools.result(
-                jsonMapper.convertValue(McpTrial.of(trial, trials.mayReadDetail(workspaceId, id, account)), Map.class));
+        return output.result(trial, account);
+    }
+
+    /** Read as the handler reads versionId: UUID.fromString accepts shortened forms that Jackson refuses. */
+    private UUID submittedVersion(Object submitted) {
+        try {
+            return jsonMapper.convertValue(submitted, UUID.class);
+        } catch (JacksonException | IllegalArgumentException malformed) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "The argument submittedVersionId does not have the shape that the tool's input schema describes.",
+                    malformed);
+        }
     }
 
     private TrialDTO awaitEnd(long workspaceId, UUID id, long account, Instant deadline) {

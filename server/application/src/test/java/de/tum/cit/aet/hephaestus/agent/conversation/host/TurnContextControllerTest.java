@@ -9,6 +9,7 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -46,8 +47,10 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.support.DefaultListableBeanFactory;
+import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcOperations;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.web.server.ResponseStatusException;
 
 /** The load request owns its retained source until response streaming ends, fails, or is cancelled. */
 class TurnContextControllerTest extends BaseUnitTest {
@@ -98,6 +101,7 @@ class TurnContextControllerTest extends BaseUnitTest {
             Function<TurnAttempt, Object> proposal = invocation.getArgument(3);
             return proposal.apply(attempt);
         });
+        when(contexts.hasFullAccess(attempt)).thenReturn(true);
         when(turns.workDeadline(run)).thenReturn(NOW.plusSeconds(300));
         when(rows.countContextLoad(anyLong(), any(), anyInt(), any(), anyInt())).thenReturn(true);
         var beans = new DefaultListableBeanFactory();
@@ -174,6 +178,18 @@ class TurnContextControllerTest extends BaseUnitTest {
     @AfterEach
     void stopPreparations() {
         loads.close();
+    }
+
+    @Test
+    void shouldRefuseALoadBeforeCaptureWithoutFullAccess() {
+        when(contexts.hasFullAccess(attempt)).thenReturn(false);
+        var task = controller.load(
+                run, new TurnContextController.LoadRequest("repos/fixture"), new MockHttpServletResponse());
+        assertThatThrownBy(() -> task.getCallable().call())
+                .isInstanceOfSatisfying(
+                        ResponseStatusException.class,
+                        refused -> assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND));
+        verify(copies, never()).capture();
     }
 
     @Test

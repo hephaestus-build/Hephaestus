@@ -28,6 +28,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.TreeSet;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -71,20 +72,37 @@ public class FeedbackStoreService implements FeedbackStore {
 
     @Override
     @Transactional(readOnly = true)
+    public FeedbackCompositionContext compositionContext(
+            long workspaceId,
+            UUID reviewId,
+            List<UUID> admittedResultIds,
+            Set<UUID> answeredResultIds,
+            Instant answerAsOf) {
+        return composition.read(workspaceId, reviewId, admittedResultIds, answeredResultIds, answerAsOf);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public PrivateFeedbackProgress privateProgress(
             long workspaceId, UUID reviewId, long developerId, Collection<UUID> admittedResultIds) {
         return prepared.privateProgress(workspaceId, reviewId, developerId, admittedResultIds);
     }
 
-    @Override
     public PreparedPackage prepareAll(long workspaceId, UUID reviewId, List<FeedbackDraft> drafts) {
-        return prepared.prepareAll(workspaceId, reviewId, drafts);
+        return prepared.prepareAll(workspaceId, reviewId, drafts, null);
+    }
+
+    @Override
+    public PreparedPackage prepareAll(
+            long workspaceId, UUID reviewId, List<FeedbackDraft> drafts, @Nullable PageAnswerWindow window) {
+        return prepared.prepareAll(workspaceId, reviewId, drafts, window);
     }
 
     @Override
     @Transactional(readOnly = true)
-    public void checkPackage(long workspaceId, UUID reviewId, List<FeedbackDraft> drafts) {
-        prepared.checkPackage(workspaceId, reviewId, drafts);
+    public void checkPackage(
+            long workspaceId, UUID reviewId, List<FeedbackDraft> drafts, @Nullable PageAnswerWindow window) {
+        prepared.checkPackage(workspaceId, reviewId, drafts, window);
     }
 
     @Override
@@ -123,7 +141,7 @@ public class FeedbackStoreService implements FeedbackStore {
                                         && c.getWriteStartedAt() != null
                                         && c.getReadback() != FeedbackCopyReadback.ABSENT)))
             throw conflict("This feedback cannot be retried safely.");
-        var check = check(row, true);
+        var check = check(row);
         if (!check.allowed()) throw conflict("Current delivery policy does not permit this retry.");
         if (copies.retryAbsent(workspaceId, feedbackId) == 0) throw conflict("No absent copy can be retried.");
         boolean exposed = row.getDeliveredAt() != null;
@@ -145,7 +163,7 @@ public class FeedbackStoreService implements FeedbackStore {
      *     later generation of the copy's lane; on a refusal nothing is queued
      */
     public boolean postExact(Feedback row, Instant deadline) {
-        if (!check(row, true).allowed()) return false;
+        if (!check(row).allowed()) return false;
         // A newer review's send that takes the copy lane's next generation holds the lane until it commits, so the card
         // read before cannot see its copies. Waiting for the lane lets this read see them (G26).
         var lanes = new TreeSet<String>();
@@ -187,8 +205,8 @@ public class FeedbackStoreService implements FeedbackStore {
         sendQueue.queue(row, FeedbackSendAction.RETRACT, FeedbackSendState.PENDING);
     }
 
-    public FeedbackCheck check(Feedback row, boolean approval) {
-        return policy.check(row, FeedbackCheckStage.EGRESS, approval);
+    public FeedbackCheck check(Feedback row) {
+        return policy.check(row, FeedbackCheckStage.EGRESS);
     }
 
     /** Records the developer's first read of ready practice-page feedback, which delivers it. */
@@ -197,8 +215,8 @@ public class FeedbackStoreService implements FeedbackStore {
     }
 
     /** {@link #check} for the pieces of one workspace, keyed by feedback id. */
-    public Map<UUID, FeedbackCheck> checkAll(long workspaceId, List<Feedback> rows, boolean approval) {
-        return policy.checkAll(workspaceId, rows, FeedbackCheckStage.EGRESS, approval);
+    public Map<UUID, FeedbackCheck> checkAll(long workspaceId, List<Feedback> rows) {
+        return policy.checkAll(workspaceId, rows, FeedbackCheckStage.EGRESS);
     }
 
     public Feedback lock(long workspaceId, UUID id) {

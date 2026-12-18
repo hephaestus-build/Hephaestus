@@ -161,7 +161,6 @@ class TeamReviewRoutesIntegrationTest extends BaseIntegrationTest {
         var detailed = Objects.requireNonNull(body).path("feedback");
         for (var counts : List.of(listed, detailed)) {
             assertThat(counts.path("delivered").asInt()).isOne();
-            assertThat(counts.path("awaitingApproval").asInt()).isZero();
             assertThat(counts.path("rejected").asInt()).isZero();
             assertThat(counts.path("withheld").asInt()).isZero();
         }
@@ -324,6 +323,7 @@ class TeamReviewRoutesIntegrationTest extends BaseIntegrationTest {
         assertThat(review.path("practices").size()).isZero();
         assertThat(absent(review.path("results"))).isTrue();
         assertThat(review.path("coverage").size()).isZero();
+        assertThat(absent(review.path("progress"))).isTrue();
         assertThat(review.path("item").path("label").asString()).isEqualTo("Team work");
         assertThat(absent(review.path("item").path("title"))).isTrue();
     }

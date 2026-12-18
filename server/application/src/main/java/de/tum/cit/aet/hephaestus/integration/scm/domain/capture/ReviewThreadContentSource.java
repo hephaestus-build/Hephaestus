@@ -158,7 +158,6 @@ public class ReviewThreadContentSource {
             root.set("reviewDecisions", decisionArray);
             // A withdrawn or replaced decision may be gone, so this list is no event history.
             root.put("decisionHistoryComplete", false);
-            root.put("truncated", !pullRequestRepository.isDiscussionReadWhole(pullRequestId));
 
             log.debug(
                     "ReviewThreads: prId={} threads={} decisions={}",
@@ -190,6 +189,9 @@ public class ReviewThreadContentSource {
         } else if (pullRequest.getReviewDecision() != null) {
             root.put("review_decision", pullRequest.getReviewDecision().name());
         }
+        var limitation = request.discussionLimitation(pullRequest);
+        boolean partial = limitation != null;
+        root.put("truncated", partial);
         boolean empty = root.path("threads").isEmpty()
                 && root.path("reviewDecisions").isEmpty()
                 && !root.has("review_decision");
@@ -197,7 +199,6 @@ public class ReviewThreadContentSource {
         files.put(
                 OUTPUT_PREFIX + FILE_NAME,
                 objectMapper.writerWithDefaultPrettyPrinter().writeValueAsBytes(root));
-        boolean partial = root.path("truncated").asBoolean();
         return new CaptureContribution(
                 files,
                 Map.of(KIND, partial ? SourceCompleteness.PARTIAL : SourceCompleteness.COMPLETE),
@@ -208,7 +209,7 @@ public class ReviewThreadContentSource {
                 Map.of(),
                 Map.of(),
                 null,
-                partial ? Map.of(KIND, List.of(ScmCapturedWork.DISCUSSION_NOT_READ_WHOLE)) : Map.of(),
+                limitation != null ? Map.of(KIND, List.of(limitation)) : Map.of(),
                 List.of(),
                 List.of(),
                 ScmCitableTexts.files(files, this::sourceKindFor, objectMapper));

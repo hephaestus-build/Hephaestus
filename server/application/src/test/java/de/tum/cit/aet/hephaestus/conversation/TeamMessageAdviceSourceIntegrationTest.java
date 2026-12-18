@@ -14,8 +14,9 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
 /**
- * A team message that rests on the team's guidance (ADR 0165): it names the current revision, and it loses its text
- * when that revision loses its text or goes. Retiring or replacing the guidance leaves the message as it was.
+ * A team message that rests on the team's guidance (ADR 0165): it names a revision of the team's guidance that has its
+ * text, and it loses its text when that revision loses its text or goes. Retiring or replacing the guidance leaves the
+ * message as it was, so a revision that was replaced or retired can still be a source while it has its text.
  */
 class TeamMessageAdviceSourceIntegrationTest extends AbstractTeamDiscussionStorageIntegrationTest {
 
@@ -50,22 +51,40 @@ class TeamMessageAdviceSourceIntegrationTest extends AbstractTeamDiscussionStora
         assertThat(sources(answer)).isEqualTo(1);
     }
 
+    /**
+     * A seal can read the guidance and then replace or retire it in the commit of its own post. The revision that it
+     * read keeps its text, so the post can still rest on it.
+     */
     @Test
-    void shouldRefuseGuidanceThatIsNotTheTeamsCurrentRevision() {
+    void shouldAdmitARevisionWithItsTextAfterItsGuidanceIsReplacedOrRetired() {
+        UUID onReplaced = insert(composed("ANSWER", 1));
+        UUID next = teams.revision(place.workspace(), team, advice);
+        rest(source(onReplaced, 0, "ADVICE", revision));
+
+        retire(advice);
+        UUID onRetired = insert(composed("ANSWER", 2));
+        rest(source(onRetired, 0, "ADVICE", next), source(onRetired, 1, "ADVICE", revision));
+
+        assertThat(sources(onReplaced)).isEqualTo(1);
+        assertThat(sources(onRetired)).isEqualTo(2);
+    }
+
+    @Test
+    void shouldRefuseGuidanceOfAnotherTeamOrWorkspaceOrWithoutItsText() {
         UUID answer = insert(composed("ANSWER", 1));
         UUID otherTeam = team(place, classmate);
         UUID theirs = teams.revision(
                 place.workspace(), otherTeam, teams.advice(place.workspace(), otherTeam, seen.practice()));
         assertRefused(() -> rest(source(answer, 0, "ADVICE", theirs)));
+        assertRefused(() -> rest(source(answer, 0, "ADVICE", foreignRevision())));
         assertRefused(() -> rest(source(answer, 0, "ADVICE", UUID.randomUUID())));
 
         UUID next = teams.revision(place.workspace(), team, advice);
-        assertRefused(() -> rest(source(answer, 0, "ADVICE", revision)));
-
         jdbc.update("UPDATE team_advice_revision SET text = NULL, stale_at = now() WHERE id = ?", next);
         assertRefused(() -> rest(source(answer, 0, "ADVICE", next)));
 
         UUID last = teams.revision(place.workspace(), team, advice);
+        jdbc.update("UPDATE team_advice_revision SET text = NULL, stale_at = now() WHERE id = ?", last);
         retire(advice);
         assertRefused(() -> rest(source(answer, 0, "ADVICE", last)));
 
@@ -129,6 +148,16 @@ class TeamMessageAdviceSourceIntegrationTest extends AbstractTeamDiscussionStora
         ending.join();
 
         assertRedacted(answer);
+    }
+
+    /** A revision of a team's guidance in another workspace. */
+    private UUID foreignRevision() {
+        Place elsewhere = place();
+        long stranger = account(elsewhere, Account.Status.ACTIVE);
+        UUID theirTeam = team(elsewhere, stranger);
+        long practice = teamProblem(elsewhere, theirTeam, stranger).practice();
+        return teams.revision(
+                elsewhere.workspace(), theirTeam, teams.advice(elsewhere.workspace(), theirTeam, practice));
     }
 
     /** A new answer that rests on the guidance's revision. */

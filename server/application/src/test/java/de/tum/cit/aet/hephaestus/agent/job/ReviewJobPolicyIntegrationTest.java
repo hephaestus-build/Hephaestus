@@ -396,6 +396,25 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldReportNoProducerBeforeTheSealAndStillComposeForTheJob() {
+        var job = queued(binding(DataHandlingTier.IN_HOUSE));
+
+        assertThat(jdbc.queryForObject(
+                        "SELECT feedback_producer FROM review_job WHERE id=?", String.class, job.getId()))
+                .as("the stored producer")
+                .isNull();
+        assertThat(jdbc.queryForObject(
+                        "SELECT feedback_producer_reason FROM review_job WHERE id=?", String.class, job.getId()))
+                .as("the stored reason")
+                .isNull();
+        var stored = jobs.findById(job.getId()).orElseThrow();
+        assertThat(stored.getFeedbackProducer()).isNull();
+        assertThat(reviewRuns.composes(stored))
+                .as("an unsealed job composes as a LEGACY one")
+                .isTrue();
+    }
+
+    @Test
     void shouldRefuseToComposeAReviewWhoseSealChoseTheMentor() {
         var job = queued(binding(DataHandlingTier.IN_HOUSE));
         var started = claimLeased(job).orElseThrow();

@@ -5,6 +5,7 @@ import { useConversationInNavigation } from "@/hooks/use-conversation-in-navigat
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
 import { useWorkspaceSwitcher } from "@/hooks/use-workspace-switcher";
 import { type Command, commandList } from "@/lib/commands/command-list";
+import { hasMinimumWorkspaceRole } from "@/lib/workspace-roles";
 import { useAuth } from "@/runtime/auth/AuthContext";
 import { useTheme } from "@/runtime/theme/ThemeContext";
 
@@ -33,7 +34,7 @@ export function useCommands({ onSendFeedback, onShowKeyboardShortcuts }: UseComm
 		workspaces: access.workspaces,
 		activeWorkspace: access.chromeWorkspace,
 		isAdmin: access.isAdmin,
-		isOwner: access.role === "OWNER",
+		isOwner: hasMinimumWorkspaceRole(access.role, "OWNER"),
 		isAppAdmin,
 		showConversation,
 		returnTo: href,

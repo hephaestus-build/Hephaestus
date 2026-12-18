@@ -237,7 +237,6 @@ public class ReviewOverviewService {
             return ReviewFloor.shown(row == null ? 0 : row.getCount(), row == null ? 0 : row.getReviews());
         };
         return new ReviewOverviewFeedbackCountsDTO(
-                shown.apply(FeedbackState.AWAITING_APPROVAL),
                 shown.apply(FeedbackState.READY),
                 shown.apply(FeedbackState.DELIVERED),
                 shown.apply(FeedbackState.UNCONFIRMED),

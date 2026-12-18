@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.integration.slack.conversation.SlackConversationIdentityResolver;
 import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackParticipantConsentRepository;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -50,15 +51,21 @@ public class SlackParticipantConsentService {
     }
 
     /**
-     * Persist an ingestion-only opt-out made at {@code decidedAt}. This excludes the person's monitored-channel
-     * messages but deliberately does not change research participation.
+     * Persist the ingestion-only opt-out of each listed Slack user of one team, made at {@code decidedAt}. This excludes
+     * their monitored-channel messages but deliberately does not change research participation. One privacy fact names
+     * every Slack user that this action withdrew, so the reply waits for one stored copy, however many users it lists.
      *
-     * @return whether this action stored an opt-out and erased the associated data
+     * @param slackUserIds the Slack users in the order that they take their decision locks
+     * @return the Slack users whose opt-out this action stored and whose data it erased
      */
     @Transactional
-    public boolean recordChannelMessageOptOut(
-            long workspaceId, String slackTeamId, String slackUserId, @Nullable Long accountId, Instant decidedAt) {
-        return optOut(workspaceId, slackTeamId, slackUserId, accountId, decidedAt, null);
+    public List<String> recordChannelMessageOptOut(
+            long workspaceId,
+            String slackTeamId,
+            List<String> slackUserIds,
+            @Nullable Long accountId,
+            Instant decidedAt) {
+        return optOut(workspaceId, slackTeamId, slackUserIds, accountId, decidedAt, null);
     }
 
     /** Commits the opt-out and queues its confirmation for the provider's short transport acknowledgement. */
@@ -70,39 +77,52 @@ public class SlackParticipantConsentService {
             @Nullable Long accountId,
             Instant decidedAt,
             Consumer<UUID> queueConfirmation) {
-        optOut(workspaceId, slackTeamId, slackUserId, accountId, decidedAt, queueConfirmation);
+        optOut(workspaceId, slackTeamId, List.of(slackUserId), accountId, decidedAt, queueConfirmation);
     }
 
-    private boolean optOut(
+    private List<String> optOut(
             long workspaceId,
             String slackTeamId,
-            String slackUserId,
+            List<String> slackUserIds,
             @Nullable Long accountId,
             Instant decidedAt,
             @Nullable Consumer<UUID> queueConfirmation) {
-        boolean recorded = record(workspaceId, slackTeamId, slackUserId, true, decidedAt);
-        if (queueConfirmation == null && slackUserId != null && !slackUserId.isBlank()) {
-            journal.confirmPending(
-                    PrivacyJournalKind.SLACK_PARTICIPANT_WITHDRAWN,
-                    Map.of(
-                            "workspaceId", workspaceId,
-                            "slackTeamId", slackTeamId,
-                            "slackUserId", slackUserId,
-                            "scope", "MONITORED_CHANNELS"));
-        }
-        if (!recorded) return false;
+        List<String> withdrawn = new ArrayList<>();
+        for (String slackUserId : slackUserIds) {
+            boolean recorded = record(workspaceId, slackTeamId, slackUserId, true, decidedAt);
+            // An opt-out that is not later than the stored decision stores nothing. Its reply still waits for the fact
+            // of the earlier one.
+            if (queueConfirmation == null && slackUserId != null && !slackUserId.isBlank()) {
+                journal.confirmPending(
+                        PrivacyJournalKind.SLACK_PARTICIPANT_WITHDRAWN,
+                        Map.of(
+                                "workspaceId",
+                                workspaceId,
+                                "slackTeamId",
+                                slackTeamId,
+                                "slackUserIds",
+                                List.of(slackUserId),
+                                "scope",
+                                "MONITORED_CHANNELS"));
+            }
+            if (!recorded) continue;
 
-        // Ingestion may have linked the author's account before it released the consent lock.
-        Long targetAccount = accountId == null
-                ? identities
-                        .resolveAccountId(workspaceId, slackTeamId, slackUserId)
-                        .orElse(null)
-                : accountId;
-        erasure.erasePerson(workspaceId, targetAccount, slackUserId);
+            // Ingestion may have linked the author's account before it released the consent lock. The erasure follows
+            // the account that holds the Slack link, also after a disconnect disabled it.
+            Long targetAccount = accountId == null
+                    ? identities
+                            .resolveLinkHolderAccountId(slackTeamId, slackUserId)
+                            .orElse(null)
+                    : accountId;
+            erasure.erasePerson(workspaceId, targetAccount, slackUserId);
+            withdrawn.add(slackUserId);
+        }
+        if (withdrawn.isEmpty()) return List.of();
+
         Map<String, Object> references = Map.of(
                 "workspaceId", workspaceId,
                 "slackTeamId", slackTeamId,
-                "slackUserId", slackUserId,
+                "slackUserIds", List.copyOf(withdrawn),
                 "scope", "MONITORED_CHANNELS",
                 "decidedAt", decidedAt);
         if (queueConfirmation == null) {
@@ -112,7 +132,7 @@ public class SlackParticipantConsentService {
             journal.recordDeferred(entryId, PrivacyJournalKind.SLACK_PARTICIPANT_WITHDRAWN, references);
             queueConfirmation.accept(entryId);
         }
-        return true;
+        return List.copyOf(withdrawn);
     }
 
     /** @return whether this action stored an opt-in */

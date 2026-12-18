@@ -27,6 +27,7 @@ import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.mock.env.MockEnvironment;
 import org.springframework.web.reactive.function.client.WebClient;
+import tools.jackson.databind.json.JsonMapper;
 
 /** Synthetic fixtures follow @figma/rest-api-spec 0.47.0. Both throttle examples come from the rate-limit docs. */
 @Tag("unit")
@@ -138,6 +139,23 @@ class FigmaClientTest {
     }
 
     @Test
+    void shouldKeepOnlyTheIdsOfComponentSets() throws Exception {
+        var result = reply(200, fixture("shared-design")).nodes(TOKEN, "sample", List.of("0:1"), "42");
+        var nodes = ((FigmaReply.Ok<FigmaClient.Nodes>) result).value();
+        var page = nodes.nodes().get("0:1");
+        assertThat(page).isNotNull();
+        assertThat(page.componentSetIds()).containsExactlyInAnyOrder("2:3", "3:1");
+        assertThat(new JsonMapper().writeValueAsString(nodes)).doesNotContain("Private set", "Private description");
+    }
+
+    @Test
+    void shouldRejectAnUnverifiableComponentSetMap() throws Exception {
+        var malformed = fixture("nodes").replace("\"componentSets\":{}", "\"componentSets\":{\"5:1\":42}");
+        assertThat(reply(200, malformed).nodes(TOKEN, "sample", List.of("1:2"), "42"))
+                .isEqualTo(new FigmaReply.Unexpected<>(200));
+    }
+
+    @Test
     void shouldSkipAnEmptySelectionAndReadSeveralIdsTogether() throws Exception {
         assertThat(client.nodes(TOKEN, "sample", List.of(), "42"))
                 .isEqualTo(new FigmaReply.Ok<>(new FigmaClient.Nodes(Map.of())));
@@ -198,6 +216,28 @@ class FigmaClientTest {
                 .filter((request, next) -> next.exchange(request).timeout(Duration.ofMillis(50)));
         assertThat(new FigmaClient(impatient, clock, properties, environment).me(TOKEN))
                 .isEqualTo(new FigmaReply.Retryable<>());
+    }
+
+    @Test
+    void pinnedAppUsesTheConfiguredConsentAndApiOrigins() {
+        var app = client.registration("https://figma.example");
+        assertThat(app.id()).isEqualTo("figma");
+        assertThat(app.scopes()).isEqualTo("current_user:read file_content:read file_versions:read");
+        assertThat(app.authorizationUri()).isEqualTo("https://figma.example/oauth");
+        assertThat(app.tokenUri()).isEqualTo(figma.url("/v1/oauth/token").toString());
+        assertThat(app.userInfoUri()).isEqualTo(figma.url("/v1/me").toString());
+    }
+
+    @Test
+    void missingHandleStillIdentifiesTheAccountWithoutEmailOrImage() {
+        var user = reply(
+                        200,
+                        "{\"id\":\"stable-id\",\"email\":\"private@example.test\",\"img_url\":\"https://example.test/portrait\"}")
+                .profile(TOKEN)
+                .orElseThrow();
+        assertThat(user.id()).isEqualTo("stable-id");
+        assertThat(user.confirmation()).isEqualTo("Figma account");
+        assertThat(user.toString()).doesNotContain("private@example.test", "portrait");
     }
 
     @ParameterizedTest

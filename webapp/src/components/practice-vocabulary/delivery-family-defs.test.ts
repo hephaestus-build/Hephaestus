@@ -71,7 +71,6 @@ describe("delivery families", () => {
 		} satisfies Record<CountedDeliveryState, number>;
 		const slots = feedbackSlots(
 			{
-				awaitingApproval: 0,
 				ready: weight.READY,
 				delivered: weight.DELIVERED,
 				unconfirmed: weight.UNCONFIRMED,

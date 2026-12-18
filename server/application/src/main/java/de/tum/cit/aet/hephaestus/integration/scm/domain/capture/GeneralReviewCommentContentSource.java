@@ -88,11 +88,13 @@ public class GeneralReviewCommentContentSource {
             throw new ItemCaptureException(
                     ItemCaptureCode.CAPTURE_FAILED, "Review-comment collection has no pull_request_id");
         }
-        if (!pullRequestRepository.existsByIdAndDeletedAtIsNull(pullRequestId)) {
+        var pullRequest = pullRequestRepository.findById(pullRequestId).orElse(null);
+        if (pullRequest == null || pullRequest.getDeletedAt() != null) {
             return CaptureContribution.unavailable(selectedKinds, SourceAbsenceReason.NOT_FOUND);
         }
-        ObjectNode root = collect(request.workspaceId(), pullRequestId);
-        boolean truncated = root.path("truncated").asBoolean(false);
+        var limitation = request.discussionLimitation(pullRequest);
+        boolean truncated = limitation != null;
+        ObjectNode root = collect(request.workspaceId(), pullRequestId, truncated);
         Map<String, byte[]> files = new LinkedHashMap<>();
         files.put(
                 OUTPUT_PREFIX + FILE_NAME,
@@ -107,13 +109,13 @@ public class GeneralReviewCommentContentSource {
                 Map.of(),
                 Map.of(),
                 null,
-                truncated ? Map.of(KIND, List.of(ScmCapturedWork.DISCUSSION_NOT_READ_WHOLE)) : Map.of(),
+                limitation != null ? Map.of(KIND, List.of(limitation)) : Map.of(),
                 List.of(),
                 List.of(),
                 ScmCitableTexts.files(files, this::sourceKindFor, objectMapper));
     }
 
-    private ObjectNode collect(long workspaceId, long pullRequestId) {
+    private ObjectNode collect(long workspaceId, long pullRequestId, boolean truncated) {
         try {
             Set<Long> postedComments = deliveredCommentLookup
                     .findForPullRequest(workspaceId, pullRequestId, ScmItemEvents.PULL_REQUEST)
@@ -126,7 +128,6 @@ public class GeneralReviewCommentContentSource {
                         || body.isBlank()
                         || (comment.getNativeId() != null && postedComments.contains(comment.getNativeId()));
             });
-            boolean truncated = !pullRequestRepository.isDiscussionReadWhole(pullRequestId);
             comments.sort(
                     Comparator.comparing(IssueComment::getCreatedAt, Comparator.nullsLast(Comparator.naturalOrder())));
 

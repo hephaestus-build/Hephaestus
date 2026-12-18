@@ -31,6 +31,7 @@ import de.tum.cit.aet.hephaestus.practices.PracticeReadSource;
 import de.tum.cit.aet.hephaestus.practices.PracticeReads;
 import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.practices.model.Practice;
+import de.tum.cit.aet.hephaestus.practices.model.PracticeState;
 import de.tum.cit.aet.hephaestus.practices.review.model.Review;
 import de.tum.cit.aet.hephaestus.practices.scan.ScanReportTestData;
 import de.tum.cit.aet.hephaestus.practices.spi.BoundModelSlot;
@@ -44,6 +45,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewService;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewVersionKind;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewedByKind;
 import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspace.RepositoryToMonitorRepository;
@@ -189,7 +191,7 @@ class ReviewRequestPinIntegrationTest extends AbstractResultAdmissionIntegration
             pin.release().countDown();
 
             assertThat(first.get(30, TimeUnit.SECONDS)).isEqualTo(replay);
-            assertThat(reviews.findByWorkspaceIdAndItemIdOrderByOrderedAtDesc(workspaceId, repository.itemId()))
+            assertThat(reviews.findByWorkspaceIdAndItemIdOrderByOrderedAtDescIdDesc(workspaceId, repository.itemId()))
                     .singleElement()
                     .satisfies(review -> assertThat(review.getId()).isEqualTo(replay));
         } finally {
@@ -215,7 +217,7 @@ class ReviewRequestPinIntegrationTest extends AbstractResultAdmissionIntegration
                             ReviewRequestRejected.class,
                             refusal ->
                                     assertThat(refusal.reason()).isEqualTo(ReviewRequestRejected.Reason.SCAN_ACTIVE));
-            assertThat(reviews.findByWorkspaceIdAndItemIdOrderByOrderedAtDesc(workspaceId, repository.itemId()))
+            assertThat(reviews.findByWorkspaceIdAndItemIdOrderByOrderedAtDescIdDesc(workspaceId, repository.itemId()))
                     .singleElement()
                     .satisfies(review -> assertThat(review.getId()).isEqualTo(other));
         } finally {
@@ -235,6 +237,45 @@ class ReviewRequestPinIntegrationTest extends AbstractResultAdmissionIntegration
                         ReviewRequestRejected.class,
                         refusal ->
                                 assertThat(refusal.reason()).isEqualTo(ReviewRequestRejected.Reason.ITEM_INELIGIBLE));
+    }
+
+    @Test
+    void shouldRefuseAnExplicitSelectionOutsideASetupThatNamesAPracticeThatNobodyReviews() {
+        var review = itemReview();
+        recordFingerprintReads(review.ref());
+        long stopped = Objects.requireNonNull(new TransactionTemplate(transactions)
+                .execute(status -> practiceVersions
+                        .create(new PracticeVersionService.NewPractice(
+                                review.workspace(),
+                                "stopped-" + UUID.randomUUID().toString().substring(0, 8),
+                                review.practice().getKind(),
+                                DefinitionTestFixtures.reviewedBy(review.definition(), ReviewedByKind.NOBODY),
+                                null,
+                                0,
+                                review.request().requestedById(),
+                                PracticeState.ACTIVE,
+                                null,
+                                null))
+                        .getId()));
+        var request = ReviewRequest.builder()
+                .workspaceId(review.workspace())
+                .itemId(review.ref().itemId())
+                .kind(ReviewKind.ITEM)
+                .origin(ReviewOrigin.REQUEST)
+                .requestedById(review.request().requestedById())
+                .practiceIds(List.of(review.practice().getId(), stopped))
+                .build();
+
+        // Only a request through a review setup skips a stopped practice; a person who chose it chooses again.
+        assertThatThrownBy(() -> service.request(request))
+                .isInstanceOfSatisfying(ReviewRequestRejected.class, refusal -> {
+                    assertThat(refusal.reason()).isEqualTo(ReviewRequestRejected.Reason.ITEM_INELIGIBLE);
+                    assertThat(refusal.getBody().getDetail())
+                            .isEqualTo("Select eligible practices from this workspace.");
+                });
+        assertThat(reviews.findByWorkspaceIdAndItemIdOrderByOrderedAtDescIdDesc(
+                        review.workspace(), review.ref().itemId()))
+                .isEmpty();
     }
 
     @Test
@@ -320,7 +361,7 @@ class ReviewRequestPinIntegrationTest extends AbstractResultAdmissionIntegration
         assertThatThrownBy(() ->
                         new TransactionTemplate(transactions).execute(status -> service.request(review.request())))
                 .isInstanceOf(IllegalStateException.class);
-        assertThat(reviews.findByWorkspaceIdAndItemIdOrderByOrderedAtDesc(
+        assertThat(reviews.findByWorkspaceIdAndItemIdOrderByOrderedAtDescIdDesc(
                         review.workspace(), review.ref().itemId()))
                 .isEmpty();
     }
@@ -365,7 +406,7 @@ class ReviewRequestPinIntegrationTest extends AbstractResultAdmissionIntegration
                             ReviewRequestRejected.class,
                             refusal -> assertThat(refusal.reason())
                                     .isEqualTo(ReviewRequestRejected.Reason.PRACTICES_CHANGED));
-            assertThat(reviews.findByWorkspaceIdAndItemIdOrderByOrderedAtDesc(
+            assertThat(reviews.findByWorkspaceIdAndItemIdOrderByOrderedAtDescIdDesc(
                             review.workspace(), review.ref().itemId()))
                     .isEmpty();
         } finally {
@@ -468,7 +509,7 @@ class ReviewRequestPinIntegrationTest extends AbstractResultAdmissionIntegration
                     assertThat(refusal.reason()).isEqualTo(ReviewRequestRejected.Reason.VERSION_CHANGED);
                     assertThat(refusal.getBody().getProperties()).containsEntry("currentVersion", COMMIT);
                 });
-        assertThat(reviews.findByWorkspaceIdAndItemIdOrderByOrderedAtDesc(workspaceId, repository.itemId()))
+        assertThat(reviews.findByWorkspaceIdAndItemIdOrderByOrderedAtDescIdDesc(workspaceId, repository.itemId()))
                 .isEmpty();
     }
 

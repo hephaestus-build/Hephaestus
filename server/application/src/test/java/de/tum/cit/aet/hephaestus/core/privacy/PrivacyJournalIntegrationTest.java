@@ -30,9 +30,11 @@ import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.TreeMap;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import org.assertj.core.api.InstanceOfAssertFactories;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Tag;
@@ -333,6 +335,7 @@ class PrivacyJournalIntegrationTest extends BaseIntegrationTest {
                 .getId());
         var erasure = UUID.randomUUID();
         var withdrawal = UUID.randomUUID();
+        var earlierWithdrawal = UUID.randomUUID();
         var otherTeam = UUID.randomUUID();
         var scope = new PersonScope(null, List.of(new PersonIdentity(providerId, "U123", "T123")), List.of());
         transactions.executeWithoutResult(status -> {
@@ -356,6 +359,21 @@ class PrivacyJournalIntegrationTest extends BaseIntegrationTest {
                             357L,
                             "slackTeamId",
                             "T123",
+                            "slackUserIds",
+                            List.of("U009", "U123"),
+                            "scope",
+                            "MONITORED_CHANNELS",
+                            "decidedAt",
+                            Instant.now()));
+            // The shape that an earlier release recorded names one Slack user.
+            journal.record(
+                    earlierWithdrawal,
+                    PrivacyJournalKind.SLACK_PARTICIPANT_WITHDRAWN,
+                    Map.of(
+                            "workspaceId",
+                            357L,
+                            "slackTeamId",
+                            "T123",
                             "slackUserId",
                             "U123",
                             "scope",
@@ -368,12 +386,13 @@ class PrivacyJournalIntegrationTest extends BaseIntegrationTest {
                 .filter(s -> s.store().equals(CorePrivacyPersonDataCatalog.PRIVACY_JOURNAL))
                 .findFirst()
                 .orElseThrow();
-        var fixtureIds = List.of(erasure.toString(), withdrawal.toString(), otherTeam.toString());
+        var fixtureIds =
+                List.of(erasure.toString(), withdrawal.toString(), earlierWithdrawal.toString(), otherTeam.toString());
         assertThat(store.export(store.select(scope), scope))
                 .filteredOn(entry -> fixtureIds.contains(entry.path("entry_id").asString()))
                 .allSatisfy(entry -> assertThat(entry.has("refs")).isFalse())
                 .extracting(entry -> entry.path("entry_id").asString())
-                .containsExactlyInAnyOrder(erasure.toString(), withdrawal.toString());
+                .containsExactlyInAnyOrder(erasure.toString(), withdrawal.toString(), earlierWithdrawal.toString());
     }
 
     @Test
@@ -459,6 +478,42 @@ class PrivacyJournalIntegrationTest extends BaseIntegrationTest {
         assertLoggedIds(appender.list, erasure, PrivacyJournalKind.PERSON_ERASED, Map.of());
     }
 
+    /** The fact's event carries the highest ID of each sequence that a fact can name, so a recovery can pass them. */
+    @Test
+    void shouldLogTheHighestIdOfEachJournalSequenceWithTheFact() {
+        var id = UUID.randomUUID();
+        Map<String, Long> before = new TreeMap<>();
+        for (var sequence : JournalIdSequence.values()) {
+            before.put(
+                    sequence.table(),
+                    Objects.requireNonNull(
+                            jdbc.queryForObject("SELECT last_value FROM " + sequence.sequence(), Long.class)));
+        }
+        var appender = new ListAppender<ILoggingEvent>();
+        var logger = (Logger) LoggerFactory.getLogger(DatabasePrivacyJournal.class);
+        appender.start();
+        logger.addAppender(appender);
+        try {
+            transactions.executeWithoutResult(
+                    status -> journal.record(id, PrivacyJournalKind.ACCOUNT_ERASED, Map.of("accountId", 37L)));
+        } finally {
+            logger.detachAppender(appender);
+        }
+
+        assertThat(appender.list)
+                .filteredOn(event -> event.getKeyValuePairs().stream()
+                        .anyMatch(pair -> pair.key.equals("privacy.journal.entry.id") && id.equals(pair.value)))
+                .singleElement()
+                .satisfies(event -> assertThat(event.getKeyValuePairs())
+                        .filteredOn(pair -> pair.key.equals("privacy.journal.id.marks"))
+                        .singleElement()
+                        .extracting(pair -> pair.value)
+                        .asInstanceOf(InstanceOfAssertFactories.map(String.class, Long.class))
+                        .containsOnlyKeys(before.keySet())
+                        .allSatisfy((table, mark) ->
+                                assertThat(mark).isGreaterThanOrEqualTo(Objects.requireNonNull(before.get(table)))));
+    }
+
     private static void assertLoggedIds(
             List<ILoggingEvent> events, UUID id, PrivacyJournalKind kind, Map<String, Object> targets) {
         assertThat(events)
@@ -474,10 +529,11 @@ class PrivacyJournalIntegrationTest extends BaseIntegrationTest {
                                     "privacy.journal.kind",
                                     "privacy.journal.entry.id",
                                     "privacy.journal.recorded.at",
-                                    "privacy.journal.target.ids");
+                                    "privacy.journal.target.ids",
+                                    "privacy.journal.id.marks");
                     assertThat(event.getKeyValuePairs())
                             .extracting(pair -> pair.value)
-                            .containsExactly("privacy.journal.recorded", kind, id, recordedAt(id), targets);
+                            .startsWith("privacy.journal.recorded", kind, id, recordedAt(id), targets);
                     assertThat(event.getFormattedMessage()).isEqualTo("Recorded a privacy fact");
                 });
     }

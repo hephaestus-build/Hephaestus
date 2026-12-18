@@ -16,6 +16,8 @@ See the [release policy](../contributor/release-management#release-candidate-pol
 
 ## Choose a rolling or a stopped upgrade
 
+Before you roll back to a release that only links Figma accounts, make sure everyone who signs in only with Figma connects another sign-in method.
+
 Only the previous release can run on the schema of a new release.
 A rolling upgrade keeps a ready server, and a stopped upgrade stops every server before the migration.
 
@@ -966,6 +968,20 @@ Set `namespace` to its namespace.
 
 To rehearse this procedure, cause a controlled migration failure only in a disposable rehearsal.
 Restore the old backup and release, and prove the readiness and data integrity of the old release without a provider write.
+
+### A retried migration stops on an object that already exists
+
+Liquibase commits a changeset before it records the changeset in `databasechangelog`.
+If the migration stops between the two, the next migration runs that changeset again.
+The changesets that add the erasure check and its triggers to a GitHub or GitLab sync stop the second time.
+These are changesets `-1` to `-3` of `20261217133850-fix-sync-honours-erasure-restriction.xml`.
+Each of them starts with a function, so the Job log shows a PostgreSQL error that this function already exists.
+The function is `person_identity_erased`, `user_keeps_erasure_tombstone` or `roster_skips_erased_user`.
+
+Together, these changesets create three functions and four triggers, and they change no row.
+Follow the steps of [If migration fails](#if-migration-fails): keep the server stopped, save the evidence, and restore the final logical archive or the pre-upgrade backup.
+Then upgrade again.
+Do not drop the function or the triggers, and do not mark the changeset as run.
 
 ## Rollback
 

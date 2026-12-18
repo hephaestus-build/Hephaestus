@@ -41,6 +41,7 @@ import de.tum.cit.aet.hephaestus.agent.usage.ModelCallFailure;
 import de.tum.cit.aet.hephaestus.agent.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.agent.usage.UsageSourceType;
 import de.tum.cit.aet.hephaestus.mentor.spi.FrozenRoute;
+import de.tum.cit.aet.hephaestus.mentor.spi.ModelCatalog;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewModelCalls;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
 import de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef;
@@ -1814,7 +1815,7 @@ class LlmProxyServiceTest extends BaseUnitTest {
         @MethodSource("owners")
         void shouldTakeTheReasonOfAReviewCallsRefusalFromItsOwnChecks(ReviewScope owner) {
             var ref = new LlmModelResolver.ConnectionRef(UsageFundingSource.WORKSPACE, 12L, 11L, 3L);
-            var route = FrozenRoute.workspace(3L, 11L, 12L);
+            var route = FrozenRoute.workspace(3L, ModelCatalog.WORKSPACE, 11L, 12L);
             var review = new SealedReviewRef(3L, UUID.randomUUID(), UUID.randomUUID(), "admission");
             var routes = mock(MentorReviewRouteAdapter.class);
             when(routes.current(owner, review, route))
@@ -1849,7 +1850,7 @@ class LlmProxyServiceTest extends BaseUnitTest {
                     .when(routingService)
                     .sendMentorRequest(any(), any());
             var prompt = new WorkPlaceCompositions.Prompt(
-                    "System.", "Input.", "tool", "A tool.", "{}", "digest", "[]", null, null);
+                    "System.", "Input.", "tool", "A tool.", "{}", "digest", "[]", null, null, Instant.EPOCH);
 
             var answer = new MentorReviewCallAdapter(streamingController, routes, OBJECT_MAPPER)
                     .ask(new ReviewModelCalls.Call(

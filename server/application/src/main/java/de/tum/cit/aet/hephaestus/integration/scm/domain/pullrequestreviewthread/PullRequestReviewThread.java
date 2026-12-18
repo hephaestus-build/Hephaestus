@@ -23,11 +23,16 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 import lombok.ToString;
+import org.hibernate.annotations.DynamicUpdate;
 import org.hibernate.annotations.OnDelete;
 import org.hibernate.annotations.OnDeleteAction;
 import org.jspecify.annotations.Nullable;
 
 @Entity
+// An UPDATE names only the changed columns. Thus it names no unchanged key column, so the link trigger's BEFORE UPDATE
+// takes no FOR UPDATE lock that blocks foreign-key writes to this row (database-migration.mdx). A save also never
+// writes back a link that the erasure cleared after this row was read (#6188).
+@DynamicUpdate
 @Table(
         name = "pull_request_review_thread",
         uniqueConstraints = {

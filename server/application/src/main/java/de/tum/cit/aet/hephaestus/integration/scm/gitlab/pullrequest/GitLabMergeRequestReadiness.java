@@ -328,16 +328,18 @@ public class GitLabMergeRequestReadiness {
             Long providerId) {
         boolean changed = false;
         if (pr.getMergedBy() == null && merger != null) {
-            User user = gitLabUserService.findOrCreateUser(
-                    new GitLabUserLookup(
-                            merger.globalId(),
-                            merger.username(),
-                            merger.name(),
-                            merger.avatarUrl(),
-                            merger.webUrl(),
-                            merger.publicEmail(),
-                            merger.bot()),
-                    providerId);
+            var lookup = new GitLabUserLookup(
+                    merger.globalId(),
+                    merger.username(),
+                    merger.name(),
+                    merger.avatarUrl(),
+                    merger.webUrl(),
+                    merger.publicEmail(),
+                    merger.bot());
+            // An erased merger is linked to nothing again (#6188); the merge request keeps no merger.
+            User user = gitLabUserService.isErased(lookup, providerId)
+                    ? null
+                    : gitLabUserService.findOrCreateUser(lookup, providerId);
             if (user != null) {
                 pr.setMergedBy(user);
                 changed = true;
@@ -662,16 +664,17 @@ public class GitLabMergeRequestReadiness {
         Map<User, RequestedReviewer.@Nullable ReviewState> reviewers = new HashMap<>();
         for (SyncReviewerData reviewer : syncReviewers) {
             SyncUserData data = reviewer.user();
-            User user = gitLabUserService.findOrCreateUser(
-                    new GitLabUserLookup(
-                            data.globalId(),
-                            data.username(),
-                            data.name(),
-                            data.avatarUrl(),
-                            data.webUrl(),
-                            data.publicEmail(),
-                            data.bot()),
-                    providerId);
+            var lookup = new GitLabUserLookup(
+                    data.globalId(),
+                    data.username(),
+                    data.name(),
+                    data.avatarUrl(),
+                    data.webUrl(),
+                    data.publicEmail(),
+                    data.bot());
+            // An erased person is asked for no review again (#6188).
+            if (gitLabUserService.isErased(lookup, providerId)) continue;
+            User user = gitLabUserService.findOrCreateUser(lookup, providerId);
             if (user != null) reviewers.put(user, reviewState(reviewer.reviewState(), pr, user));
         }
         return pr.replaceRequestedReviewers(reviewers, context.observedAt());

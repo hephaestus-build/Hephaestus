@@ -483,8 +483,8 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 new IdentityProvider(IdentityProviderType.OIDC, "https://login.erasure.example.test/realms/school"));
         var other = providers.saveAndFlush(
                 new IdentityProvider(IdentityProviderType.OIDC, "https://login.erasure.example.test/realms/other"));
-        long erased = oidcAccount("OIDC person", school, subject);
-        long kept = oidcAccount("Same subject at another issuer", other, subject);
+        long erased = linkedAccount("OIDC person", school, subject);
+        long kept = linkedAccount("Same subject at another issuer", other, subject);
 
         assertThat(freshAccountExport(erased)).contains("OIDC");
 
@@ -505,7 +505,28 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 .containsExactly(subject);
     }
 
-    private long oidcAccount(String name, IdentityProvider issuer, String subject) {
+    @Test
+    void shouldEraseOnlyTheRequestedFigmaIdentity() {
+        var admin = new Account("Erasure administrator");
+        admin.setAppRole(Account.AppRole.APP_ADMIN);
+        long operator = Objects.requireNonNull(accounts.saveAndFlush(admin).getId());
+        var provider = providers.saveAndFlush(
+                new IdentityProvider(IdentityProviderType.FIGMA, "https://figma.erasure.example"));
+        long erased = linkedAccount("Member", provider, "figma-42");
+        long kept = linkedAccount("Other member", provider, "figma-43");
+        var request = personData.preview(operator, erased, List.of()).request().getId();
+        personData.requestErasure(request, operator, true, false);
+        personData.run(request);
+        assertThat(personData.get(request).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
+        assertThat(links.findByAccount_Id(erased)).isEmpty();
+        assertThat(suppression.isSuppressed(Objects.requireNonNull(provider.getId()), "figma-42", null))
+                .isTrue();
+        assertThat(links.findByAccount_Id(kept))
+                .extracting(Identity::getProviderUserKey)
+                .containsExactly("figma-43");
+    }
+
+    private long linkedAccount(String name, IdentityProvider issuer, String subject) {
         var account = accounts.saveAndFlush(new Account(name));
         var identity = new Identity();
         identity.setAccount(account);
@@ -1184,13 +1205,15 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 .getId();
         personData.requestErasure(requestId, administratorId, false, false);
         // The user step runs after the installation step and erases the provider login. It fails once, so the first
-        // pass stops after the rename, and the Resume still finds a workspace installed on the login.
+        // pass stops after the rename, and the Resume still finds a workspace installed on the login. The trigger
+        // matches the row, not a changed login: the step writes 'erased-' || user id, which is the login itself
+        // when the user id equals the workspace id (#6688).
         var ownerJdbc = PostgreSQLTestContainer.ownerJdbc();
         ownerJdbc.execute("""
                 CREATE FUNCTION test_stop_user_step() RETURNS trigger LANGUAGE plpgsql AS $$
                 BEGIN RAISE EXCEPTION 'test stops the user step'; END $$;
                 CREATE TRIGGER test_stop_user_step BEFORE UPDATE ON "user"
-                   FOR EACH ROW WHEN (NEW.id=%d AND NEW.login IS DISTINCT FROM OLD.login)
+                   FOR EACH ROW WHEN (NEW.id=%d)
                    EXECUTE FUNCTION test_stop_user_step();
                 """.formatted(userId));
         try {
@@ -1782,6 +1805,28 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
     private record ExternalInspectionFixture(
             long administratorId, long providerId, long workspaceId, UUID jobId, UUID feedbackId) {}
 
+    /** An erasure admitted by the release before repository readers existed froze no selection for their store. */
+    @Test
+    void shouldCompleteAnErasureAdmittedBeforeRepositoryReadersHadAStore() {
+        var administrator = new Account("Reader store transition administrator");
+        administrator.setAppRole(Account.AppRole.APP_ADMIN);
+        long administratorId =
+                Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
+        long person = Objects.requireNonNull(accounts.saveAndFlush(new Account("Person admitted before readers"))
+                .getId());
+        var preview = personData.preview(administratorId, person, List.of());
+        UUID id = preview.request().getId();
+        personData.requestErasure(id, administratorId, true, false);
+        jdbc.update(
+                "UPDATE person_data_request SET selections_json=(CAST(selections_json AS jsonb)"
+                        + " - 'resource_reader')::text WHERE id=?",
+                id);
+
+        personData.run(id);
+
+        assertThat(personData.get(id).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
+    }
+
     @Test
     void erasesTargetAcrossTwoWorkspacesAndEveryRegisteredStoreWithoutTouchingAnotherPerson() throws Exception {
         IdentityProvider scm = providers.saveAndFlush(
@@ -1971,6 +2016,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         link(targetAccount, github, "4242", null);
         allStores.seedScm(githubUser.getId(), Objects.requireNonNull(github.getId()), 998000L);
         allStores.seedProviderEvent(firstWorkspace, 4242L, PersonErasureAllStoresFixture.CANARY);
+        allStores.seedResourceReader(firstWorkspace, Objects.requireNonNull(github.getId()), 4242L, 998500L);
         installation("all-stores-personal", "target-github", AccountType.USER);
         // GitHub App installations: the target's own that no admin adopted, the target's adopted one, a decision
         // that the target made as an admin, and another person's own.
@@ -2002,6 +2048,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         link(otherAccount, github, "8484", null);
         otherSourceRows.seedScm(otherGitHub.getId(), Objects.requireNonNull(github.getId()), 998100L);
         otherSourceRows.seedProviderEvent(firstWorkspace, 8484L, "other-github");
+        otherSourceRows.seedResourceReader(firstWorkspace, Objects.requireNonNull(github.getId()), 8484L, 998600L);
         String otherOutlineSubject = "00000000-0000-4000-8000-000000000084";
         link(otherAccount, outline, otherOutlineSubject, null);
         otherSourceRows.seedOutline(
@@ -2472,7 +2519,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 .isTrue();
         for (long userId : List.of(target.getId(), githubUser.getId())) {
             assertThat(jdbc.queryForObject("""
-                SELECT login='erased-'||id::text AND name IS NULL AND email IS NULL AND avatar_url='' AND html_url=''
+                SELECT login='erased:'||id::text AND name IS NULL AND email IS NULL AND avatar_url='' AND html_url=''
                 FROM "user" WHERE id=?
                 """, Boolean.class, userId)).isTrue();
         }

@@ -14,7 +14,9 @@ import { Item, ItemActions, ItemContent, ItemDescription, ItemTitle } from "@/co
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatNumber } from "@/lib/numbers";
 
-type TrialState = PanelState<{ trial: Pick<Trial, "outcome" | "outcomeRemoved"> }>;
+type TrialState = PanelState<{
+	trial: Pick<Trial, "outcome" | "outcomeRemoved" | "withheldReason">;
+}>;
 
 export interface WorkspacePracticeProposalsProps {
 	state: PanelState<{ proposals: PracticeProposal[] }>;
@@ -53,7 +55,7 @@ function TrialResult({ proposal, result }: { proposal: PracticeProposal; result?
 		return <p>No finished trial for this version.</p>;
 	}
 	if (!result) {
-		return <p>Trial complete. Only the admin who ran it can see the outcome.</p>;
+		return <p>Trial complete. Another admin ran it, so you cannot see the outcome.</p>;
 	}
 	if (result.status === "loading") {
 		return <Skeleton className="h-5 w-48" />;
@@ -61,9 +63,21 @@ function TrialResult({ proposal, result }: { proposal: PracticeProposal; result?
 	if (result.status === "error") {
 		return <QueryErrorAlert title="We could not load the trial outcome" {...result} />;
 	}
-	const { outcome, outcomeRemoved } = result.trial;
-	if (outcomeRemoved || !outcome) {
+	const { outcome, outcomeRemoved, withheldReason } = result.trial;
+	if (outcomeRemoved) {
 		return <p>Trial complete. The outcome is no longer available.</p>;
+	}
+	// A trial has this reason only when a team outcome stays out. It comes back when the rule is met again.
+	if (withheldReason === "RESULT_WITHHELD") {
+		return (
+			<p>
+				Trial complete. You can see the outcome for a team’s work only while you belong to that team
+				and the team mentor is on.
+			</p>
+		);
+	}
+	if (!outcome) {
+		return <p>Trial complete. It has no outcome to show.</p>;
 	}
 	return (
 		<div data-agent-hidden="">

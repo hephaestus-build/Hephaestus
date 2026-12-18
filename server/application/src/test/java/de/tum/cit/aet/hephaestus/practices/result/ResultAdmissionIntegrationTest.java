@@ -1714,7 +1714,7 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
         new TransactionTemplate(transactions)
                 .executeWithoutResult(ignored ->
                         publishedEvents.publishEvent(new ItemEventRecorded(workspace, eventId, ref.itemId())));
-        assertThat(reviews.findByWorkspaceIdAndItemIdOrderByOrderedAtDesc(workspace, ref.itemId()))
+        assertThat(reviews.findByWorkspaceIdAndItemIdOrderByOrderedAtDescIdDesc(workspace, ref.itemId()))
                 .extracting(r -> r.getId())
                 .containsExactly(review.getId());
     }
@@ -1831,7 +1831,7 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                     assertThat(refusal.reason()).isEqualTo(ReviewRequestRejected.Reason.ITEM_INELIGIBLE);
                     assertThat(refusal.getStatusCode().value()).isEqualTo(422);
                 });
-        assertThat(reviews.findByWorkspaceIdAndItemIdOrderByOrderedAtDesc(workspace, itemId))
+        assertThat(reviews.findByWorkspaceIdAndItemIdOrderByOrderedAtDescIdDesc(workspace, itemId))
                 .isEmpty();
     }
 

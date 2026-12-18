@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.practices.feedback.page;
 
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.practices.feedback.page.dto.PracticePageFeedbackDTO;
+import de.tum.cit.aet.hephaestus.practices.feedback.page.dto.PracticePageCardDTO;
 import de.tum.cit.aet.hephaestus.workspace.context.TeamOnly;
 import de.tum.cit.aet.hephaestus.workspace.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspace.context.WorkspaceScopedController;
@@ -24,7 +24,7 @@ public class PracticePageFeedbackController {
 
     @GetMapping
     @Operation(operationId = "getOwnPracticePageFeedback", summary = "Read your practice feedback")
-    public List<PracticePageFeedbackDTO> getOwnPracticePageFeedback(WorkspaceContext workspace) {
+    public List<PracticePageCardDTO> getOwnPracticePageFeedback(WorkspaceContext workspace) {
         return feedback.getOwnPracticePageFeedback(workspace.id());
     }
 }

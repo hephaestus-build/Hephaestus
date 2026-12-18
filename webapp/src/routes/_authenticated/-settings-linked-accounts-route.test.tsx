@@ -8,10 +8,12 @@ import {
 	within,
 } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
-import { beforeAll, afterEach, assert, describe, expect, it } from "vitest";
+import { beforeAll, afterEach, assert, describe, expect, it, vi } from "vitest";
 
+import { listLinkedIdentitiesQueryKey } from "@/api/@tanstack/react-query.gen";
 import type { IdentityProviderView, IdentityView, LinkedProvider } from "@/api/types.gen";
 import type { Wire } from "@/lib/dates";
+import { toast } from "@/lib/toast";
 import { currentUser } from "@/mocks/fixtures/auth";
 import { server } from "@/mocks/server";
 import { captureNavigation, restoreNavigation } from "@/test/navigation";
@@ -132,6 +134,34 @@ function connectAction(region: BoundFunctions<typeof queries>, label: string) {
 }
 
 describe("connected accounts on the settings page", () => {
+	it("confirms the Figma handle once and keeps it out of the account list and cache", async () => {
+		const success = vi.spyOn(toast, "success");
+		try {
+			serveAccount([
+				github,
+				{
+					origin: { type: "FIGMA" },
+					identity: {
+						id: 6,
+						providerType: "FIGMA",
+						subject: "figma-42",
+						linkConfirmation: "Example designer",
+					},
+				},
+			]);
+			const cache = renderRouteAt("/settings");
+			const accounts = await connectedAccounts();
+			accounts.getByText("Figma account");
+			expect(success).toHaveBeenCalledWith("Connected Example designer");
+			expect(accounts.queryByText("Example designer")).toBeNull();
+			expect(JSON.stringify(cache.getQueryData(listLinkedIdentitiesQueryKey({})))).not.toContain(
+				"Example designer",
+			);
+		} finally {
+			success.mockRestore();
+		}
+	});
+
 	it.each(["/settings", "/settings?chromeWorkspace=beta#connected-accounts"])(
 		"keeps the current settings destination when connecting an account from %s",
 		async (returnTo) => {

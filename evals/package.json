@@ -1,0 +1,9 @@
+{
+	"name": "@hephaestus/evals",
+	"version": "0.0.0-development",
+	"private": true,
+	"type": "module",
+	"scripts": {
+		"test": "node --test"
+	}
+}

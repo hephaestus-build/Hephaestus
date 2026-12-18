@@ -5,6 +5,7 @@ import static de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind.ACCO
 import static de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind.COLLECTION_ERASED;
 import static de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind.CONNECTION_ERASED;
 import static de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind.CONSENT_WITHDRAWN;
+import static de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind.CONVERSATION_DELETED;
 import static de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind.ENTRY_DELETED;
 import static de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind.MEMBERSHIP_ENDED;
 import static de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind.PERSON_ERASED;
@@ -53,6 +54,7 @@ final class RecoveryOrder {
             WORKSPACE_PURGED,
             COLLECTION_ERASED,
             ENTRY_DELETED,
+            CONVERSATION_DELETED,
             RECORD_DELETED,
             TEAM_VERSION_WITHDRAWN,
             MEMBERSHIP_ENDED,
@@ -98,6 +100,13 @@ final class RecoveryOrder {
         return (String) Objects.requireNonNull(fact.refs().get(name));
     }
 
+    /** The Slack users that a withdrawal lists. A fact that an earlier release recorded names one. */
+    static List<String> slackUserIds(Replay withdrawal) {
+        if (withdrawal.refs().get("slackUserIds") instanceof List<?> listed)
+            return listed.stream().map(String.class::cast).toList();
+        return List.of(text(withdrawal, "slackUserId"));
+    }
+
     static Instant instant(Replay fact, String name) {
         return (Instant) Objects.requireNonNull(fact.refs().get(name));
     }
@@ -115,6 +124,20 @@ final class RecoveryOrder {
         return of(replays, ENTRY_DELETED).stream()
                 .map(fact -> new PersonDataRecovery.MessageDeletion(id(fact, "workspaceId"), uuid(fact, "entryId")))
                 .toList();
+    }
+
+    static List<PersonDataRecovery.ConversationDeletion> conversationDeletions(List<Replay> replays) {
+        return of(replays, CONVERSATION_DELETED).stream()
+                .map(fact -> new PersonDataRecovery.ConversationDeletion(
+                        id(fact, "workspaceId"), id(fact, "accountId"), instant(fact, "through"), entryIds(fact)))
+                .toList();
+    }
+
+    /** The entries that a conversation delete erased; null for a fact that names none. */
+    private static @Nullable List<UUID> entryIds(PersonDataRecovery.Replay fact) {
+        return fact.refs().get("entryIds") instanceof List<?> ids
+                ? ids.stream().map(UUID.class::cast).toList()
+                : null;
     }
 
     static Set<UUID> recordDeletions(List<Replay> replays) {

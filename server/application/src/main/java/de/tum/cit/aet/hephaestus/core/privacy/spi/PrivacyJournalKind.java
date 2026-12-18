@@ -12,9 +12,11 @@ public enum PrivacyJournalKind {
     CONNECTION_ERASED("workspaceId", "connectionId"),
     COLLECTION_ERASED("workspaceId", "connectionId", "collectionId"),
     ENTRY_DELETED("workspaceId", "entryId"),
+    /** A developer deleted their whole conversation in a workspace, at {@code through}; the fact lists what it erased. */
+    CONVERSATION_DELETED("workspaceId", "accountId", "through"),
     SLACK_CHANNEL_ERASED("workspaceId", "channelId"),
     SLACK_MESSAGE_CHANGED("workspaceId", "messageId", "change"),
-    SLACK_PARTICIPANT_WITHDRAWN("workspaceId", "slackTeamId", "slackUserId", "scope", "decidedAt"),
+    SLACK_PARTICIPANT_WITHDRAWN("workspaceId", "slackTeamId", "scope", "decidedAt"),
     REPOSITORY_REMOVED("workspaceId"),
     SCOPE_ERASED("workspaceId", "scopeId"),
     RECORD_DELETED("recordId"),

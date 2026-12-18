@@ -98,7 +98,7 @@ export const Loading = meta.story({
 	args: { loading: true },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryAllByRole("radio")).toHaveLength(0);
-		await expect(canvas.getByText("Loading…")).toBeVisible();
+		await expect(canvas.getByText("Loading your AI choice…")).toBeVisible();
 		await expectGenuinelyDisabled(canvas.getByRole("button", { name: "Save AI choice" }));
 	},
 });

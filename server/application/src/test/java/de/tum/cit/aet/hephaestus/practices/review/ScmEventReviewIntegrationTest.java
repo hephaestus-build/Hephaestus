@@ -1301,7 +1301,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         assertThat(admitted.getBaseVersion()).isEqualTo(prepared.version().baseVersion());
         assertThat(admitted.getStatus()).isEqualTo(ReviewStatus.QUEUED);
         publish(prepared);
-        assertThat(reviews.findByWorkspaceIdAndItemIdOrderByOrderedAtDesc(
+        assertThat(reviews.findByWorkspaceIdAndItemIdOrderByOrderedAtDescIdDesc(
                         prepared.item().workspaceId(), prepared.item().itemId()))
                 .extracting(row -> row.getId())
                 .containsExactly(admitted.getId());
@@ -2743,13 +2743,14 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         closeWindows(prepared);
 
         // The push alone selects one practice. The review of its head also runs what the replaced one still owed.
-        var next = reviews
-                .findByWorkspaceIdAndItemIdOrderByOrderedAtDesc(
-                        workspace, prepared.item().itemId())
-                .stream()
-                .filter(review -> !review.getId().equals(stale.getId()))
-                .findFirst()
-                .orElseThrow();
+        var next =
+                reviews
+                        .findByWorkspaceIdAndItemIdOrderByOrderedAtDescIdDesc(
+                                workspace, prepared.item().itemId())
+                        .stream()
+                        .filter(review -> !review.getId().equals(stale.getId()))
+                        .findFirst()
+                        .orElseThrow();
         assertThat(next.getStatus()).isEqualTo(ReviewStatus.QUEUED);
         assertThat(next.getItemVersion()).isEqualTo(pushed.getItemVersion()).isNotEqualTo(stale.getItemVersion());
         assertThat(membersOf(workspace, next.getId())).containsOnlyKeys(everyPush, onlyWhenOpened);
@@ -2765,7 +2766,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 "synchronize",
                 pullRequestPayload(prepared, "d".repeat(40), Instant.now().plusSeconds(120)));
         closeWindows(prepared);
-        var after = reviews.findByWorkspaceIdAndItemIdOrderByOrderedAtDesc(
+        var after = reviews.findByWorkspaceIdAndItemIdOrderByOrderedAtDescIdDesc(
                         workspace, prepared.item().itemId())
                 .getFirst();
         assertThat(after.getId()).isNotIn(stale.getId(), next.getId());
@@ -3237,7 +3238,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         closeWindows(prepared);
 
         // The push alone selects one practice; the review of its head also measures the one refused at start.
-        var next = reviews.findByWorkspaceIdAndItemIdOrderByOrderedAtDesc(
+        var next = reviews.findByWorkspaceIdAndItemIdOrderByOrderedAtDescIdDesc(
                         workspace, prepared.item().itemId())
                 .getFirst();
         assertThat(next.getId()).isNotEqualTo(refused.getId());
@@ -5137,7 +5138,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
     }
 
     private List<Review> itemReviews(Prepared prepared) {
-        return reviews.findByWorkspaceIdAndItemIdOrderByOrderedAtDesc(
+        return reviews.findByWorkspaceIdAndItemIdOrderByOrderedAtDescIdDesc(
                 prepared.item().workspaceId(), prepared.item().itemId());
     }
 
@@ -6080,6 +6081,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 closeWindows(prepared);
                 var waiting = events.findById(occasion.getId()).orElseThrow();
                 assertThat(waiting.getState()).isEqualTo(ItemEventState.WAITING);
+                assertThat(waiting.getReason()).isEqualTo(ReviewRequestReason.QUIET_WINDOW);
                 assertThat(waiting.getRetryAt()).isAfter(clock.instant());
                 assertThat(incompletePublications(occasion)).isEmpty();
             }

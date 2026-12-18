@@ -29,16 +29,29 @@ sequenceDiagram
     Server-->>Browser: Response subject to authorization and CSRF policy
 ```
 
-Identity linking uses the same OAuth exchange but binds its sealed intent to the already
-signed-in account. It cannot create an authenticated link from an anonymous request. Slack and
-Outline support linking only, not sign-in. A generic OpenID Connect provider signs in: its ID token is
-validated against the issuer's discovered key set, and its identity is keyed on the full issuer and the
-subject ([ADR 0088, update of 2026-11-27](decisions/0088-a-person-signs-in-through-an-instance-login-provider-and-is-one-account.md#update--2026-11-27-rule-1-an-openid-connect-provider-signs-in)).
+Each registration has its own callback path. Before the code exchange, Spring consumes the sealed authorization request.
+The repository returns it only when the callback path exactly matches the path in the saved redirect URI.
+This check applies to sign-in and linking ([RFC 9700 § 4.4.2.2](https://www.rfc-editor.org/rfc/rfc9700.html#section-4.4.2.2)).
+
+Identity linking uses the same OAuth exchange. The sealed intent binds the link to the signed-in account.
+An anonymous request cannot create a link. Slack and Outline support linking only.
+For OpenID Connect sign-in, Hephaestus checks the ID token against the issuer's discovered keys.
+The full issuer and subject identify the account ([ADR 0187, rule 4](decisions/0187-a-person-signs-in-to-one-account-across-workspaces.md#decision)).
 
 Each [`identity`](./auth-glossary.md) row keys an account to one provider user by
 `(provider_id, provider_user_key, team_key)`. Roster sync creates an unclaimed account for each new
 provider user, and sign-in claims it. Slack identity resolution and account erasure use
 this key rather than comparing login names.
+
+An active link to a claimed account prevents another account from linking the same identity.
+After a disconnect, a person can link that identity to another account with fresh provider proof.
+The new link replaces the disabled row in one transaction. A person data request then finds one owner
+for this key. Account records stay with each account. Provider records still use the provider identity.
+The audit events stay with the original account and lose the reference to the old row.
+Slack replies, edits and votes use the current account. A signed Slack deletion identifies the original
+question or thread reply by workspace, team, DM channel and message timestamp. It redacts that message
+even if the account now uses another DM or Slack omits the author. If Slack names an author, the
+author must agree with any remaining account binding for that DM.
 
 ## Key properties
 
@@ -149,7 +162,8 @@ shows, and the host redeems it with its PKCE verifier for a client session of ki
 - **Own audience and scopes.** The token has the web audience with the suffix `-host`, a `scope` claim
   fixed by the kind (`InstalledClientKind`, `HostScope`) and no roles. Only the host chain
   (`/api/host/` and `/api/workspaces/{workspaceSlug}/host/`) decodes it, and that chain accepts no other
-  kind. The REST decoder refuses it by its `scope` claim.
+  kind. Each host route that requires a token checks one scope. Both the token and the current client
+  kind must grant it. The REST decoder refuses a host token by its `scope` claim.
 - **No admin rights.** The host principal is an `AccountPrincipal`: it names the account for membership
   checks. It is not the app session's JWT, so it never counts as an instance admin.
 - **Team in the path.** `/api/workspaces/{workspaceSlug}/host/teams/{teamId}/…`. Each call checks the
@@ -212,8 +226,10 @@ client signs the reader out only when a fresh identity read (`GET /user`) is ref
 The tabs share the session cookie. Each tab keeps its own query and mutation caches.
 `useSessionKeepAlive` binds the tab to its first signed-in account and checks the identity after renewal.
 The shared identity query compares the returned account ID before it publishes a result.
-For the same account the tab keeps its data. For a different account it clears both caches and reloads the page.
-If the server refuses the identity after renewal, the tab clears both caches and opens sign-in.
+For the same account the tab keeps its data and unsaved edits.
+For a different account the tab unmounts the app, clears both caches and reloads the page.
+Unmounting discards local drafts and removes their navigation guards before the reload.
+If the server refuses the identity after renewal, the tab performs the same cleanup and opens sign-in.
 An outage alone does not end the session.
 
 ### Rotation contract

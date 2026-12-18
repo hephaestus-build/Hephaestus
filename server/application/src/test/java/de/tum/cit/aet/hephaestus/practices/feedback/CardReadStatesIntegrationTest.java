@@ -2,11 +2,19 @@ package de.tum.cit.aet.hephaestus.practices.feedback;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.doAnswer;
 
 import de.tum.cit.aet.hephaestus.core.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.evidence.CitationSide;
+import de.tum.cit.aet.hephaestus.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.practices.feedback.decision.FeedbackDecision;
+import de.tum.cit.aet.hephaestus.practices.feedback.dto.FeedbackCardCopyState;
+import de.tum.cit.aet.hephaestus.practices.model.ResultFacts;
+import de.tum.cit.aet.hephaestus.practices.result.ResultVisibilityPolicy;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDecisionAction;
@@ -18,21 +26,30 @@ import de.tum.cit.aet.hephaestus.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.QueryPlans;
+import de.tum.cit.aet.hephaestus.testconfig.SqlReadMeasurement;
+import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.core.type.TypeReference;
@@ -46,10 +63,39 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
     private static final String WORDS = "Add a focused regression test.";
 
     @Autowired
+    private SqlReadMeasurement reads;
+
+    @Autowired
+    private QueryPlans plans;
+
+    @Autowired
     WebTestClient client;
 
     @Autowired
     OwnerScope owners;
+
+    @Autowired
+    FeedbackCardService cards;
+
+    @Autowired
+    SqlStatementCounter statements;
+
+    @MockitoSpyBean
+    ResultVisibilityPolicy resultVisibility;
+
+    /**
+     * Evidence authorization has its own tests. A fixture result has no capture custody and its item no repository, so
+     * the real policy shows none of it. Here the page shows each result it reads, so a card on evidence is a full card.
+     * Every other check of the policy stays real.
+     */
+    @BeforeEach
+    void showTheEvidence() {
+        doAnswer(call -> call.<Collection<ResultFacts>>getArgument(1).stream()
+                        .map(ResultFacts::id)
+                        .collect(Collectors.toSet()))
+                .when(resultVisibility)
+                .permitsShown(anyLong(), anyCollection(), any(SourceUsePurpose.class));
+    }
 
     @Test
     void shouldShowACommandOnlyInTheWorkspaceOfItsFeedback() {
@@ -79,6 +125,23 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
             owners.ofWorkspaceJob(workspace.getId());
             assertThat(jdbc.queryForList(query, UUID.class, id)).containsExactly(id);
         });
+    }
+
+    /** The practice page reads the summaries of all its cards at once, also through replaced copies. */
+    @Test
+    void shouldSummarizeManyCardsWithTheStatementsOfOne() {
+        var ids = new ArrayList<UUID>(List.of(replacedThenStaged()));
+        var one = statements.measure(
+                () -> cards.copies(workspace.getId(), developerId, ids, false).summaries());
+        for (int more = 0; more < 3; more++) ids.add(replacedThenStaged());
+
+        var many = statements.measure(
+                () -> cards.copies(workspace.getId(), developerId, ids, false).summaries());
+
+        assertThat(many.value())
+                .containsOnlyKeys(ids)
+                .allSatisfy((id, summary) -> assertThat(summary.state()).isEqualTo(FeedbackCardCopyState.STAGED));
+        assertThat(many.sent()).hasSameSizeAs(one.sent());
     }
 
     @Test
@@ -117,6 +180,27 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
         assertThat(Instant.parse(card.path("deadlineAt").asString())).isEqualTo(deadline);
         assertWords(card.path("words"));
         assertStatedProblem(card.path("problems"), result.getId());
+    }
+
+    /** The same staged copy as above, on a card whose evidence the page does not show: the card shows no words. */
+    @Test
+    void shouldReadStagedWithoutWordsOrProblemsOnACopyOnlyCard() {
+        var result = negativeResult();
+        var page = copyOnlyPage(reviewId, FeedbackState.DELIVERED, AT);
+        var onWork = onWork(reviewId, FeedbackState.READY, null, null);
+        copy(onWork, FeedbackCopyKind.SUMMARY, 0, FeedbackCopyState.PLANNED);
+        copy(onWork, FeedbackCopyKind.LINE_NOTE, 1, FeedbackCopyState.PLANNED);
+        bind(onWork, result);
+        Instant deadline = AT.plus(Duration.ofHours(2));
+        sendQueue.queueBySeal(onWork, deadline);
+
+        var card = read(page);
+
+        assertThat(card.path("copyState").asString()).isEqualTo("STAGED");
+        assertThat(Instant.parse(card.path("deadlineAt").asString())).isEqualTo(deadline);
+        assertThat(card.path("words").path("summary").isMissingNode()).isTrue();
+        assertThat(card.path("words").path("notes").isEmpty()).isTrue();
+        assertThat(card.path("problems").isEmpty()).isTrue();
     }
 
     @Test
@@ -206,20 +290,19 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
         assertThat(allowed(card)).isEmpty();
     }
 
-    /** A hidden card's revision does not change when an admin decides (G7, G21). */
+    /** Past approval states give the same hidden card and revision (G7, G21). */
     @Test
-    void shouldKeepTheRevisionOfAnApprovalRequiredCardWhenAnAdminRejects() {
+    void shouldKeepTheRevisionWhenOnlyTheStoredApprovalStateDiffers() {
         var page = page(reviewId, FeedbackState.DELIVERED, AT);
         var onWork = onWork(reviewId, FeedbackState.AWAITING_APPROVAL, null, null);
         copy(onWork, FeedbackCopyKind.SUMMARY, 0, FeedbackCopyState.PLANNED);
-        approveFirst(onWork);
         var before = read(page);
+        assertHidden(before, "NONE");
 
-        // The card reads the rejection from the row's state.
         jdbc.update("UPDATE feedback SET state='REJECTED' WHERE id=?", onWork.getId());
 
         var after = read(page);
-        assertHidden(after, "APPROVAL_REQUIRED");
+        assertHidden(after, "NONE");
         assertThat(after.path("revision")).isEqualTo(before.path("revision"));
     }
 
@@ -621,6 +704,39 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
         assertThat(Instant.parse(card.path("startedAt").asString())).isEqualTo(restoredAt);
     }
 
+    /** The page reads the sends of all its cards at once, without reading the other sends of the workspace. */
+    @Test
+    void shouldReadTheNewestSendOfEachCardThroughTheKeyPrefixIndex() {
+        var onWork = onWork(reviewId, FeedbackState.DELIVERED, null, AT);
+        sendQueue.queue(onWork, FeedbackSendAction.RETRACT, FeedbackSendState.PENDING);
+        sendQueue.queue(onWork, FeedbackSendAction.RETRACT, FeedbackSendState.PENDING);
+        var newest = sendQueue.current(workspace.getId(), onWork.getId()).orElseThrow();
+        // On a few rows every index of the workspace costs the same, and the planner may take any of them.
+        var schemaOwner = PostgreSQLTestContainer.ownerJdbc();
+        schemaOwner.update("""
+                INSERT INTO agent_action (id, workspace_id, kind, lane_key, idempotency_key, delivery_key, state,
+                                          payload, attempts, max_attempts, lease_epoch, next_attempt_at,
+                                          created_at, updated_at)
+                SELECT gen_random_uuid(), ?, 'EMAIL', 'other:' || n, 'other:' || n, 'other:' || n, 'ADMITTED',
+                       '{}'::jsonb, 0, 3, 0, now() + interval '1 day', now(), now()
+                  FROM generate_series(1, 2000) n
+                """, workspace.getId());
+        schemaOwner.execute("ANALYZE agent_action");
+
+        var read =
+                reads.measure(() -> sendQueue.current(workspace.getId(), List.of(onWork.getId(), UUID.randomUUID())));
+
+        assertThat(read.value()).containsOnlyKeys(onWork.getId());
+        assertThat(read.value().get(onWork.getId())).usingRecursiveComparison().isEqualTo(newest);
+        // The key bounds must narrow the index read: a plan that reads the workspace's rows and filters them uses
+        // the same index.
+        assertThat(plans.indexScans(read.sql())).singleElement().satisfies(scan -> {
+            assertThat(scan.index()).isEqualTo("idx_agent_action_key_prefix");
+            assertThat(scan.condition())
+                    .contains("workspace_id", "idempotency_key)::text >=", "idempotency_key)::text <");
+        });
+    }
+
     /** A send that retracts a copy whose result is marked incorrect restores nothing (G11). */
     @Test
     void shouldReadNoneWhileASendRetractsACopyWhoseResultIsMarkedIncorrect() {
@@ -734,20 +850,6 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
         assertThat(words.path("notes").size()).isZero();
     }
 
-    /** ADR 0122 decision 9: the exact words post on the person's confirmation only in Automatic mode. */
-    @Test
-    void shouldOfferNoPostExactForAMissedCopyThatAnAdminApprovesFirst() {
-        var page = page(reviewId, FeedbackState.DELIVERED, AT);
-        var onWork = onWork(reviewId, FeedbackState.WITHHELD, FeedbackStopReason.DEADLINE_PASSED, null);
-        copy(onWork, FeedbackCopyKind.SUMMARY, 0, FeedbackCopyState.WITHHELD);
-        approveFirst(onWork);
-
-        var card = read(page);
-
-        assertThat(card.path("copyState").asString()).isEqualTo("DEADLINE_PASSED");
-        assertThat(allowed(card)).isEmpty();
-    }
-
     @Test
     void shouldLeaveOutTheSummaryOfStagedWordsWithoutOne() {
         var page = page(reviewId, FeedbackState.DELIVERED, AT);
@@ -787,38 +889,17 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
         assertNotesOnly(card.path("words"));
     }
 
-    @Test
-    void shouldReadApprovalRequiredWhileTheCopyAwaitsApproval() {
+    /** Approve first ended: a stored draft that waited for approval, or that an admin rejected, states no copy. */
+    @ParameterizedTest
+    @EnumSource(
+            value = FeedbackState.class,
+            names = {"AWAITING_APPROVAL", "REJECTED"})
+    void shouldReadNoneForAStoredApprovalState(FeedbackState state) {
         var page = page(reviewId, FeedbackState.DELIVERED, AT);
-        var onWork = onWork(reviewId, FeedbackState.AWAITING_APPROVAL, null, null);
-        copy(onWork, FeedbackCopyKind.SUMMARY, 0, FeedbackCopyState.PLANNED);
-        approveFirst(onWork);
-
-        assertHidden(read(page), "APPROVAL_REQUIRED");
-    }
-
-    /** One copy states every practice of the review: the copy waits when any of them approves first (F3). */
-    @Test
-    void shouldReadApprovalRequiredForAPracticeThatDoesNotApproveFirstWhenAnotherOfTheCopyDoes() {
-        var automatic = negativeResult();
-        var page = page(reviewId, FeedbackState.DELIVERED, AT);
-        bind(page, automatic);
-        var onWork = onWork(reviewId, FeedbackState.AWAITING_APPROVAL, null, null);
-        copy(onWork, FeedbackCopyKind.SUMMARY, 0, FeedbackCopyState.PLANNED);
-        bind(onWork, automatic);
-        approveFirst(onWork);
-
-        assertHidden(read(page), "APPROVAL_REQUIRED");
-    }
-
-    @Test
-    void shouldReadApprovalRequiredAfterAnAdminRejectedTheCopy() {
-        var page = page(reviewId, FeedbackState.DELIVERED, AT);
-        var onWork = onWork(reviewId, FeedbackState.REJECTED, null, null);
+        var onWork = onWork(reviewId, state, null, null);
         copy(onWork, FeedbackCopyKind.SUMMARY, 0, FeedbackCopyState.WITHHELD);
-        approveFirst(onWork);
 
-        assertHidden(read(page), "APPROVAL_REQUIRED");
+        assertHidden(read(page), "NONE");
     }
 
     @Test
@@ -1143,16 +1224,6 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
         assertHidden(read(page), "NONE");
     }
 
-    /** Sets the feedback mode of the practice behind a fresh result bound to the row to approve first. */
-    private void approveFirst(Feedback row) {
-        var result = negativeResult();
-        bind(row, result);
-        jdbc.update(
-                "UPDATE practice SET feedback_mode='APPROVE_FIRST' WHERE workspace_id=? AND id=?",
-                workspace.getId(),
-                result.getPracticeId());
-    }
-
     private void assertHidden(JsonNode card, String copyState) {
         assertThat(fields(card)).containsExactlyInAnyOrder("copyState", "item", "revision", "allowedCommands");
         assertThat(card.path("copyState").asString()).isEqualTo(copyState);
@@ -1208,6 +1279,27 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
         assertThat(problems.get(0).path("label").asString()).isEqualTo("Cover the failure case.");
     }
 
+    /** A card of a new review whose copy a newer send replaced before its first write. */
+    private UUID replacedThenStaged() {
+        UUID review = review();
+        var page = page(review, FeedbackState.DELIVERED, AT);
+        var replaced = onWork(review, FeedbackState.REPLACED, null, null);
+        copy(replaced, FeedbackCopyKind.SUMMARY, 0, FeedbackCopyState.WITHHELD);
+        var newer = save(onWorkRow(review(), FeedbackState.READY, null));
+        generation(copy(newer, FeedbackCopyKind.SUMMARY, 0, FeedbackCopyState.PLANNED), 2);
+        return page.getId();
+    }
+
+    /** The practice page's summary states what the card does: its state and a staged copy's deadline. */
+    private void assertSummary(Feedback page, JsonNode card) {
+        var summary = Objects.requireNonNull(cards.copies(workspace.getId(), developerId, List.of(page.getId()), false)
+                .summaries()
+                .get(page.getId()));
+        assertThat(summary.state().name()).isEqualTo(card.path("copyState").asString());
+        var deadline = card.path("deadlineAt");
+        assertThat(summary.deadline()).isEqualTo(deadline.isMissingNode() ? null : Instant.parse(deadline.asString()));
+    }
+
     /** The card of a practice-page feedback; no field of it, at any depth, is null. */
     private JsonNode read(Feedback page) {
         String body = client.get()
@@ -1226,6 +1318,7 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
         if (!Set.of("POSTED", "WITHDRAWN", "DEADLINE_PASSED")
                 .contains(card.path("copyState").asString()))
             assertThat(allowed(card)).isEmpty();
+        assertSummary(page, card);
         return card;
     }
 
@@ -1259,8 +1352,18 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
         return id;
     }
 
-    /** A practice-page feedback, which names no item in production: its review does (§ 11 G9). */
+    /**
+     * A practice-page feedback with a result the page shows as its evidence, so its card is a full card: it shows the
+     * words and problems of its copy. A practice-page feedback names no item in production: its review does (§ 11 G9).
+     */
     private Feedback page(UUID review, FeedbackState state, @Nullable Instant deliveredAt) {
+        var page = copyOnlyPage(review, state, deliveredAt);
+        bind(page, negativeResult());
+        return page;
+    }
+
+    /** A practice-page feedback without evidence the page shows, so its card is copy-only. */
+    private Feedback copyOnlyPage(UUID review, FeedbackState state, @Nullable Instant deliveredAt) {
         return save(row(UUID.randomUUID(), review, FeedbackDestination.PRACTICE_PAGE, state, null)
                 .itemId(null)
                 .deliveredAt(deliveredAt));

@@ -225,6 +225,23 @@ class TeamProjectLockIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldRefuseAnAddThatWaitedAtTheWorkspaceForThePersonsLeave() throws Exception {
+        long classmate = classmate();
+        var held = hold(() -> memberships.leave(workspace, classmate));
+
+        var joining = CompletableFuture.runAsync(() -> teamProjects.addMember(workspace, team, classmate));
+        held.commitAfter(
+                joining,
+                () -> assertThat(held.blockedStatements())
+                        .anySatisfy(statement -> assertThat(statement)
+                                .containsIgnoringCase("from workspace")
+                                .containsIgnoringCase("for share")));
+
+        assertThatThrownBy(() -> joining.get(20, TimeUnit.SECONDS)).cause().isInstanceOf(EntityNotFoundException.class);
+        assertThat(rows.members(team)).containsExactly(student);
+    }
+
+    @Test
     void shouldEndAMembershipThatCameBeforeThePersonsLeave() throws Exception {
         long classmate = classmate();
         var held = hold(() -> teamProjects.addMember(workspace, team, classmate));

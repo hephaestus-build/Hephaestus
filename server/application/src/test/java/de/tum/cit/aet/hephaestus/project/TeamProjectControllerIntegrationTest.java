@@ -4,9 +4,16 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.core.web.OffsetPageDTO;
+import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
+import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
+import de.tum.cit.aet.hephaestus.practices.model.PracticeState;
+import de.tum.cit.aet.hephaestus.practices.review.setup.TeamReviewSetupService;
+import de.tum.cit.aet.hephaestus.practices.spi.TeamReviewSetups;
 import de.tum.cit.aet.hephaestus.project.dto.TeamProjectDTO;
 import de.tum.cit.aet.hephaestus.project.dto.TeamProjectMemberDTO;
+import de.tum.cit.aet.hephaestus.project.dto.TeamProjectReviewSetupDTO;
 import de.tum.cit.aet.hephaestus.testconfig.AuditedRequestCheck;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -51,6 +58,15 @@ class TeamProjectControllerIntegrationTest extends AbstractWorkspaceIntegrationT
 
     @Autowired
     private TransactionTemplate transactions;
+
+    @Autowired
+    private PracticeVersionService practiceVersions;
+
+    @Autowired
+    private TeamReviewSetupService teamSetups;
+
+    @Autowired
+    private TeamReviewSetups standingSetups;
 
     private TeamProjectRows rows;
     private Workspace course;
@@ -386,6 +402,91 @@ class TeamProjectControllerIntegrationTest extends AbstractWorkspaceIntegrationT
     }
 
     @Test
+    void shouldListEachTeamsStandingReviewSetupAndNoneForATeamWithout() {
+        long first = practice(course, "board-b");
+        long second = practice(course, "board-a");
+        var offered = createdTeam(course, "Cups", UUID.randomUUID());
+        var bare = createdTeam(course, "Mugs", UUID.randomUUID());
+        var setup = teamSetups.offer(id(course), offered.id(), List.of(first, second), UUID.randomUUID());
+
+        var listed = listed(course, token(admin));
+
+        assertThat(listed)
+                .filteredOn(team -> team.id().equals(offered.id()))
+                .singleElement()
+                .satisfies(team -> {
+                    var listedSetup = Objects.requireNonNull(team.reviewSetup());
+                    assertThat(listedSetup.setupId()).isEqualTo(setup.id());
+                    assertThat(listedSetup.practiceSlugs()).containsExactly("board-a", "board-b");
+                });
+        assertThat(listed)
+                .filteredOn(team -> team.id().equals(bare.id()))
+                .singleElement()
+                .satisfies(team -> assertThat(team.reviewSetup()).isNull());
+    }
+
+    @Test
+    void shouldListNoReviewSetupAfterAWithdrawalAndTheNewOneAfterAnotherOffer() {
+        long practice = practice(course, "board-a");
+        long another = practice(course, "board-b");
+        var team = createdTeam(course, "Cups", UUID.randomUUID());
+        teamSetups.offer(id(course), team.id(), List.of(practice), UUID.randomUUID());
+        teamSetups.withdraw(id(course), team.id());
+
+        assertThat(setupOf(team.id())).isNull();
+
+        var replacement = teamSetups.offer(id(course), team.id(), List.of(another), UUID.randomUUID());
+
+        var listed = Objects.requireNonNull(setupOf(team.id()));
+        assertThat(listed.setupId()).isEqualTo(replacement.id());
+        assertThat(listed.practiceSlugs()).containsExactly("board-b");
+    }
+
+    @Test
+    void shouldRefuseTheReviewSetupToAMemberAndToAnAnonymousRequest() {
+        long member = member(course, "Mo Member", WorkspaceRole.MEMBER);
+        var team = createdTeam(course, "Cups", UUID.randomUUID());
+        teamSetups.offer(id(course), team.id(), List.of(practice(course, "board-a")), UUID.randomUUID());
+
+        list(course, token(member)).expectStatus().isForbidden().expectBody(Void.class);
+        client.get()
+                .uri(ROUTE, course.getWorkspaceSlug())
+                .exchange()
+                .expectStatus()
+                .isUnauthorized()
+                .expectBody(Void.class);
+    }
+
+    @Test
+    void shouldShowAnAdminNoTeamOrReviewSetupOfAnotherWorkspace() {
+        Workspace other = course("other");
+        long neighbour = member(other, "Nia Neighbour", WorkspaceRole.ADMIN);
+        UUID elsewhere = rows.team(id(other), "Cups", neighbour);
+        var foreign = teamSetups.offer(id(other), elsewhere, List.of(practice(other, "board-x")), UUID.randomUUID());
+        var own = createdTeam(course, "Mugs", UUID.randomUUID());
+        var setup = teamSetups.offer(id(course), own.id(), List.of(practice(course, "board-a")), UUID.randomUUID());
+
+        var listed = listed(course, token(admin));
+
+        assertThat(listed).extracting(TeamProjectDTO::id).doesNotContain(elsewhere);
+        assertThat(listed)
+                .extracting(TeamProjectDTO::reviewSetup)
+                .filteredOn(Objects::nonNull)
+                .extracting(TeamProjectReviewSetupDTO::setupId)
+                .contains(setup.id())
+                .doesNotContain(foreign.id());
+        // The read that the list uses ignores a team of another workspace, whichever workspace asks.
+        assertThat(standingSetups.standingOf(id(course), List.of(elsewhere))).isEmpty();
+        assertThat(standingSetups.standingOf(id(other), List.of(own.id()))).isEmpty();
+        assertThat(listed(other, token(neighbour)))
+                .filteredOn(team -> team.id().equals(elsewhere))
+                .singleElement()
+                .satisfies(team -> assertThat(
+                                Objects.requireNonNull(team.reviewSetup()).setupId())
+                        .isEqualTo(foreign.id()));
+    }
+
+    @Test
     void shouldAnswerARepeatedRemovalWithoutASecondRecordAndAnUnknownTeamWithNotFound() {
         var team = createdTeam(course, "Cups", UUID.randomUUID());
         remove(course, token(admin), team.id()).expectStatus().isNoContent().expectBody(Void.class);
@@ -500,6 +601,30 @@ class TeamProjectControllerIntegrationTest extends AbstractWorkspaceIntegrationT
                 .expectBody(new ParameterizedTypeReference<OffsetPageDTO<TeamProjectDTO>>() {})
                 .returnResult()
                 .getResponseBody());
+    }
+
+    private @Nullable TeamProjectReviewSetupDTO setupOf(UUID team) {
+        return listed(course, token(admin)).stream()
+                .filter(row -> row.id().equals(team))
+                .findFirst()
+                .orElseThrow()
+                .reviewSetup();
+    }
+
+    private long practice(Workspace workspace, String slug) {
+        return Objects.requireNonNull(transactions.execute(status -> practiceVersions
+                .create(new PracticeVersionService.NewPractice(
+                        id(workspace),
+                        slug,
+                        new ItemKind("team.board"),
+                        DefinitionTestFixtures.teamBoard(),
+                        null,
+                        0,
+                        admin,
+                        PracticeState.ACTIVE,
+                        null,
+                        null))
+                .getId()));
     }
 
     private WebTestClient.ResponseSpec remove(Workspace workspace, String token, UUID team) {

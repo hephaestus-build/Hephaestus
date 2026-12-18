@@ -313,8 +313,7 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
                 .as("Write the mentor's effects through MentorEffects, and their outcomes through the effect proof")
                 .isEmpty();
         // Intake writes a question's receipt and notice, the commit its terminal effect, a person's erasure
-        // retracts, a coverage restore withdraws an answer that another post makes redundant, and the settlement of a
-        // notice that ended undelivered its re-arm.
+        // retracts, and the settlement of a notice that ended undelivered its re-arm.
         assertThat(classes.stream()
                         .flatMap(type -> type.getMethodCallsFromSelf().stream())
                         .filter(call -> call.getTargetOwner().isAssignableTo(MENTOR_EFFECTS))
@@ -326,13 +325,9 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
                                 && !call.getOriginOwner()
                                         .getName()
                                         .equals("de.tum.cit.aet.hephaestus.mentor.runtime.MentorEffectErasure")
-                                && !call.getOriginOwner()
-                                        .getName()
-                                        .equals("de.tum.cit.aet.hephaestus.mentor.runtime.ReplyCoverageRestorer")
                                 && !call.getOriginOwner().getName().equals(MENTOR_EFFECT_PROOFS))
                         .map(call -> call.getDescription()))
-                .as("Write effect intents only in intake, the commit, a person's erasure, a coverage restore and a"
-                        + " notice's re-arm")
+                .as("Write effect intents only in intake, the commit, a person's erasure and a notice's re-arm")
                 .isEmpty();
         // A team's prepare, commit and read take every current member's write fence after the team's binding.
         var enter = teamAttempts.getMethod("enter", ReviewScope.Team.class);

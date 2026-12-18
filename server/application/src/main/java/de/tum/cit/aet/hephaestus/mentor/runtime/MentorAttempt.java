@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.mentor.runtime;
 
 import de.tum.cit.aet.hephaestus.core.Lifecycle;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonOwned;
+import de.tum.cit.aet.hephaestus.mentor.spi.ModelCatalog;
 import de.tum.cit.aet.hephaestus.workspace.spi.DataHandlingTier;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -127,12 +128,16 @@ public class MentorAttempt {
     @Column(nullable = false)
     private Instant deadline;
 
-    /** The frozen route's payer, model and connection, set once when the attempt is prepared. */
+    /** The frozen route's payer, model catalog, model and connection, set once when the attempt is prepared. */
     @Enumerated(EnumType.STRING)
     @Column(length = 16)
     private AttemptCredential.@Nullable PayerKind routePayer;
 
     private @Nullable Long routeWorkspaceId;
+
+    @Enumerated(EnumType.STRING)
+    @Column(length = 16)
+    private @Nullable ModelCatalog routeModelCatalog;
 
     private @Nullable Long routeModelId;
 
@@ -205,7 +210,7 @@ public class MentorAttempt {
         /** The workspace's budget or the call bound refused the model call. */
         LIMIT_REACHED,
         /** The provider refused the model call with a final client error, such as a revoked key. */
-        PROVIDER_UNAVAILABLE,
+        PROVIDER_REFUSED,
         /** Another Slack post already answers the request's source, so the attempt posts nothing. */
         ALREADY_ANSWERED,
         /** The sealed review failed or was cancelled, so there is nothing final to decide. */

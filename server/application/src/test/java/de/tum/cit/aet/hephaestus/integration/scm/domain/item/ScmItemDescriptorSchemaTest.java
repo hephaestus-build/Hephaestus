@@ -15,7 +15,7 @@ class ScmItemDescriptorSchemaTest extends BaseUnitTest {
     @ParameterizedTest
     @MethodSource("descriptors")
     void shouldLoadTheShippedRecordSchemaForEveryScmKind(ItemDescriptor descriptor) throws IOException {
-        var resource = new ClassPathResource(descriptor.recordSchemaResource());
+        var resource = new ClassPathResource(descriptor.evidence().recordSchemaResource());
         assertThat(resource.exists())
                 .as("record schema for %s", descriptor.kind())
                 .isTrue();

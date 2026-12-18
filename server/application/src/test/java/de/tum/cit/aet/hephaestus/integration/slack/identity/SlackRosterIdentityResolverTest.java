@@ -9,6 +9,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.core.auth.spi.GitProviderRegistry;
+import de.tum.cit.aet.hephaestus.core.auth.spi.HumanAccount;
 import de.tum.cit.aet.hephaestus.core.auth.spi.PeopleRegistry;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonProcessingSuppression;
@@ -31,7 +32,7 @@ class SlackRosterIdentityResolverTest extends BaseUnitTest {
     void humanRosterUsesTheExactNativeTeamAndKnownNameBeforeAttributingTheAccount() {
         when(providers.resolveProviderId("SLACK", "https://slack.com")).thenReturn(3L);
         when(slack.humanDisplayName(7L, "T1", "U1")).thenReturn(Optional.of("Ada"));
-        when(people.ensureHuman(new PersonIdentity(3L, "U1", "T1"), "Ada")).thenReturn(55L);
+        when(people.ensureHuman(new PersonIdentity(3L, "U1", "T1"), "Ada")).thenReturn(new HumanAccount.Ensured(55L));
         when(memberships.ensureMember(7L, 55L)).thenReturn(true);
         assertThat(resolver.displayName(7L, "T1", "U1")).contains("Ada");
         assertThat(resolver.humanAccountId(7L, "T1", "U1", "Ada")).contains(55L);
@@ -48,7 +49,7 @@ class SlackRosterIdentityResolverTest extends BaseUnitTest {
     @Test
     void aDepartedMembershipCannotRejoinThroughMessageIngestion() {
         when(providers.resolveProviderId("SLACK", "https://slack.com")).thenReturn(3L);
-        when(people.ensureHuman(new PersonIdentity(3L, "U1", "T1"), "Ada")).thenReturn(55L);
+        when(people.ensureHuman(new PersonIdentity(3L, "U1", "T1"), "Ada")).thenReturn(new HumanAccount.Ensured(55L));
         when(memberships.ensureMember(7L, 55L)).thenReturn(false);
         assertThat(resolver.humanAccountId(7L, "T1", "U1", "Ada")).isEmpty();
     }

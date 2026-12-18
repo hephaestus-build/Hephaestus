@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.LoggedEvents;
+import de.tum.cit.aet.hephaestus.testconfig.LoginProviderRows;
 import de.tum.cit.aet.hephaestus.workspace.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspace.MembershipService;
 import de.tum.cit.aet.hephaestus.workspace.Workspace;
@@ -99,11 +100,7 @@ class TeamErasureLockIntegrationTest extends BaseIntegrationTest {
                 team,
                 student);
         String registrationId = "team-lock-" + UUID.randomUUID();
-        jdbc.update("""
-            INSERT INTO login_provider(registration_id, type, display_name, base_url, client_id,
-                                       client_secret, scopes, enabled, seeded_from_env)
-            VALUES (?, 'OIDC', 'Test provider', ?, 'test-client', 'unused', 'openid', false, false)
-            """, registrationId, "https://example.invalid/" + registrationId);
+        LoginProviderRows.insertDisabled(jdbc, registrationId);
         jdbc.update("""
             INSERT INTO project_team_placement(id, workspace_id, team_id, provider_registration_id, identifier,
                                                 applied_at, applied_account_id)

@@ -64,8 +64,10 @@ class MentorReviewCallAdapter implements ReviewModelCalls {
         @Nullable ReasoningEffort effort = routed.model().reasoningEffort();
         if (call.lean()) {
             // Only an effort that an admin set lowers a model's reasoning: the Messages API call sends none, and
-            // "Provider default" leaves the provider's own. Without one, the same call would be cut again.
-            if (effort == null || protocol == LlmApiProtocol.ANTHROPIC_MESSAGES) return new Answer.Cut();
+            // "Provider default" leaves the provider's own. Without one, or at the effort none already, the same call
+            // would be cut again.
+            if (effort == null || effort == ReasoningEffort.NONE || protocol == LlmApiProtocol.ANTHROPIC_MESSAGES)
+                return new Answer.Cut();
             effort = ReasoningEffort.NONE;
         }
         long workspace = call.review().workspaceId();

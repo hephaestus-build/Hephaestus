@@ -807,35 +807,6 @@ export const AppliesWhenClauseSchema = {
 	},
 } as const;
 
-export const ApprovalRequiredCardSchema = {
-	type: "object",
-	description:
-		"A workspace admin approves this practice's feedback before it is posted. The card states only that fact: what an\n admin has not yet decided, or decided, stays with the admins (<code>FeedbackState.VISIBLE_TO_DEVELOPER</code>).",
-	properties: {
-		allowedCommands: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/CardCommandKind",
-			},
-		},
-		copyState: {
-			type: "string",
-			enum: ["APPROVAL_REQUIRED"],
-		},
-		item: {
-			$ref: "#/components/schemas/ItemRef",
-		},
-		pendingCommand: {
-			$ref: "#/components/schemas/CardCommand",
-		},
-		revision: {
-			type: "string",
-			description: "Digest of every row the card read. A command names it.",
-		},
-	},
-	required: ["allowedCommands", "copyState", "item", "revision"],
-} as const;
-
 export const AskTeamQuestionRequestSchema = {
 	type: "object",
 	description:
@@ -2508,7 +2479,7 @@ export const ConversationSchema = {
 			},
 		},
 	},
-	required: ["activeTurns", "latestSeq", "threads"],
+	required: ["activeTurns", "latestSeq", "scopeEpoch", "threads"],
 } as const;
 
 export const ConversationAnchorKindSchema = {
@@ -2983,6 +2954,7 @@ export const ConversationTurnSchema = {
 		"id",
 		"maxAttempts",
 		"requestId",
+		"scopeEpoch",
 		"status",
 		"surface",
 	],
@@ -3097,7 +3069,7 @@ export const ConversationTurnRequestSchema = {
 			type: "string",
 			format: "uuid",
 			description:
-				"Chosen by the app for each message. Sending the same id again returns the first submission, so a retried request never asks twice.",
+				"Chosen by the app for each message. Sending the same id again with the same text and attachments returns the first submission, so a retried request never asks twice. The same id with other text or attachments is refused (conversation-rejected).",
 		},
 		text: {
 			type: "string",
@@ -3270,10 +3242,6 @@ export const CreateFeedbackDecisionRequestSchema = {
 	properties: {
 		action: {
 			$ref: "#/components/schemas/FeedbackDecisionAction",
-		},
-		contentDigest: {
-			type: "string",
-			pattern: "^[0-9a-f]{64}$",
 		},
 		note: {
 			type: "string",
@@ -4251,6 +4219,19 @@ export const DeliveryEvidenceSchema = {
 	required: ["deliveryStatus"],
 } as const;
 
+export const DismissRestoreNoticeRequestSchema = {
+	type: "object",
+	description:
+		"The <code>restoredAt</code> of the notice that the person saw. A value of an older restore dismisses nothing.",
+	properties: {
+		restoredAt: {
+			type: "string",
+			format: "date-time",
+		},
+	},
+	required: ["restoredAt"],
+} as const;
+
 export const DispatchHoldEvidenceSchema = {
 	type: "object",
 	properties: {
@@ -4607,25 +4588,6 @@ export const FeedbackAccountRefSchema = {
 	required: ["displayName", "id"],
 } as const;
 
-export const FeedbackAnswerSchema = {
-	type: "object",
-	description: "Not sent: a staff feedback read says nothing of the developer's answer",
-	properties: {
-		comment: {
-			type: ["string", "null"],
-			description: "Only for a disagreement, and only for 30 days after the developer gave it",
-		},
-		createdAt: {
-			type: "string",
-			format: "date-time",
-		},
-		resolution: {
-			$ref: "#/components/schemas/FeedbackResolution",
-		},
-	},
-	required: ["comment", "createdAt", "resolution"],
-} as const;
-
 export const FeedbackBasisSchema = {
 	type: "object",
 	properties: {
@@ -4651,7 +4613,6 @@ export const FeedbackBasisSchema = {
 export const FeedbackCardSchema = {
 	discriminator: {
 		mapping: {
-			APPROVAL_REQUIRED: "#/components/schemas/ApprovalRequiredCard",
 			DEADLINE_PASSED: "#/components/schemas/DeadlinePassedCard",
 			NONE: "#/components/schemas/NoCopyCard",
 			POSTED: "#/components/schemas/PostedCard",
@@ -4671,9 +4632,6 @@ export const FeedbackCardSchema = {
 			$ref: "#/components/schemas/StagedCard",
 		},
 		{
-			$ref: "#/components/schemas/ApprovalRequiredCard",
-		},
-		{
 			$ref: "#/components/schemas/WriteStartedCard",
 		},
 		{
@@ -4688,6 +4646,20 @@ export const FeedbackCardSchema = {
 		{
 			$ref: "#/components/schemas/WithheldCard",
 		},
+	],
+} as const;
+
+export const FeedbackCardCopyStateSchema = {
+	type: "string",
+	enum: [
+		"NONE",
+		"STAGED",
+		"POSTING",
+		"READBACK_FAILED",
+		"POSTED",
+		"WITHDRAWN",
+		"DEADLINE_PASSED",
+		"WITHHELD",
 	],
 } as const;
 
@@ -4779,11 +4751,6 @@ export const FeedbackCopySchema = {
 		body: {
 			type: ["string", "null"],
 		},
-		conversationEntryId: {
-			type: ["string", "null"],
-			format: "uuid",
-			description: "The Hephaestus answer that showed a conversation copy",
-		},
 		endLine: {
 			type: ["null", "integer"],
 			format: "int32",
@@ -4859,7 +4826,6 @@ export const FeedbackCopySchema = {
 	},
 	required: [
 		"body",
-		"conversationEntryId",
 		"endLine",
 		"externalRef",
 		"externalUrl",
@@ -4923,6 +4889,22 @@ export const FeedbackCopyReadbackSchema = {
 export const FeedbackCopyStateSchema = {
 	type: "string",
 	enum: ["PLANNED", "WRITE_STARTED", "POSTED", "FAILED", "WITHHELD", "RETRACTED"],
+} as const;
+
+export const FeedbackCopySummarySchema = {
+	type: "object",
+	description:
+		"What a practice-page card says about its copy on the work before the person opens the copy.",
+	properties: {
+		deadline: {
+			type: ["string", "null"],
+			format: "date-time",
+		},
+		state: {
+			$ref: "#/components/schemas/FeedbackCardCopyState",
+		},
+	},
+	required: ["deadline", "state"],
 } as const;
 
 export const FeedbackDecisionSchema = {
@@ -5003,30 +4985,6 @@ export const FeedbackDestinationSchema = {
 	type: "string",
 	description: "Extensible enum: a client accepts a value that the examples do not name.",
 	examples: ["ON_WORK", "PRACTICE_PAGE", "CONVERSATION"],
-} as const;
-
-export const FeedbackDisagreementSchema = {
-	type: "object",
-	description:
-		"A developer's current disagreement with feedback, as a workspace admin reads it on a result.",
-	properties: {
-		comment: {
-			type: ["string", "null"],
-			description: "The developer's explanation, only for 30 days after they gave it (ADR 0125)",
-		},
-		destination: {
-			$ref: "#/components/schemas/FeedbackDestination",
-		},
-		feedbackId: {
-			type: "string",
-			format: "uuid",
-		},
-		respondedAt: {
-			type: "string",
-			format: "date-time",
-		},
-	},
-	required: ["comment", "destination", "feedbackId", "respondedAt"],
 } as const;
 
 export const FeedbackFilterSchema = {
@@ -5329,7 +5287,7 @@ export const FeedbackResponseRequestSchema = {
 	properties: {
 		comment: {
 			type: "string",
-			description: "Optional explanation; required when resolution is DISAGREE.",
+			description: "Optional note. Only the recipient reads it, a disagreement's included.",
 			maxLength: 2000,
 			minLength: 0,
 		},
@@ -6729,7 +6687,7 @@ export const IdentitySchema = {
 export const IdentityProviderTypeSchema = {
 	type: "string",
 	description: "Extensible enum: a client accepts a value that the examples do not name.",
-	examples: ["GITHUB", "GITLAB", "SLACK", "OUTLINE", "OIDC"],
+	examples: ["GITHUB", "GITLAB", "SLACK", "OUTLINE", "FIGMA", "OIDC"],
 } as const;
 
 export const IdentityProviderViewSchema = {
@@ -6766,6 +6724,13 @@ export const IdentityViewSchema = {
 			format: "int64",
 		},
 		lastLoginAt: {
+			type: "string",
+			format: "date-time",
+		},
+		linkConfirmation: {
+			type: "string",
+		},
+		linkedAt: {
 			type: "string",
 			format: "date-time",
 		},
@@ -6946,13 +6911,13 @@ export const IntegrationCatalogEntrySchema = {
 export const IntegrationFamilySchema = {
 	type: "string",
 	description: "Extensible enum: a client accepts a value that the examples do not name.",
-	examples: ["SCM", "MESSAGING", "DOCUMENTATION"],
+	examples: ["SCM", "MESSAGING", "DOCUMENTATION", "SUBMISSION"],
 } as const;
 
 export const IntegrationKindSchema = {
 	type: "string",
 	description: "Extensible enum: a client accepts a value that the examples do not name.",
-	examples: ["GITHUB", "GITLAB", "SLACK", "OUTLINE"],
+	examples: ["GITHUB", "GITLAB", "SLACK", "OUTLINE", "FIGMA"],
 } as const;
 
 export const IntegrationStateSchema = {
@@ -8122,7 +8087,7 @@ export const LlmUsageByJobTypeSchema = {
 
 export const LoginProviderProviderTypeSchema = {
 	type: "string",
-	enum: ["GITHUB", "GITLAB", "SLACK", "OUTLINE", "OIDC"],
+	enum: ["GITHUB", "GITLAB", "SLACK", "OUTLINE", "OIDC", "FIGMA"],
 } as const;
 
 export const LoginProviderViewSchema = {
@@ -8352,11 +8317,6 @@ export const MemberReviewReadinessSchema = {
 	description:
 		"Whether and how the workspace reviews one member's work, from the rules that start and admit a review.",
 	properties: {
-		approvalBeforePosting: {
-			type: "boolean",
-			description:
-				"Whether a workspace admin approves feedback from at least one of those practices before it is posted on the work",
-		},
 		blocker: {
 			anyOf: [
 				{
@@ -8380,7 +8340,7 @@ export const MemberReviewReadinessSchema = {
 			},
 		},
 	},
-	required: ["approvalBeforePosting", "blocker", "events"],
+	required: ["blocker", "events"],
 } as const;
 
 export const MembershipRoleSourceSchema = {
@@ -10776,6 +10736,27 @@ export const PracticeLevelSchema = {
 	enum: ["ITEM", "MEMBER"],
 } as const;
 
+export const PracticePageCardSchema = {
+	description:
+		"One card on the person's practice page. <code>kind</code> says what the card can show: the words of the feedback, or only\n the work and the copy on it, when the page cannot show the words but the copy is still live.",
+	discriminator: {
+		mapping: {
+			COPY_ONLY: "#/components/schemas/PracticePageCopyOnly",
+			FEEDBACK: "#/components/schemas/PracticePageFeedback",
+			REPLACED: "#/components/schemas/PracticePageFeedback",
+		},
+		propertyName: "kind",
+	},
+	oneOf: [
+		{
+			$ref: "#/components/schemas/PracticePageFeedback",
+		},
+		{
+			$ref: "#/components/schemas/PracticePageCopyOnly",
+		},
+	],
+} as const;
+
 export const PracticePageCleanWorkSchema = {
 	type: "object",
 	properties: {
@@ -10796,6 +10777,33 @@ export const PracticePageCleanWorkSchema = {
 		},
 	},
 	required: ["item", "recordedAt", "resultId", "reviewId"],
+} as const;
+
+export const PracticePageCopyOnlySchema = {
+	type: "object",
+	description:
+		"A card whose words the page cannot show, while its copy on the work offers the person a command or a send of it runs:\n only the work and the copy. The feedback was replaced before anyone answered it, never passed delivery, its practice\n no longer sends feedback to the page, or its evidence is gone. It takes no answer and is never new.",
+	properties: {
+		copy: {
+			$ref: "#/components/schemas/FeedbackCopySummary",
+		},
+		id: {
+			type: "string",
+			format: "uuid",
+		},
+		item: {
+			$ref: "#/components/schemas/ItemRef",
+		},
+		kind: {
+			type: "string",
+			enum: ["COPY_ONLY"],
+		},
+		preparedAt: {
+			type: "string",
+			format: "date-time",
+		},
+	},
+	required: ["copy", "id", "item", "kind", "preparedAt"],
 } as const;
 
 export const PracticePageEvidenceSchema = {
@@ -10825,6 +10833,8 @@ export const PracticePageEvidenceSchema = {
 
 export const PracticePageFeedbackSchema = {
 	type: "object",
+	description:
+		"A card whose words the page shows. <code>REPLACED</code> is replaced feedback that the page keeps for its answer: the\n card shows its words and that answer, and offers no answer controls.",
 	properties: {
 		body: {
 			type: ["string", "null"],
@@ -10853,6 +10863,16 @@ export const PracticePageFeedbackSchema = {
 				},
 			],
 		},
+		copy: {
+			anyOf: [
+				{
+					$ref: "#/components/schemas/FeedbackCopySummary",
+				},
+				{
+					type: "null",
+				},
+			],
+		},
 		evidence: {
 			type: "array",
 			items: {
@@ -10871,6 +10891,10 @@ export const PracticePageFeedbackSchema = {
 		id: {
 			type: "string",
 			format: "uuid",
+		},
+		kind: {
+			type: "string",
+			enum: ["FEEDBACK", "REPLACED"],
 		},
 		nextStep: {
 			type: ["string", "null"],
@@ -10918,11 +10942,13 @@ export const PracticePageFeedbackSchema = {
 		"cleanWork",
 		"closedAt",
 		"closedBy",
+		"copy",
 		"evidence",
 		"groupName",
 		"groupSlug",
 		"headline",
 		"id",
+		"kind",
 		"nextStep",
 		"practiceName",
 		"practiceSlug",
@@ -12637,7 +12663,7 @@ export const ProviderIdentityRefSchema = {
 		provider: {
 			type: "string",
 			description: "Extensible enum: a client accepts a value that the examples do not name.",
-			examples: ["GITHUB", "GITLAB", "SLACK", "OUTLINE"],
+			examples: ["GITHUB", "GITLAB", "SLACK", "OUTLINE", "FIGMA"],
 		},
 	},
 	required: ["provider"],
@@ -14020,6 +14046,26 @@ export const ResourceCountsSchema = {
 		},
 	},
 	required: ["errored", "pending", "stale", "total"],
+} as const;
+
+export const RestoreNoticeSchema = {
+	type: "object",
+	description:
+		"What a person sees after a database restore: when it finished, the time of the backup that the database came from,\n and whether they dismissed the notice for this restore.",
+	properties: {
+		dismissed: {
+			type: "boolean",
+		},
+		restorePoint: {
+			type: "string",
+			format: "date-time",
+		},
+		restoredAt: {
+			type: "string",
+			format: "date-time",
+		},
+	},
+	required: ["dismissed", "restorePoint", "restoredAt"],
 } as const;
 
 export const ResultCoverageSchema = {
@@ -15420,12 +15466,6 @@ export const ReviewFeedbackSchema = {
 		destination: {
 			$ref: "#/components/schemas/FeedbackDestination",
 		},
-		disagreedAt: {
-			type: ["string", "null"],
-			format: "date-time",
-			description:
-				"Always null: a staff feedback read says nothing of the developer's answer (ADR 0125)",
-		},
 		id: {
 			type: "string",
 			format: "uuid",
@@ -15499,7 +15539,6 @@ export const ReviewFeedbackSchema = {
 		"createdAt",
 		"deliveredAt",
 		"destination",
-		"disagreedAt",
 		"id",
 		"item",
 		"location",
@@ -15518,10 +15557,6 @@ export const ReviewFeedbackSchema = {
 export const ReviewFeedbackCountsSchema = {
 	type: "object",
 	properties: {
-		awaitingApproval: {
-			type: "integer",
-			format: "int32",
-		},
 		delivered: {
 			type: "integer",
 			format: "int32",
@@ -15551,35 +15586,12 @@ export const ReviewFeedbackCountsSchema = {
 			format: "int32",
 		},
 	},
-	required: [
-		"awaitingApproval",
-		"delivered",
-		"failed",
-		"ready",
-		"rejected",
-		"replaced",
-		"unconfirmed",
-		"withheld",
-	],
+	required: ["delivered", "failed", "ready", "rejected", "replaced", "unconfirmed", "withheld"],
 } as const;
 
 export const ReviewFeedbackDetailSchema = {
 	type: "object",
 	properties: {
-		answer: {
-			anyOf: [
-				{
-					$ref: "#/components/schemas/FeedbackAnswer",
-					description:
-						"Always null: a staff feedback read says nothing of the developer's answer (ADR 0125)",
-				},
-				{
-					type: "null",
-				},
-			],
-			description:
-				"Always null: a staff feedback read says nothing of the developer's answer (ADR 0125)",
-		},
 		basis: {
 			type: "array",
 			items: {
@@ -15629,12 +15641,6 @@ export const ReviewFeedbackDetailSchema = {
 		},
 		destination: {
 			$ref: "#/components/schemas/FeedbackDestination",
-		},
-		disagreedAt: {
-			type: ["string", "null"],
-			format: "date-time",
-			description:
-				"Always null: a staff feedback read says nothing of the developer's answer (ADR 0125)",
 		},
 		id: {
 			type: "string",
@@ -15709,7 +15715,6 @@ export const ReviewFeedbackDetailSchema = {
 		},
 	},
 	required: [
-		"answer",
 		"basis",
 		"body",
 		"bodyPreview",
@@ -15722,7 +15727,6 @@ export const ReviewFeedbackDetailSchema = {
 		"decisions",
 		"deliveredAt",
 		"destination",
-		"disagreedAt",
 		"id",
 		"item",
 		"location",
@@ -16243,10 +16247,6 @@ export const ReviewOverviewFeedbackCountsSchema = {
 	type: "object",
 	description: "Feedback by delivery state. A count read from 1 to 4 reviews is null",
 	properties: {
-		awaitingApproval: {
-			type: ["null", "integer"],
-			format: "int32",
-		},
 		delivered: {
 			type: ["null", "integer"],
 			format: "int32",
@@ -16276,16 +16276,7 @@ export const ReviewOverviewFeedbackCountsSchema = {
 			format: "int32",
 		},
 	},
-	required: [
-		"awaitingApproval",
-		"delivered",
-		"failed",
-		"ready",
-		"rejected",
-		"replaced",
-		"unconfirmed",
-		"withheld",
-	],
+	required: ["delivered", "failed", "ready", "rejected", "replaced", "unconfirmed", "withheld"],
 } as const;
 
 export const ReviewOverviewResultCountsSchema = {
@@ -16502,10 +16493,6 @@ export const ReviewProblemSchema = {
 		currentness: {
 			$ref: "#/components/schemas/Currentness",
 		},
-		disagreedAt: {
-			type: ["string", "null"],
-			format: "date-time",
-		},
 		endLine: {
 			type: ["null", "integer"],
 			format: "int32",
@@ -16597,7 +16584,6 @@ export const ReviewProblemSchema = {
 		"acceptedAt",
 		"capturedAt",
 		"currentness",
-		"disagreedAt",
 		"endLine",
 		"evidenceHidden",
 		"group",
@@ -16653,10 +16639,6 @@ export const ReviewProblemDetailSchema = {
 		},
 		currentness: {
 			$ref: "#/components/schemas/Currentness",
-		},
-		disagreedAt: {
-			type: ["string", "null"],
-			format: "date-time",
 		},
 		endLine: {
 			type: ["null", "integer"],
@@ -16755,7 +16737,6 @@ export const ReviewProblemDetailSchema = {
 		"acceptedAt",
 		"capturedAt",
 		"currentness",
-		"disagreedAt",
 		"endLine",
 		"evidenceHidden",
 		"group",
@@ -17007,6 +16988,7 @@ export const ReviewRequestReasonSchema = {
 		"LEGACY_REVIEW_UNBOUND",
 		"OCCASION_EVIDENCE_UNAVAILABLE",
 		"EVIDENCE_TOO_LARGE",
+		"CONSENT_WITHHELD",
 		"QUIET_WINDOW",
 		"REVIEW_IN_PROGRESS",
 		"ALREADY_CURRENT",
@@ -17196,12 +17178,6 @@ export const ReviewResultDetailSchema = {
 		currentness: {
 			$ref: "#/components/schemas/Currentness",
 		},
-		disagreements: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/FeedbackDisagreement",
-			},
-		},
 		endReason: {
 			anyOf: [
 				{
@@ -17339,7 +17315,6 @@ export const ReviewResultDetailSchema = {
 		"capturedAt",
 		"coverage",
 		"currentness",
-		"disagreements",
 		"endReason",
 		"endedAt",
 		"evidence",
@@ -19407,6 +19382,11 @@ export const SlackUserWorkspacePreferencesSchema = {
 		personalContext: {
 			$ref: "#/components/schemas/SlackPersonalContext",
 		},
+		slackAccountConnected: {
+			type: "boolean",
+			description:
+				"whether the person's Slack account is connected to their account now; after a\n     disconnect they can still turn off the use of their channel messages, and must connect Slack again to allow them",
+		},
 		slackTeamId: {
 			type: "string",
 		},
@@ -19420,7 +19400,14 @@ export const SlackUserWorkspacePreferencesSchema = {
 			type: "string",
 		},
 	},
-	required: ["paused", "personalContext", "slackTeamId", "workspaceName", "workspaceSlug"],
+	required: [
+		"paused",
+		"personalContext",
+		"slackAccountConnected",
+		"slackTeamId",
+		"workspaceName",
+		"workspaceSlug",
+	],
 } as const;
 
 export const StagedCardSchema = {
@@ -20550,6 +20537,10 @@ export const TeamProjectSchema = {
 		name: {
 			type: "string",
 		},
+		reviewSetup: {
+			$ref: "#/components/schemas/TeamProjectReviewSetup",
+			description: "The team's standing review setup, left out while it has none",
+		},
 	},
 	required: ["id", "members", "name"],
 } as const;
@@ -20560,7 +20551,7 @@ export const TeamProjectDisclosureSchema = {
 	enum: [
 		"JOINING_MAKES_YOU_A_WORKSPACE_MEMBER",
 		"TEAM_HISTORY_IS_SHARED",
-		"COURSE_AI_RULE",
+		"TEAM_AI_RULE",
 		"PERSONAL_CONVERSATIONS_STAY_PRIVATE",
 	],
 } as const;
@@ -20602,6 +20593,11 @@ export const TeamProjectJoinLinkSchema = {
 			type: "string",
 			format: "date-time",
 		},
+		expiresAt: {
+			type: "string",
+			format: "date-time",
+			description: "The time after which the link no longer works",
+		},
 		onlyCurrentMembersCanJoin: {
 			type: "boolean",
 			description:
@@ -20613,7 +20609,7 @@ export const TeamProjectJoinLinkSchema = {
 				"The secret part of the link. Put it in the link's fragment, never in its path or query",
 		},
 	},
-	required: ["createdAt", "onlyCurrentMembersCanJoin", "token"],
+	required: ["createdAt", "expiresAt", "onlyCurrentMembersCanJoin", "token"],
 } as const;
 
 export const TeamProjectJoinPreviewSchema = {
@@ -20705,6 +20701,27 @@ export const TeamProjectRefSchema = {
 		},
 	},
 	required: ["id", "name"],
+} as const;
+
+export const TeamProjectReviewSetupSchema = {
+	type: "object",
+	description: "The review setup that a team project is offered",
+	properties: {
+		practiceSlugs: {
+			type: "array",
+			description:
+				"The slugs of the setup's practices that are in use, sorted. A practice that Hephaestus does not review stays named, and a review request of the team skips it.",
+			items: {
+				type: "string",
+			},
+		},
+		setupId: {
+			type: "string",
+			format: "uuid",
+			description: "The setup. A review of the team's work keeps it.",
+		},
+	},
+	required: ["practiceSlugs", "setupId"],
 } as const;
 
 export const TeamProjectViewSchema = {
@@ -21151,7 +21168,7 @@ export const TrialSchema = {
 		},
 		withheldReason: {
 			type: "string",
-			description: "why the practice ended without an outcome, when it did",
+			description: "why the outcome is unavailable",
 		},
 	},
 	required: [

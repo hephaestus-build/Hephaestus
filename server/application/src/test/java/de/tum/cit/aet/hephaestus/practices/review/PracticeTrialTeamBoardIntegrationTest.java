@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.TeamSubmissions.Draft;
 import de.tum.cit.aet.hephaestus.integration.core.spi.TeamSubmissions.Sender;
 import de.tum.cit.aet.hephaestus.integration.core.spi.TeamSubmissions.Submitted;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
+import de.tum.cit.aet.hephaestus.practices.mcp.McpTrialFixtures;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.practices.review.dto.TrialCitationDTO;
 import de.tum.cit.aet.hephaestus.practices.review.dto.TrialDTO;
@@ -27,6 +28,9 @@ import de.tum.cit.aet.hephaestus.practices.spi.HostCoverage;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultCandidate;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultEvidence;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewStatus;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewStopReason;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewWithholdings;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.AdmittedReviewJobFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -38,6 +42,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import org.jspecify.annotations.Nullable;
@@ -48,15 +53,18 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.reactive.server.WebTestClient;
-import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 /**
  * An admin tries a draft practice on a team's board (ADR 0118, amendment of 2026-12-09): the trial reads one submitted
- * version as a team review does, only the admin who started it reads it, and it records nothing.
+ * version as a team review does, only its requester reads the detail while a member and the team AI rule permits it, and it records nothing.
  */
 class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
     private static final ItemKind BOARD = new ItemKind("team.board");
     private static final String QUOTE = "Return the cup at counter 0";
+    private static final String REFUSAL = "malformed_candidate";
 
     @Autowired
     private ReviewIntegrationData data;
@@ -74,7 +82,7 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
     private LlmModelResolver resolver;
 
     @Autowired
-    private ObjectMapper mapper;
+    private JsonMapper mapper;
 
     @Autowired
     private WebTestClient http;
@@ -124,6 +132,7 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
         jdbc.update("UPDATE workspace SET team_mentor_enabled = true WHERE id = ?", workspace());
         team = team();
         student = member(team);
+        join(team, requester());
     }
 
     @Test
@@ -326,6 +335,292 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(first.versionId().toString());
     }
 
+    @Test
+    void shouldAnswerANonMemberAsForAnUnknownVersionBeforeReadingTheBoard() {
+        var ours = submit(student, team, null);
+        var other = team();
+        var theirs = submit(member(other), other, null);
+        var unknown = notFound(trialOf(board(ours), UUID.randomUUID()));
+
+        assertThat(notFound(trialOf(board(theirs), theirs.versionId()))).isEqualTo(unknown);
+        assertThat(notFound(trialOf(board(theirs), null))).isEqualTo(unknown);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM review WHERE workspace_id = ?", Long.class, workspace()))
+                .isZero();
+    }
+
+    private byte[] notFound(Map<String, String> request) {
+        var body = Objects.requireNonNull(start(request)
+                .expectStatus()
+                .isNotFound()
+                .expectBody(ObjectNode.class)
+                .returnResult()
+                .getResponseBody());
+        assertThat(body.path("detail").asString()).contains("submitted version");
+        body.remove("requestId");
+        return mapper.writeValueAsBytes(body);
+    }
+
+    @Test
+    void shouldWithholdTheOutcomeWhenTheRequesterLeavesWhileTheTrialRuns() {
+        var running = started(trialOf(board(submit(student, team, null)), null));
+        leave();
+        assertWithheld(completed(running));
+    }
+
+    @Test
+    void shouldCheckMembershipAgainEvenBetweenTheReadAndTheMcpResponse() {
+        UUID id = completed(started(trialOf(board(submit(student, team, null)), null)));
+        var loaded = trials.get(workspace(), id, requester());
+        var visible = web(id);
+        assertThat(visible.has("audience")).isFalse();
+        assertThat(visible.toString()).contains(QUOTE, "board.json", "NOT_MET");
+        assertThat(mcp(loaded).toString()).contains(QUOTE, "board.json", "NOT_MET");
+
+        leave();
+
+        assertMcpWithheld(mcp(loaded));
+        assertWithheld(id);
+        join(team, requester());
+        assertThat(web(id).toString()).contains(QUOTE);
+        assertThat(mcp(trials.get(workspace(), id, requester())).toString()).contains(QUOTE);
+    }
+
+    @Test
+    void shouldWithholdTheSameFieldsWhenTheCourseStopsPermittingTeamWork() {
+        UUID id = completed(started(trialOf(board(submit(student, team, null)), null)));
+        var loaded = trials.get(workspace(), id, requester());
+        jdbc.update("UPDATE workspace SET team_mentor_enabled = false WHERE id = ?", workspace());
+
+        assertMcpWithheld(mcp(loaded));
+        assertWithheld(id);
+    }
+
+    /** A refusal code of team work hints at the outcome, so it leaves with the outcome. */
+    @Test
+    void shouldWithholdTheRefusalOfATeamTrialFromAnAdminOutsideTheTeam() {
+        var loaded = trials.get(workspace(), refused(), requester());
+        assertThat(loaded.outcome()).isNull();
+        assertThat(loaded.withheldReason()).isEqualTo(REFUSAL);
+
+        leave();
+
+        var body = mcp(loaded);
+        assertMcpWithheld(body);
+        assertThat(body.toString()).doesNotContainIgnoringCase(REFUSAL);
+    }
+
+    /** The web read and the MCP read agree: a member sees the reason, someone outside the team sees neither it nor why. */
+    @Test
+    void shouldWithholdTheRefusalOfATeamTrialFromTheWebReadOnceTheRequesterLeaves() {
+        UUID id = refused();
+        assertThat(web(id).path("withheldReason").asString()).isEqualTo(REFUSAL);
+
+        leave();
+
+        var body = web(id);
+        assertWithheldBody(body);
+        assertThat(body.toString()).doesNotContainIgnoringCase(REFUSAL);
+    }
+
+    @Test
+    void shouldWithholdTheRefusalOfATeamTrialFromTheWebReadWhileTheTeamMentorIsOff() {
+        UUID id = refused();
+        jdbc.update("UPDATE workspace SET team_mentor_enabled = false WHERE id = ?", workspace());
+
+        var body = web(id);
+        assertWithheldBody(body);
+        assertThat(body.toString()).doesNotContainIgnoringCase(REFUSAL);
+    }
+
+    /**
+     * Someone outside the team cannot tell a trial that found an outcome, and lost it, from a trial that was refused:
+     * the removal flag would show it.
+     */
+    @Test
+    void shouldAnswerAnAdminOutsideTheTeamTheSameForARefusedTrialAndForOneWhoseOutcomeWasRemoved() {
+        var first = submit(student, team, null);
+        var newest = submit(student, team, first.itemId());
+        UUID refused = refused();
+        UUID cleared = completed(started(trialOf(board(submit(student, team, null)), null)));
+        UUID ended = completed(started(trialOf(board(first), first.versionId())));
+        UUID kept = completed(started(trialOf(board(newest), null)));
+        jdbc.update("UPDATE review SET report = NULL WHERE id = ?", cleared);
+        withdraw(first);
+        assertThat(web(cleared).path("outcomeRemoved").asBoolean()).isTrue();
+        assertThat(web(ended).path("outcomeRemoved").asBoolean()).isTrue();
+        assertThat(web(refused).path("status").asString()).isEqualTo("PARTIAL");
+        assertThat(web(refused).path("stopReason").asString()).isEqualTo(ReviewStopReason.EXECUTION_INCOMPLETE.name());
+
+        leave();
+
+        // Admission ends a refused trial as PARTIAL; the trial that found an outcome ends as COMPLETE.
+        assertThat(web(cleared).path("status").asString()).isEqualTo("COMPLETE");
+        var expected = withoutIdentity(web(refused));
+        assertWithheldBody(expected);
+        for (UUID id : List.of(cleared, ended, kept)) {
+            assertThat(withoutIdentity(web(id))).isEqualTo(expected);
+        }
+        var expectedMcp = withoutIdentity(mcp(trials.get(workspace(), refused, requester())));
+        assertMcpWithheld(expectedMcp);
+        for (UUID id : List.of(cleared, ended, kept)) {
+            assertThat(withoutIdentity(mcp(trials.get(workspace(), id, requester()))))
+                    .isEqualTo(expectedMcp);
+        }
+    }
+
+    /**
+     * A run that measured nothing says why, whoever reads it: a capture failure is no claim about the work, and the
+     * team rule withholds only what an admission refusal or an outcome would show.
+     */
+    @Test
+    void shouldKeepWhyARunMeasuredNothingForAnAdminOutsideTheTeam() {
+        // ReviewJobCompletionService closes a review that the readiness check refused as PARTIAL with this reason.
+        UUID notReady = unmeasured(ReviewStatus.PARTIAL, ReviewStopReason.READINESS_REFUSED);
+        // A run that failed after it started: its job closes the review as PARTIAL with the stop of the run.
+        UUID failed = unmeasured(ReviewStatus.PARTIAL, ReviewStopReason.EXECUTION_FAILED);
+        var notReadyBefore = web(notReady);
+        var failedBefore = web(failed);
+        var notReadyMcpBefore = mcp(trials.get(workspace(), notReady, requester()));
+        var failedMcpBefore = mcp(trials.get(workspace(), failed, requester()));
+        assertThat(notReadyBefore.path("status").asString()).isEqualTo("PARTIAL");
+        assertThat(notReadyBefore.path("stopReason").asString()).isEqualTo("READINESS_REFUSED");
+        assertThat(notReadyBefore.path("withheldReason").asString()).isEqualTo("READINESS_REFUSED");
+        assertThat(failedBefore.path("stopReason").asString()).isEqualTo("EXECUTION_FAILED");
+
+        leave();
+
+        assertThat(web(notReady)).isEqualTo(notReadyBefore);
+        assertThat(web(failed)).isEqualTo(failedBefore);
+        assertThat(mcp(trials.get(workspace(), notReady, requester()))).isEqualTo(notReadyMcpBefore);
+        assertThat(mcp(trials.get(workspace(), failed, requester()))).isEqualTo(failedMcpBefore);
+        assertThat(notReadyMcpBefore.path("status").asString()).isEqualTo("PARTIAL");
+        assertThat(notReadyMcpBefore.path("withheldReason").asString()).isEqualTo("READINESS_REFUSED");
+        assertThat(failedMcpBefore.path("stopReason").asString()).isEqualTo("EXECUTION_FAILED");
+    }
+
+    /** A trial of the board that ended without a result, as the stop of its run leaves it. */
+    private UUID unmeasured(ReviewStatus status, ReviewStopReason stop) {
+        var running = started(trialOf(board(submit(student, team, null)), null));
+        jdbc.update(
+                "UPDATE review_item SET state = 'WITHHELD', reason = ? WHERE review_id = ?",
+                ReviewWithholdings.unmeasured(stop).name(),
+                running.id());
+        jdbc.update(
+                "UPDATE review SET status = ?, stop_reason = ?, completed_at = now() WHERE id = ?",
+                status.name(),
+                stop.name(),
+                running.id());
+        return running.id();
+    }
+
+    /** A trial that has not ended, or that was cancelled, was not completed, so it never reads as complete. */
+    @Test
+    void shouldKeepTheStatusOfATrialThatDidNotEndWhileWithholdingWhatItFoundFromAnAdminOutsideTheTeam() {
+        // A workspace runs a limited number of trials at once, so the cancelled trial ends before the open one starts.
+        var cancelled =
+                started(trialOf(board(submit(student, team, null)), null)).id();
+        jdbc.update("UPDATE review_item SET state = 'WITHHELD', reason = ? WHERE review_id = ?", REFUSAL, cancelled);
+        jdbc.update(
+                "UPDATE review SET status = 'CANCELLED', stop_reason = 'CANCELLED', completed_at = now() WHERE id = ?",
+                cancelled);
+        var running = started(trialOf(board(submit(student, team, null)), null)).id();
+        jdbc.update("UPDATE review_item SET state = 'WITHHELD', reason = ? WHERE review_id = ?", REFUSAL, running);
+        String runningStatus = web(running).path("status").asString();
+        assertThat(runningStatus).isNotEqualTo("COMPLETE");
+        assertThat(web(running).path("withheldReason").asString()).isEqualTo(REFUSAL);
+
+        leave();
+
+        var openBody = web(running);
+        assertThat(openBody.path("status").asString()).isEqualTo(runningStatus);
+        assertThat(openBody.hasNonNull("withheldReason")).isFalse();
+        assertThat(openBody.path("outcomeRemoved").asBoolean(true)).isFalse();
+        var cancelledBody = web(cancelled);
+        assertThat(cancelledBody.path("status").asString()).isEqualTo("CANCELLED");
+        assertThat(cancelledBody.path("stopReason").asString()).isEqualTo("CANCELLED");
+        assertThat(cancelledBody.hasNonNull("withheldReason")).isFalse();
+        for (JsonNode body : List.of(openBody, cancelledBody)) {
+            assertThat(body.toString()).doesNotContainIgnoringCase(REFUSAL);
+        }
+        assertThat(mcp(trials.get(workspace(), running, requester()))
+                        .path("nextStep")
+                        .isNull())
+                .isTrue();
+    }
+
+    /** What differs between two trials of the same practice, even when they read the same. */
+    private static JsonNode withoutIdentity(JsonNode body) {
+        var copy = ((ObjectNode) body).deepCopy();
+        copy.remove(List.of("id", "createdAt", "completedAt", "itemId", "itemVersion"));
+        return copy;
+    }
+
+    /**
+     * A trial of the board that ended with a candidate refusal and no outcome. Admission withholds the member, and
+     * {@code ReviewTermination.complete} closes such a review as PARTIAL with the reason that
+     * {@code ReviewTermination.unmeasuredReason} gives, which these columns copy.
+     */
+    private UUID refused() {
+        var running = started(trialOf(board(submit(student, team, null)), null));
+        jdbc.update("UPDATE review_item SET state = 'WITHHELD', reason = ? WHERE review_id = ?", REFUSAL, running.id());
+        jdbc.update(
+                "UPDATE review SET status = 'PARTIAL', stop_reason = ?, completed_at = now() WHERE id = ?",
+                ReviewTermination.unmeasuredReason(Set.of(REFUSAL)).name(),
+                running.id());
+        return running.id();
+    }
+
+    private void leave() {
+        assertThat(jdbc.update(
+                        "DELETE FROM project_team_member WHERE workspace_id = ? AND team_id = ? AND account_id = ?",
+                        workspace(),
+                        team,
+                        requester()))
+                .isOne();
+    }
+
+    private long requester() {
+        return Objects.requireNonNull(course.account().getId());
+    }
+
+    private JsonNode web(UUID id) {
+        return Objects.requireNonNull(readTrial(id, ReviewIntegrationData.memberToken(course))
+                .expectStatus()
+                .isOk()
+                .expectBody(JsonNode.class)
+                .returnResult()
+                .getResponseBody());
+    }
+
+    private JsonNode mcp(TrialDTO loaded) {
+        return McpTrialFixtures.response(mapper, trials.forClient(workspace(), loaded, requester()));
+    }
+
+    private void assertWithheld(UUID id) {
+        assertWithheldBody(web(id));
+        assertThat(trials.mayReadDetail(workspace(), id, requester())).isFalse();
+        assertMcpWithheld(mcp(trials.get(workspace(), id, requester())));
+        assertThat(jdbc.queryForObject("SELECT report IS NOT NULL FROM review WHERE id = ?", Boolean.class, id))
+                .isTrue();
+    }
+
+    private static void assertMcpWithheld(JsonNode body) {
+        assertWithheldBody(body);
+        assertThat(body.path("detailWithheld").asBoolean()).isTrue();
+        assertThat(body.path("nextStep").asString()).isEqualTo("WITHHELD");
+        assertThat(body.path("problems").isNull()).isTrue();
+        assertThat(body.path("citations").isNull()).isTrue();
+    }
+
+    private static void assertWithheldBody(JsonNode body) {
+        assertThat(body.path("status").asString()).isEqualTo("COMPLETE");
+        assertThat(body.path("withheldReason").asString()).isEqualTo("RESULT_WITHHELD");
+        assertThat(body.path("outcomeRemoved").asBoolean(true)).isFalse();
+        assertThat(body.hasNonNull("outcome")).isFalse();
+        assertThat(body.toString())
+                .doesNotContain(QUOTE, "board.json", "NOT_MET", "The board has no step", "The board quotes");
+    }
+
     /** A refusal must not show whether another team's version exists: it reads as a version that does not exist. */
     @Test
     void shouldAnswerAVersionOfAnotherTeamsBoardAsAnUnknownVersion() {
@@ -352,7 +647,7 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldKeepTheBoardFromEveryModelAndTheDetailFromTheClientWhileTheTeamAiRuleIsOff() {
         var version = submit(student, team, null);
-        long admin = Objects.requireNonNull(course.account().getId());
+        long admin = requester();
         jdbc.update("UPDATE workspace SET team_mentor_enabled = false WHERE id = ?", workspace());
 
         UUID trial = started(trialOf(board(version), null)).id();
@@ -525,13 +820,17 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
         long id = Objects.requireNonNull(accounts.save(AccountFixtures.withStatus("Student", Account.Status.ACTIVE))
                 .getId());
         memberships.createMembership(course.workspace(), id, WorkspaceRole.MEMBER);
+        join(teamId, id);
+        return id;
+    }
+
+    private void join(UUID teamId, long id) {
         jdbc.update(
                 "INSERT INTO project_team_member(id, workspace_id, team_id, account_id, joined_at)"
                         + " VALUES (gen_random_uuid(), ?, ?, ?, now())",
                 workspace(),
                 teamId,
                 id);
-        return id;
     }
 
     private long admin() {

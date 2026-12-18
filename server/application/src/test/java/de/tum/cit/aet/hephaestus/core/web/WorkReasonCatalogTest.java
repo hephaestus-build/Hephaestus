@@ -85,12 +85,14 @@ class WorkReasonCatalogTest {
     void shouldKeepRefusalsFailuresAndUnknownEffectsDistinct() {
         assertThat(WorkReason.TEAM_AI_NOT_PERMITTED.conclusion()).isEqualTo(Conclusion.WITHHELD);
         assertThat(WorkReason.DUPLICATE.conclusion()).isEqualTo(Conclusion.WITHHELD);
+        assertThat(WorkReason.DIVERTED.conclusion()).isEqualTo(Conclusion.WITHHELD);
         assertThat(WorkReason.PREPARATION_FAILED.conclusion()).isEqualTo(Conclusion.FAILED);
         assertThat(ConversationTurn.FailureReason.UNKNOWN.workReason().conclusion())
                 .isEqualTo(Conclusion.FAILED);
         assertThat(ConversationTurn.FailureReason.CONTEXT_ERASED.workReason().conclusion())
                 .isEqualTo(Conclusion.CANCELLED);
         assertThat(WorkReason.DELIVERY_UNCONFIRMED.conclusion()).isEqualTo(Conclusion.UNKNOWN);
+        assertThat(WorkReason.PROVIDER_REFUSED.conclusion()).isEqualTo(Conclusion.FAILED);
         assertThat(FeedbackThreadStopReason.FAILED.workReason().conclusion()).isEqualTo(Conclusion.UNKNOWN);
         assertThat(FeedbackThreadStopReason.UNAVAILABLE.workReason().conclusion())
                 .isEqualTo(Conclusion.WITHHELD);

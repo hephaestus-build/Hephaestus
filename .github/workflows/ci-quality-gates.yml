@@ -33,6 +33,11 @@ on:
         required: false
         type: string
         default: "true"
+      evals_changed:
+        description: "Whether the evals package changed"
+        required: false
+        type: string
+        default: "false"
       windows_changed:
         description: "Whether the pull request changes Windows inputs or requests the queue tier"
         required: false
@@ -53,8 +58,23 @@ on:
         required: false
         type: string
         default: "true"
+      android_changed:
+        description: "Whether the Android app changed"
+        required: false
+        type: string
+        default: "false"
+      ios_changed:
+        description: "Whether the iOS app changed"
+        required: false
+        type: string
+        default: "false"
       light_tier:
-        description: "Whether a stacked layer runs the light tier, which skips the story interaction tests but still publishes the Storybook preview"
+        description: "Whether a stacked layer runs the light tier, which skips the story interaction tests"
+        required: false
+        type: string
+        default: "false"
+      draft_tier:
+        description: "Whether a draft runs the draft tier, which skips the story browser checks and the story plays"
         required: false
         type: string
         default: "false"
@@ -63,9 +83,6 @@ on:
         required: false
         type: string
         default: "false"
-    secrets:
-      CHROMATIC_PROJECT_TOKEN:
-        required: false
 
 permissions: {}
 
@@ -96,6 +113,11 @@ jobs:
         with:
           install: "frozen"
 
+      # The alert-rule checks run Prometheus: scripts/check-alert-rules.ts pins the same reference.
+      - uses: ./.github/actions/pinned-images
+        if: env.QUALITY_LEG == 'tooling' && env.NODE_TEST_SHARD == ''
+        with:
+          images: prom/prometheus:v3.15.1-distroless@sha256:451a845bae1d51622b41af1780eb2ad911bbb79a9855bc8e9bb67fabbc03f934
       - uses: ./.github/actions/setup-ci-tool
         if: env.QUALITY_LEG == 'tooling' || env.QUALITY_LEG == 'windows'
         with:
@@ -530,6 +552,89 @@ jobs:
           test -z "$(git config core.hooksPath)"
           grep -qF "# Hephaestus hook dispatcher" "$(git rev-parse --git-common-dir)/hooks/pre-push"
 
+  # A folder owner merges this code without a maintainer's approval, so it runs only for a pull request
+  # and a merge group, and the job writes no cache: docs/contributor/ci-cd.mdx § Merge policy.
+  evals:
+    name: Evals tests
+    if: >-
+      (github.event_name == 'pull_request' || github.event_name == 'merge_group') &&
+      inputs.should_skip != 'true' && inputs.evals_changed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-toolchain
+        with:
+          install: "frozen"
+      - run: vp run test:evals
+
+  android:
+    name: Android
+    if: >-
+      (github.event_name == 'pull_request' || github.event_name == 'merge_group') &&
+      inputs.should_skip != 'true' && inputs.android_changed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-toolchain
+        with:
+          install: "frozen"
+      - uses: ./.github/actions/setup-caches
+      - run: ./gradlew :app:assembleDebug :app:testDebugUnitTest
+        working-directory: android
+
+  swift-format:
+    name: Swift format
+    if: >-
+      (github.event_name == 'pull_request' || github.event_name == 'merge_group') &&
+      inputs.should_skip != 'true' && inputs.ios_changed == 'true'
+    runs-on: ubuntu-latest
+    # The runner pulls a job container before any step can set up the Docker Hub mirror, so this names
+    # Docker Hub's image on the mirror directly: docs/contributor/ci-cd.mdx § Docker Hub images.
+    container: mirror.gcr.io/library/swift:6.4.2@sha256:0384f00cf80f81064a907c249a0ad56a1648906f65075a95b1827e88de666e21
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: swift format lint --strict --recursive ios
+
+  ios:
+    name: iOS
+    if: >-
+      (github.event_name == 'pull_request' || github.event_name == 'merge_group') &&
+      inputs.should_skip != 'true' && inputs.ios_changed == 'true'
+    # GitHub's macOS image with support for the Xcode 27 project format.
+    runs-on: xcode-27
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: sudo xcode-select --switch /Applications/Xcode_27.2.app/Contents/Developer
+      - name: Trust only the pinned OpenAPI build plugin
+        run: |
+          mkdir -p "$HOME/Library/org.swift.swiftpm/security"
+          cp ios/ci/plugins.json "$HOME/Library/org.swift.swiftpm/security/plugins.json"
+      - run: >-
+          xcodebuild -project Hephaestus.xcodeproj -scheme Hephaestus
+          -destination 'platform=iOS Simulator,name=iPhone 17,OS=27.2'
+          build test
+        working-directory: ios/Hephaestus
+
   # Generates a Swift and a Kotlin client from server/openapi.yaml, compiles both and decodes the
   # fixtures. docs/contributor/ci-cd.mdx § API compatibility.
   client-generators:
@@ -551,6 +656,12 @@ jobs:
       - uses: ./.github/actions/setup-ci-tool
         with:
           tool: openapi-generator-cli
+      # scripts/check-client-generators.ts pins the same reference. At 1.2 GB the image stays out of
+      # the Actions cache budget, so every run pulls it with backoff.
+      - uses: ./.github/actions/pinned-images
+        with:
+          images: swift:6.2.4@sha256:3459518b2e723a7c363d0f8cfa44fc796c77ecd8c18e92fd10e6f92dd78c0b12
+          cache: "false"
       - name: Generator round trip
         env:
           GITHUB_TOKEN: ${{ github.token }}
@@ -558,8 +669,9 @@ jobs:
 
   webapp-stories:
     name: "Webapp stories"
-    # A layer of a stack (light tier) still builds and publishes its Storybook, the review of record
-    # for that layer; only the interaction tests wait for the merge group.
+    # A layer of a stack (light tier) and a draft (draft tier) still build their Storybook. The browser
+    # checks wait for the merge group or the ready run. ci-visual-review.yml publishes the preview,
+    # outside the gate.
     if: inputs.should_skip != 'true' && inputs.webapp_changed == 'true'
     # Browser rasterization depends on the OS; keep the canonical generated assets on one version.
     runs-on: ubuntu-24.04
@@ -567,23 +679,20 @@ jobs:
     permissions:
       contents: read
       checks: write
-      pull-requests: write
-      statuses: write
-    env:
-      CHROMATIC_POLICY_SKIP: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) || startsWith(github.head_ref || github.ref_name, 'dependabot/') || startsWith(github.head_ref || github.ref_name, 'renovate/') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          # A merge group can include more than one pull request. Compare the entire group to its base.
           fetch-depth: 0
           persist-credentials: false
       - uses: ./.github/actions/setup-toolchain
         with:
           install: "frozen"
       - uses: ./.github/actions/setup-browsers
-        if: inputs.light_tier != 'true'
+        if: inputs.light_tier != 'true' && inputs.draft_tier != 'true'
       - name: Run story tests and generated-asset check
         id: tests
-        if: inputs.light_tier != 'true'
+        if: inputs.light_tier != 'true' && inputs.draft_tier != 'true'
         continue-on-error: true
         run: |
           timeout --kill-after=30s 15m node scripts/ci-browser.ts vp run test:webapp:stories
@@ -594,88 +703,22 @@ jobs:
             git status --short --untracked-files=all -- "${BRAND_ASSETS[@]}"
             exit 1
           fi
+      # The story tests run from source, so only this build proves that `storybook build` still works.
       - name: Build Storybook with dependency stats
         run: |
           vp run --filter webapp build-storybook
           test -s webapp/storybook-static/preview-stats.json
-      - name: Clear previous Chromatic evidence
-        run: node scripts/report-chromatic.ts --clear
-      - name: Chromatic visual testing
-        id: chromatic
-        continue-on-error: true
-        if: >-
-          success() && env.CHROMATIC_POLICY_SKIP != 'true'
-        uses: chromaui/action@0a7067e5ffc663a631b14db505d8a94b26e1bf2f # v18.15.3
-        with:
-          projectToken: ${{ secrets.CHROMATIC_PROJECT_TOKEN }}
-          workingDir: webapp
-          storybookBuildDir: storybook-static
-          onlyChanged: true
-          zip: true
-          skip: false
-          autoAcceptChanges: false
-          exitZeroOnChanges: false
-          exitOnceUploaded: false
-          # Debug log files contain signed URLs; retain structured test evidence instead.
-          logLevel: warn
-          junitReport: chromatic-report.xml
+      - name: Check affected story renders
+        if: inputs.light_tier != 'true' && inputs.draft_tier != 'true'
         env:
-          CHROMATIC_BRANCH: ${{ github.head_ref || github.ref_name }}
-          CHROMATIC_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
-      - name: Report Chromatic visual coverage
-        id: coverage
-        if: always()
-        env:
-          CHROMATIC_OUTCOME: ${{ steps.chromatic.outcome }}
-          CHROMATIC_CODE: ${{ steps.chromatic.outputs.code }}
-          CHROMATIC_CAPTURED: ${{ steps.chromatic.outputs.actualCaptureCount }}
-          CHROMATIC_INHERITED: ${{ steps.chromatic.outputs.inheritedCaptureCount }}
-          CHROMATIC_TESTS: ${{ steps.chromatic.outputs.testCount }}
-          CHROMATIC_ERRORS: ${{ steps.chromatic.outputs.errorCount }}
-          CHROMATIC_CHANGES: ${{ steps.chromatic.outputs.changeCount }}
-          CHROMATIC_INTERACTIONS: ${{ steps.chromatic.outputs.interactionTestFailuresCount }}
-          CHROMATIC_BUILD_URL: ${{ steps.chromatic.outputs.buildUrl }}
-        run: node scripts/report-chromatic.ts
-      # Chromatic's storybookUrl is the branch's latest Storybook. Each run replaces the one comment, so its links match it.
-      - name: Prepare Storybook preview links
-        if: github.event_name == 'pull_request' && startsWith(steps.chromatic.outputs.storybookUrl, 'http')
-        env:
-          CHROMATIC_STORYBOOK_URL: ${{ steps.chromatic.outputs.storybookUrl }}
-        run: >-
-          node scripts/render-preview-comment.ts webapp/storybook-static
-          "$CHROMATIC_STORYBOOK_URL" "$RUNNER_TEMP/storybook-preview.json"
-      - name: Publish Storybook preview links
-        if: github.event_name == 'pull_request' && startsWith(steps.chromatic.outputs.storybookUrl, 'http')
-        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
-        env:
-          PREVIEW_COMMENT_PATH: ${{ runner.temp }}/storybook-preview.json
-        with:
-          script: |
-            const { publishPreviewComments } = await import(`${process.env.GITHUB_WORKSPACE}/scripts/publish-preview-comments.ts`);
-            await publishPreviewComments({ github, context, path: process.env.PREVIEW_COMMENT_PATH });
-      - name: Create Storybook status check
-        # A status belongs to one commit, so it links that commit's build, not the branch's latest Storybook.
-        # Only a pull request's run posts it: a merge group's commit becomes a main commit, which shows
-        # only the statuses that gate a merge.
-        if: github.event_name == 'pull_request' && success() && startsWith(steps.chromatic.outputs.buildUrl, 'http')
-        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
-        env:
-          CHROMATIC_BUILD_URL: ${{ steps.chromatic.outputs.buildUrl }}
-          # scripts/report-chromatic.ts sets both from the coverage verdict: green only with visual evidence.
-          STATUS_STATE: ${{ steps.coverage.outputs.status-state }}
-          STATUS_DESCRIPTION: ${{ steps.coverage.outputs.status-description }}
-        with:
-          script: |
-            const evidence = process.env.STATUS_STATE === 'success';
-            await github.rest.repos.createCommitStatus({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              sha: context.payload.pull_request?.head?.sha || context.sha,
-              state: evidence ? 'success' : 'error',
-              target_url: process.env.CHROMATIC_BUILD_URL,
-              description: process.env.STATUS_DESCRIPTION || 'Visual coverage unknown. Not visual approval',
-              context: 'Preview / Storybook'
-            });
+          # A pull request has no value here and diffs from HEAD^1, the base its merge commit merged into: the
+          # event's base.sha stays where the base stood at the last base update.
+          BASE_SHA: ${{ github.event.merge_group.base_sha || github.event.before }}
+        run: |
+          set -euo pipefail
+          mkdir -p .context
+          git diff --no-renames -z --name-only "${BASE_SHA:-HEAD^1}" HEAD > .context/story-paths
+          node scripts/ci-browser.ts node scripts/visual-review.ts check webapp/storybook-static .context/story-paths --concurrency "$(nproc)"
       - name: Upload Storybook test results
         if: ${{ !cancelled() && steps.tests.outcome != 'skipped' }}
         uses: dorny/test-reporter@d1b5dff021aa968b288b02285a8bf47471c5928a # v3.2.0
@@ -689,22 +732,7 @@ jobs:
           max-annotations: ${{ (job.status == 'failure' || steps.tests.outcome == 'failure') && 50 || 0 }}
           fail-on-error: false
           fail-on-empty: ${{ job.status == 'success' }}
-      - name: Upload Chromatic test results
-        if: ${{ !cancelled() && startsWith(steps.chromatic.outputs.storybookUrl, 'http') }}
-        uses: dorny/test-reporter@d1b5dff021aa968b288b02285a8bf47471c5928a # v3.2.0
-        with:
-          name: "Test Results - Chromatic"
-          path: "webapp/chromatic-report.xml"
-          reporter: java-junit
-          list-suites: failed
-          list-tests: failed
-          # Source lookup is needed only for failure annotations, not successful summaries.
-          max-annotations: ${{ (job.status == 'failure' || steps.chromatic.outcome == 'failure') && 50 || 0 }}
-          fail-on-error: false
-          # Chromatic writes no report for a build that captures nothing, such as a limited build whose TurboSnap
-          # finds no changed story. scripts/report-chromatic.ts decides which verdicts fail the job.
-          fail-on-empty: false
-      - name: Retain full Storybook and visual test diagnostics
+      - name: Retain full Storybook test diagnostics
         if: always()
         uses: ./.github/actions/upload-artifact-retry
         with:
@@ -712,31 +740,29 @@ jobs:
           name: storybook-reports-${{ github.run_attempt }}
           path: |
             webapp/test-results
-            webapp/chromatic-report.xml
             docs/images/readme
           retention-days: 14
           if-no-files-found: warn
-      # A finished Chromatic build with errors fails the job. An unaccepted change, an account limit, a policy
-      # skip and an unfinished build stay notices that must not block merges.
       - name: Evaluate stories checks
         if: always()
         env:
           LIGHT_TIER: ${{ inputs.light_tier }}
+          DRAFT_TIER: ${{ inputs.draft_tier }}
           STORYBOOK_TESTS: ${{ steps.tests.outcome }}
-          CHROMATIC_FAILS_JOB: ${{ steps.coverage.outputs.fails-job }}
         run: |
+          message=""
           if [ "$LIGHT_TIER" = true ]; then
-            message="Storybook interaction tests did not run: this pull request is a layer of a stack (light tier). The merge group runs them."
+            message="Storybook render and interaction tests did not run. This pull request is a layer of a stack (light tier). The merge group runs them."
+          elif [ "$DRAFT_TIER" = true ]; then
+            message="Storybook render and interaction tests did not run. This pull request is a draft (draft tier). Marking it ready for review runs them."
+          fi
+          if [ -n "$message" ]; then
             echo "::notice::$message"
             echo "$message" >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
           if [ "$STORYBOOK_TESTS" != success ]; then
-            echo "::error::Storybook interaction tests failed."
-            exit 1
-          fi
-          if [ "$CHROMATIC_FAILS_JOB" = true ]; then
-            echo "::error::The Chromatic build has errors. Open the build from the step summary."
+            echo "::error::Storybook tests or the generated asset check failed."
             exit 1
           fi
 
@@ -747,7 +773,7 @@ jobs:
   # for another.
   webapp-story-plays:
     name: Webapp story plays
-    if: inputs.should_skip != 'true' && inputs.story_plays == 'true' && inputs.light_tier != 'true'
+    if: inputs.should_skip != 'true' && inputs.story_plays == 'true' && inputs.light_tier != 'true' && inputs.draft_tier != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     strategy:

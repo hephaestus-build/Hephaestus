@@ -4,6 +4,7 @@ import { afterEach, assert, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { currentUser } from "@/mocks/fixtures/auth";
 import { server } from "@/mocks/server";
+import { registerTabUnmount } from "./guard";
 
 import { __resetSessionRecoveryForTests, handlePossibleSessionExpiry } from "./session-expiry";
 import { SESSION_COOLDOWN_MS, refreshAccessToken } from "./session-refresh";
@@ -186,9 +187,15 @@ describe("handlePossibleSessionExpiry", () => {
 	it("logs out to /login with sanitised returnTo when the refused cookie cannot be renewed", async () => {
 		serveSession({ user: 401, refresh: 401 });
 		const { assigned } = stubLocation("/w/acme/overview", "?tab=prs");
+		const client = makeQueryClient();
+		client.setQueryData(["private"], "previous answer");
+		const closeApp = vi.fn();
+		registerTabUnmount(client, closeApp);
 
-		await handlePossibleSessionExpiry(res(401, PRACTICES), makeQueryClient());
+		await handlePossibleSessionExpiry(res(401, PRACTICES), client);
 
+		expect(closeApp).toHaveBeenCalledOnce();
+		expect(client.getQueryData(["private"])).toBeUndefined();
 		expect(assigned).toHaveLength(1);
 		const [target] = assigned;
 		assert(hasText(target));

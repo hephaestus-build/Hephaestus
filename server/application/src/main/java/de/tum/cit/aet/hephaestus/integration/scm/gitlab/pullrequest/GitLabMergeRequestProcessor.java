@@ -1112,6 +1112,8 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
             List<GitLabMergeRequestReviewerDTO> reviewerDtos, PullRequest pr, ProcessingContext context) {
         Map<User, RequestedReviewer.@Nullable ReviewState> reviewers = new HashMap<>();
         for (var dto : reviewerDtos) {
+            // An erased person is asked for no review again (#6188).
+            if (gitLabUserService.erased(Objects.requireNonNull(context.providerId()), dto.id())) continue;
             User user = findOrCreateUser(dto.user(), Objects.requireNonNull(context.providerId()));
             if (user != null) reviewers.put(user, reviewState(dto.state(), pr, user));
         }
@@ -1142,16 +1144,17 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
 
         Set<User> newAssignees = new HashSet<>();
         for (SyncUserData data : syncAssignees) {
-            User user = findOrCreateUser(
-                    new GitLabUserLookup(
-                            data.globalId(),
-                            data.username(),
-                            data.name(),
-                            data.avatarUrl(),
-                            data.webUrl(),
-                            data.publicEmail(),
-                            data.bot()),
-                    providerId);
+            var lookup = new GitLabUserLookup(
+                    data.globalId(),
+                    data.username(),
+                    data.name(),
+                    data.avatarUrl(),
+                    data.webUrl(),
+                    data.publicEmail(),
+                    data.bot());
+            // An erased person is assigned to nothing again (#6188).
+            if (isErased(lookup, providerId)) continue;
+            User user = findOrCreateUser(lookup, providerId);
             if (user != null) newAssignees.add(user);
         }
 

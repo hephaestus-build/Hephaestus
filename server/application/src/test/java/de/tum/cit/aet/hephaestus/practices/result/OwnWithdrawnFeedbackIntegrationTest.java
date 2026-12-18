@@ -123,7 +123,7 @@ class OwnWithdrawnFeedbackIntegrationTest extends BaseIntegrationTest {
                 scenario.workspace().getId(),
                 withdrawn,
                 admin(),
-                new FeedbackDecisionInput(FeedbackDecisionAction.WITHDRAW, null, "The wording was wrong.", null));
+                new FeedbackDecisionInput(FeedbackDecisionAction.WITHDRAW, null, "The wording was wrong."));
         // What the queued correction records once the provider confirms it (PostedCopyCorrector): the summary and
         // the line note each edited to the withdrawal notice.
         state(scenario, summary, "RETRACTED");
@@ -139,7 +139,7 @@ class OwnWithdrawnFeedbackIntegrationTest extends BaseIntegrationTest {
                 scenario.workspace().getId(),
                 withdrawn,
                 admin(),
-                new FeedbackDecisionInput(FeedbackDecisionAction.RESTORE, null, "The wording was right.", null));
+                new FeedbackDecisionInput(FeedbackDecisionAction.RESTORE, null, "The wording was right."));
         // A restore edits the summary back; the line note is not restored and keeps its withdrawal notice.
         state(scenario, summary, "POSTED");
 

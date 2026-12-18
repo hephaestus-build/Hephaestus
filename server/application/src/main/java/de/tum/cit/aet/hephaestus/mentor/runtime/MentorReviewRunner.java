@@ -60,11 +60,13 @@ import org.springframework.transaction.support.TransactionTemplate;
  * for minutes and deadlock with an erasure.
  *
  * <p>The work outcome is the one code that the commit records: {@code SUBMITTED} when preparation took the checked
- * feedback, {@code NOTHING_TO_SAY} when the composer withheld every result (its withheld drafts are still submitted),
- * or the reason it stayed silent. Advice is not written in this layer, and no check-in is agreed, so the
+ * feedback, {@code NOTHING_TO_SAY} when the composer withheld every result (its withheld drafts are still submitted)
+ * or when the developer answered every point it could raise (its quiet drafts are submitted, and no model is
+ * called), or the reason it stayed silent. Advice is not written in this layer, and no check-in is agreed, so the
  * contact outcome is {@code NO_CHECK_IN}. A call that the gateway refused for good, such as a spent budget, ends the
  * attempt at once with its refusal. A call that it could not make for a passing reason commits nothing: the lease
- * lapses, and a later claim tries the attempt again until its claims run out.
+ * lapses, and a later claim tries the attempt again until its claims run out. An answer that the output limit cut is
+ * asked once more with a lean call; when that one is cut too, the outcome is {@code OUTPUT_LIMIT}.
  *
  * <p>Each request that one of its transactions settles counts its work outcome ({@link MentorMetrics#REVIEW_OUTCOME}):
  * the decision's code, or {@code NOT_RUN} for a request that failed.
@@ -280,21 +282,31 @@ class MentorReviewRunner {
         if (!(prepared instanceof PrepareResult.Prepared(FrozenRoute route, var ignored))) return null;
         @Nullable SealedReviewRef review = lease.sealed().get().orElse(null);
         if (review == null) return decide(lease, ReviewOutcome.HANDOFF_EXPIRED);
-        WorkPlaceCompositions.@Nullable Prompt prompt =
+        WorkPlaceCompositions.@Nullable Session session =
                 workPlaces.prompt(review).orElse(null);
-        if (prompt == null) return decide(lease, withoutHandoff(review));
-        // A newer review of the same work speaks for it now, so this one makes no paid call (V6).
+        if (session == null) return decide(lease, withoutHandoff(review));
+        // A newer review of the same work speaks for it now, so this one makes no paid call (V6), open or quiet.
         if (superseded(review)) return decide(lease, ReviewOutcome.SUPERSEDED);
-        var call = new ReviewModelCalls.Call(
-                lease.attemptId(),
-                lease.leaseEpoch(),
-                lease.leasedUntil(),
-                lease.scope(),
-                route,
-                review,
-                prompt,
-                false);
-        return switch (calls.ask(call)) {
+        return switch (session) {
+            case WorkPlaceCompositions.Session.Quiet(List<FeedbackDraft> drafts) ->
+                submit(lease, ReviewOutcome.NOTHING_TO_SAY, drafts);
+            case WorkPlaceCompositions.Session.Open(WorkPlaceCompositions.Prompt prompt) ->
+                call(lease, route, review, prompt);
+        };
+    }
+
+    /** The model call of an open session, then the check of its answer. */
+    private @Nullable CommitResult call(
+            Work lease, FrozenRoute route, SealedReviewRef review, WorkPlaceCompositions.Prompt prompt) {
+        var call = modelCall(lease, route, review, prompt, false);
+        var answer = calls.ask(call);
+        if (answer instanceof ReviewModelCalls.Answer.Cut) {
+            // A reasoning model that spent the output limit on its reasoning would spend it again on the same
+            // prompt, so the second call is lean. The limit itself never grows.
+            call = modelCall(lease, route, review, prompt, true);
+            answer = calls.ask(call);
+        }
+        return switch (answer) {
             // After a passing refusal the lease lapses, and a later claim calls again.
             case ReviewModelCalls.Answer.Refused refused ->
                 refusals.end(call, refused, outcome -> commit(lease, outcome));
@@ -314,6 +326,12 @@ class MentorReviewRunner {
                                                 .toList());
                 };
         };
+    }
+
+    private static ReviewModelCalls.Call modelCall(
+            Work lease, FrozenRoute route, SealedReviewRef review, WorkPlaceCompositions.Prompt prompt, boolean lean) {
+        return new ReviewModelCalls.Call(
+                lease.attemptId(), lease.leaseEpoch(), lease.leasedUntil(), lease.scope(), route, review, prompt, lean);
     }
 
     /**
@@ -438,14 +456,16 @@ class MentorReviewRunner {
     /**
      * Why a review has no work-place handoff to read. Only a handoff that the seal had to write is HANDOFF_EXPIRED, also
      * when it could not build it: no record keeps that failure apart from an expiry. "Had to" reads today's feedback
-     * settings, as no record keeps the seal's, and a refused read of the public history lands here too. A Not met result that stays private
-     * only for its missing linked author is withheld feedback, and a partial review's silence is no pass: a capture or
-     * evidence failure is never a claim about the work.
+     * settings, as no record keeps the seal's, and a refused read of the public history lands here too. A Not met
+     * result that stays private only for its missing linked author, or only for its practice's feedback mode or the
+     * work copy setting, is withheld feedback. A partial review's silence is no pass: a capture or evidence failure is
+     * never a claim about the work.
      */
     private ReviewOutcome withoutHandoff(SealedReviewRef review) {
         var silence = workPlaces.silence(review).orElse(null);
         if (silence == null) return ReviewOutcome.HANDOFF_EXPIRED;
         if (silence == WorkPlaceCompositions.Silence.NO_LINKED_AUTHOR) return ReviewOutcome.NO_LINKED_AUTHOR;
+        if (silence == WorkPlaceCompositions.Silence.NOT_ENABLED) return ReviewOutcome.NOT_ENABLED;
         return partial(review) ? ReviewOutcome.REVIEW_PARTIAL : ReviewOutcome.NOTHING_TO_SAY;
     }
 

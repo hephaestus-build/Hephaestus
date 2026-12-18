@@ -1,11 +1,13 @@
 package de.tum.cit.aet.hephaestus.agent.conversation.web;
 
 import de.tum.cit.aet.hephaestus.conversation.ConversationDTO;
+import de.tum.cit.aet.hephaestus.conversation.ConversationDeletions;
 import de.tum.cit.aet.hephaestus.conversation.ConversationEntryDTO;
 import de.tum.cit.aet.hephaestus.conversation.ConversationReadDTO;
 import de.tum.cit.aet.hephaestus.conversation.ConversationService;
 import de.tum.cit.aet.hephaestus.conversation.ConversationThreadDTO;
 import de.tum.cit.aet.hephaestus.conversation.ConversationTimeline;
+import de.tum.cit.aet.hephaestus.core.RecentSignInExempt;
 import de.tum.cit.aet.hephaestus.core.web.CursorPageDTO;
 import de.tum.cit.aet.hephaestus.workspace.context.TeamOnly;
 import de.tum.cit.aet.hephaestus.workspace.context.WorkspaceContext;
@@ -24,6 +26,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -53,6 +56,7 @@ public class ConversationController {
 
     private final ConversationTimeline timeline;
     private final ConversationService conversations;
+    private final ConversationDeletions deletions;
     private final ConversationRequestScope scope;
 
     @GetMapping
@@ -69,6 +73,31 @@ public class ConversationController {
         return scope.read(account -> {
             ConversationDTO conversation = timeline.conversation(workspace.id(), account);
             return inScope(conversation.scopeEpoch(), conversation);
+        });
+    }
+
+    @RecentSignInExempt(reason = "removes the person's own conversation and changes no access")
+    @DeleteMapping
+    @Operation(
+            summary = "Delete the developer's whole conversation in this workspace",
+            description = "Erases every message of the conversation and its threads, every summary that read them, and "
+                    + "every answer that Hephaestus derived from them. A question Hephaestus has not answered yet is not "
+                    + "answered. Messages in Slack stay in Slack. A team discussion is not part of the conversation. "
+                    + "Deleting an empty conversation changes nothing.")
+    @ApiResponse(
+            responseCode = "204",
+            description = "The conversation is deleted",
+            headers =
+                    @Header(
+                            name = SCOPE_EPOCH_HEADER,
+                            description = "The current conversation tree epoch after the deletion",
+                            schema = @Schema(type = "integer", format = "int64")))
+    public ResponseEntity<Void> deleteConversation(WorkspaceContext workspace) {
+        return scope.write(account -> {
+            deletions.delete(workspace.id(), account);
+            return ResponseEntity.noContent()
+                    .header(SCOPE_EPOCH_HEADER, Long.toString(timeline.scopeEpoch(workspace.id(), account)))
+                    .build();
         });
     }
 

@@ -13,7 +13,10 @@ public final class ConversationRejectedException extends RuntimeException {
     public enum Reason {
         /** The conversation already holds the maximum number of follow-ups waiting for an answer. */
         FOLLOW_UPS_FULL,
-        /** The request id belongs to a different conversation or kind of write. */
+        /**
+         * The request id belongs to another message: other words or attachments, or another conversation or kind of
+         * write.
+         */
         REQUEST_ID_REUSED,
         /** Threads start only on a message of a main conversation. */
         NOT_A_THREAD_PARENT,

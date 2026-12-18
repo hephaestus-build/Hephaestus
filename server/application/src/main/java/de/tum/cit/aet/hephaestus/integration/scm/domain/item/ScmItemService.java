@@ -479,6 +479,22 @@ public class ScmItemService implements ItemSource {
             if (request.sources().contains(PullRequestContentSource.DIFF))
                 workCapture.fetchDiffVersion(reviewed, preparation);
         }
+        if (workCapture.readsDiscussion(item.kind(), request)) {
+            // An unpinned integration never equals the authorized one below.
+            var integration = pinned.integration();
+            if (integration == null) throw invisible();
+            var target = transactions.read(() -> {
+                items.require(item);
+                // A submitted review shares its pull request's discussion, even for a retained occasion.
+                var parent = item.kind().equals(ScmItemEvents.PULL_REQUEST_REVIEW)
+                        ? items.parent(item, ScmItemEvents.PULL_REQUEST)
+                        : item;
+                var work = workLookup.current(parent).work();
+                if (!authorize(parent, work).equals(integration)) throw invisible();
+                return workCapture.missingDiscussion(work, integration.kind());
+            });
+            target.ifPresent(work -> workLookup.readDiscussion(item.workspaceId(), integration.kind(), work));
+        }
         return captureEach(pinned, List.of(request), preparation).getFirst();
     }
 

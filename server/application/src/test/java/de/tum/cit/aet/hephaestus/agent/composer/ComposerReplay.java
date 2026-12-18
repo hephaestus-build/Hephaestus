@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.agent.config.ConfigSnapshot;
 import de.tum.cit.aet.hephaestus.agent.config.FrozenModel;
 import de.tum.cit.aet.hephaestus.agent.context.PublicFeedbackSnapshot;
 import de.tum.cit.aet.hephaestus.agent.context.ReviewAttemptCustody;
+import de.tum.cit.aet.hephaestus.agent.handler.CompositionAdmissions;
 import de.tum.cit.aet.hephaestus.agent.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.agent.handler.RuntimeReviewTestData;
 import de.tum.cit.aet.hephaestus.agent.handler.composition.FeedbackPackage;
@@ -46,6 +47,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.PreparedPackage;
 import de.tum.cit.aet.hephaestus.practices.spi.PrivateFeedbackProgress;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.workspace.spi.DataHandlingTier;
+import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -377,6 +379,7 @@ final class ComposerReplay {
     /** The server side of one case: the sealed basis, and what preparation accepted. */
     static final class Server {
         final ResultAdmissionService admission = mock(ResultAdmissionService.class);
+        final CompositionAdmissions compositionAdmissions = mock(CompositionAdmissions.class);
         final ReviewCompositionContinuation continuation = mock(ReviewCompositionContinuation.class);
         final ReviewJobAssignments assignments = mock(ReviewJobAssignments.class);
         final ItemDescriptorRegistry items = mock(ItemDescriptorRegistry.class);
@@ -437,7 +440,12 @@ final class ComposerReplay {
             when(descriptor.copyCapabilities()).thenReturn(basis.capabilities());
             when(items.descriptorFor(any())).thenReturn(Optional.of(descriptor));
             when(admission.privateProgress(job)).thenAnswer(invocation -> progress());
-            when(admission.admittedResponse(job)).thenAnswer(invocation -> admissionResponse());
+            when(compositionAdmissions.compositionAdmission(job))
+                    .thenAnswer(invocation ->
+                            new CompositionAdmissions.CompositionAdmission(admissionResponse(), Set.of(), Map.of()));
+            when(compositionAdmissions.beforeAnswers(job))
+                    .thenAnswer(invocation ->
+                            new CompositionAdmissions.CompositionAdmission(admissionResponse(), Set.of(), Map.of()));
             JsonNode history = basis.history();
             if (history != null)
                 when(admission.publicFeedbackHistory(any()))
@@ -459,26 +467,41 @@ final class ComposerReplay {
         }
 
         CompositionSessions sessions() {
-            return new CompositionSessions(admission, properties, MAPPER, repairs, trace, plans(), Duration.ZERO);
+            return new CompositionSessions(
+                    admission, compositionAdmissions, properties, MAPPER, repairs, trace, plans(), Duration.ZERO);
         }
 
         CompositionClosing closing() {
-            return new CompositionClosing(admission, capacity, new SimpleMeterRegistry(), repairs, trace, plans());
+            return closing(new SimpleMeterRegistry());
+        }
+
+        CompositionClosing closing(MeterRegistry meters) {
+            return new CompositionClosing(admission, compositionAdmissions, capacity, meters, repairs, trace, plans());
         }
 
         private CompositionPlans plans() {
             return new CompositionPlans(
-                    admission, continuation, assignments, items, MAPPER, trace, custody, new SimpleMeterRegistry());
+                    admission,
+                    compositionAdmissions,
+                    continuation,
+                    assignments,
+                    items,
+                    MAPPER,
+                    trace,
+                    custody,
+                    new SimpleMeterRegistry());
         }
 
         private PreparedPackage accept(FeedbackPackage request) {
             accepted.add(request);
             int number = accepted.size();
-            var id = UUID.nameUUIDFromBytes(("feedback-" + number).getBytes(StandardCharsets.UTF_8));
-            return new PreparedPackage(
-                    "digest-" + number,
-                    PREPARED_AT,
-                    List.of(new PreparedFeedback(id, "digest-" + number, PREPARED_AT)));
+            var pieces = new ArrayList<PreparedFeedback>();
+            for (int index = 0; index < request.composition().size(); index++) {
+                var name = index == 0 ? Integer.toString(number) : number + "-" + index;
+                var id = UUID.nameUUIDFromBytes(("feedback-" + name).getBytes(StandardCharsets.UTF_8));
+                pieces.add(new PreparedFeedback(id, "digest-" + name, PREPARED_AT));
+            }
+            return new PreparedPackage("digest-" + number, PREPARED_AT, pieces);
         }
 
         /** The review on the work as its prepared rows read back: the latest public package preparation accepted. */

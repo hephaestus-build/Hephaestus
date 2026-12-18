@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.core.auth.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.core.auth.domain.IdentityRepository;
+import de.tum.cit.aet.hephaestus.core.auth.spi.HumanAccount;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProvider;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderRepository;
@@ -16,6 +17,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackState;
+import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
 import de.tum.cit.aet.hephaestus.workspace.AccountType;
@@ -27,6 +29,7 @@ import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspace.spi.MembershipRoster;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
@@ -38,6 +41,8 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
 class PeopleRegistryIntegrationTest extends BaseIntegrationTest {
@@ -68,6 +73,9 @@ class PeopleRegistryIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private JdbcTemplate jdbc;
 
+    @Autowired
+    private PlatformTransactionManager transactions;
+
     @Test
     void shouldKeepOneAccountWhenConcurrentRosterWritesAndClaimsUseTheSameIdentity() throws Exception {
         var identity = identity(null);
@@ -77,14 +85,15 @@ class PeopleRegistryIntegrationTest extends BaseIntegrationTest {
             for (int i = 0; i < 4; i++)
                 rosterResults.add(executor.submit(() -> {
                     start.await();
-                    return people.ensureHuman(identity, "Roster developer");
+                    return people.ensureHuman(identity, "Roster developer").requireAccountId();
                 }));
             start.countDown();
             long accountId = rosterResults.getFirst().get(30, TimeUnit.SECONDS);
             for (var result : rosterResults)
                 assertThat(result.get(30, TimeUnit.SECONDS)).isEqualTo(accountId);
             var claim = executor.submit(() -> people.claim(identity));
-            var roster = executor.submit(() -> people.ensureHuman(identity, "Renamed developer"));
+            var roster = executor.submit(
+                    () -> people.ensureHuman(identity, "Renamed developer").requireAccountId());
             assertThat(claim.get(30, TimeUnit.SECONDS)).isEqualTo(accountId);
             assertThat(roster.get(30, TimeUnit.SECONDS)).isEqualTo(accountId);
             assertThat(accounts.findById(accountId).orElseThrow().getStatus()).isEqualTo(Account.Status.ACTIVE);
@@ -96,11 +105,12 @@ class PeopleRegistryIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldKeepDisabledAuthorityWhenRosterSyncSeesAnIdentityAgain() {
         var identity = identity("team-1");
-        long accountId = people.ensureHuman(identity, "Developer");
+        long accountId = people.ensureHuman(identity, "Developer").requireAccountId();
         var row = identities.findByAccount_Id(accountId).getFirst();
         row.setDisabledAt(Instant.now());
         identities.saveAndFlush(row);
-        assertThatThrownBy(() -> people.ensureHuman(identity, "Developer")).isInstanceOf(ResponseStatusException.class);
+        assertThat(people.ensureHuman(identity, "Developer"))
+                .isEqualTo(new HumanAccount.Refused(HumanAccount.Refusal.DISABLED, accountId));
         assertThat(identities.findByExactKey(identity.providerId(), identity.subject(), "team-1"))
                 .hasSize(1);
         assertThat(accounts.findById(accountId).orElseThrow().getStatus()).isEqualTo(Account.Status.UNCLAIMED);
@@ -116,9 +126,9 @@ class PeopleRegistryIntegrationTest extends BaseIntegrationTest {
     void shouldMergeOverlappingMembershipsAndRetainLatestChoiceWhenAnUnclaimedAccountIsLinked() {
         var targetIdentity = identity(null);
         var sourceIdentity = gitLabIdentity();
-        long targetId = people.ensureHuman(targetIdentity, "Claimed developer");
+        long targetId = people.ensureHuman(targetIdentity, "Claimed developer").requireAccountId();
         people.claim(targetIdentity);
-        long sourceId = people.ensureHuman(sourceIdentity, "Roster developer");
+        long sourceId = people.ensureHuman(sourceIdentity, "Roster developer").requireAccountId();
         var target = accounts.findById(targetId).orElseThrow();
         target.setAiChoice(AiChoice.CLOUD);
         target.setAiChoiceAt(Instant.parse("2026-01-01T00:00:00Z"));
@@ -168,16 +178,17 @@ class PeopleRegistryIntegrationTest extends BaseIntegrationTest {
         assertThat(mergedAccount.isFeedbackDeliveryEnabled()).isFalse();
         assertThat(mergedAccount.isPublicActivityVisible()).isTrue();
         assertThat(identities.findByAccount_Id(targetId)).hasSize(2);
-        assertThat(people.ensureHuman(sourceIdentity, "Developer")).isEqualTo(targetId);
+        assertThat(people.ensureHuman(sourceIdentity, "Developer").requireAccountId())
+                .isEqualTo(targetId);
     }
 
     @Test
     void shouldPreserveDeliveredReceiptsAndRerankClaimsWhenUnclaimedAttributionIsAbsorbed() {
         var targetIdentity = identity(null);
-        long targetId = people.ensureHuman(targetIdentity, "Claimed developer");
+        long targetId = people.ensureHuman(targetIdentity, "Claimed developer").requireAccountId();
         people.claim(targetIdentity);
         var sourceIdentity = gitLabIdentity();
-        long sourceId = people.ensureHuman(sourceIdentity, "Roster developer");
+        long sourceId = people.ensureHuman(sourceIdentity, "Roster developer").requireAccountId();
         var workspace = new Workspace();
         workspace.setWorkspaceSlug("claim-merge-" + UUID.randomUUID());
         workspace.setAccountType(AccountType.ORG);
@@ -247,11 +258,13 @@ class PeopleRegistryIntegrationTest extends BaseIntegrationTest {
         var firstIdentity = identity(null);
         var secondIdentity = identity(null);
         var sourceIdentity = gitLabIdentity();
-        long firstId = people.ensureHuman(firstIdentity, "First claimed developer");
-        long secondId = people.ensureHuman(secondIdentity, "Second claimed developer");
+        long firstId =
+                people.ensureHuman(firstIdentity, "First claimed developer").requireAccountId();
+        long secondId =
+                people.ensureHuman(secondIdentity, "Second claimed developer").requireAccountId();
         people.claim(firstIdentity);
         people.claim(secondIdentity);
-        long sourceId = people.ensureHuman(sourceIdentity, "Roster developer");
+        long sourceId = people.ensureHuman(sourceIdentity, "Roster developer").requireAccountId();
         var start = new CountDownLatch(1);
         var attempts = new ArrayList<Future<Long>>();
         var successful = new ArrayList<Long>();
@@ -288,8 +301,8 @@ class PeopleRegistryIntegrationTest extends BaseIntegrationTest {
     void shouldRejectAbsorptionWhenBothAccountsAreClaimed() {
         var first = identity(null);
         var second = identity(null);
-        long firstId = people.ensureHuman(first, "First");
-        long secondId = people.ensureHuman(second, "Second");
+        long firstId = people.ensureHuman(first, "First").requireAccountId();
+        long secondId = people.ensureHuman(second, "Second").requireAccountId();
         people.claim(first);
         people.claim(second);
         assertThatThrownBy(() -> people.absorbUnclaimed(verifiedClaim(firstId, secondId, second)))
@@ -300,7 +313,7 @@ class PeopleRegistryIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldPreserveLeftMembershipControlsWhenAConnectedSourceSeesTheHumanAgain() {
-        long accountId = people.ensureHuman(identity(null), "Former member");
+        long accountId = people.ensureHuman(identity(null), "Former member").requireAccountId();
         var workspace = new Workspace();
         workspace.setWorkspaceSlug("left-" + UUID.randomUUID());
         workspace.setAccountType(AccountType.ORG);
@@ -330,6 +343,69 @@ class PeopleRegistryIntegrationTest extends BaseIntegrationTest {
                         new IdentityProvider(IdentityProviderType.GITLAB, "https://gitlab.com")));
         return new PersonIdentity(
                 Objects.requireNonNull(provider.getId()), UUID.randomUUID().toString(), null);
+    }
+
+    @Test
+    void shouldRefuseAnErasedIdentityAsAnOutcomeWithoutSpoilingTheCallersTransaction() {
+        var erased = identity(null);
+        long erasedAccountId = people.ensureHuman(erased, "Erased developer").requireAccountId();
+        jdbc.update(
+                "INSERT INTO identity_restriction(id,provider_id,provider_user_key,team_key,kind)"
+                        + " VALUES (?,?,?,'','ERASED')",
+                UUID.randomUUID(),
+                erased.providerId(),
+                erased.subject());
+        var other = identity(null);
+
+        // One roster pass that meets the erased person first and another person after them.
+        List<HumanAccount> outcomes = Objects.requireNonNull(new TransactionTemplate(transactions)
+                .execute(status -> List.of(
+                        people.ensureHuman(erased, "Erased developer"), people.ensureHuman(other, "Other developer"))));
+
+        assertThat(outcomes.getFirst())
+                .isEqualTo(new HumanAccount.Refused(HumanAccount.Refusal.ERASED, erasedAccountId));
+        long otherAccountId = outcomes.get(1).requireAccountId();
+        assertThat(accounts.findById(otherAccountId))
+                .as("the pass committed: the refusal did not mark it rollback-only")
+                .isPresent();
+    }
+
+    @Test
+    void shouldRefuseAnIdentityWhoseAccountIsBeingErasedAsAnOutcome() {
+        var identity = identity(null);
+        long accountId = people.ensureHuman(identity, "Developer").requireAccountId();
+        var account = accounts.findById(accountId).orElseThrow();
+        AccountFixtures.moveTo(account, Account.Status.DELETING);
+        accounts.saveAndFlush(account);
+
+        assertThat(people.ensureHuman(identity, "Developer"))
+                .isEqualTo(new HumanAccount.Refused(HumanAccount.Refusal.OWNER_ERASED, accountId));
+        assertThat(identities.findByExactKey(identity.providerId(), identity.subject(), ""))
+                .hasSize(1);
+    }
+
+    @Test
+    void shouldFindTheOwningAccountWithoutCreatingOne() {
+        var identity = identity(null);
+
+        assertThat(people.findHuman(identity)).isEmpty();
+        assertThat(identities.findByExactKey(identity.providerId(), identity.subject(), ""))
+                .isEmpty();
+
+        long accountId = people.ensureHuman(identity, "Developer").requireAccountId();
+        assertThat(people.findHuman(identity)).contains(accountId);
+    }
+
+    /** A provider's removal of a disabled identity still reaches its owner, so the removal ends their grant. */
+    @Test
+    void shouldFindTheOwnerOfADisabledIdentity() {
+        var identity = identity(null);
+        long accountId = people.ensureHuman(identity, "Developer").requireAccountId();
+        var row = identities.findByAccount_Id(accountId).getFirst();
+        row.setDisabledAt(Instant.now());
+        identities.saveAndFlush(row);
+
+        assertThat(people.findHuman(identity)).contains(accountId);
     }
 
     private PersonIdentity identity(@Nullable String team) {

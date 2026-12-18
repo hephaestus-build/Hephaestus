@@ -14,6 +14,8 @@ import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderRep
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SyncResult;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.common.ProcessingContext;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.Issue.UnstoredNotes;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.label.LabelRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreview.PullRequestReviewRepository;
@@ -29,7 +31,10 @@ import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabProperties;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabUserLookup;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.dto.GitLabWebhookUser;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.graphql.GitLabPageInfo;
+import de.tum.cit.aet.hephaestus.integration.scm.gitlab.issue.GitLabIssueProcessor;
+import de.tum.cit.aet.hephaestus.integration.scm.gitlab.issue.GitLabIssueSyncService;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.issuecomment.GitLabIssueCommentProcessor;
+import de.tum.cit.aet.hephaestus.integration.scm.gitlab.issuecomment.GitLabNoteSyncService;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.issuecomment.dto.GitLabNoteEventDTO;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.pullrequest.GitLabMergeRequestProcessor;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.pullrequest.GitLabMergeRequestSyncService;
@@ -39,6 +44,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.gitlab.user.GitLabUserService;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.GraphQlResponses;
+import de.tum.cit.aet.hephaestus.testconfig.ScriptedGraphQlClient;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
@@ -54,8 +60,8 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.NullSource;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
@@ -92,6 +98,9 @@ class GitLabDiscussionSyncServiceIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private PullRequestRepository pullRequests;
+
+    @Autowired
+    private IssueRepository issues;
 
     @Autowired
     private PullRequestReviewRepository reviews;
@@ -228,12 +237,14 @@ class GitLabDiscussionSyncServiceIntegrationTest extends BaseIntegrationTest {
     }
 
     @ParameterizedTest
-    @NullSource
-    @ValueSource(booleans = {false})
-    void shouldReadAnUnprovedDiscussionEvenWhenTheMergeRequestHasNoUserNotes(@Nullable Boolean whole) {
+    @CsvSource({",", "false,", "true, INTERNAL", "true, REFUSED"})
+    void shouldReadAnUnprovedDiscussionEvenWhenTheMergeRequestHasNoUserNotes(
+            @Nullable Boolean whole, @Nullable UnstoredNotes missing) {
         fixture(IdentityProviderType.GITLAB);
         long id = issue("PULL_REQUEST", 1, null);
-        if (whole != null) pullRequests.recordDiscussionRead(id, whole);
+        if (whole != null)
+            assertThat(pullRequests.recordMergeRequestDiscussion(workspaceId, id, whole, missing, null))
+                    .isOne();
         var pr = pullRequests.findByIdForReviewContext(id).orElseThrow();
         var repository = Objects.requireNonNull(pr.getRepository());
         var clients = mock(GitLabGraphQlClientProvider.class);
@@ -298,14 +309,82 @@ class GitLabDiscussionSyncServiceIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(SyncResult.Status.COMPLETED);
 
         verify(client).documentName("GetMergeRequestDiscussions");
+        assertThat(pullRequests.findById(id).orElseThrow().getDiscussionUnstoredNotes())
+                .isEqualTo(UnstoredNotes.NONE);
         assertThat(jdbc.queryForObject("SELECT discussion_read_whole FROM issue WHERE id = ?", Boolean.class, id))
                 .isTrue();
+    }
+
+    @ParameterizedTest
+    @EnumSource(
+            value = UnstoredNotes.class,
+            names = {"INTERNAL", "REFUSED"})
+    void shouldClearTheGapWhenTheLastUnstoredIssueNoteIsDeleted(UnstoredNotes missing) {
+        fixture(IdentityProviderType.GITLAB);
+        long id = issue("ISSUE", 1, null);
+        assertThat(issues.recordIssueDiscussion(workspaceId, id, 0, 0, missing, null))
+                .isOne();
+        var parent = issues.findDiscussionTarget(workspaceId, id).orElseThrow();
+        var clients = mock(GitLabGraphQlClientProvider.class);
+        var end = Map.of("hasNextPage", false);
+        var node = Map.of(
+                "id",
+                "gid://gitlab/Issue/1",
+                "iid",
+                "1",
+                "title",
+                "Work",
+                "state",
+                "opened",
+                "confidential",
+                false,
+                "userNotesCount",
+                0);
+        var listing = Map.of("issues", Map.of("nodes", List.of(node), "pageInfo", end, "count", 1));
+        var empty = Map.of("issue", Map.of("notes", Map.of("nodes", List.of(), "pageInfo", end, "count", 0)));
+        when(clients.forScope(workspaceId)).thenReturn(ScriptedGraphQlClient.of(request -> {
+            var data = switch (request.document()) {
+                case "GetProjectIssues" -> listing;
+                case "GetIssueNotes" -> empty;
+                default -> throw new AssertionError(request.document());
+            };
+            return Mono.just(GraphQlResponses.of(Map.of("project", data), List.of()));
+        }));
+        when(clients.getRateLimitRemaining(workspaceId)).thenReturn(5000);
+        var properties = new GitLabProperties(
+                "https://example.com",
+                Duration.ofSeconds(3),
+                Duration.ofSeconds(3),
+                Duration.ZERO,
+                Duration.ofMinutes(5));
+        var responses = new GitLabGraphQlResponseHandler(mock(GitLabExceptionClassifier.class));
+        var notes = new GitLabNoteSyncService(
+                clients,
+                responses,
+                mock(),
+                properties,
+                new TransactionTemplate(transactions),
+                projectAdmission,
+                issues);
+        var processor = mock(GitLabIssueProcessor.class);
+        when(processor.processFromSync(any(), any())).thenReturn(new GitLabItemWrite.Stored<>(parent));
+        var sync = new GitLabIssueSyncService(clients, responses, processor, notes, properties, projectAdmission);
+
+        assertThat(sync.syncIssues(workspaceId, parent.requireRepository(), null)
+                        .status())
+                .isEqualTo(SyncResult.Status.COMPLETED);
+
+        var stored = issues.findById(id).orElseThrow();
+        assertThat(stored.getDiscussionUnstoredNotes()).isEqualTo(UnstoredNotes.NONE);
+        assertThat(stored.getCommentsCount()).isZero();
     }
 
     @Test
     void shouldStoreOnlyTheThreadStarterAsAReviewWhenGitLabDiscussionIsSynced() {
         fixture(IdentityProviderType.GITLAB);
         long prId = issue("PULL_REQUEST", 1, null);
+        assertThat(pullRequests.recordMergeRequestDiscussion(workspaceId, prId, true, UnstoredNotes.REFUSED, null))
+                .isOne();
         long replyAuthorId = author(3, "reply-author");
         var clients = mock(GitLabGraphQlClientProvider.class);
         var client = mock(HttpGraphQlClient.class);
@@ -343,7 +422,7 @@ class GitLabDiscussionSyncServiceIntegrationTest extends BaseIntegrationTest {
                 "resolved",
                 false,
                 "notes",
-                Map.of("nodes", List.of(root, reply)));
+                Map.of("nodes", List.of(root, reply), "pageInfo", Map.of("hasNextPage", false)));
         when(clients.forScope(workspaceId)).thenReturn(client);
         when(client.documentName("GetMergeRequestDiscussions")).thenReturn(request);
         when(request.variable(anyString(), any())).thenReturn(request);
@@ -373,7 +452,7 @@ class GitLabDiscussionSyncServiceIntegrationTest extends BaseIntegrationTest {
                 new GitLabReviewReconciler(reviews, pullRequests, ignoredEvents),
                 properties,
                 projectAdmission,
-                mock(PullRequestRepository.class));
+                pullRequests);
         new TransactionTemplate(transactions).executeWithoutResult(status -> {
             var pr = pullRequests.findById(prId).orElseThrow();
             when(userLookup.findOrCreateUser(any(GitLabUserLookup.class), eq(providerId)))
@@ -386,6 +465,8 @@ class GitLabDiscussionSyncServiceIntegrationTest extends BaseIntegrationTest {
                             workspaceId, Objects.requireNonNull(pr.getRepository()), 1, pr))
                     .isEqualTo(2);
         });
+        assertThat(pullRequests.findById(prId).orElseThrow().getDiscussionUnstoredNotes())
+                .isEqualTo(UnstoredNotes.NONE);
         assertThat(jdbc.queryForList(
                         "SELECT author_id FROM pull_request_review WHERE pull_request_id=?", Long.class, prId))
                 .containsExactly(authorId);

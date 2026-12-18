@@ -41,6 +41,14 @@ describe("deliveryCheck", () => {
 		expect(deliveryCheck(unknownWrite())).toBe("available");
 	});
 
+	// The outbox deletes an ended send. The server then rechecks the copies alone.
+	it("offers a check when the send is gone with the write still unknown", () => {
+		expect(deliveryCheck({ ...unknownWrite(), sends: [] })).toBe("available");
+		expect(
+			deliveryCheck({ ...unknownWrite({ copy: { readback: "ABSENT" } }), sends: [] }),
+		).toBeUndefined();
+	});
+
 	// A withdrawal with no posted copy needs a check before it can remove anything.
 	it("offers a check on withdrawn feedback too", () => {
 		const withdrawn: ReviewFeedbackDetail = {
@@ -91,7 +99,6 @@ describe("deliveryCheck", () => {
 	it.each<[string, Checked]>([
 		["a conversation", unknownWrite({ destination: "CONVERSATION" })],
 		["the developer's practice pages", unknownWrite({ destination: "PRACTICE_PAGE" })],
-		["no send", { ...unknownWrite(), sends: [] }],
 		["a write proved absent", unknownWrite({ copy: { state: "FAILED", readback: "ABSENT" } })],
 		["an absent readback on the started write", unknownWrite({ copy: { readback: "ABSENT" } })],
 		["a provider reference", unknownWrite({ copy: { externalRef: "2481933" } })],

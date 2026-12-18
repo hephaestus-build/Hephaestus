@@ -3,11 +3,16 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { afterEach, assert, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { getOwnPracticeStandingsQueryKey } from "@/api/@tanstack/react-query.gen";
+import {
+	getFeedbackCardQueryKey,
+	getOwnPracticeStandingsQueryKey,
+} from "@/api/@tanstack/react-query.gen";
 import type {
 	PracticeProfileOverview,
 	PracticeGuidanceDto,
 	PracticeGroupStanding,
+	PracticePageCard,
+	PracticePageCopyOnly,
 	PracticePageFeedback,
 	ProfileReview,
 	ProfileReviewDetail,
@@ -23,6 +28,7 @@ import {
 } from "@/components/onboarding/get-started-record";
 import { reviewRangeStart } from "@/components/practice-profile/practice-profile-search";
 import { formatDayTime } from "@/lib/dates";
+import { isRecord } from "@/lib/is-record";
 import { currentUser } from "@/mocks/fixtures/auth";
 import { workspaceOnboarding } from "@/mocks/fixtures/onboarding";
 import { workspaceListItem } from "@/mocks/fixtures/workspaces";
@@ -45,7 +51,7 @@ import {
 	profileReviews,
 } from "@/stories/profile-reviews-story-mock-data";
 import { STORY_NOW } from "@/stories/story-clock";
-import { nextFrame } from "@/test/async";
+import { deferred, nextFrame } from "@/test/async";
 import { ObserverStub } from "@/test/observers";
 import { expectPendingRetry, holdReadRetry } from "@/test/read-retry";
 import { ROUTE_RENDER_WAIT, renderRouteAtWithRouter, loadRouteCode } from "@/test/router-harness";
@@ -1498,6 +1504,7 @@ describe("complete practice observations", () => {
 
 /** One piece of feedback on the page, about the practice the level opens. */
 const feedback: PracticePageFeedback = {
+	kind: "FEEDBACK",
 	unverifiedHistory: false,
 	id: "00000000-0000-0000-0000-000000000201",
 	headline: "Pull requests bundle a fix with a refactor",
@@ -1518,6 +1525,7 @@ const feedback: PracticePageFeedback = {
 	cleanNeeded: 3,
 	cleanWork: [],
 	evidence: [],
+	copy: null,
 };
 
 /** The practice's own picture and guide, as the server returns them for the open practice. */
@@ -2606,5 +2614,899 @@ describe("a profile without feedback", () => {
 		await screen.findByText("Practice reviews are off here", undefined, ROUTE_RENDER_WAIT);
 		expect(screen.queryByRole("link", { name: "setup summary" })).toBeNull();
 		screen.getByText(/Ask a workspace admin if you expected them\./u);
+	});
+});
+
+/** Waits as long as the behavior under test lasts: a settled command is read no more. */
+/* oxlint-disable promise/avoid-new, no-restricted-globals -- The elapsed time is the behavior: nothing arrives in it. */
+const elapsed = async (ms: number) =>
+	new Promise<void>((resolve) => {
+		setTimeout(resolve, ms);
+	});
+/* oxlint-enable promise/avoid-new, no-restricted-globals */
+
+const problem = (status: number, code: string) =>
+	HttpResponse.json(
+		{ type: "about:blank", title: "Conflict", status, label: { code, text: "Not now" } },
+		{ status, headers: { "Content-Type": "application/problem+json" } },
+	);
+
+/** A command of the card's own confirmation, as the server returns it. */
+const commandOf = (body: Record<string, unknown>, rest: Record<string, unknown>) => ({
+	operationId: body.operationId,
+	command: body.command,
+	confirmedAt: "2026-12-01T12:00:00Z",
+	...rest,
+});
+
+/** The page's summary of a card read: its state and a staged copy's deadline, or none for a 404. */
+function summaryOf(read: unknown) {
+	if (!isRecord(read)) {
+		return null;
+	}
+	return {
+		state: String(read.copyState),
+		deadline: typeof read.deadlineAt === "string" ? read.deadlineAt : null,
+	};
+}
+
+/** A card of the page, and the control that opens its copy on the work. */
+async function copyCard(headline = feedback.headline) {
+	const article = await screen.findByRole("article", { name: headline }, ROUTE_RENDER_WAIT);
+	const toggle = within(article).getByRole("button", { name: "Copy on the work" });
+	return { article, toggle };
+}
+
+/** The card's section, which the reader opens first if it is closed. */
+async function copySection(headline = feedback.headline) {
+	const { article, toggle } = await copyCard(headline);
+	if (toggle.getAttribute("aria-expanded") !== "true") {
+		await userEvent.click(toggle);
+	}
+	return within(await within(article).findByRole("region", { name: "Copy on the work" }));
+}
+
+const card = (id: string, headline: string): PracticePageFeedback => ({
+	...feedback,
+	id,
+	headline,
+});
+
+/** Previews a command and confirms it in its dialog. */
+async function confirm(section: Awaited<ReturnType<typeof copySection>>, label: string) {
+	await userEvent.click(await section.findByRole("button", { name: label }));
+	const dialog = await screen.findByRole("alertdialog");
+	await userEvent.click(within(dialog).getByRole("button", { name: label }));
+}
+
+/**
+ * The copy of a feedback card on the work, with its commands. The route owns the wire: which reads a
+ * card makes, what a confirmation sends, and how a command is read until it settles.
+ */
+describe("the copy on the work of a feedback card", () => {
+	const REVISION = "rev-1";
+	const WORK = { id: "pr-42", kind: "PULL_REQUEST", label: "#42" };
+	const WORDS = { summary: "The tests cover the new refund path.", notes: [] };
+
+	/** The card as the server writes it, in each state a command starts from. */
+	const posted = {
+		copyState: "POSTED",
+		revision: REVISION,
+		allowedCommands: ["WITHDRAW"],
+		item: WORK,
+		postedAt: "2026-12-01T10:00:00Z",
+		copies: [{ id: "c-1", kind: "REVIEW", postedAt: "2026-12-01T10:00:00Z" }],
+		problems: [],
+	};
+	const deadlinePassed = {
+		copyState: "DEADLINE_PASSED",
+		revision: REVISION,
+		allowedCommands: ["POST_EXACT", "REQUEST_NEW_COPY"],
+		item: WORK,
+		words: WORDS,
+	};
+	const withdrawn = {
+		copyState: "WITHDRAWN",
+		revision: "rev-2",
+		allowedCommands: ["POST_EXACT"],
+		item: WORK,
+		words: WORDS,
+		withdrawnAt: "2026-12-01T11:00:00Z",
+		withdrawnBy: "PERSON",
+	};
+	const stagedCopy = {
+		copyState: "STAGED",
+		revision: REVISION,
+		allowedCommands: [],
+		item: WORK,
+		deadlineAt: "2026-09-10T14:00:00Z",
+		words: WORDS,
+		problems: [],
+	};
+	const OPERATION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u;
+
+	const FIRST = "00000000-0000-4000-8000-000000000401";
+	const SECOND = "00000000-0000-4000-8000-000000000402";
+
+	interface CardWire {
+		/** What each card read returns now, by feedback id; a missing id is the uniform 404. */
+		cards: Map<string, unknown>;
+		/** A summary that the page states instead of its card's, by feedback id. */
+		summaries: Map<string, PracticePageCard["copy"]>;
+		/** How often the page was read. */
+		pageReads: number;
+		/** The bodies of every confirmation. */
+		posts: { feedbackId: string; body: Record<string, unknown> }[];
+		/** The ids of every card read. */
+		cardReads: string[];
+		/** The operation ids of every command read. */
+		commandReads: string[];
+		/**
+		 * What each command read returns, as the fields after the command's own: the last answer repeats.
+		 * A command that no answer names is unknown, the uniform 404.
+		 */
+		commandAnswers: Record<string, unknown>[];
+		/** Runs after the nth command read, to move the card as the server would. */
+		afterCommandRead: Record<number, () => void>;
+		/** While set, every card read waits for it. */
+		cardGate?: Promise<void>;
+		/** What a confirmation returns. */
+		confirmation: (body: Record<string, unknown>) => Response | Promise<Response>;
+		/** The command that every command read names. */
+		command: string;
+	}
+
+	/** Serves the page's cards, their card reads and the command endpoints. */
+	function serveCards(feedbackCards: PracticePageCard[], initial: Record<string, unknown>) {
+		const wire: CardWire = {
+			cards: new Map(Object.entries(initial)),
+			summaries: new Map(),
+			pageReads: 0,
+			posts: [],
+			cardReads: [],
+			commandReads: [],
+			commandAnswers: [],
+			confirmation: () => new Response(null, { status: 500 }),
+			command: "WITHDRAW",
+			afterCommandRead: {},
+		};
+		server.use(
+			// As the server does, the page states of each card what its card read returns.
+			http.get("*/workspaces/:workspaceSlug/practices/feedback/practice-page", () => {
+				wire.pageReads += 1;
+				return HttpResponse.json(
+					feedbackCards.map((item) => ({
+						...item,
+						copy: wire.summaries.get(item.id) ?? summaryOf(wire.cards.get(item.id)),
+					})),
+				);
+			}),
+			http.get(
+				"*/workspaces/:workspaceSlug/practices/feedback/:feedbackId/card",
+				async ({ params }) => {
+					const feedbackId = String(params.feedbackId);
+					wire.cardReads.push(feedbackId);
+					await wire.cardGate;
+					const read = wire.cards.get(feedbackId);
+					return read === undefined ? notFound() : HttpResponse.json(read);
+				},
+			),
+			http.post(
+				"*/workspaces/:workspaceSlug/practices/feedback/:feedbackId/card/commands",
+				async ({ params, request }) => {
+					const sent = await request.json();
+					const body = isRecord(sent) ? sent : {};
+					wire.posts.push({ feedbackId: String(params.feedbackId), body });
+					return wire.confirmation(body);
+				},
+			),
+			http.get(
+				"*/workspaces/:workspaceSlug/practices/feedback/:feedbackId/card/commands/:operationId",
+				({ params }) => {
+					wire.commandReads.push(String(params.operationId));
+					const reads = wire.commandReads.length;
+					const answer = wire.commandAnswers[Math.min(reads, wire.commandAnswers.length) - 1];
+					wire.afterCommandRead[reads]?.();
+					return answer === undefined
+						? notFound()
+						: HttpResponse.json(
+								commandOf({ operationId: params.operationId, command: wire.command }, answer),
+							);
+				},
+			),
+		);
+		return wire;
+	}
+
+	const settledAt = "2026-12-01T12:00:05Z";
+
+	it.each([
+		["WITHDRAW", "Withdraw", posted],
+		["POST_EXACT", "Post these exact words", deadlinePassed],
+		["REQUEST_NEW_COPY", "Request a new copy", deadlinePassed],
+	] as const)(
+		"sends %s once, with the revision the preview showed",
+		async (command, label, from) => {
+			const wire = serveCards([card(FIRST, feedback.headline)], { [FIRST]: from });
+			wire.command = command;
+			wire.confirmation = (body) =>
+				HttpResponse.json(commandOf(body, { state: "PENDING" }), { status: 202 });
+			wire.commandAnswers = [{ state: "DONE", settledAt }];
+			renderRouteAtWithRouter(PAGE);
+
+			await confirm(await copySection(), label);
+
+			await waitFor(() => expect(wire.posts).toHaveLength(1), SETTLE_WAIT);
+			expect(wire.posts.map(({ feedbackId }) => feedbackId)).toStrictEqual([FIRST]);
+			const [sent] = wire.posts.map(({ body }) => body);
+			expect(String(sent?.operationId)).toMatch(OPERATION_ID);
+			// Only these three: a command on the whole copy names no problem.
+			expect(sent).not.toHaveProperty("problemId");
+			expect(sent).toMatchObject({ revision: REVISION, command });
+			// Settled at its first read, the command is read no more, and the card is read again.
+			await waitFor(() => expect(wire.commandReads).toHaveLength(1), SETTLE_WAIT);
+			expect(wire.commandReads[0]).toBe(wire.posts[0]?.body.operationId);
+			await waitFor(() => expect(wire.cardReads.length).toBeGreaterThan(1), SETTLE_WAIT);
+		},
+	);
+
+	it("shows what the card read says while a command runs, and reads the card until it settles", async () => {
+		const wire = serveCards([card(FIRST, feedback.headline)], { [FIRST]: posted });
+		wire.confirmation = (body) => {
+			wire.cards.set(FIRST, {
+				...posted,
+				revision: "rev-2",
+				allowedCommands: [],
+				pendingCommand: commandOf(body, { state: "PENDING" }),
+			});
+			return HttpResponse.json(commandOf(body, { state: "PENDING" }), { status: 202 });
+		};
+		wire.commandAnswers = [{ state: "DONE", settledAt }];
+		renderRouteAtWithRouter(PAGE);
+		const section = await copySection();
+
+		await confirm(section, "Withdraw");
+
+		// What the card read says: a command runs, and nothing else is offered meanwhile.
+		await section.findByText("Taking the copy off the work…", undefined, SETTLE_WAIT);
+		expect(section.queryByRole("button", { name: "Withdraw" })).toBeNull();
+		// The card is read again while it lists the command, and the command itself is not read.
+		await waitFor(() => expect(wire.cardReads.length).toBeGreaterThan(2), { timeout: 15_000 });
+		expect(wire.commandReads).toHaveLength(0);
+		// It settles, and the card moves with it.
+		wire.cards.set(FIRST, withdrawn);
+		await section.findByText("You took the copy off the work.", undefined, { timeout: 15_000 });
+		await waitFor(() => expect(wire.commandReads).toHaveLength(1), SETTLE_WAIT);
+		// It settled: nothing is read again, and nothing was sent again.
+		const reads = wire.cardReads.length;
+		await elapsed(2500);
+		expect(wire.cardReads).toHaveLength(reads);
+		expect(wire.commandReads).toHaveLength(1);
+		expect(wire.posts).toHaveLength(1);
+	});
+
+	it("resumes the command that the card says is open, and sends nothing", async () => {
+		const operationId = "00000000-0000-4000-8000-0000000000aa";
+		const wire = serveCards([card(FIRST, feedback.headline)], {
+			[FIRST]: {
+				...posted,
+				allowedCommands: [],
+				pendingCommand: commandOf({ operationId, command: "WITHDRAW" }, { state: "PENDING" }),
+			},
+		});
+		renderRouteAtWithRouter(PAGE);
+
+		const section = await copySection();
+
+		await section.findByText("Taking the copy off the work…", undefined, SETTLE_WAIT);
+		await waitFor(() => expect(wire.cardReads.length).toBeGreaterThan(1), { timeout: 15_000 });
+		expect(wire.posts).toHaveLength(0);
+		// It settles in another tab: the card shows it, and this one never sent the command.
+		wire.cards.set(FIRST, withdrawn);
+		await section.findByText("You took the copy off the work.", undefined, { timeout: 15_000 });
+		expect(wire.posts).toHaveLength(0);
+		expect(wire.commandReads).toHaveLength(0);
+	});
+
+	it("says the copy cannot change now, and reads the card again", async () => {
+		const wire = serveCards([card(FIRST, feedback.headline)], { [FIRST]: posted });
+		wire.confirmation = () => problem(409, "card-command.rejected.not-allowed-now");
+		renderRouteAtWithRouter(PAGE);
+		const section = await copySection();
+		await waitFor(() => expect(wire.cardReads).toHaveLength(1), SETTLE_WAIT);
+
+		await confirm(section, "Withdraw");
+
+		await section.findByText(
+			"This is not possible now. The card shows what you can do.",
+			undefined,
+			SETTLE_WAIT,
+		);
+		// The card is read again, which is the fresh preview. No command is read: none started.
+		await waitFor(() => expect(wire.cardReads.length).toBeGreaterThan(1), SETTLE_WAIT);
+		expect(wire.commandReads).toStrictEqual([]);
+		expect(wire.posts).toHaveLength(1);
+	});
+
+	it("says a command is not available yet", async () => {
+		const wire = serveCards([card(FIRST, feedback.headline)], { [FIRST]: deadlinePassed });
+		wire.confirmation = () => problem(409, "card-command.rejected.not-yet-available");
+		renderRouteAtWithRouter(PAGE);
+		const section = await copySection();
+
+		await confirm(section, "Request a new copy");
+
+		await section.findByText("This is not available yet.", undefined, SETTLE_WAIT);
+		expect(wire.posts).toHaveLength(1);
+		expect(wire.commandReads).toStrictEqual([]);
+	});
+
+	it("says only that it could not confirm, for a refusal this build has no words for", async () => {
+		const wire = serveCards([card(FIRST, feedback.headline)], { [FIRST]: posted });
+		wire.confirmation = () => problem(409, "card-command.rejected.something-new");
+		renderRouteAtWithRouter(PAGE);
+		const section = await copySection();
+
+		await confirm(section, "Withdraw");
+
+		await section.findByText("We could not confirm this. Try again.", undefined, SETTLE_WAIT);
+	});
+
+	it("names why a command that settled refused did not change the copy", async () => {
+		const wire = serveCards([card(FIRST, feedback.headline)], { [FIRST]: posted });
+		wire.confirmation = (body) =>
+			HttpResponse.json(commandOf(body, { state: "PENDING" }), { status: 202 });
+		wire.commandAnswers = [{ state: "REFUSED", reason: "attempt-limit", settledAt }];
+		renderRouteAtWithRouter(PAGE);
+		const section = await copySection();
+
+		await confirm(section, "Withdraw");
+
+		await section.findByText("Hephaestus stopped after too many attempts.", undefined, SETTLE_WAIT);
+	});
+
+	it.each(["SOMETHING_NEW", "APPROVAL_REQUIRED"])(
+		"shows the generic state for the copy state %s, and offers no command",
+		async (copyState) => {
+			serveCards([card(FIRST, feedback.headline)], {
+				[FIRST]: { copyState, revision: REVISION, allowedCommands: [], item: WORK },
+			});
+			renderRouteAtWithRouter(PAGE);
+
+			const section = await copySection();
+
+			await section.findByText(
+				"The copy on the work has a state that this page cannot show.",
+				undefined,
+				SETTLE_WAIT,
+			);
+			expect(section.queryByRole("button")).toBeNull();
+			expect(screen.queryByText(/approv/iu)).toBeNull();
+		},
+	);
+
+	it("keeps reading the card while it lists a command in a state this build does not know, then stops", async () => {
+		const wire = serveCards([card(FIRST, feedback.headline)], { [FIRST]: posted });
+		wire.confirmation = (body) => {
+			wire.cards.set(FIRST, {
+				...posted,
+				allowedCommands: [],
+				pendingCommand: commandOf(body, { state: "CANCELLED" }),
+			});
+			return HttpResponse.json(commandOf(body, { state: "PENDING" }), { status: 202 });
+		};
+		wire.commandAnswers = [{ state: "CANCELLED", settledAt }];
+		renderRouteAtWithRouter(PAGE);
+		const section = await copySection();
+
+		await confirm(section, "Withdraw");
+
+		// The card lists the command, so it is not an end. A state that nothing here knows says only that a
+		// change runs, whatever command the card names.
+		await section.findByText("A change to the copy is running…", undefined, SETTLE_WAIT);
+		await waitFor(() => expect(wire.cardReads.length).toBeGreaterThan(2), { timeout: 15_000 });
+		expect(section.queryByText("Taking the copy off the work…")).toBeNull();
+		// The card stops listing it: nothing is left to wait for.
+		wire.cards.set(FIRST, withdrawn);
+		await section.findByText("You took the copy off the work.", undefined, { timeout: 15_000 });
+		await waitFor(() => expect(wire.commandReads).toHaveLength(1), SETTLE_WAIT);
+		const reads = wire.cardReads.length;
+		await elapsed(2500);
+		expect(wire.cardReads).toHaveLength(reads);
+		// No refusal is claimed for a state that nothing says is one.
+		expect(screen.queryByText(/did not work|could not confirm|stopped/iu)).toBeNull();
+	});
+
+	it("says there is no copy to show for a card the reader has no copy for", async () => {
+		const wire = serveCards([card(FIRST, feedback.headline)], {});
+		// The page read saw a copy that the card read no longer knows.
+		wire.summaries.set(FIRST, { state: "POSTED", deadline: null });
+		renderRouteAtWithRouter(PAGE);
+		const { article, toggle } = await copyCard();
+
+		await userEvent.click(toggle);
+
+		await within(article).findByText(
+			"There is no copy on the work to show.",
+			undefined,
+			SETTLE_WAIT,
+		);
+		expect(wire.cardReads).toStrictEqual([FIRST]);
+		expect(within(article).queryByRole("region", { name: "Copy on the work" })).toBeNull();
+	});
+
+	it("says the state of each copy on a cold load and reads no card", async () => {
+		const wire = serveCards(
+			[
+				card(FIRST, "Pull requests bundle a fix with a refactor"),
+				card(SECOND, "Tests miss the empty case"),
+			],
+			{ [FIRST]: stagedCopy, [SECOND]: posted },
+		);
+		const { queryClient } = renderRouteAtWithRouter(PAGE);
+
+		const staged = await copyCard("Pull requests bundle a fix with a refactor");
+		const onTheWork = await copyCard("Tests miss the empty case");
+		await waitFor(() => expect(queryClient.isFetching()).toBe(0), SETTLE_WAIT);
+
+		expect(staged.toggle.getAttribute("aria-expanded")).toBe("false");
+		within(staged.article).getByText(/If posting has not started by .+, the copy is not posted\./u);
+		within(onTheWork.article).getByText("The copy is on the work.");
+		expect(wire.cardReads).toStrictEqual([]);
+	});
+
+	it("opens a staged copy that has a deadline and reads the page no second time", async () => {
+		const wire = serveCards([card(FIRST, feedback.headline)], { [FIRST]: stagedCopy });
+		const { queryClient } = renderRouteAtWithRouter(PAGE);
+		await copyCard();
+		await waitFor(() => expect(queryClient.isFetching()).toBe(0), SETTLE_WAIT);
+		const { pageReads } = wire;
+
+		const section = await copySection();
+
+		await section.findByText(WORDS.summary, undefined, SETTLE_WAIT);
+		section.getByText(/If posting has not started by .+, the copy is not posted\./u);
+		await waitFor(() => expect(queryClient.isFetching()).toBe(0), SETTLE_WAIT);
+		expect(wire.cardReads).toStrictEqual([FIRST]);
+		expect(wire.pageReads).toBe(pageReads);
+	});
+
+	it("updates the closed line when a command settles after the reader closed the copy", async () => {
+		const wire = serveCards([card(FIRST, feedback.headline)], { [FIRST]: posted });
+		wire.confirmation = (body) => {
+			wire.cards.set(FIRST, {
+				...posted,
+				allowedCommands: [],
+				pendingCommand: commandOf(body, { state: "PENDING" }),
+			});
+			return HttpResponse.json(commandOf(body, { state: "PENDING" }), { status: 202 });
+		};
+		wire.commandAnswers = [{ state: "PENDING" }, { state: "DONE", settledAt }];
+		// The copy is off the work when the command says that it is done.
+		wire.afterCommandRead = {
+			2: () => {
+				wire.cards.set(FIRST, withdrawn);
+			},
+		};
+		renderRouteAtWithRouter(PAGE);
+		await confirm(await copySection(), "Withdraw");
+		await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull(), SETTLE_WAIT);
+		const { article, toggle } = await copyCard();
+
+		await userEvent.click(toggle);
+		const cardReads = wire.cardReads.length;
+
+		await within(article).findByText("You took the copy off the work.", undefined, {
+			timeout: 15_000,
+		});
+		expect(toggle.getAttribute("aria-expanded")).toBe("false");
+		expect(wire.cardReads).toHaveLength(cardReads);
+	});
+
+	it.each([
+		{ summary: "is null", reads: {} },
+		{
+			summary: "says that the review put none",
+			reads: {
+				[FIRST]: { copyState: "NONE", revision: REVISION, allowedCommands: [], item: WORK },
+			},
+		},
+	])("shows nothing about a copy on a card whose summary $summary", async ({ reads }) => {
+		const wire = serveCards([card(FIRST, feedback.headline)], reads);
+		renderRouteAtWithRouter(PAGE);
+
+		const article = await screen.findByRole(
+			"article",
+			{ name: feedback.headline },
+			ROUTE_RENDER_WAIT,
+		);
+
+		expect(within(article).queryByRole("button", { name: "Copy on the work" })).toBeNull();
+		expect(within(article).queryByText(/copy/iu)).toBeNull();
+		expect(wire.cardReads).toStrictEqual([]);
+	});
+
+	it("reads no card on a cold load, and only the card that the reader opens", async () => {
+		const wire = serveCards(
+			[
+				card(FIRST, "Pull requests bundle a fix with a refactor"),
+				card(SECOND, "Tests miss the empty case"),
+			],
+			{ [FIRST]: posted, [SECOND]: posted },
+		);
+		const { queryClient } = renderRouteAtWithRouter(PAGE);
+		const bundled = await copyCard("Pull requests bundle a fix with a refactor");
+		await copyCard("Tests miss the empty case");
+		// Every read that the page's own content asks for has come back.
+		await waitFor(() => expect(queryClient.isFetching()).toBe(0), SETTLE_WAIT);
+		expect(wire.cardReads).toStrictEqual([]);
+
+		await userEvent.click(bundled.toggle);
+
+		const section = await copySection("Pull requests bundle a fix with a refactor");
+		await section.findByText("The copy is on the work.", undefined, SETTLE_WAIT);
+		await waitFor(() => expect(queryClient.isFetching()).toBe(0), SETTLE_WAIT);
+		expect(wire.cardReads).toStrictEqual([FIRST]);
+
+		// Closed and opened again, it shows the copy as it is now.
+		await userEvent.click(bundled.toggle);
+		await waitFor(() =>
+			expect(
+				within(bundled.article).queryByRole("region", { name: "Copy on the work" }),
+			).toBeNull(),
+		);
+		wire.cards.set(FIRST, withdrawn);
+		await userEvent.click(bundled.toggle);
+
+		const again = await copySection("Pull requests bundle a fix with a refactor");
+		await again.findByText("You took the copy off the work.", undefined, SETTLE_WAIT);
+		expect(wire.cardReads).toStrictEqual([FIRST, FIRST]);
+
+		// Closed, the card says what that read found, not what the page said on load.
+		await userEvent.click(bundled.toggle);
+		await within(bundled.article).findByText(
+			"You took the copy off the work.",
+			undefined,
+			SETTLE_WAIT,
+		);
+		expect(within(bundled.article).queryByText("The copy is on the work.")).toBeNull();
+	});
+
+	it("updates the two cards of one review together after a command on one", async () => {
+		const wire = serveCards(
+			[
+				card(FIRST, "Pull requests bundle a fix with a refactor"),
+				card(SECOND, "Tests miss the empty case"),
+			],
+			{ [FIRST]: posted, [SECOND]: posted },
+		);
+		wire.confirmation = (body) => {
+			// One copy on the work: both cards read the same state, a command running.
+			const running = {
+				...posted,
+				allowedCommands: [],
+				pendingCommand: commandOf(body, { state: "PENDING" }),
+			};
+			wire.cards.set(FIRST, running);
+			wire.cards.set(SECOND, running);
+			return HttpResponse.json(commandOf(body, { state: "PENDING" }), { status: 202 });
+		};
+		wire.commandAnswers = [{ state: "DONE", settledAt }];
+		renderRouteAtWithRouter(PAGE);
+		const onFirst = await copySection("Pull requests bundle a fix with a refactor");
+		const onSecond = await copySection("Tests miss the empty case");
+		await onSecond.findByRole("button", { name: "Withdraw" }, SETTLE_WAIT);
+
+		await confirm(onFirst, "Withdraw");
+
+		await onSecond.findByText("Taking the copy off the work…", undefined, SETTLE_WAIT);
+		// The copy moves as the command settles.
+		wire.cards.set(FIRST, withdrawn);
+		wire.cards.set(SECOND, withdrawn);
+		await onFirst.findByText("You took the copy off the work.", undefined, { timeout: 15_000 });
+		await onSecond.findByText("You took the copy off the work.", undefined, { timeout: 15_000 });
+		// One confirmation, from the first card; the second only read its card again.
+		expect(wire.posts.map(({ feedbackId }) => feedbackId)).toStrictEqual([FIRST]);
+		expect(wire.cardReads.filter((id) => id === SECOND).length).toBeGreaterThan(1);
+	});
+
+	it("refuses a command that the second card of one copy sends from a read before the first", async () => {
+		const wire = serveCards(
+			[
+				card(FIRST, "Pull requests bundle a fix with a refactor"),
+				card(SECOND, "Tests miss the empty case"),
+			],
+			{ [FIRST]: posted, [SECOND]: posted },
+		);
+		const answer = deferred();
+		// The first confirmation waits.
+		wire.confirmation = async (body) => {
+			await answer.promise;
+			return HttpResponse.json(commandOf(body, { state: "PENDING" }), { status: 202 });
+		};
+		renderRouteAtWithRouter(PAGE);
+		const onFirst = await copySection("Pull requests bundle a fix with a refactor");
+		const onSecond = await copySection("Tests miss the empty case");
+		await onSecond.findByRole("button", { name: "Withdraw" }, SETTLE_WAIT);
+		await confirm(onFirst, "Withdraw");
+		await waitFor(() => expect(wire.posts).toHaveLength(1), SETTLE_WAIT);
+		// The copy has moved on: the server refuses the revision that the second card still showed.
+		wire.confirmation = () => problem(409, "card-command.rejected.stale-revision");
+
+		await confirm(onSecond, "Withdraw");
+
+		// Each card sent its own command, and the server refused the second. The card says so, and says
+		// to look again: it makes no claim about the first command.
+		await onSecond.findByText(
+			"The copy changed while you looked at it. Check it again, then confirm.",
+			undefined,
+			SETTLE_WAIT,
+		);
+		expect(wire.posts.map(({ feedbackId }) => feedbackId)).toStrictEqual([FIRST, SECOND]);
+		answer.resolve();
+	});
+
+	it("follows a command that another tab starts after this card's own command settled", async () => {
+		const operationB = "00000000-0000-4000-8000-0000000000bb";
+		const wire = serveCards([card(FIRST, feedback.headline)], { [FIRST]: posted });
+		wire.confirmation = (body) =>
+			HttpResponse.json(commandOf(body, { state: "PENDING" }), { status: 202 });
+		wire.commandAnswers = [{ state: "DONE", settledAt }];
+		const { queryClient } = renderRouteAtWithRouter(PAGE);
+		const section = await copySection();
+		wire.cards.set(FIRST, withdrawn);
+		await confirm(section, "Withdraw");
+		await section.findByText("You took the copy off the work.", undefined, SETTLE_WAIT);
+		await waitFor(() => expect(wire.commandReads).toHaveLength(1), SETTLE_WAIT);
+		const [operationA] = wire.commandReads;
+
+		// Another tab confirms a command, and this card reads the copy again while it runs.
+		wire.cards.set(FIRST, {
+			...withdrawn,
+			allowedCommands: [],
+			pendingCommand: commandOf(
+				{ operationId: operationB, command: "POST_EXACT" },
+				{ state: "PENDING" },
+			),
+		});
+		await queryClient.invalidateQueries({
+			queryKey: getFeedbackCardQueryKey({ path: { workspaceSlug: "acme", feedbackId: FIRST } }),
+		});
+
+		await section.findByText("Posting these words…", undefined, SETTLE_WAIT);
+		// It settles, which moves the card, and this tab sent nothing and read nothing of it.
+		wire.cards.set(FIRST, posted);
+		await section.findByText("The copy is on the work.", undefined, { timeout: 15_000 });
+		expect(wire.commandReads).toStrictEqual([operationA]);
+		expect(wire.posts).toHaveLength(1);
+	});
+
+	it("drops a refusal that a newer card read contradicts", async () => {
+		const wire = serveCards([card(FIRST, feedback.headline)], { [FIRST]: posted });
+		wire.confirmation = (body) =>
+			HttpResponse.json(commandOf(body, { state: "PENDING" }), { status: 202 });
+		wire.commandAnswers = [{ state: "REFUSED", reason: "attempt-limit", settledAt }];
+		const { queryClient } = renderRouteAtWithRouter(PAGE);
+		const section = await copySection();
+		await confirm(section, "Withdraw");
+		await section.findByText("Hephaestus stopped after too many attempts.", undefined, SETTLE_WAIT);
+
+		// Another tab changes the copy, and the next card read says so.
+		wire.cards.set(FIRST, withdrawn);
+		await queryClient.invalidateQueries({
+			queryKey: getFeedbackCardQueryKey({ path: { workspaceSlug: "acme", feedbackId: FIRST } }),
+		});
+
+		await section.findByText("You took the copy off the work.", undefined, SETTLE_WAIT);
+		expect(section.queryByText("Hephaestus stopped after too many attempts.")).toBeNull();
+	});
+
+	it("hides the copy when a command's own read is the uniform 404, until a card read returns", async () => {
+		const wire = serveCards([card(FIRST, feedback.headline)], { [FIRST]: posted });
+		wire.confirmation = (body) =>
+			HttpResponse.json(commandOf(body, { state: "PENDING" }), { status: 202 });
+		// No answer: the command read is the uniform 404.
+		wire.commandAnswers = [];
+		const gate = deferred();
+		// The card read that follows the 404 is held.
+		wire.afterCommandRead[1] = () => {
+			wire.cardGate = gate.promise;
+		};
+		renderRouteAtWithRouter(PAGE);
+		const section = await copySection();
+
+		await confirm(section, "Withdraw");
+
+		await waitFor(() => expect(wire.commandReads).toHaveLength(1), SETTLE_WAIT);
+		await waitFor(() => expect(wire.cardReads.length).toBeGreaterThan(2), SETTLE_WAIT);
+		// The card is read from nothing, and nothing of the copy is drawn until a read returns.
+		await waitFor(
+			() => expect(screen.queryByRole("region", { name: "Copy on the work" })).toBeNull(),
+			SETTLE_WAIT,
+		);
+		// The card read returns, and brings the copy back.
+		gate.resolve();
+		await section.findByText("The copy is on the work.", undefined, SETTLE_WAIT);
+	});
+
+	it("hides the copy when a confirmation is answered with the uniform 404, and names no refusal", async () => {
+		const wire = serveCards([card(FIRST, feedback.headline)], { [FIRST]: posted });
+		wire.confirmation = () => notFound();
+		const section = await (async () => {
+			renderRouteAtWithRouter(PAGE);
+			return copySection();
+		})();
+		const gate = deferred();
+		wire.cardGate = gate.promise;
+
+		await confirm(section, "Withdraw");
+
+		await waitFor(() => expect(wire.posts).toHaveLength(1), SETTLE_WAIT);
+		await waitFor(
+			() => expect(screen.queryByRole("region", { name: "Copy on the work" })).toBeNull(),
+			SETTLE_WAIT,
+		);
+		gate.resolve();
+		const again = await copySection();
+		await again.findByText("The copy is on the work.", undefined, SETTLE_WAIT);
+		expect(again.queryByText("We could not confirm this. Try again.")).toBeNull();
+	});
+
+	it("offers no command while a confirmation is on its way, and until the card has been read again", async () => {
+		const wire = serveCards([card(FIRST, feedback.headline)], { [FIRST]: posted });
+		const answer = deferred();
+		wire.confirmation = async (body) => {
+			await answer.promise;
+			wire.cards.set(FIRST, withdrawn);
+			return HttpResponse.json(commandOf(body, { state: "PENDING" }), { status: 202 });
+		};
+		wire.commandAnswers = [{ state: "DONE", settledAt }];
+		renderRouteAtWithRouter(PAGE);
+		const section = await copySection();
+
+		await confirm(section, "Withdraw");
+
+		// The POST is slow: the old card's command is gone, and the card says so.
+		await waitFor(() => expect(wire.posts).toHaveLength(1), SETTLE_WAIT);
+		await section.findByText("Sending your command…", undefined, SETTLE_WAIT);
+		expect(section.queryByRole("button")).toBeNull();
+		// It lands, and the card read that follows is held: still nothing to press.
+		const gate = deferred();
+		wire.cardGate = gate.promise;
+		answer.resolve();
+		await waitFor(() => expect(wire.cardReads.length).toBeGreaterThan(1), SETTLE_WAIT);
+		expect(section.queryByRole("button")).toBeNull();
+		expect(wire.posts).toHaveLength(1);
+		gate.resolve();
+		await section.findByRole("button", { name: "Post these exact words" }, SETTLE_WAIT);
+		expect(wire.posts).toHaveLength(1);
+	});
+
+	/** The heading of a card that shows only its copy on the work. */
+	const COPY_ONLY = "This page no longer shows this feedback";
+
+	/** A card whose words the page cannot show: only its work and the copy on it. */
+	const copyOnly = (id: string): PracticePageCopyOnly => ({
+		kind: "COPY_ONLY",
+		id,
+		item: { ...WORK, provider: "GITHUB" },
+		preparedAt: new Date("2026-09-09T14:10:00Z"),
+		copy: { state: "POSTED", deadline: null },
+	});
+
+	it("shows only the work and its copy on a copy-only card, and takes the copy off the work from it", async () => {
+		const wire = serveCards([copyOnly(FIRST)], { [FIRST]: posted });
+		wire.confirmation = (body) =>
+			HttpResponse.json(commandOf(body, { state: "PENDING" }), { status: 202 });
+		wire.commandAnswers = [{ state: "DONE", settledAt }];
+		renderRouteAtWithRouter(`${PAGE}?feedback=all`);
+		const { article } = await copyCard(COPY_ONLY);
+
+		within(article).getByText("#42");
+		within(article).getByText("The copy is on the work.");
+		expect(within(article).queryByText("Why this was raised")).toBeNull();
+		expect(within(article).queryByText("Next step")).toBeNull();
+		expect(within(article).queryByRole("button", { name: "Helpful" })).toBeNull();
+		expect(within(article).queryByRole("button", { name: "I fixed this" })).toBeNull();
+		expect(within(article).queryByRole("button", { name: "Disagree" })).toBeNull();
+		expect(within(article).queryByText("New")).toBeNull();
+
+		const section = await copySection(COPY_ONLY);
+		await userEvent.click(await section.findByRole("button", { name: "Withdraw" }));
+		const dialog = await screen.findByRole("alertdialog");
+		// The page no longer shows this feedback, so the preview says only what leaves the work.
+		within(dialog).getByText("These copies are removed from the work.");
+		expect(within(dialog).queryByText(/practice page keeps/u)).toBeNull();
+		await userEvent.click(within(dialog).getByRole("button", { name: "Withdraw" }));
+
+		await waitFor(() => expect(wire.posts).toHaveLength(1), SETTLE_WAIT);
+		expect(wire.posts.map(({ feedbackId }) => feedbackId)).toStrictEqual([FIRST]);
+		expect(wire.posts[0]?.body).toMatchObject({ revision: REVISION, command: "WITHDRAW" });
+	});
+
+	it("puts the copy back from a copy-only card after the reader took it off the work", async () => {
+		const wire = serveCards(
+			[{ ...copyOnly(FIRST), copy: { state: "WITHDRAWN", deadline: null } }],
+			{
+				// A copy-only card's read carries none of the copy's words.
+				[FIRST]: { ...withdrawn, words: { notes: [] } },
+			},
+		);
+		wire.command = "POST_EXACT";
+		wire.confirmation = (body) =>
+			HttpResponse.json(commandOf(body, { state: "PENDING" }), { status: 202 });
+		wire.commandAnswers = [{ state: "DONE", settledAt }];
+		renderRouteAtWithRouter(`${PAGE}?feedback=all`);
+		const { article } = await copyCard(COPY_ONLY);
+		within(article).getByText("You took the copy off the work.");
+		const section = await copySection(COPY_ONLY);
+		expect(section.queryByText(/practice page keeps/u)).toBeNull();
+		// The reader never saw the words on this card, so the restore speaks of the copy.
+		expect(section.queryByRole("button", { name: "Post these exact words" })).toBeNull();
+
+		await userEvent.click(
+			await section.findByRole("button", { name: "Put the copy back on the work" }),
+		);
+		const dialog = await screen.findByRole("alertdialog", {
+			name: "Put the copy back on the work?",
+		});
+		expect(within(dialog).queryByText(/words/u)).toBeNull();
+		await userEvent.click(
+			within(dialog).getByRole("button", { name: "Put the copy back on the work" }),
+		);
+
+		await waitFor(() => expect(wire.posts).toHaveLength(1), SETTLE_WAIT);
+		expect(wire.posts[0]?.body).toMatchObject({ revision: "rev-2", command: "POST_EXACT" });
+	});
+
+	it("lists a copy-only card among all the feedback only", async () => {
+		serveCards([card(FIRST, feedback.headline), copyOnly(SECOND)], {
+			[FIRST]: posted,
+			[SECOND]: posted,
+		});
+		renderRouteAtWithRouter(PAGE);
+		await copyCard();
+		expect(screen.queryByRole("article", { name: COPY_ONLY })).toBeNull();
+
+		await userEvent.click(screen.getByRole("tab", { name: /^All/u }));
+
+		await copyCard(COPY_ONLY);
+		await copyCard();
+	});
+
+	it("offers no answer on a replaced card, and keeps its copy and its words", async () => {
+		serveCards([{ ...card(FIRST, feedback.headline), kind: "REPLACED" }], { [FIRST]: posted });
+		renderRouteAtWithRouter(`${PAGE}?feedback=all`);
+		const { article } = await copyCard();
+
+		within(article).getByText("Reviewers had to follow two intentions in one diff.");
+		expect(within(article).queryByRole("button", { name: "Helpful" })).toBeNull();
+		expect(within(article).queryByRole("button", { name: "I fixed this" })).toBeNull();
+		expect(within(article).queryByRole("button", { name: "Disagree" })).toBeNull();
+		const section = await copySection();
+		await section.findByRole("button", { name: "Withdraw" }, SETTLE_WAIT);
+	});
+
+	it("sends one confirmation for a double click on Confirm", async () => {
+		const wire = serveCards([card(FIRST, feedback.headline)], { [FIRST]: posted });
+		const answer = deferred();
+		wire.confirmation = async (body) => {
+			// A slow answer: the second click arrives while the first is in flight.
+			await answer.promise;
+			return HttpResponse.json(commandOf(body, { state: "PENDING" }), { status: 202 });
+		};
+		wire.commandAnswers = [{ state: "DONE", settledAt }];
+		renderRouteAtWithRouter(PAGE);
+		const section = await copySection();
+		await userEvent.click(await section.findByRole("button", { name: "Withdraw" }));
+		const dialog = await screen.findByRole("alertdialog");
+		const button = within(dialog).getByRole("button", { name: "Withdraw" });
+
+		await userEvent.dblClick(button);
+		await waitFor(() => expect(wire.posts).toHaveLength(1), SETTLE_WAIT);
+		answer.resolve();
+
+		await elapsed(600);
+		expect(wire.posts).toHaveLength(1);
 	});
 });

@@ -13,7 +13,7 @@ export interface PreviewRow {
 	included: boolean;
 	/** Whether a parent is left out, so this element is left out with it. */
 	locked: boolean;
-	/** A table's header choices, which only the member sets. */
+	/** A table's header choices: those Hephaestus detected, as the member left or changed them. */
 	headers?: { row: boolean; column: boolean };
 }
 
@@ -90,7 +90,7 @@ function endName(element: CapturedElement | undefined): string {
 
 type Cell = Extract<CapturedElement, { kind: "cell" }>;
 
-/** A header cell's text, if the header is confirmed and that cell is in the document and not empty. */
+/** A header cell's text, if the table has that header and the cell is in the document and not empty. */
 function headerText(byId: ReadonlyMap<string, CapturedElement>, id: string): string | undefined {
 	const header = byId.get(id);
 	const first = header?.kind === "cell" ? (header.text.split("\n", 1)[0] ?? "").trim() : "";
@@ -98,7 +98,7 @@ function headerText(byId: ReadonlyMap<string, CapturedElement>, id: string): str
 }
 
 /**
- * "row header × column header" where the member confirmed headers (PLUGIN-DESIGN § 3), the position otherwise. A header
+ * "row header × column header" where the table has headers (PLUGIN-DESIGN § 3), the position otherwise. A header
  * is read only from the document, so the label never shows a cell the member left out. The server's
  * `FigmaSelectionIndexer` names cells by the same rule.
  */
@@ -125,6 +125,16 @@ function cellLabel(cell: Cell, byId: ReadonlyMap<string, CapturedElement>): stri
 		return position;
 	}
 	return `${rowHeader ?? `Row ${cell.row + 1}`} × ${columnHeader ?? `column ${cell.column + 1}`}`;
+}
+
+/** A note's name, with the cell it sits in. The server's `FigmaSelectionIndexer` names a placed note the same way. */
+function placedName(
+	name: string,
+	cell: string | undefined,
+	byId: ReadonlyMap<string, CapturedElement>,
+): string {
+	const placed = cell === undefined ? undefined : byId.get(cell);
+	return placed?.kind === "cell" ? `${name} in ${cellLabel(placed, byId)}` : name;
 }
 
 /**
@@ -162,13 +172,13 @@ function rowText(
 			return `${cellLabel(element, byId)}: ${shown(element.text)}`;
 		}
 		case "sticky": {
-			return `Sticky note: ${shown(element.text)}`;
+			return `${placedName("Sticky note", element.cell, byId)}: ${shown(element.text)}`;
 		}
 		case "shape": {
-			return `Shape: ${shown(element.text)}`;
+			return `${placedName("Shape", element.cell, byId)}: ${shown(element.text)}`;
 		}
 		case "text": {
-			return `Text: ${shown(element.text)}`;
+			return `${placedName("Text", element.cell, byId)}: ${shown(element.text)}`;
 		}
 		case "connector": {
 			// Every line of the label on one line, as the server's indexer writes it.

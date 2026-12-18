@@ -156,7 +156,7 @@ public class CardCommandService {
                 copy.getId(),
                 developerId,
                 new FeedbackDecisionInput(
-                        action, null, action == FeedbackDecisionAction.WITHDRAW ? WITHDRAW_NOTE : RESTORE_NOTE, null));
+                        action, null, action == FeedbackDecisionAction.WITHDRAW ? WITHDRAW_NOTE : RESTORE_NOTE));
     }
 
     private static List<CardProblemDTO> problems(FeedbackCardDTO card) {

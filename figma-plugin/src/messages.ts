@@ -2,8 +2,11 @@ import type { RelaunchWrite } from "./node-capabilities.ts";
 import type { PreviewDocuments } from "./previewer.ts";
 import type { SelectionSummary } from "./selection-summary.ts";
 
+export type ShowResult = "shown" | "partial" | "missing" | "failed" | "cancelled";
+
 /** What the plugin's main thread tells the panel. A preview stays in the panel: nothing leaves the file. */
 export type MainMessage =
+	| { type: "shown"; id: number; result: ShowResult }
 	| { type: "selection"; summary: SelectionSummary }
 	| { type: "relaunch"; result: RelaunchWrite | "NOT_ONE_TAGGABLE_NODE" }
 	| {
@@ -33,6 +36,7 @@ export function panelSize(value: unknown) {
 }
 
 export type UiMessage =
+	| { type: "show"; id: number; nodes: string[] }
 	| { type: "relaunch"; enabled: boolean }
 	| PreviewRequest
 	| ({ type: "resize"; save: boolean } & typeof DEFAULT_SIZE);
@@ -93,6 +97,20 @@ function parsePreview(value: object): PreviewRequest | undefined {
 		: { type: "preview", excluded: ids, headers };
 }
 
+function parseShow(id: unknown, nodes: unknown): UiMessage | undefined {
+	if (
+		typeof id !== "number" ||
+		!Number.isSafeInteger(id) ||
+		!isList(nodes) ||
+		nodes.length === 0 ||
+		nodes.length > MAX_CHOICES ||
+		!nodes.every(isId)
+	) {
+		return undefined;
+	}
+	return { type: "show", id, nodes: [...new Set(nodes)] };
+}
+
 /**
  * The panel is a separate frame, so its messages cross a trust boundary: anything that is not exactly a known message is
  * ignored.
@@ -105,6 +123,9 @@ export function parseUiMessage(value: unknown): UiMessage | undefined {
 		return parsePreview(value);
 	}
 	const keys = Object.keys(value).length;
+	if (value.type === "show" && keys === 3 && "id" in value && "nodes" in value) {
+		return parseShow(value.id, value.nodes);
+	}
 	if (value.type === "resize" && keys === 4 && "save" in value && typeof value.save === "boolean") {
 		const size = panelSize(value);
 		return size && { type: "resize", ...size, save: value.save };

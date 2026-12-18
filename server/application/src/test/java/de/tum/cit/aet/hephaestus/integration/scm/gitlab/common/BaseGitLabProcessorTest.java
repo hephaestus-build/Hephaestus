@@ -20,7 +20,11 @@ import de.tum.cit.aet.hephaestus.integration.scm.gitlab.user.GitLabUserService;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
@@ -31,6 +35,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
+import tools.jackson.databind.ObjectMapper;
 
 @Tag("unit")
 class BaseGitLabProcessorTest extends BaseUnitTest {
@@ -159,6 +164,48 @@ class BaseGitLabProcessorTest extends BaseUnitTest {
             GitLabWebhookUser dto = new GitLabWebhookUser(90001L, null, "Muster, Max (Erika)", null, null);
             User result = processor.callFindOrCreateUser(dto);
             assertThat(result).isNull();
+        }
+    }
+
+    @Nested
+    class Assignees {
+
+        @Test
+        void shouldAssignNoErasedPersonAndKeepTheOthers() {
+            User erased = new User();
+            erased.setId(-90002L);
+            User other = new User();
+            other.setId(-90003L);
+            GitLabWebhookUser erasedDto = new GitLabWebhookUser(90002L, "erased", "Erased", null, null);
+            GitLabWebhookUser otherDto = new GitLabWebhookUser(90003L, "other", "Other", null, null);
+            when(gitLabUserService.erased(1L, 90002L)).thenReturn(true);
+            when(gitLabUserService.findOrCreateUser(otherDto, 1L)).thenReturn(other);
+            Set<User> assignees = new HashSet<>(Set.of(erased));
+
+            boolean changed = processor.callUpdateAssignees(List.of(erasedDto, otherDto), assignees);
+
+            assertThat(changed).isTrue();
+            assertThat(assignees).containsExactly(other);
+            verify(gitLabUserService, never()).findOrCreateUser(erasedDto, 1L);
+        }
+
+        @Test
+        void shouldSkipANullEntryAndKeepTheOtherAssignees() {
+            User other = new User();
+            other.setId(-90004L);
+            GitLabWebhookUser otherDto = new GitLabWebhookUser(90004L, "other", "Other", null, null);
+            when(gitLabUserService.findOrCreateUser(otherDto, 1L)).thenReturn(other);
+            // A webhook body can hold a null entry; Jackson keeps it in the list.
+            List<GitLabWebhookUser> listed = Arrays.asList(new ObjectMapper()
+                    .readValue(
+                            "[null, {\"id\": 90004, \"username\": \"other\", \"name\": \"Other\"}]",
+                            GitLabWebhookUser[].class));
+            Set<User> assignees = new HashSet<>();
+
+            boolean changed = processor.callUpdateAssignees(listed, assignees);
+
+            assertThat(changed).isTrue();
+            assertThat(assignees).containsExactly(other);
         }
     }
 
@@ -304,6 +351,10 @@ class BaseGitLabProcessorTest extends BaseUnitTest {
                 @Nullable String avatarUrl,
                 @Nullable String webUrl) {
             return findOrCreateUser(GitLabUserLookup.of(globalId, username, name, avatarUrl, webUrl, null), 1L);
+        }
+
+        boolean callUpdateAssignees(List<GitLabWebhookUser> dtos, Set<User> assignees) {
+            return updateAssignees(dtos, assignees, 1L);
         }
 
         @Nullable

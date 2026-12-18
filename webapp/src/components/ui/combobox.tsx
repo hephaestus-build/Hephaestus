@@ -72,6 +72,14 @@ interface MultipleComboboxProps<Item> extends ComboboxBaseProps<Item> {
 }
 
 /**
+ * **Use it** to find one or more choices by typing.
+ * **Not for** a short list without search. Use Select.
+ *
+ * **Do** give the search field and the list separate names.
+ * **Don't** use the display name as an identifier when two options can share it.
+ *
+ * [UI SDK](https://ui-sdk.dev/docs/components/combobox) · [ARIA pattern](https://www.w3.org/WAI/ARIA/apg/patterns/combobox/)
+ *
  * A button that opens a list with a search field in it, over object items.
  *
  * UI SDK's combobox is an input with a list; this is its "input in the popup" form, which its docs
@@ -152,6 +160,7 @@ function ComboboxIcon({ className, ...props }: ComponentProps<"span">) {
 	);
 }
 
+/** Opens the search field and displays the current selection. */
 function ComboboxTrigger({
 	className,
 	size = "default",
@@ -263,6 +272,7 @@ function ComboboxList<Item>({ className, children, ...props }: ComboboxListProps
 	);
 }
 
+/** Shows a message when the search has no matches. */
 function ComboboxEmpty({
 	className,
 	...props
@@ -275,6 +285,7 @@ function ComboboxEmpty({
 	);
 }
 
+/** One matching choice with its original item as the value. */
 function ComboboxItem<Item>({
 	className,
 	children,
@@ -294,6 +305,7 @@ function ComboboxItem<Item>({
 	);
 }
 
+/** Shows a check beside a selected option. */
 function ComboboxItemIndicator({
 	className,
 	...props

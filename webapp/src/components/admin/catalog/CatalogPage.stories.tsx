@@ -295,6 +295,20 @@ export const NothingHasBeenChanged = meta.story({
 	},
 });
 
+/** Excluding one practice runs at once: the route offers Undo, so no dialog asks first. */
+export const ExcludingAPracticeRunsAtOnce = meta.story({
+	parameters: { chromatic: { disableSnapshot: true } },
+	play: async ({ args, canvas }) => {
+		await userEvent.click(
+			await canvas.findByRole("switch", {
+				name: "Include Keep a change to one concern for workspaces",
+			}),
+		);
+		await expect(args.onPracticeStatusChange).toHaveBeenCalledWith(smallFocusedPrs, false);
+		await expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+	},
+});
+
 export const ExcludingAGroupListsItsPractices = meta.story({
 	parameters: { chromatic: { disableSnapshot: true } },
 	play: async ({ canvas }) => {

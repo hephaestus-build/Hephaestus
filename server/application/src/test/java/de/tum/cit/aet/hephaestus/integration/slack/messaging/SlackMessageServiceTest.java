@@ -13,6 +13,7 @@ import com.slack.api.Slack;
 import com.slack.api.SlackConfig;
 import com.slack.api.model.ResponseMetadata;
 import com.slack.api.model.view.View;
+import de.tum.cit.aet.hephaestus.core.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.core.action.DeliveryMarkers.SlackConversation;
 import de.tum.cit.aet.hephaestus.integration.core.connection.CredentialReader.BoundBot;
 import de.tum.cit.aet.hephaestus.integration.core.egress.OutboundEgressGuard;
@@ -26,6 +27,8 @@ import de.tum.cit.aet.hephaestus.mentor.spi.Route;
 import de.tum.cit.aet.hephaestus.mentor.spi.Transport;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -580,15 +583,24 @@ class SlackMessageServiceTest extends BaseUnitTest {
                         case "/api/auth.test" -> json("{\"ok\":true,\"team_id\":\"T1\"}");
                         case "/api/chat.postMessage" -> {
                             posts.incrementAndGet();
-                            assertThat(bodyOf(request))
-                                    .contains("channel=D1", "thread_ts=90.000001", "mentor_effect", "opaque");
+                            assertThat(URLDecoder.decode(bodyOf(request), StandardCharsets.UTF_8))
+                                    .contains(
+                                            "channel=D1",
+                                            "thread_ts=90.000001",
+                                            "\"event_type\":\"hephaestus_delivery\"",
+                                            "\"v\":1",
+                                            "\"kind\":\"answer\"",
+                                            "\"key\":\"opaque\"",
+                                            "\"covers\":[\"100.000001\"]")
+                                    .doesNotContain("mentor_effect");
                             yield json("{\"ok\":true,\"ts\":\"110.000001\"}");
                         }
                         case "/api/conversations.replies" -> {
                             assertThat(bodyOf(request)).contains("channel=D1", "ts=90.000001", "oldest=100.000001");
                             yield json("""
                                     {"ok":true,"messages":[{"ts":"110.000001","user":"UBOT","thread_ts":"90.000001",
-                                    "metadata":{"event_type":"mentor_effect","event_payload":{"marker":"opaque"}}}]}
+                                    "metadata":{"event_type":"hephaestus_delivery","event_payload":
+                                    {"v":1,"kind":"answer","key":"opaque","covers":["100.000001"]}}}]}
                                     """);
                         }
                         default -> new MockResponse.Builder().code(400).build();
@@ -598,7 +610,12 @@ class SlackMessageServiceTest extends BaseUnitTest {
             api.start();
             try (var local = serviceWithLocalSlack(localConfig(api, SlackMessageService.NATIVE_CALL_TIMEOUT_MS))) {
                 var route = bind(local, "90.000001");
-                assertThatThrownBy(() -> route.post(List.of(), "fixed notice", "opaque", () -> true))
+                assertThatThrownBy(() -> route.post(
+                                List.of(),
+                                "fixed notice",
+                                new DeliveryKeys.SlackPayload(
+                                        DeliveryKeys.SlackKind.ANSWER, "opaque", List.of("100.000001"), null),
+                                () -> true))
                         .isInstanceOfSatisfying(
                                 SlackSendException.class,
                                 error -> assertThat(error.slackError()).isEqualTo("invalid_receipt"));
@@ -641,7 +658,52 @@ class SlackMessageServiceTest extends BaseUnitTest {
                         return json("{\"ok\":true,\"team_id\":\"T1\"}");
                     return json("""
                             {"ok":true,"has_more":false,"messages":[{"user":"UBOT",
-                            "metadata":{"event_type":"mentor_effect","event_payload":{"marker":"opaque"}}}]}
+                            "metadata":{"event_type":"hephaestus_delivery","event_payload":{"v":1,"kind":"receipt","key":"opaque"}}}]}
+                            """);
+                }
+            });
+            api.start();
+            try (var local = serviceWithLocalSlack(localConfig(api, SlackMessageService.NATIVE_CALL_TIMEOUT_MS))) {
+                assertThat(bind(local, null).readPost("opaque", 1))
+                        .isEqualTo(new SlackMessageService.Matches(List.of(), true));
+            }
+        }
+    }
+
+    @Test
+    void shouldFindOnlyTheDeliveryOfTheKeyAndLeaveAKeylessOneUnconfirmed() throws Exception {
+        try (MockWebServer api = new MockWebServer()) {
+            api.setDispatcher(new Dispatcher() {
+                @Override
+                public MockResponse dispatch(RecordedRequest request) {
+                    if (request.getUrl().encodedPath().equals("/api/auth.test"))
+                        return json("{\"ok\":true,\"team_id\":\"T1\"}");
+                    return json("""
+                            {"ok":true,"has_more":false,"messages":[
+                            {"ts":"110.000001","user":"UBOT",
+                            "metadata":{"event_type":"hephaestus_delivery","event_payload":{"v":1,"kind":"receipt","key":"other"}}},
+                            {"ts":"111.000001","user":"UBOT",
+                            "metadata":{"event_type":"mentor_effect","event_payload":{"marker":"opaque"}}},
+                            {"ts":"112.000001","user":"UBOT",
+                            "metadata":{"event_type":"hephaestus_delivery","event_payload":{"v":1,"kind":"receipt","key":"opaque"}}}]}
+                            """);
+                }
+            });
+            api.start();
+            try (var local = serviceWithLocalSlack(localConfig(api, SlackMessageService.NATIVE_CALL_TIMEOUT_MS))) {
+                assertThat(bind(local, null).readPost("opaque", 1))
+                        .isEqualTo(new SlackMessageService.Matches(List.of("112.000001"), false));
+            }
+        }
+        try (MockWebServer api = new MockWebServer()) {
+            api.setDispatcher(new Dispatcher() {
+                @Override
+                public MockResponse dispatch(RecordedRequest request) {
+                    if (request.getUrl().encodedPath().equals("/api/auth.test"))
+                        return json("{\"ok\":true,\"team_id\":\"T1\"}");
+                    return json("""
+                            {"ok":true,"has_more":false,"messages":[{"ts":"110.000001","user":"UBOT",
+                            "metadata":{"event_type":"hephaestus_delivery","event_payload":{"v":1,"kind":"receipt"}}}]}
                             """);
                 }
             });
@@ -679,10 +741,14 @@ class SlackMessageServiceTest extends BaseUnitTest {
         var asked = new AtomicInteger();
         try (var local = serviceWithLocalSlack(config)) {
             var route = bind(local, null);
-            assertThatThrownBy(() -> route.post(List.of(), "fixed notice", "opaque", () -> {
-                        asked.incrementAndGet();
-                        return true;
-                    }))
+            assertThatThrownBy(() -> route.post(
+                            List.of(),
+                            "fixed notice",
+                            new DeliveryKeys.SlackPayload(DeliveryKeys.SlackKind.RECEIPT, "opaque", List.of(), null),
+                            () -> {
+                                asked.incrementAndGet();
+                                return true;
+                            }))
                     .isInstanceOfSatisfying(
                             SlackSendException.class,
                             error -> assertThat(error.slackError()).isEqualTo("transport_failure"));
@@ -727,6 +793,58 @@ class SlackMessageServiceTest extends BaseUnitTest {
                             "include_all_metadata=1");
             if (threaded) assertThat(body).contains("ts=90.000001");
         }
+    }
+
+    @Test
+    void shouldFindTheRestoreMarkerWhenTheRecordedTeamBotWroteIt() throws Exception {
+        try (MockWebServer api = new MockWebServer()) {
+            api.start();
+            api.enqueue(json("""
+                {"ok":true,"messages":[
+                  {"user":"UOTHER","ts":"110.000001","text":"marker"},
+                  {"user":"UBOT","ts":"111.000002","text":"marker"}
+                ]}
+                """));
+            when(credentialProvider.resolveRestoreTeam(7L, "T1"))
+                    .thenReturn(Optional.of(new BoundBot("UBOT", new BearerToken("test-token", null))));
+            var config = SlackMessageService.nativeConfig(
+                    new SlackProperties(api.url("/").toString()));
+
+            try (var local = serviceWithLocalSlack(config)) {
+                assertThat(local.readRestoreMessages(7L, "T1", "C1", null, "100.0", m -> "marker".equals(m.getText())))
+                        .isEqualTo(new SlackMessageService.Matches(List.of("111.000002"), false));
+            }
+        }
+    }
+
+    @Test
+    void shouldKeepRestoreHistoryIncompleteWhenAMatchingPostHasNoAuthor() throws Exception {
+        try (MockWebServer api = new MockWebServer()) {
+            api.start();
+            api.enqueue(json("""
+                {"ok":true,"messages":[{"ts":"110.000001","text":"marker"}]}
+                """));
+            when(credentialProvider.resolveRestoreTeam(7L, "T1"))
+                    .thenReturn(Optional.of(new BoundBot("UBOT", new BearerToken("test-token", null))));
+            var config = SlackMessageService.nativeConfig(
+                    new SlackProperties(api.url("/").toString()));
+
+            try (var local = serviceWithLocalSlack(config)) {
+                assertThat(local.readRestoreMessages(7L, "T1", "C1", null, "100.0", m -> "marker".equals(m.getText())))
+                        .isEqualTo(new SlackMessageService.Matches(List.of(), true));
+            }
+        }
+    }
+
+    @Test
+    void shouldRefuseRestoreHistoryWhenTheRecordedTeamHasNoCredential() {
+        when(credentialProvider.resolveRestoreTeam(7L, "TOLD")).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.readRestoreMessages(7L, "TOLD", "C1", null, "100.0", m -> true))
+                .isInstanceOfSatisfying(
+                        SlackSendException.class,
+                        error -> assertThat(error.slackError()).isEqualTo("no_active_slack_connection"));
+        verify(credentialProvider, never()).resolve(any(IntegrationRef.class));
     }
 
     @Test

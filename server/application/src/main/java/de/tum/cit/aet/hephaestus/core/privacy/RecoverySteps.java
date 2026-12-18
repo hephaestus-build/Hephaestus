@@ -48,7 +48,10 @@ class RecoverySteps {
             collections.eraseAgain(
                     RecoveryOrder.id(fact, "workspaceId"), RecoveryOrder.id(fact, "connectionId"), (String)
                             Objects.requireNonNull(fact.refs().get("collectionId")));
-        content.deleteAgain(RecoveryOrder.messageDeletions(replays), RecoveryOrder.recordDeletions(replays));
+        content.deleteAgain(
+                RecoveryOrder.messageDeletions(replays),
+                RecoveryOrder.conversationDeletions(replays),
+                RecoveryOrder.recordDeletions(replays));
         // Before the people: a departure finds its notes through the submitter, which erasing the account removes.
         content.replayTeamWork(RecoveryOrder.withdrawals(replays), RecoveryOrder.departures(replays));
         content.removeTeamsAgain(RecoveryOrder.teamRemovals(replays), RecoveryOrder.teamMemberRemovals(replays));

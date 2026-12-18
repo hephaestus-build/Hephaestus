@@ -371,30 +371,48 @@ function commandAnswer(folder: Folder, request: SandboxExecRequest): SandboxExec
 	return ran(lines.slice(first, next === -1 ? undefined : next + 1).join("\n"));
 }
 
-const CALENDAR =
+const IDENTITY =
 	"You are talking to Ada Lovelace. Their accounts: GitHub `ada`. Context files mark their own work and words: " +
 	"Slack messages with `byYou: true`, comments with `authorRelation: WORK_AUTHOR` on their own work, and every " +
-	"list of their work. Never speak of them in the third person.\n" +
-	"Calendar in Europe/Berlin (+01:00), the zone of every time in the context files: today is Tue 2026-10-27, " +
+	"list of their work. Never speak of them in the third person.";
+
+const SLACK_FOLDER: Folder = {
+	"INDEX.md":
+		"# Context folder\n\n- `inputs/context/practice_catalog.json`: team practices\n- `inputs/context/workspace.json`: workspace name\n",
+	"FIELDS.md": FIELDS,
+	"inputs/context/practice_catalog.json": json({
+		totalPractices: 1,
+		practices: [{ slug: "small-changes", displayName: "Keep changes small" }],
+		omittedPractices: [],
+		truncated: false,
+	}),
+	"inputs/context/workspace.json": json({ workspace: { slug: "acme", displayName: "Acme" } }),
+};
+
+const CALENDAR =
+	"the zone of every time in the context files: today is Tue 2026-10-27, " +
 	"yesterday was Mon 2026-10-26. This week runs Mon 2026-10-26 to Sun 2026-11-01; last week ran Mon 2026-10-19 " +
 	"to Sun 2026-10-25. Use these days; do not compute others.\n";
 
 /** Where the developer asked, as the message marker and the situation name it. */
 type Origin = "app" | "Slack";
 
-function situation(extra = "", where: Origin = "app"): string {
+function situation(where: Origin, now: string, extra: string): string {
+	const slack = where === "Slack";
+	const here = slack ? " here" : "";
 	return [
 		"<situation>",
-		"Now: Tue 2026-10-27 09:12 Europe/Berlin.",
-		`The developer asked this in ${where === "app" ? "the app" : "Slack"}. Your answer appears there.`,
-		"This is the first message of the conversation.",
-		`The conversation has no threads.\n${extra}${CALENDAR}</situation>`,
+		`Now: ${now}.`,
+		`The developer asked this in ${slack ? "Slack" : "the app"}. Your answer appears there.`,
+		`This is the first message of the conversation${here}.`,
+		`The conversation has no threads${here}.`,
+		slack
+			? "In Slack, the folder holds only the workspace's practice catalog and name."
+			: `${extra}${IDENTITY}`,
+		`Calendar in ${slack ? "UTC" : "Europe/Berlin (+01:00)"}, ${CALENDAR}</situation>`,
+		...(slack ? ["Start with `read INDEX.md`: it lists what this turn can read."] : []),
 	].join("\n");
 }
-
-export const NO_FOLDER =
-	"This turn has no context folder: you cannot read files, run commands or load repositories. Answer from this " +
-	"conversation and your other tools, and say plainly what you could not check.\n";
 
 const LINK_TOOLS: ReadonlySet<string> = new Set(["link_result", "link_problem", "show_feedback"]);
 
@@ -447,7 +465,7 @@ const models: ModelFactory = async (model) => proxyModels(baseUrl, AGENT_DIR)(mo
 export async function ask(
 	name: string,
 	context: TurnContext,
-	folder = RUNNING,
+	appFolder = RUNNING,
 	link?: (tool: LinkToolName, id: string) => Promise<LinkAnswer>,
 	repository?: {
 		loaded: SandboxLoadAnswer;
@@ -456,6 +474,10 @@ export async function ask(
 		appended?: (stored: readonly SessionEntry[]) => void;
 	},
 ): Promise<Reply & { looked: string[]; linked: [LinkToolName, string][] }> {
+	const folder = context.loadContext ? appFolder : SLACK_FOLDER;
+	if (!context.loadContext) {
+		assert.equal(repository, undefined, "a Slack turn has no repository");
+	}
 	const worker = fakeWorker({ ...context, systemPrompt: systemPrompt() }, folder, undefined, link);
 	const api = worker.api();
 	const running = startTurn(
@@ -491,6 +513,9 @@ export async function ask(
 	repository?.appended?.(worker.appended);
 	const reply = replyOf(worker.appended);
 	const looked = toolRuns(worker.appended).flatMap((tool) => {
+		if (!context.loadContext) {
+			assert.ok(!LINK_TOOLS.has(tool.name), `Slack tried to call ${tool.name}`);
+		}
 		let value: unknown;
 		if (tool.name === "read") {
 			value = tool.arguments.path;
@@ -507,17 +532,13 @@ export async function ask(
 	return { ...reply, looked, linked: worker.linked };
 }
 
-export function turn(
-	prompt: string,
-	contextFolder: boolean,
-	extra = "",
-	where: Origin = "app",
-): TurnContext {
-	const base = contextOf([], `[Tue 2026-10-27 09:12 Europe/Berlin · ${where}] ${prompt}`);
+export function turn(prompt: string, where: Origin = "app", extra = ""): TurnContext {
+	const now = where === "Slack" ? "Tue 2026-10-27 08:12 UTC" : "Tue 2026-10-27 09:12 Europe/Berlin";
+	const base = contextOf([], `[${now} · ${where}] ${prompt}`);
 	return {
 		...base,
-		situation: situation(extra, where),
-		contextFolder,
+		situation: situation(where, now, extra),
+		loadContext: where === "app",
 		model: { ...base.model, modelId },
 	};
 }

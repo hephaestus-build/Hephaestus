@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.core.auth.oauth;
 
 import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.core.auth.AuthProperties;
 import de.tum.cit.aet.hephaestus.core.auth.PeopleRegistryService;
 import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
@@ -50,6 +51,7 @@ public class AccountProvisioningService {
     private final ApplicationEventPublisher eventPublisher;
     private final PersonDataWriteFence writeFence;
     private final PeopleRegistryService people;
+    private final AuthProperties auth;
 
     public AccountProvisioningService(
             AccountRepository accountRepository,
@@ -62,7 +64,9 @@ public class AccountProvisioningService {
             Clock clock,
             ApplicationEventPublisher eventPublisher,
             PersonDataWriteFence writeFence,
-            PeopleRegistryService people) {
+            PeopleRegistryService people,
+            AuthProperties auth) {
+        this.auth = auth;
         this.accountRepository = accountRepository;
         this.identityRepository = identityRepository;
         this.gitProviderRegistry = gitProviderRegistry;
@@ -83,7 +87,11 @@ public class AccountProvisioningService {
      * A LINK-mode flow that merely re-affirms an already-linked identity persists no new link, so
      * it reports {@code false}.
      */
-    public record ProvisionResult(Account account, boolean identityLinked) {}
+    public record ProvisionResult(Account account, @Nullable Long linkedIdentityId) {
+        public boolean identityLinked() {
+            return linkedIdentityId != null;
+        }
+    }
 
     @Transactional
     public ProvisionResult resolveOrProvision(
@@ -93,10 +101,17 @@ public class AccountProvisioningService {
         // Before any write: the token's issuer keys the identity's namespace, and a registration cached before
         // another server replaced this row could be another type's.
         if (oidc) requireIssuerOf(provider, principal);
-        long providerId =
-                gitProviderRegistry.resolveProviderId(provider.getType().name(), provider.getBaseUrl());
         AuthIntentCookie.Intent.Mode mode = (intent != null) ? intent.mode() : AuthIntentCookie.Intent.Mode.LOGIN;
-        // Link-only providers (Slack, Outline) may only ATTACH an identity to an authenticated
+        boolean allowCreation = auth.allowsAccountCreation(provider);
+        // Resolving a new provider commits its namespace separately. A refused first sign-in must write nothing.
+        boolean lookupOnly =
+                provider.getType().linksDirectly() && mode != AuthIntentCookie.Intent.Mode.LINK && !allowCreation;
+        long providerId = lookupOnly
+                ? gitProviderRegistry
+                        .findProviderId(provider.getType().name(), provider.getBaseUrl())
+                        .orElseThrow(() -> new OAuth2AuthenticationException("no_account"))
+                : gitProviderRegistry.resolveProviderId(provider.getType().name(), provider.getBaseUrl());
+        // Link-only providers may only ATTACH an identity to an authenticated
         // account —
         // never act as a primary login. AuthBeginController rejects these at flow begin; this is
         // the
@@ -104,18 +119,23 @@ public class AccountProvisioningService {
         if (provider.getType().isLinkOnly() && mode != AuthIntentCookie.Intent.Mode.LINK) {
             throw new LinkOnlyProviderLoginException(registrationId);
         }
-        // An OIDC subject is unique within its issuer, so a tenant claim such as Entra's tid never splits it.
-        String teamId = oidc ? null : teamIdOf(principal);
-        // Both link-only providers are multi-tenant: a Slack U… / Outline user UUID is only unique
-        // within
-        // its team, so a null teamId would alias identities across tenants — fail closed.
-        if (provider.getType().isLinkOnly() && (teamId == null || teamId.isBlank())) {
+        String teamId = oidc || provider.getType().linksDirectly() ? null : teamIdOf(principal);
+        if (provider.getType().requiresTeam() && (teamId == null || teamId.isBlank())) {
             throw new IllegalStateException(provider.getType() + " identity is missing team_id");
         }
 
         var verifiedIdentity = new PersonIdentity(providerId, subject, teamId);
         if (!writeFence.holdForWrite(List.of(verifiedIdentity))) {
             throw new OAuth2AuthenticationException("identity_processing_suppressed");
+        }
+        if (provider.getType().linksDirectly()) {
+            identityRepository.lockOwnership(
+                    new Long[] {providerId}, new String[] {subject}, new String[] {verifiedIdentity.teamKey()});
+            if (mode != AuthIntentCookie.Intent.Mode.LINK)
+                return signInDirectly(provider, verifiedIdentity, allowCreation);
+            if (intent == null || intent.linkingAccountId() == null)
+                throw new LinkOnlyProviderLoginException(registrationId);
+            return linkDirectly(provider, verifiedIdentity, intent.linkingAccountId());
         }
 
         ProvisionResult result = provision(registrationId, principal, intent, mode, verifiedIdentity, oidc);
@@ -140,6 +160,63 @@ public class AccountProvisioningService {
         return value instanceof Long || value instanceof Integer ? value.toString() : null;
     }
 
+    /** A disconnected identity can only be restored by an explicit link from its account. */
+    private ProvisionResult signInDirectly(LoginProvider provider, PersonIdentity key, boolean allowCreation) {
+        var existing = identityRepository.findByExactKey(key.providerId(), key.subject(), key.teamKey()).stream()
+                .findFirst()
+                .orElse(null);
+        Account account;
+        if (existing == null) {
+            if (!allowCreation) throw new OAuth2AuthenticationException("no_account");
+            // Not AccountJitCreator: it files the identity in the people registry and claims any unclaimed account
+            // that holds it, so a Figma ID could take over recorded activity. Figma data never makes or claims an
+            // unclaimed account, so this path saves the account and its identity itself.
+            // No roster or contact details. Create the active account and its sign-in identity together.
+            account = accountRepository.saveAndFlush(new Account(provider.getDisplayName() + " account"));
+            existing = newIdentity(account, key.providerId(), key.subject(), null);
+            existing.setLastLoginAt(clock.instant());
+            identityRepository.saveAndFlush(existing);
+        } else {
+            account = existing.getAccount();
+            long id = Objects.requireNonNull(account.getId());
+            requireActiveAccountForWrite(id);
+            if (!identityRepository.isActiveLink(id, key.providerId(), key.subject(), key.teamKey()))
+                throw new OAuth2AuthenticationException("no_account");
+            identityRepository.touchLastLogin(existing.getId(), clock.instant());
+        }
+        return new ProvisionResult(
+                promoteIfBootstrapAdmin(account, provider.getRegistrationId(), key.subject(), null), null);
+    }
+
+    /** Ownership is locked. Serialize competing links on the same account too. */
+    private ProvisionResult linkDirectly(LoginProvider provider, PersonIdentity key, long accountId) {
+        people.releaseDisconnectedLinks(key, accountId);
+        requireActiveAccountForWrite(accountId);
+        var existing = identityRepository.findByExactKey(key.providerId(), key.subject(), key.teamKey()).stream()
+                .findFirst()
+                .orElse(null);
+        if (existing != null && Objects.requireNonNull(existing.getAccount().getId()) != accountId) {
+            throw new AccountLinkConflictException(
+                    provider.getRegistrationId(),
+                    key.subject(),
+                    Objects.requireNonNull(existing.getAccount().getId()));
+        }
+        var account = accountRepository.findById(accountId).orElseThrow();
+        if (existing != null && existing.getDisabledAt() == null) return new ProvisionResult(account, null);
+        if (identityRepository.findActiveByAccountId(accountId).stream()
+                .anyMatch(row ->
+                        provider.getType().name().equals(gitProviderRegistry.providerTypeName(row.getProviderId())))) {
+            throw new OAuth2AuthenticationException("provider_already_linked");
+        }
+        var linked = existing == null ? newIdentity(account, key.providerId(), key.subject(), null) : existing;
+        linked.setDisabledAt(null);
+        linked.setLinkedVia(Identity.LinkedVia.MANUAL);
+        linked.setLastLoginAt(clock.instant());
+        identityRepository.save(linked);
+        publishIdentityLinked(accountId);
+        return new ProvisionResult(account, linked.getId());
+    }
+
     private ProvisionResult provision(
             String registrationId,
             OAuth2User principal,
@@ -152,6 +229,14 @@ public class AccountProvisioningService {
         String teamId = verifiedIdentity.teamId();
         // A username can change and is not unique (OpenID Connect Core § 5.7), so it grants no bootstrap admin.
         String bootstrapLogin = oidc ? null : loginOf(principal);
+        @Nullable Long linkingAccountId = null;
+        if (mode == AuthIntentCookie.Intent.Mode.LINK) {
+            if (intent == null || intent.linkingAccountId() == null) {
+                throw new IllegalStateException("auth.link: link mode requires an authenticated account binding");
+            }
+            linkingAccountId = intent.linkingAccountId();
+            people.releaseDisconnectedLinks(verifiedIdentity, linkingAccountId);
+        }
         Identity link = identityRepository
                 .findActiveByProviderSubject(providerId, subject, teamId)
                 .orElseGet(() ->
@@ -160,21 +245,12 @@ public class AccountProvisioningService {
                                 .orElse(null));
 
         if (link != null) {
-            // Collision guard (secure account linking): if this identity is already an ACTIVE link,
-            // a
-            // LINK-mode flow may only re-affirm it for the SAME account. Returning a DIFFERENT
-            // account
-            // here would log the operator into someone else's account (or rebind a victim's
-            // identity) —
-            // an account-takeover vector. LOGIN mode is unaffected (the identity owns the account).
+            // Only an unclaimed account may give up an active link to a different account.
             Account account = link.getAccount();
             long accountId = Objects.requireNonNull(account.getId());
-            @Nullable Long linkingAccountId = intent == null ? null : intent.linkingAccountId();
             boolean absorbed = false;
             boolean reactivated = link.getDisabledAt() != null;
-            if (mode == AuthIntentCookie.Intent.Mode.LINK
-                    && linkingAccountId != null
-                    && accountId != linkingAccountId) {
+            if (linkingAccountId != null && accountId != linkingAccountId) {
                 if (account.getStatus() != Account.Status.UNCLAIMED)
                     throw new AccountLinkConflictException(registrationId, subject, accountId);
                 people.absorbUnclaimed(new VerifiedAccountClaim(linkingAccountId, accountId, verifiedIdentity));
@@ -190,38 +266,30 @@ public class AccountProvisioningService {
             requireActiveAccountForWrite(accountId);
             identityRepository.touchLastLogin(link.getId(), clock.instant());
             log.info("auth.success: returning login provider={} accountId={}", registrationId, accountId);
-            boolean linkedAuthority = absorbed || (mode == AuthIntentCookie.Intent.Mode.LINK && reactivated);
+            boolean linkedAuthority = absorbed || (linkingAccountId != null && reactivated);
             if (linkedAuthority) publishIdentityLinked(accountId);
             return new ProvisionResult(
-                    promoteIfBootstrapAdmin(account, registrationId, subject, bootstrapLogin), linkedAuthority);
+                    promoteIfBootstrapAdmin(account, registrationId, subject, bootstrapLogin),
+                    linkedAuthority ? link.getId() : null);
         }
 
-        if (mode == AuthIntentCookie.Intent.Mode.LINK) {
-            // Defense in depth: AuthBeginController already rejects link mode without a valid
-            // session
-            // (it binds linkingAccountId from the validated access cookie), so a null binding here
-            // means
-            // a programming error, not user input — fail closed rather than JIT-create an orphan
-            // account.
-            if (intent == null || intent.linkingAccountId() == null) {
-                throw new IllegalStateException("auth.link: link mode requires an authenticated account binding");
-            }
-            long sourceId = people.ensureHuman(verifiedIdentity, displayName(principal, subject));
-            requireActiveAccountForWrite(intent.linkingAccountId());
-            if (sourceId != intent.linkingAccountId()) {
-                people.absorbUnclaimed(new VerifiedAccountClaim(intent.linkingAccountId(), sourceId, verifiedIdentity));
+        if (linkingAccountId != null) {
+            long sourceId = people.ensureHuman(verifiedIdentity, displayName(principal, subject))
+                    .requireAccountId();
+            requireActiveAccountForWrite(linkingAccountId);
+            if (sourceId != linkingAccountId) {
+                people.absorbUnclaimed(new VerifiedAccountClaim(linkingAccountId, sourceId, verifiedIdentity));
             }
             people.claim(verifiedIdentity);
-            Account account =
-                    accountRepository.findById(intent.linkingAccountId()).orElseThrow();
+            Account account = accountRepository.findById(linkingAccountId).orElseThrow();
             var linked = identityRepository
                     .findActiveByProviderSubject(providerId, subject, teamId)
                     .orElseThrow();
             linked.setLinkedVia(Identity.LinkedVia.MANUAL);
             linked.setLastLoginAt(clock.instant());
             identityRepository.save(linked);
-            publishIdentityLinked(intent.linkingAccountId());
-            return new ProvisionResult(account, true);
+            publishIdentityLinked(linkingAccountId);
+            return new ProvisionResult(account, linked.getId());
         }
 
         Account account = new Account(displayName(principal, subject));
@@ -249,7 +317,7 @@ public class AccountProvisioningService {
                     result.getId(),
                     registrationId);
         }
-        return new ProvisionResult(result, false);
+        return new ProvisionResult(result, null);
     }
 
     /**
@@ -288,7 +356,7 @@ public class AccountProvisioningService {
                 .orElseThrow(() -> new IllegalArgumentException("unknown login registrationId: " + registrationId));
     }
 
-    // Bootstrap promotion commits before JWT issuance; demotion requires an explicit admin action.
+    // Bootstrap promotion precedes JWT issuance. Demotion requires an explicit admin action.
     private Account promoteIfBootstrapAdmin(
             Account account, String registrationId, String subject, @Nullable String login) {
         if (account.getAppRole() != Account.AppRole.APP_ADMIN

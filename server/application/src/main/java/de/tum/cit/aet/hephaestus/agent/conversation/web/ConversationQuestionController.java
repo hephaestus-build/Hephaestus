@@ -43,14 +43,16 @@ public class ConversationQuestionController {
     @Operation(
             summary = "Ask Hephaestus",
             description = "Stores the question before anything is shown and queues a turn. A question while Hephaestus "
-                    + "answers waits as a follow-up. Repeating a requestId returns the first submission.")
+                    + "answers waits as a follow-up. Repeating a requestId with the same text and attachments "
+                    + "returns the first submission. The same requestId with other text or attachments is refused.")
     @ApiResponse(responseCode = "200", description = "The stored question and its turn")
     @ApiResponse(
             responseCode = "409",
             description =
                     "Hephaestus declines the developer (conversation-refused), too many follow-ups wait, the requestId was "
-                            + "used for another message, the parent cannot have a thread, or something attached is "
-                            + "not available to the developer now (conversation-rejected)",
+                            + "used for a message with other text or attachments, the parent cannot have a "
+                            + "thread, or something attached is not available to the developer now "
+                            + "(conversation-rejected)",
             content =
                     @Content(
                             mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
@@ -62,7 +64,8 @@ public class ConversationQuestionController {
             ConversationTurnService.Submission submission = questions.ask(workspaceId, account, request);
             return new ConversationSubmissionDTO(
                     timeline.turn(workspaceId, account, submission.turn().getId()),
-                    timeline.entry(workspaceId, account, submission.question().getId()));
+                    timeline.question(
+                            workspaceId, account, submission.question().getId()));
         });
     }
 

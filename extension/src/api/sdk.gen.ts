@@ -340,9 +340,12 @@ import type {
 	DeclinePracticeReleaseData,
 	DeclinePracticeReleaseErrors,
 	DeclinePracticeReleaseResponses,
+	DeleteConversationData,
 	DeleteConversationEntryData,
 	DeleteConversationEntryErrors,
 	DeleteConversationEntryResponses,
+	DeleteConversationErrors,
+	DeleteConversationResponses,
 	DeleteCurrentUserData,
 	DeleteCurrentUserErrors,
 	DeleteCurrentUserResponses,
@@ -364,6 +367,9 @@ import type {
 	DismissMemberOnboardingData,
 	DismissMemberOnboardingErrors,
 	DismissMemberOnboardingResponses,
+	DismissRestoreNoticeData,
+	DismissRestoreNoticeErrors,
+	DismissRestoreNoticeResponses,
 	DownloadDataExportData,
 	DownloadDataExportErrors,
 	DownloadDataExportResponses,
@@ -649,6 +655,9 @@ import type {
 	GetRepositoriesToMonitorData,
 	GetRepositoriesToMonitorErrors,
 	GetRepositoriesToMonitorResponses,
+	GetRestoreNoticeData,
+	GetRestoreNoticeErrors,
+	GetRestoreNoticeResponses,
 	GetReviewData,
 	GetReviewErrors,
 	GetReviewFeedbackData,
@@ -5754,6 +5763,52 @@ export const answerPublicActivityOnboarding = <ThrowOnError extends boolean = fa
 	});
 
 /**
+ * Read the notice of the last restore
+ */
+export const getRestoreNotice = <ThrowOnError extends boolean = false>(
+	options?: Options<GetRestoreNoticeData, ThrowOnError>,
+): RequestResult<GetRestoreNoticeResponses, GetRestoreNoticeErrors, ThrowOnError> =>
+	(options?.client ?? client).get<GetRestoreNoticeResponses, GetRestoreNoticeErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/user/restore-notice",
+		...options,
+	});
+
+/**
+ * Dismiss the notice of the last restore
+ *
+ * Hides the notice on every device. A restoredAt of an older restore changes nothing.
+ */
+export const dismissRestoreNotice = <ThrowOnError extends boolean = false>(
+	options: Options<DismissRestoreNoticeData, ThrowOnError>,
+): RequestResult<DismissRestoreNoticeResponses, DismissRestoreNoticeErrors, ThrowOnError> =>
+	(options.client ?? client).put<
+		DismissRestoreNoticeResponses,
+		DismissRestoreNoticeErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/user/restore-notice",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
  * Revoke all sessions except the current one
  *
  * Ending other sessions, individually or together, needs a recent sign-in (ASVS 5.0 V7.5.2).
@@ -6492,7 +6547,7 @@ export const getTeamProjectJoinLink = <ThrowOnError extends boolean = false>(
 /**
  * Make a team project's join link
  *
- * Any current member of the workspace who has the link can join the team. A team has one link; a repeated call answers it unchanged. To replace a link, revoke it and make a new one.
+ * A signed-in person who has the link can join the team, and becomes a member of the workspace if they are not one. Where the workspace's members come from a provider roster sync, only current members can join. A team has one link, which stops working 30 days after it was made. A repeated call answers a working link unchanged and replaces an expired one. To end a link sooner, revoke it.
  */
 export const createTeamProjectJoinLink = <ThrowOnError extends boolean = false>(
 	options: Options<CreateTeamProjectJoinLinkData, ThrowOnError>,
@@ -7145,6 +7200,30 @@ export const updateConnectionStatus = <ThrowOnError extends boolean = false>(
 	});
 
 /**
+ * Delete the developer's whole conversation in this workspace
+ *
+ * Erases every message of the conversation and its threads, every summary that read them, and every answer that Hephaestus derived from them. A question Hephaestus has not answered yet is not answered. Messages in Slack stay in Slack. A team discussion is not part of the conversation. Deleting an empty conversation changes nothing.
+ */
+export const deleteConversation = <ThrowOnError extends boolean = false>(
+	options: Options<DeleteConversationData, ThrowOnError>,
+): RequestResult<DeleteConversationResponses, DeleteConversationErrors, ThrowOnError> =>
+	(options.client ?? client).delete<
+		DeleteConversationResponses,
+		DeleteConversationErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/conversation",
+		...options,
+	});
+
+/**
  * The developer's conversation: what runs now, its threads and how far it reached
  */
 export const getConversation = <ThrowOnError extends boolean = false>(
@@ -7309,7 +7388,7 @@ export const markConversationRead = <ThrowOnError extends boolean = false>(
 /**
  * Ask Hephaestus
  *
- * Stores the question before anything is shown and queues a turn. A question while Hephaestus answers waits as a follow-up. Repeating a requestId returns the first submission.
+ * Stores the question before anything is shown and queues a turn. A question while Hephaestus answers waits as a follow-up. Repeating a requestId with the same text and attachments returns the first submission. The same requestId with other text or attachments is refused.
  */
 export const submitConversationTurn = <ThrowOnError extends boolean = false>(
 	options: Options<SubmitConversationTurnData, ThrowOnError>,

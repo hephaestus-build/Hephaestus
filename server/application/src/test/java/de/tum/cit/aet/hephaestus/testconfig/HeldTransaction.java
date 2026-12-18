@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.testconfig;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
@@ -34,6 +35,13 @@ public final class HeldTransaction {
     /** Runs {@code work} in a transaction on another thread and returns once it holds its locks. */
     public static HeldTransaction holdIn(TransactionTemplate transactions, JdbcTemplate jdbc, Runnable work)
             throws InterruptedException {
+        return holdIn(transactions, jdbc, work, () -> {});
+    }
+
+    /** As {@link #holdIn}; {@code last} runs in the held transaction once it is released, before it commits. */
+    public static HeldTransaction holdIn(
+            TransactionTemplate transactions, JdbcTemplate jdbc, Runnable work, Runnable last)
+            throws InterruptedException {
         CountDownLatch holding = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
         AtomicInteger pid = new AtomicInteger();
@@ -47,14 +55,38 @@ public final class HeldTransaction {
                 Thread.currentThread().interrupt();
                 throw new IllegalStateException(interrupted);
             }
+            last.run();
         }));
         assertThat(holding.await(PATIENCE_SECONDS, TimeUnit.SECONDS)).isTrue();
         return new HeldTransaction(pid.get(), release, done, jdbc);
     }
 
+    /**
+     * Whether the session with {@code backendPid} waits for this transaction, directly or behind other sessions that
+     * wait for it: a second writer that reached the same row first queues it behind that writer.
+     */
+    public boolean blocks(int backendPid) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("""
+                WITH RECURSIVE waits_for(pid) AS (
+                    SELECT unnest(pg_blocking_pids(?))
+                    UNION
+                    SELECT unnest(pg_blocking_pids(waits_for.pid)) FROM waits_for
+                )
+                SELECT EXISTS (SELECT FROM waits_for WHERE pid = ?)
+                """, Boolean.class, backendPid, this.backendPid));
+    }
+
     /** Commits once {@code other} waits for this transaction or has finished without it. */
     public void commitAfter(CompletableFuture<?> other) throws Exception {
         commitAfter(other, () -> {});
+    }
+
+    /** The statements that wait for this transaction's locks now. */
+    public List<String> blockedStatements() {
+        return jdbc.query(
+                "SELECT query FROM pg_stat_activity WHERE ? = ANY(pg_blocking_pids(pid))",
+                (row, number) -> Objects.requireNonNullElse(row.getString(1), ""),
+                backendPid);
     }
 
     /** Inspects another writer while it waits, then releases this transaction even if the inspection fails. */

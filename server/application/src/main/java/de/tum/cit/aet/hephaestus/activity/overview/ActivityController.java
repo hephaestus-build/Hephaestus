@@ -39,8 +39,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 
 /**
- * Repository contributions and open work. Members can read workspace activity; provider permissions are
- * not checked (ADR 0045).
+ * Repository contributions and open work. Members read the activity of the monitored repositories that every
+ * member may read on the provider (ADR 0125 decision 11).
  */
 @WorkspaceScopedController
 @TeamOnly

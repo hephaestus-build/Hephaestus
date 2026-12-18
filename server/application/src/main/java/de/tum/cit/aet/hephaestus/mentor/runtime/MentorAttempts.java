@@ -57,6 +57,7 @@ public class MentorAttempts implements PersonalAttemptLeases {
     private final MentorAuthorization authorization;
     private final MentorSourceEvidence evidence;
     private final List<MentorRequestKindRules> kinds;
+    private final MentorReviewSignals signals;
 
     /**
      * Leases up to {@code limit} due attempts of the class for one account. A claim never waits: a held owner row, request
@@ -106,7 +107,7 @@ public class MentorAttempts implements PersonalAttemptLeases {
             // Another post already answers the request's source (reply coverage): no attempt starts, and the kind
             // writes what it writes for an answered request, which for a question is no answer.
             if (rules != null && rules.answeredElsewhere(request)) {
-                if (endAnsweredElsewhere(account, request.getId(), false)) {
+                if (endAnsweredElsewhere(account, request.getId())) {
                     rules.settled(request, MentorRequest.State.ANSWERED);
                 }
                 continue;
@@ -140,21 +141,19 @@ public class MentorAttempts implements PersonalAttemptLeases {
     /**
      * Ends the person's question that another post answers (reply coverage). It locks the request, then ends its live
      * attempts {@code ALREADY_ANSWERED} and the request {@code ANSWERED} with that reason. An attempt that another
-     * transition holds leaves the request live: the next claim finds the coverage again. A request that settled answered
-     * records the reason only when its own answer was withdrawn; any other settled request keeps its end. It runs in the
-     * caller's transaction, which has bound the person.
+     * transition holds leaves the request live: the next claim finds the coverage again. A settled request keeps its
+     * end. It runs in the caller's transaction, which has bound the person.
      *
-     * @return whether the request ended or recorded the reason now
+     * @return whether the request ended now
      */
-    boolean endAnsweredElsewhere(long account, UUID request, boolean answerWithdrawn) {
+    private boolean endAnsweredElsewhere(long account, UUID request) {
         if (attempts.lockRequest(account, request).isEmpty()) return false;
         String reason = MentorRequest.EndReason.ALREADY_ANSWERED.name();
         int live = attempts.liveAttempts(account, request);
         if (attempts.endLiveOrSkip(account, request, MentorAttempt.EndReason.ALREADY_ANSWERED.name()) < live) {
             return false;
         }
-        if (attempts.settle(account, request, MentorRequest.State.ANSWERED.name(), reason, null) == 1) return true;
-        return answerWithdrawn && attempts.recordAnsweredReason(account, request, reason) == 1;
+        return attempts.settle(account, request, MentorRequest.State.ANSWERED.name(), reason, null) == 1;
     }
 
     /**
@@ -213,6 +212,8 @@ public class MentorAttempts implements PersonalAttemptLeases {
                     : MentorRequest.State.FAILED;
             int ended = attempts.settle(account, request, state.name(), reason.name(), null);
             settled += ended;
+            if (ended == 1 && kind == MentorRequest.Kind.REVIEW)
+                signals.requestEnded(account, request, state, reason, null);
             if (ended == 1 && writable && rules != null) {
                 rules.settled(
                         attempts.requestOf(account, OwnerKind.PERSONAL, request).orElseThrow(), state);
@@ -331,6 +332,8 @@ public class MentorAttempts implements PersonalAttemptLeases {
                 throw new IllegalStateException("The held request " + lease.requestId() + " did not settle");
             }
             state = settled;
+            if (request.getKind() == MentorRequest.Kind.REVIEW)
+                signals.requestEnded(account, lease.requestId(), settled, reason, decision);
         }
         if (rules != null) rules.committed(request, attempt, outcome, state);
         return new CommitResult.Settled(end.attempt(), state);
@@ -377,6 +380,8 @@ public class MentorAttempts implements PersonalAttemptLeases {
                 || attempts.endHeld(lease, end.attempt().name()) != 1) {
             throw new IllegalStateException("The held attempt " + lease.attemptId() + " did not end");
         }
+        if (request.getKind() == MentorRequest.Kind.REVIEW)
+            signals.requestEnded(lease.accountId(), lease.requestId(), state, reason, null);
         if (rules != null) rules.settled(request, state);
         return new PrepareResult.Refused(end.attempt(), state);
     }
@@ -436,6 +441,7 @@ public class MentorAttempts implements PersonalAttemptLeases {
         return new FrozenRoute(
                 FrozenRoute.Payer.valueOf(payer.name()),
                 attempt.getRouteWorkspaceId(),
+                Objects.requireNonNull(attempt.getRouteModelCatalog()),
                 Objects.requireNonNull(attempt.getRouteModelId()),
                 Objects.requireNonNull(attempt.getRouteConnectionId()),
                 personal);
@@ -455,7 +461,7 @@ public class MentorAttempts implements PersonalAttemptLeases {
                 case BASIS_CHANGED -> MentorAttempt.EndReason.BASIS_CHANGED;
                 case TEMPORARY -> MentorAttempt.EndReason.TEMPORARY;
                 case LIMIT_REACHED -> MentorAttempt.EndReason.LIMIT_REACHED;
-                case PROVIDER_UNAVAILABLE -> MentorAttempt.EndReason.PROVIDER_UNAVAILABLE;
+                case PROVIDER_REFUSED -> MentorAttempt.EndReason.PROVIDER_REFUSED;
                 case REVIEW_NOT_COMPLETED -> MentorAttempt.EndReason.REVIEW_NOT_COMPLETED;
                 case ATTEMPTS_EXHAUSTED -> MentorAttempt.EndReason.ATTEMPTS_EXHAUSTED;
                 default -> MentorAttempt.EndReason.AUTHORIZATION_CHANGED;
@@ -490,9 +496,10 @@ public class MentorAttempts implements PersonalAttemptLeases {
                                 case AUTHORIZATION_CHANGED -> MentorRequest.EndReason.AUTHORIZATION_CHANGED;
                                 case NOT_ADMITTED -> MentorRequest.EndReason.NOT_ADMITTED;
                                 case LIMITS_CHANGED -> MentorRequest.EndReason.LIMIT_REACHED;
-                                case PROVIDER_UNAVAILABLE -> MentorRequest.EndReason.PROVIDER_UNAVAILABLE;
+                                case PROVIDER_REFUSED -> MentorRequest.EndReason.PROVIDER_REFUSED;
                                 // Both calls were made and neither reply passed: no later claim calls again.
                                 case ANSWER_INVALID -> MentorRequest.EndReason.ATTEMPTS_EXHAUSTED;
+                                case BASIS_CHANGED -> MentorRequest.EndReason.BASIS_CHANGED;
                                 default -> MentorRequest.EndReason.TEMPORARY;
                             });
             };
@@ -556,11 +563,11 @@ public class MentorAttempts implements PersonalAttemptLeases {
     /**
      * {@link #current} for the model call of a personal review attempt that the proxy names by its id and lease epoch:
      * the credential takes the lease token from the attempt row. A new claim always takes a new epoch, so the epoch
-     * alone names one claim. The payer is the review's workspace. False when the attempt holds no lease.
+     * alone names one claim. The payer is the review's workspace, named by the workspace route. False when the attempt
+     * holds no lease.
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    public boolean currentReview(
-            long account, UUID attemptId, long leaseEpoch, long modelId, long connectionId, long workspaceId) {
+    public boolean currentReview(long account, UUID attemptId, long leaseEpoch, FrozenRoute route) {
         owners.ofJob(account);
         @Nullable
         MentorAttempt held =
@@ -572,10 +579,11 @@ public class MentorAttempts implements PersonalAttemptLeases {
                         attemptId,
                         leaseEpoch,
                         token,
-                        modelId,
-                        connectionId,
+                        route.catalog(),
+                        route.modelId(),
+                        route.connectionId(),
                         AttemptCredential.PayerKind.WORKSPACE,
-                        workspaceId));
+                        Objects.requireNonNull(route.workspaceId())));
     }
 
     /**
