@@ -1135,10 +1135,89 @@ void describe("ci-contract: merge-queue", () => {
 		}
 		// After a fail-fast cancel the gate publishes no `All CI Passed` status. No ruleset requires
 		// that status: the required verdict is the `CI Status Gate` check itself.
-		assert.match(
-			String(namedStep(workflow, gate, "Create commit status").get("if")),
-			/!cancelled\(\)/u,
-		);
+		const publisher = namedStep(workflow, gate, "Create commit status");
+		assert.match(String(publisher.get("if")), /!cancelled\(\)/u);
+		const script = String(stepInputs(publisher).get("script"));
+		const head = "b".repeat(40);
+		const gateRun = async (
+			eventName: string,
+			jobStatus: string,
+			repository: string | null = "owner/repo",
+		) => {
+			const calls: Record<string, unknown>[] = [];
+			const outcome = { notice: 0, failed: 0 };
+			const sandbox = {
+				context: {
+					payload:
+						eventName === "pull_request"
+							? {
+									pull_request: {
+										head: {
+											sha: head,
+											repo: repository === null ? null : { full_name: repository },
+										},
+									},
+								}
+							: {},
+					sha: "a".repeat(40),
+					repo: { owner: "owner", repo: "repo" },
+				},
+				github: {
+					rest: {
+						repos: {
+							createCommitStatus: async (payload: unknown) => {
+								calls.push(asRecord(payload, "commit status"));
+							},
+						},
+					},
+				},
+				core: {
+					notice: () => {
+						outcome.notice += 1;
+					},
+					setFailed: () => {
+						outcome.failed += 1;
+					},
+				},
+				process: { env: { JOB_STATUS: jobStatus } },
+				done: Promise.resolve(),
+			};
+			runInNewContext(`done = (async () => {\n${script}\n})();`, sandbox);
+			await sandbox.done;
+			return { calls, outcome };
+		};
+		// The repository's own runs publish `All CI Passed` on the head commit.
+		for (const [eventName, sha] of [
+			["pull_request", head],
+			["merge_group", "a".repeat(40)],
+		] as const) {
+			for (const [jobStatus, state] of [
+				["success", "success"],
+				["failure", "failure"],
+				["cancelled", "error"],
+			] as const) {
+				const { calls, outcome } = await gateRun(eventName, jobStatus);
+				assert.equal(calls.length, 1, `${eventName} ${jobStatus}`);
+				assert.deepEqual(
+					[calls[0]?.context, calls[0]?.sha, calls[0]?.state],
+					["All CI Passed", sha, state],
+				);
+				assert.deepEqual(outcome, { notice: 0, failed: 0 });
+			}
+		}
+		// A fork's token cannot write statuses, and a 403 there would fail the required gate on a
+		// green run. The fork's job ends in the verdict instead. A deleted fork has no head repository.
+		for (const repository of ["fork/repo", null]) {
+			for (const [jobStatus, notices, failures] of [
+				["success", 1, 0],
+				["failure", 0, 1],
+				["cancelled", 0, 1],
+			] as const) {
+				const { calls, outcome } = await gateRun("pull_request", jobStatus, repository);
+				assert.equal(calls.length, 0, `${String(repository)} ${jobStatus}`);
+				assert.deepEqual(outcome, { notice: notices, failed: failures });
+			}
+		}
 		assert.match(reporter, /pull-requests: write/u);
 		// A ref the job cannot read is a missing report, so it fails rather than commenting nowhere.
 		assert.match(reporter, /core\.setFailed/u);
