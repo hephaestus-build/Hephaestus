@@ -463,7 +463,7 @@ function validateDomainBasis(
 			(problem.basis.type === "introduced" || problem.basis.type === "worsened")
 		) {
 			throw new Error(
-				`basis_revision_unsupported: problems.${index}.basis.type: ${assignment.kind} work is not a change, so nothing in it is introduced or worsened. Name what the criteria require that the work lacks, with basis type duty. Corrected field example: ${JSON.stringify({ basis: { type: "duty", criterionQuote: "<the criteria's exact words>", event: 0, explanation: problem.basis.explanation } })}. Use duty with an exact criterionQuote and the index of the citation that shows the event. Otherwise remove the problem.`,
+				`basis_revision_unsupported: problems.${index}.basis.type: ${assignment.kind} work is not a change, so nothing in it is introduced or worsened. Name what the criteria require that the work lacks, with basis type duty. Corrected field example: ${JSON.stringify({ basis: { type: "duty", criterionQuote: "<the criteria's exact words>", event: 0, explanation: "<what the criteria require that the work lacks>" } })}. Use duty with an exact criterionQuote and the index of the citation that shows the event. Otherwise remove the problem.`,
 			);
 		}
 	}

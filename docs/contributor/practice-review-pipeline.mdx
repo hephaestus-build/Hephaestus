@@ -1031,7 +1031,7 @@ These checks bound the witnesses. They do not prove the claimed consequence.
 
 Only a change has an introduced or worsened basis: a pull request or a submitted review (`ScmItemEvents.CHANGES`).
 The runner refuses such a basis on other work, such as an issue, a thread or a board.
-It refuses at `submit_result` with `basis_revision_unsupported`, so that the session can correct it to a duty basis.
+It refuses at `submit_result` and at `upsert_problem` with `basis_revision_unsupported`, so that the session can correct it to a duty basis.
 
 A missing domain verifier cannot authorize a version-dependent claim.
 This keeps provider and diff meaning outside core admission.
