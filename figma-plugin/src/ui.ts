@@ -47,6 +47,17 @@ const preview = byId("preview", HTMLElement);
 const previewStatus = byId("preview-status", HTMLParagraphElement);
 const previewRows = byId("preview-rows", HTMLUListElement);
 const previewNotes = byId("preview-notes", HTMLUListElement);
+const relaunch = byId("relaunch", HTMLElement);
+const relaunchStatus = byId("relaunch-status", HTMLParagraphElement);
+/** The control shows only for a selection that carries the button. A new selection clears an old refusal. */
+function showRelaunch(present: boolean, status = "") {
+	relaunch.hidden = !present;
+	relaunchStatus.textContent = status;
+}
+byId("relaunch-remove", HTMLButtonElement).addEventListener("click", () => {
+	relaunchStatus.textContent = "";
+	parent.postMessage({ pluginMessage: { type: "remove-relaunch" } }, "*");
+});
 let showId = 0;
 let reportShow: ReportShow | undefined;
 const review = reviewRenderer(document, (nodes, report) => {
@@ -283,6 +294,21 @@ function showPreview(result: Extract<MainMessage, { type: "preview" }>["result"]
 	fill(previewNotes, notes);
 }
 
+function showSelection(message: Extract<MainMessage, { type: "selection" }>) {
+	ready = message.summary.kind === "READY";
+	showRelaunch(message.relaunch);
+	selection.hidden = false;
+	selection.textContent = selectionText(message.summary);
+	// A preview of the previous selection would read as one of this one.
+	preview.hidden = true;
+	flow.setPreview(undefined);
+	excluded.clear();
+	headers.clear();
+	if (ready && flow.view().visible) {
+		requestPreview();
+	}
+}
+
 byId("preview-show", HTMLButtonElement).addEventListener("click", requestPreview);
 
 globalThis.addEventListener(
@@ -296,17 +322,9 @@ globalThis.addEventListener(
 			reportShow?.(message.result);
 			reportShow = undefined;
 		} else if (message?.type === "selection") {
-			ready = message.summary.kind === "READY";
-			selection.hidden = false;
-			selection.textContent = selectionText(message.summary);
-			// A preview of the previous selection would read as one of this one.
-			preview.hidden = true;
-			flow.setPreview(undefined);
-			excluded.clear();
-			headers.clear();
-			if (ready && flow.view().visible) {
-				requestPreview();
-			}
+			showSelection(message);
+		} else if (message?.type === "relaunch-refused") {
+			showRelaunch(true, "Figma did not let Hephaestus remove the button from this item.");
 		} else if (message?.type === "feedback") {
 			flow.showFeedback(message.link);
 		} else if (message?.type === "preview" && pendingPreviews > 0) {

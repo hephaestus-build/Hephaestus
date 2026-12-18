@@ -13,7 +13,13 @@ export type ShowResult = "shown" | "partial" | "missing" | "failed" | "cancelled
 /** What the plugin's main thread tells the panel. A preview stays in the panel: nothing leaves the file. */
 export type MainMessage =
 	| { type: "shown"; id: number; result: ShowResult }
-	| { type: "selection"; summary: SelectionSummary }
+	| {
+			type: "selection";
+			summary: SelectionSummary;
+			/** Exactly one node is selected and it carries the plugin's relaunch button. */
+			relaunch: boolean;
+	  }
+	| { type: "relaunch-refused" }
 	| { type: "feedback"; link: FeedbackLink }
 	| {
 			type: "preview";
@@ -44,6 +50,7 @@ export function panelSize(value: unknown) {
 export type UiMessage =
 	| { type: "show"; id: number; nodes: string[] }
 	| ({ type: "reviewed"; node: string } & FeedbackLink)
+	| { type: "remove-relaunch" }
 	| PreviewRequest
 	| ({ type: "resize"; save: boolean } & typeof DEFAULT_SIZE);
 
@@ -151,11 +158,31 @@ export function parseUiMessage(value: unknown): UiMessage | undefined {
 	if (value.type === "show" && keys === 3 && "id" in value && "nodes" in value) {
 		return parseShow(value.id, value.nodes);
 	}
-	if (value.type === "resize" && keys === 4 && "save" in value && typeof value.save === "boolean") {
+	if (value.type === "remove-relaunch") {
+		return keys === 1 ? { type: "remove-relaunch" } : undefined;
+	}
+	return parseRecord(value, keys);
+}
+
+/** The messages of the panel's own records: its size, and the item that a review was for. */
+function parseRecord(value: object, keys: number): UiMessage | undefined {
+	if (
+		"type" in value &&
+		value.type === "resize" &&
+		keys === 4 &&
+		"save" in value &&
+		typeof value.save === "boolean"
+	) {
 		const size = panelSize(value);
 		return size && { type: "resize", ...size, save: value.save };
 	}
-	if (value.type === "reviewed" && keys === 5 && "node" in value && isId(value.node)) {
+	if (
+		"type" in value &&
+		value.type === "reviewed" &&
+		keys === 5 &&
+		"node" in value &&
+		isId(value.node)
+	) {
 		const link = parseLink(value);
 		return link && { type: "reviewed", node: value.node, ...link };
 	}

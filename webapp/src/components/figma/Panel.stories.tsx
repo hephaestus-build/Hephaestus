@@ -19,6 +19,7 @@ type State =
 	| "connect"
 	| "ready"
 	| "versions"
+	| "relaunch"
 	| "empty"
 	| "waiting"
 	| "error"
@@ -100,7 +101,10 @@ function panel(state: State, dark = false) {
 		action.textContent = "Sign out";
 		byId("session-status", HTMLElement, root).textContent = "Connected to Hephaestus";
 	}
-	if (state === "ready" || state === "versions") {
+	if (state === "relaunch") {
+		byId("relaunch", HTMLElement, root).hidden = false;
+	}
+	if (state === "ready" || state === "versions" || state === "relaunch") {
 		byId("preview", HTMLElement, root).hidden = false;
 		byId("preview-heading", HTMLElement, root).textContent = "Bike share · 6 columns · 3 notes";
 		byId("preview-status", HTMLElement, root).textContent = "32 items included.";
@@ -132,6 +136,7 @@ function drawReview(
 		empty: "",
 		ready: "",
 		versions: "",
+		relaunch: "",
 		feedback: "",
 		badges: "",
 		running: "",
@@ -156,7 +161,7 @@ function drawReview(
 		target: "new",
 		destination:
 			"Get feedback sends this preview to Team Wheelie. Only current members of the team can see it.",
-		canSubmit: state === "ready" || state === "versions",
+		canSubmit: state === "ready" || state === "versions" || state === "relaunch",
 		locked: false,
 		message: messages[state],
 		retry: false,
@@ -231,6 +236,8 @@ export const Ready = meta.story({
 		await expect(root.activeElement).toBe(root.getElementById("review-back"));
 		drawReview(root, "ready");
 		await expect(root.getElementById("review-target-field")).not.toBeVisible();
+		// No selected item carries the relaunch button here.
+		await expect(root.getElementById("relaunch")).not.toBeVisible();
 	},
 });
 /** The team holds earlier work, so the member chooses between new work and a new version of it. */
@@ -250,6 +257,26 @@ export const Versions = meta.story({
 		});
 		await expect(field).toBeVisible();
 		await expect(field).toHaveTextContent("Save the selection as");
+	},
+});
+/** Any member who selects an item that carries the plugin's relaunch button can take the button off. */
+export const RemoveReviewButton = meta.story({
+	render: () => panel("relaunch"),
+	play: async ({ canvas }) => {
+		const frame = canvas.getByTitle("FigJam panel");
+		if (!(frame instanceof HTMLIFrameElement)) {
+			throw new TypeError("Expected the panel frame");
+		}
+		const control = await waitFor(() => {
+			const element = frame.contentDocument?.getElementById("relaunch-remove");
+			if (!element) {
+				throw new Error("Waiting for the panel");
+			}
+			return element;
+		});
+		await expect(control).toBeVisible();
+		await expect(control).toHaveAccessibleName("Remove the review button from this item");
+		await expect(control.ownerDocument.getElementById("relaunch-status")).toHaveTextContent("");
 	},
 });
 export const Feedback = meta.story({ render: () => panel("feedback") });

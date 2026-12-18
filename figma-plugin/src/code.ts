@@ -1,3 +1,4 @@
+import { feedbackLinkKey } from "./feedback-link.ts";
 import {
 	DEFAULT_SIZE,
 	panelSize,
@@ -6,7 +7,12 @@ import {
 	type FeedbackLink,
 	type MainMessage,
 } from "./messages.ts";
-import { addReviewRelaunch, RELAUNCH_COMMAND } from "./node-capabilities.ts";
+import {
+	addReviewRelaunch,
+	hasReviewRelaunch,
+	RELAUNCH_COMMAND,
+	removeReviewRelaunch,
+} from "./node-capabilities.ts";
 import { pairingLink } from "./pairing.ts";
 import { createPreviewer } from "./previewer.ts";
 import { summarizeSelection } from "./selection-summary.ts";
@@ -31,7 +37,13 @@ function send(message: MainMessage) {
 }
 
 function sendSelection() {
-	send({ type: "selection", summary: summarizeSelection(figma.currentPage.selection) });
+	const { selection } = figma.currentPage;
+	const [only] = selection;
+	send({
+		type: "selection",
+		summary: summarizeSelection(selection),
+		relaunch: selection.length === 1 && only !== undefined && hasReviewRelaunch(only),
+	});
 }
 
 const preview = createPreviewer();
@@ -54,7 +66,8 @@ const showInFile = createShowInFile<SceneNode>(
 /** The node types that carry the relaunch button after a review (PLUGIN-DESIGN § 1). */
 const TAGGABLE: ReadonlySet<string> = new Set(["SECTION", "FRAME", "TABLE"]);
 
-const linkKey = (nodeId: string) => `hephaestus-feedback:${HEPHAESTUS_ORIGIN}:${nodeId}`;
+/** No key without `figma.fileKey`: nothing is stored and no link is followed, so the panel opens on the selection. */
+const linkKey = (nodeId: string) => feedbackLinkKey(HEPHAESTUS_ORIGIN, figma.fileKey, nodeId);
 
 /**
  * After a review exists, the node it was for carries the relaunch button. The file never holds the feedback or where
@@ -68,10 +81,35 @@ async function markReviewed({ node: id, ...link }: { node: string } & FeedbackLi
 			return;
 		}
 		addReviewRelaunch(node);
-		await figma.clientStorage.setAsync(linkKey(node.id), link);
+		const key = linkKey(node.id);
+		if (key !== undefined) {
+			await figma.clientStorage.setAsync(key, link);
+		}
 	} catch {
 		// The button then opens the panel on the selection, as it does for a member who did not ask for the review.
 	}
+}
+
+/**
+ * The panel's control for taking the button off the selected item, for any member. It clears this device's link too.
+ * Then the selection is sent again, so the control goes away. A refusal by Figma gets one sentence in the panel.
+ */
+async function removeRelaunch() {
+	const { selection } = figma.currentPage;
+	const [node] = selection;
+	if (selection.length !== 1 || node === undefined || !removeReviewRelaunch(node)) {
+		send({ type: "relaunch-refused" });
+		return;
+	}
+	try {
+		const key = linkKey(node.id);
+		if (key !== undefined) {
+			await figma.clientStorage.deleteAsync(key);
+		}
+	} catch {
+		// A link without a button is never followed: the button opens the link only from a selection that holds it.
+	}
+	sendSelection();
 }
 
 /** The relaunch button opens the panel on the latest feedback of the selected node, when this device knows the item. */
@@ -82,7 +120,8 @@ async function openRelaunched() {
 		return;
 	}
 	try {
-		const link = parseLink(await figma.clientStorage.getAsync(linkKey(node.id)));
+		const key = linkKey(node.id);
+		const link = key === undefined ? undefined : parseLink(await figma.clientStorage.getAsync(key));
 		if (link !== undefined) {
 			send({ type: "feedback", link });
 		}
@@ -172,6 +211,10 @@ figma.ui.on("message", (value: unknown) => {
 	}
 	if (message.type === "show") {
 		void showCitation(message.id, message.nodes);
+		return;
+	}
+	if (message.type === "remove-relaunch") {
+		void removeRelaunch();
 		return;
 	}
 	if (message.type === "reviewed") {

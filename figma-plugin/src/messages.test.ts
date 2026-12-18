@@ -78,6 +78,11 @@ await test("parseUiMessage: accepts exactly a preview request with the member's 
 	});
 });
 
+await test("parseUiMessage: accepts exactly the request to remove the relaunch button", () => {
+	assert.deepStrictEqual(parseUiMessage({ type: "remove-relaunch" }), { type: "remove-relaunch" });
+	assert.equal(parseUiMessage({ type: "remove-relaunch", node: "1:2" }), undefined);
+});
+
 await test("parseUiMessage: ignores anything else, including an extra field", () => {
 	for (const value of [
 		undefined,

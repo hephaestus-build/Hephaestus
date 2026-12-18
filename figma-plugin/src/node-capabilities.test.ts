@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { addReviewRelaunch, type CapabilityNode, inspectNode } from "./node-capabilities.ts";
+import {
+	addReviewRelaunch,
+	type CapabilityNode,
+	hasReviewRelaunch,
+	inspectNode,
+	removeReviewRelaunch,
+} from "./node-capabilities.ts";
 
 /** A node as Figma gives it for some FigJam tables and their cells: none of the relaunch or plugin-data methods. */
 function bareNode(type: string): CapabilityNode {
@@ -55,9 +61,52 @@ await test("node capability guard: catches a refused write", () => {
 	assert.equal(addReviewRelaunch(node), false);
 });
 
-await test("node capability guard: stores only the command, with no description", () => {
+await test("node capability guard: stores the command with a static description and no data", () => {
 	const node = capableNode();
 	assert.equal(addReviewRelaunch(node), true);
-	assert.deepStrictEqual(node.writes, [{ review: "" }]);
+	assert.deepStrictEqual(node.writes, [{ review: "Opens Hephaestus on this item" }]);
 	assert.deepStrictEqual(inspectNode(node).relaunchCommands, ["review"]);
+});
+
+await test("node capability guard: sees whether the node carries the button, and never throws", () => {
+	const node = capableNode();
+	assert.equal(hasReviewRelaunch(node), false);
+	addReviewRelaunch(node);
+	assert.equal(hasReviewRelaunch(node), true);
+	assert.equal(hasReviewRelaunch(bareNode("TABLE_CELL")), false);
+	assert.equal(
+		hasReviewRelaunch({
+			type: "TABLE",
+			getRelaunchData: () => {
+				throw new Error("refused");
+			},
+		}),
+		false,
+	);
+	// Another plugin's command is not ours: Figma shows each plugin only its own, but the name still has to match.
+	assert.equal(
+		hasReviewRelaunch({ type: "SECTION", getRelaunchData: () => ({ other: "" }) }),
+		false,
+	);
+});
+
+await test("node capability guard: removes the button with an empty object", () => {
+	const node = capableNode();
+	addReviewRelaunch(node);
+	assert.equal(removeReviewRelaunch(node), true);
+	assert.deepStrictEqual(node.writes.at(-1), {});
+	assert.equal(hasReviewRelaunch(node), false);
+});
+
+await test("node capability guard: a node without the method or a refused removal reports instead of throwing", () => {
+	assert.equal(removeReviewRelaunch(bareNode("TABLE_CELL")), false);
+	assert.equal(
+		removeReviewRelaunch({
+			type: "TABLE",
+			setRelaunchData: () => {
+				throw new Error("refused");
+			},
+		}),
+		false,
+	);
 });

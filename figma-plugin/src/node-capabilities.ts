@@ -32,16 +32,50 @@ export function inspectNode(node: CapabilityNode): NodeInspection {
 export const RELAUNCH_COMMAND = "review";
 
 /**
- * Gives the node the relaunch button of the plugin. The node holds only the command name: no description, team, token
- * or review, because everyone who can see the board can read it. It answers whether the node now holds the button. A
- * node without the method, or a refusal by Figma, leaves the review as it is.
+ * What a click on the button does. It is the same for every node and holds no data: no team, review or status, because
+ * everyone who can see the board can read it.
+ */
+export const RELAUNCH_DESCRIPTION = "Opens Hephaestus on this item";
+
+/**
+ * Gives the node the relaunch button of the plugin. The node holds only the command and its static description. It
+ * answers whether the node now holds the button. A node without the method, or a refusal by Figma, leaves the review as
+ * it is.
  */
 export function addReviewRelaunch(node: CapabilityNode): boolean {
 	if (typeof node.setRelaunchData !== "function") {
 		return false;
 	}
 	try {
-		node.setRelaunchData({ [RELAUNCH_COMMAND]: "" });
+		node.setRelaunchData({ [RELAUNCH_COMMAND]: RELAUNCH_DESCRIPTION });
+		return true;
+	} catch {
+		return false;
+	}
+}
+
+/** Whether the node carries the button of the plugin. A node without the method, or a refusal, answers no. */
+export function hasReviewRelaunch(node: CapabilityNode): boolean {
+	if (typeof node.getRelaunchData !== "function") {
+		return false;
+	}
+	try {
+		return RELAUNCH_COMMAND in node.getRelaunchData();
+	} catch {
+		return false;
+	}
+}
+
+/**
+ * Takes the button of the plugin off the node. An empty object removes every relaunch button of this plugin on the
+ * node, and the plugin has one. It answers whether the node no longer holds the button.
+ */
+export function removeReviewRelaunch(node: CapabilityNode): boolean {
+	if (typeof node.setRelaunchData !== "function") {
+		return false;
+	}
+	try {
+		node.setRelaunchData({});
 		return true;
 	} catch {
 		return false;

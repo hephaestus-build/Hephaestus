@@ -9,6 +9,7 @@ const FAST_POLL_MS = 5000;
 const SLOW_POLL_MS = 30_000;
 const FAST_POLL_WINDOW_MS = 2 * 60_000;
 const POLL_WINDOW_MS = 30 * 60_000;
+const READING_ITEMS = "Reading the work of this team…";
 const UNREACHABLE: Problem = { status: 0 };
 
 type TeamRef = Pick<HostTeam, "teamId" | "workspaceSlug">;
@@ -407,16 +408,20 @@ export function createReviewFlow({
 		if (!quiet) {
 			reading = true;
 			retry = undefined;
-			message = "Reading the work of this team…";
+			message = READING_ITEMS;
 			emit();
 		}
 		const answer = await ask(signal, async () => session.getTeam(chosen));
 		if (answer === undefined) {
 			return false;
 		}
+		// A relaunch reads the team in parallel and opens a review: its message is not this read's to clear.
+		const own = message === READING_ITEMS;
 		if (!quiet) {
 			reading = false;
-			message = "";
+			if (own) {
+				message = "";
+			}
 		}
 		if (answer.ok) {
 			items = answer.value.items.filter(({ kind }) => kind === BOARD_KIND);
@@ -426,7 +431,7 @@ export function createReviewFlow({
 			}
 		} else if (answer.problem.slug === "unknown-team") {
 			teamGone(chosen.teamName);
-		} else if (!quiet) {
+		} else if (!quiet && own) {
 			retry = { kind: "items" };
 			message = "We could not read the work of this team. Select Try again, or send new work.";
 		}
