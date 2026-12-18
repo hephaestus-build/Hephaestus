@@ -89,7 +89,7 @@ const mutation =
 
 const named = /@(?:org\.springframework\.modulith\.)?NamedInterface\b/u;
 const declarations =
-	/@(?:org\.springframework\.modulith\.)?NamedInterface\b|\b(?:class|record|enum|interface)\s+([\w$]+)|[(){};]/gu;
+	/@(?:org\.springframework\.modulith\.)?NamedInterface\b|\b(?:class|record|enum|interface)\s+(?<type>[\w$]+)|[(){};]/gu;
 
 // Keep the package separate from the type name. A named member type exposes
 // neither its enclosing type nor a sibling. Local classes cannot be imported.
