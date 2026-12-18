@@ -413,7 +413,6 @@ public class ConversationEntryService {
                 draft.kind(),
                 draft.surface(),
                 draft.text(),
-                draft.searchText(),
                 covered,
                 draft.turnId(),
                 draft.requestId(),

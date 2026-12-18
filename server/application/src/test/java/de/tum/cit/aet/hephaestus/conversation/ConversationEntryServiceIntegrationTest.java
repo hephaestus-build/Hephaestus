@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.conversation.adapter.ConversationPersonDataCatalog;
+import de.tum.cit.aet.hephaestus.core.auth.spi.AccountConversationExport;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
@@ -97,6 +98,9 @@ class ConversationEntryServiceIntegrationTest extends AbstractWorkspaceIntegrati
 
     @Autowired
     private ConversationPersonDataCatalog personDataCatalog;
+
+    @Autowired
+    private AccountConversationExport accountExport;
 
     private Workspace workspace;
     private Conversation main;
@@ -899,42 +903,50 @@ class ConversationEntryServiceIntegrationTest extends AbstractWorkspaceIntegrati
     }
 
     @Test
-    void shouldFindTheWordsOfALinkCallThatSucceededWhenTheAnswerHasNoOtherText() {
+    void shouldFindOnlyTheMessagesOwnWordsWhenAnAnswerLinksToASource() {
         LinkAnswers answers = linkAnswers();
 
-        List<ConversationEntryService.SearchHit> linked = search("fixup");
-
-        assertThat(linked)
-                .extracting(ConversationEntryService.SearchHit::entryId)
-                .containsExactly(answers.shown());
-        assertThat(linked.getFirst().excerpt()).contains("Squash the fixup commits");
+        assertThat(search("reword"))
+                .filteredOn(hit -> hit.entryId().equals(answers.shown()))
+                .singleElement()
+                .satisfies(hit -> assertThat(hit.excerpt()).contains("Reword").doesNotContain("fixup"));
+        assertThat(search(""))
+                .filteredOn(hit -> hit.entryId().equals(answers.shown()))
+                .extracting(ConversationEntryService.SearchHit::excerpt)
+                .containsExactly("Reword the title.");
+        assertThat(search("fixup")).isEmpty();
         assertThat(search("flaky")).isEmpty();
         assertThat(search("ponderosa")).isEmpty();
         assertThat(search("helper")).isEmpty();
     }
 
     @Test
-    void shouldExportTheWordsOfALinkCallThatSucceededAndEraseThemWithTheAnswer() {
+    void shouldExportOnlyTheMessagesOwnWordsWhenAnAnswerLinksToASource() {
         LinkAnswers answers = linkAnswers();
 
+        assertThat(accountExport.messages(developerAccountId))
+                .filteredOn(message -> message.conversationId().equals(main.getId())
+                        && message.author().equals("ANSWER"))
+                .extracting(AccountConversationExport.Message::text)
+                .containsExactly("Reword the title.", "");
         List<JsonNode> exported = exportOwnEntries();
 
         assertThat(exported)
                 .filteredOn(
                         row -> row.path("id").asString().equals(answers.shown().toString()))
                 .singleElement()
-                .satisfies(row -> assertThat(row.path("text").asString()).isEqualTo("Squash the fixup commits"));
+                .satisfies(row -> assertThat(row.path("text").asString()).isEqualTo("Reword the title."));
         assertThat(exported)
                 .filteredOn(
                         row -> row.path("id").asString().equals(answers.failed().toString()))
                 .singleElement()
                 .satisfies(row -> assertThat(row.path("text").asString()).isEmpty());
-        assertThat(exported.toString()).doesNotContain("flaky", "ponderosa", "helper");
+        assertThat(exported.toString()).doesNotContain("fixup", "flaky", "ponderosa", "helper");
 
         redaction.redact(List.of(answers.shown()));
 
-        assertThat(search("fixup")).isEmpty();
-        assertThat(exportOwnEntries().toString()).doesNotContain("fixup");
+        assertThat(search("reword")).isEmpty();
+        assertThat(exportOwnEntries().toString()).doesNotContain("Reword the title.", "fixup");
     }
 
     @Test
@@ -972,27 +984,24 @@ class ConversationEntryServiceIntegrationTest extends AbstractWorkspaceIntegrati
                         .addValue("workspaceId", workspace.getId())
                         .addValue("conversationIds", List.of(main.getId()))
                         .addValue("surfaces", List.of("APP", "SLACK", "SYSTEM"))
-                        .addValue("query", "fixup", Types.VARCHAR)
+                        .addValue("query", "reword", Types.VARCHAR)
                         .addValue("before", null, Types.TIMESTAMP_WITH_TIMEZONE)
                         .addValue("after", null, Types.TIMESTAMP_WITH_TIMEZONE),
                 String.class);
 
         assertThat(String.join("\n", plan)).contains("ix_conversation_entry_text_search");
-        assertThat(search("fixup"))
+        assertThat(search("reword"))
                 .extracting(ConversationEntryService.SearchHit::entryId)
                 .containsExactly(answers.shown());
     }
 
-    /** Two of Hephaestus's answers in one turn that have no text blocks. */
     private record LinkAnswers(UUID shown, UUID failed) {}
 
-    /**
-     * Ends a turn with an answer whose only content is a {@code link_result} call that succeeded, and an answer that
-     * thinks and calls {@code link_problem}, which fails.
-     */
+    /** A text block and a successful result link, then a thought and a failed problem link. */
     private LinkAnswers linkAnswers() {
         ConversationTurn turn = runningTurn(main);
         ArrayNode shownContent = JsonNodeFactory.instance.arrayNode();
+        shownContent.addObject().put("type", "text").put("text", "Reword the title.");
         shownContent
                 .addObject()
                 .put("type", "toolCall")
@@ -1035,7 +1044,8 @@ class ConversationEntryServiceIntegrationTest extends AbstractWorkspaceIntegrati
                         null));
         List<ConversationEntry> answers = entryRepository.findByWorkspaceIdAndTurnIdAndKindOrderBySeqAsc(
                 workspace.getId(), turn.getId(), ConversationEntry.Kind.ANSWER);
-        assertThat(answers).extracting(ConversationEntry::getText).containsExactly("", "");
+        assertThat(answers).extracting(ConversationEntry::getText).containsExactly("Reword the title.", "");
+        assertThat(answers).extracting(ConversationEntry::getSearchText).containsExactly("Reword the title.", "");
         return new LinkAnswers(answers.getFirst().getId(), answers.getLast().getId());
     }
 
