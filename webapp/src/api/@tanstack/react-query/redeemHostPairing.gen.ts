@@ -13,7 +13,7 @@ import type {
 /**
  * Redeem an approved pairing for a host session
  *
- * Redeems the request once. The session covers every team of the member who approved it. With the right verifier, ask again after 5 seconds while approval is pending or the account is changing.
+ * Redeems the request once. The session covers every team of the member who approved it. With the right verifier, a pending approval answers 202 with status PENDING: ask again after 5 seconds. The same applies when the account is changing (409).
  */
 export const redeemHostPairingMutation = (
 	options?: Partial<Options<RedeemHostPairingData>>,

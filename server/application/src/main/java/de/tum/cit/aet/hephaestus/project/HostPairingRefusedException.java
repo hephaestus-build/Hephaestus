@@ -26,14 +26,6 @@ final class HostPairingRefusedException extends ErrorResponseException {
                 "This pairing request is not available. Start again in the editor.");
     }
 
-    static HostPairingRefusedException pending() {
-        return new HostPairingRefusedException(
-                HttpStatus.CONFLICT,
-                ProblemType.PAIRING_PENDING,
-                "Pairing request pending",
-                "Approve this pairing request in Hephaestus to connect the editor.");
-    }
-
     /** Another tab signed in as another account after the page showed the request. Nothing changed. */
     static HostPairingRefusedException accountChanged() {
         return new HostPairingRefusedException(

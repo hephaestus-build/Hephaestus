@@ -502,10 +502,8 @@ export function createHostSession({
 				if (status === 404 && problem === "pairing-unavailable") {
 					break;
 				}
-				if (
-					status === 409 &&
-					(problem === "pairing-pending" || problem === "concurrent-modification")
-				) {
+				// 202: the member has not approved the request yet. Waiting is no error.
+				if (status === 202 || (status === 409 && problem === "concurrent-modification")) {
 					continue;
 				}
 				const granted = checked(reply, (value) => hasSessionTokens(value) && hasAccess(value));

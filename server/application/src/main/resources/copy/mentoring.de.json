@@ -75,7 +75,6 @@
   "problem.oauth-callback-failed": "Wir konnten dich nicht anmelden. Versuche es noch einmal.",
   "problem.outline-rate-limited": "Outline begrenzt die Anfragen. Warte und versuche es dann noch einmal.",
   "problem.outline-unreachable": "Wir konnten Outline nicht erreichen. Versuche es noch einmal.",
-  "problem.pairing-pending": "Bestätige diese Anfrage in Hephaestus, um deinen Editor zu verbinden.",
   "problem.pairing-unavailable": "Diese Anfrage wartet nicht mehr. Starte in deinem Editor eine neue Verbindung.",
   "problem.passkey-required": "Bestätige deine Identität mit deinem Passkey.",
   "problem.request-key-reused": "Diese Anfrage hat bereits eine andere Arbeit abgegeben. Starte eine neue Abgabe.",

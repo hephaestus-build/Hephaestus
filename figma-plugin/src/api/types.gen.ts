@@ -60,6 +60,13 @@ export type HostPairing = {
 };
 
 /**
+ * A pairing request that the member has not approved yet. Waiting is no error
+ */
+export type HostPairingPending = {
+	status: "PENDING";
+};
+
+/**
  * A team review as an editor host shows it. A host can use the outcome and severity codes to style the
  * server's text. It shows the text even when it does not recognize a code.
  */
@@ -481,7 +488,7 @@ export type RedeemHostPairingErrors = {
 	 */
 	404: ProblemDetail;
 	/**
-	 * Approval is pending (pairing-pending) or the account is changing (concurrent-modification)
+	 * The account is changing (concurrent-modification)
 	 */
 	409: ProblemDetail;
 	/**
@@ -505,6 +512,10 @@ export type RedeemHostPairingResponses = {
 	 * The pairing was redeemed for a session
 	 */
 	200: HostSession;
+	/**
+	 * The member has not approved the pairing yet. Ask again after 5 seconds.
+	 */
+	202: HostPairingPending;
 };
 
 export type RedeemHostPairingResponse =
