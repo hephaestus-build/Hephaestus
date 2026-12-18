@@ -1672,6 +1672,20 @@ A merge request gets one GitLab bulk publication with its summary and draft note
 Creating private drafts does not notify the developer.
 No adapter falls back to separate public discussions after a refused position.
 
+When a comment requests a review, the review stores the provider and comment ID in its checks.
+The sender first checks access to the work in the workspace.
+The comment ID selects a reply on that work.
+
+On GitHub, the review body links to the comment on the pull request.
+On GitLab, the sender finds the comment in a public discussion on the merge request.
+It stages the summary as a reply in that discussion and omits the top-level summary from the bulk publication.
+If the sender cannot find the discussion, it stops before it writes a draft.
+After publication, it checks that the summary marker belongs to a reply in that discussion.
+
+If the review has only line notes, the reply directs the reader to those notes.
+It uses the same evidence as the notes and goes through the checks for feedback on the work.
+The command does not change the delivery key or who can read the feedback.
+
 A send that stops before its submission deletes its drafts, for example when the check before the final write refuses the piece.
 An interrupted attempt adopts only drafts with this package's exact words, markers and positions.
 A send deletes a draft only when its closing v1 marker matches one of the send's copies.

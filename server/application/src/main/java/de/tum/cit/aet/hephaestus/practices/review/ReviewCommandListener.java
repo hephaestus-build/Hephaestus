@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ReviewRequestReason;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ScmCommentReplySink;
+import de.tum.cit.aet.hephaestus.practices.review.model.Review;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewRequestStatus;
@@ -43,9 +44,7 @@ public class ReviewCommandListener {
     public void on(BotCommandReceivedEvent command) {
         var key = UUID.nameUUIDFromBytes((command.kind() + ":" + command.providerId() + ":" + command.commentId())
                 .getBytes(StandardCharsets.UTF_8));
-        var answer = command.replyAddress() == null
-                ? null
-                : new ReviewRequest.CommentAnswer(command.kind(), command.replyAddress());
+        var answer = new ReviewRequest.CommentAnswer(command.kind(), command.commentId(), command.replyAddress());
         String refusal;
         try {
             var outcome = requests.requestByComment(
@@ -83,8 +82,13 @@ public class ReviewCommandListener {
             refused(command, rejected);
             refusal = refused(rejected, command.kind());
         }
-        if (answer != null)
-            answer(answer, command.workspaceId(), command.itemId(), "Hephaestus did not start a review: " + refusal);
+        if (command.replyAddress() != null)
+            answer(
+                    command.kind(),
+                    command.replyAddress(),
+                    command.workspaceId(),
+                    command.itemId(),
+                    "Hephaestus did not start a review: " + refusal);
     }
 
     /**
@@ -97,7 +101,7 @@ public class ReviewCommandListener {
         var review = reviews.findByIdAndWorkspaceId(ended.reviewId(), ended.workspaceId())
                 .orElse(null);
         if (review == null || review.getKind() != ReviewKind.ITEM) return;
-        var stored = review.getChecks().path(ReviewServiceImpl.COMMENT_ANSWER);
+        var stored = review.getChecks().path(Review.COMMENT_ANSWER);
         if (!stored.path("address").isString()) return;
         var counts = memberships.stateCounts(ended.workspaceId(), ended.reviewId());
         if (counts.getJudged() > 0) return;
@@ -106,7 +110,8 @@ public class ReviewCommandListener {
                 && counts.getReused() == counts.getListed();
         var kind = IntegrationKind.valueOf(stored.path("kind").asString());
         answer(
-                new ReviewRequest.CommentAnswer(kind, stored.path("address").asString()),
+                kind,
+                stored.path("address").asString(),
                 ended.workspaceId(),
                 review.getItemId(),
                 kept
@@ -116,13 +121,13 @@ public class ReviewCommandListener {
                                 + " The review in Hephaestus says why.");
     }
 
-    private void answer(ReviewRequest.CommentAnswer answer, long workspaceId, long itemId, String text) {
+    private void answer(IntegrationKind kind, String address, long workspaceId, long itemId, String text) {
         replies.stream()
-                .filter(sink -> sink.kind() == answer.kind())
+                .filter(sink -> sink.kind() == kind)
                 .findFirst()
                 .ifPresentOrElse(
-                        sink -> sink.reply(workspaceId, itemId, answer.address(), text),
-                        () -> log.warn("No way to answer a request comment: kind={}", answer.kind()));
+                        sink -> sink.reply(workspaceId, itemId, address, text),
+                        () -> log.warn("No way to answer a request comment: kind={}", kind));
     }
 
     private static void refused(BotCommandReceivedEvent command, RuntimeException reason) {

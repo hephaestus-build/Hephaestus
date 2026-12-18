@@ -8,11 +8,13 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.core.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.core.settings.spi.SilentModeQuery;
 import de.tum.cit.aet.hephaestus.integration.core.egress.OutboundEgressGuard;
+import de.tum.cit.aet.hephaestus.integration.core.framework.ItemSourceRegistry;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CopyForm;
 import de.tum.cit.aet.hephaestus.integration.core.spi.FeedbackAnchor;
-import de.tum.cit.aet.hephaestus.integration.core.spi.FeedbackTarget;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationRef;
+import de.tum.cit.aet.hephaestus.integration.core.spi.ItemSnapshot;
+import de.tum.cit.aet.hephaestus.integration.core.spi.ItemSource;
 import de.tum.cit.aet.hephaestus.integration.core.spi.LineNote;
 import de.tum.cit.aet.hephaestus.integration.core.spi.OnWorkPackage;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.item.ScmVersion;
@@ -26,10 +28,12 @@ import de.tum.cit.aet.hephaestus.practices.feedback.delivery.FeedbackReadbackMet
 import de.tum.cit.aet.hephaestus.practices.feedback.delivery.FeedbackSendService;
 import de.tum.cit.aet.hephaestus.practices.feedback.delivery.FeedbackTargetResolver;
 import de.tum.cit.aet.hephaestus.practices.feedback.delivery.PostedCopyCorrector;
+import de.tum.cit.aet.hephaestus.practices.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackStopReason;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewSnapshotQuery;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Clock;
 import java.util.List;
@@ -44,6 +48,7 @@ import reactor.core.publisher.Mono;
 
 class GitLabLineNoteWriterIntegrationTest extends AbstractFeedbackDeliveryIntegrationTest {
     enum MergeRequestCase {
+        COMMAND,
         OPEN,
         REJECTED_POSITION,
         MERGED_WITHOUT_BRANCH,
@@ -56,15 +61,40 @@ class GitLabLineNoteWriterIntegrationTest extends AbstractFeedbackDeliveryIntegr
         String base = "a".repeat(40);
         String head = "c".repeat(40);
         String start = "b".repeat(40);
-        target = new FeedbackTarget(
-                target.item(),
-                new IntegrationRef(IntegrationKind.GITLAB, workspace.getId(), null),
-                ScmVersion.pullRequest(base, head, "Test", null));
+        boolean command = scenario == MergeRequestCase.COMMAND;
+        var reviewed = ScmVersion.pullRequest(base, head, "Test", null);
+        var checks = mapper.createObjectNode();
+        if (command)
+            checks.putObject("commentAnswer")
+                    .put("kind", "GITLAB")
+                    .put("commentId", 87L)
+                    .put("address", "gid://gitlab/MergeRequest/42 gid://gitlab/Discussion/d87");
+        jdbc.update(
+                "UPDATE review SET item_version = ?, base_version = ?, checks = checks || CAST(? AS jsonb)"
+                        + " WHERE workspace_id = ? AND id = ?",
+                reviewed.value(),
+                base,
+                checks.toString(),
+                workspace.getId(),
+                reviewId);
+        var source = mock(ItemSource.class);
+        var snapshot = mock(ItemSnapshot.class);
+        when(source.supports(any())).thenReturn(true);
+        when(source.pin(any(), any())).thenReturn(snapshot);
+        when(snapshot.integration()).thenReturn(new IntegrationRef(IntegrationKind.GITLAB, workspace.getId(), null));
+        var resolution = new FeedbackTargetResolver(
+                basis, context.getBean(ReviewRepository.class), new ItemSourceRegistry(List.of(source)));
+        assertThat(context.getBean(ReviewSnapshotQuery.class).requestedByComment(workspace.getId(), reviewId, itemId))
+                .isEqualTo(command);
+        prepare(true);
+        target = resolution.resolve(current());
         var guard = mock(OutboundEgressGuard.class);
         var targets = mock(ScmFeedbackTargetResolver.class);
         when(targets.subject(target, IntegrationKind.GITLAB)).thenReturn("group/project!42");
         when(targets.nativeId(target, IntegrationKind.GITLAB)).thenReturn(42L);
         var gitlab = new ScriptedGitLabNotes(guard, targets);
+        String mr = ScriptedGitLabNotes.mergeRequest(42);
+        gitlab.threads().publish(mr, "gid://gitlab/Note/87", "/hephaestus review");
         gitlab.rejectPositions(scenario == MergeRequestCase.REJECTED_POSITION);
         gitlab.head(42, head);
         if (scenario == MergeRequestCase.MERGED_WITHOUT_BRANCH) gitlab.merge(42);
@@ -102,9 +132,6 @@ class GitLabLineNoteWriterIntegrationTest extends AbstractFeedbackDeliveryIntegr
                 targets,
                 reader,
                 ScmFeedbackFixtures.formatter());
-        var resolution = mock(FeedbackTargetResolver.class);
-        when(resolution.resolve(any())).thenReturn(target);
-        when(resolution.resolveExisting(any())).thenReturn(target);
         var corrector =
                 new PostedCopyCorrector(copies, visibility, List.of(gitlab.channel()), List.of(writer), corrections);
         sender = sender(new FeedbackSendService(
@@ -118,7 +145,6 @@ class GitLabLineNoteWriterIntegrationTest extends AbstractFeedbackDeliveryIntegr
                 gate,
                 mock(SilentModeQuery.class),
                 Clock.systemUTC()));
-        prepare(true);
         sender.send(workspace.getId(), feedbackId);
         if (scenario == MergeRequestCase.OPEN_WITHOUT_BRANCH) {
             assertThat(current().getState()).isEqualTo(FeedbackState.WITHHELD);
@@ -136,7 +162,7 @@ class GitLabLineNoteWriterIntegrationTest extends AbstractFeedbackDeliveryIntegr
             assertThat(current().getState()).isEqualTo(FeedbackState.DELIVERED);
             assertThat(children().get(1).getKind()).isEqualTo(FeedbackCopyKind.FILE_NOTE);
             assertThat(gitlab.threads().on(ScriptedGitLabNotes.mergeRequest(42)))
-                    .hasSize(2)
+                    .hasSize(3)
                     .anySatisfy(
                             comment -> assertThat(comment.body()).contains("/-/blob/" + base + "/src/A.java#L10-12"));
             assertThat(gitlab.bulkPublications()).isOne();
@@ -163,7 +189,23 @@ class GitLabLineNoteWriterIntegrationTest extends AbstractFeedbackDeliveryIntegr
                     assertThat(receipt.externalRef()).isEqualTo(copy.getExternalRef());
                     assertThat(receipt.actualKind()).isEqualTo(CopyForm.LINE_NOTE);
                 });
-        assertThat(gitlab.threads().on(ScriptedGitLabNotes.mergeRequest(42))).hasSize(2);
+        var summary = children().getFirst();
+        assertThat(summary.getKind()).isEqualTo(FeedbackCopyKind.SUMMARY);
+        assertThat(DeliveryKeys.workMarkerOf(Objects.requireNonNull(summary.getWriteMarker()))
+                        .orElseThrow()
+                        .key())
+                .isEqualTo(marker.key());
+        assertThat(gitlab.threads().on(mr))
+                .hasSize(3)
+                .filteredOn(comment -> comment.body().contains(Objects.requireNonNull(summary.getWriteMarker())))
+                .singleElement()
+                .satisfies(comment -> {
+                    assertThat(comment.body()).contains("Add a focused regression test.");
+                    if (command) assertThat(gitlab.discussionOf(comment.id())).isEqualTo("d87");
+                    else assertThat(gitlab.discussionOf(comment.id())).isNotEqualTo("d87");
+                });
+        assertThat(gitlab.discussionOf(Objects.requireNonNull(copy.getExternalRef())))
+                .isNotEqualTo("d87");
         // The old-side range 10-12 is one native range thread.
         assertThat(copy.getExternalRef()).startsWith("gid://gitlab/DiffNote/");
         assertThat(gitlab.threads().on(ScriptedGitLabNotes.mergeRequest(42)))

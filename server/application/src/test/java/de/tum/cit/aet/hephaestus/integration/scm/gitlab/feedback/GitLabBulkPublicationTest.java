@@ -60,6 +60,8 @@ public class GitLabBulkPublicationTest extends BaseUnitTest implements InlineFee
     private static final String MARKER = FeedbackTestMarkers.marker("summary", "summary");
     private static final FeedbackTarget TARGET = ScmFeedbackFixtures.target(
             new IntegrationRef(IntegrationKind.GITLAB, 1L, null), "group/project!42", "c".repeat(40));
+    private static final FeedbackTarget COMMAND =
+            new FeedbackTarget(TARGET.item(), TARGET.integration(), TARGET.version(), 87L);
     private final OutboundEgressGuard guard = mock(OutboundEgressGuard.class);
     private final ScriptedGitLabNotes provider = new ScriptedGitLabNotes(guard);
     private final GitLabTokenService tokens = mock(GitLabTokenService.class);
@@ -105,6 +107,82 @@ public class GitLabBulkPublicationTest extends BaseUnitTest implements InlineFee
                         .isEqualTo(ScmFeedbackFixtures.formatter()
                                 .footer(TARGET.item())
                                 .summary(Objects.requireNonNull(publication.summary()))));
+    }
+
+    @Test
+    void shouldStageTheReplyWithTheNotesAndRecoverTheSameSummaryAfterALostPublication() {
+        var mr = ScriptedGitLabNotes.mergeRequest(42);
+        provider.threads().publish(mr, "gid://gitlab/Note/87", "/hephaestus review");
+        provider.losePublish(true);
+        var publication = publication();
+
+        assertThat(writer.postPackage(COMMAND, publication, (ids, done) -> true).receipts())
+                .allMatch(CopyReceipt::unconfirmed);
+        var found = writer.findPosted(COMMAND, publication);
+        assertThat(found).hasSize(3).allMatch(CopyReceipt::acknowledged);
+        assertThat(writer.postPackage(COMMAND, publication, (ids, done) -> true).receipts())
+                .containsExactlyElementsOf(Objects.requireNonNull(found));
+        assertThat(provider.bulkPublications()).isOne();
+        assertThat(provider.threads().on(mr))
+                .hasSize(4)
+                .filteredOn(note -> note.body().contains(MARKER))
+                .singleElement()
+                .satisfies(note -> {
+                    assertThat(provider.discussionOf(note.id())).isEqualTo("d87");
+                    assertThat(note.body()).endsWith(MARKER);
+                });
+        assertThat(found)
+                .filteredOn(copy -> copy.copyId().equals(ScmFeedbackFixtures.copyId("summary")))
+                .singleElement()
+                .satisfies(copy -> {
+                    assertThat(copy.threadRef()).isEqualTo("gid://gitlab/Discussion/d87");
+                    assertThat(copy.externalRef()).startsWith("gid://gitlab/DiscussionNote/");
+                });
+    }
+
+    @Test
+    void shouldStopBeforeStagingWhenTheCommandIsOnAnotherMergeRequest() {
+        provider.threads().publish(ScriptedGitLabNotes.mergeRequest(41), "gid://gitlab/Note/87", "/hephaestus review");
+        assertThat(writer.postPackage(COMMAND, publication(), (ids, done) -> true)
+                        .receipts())
+                .noneMatch(CopyReceipt::acknowledged);
+        assertThat(provider.pendingDrafts()).isZero();
+        assertThat(provider.bulkPublications()).isZero();
+    }
+
+    @Test
+    void shouldNeverTurnAnInternalCommandIntoAPublicSummary() {
+        var mr = ScriptedGitLabNotes.mergeRequest(42);
+        provider.threads().publish(mr, "gid://gitlab/Note/87", "/hephaestus review");
+        provider.internal("gid://gitlab/Note/87");
+
+        assertThat(writer.postPackage(COMMAND, publication(), (ids, done) -> true)
+                        .receipts())
+                .noneMatch(CopyReceipt::acknowledged);
+        assertThat(provider.pendingDrafts()).isZero();
+        assertThat(provider.bulkPublications()).isZero();
+    }
+
+    @Test
+    void shouldDeleteALostSummaryDraftAndNeverAdoptItForAnotherDiscussion() {
+        var mr = ScriptedGitLabNotes.mergeRequest(42);
+        provider.threads().publish(mr, "gid://gitlab/Note/87", "/hephaestus review");
+        provider.threads().publish(mr, "gid://gitlab/Note/88", "/hephaestus review");
+        var other = new FeedbackTarget(TARGET.item(), TARGET.integration(), TARGET.version(), 88L);
+        var summaryOnly = new OnWorkPackage(publication().summary(), List.of());
+        provider.loseDraftAnswer(1);
+        writer.postPackage(COMMAND, summaryOnly, (ids, done) -> true);
+        assertThat(provider.pendingDrafts()).isOne();
+        writer.postPackage(other, summaryOnly, (ids, done) -> true);
+        assertThat(provider.bulkPublications()).isZero();
+
+        assertThat(writer.findPosted(COMMAND, summaryOnly)).isEmpty();
+        assertThat(provider.pendingDrafts()).isZero();
+        assertThat(writer.postPackage(COMMAND, summaryOnly, (ids, done) -> true).receipts())
+                .singleElement()
+                .satisfies(copy -> assertThat(copy.threadRef()).isEqualTo("gid://gitlab/Discussion/d87"));
+        assertThat(writer.findPosted(other, summaryOnly)).isNull();
+        assertThat(provider.bulkPublications()).isOne();
     }
 
     @Test

@@ -232,7 +232,17 @@ public class GitLabLineNoteWriter implements LineNoteWriter {
                 }
             }
             String api = GitLabDiffVersionReader.mergeRequestApi(tokenService.resolveServerUrl(workspace), mr);
-            var staging = Staging.of(api, publication);
+            var summary = publication.summary();
+            var thread = scan.commandThread();
+            if (summary != null && thread != null)
+                expected.put(
+                        GitLabDiscussionNotes.summaryKey(summary),
+                        Map.of(
+                                "note",
+                                footer.summary(summary),
+                                "in_reply_to_discussion_id",
+                                thread.substring(GitLabDiscussionNotes.DISCUSSION_GID.length())));
+            var staging = Staging.of(api, publication, target);
             var pending = ownDrafts(workspace, api, scan.author(), expected, alternatives);
             egressGuard.requireDeliveryAllowed("gitlab.publish-feedback-package");
             // A refused fence started nothing: the copies stay as they were.
@@ -269,8 +279,8 @@ public class GitLabLineNoteWriter implements LineNoteWriter {
                 return publication.attempted();
             egressGuard.requireDeliveryAllowed("gitlab.submit-feedback-package");
             if (!fence.beforeNotify()) return discarded(workspace, staging, publication);
-            var summary = publication.summary();
-            var fields = summary == null
+            // The reply is already a draft. The bulk note would post a second, top-level summary.
+            var fields = summary == null || thread != null
                     ? Map.<String, Object>of()
                     : Map.<String, Object>of("note", footer.summary(summary));
             var submitted = http.exchange(
@@ -293,10 +303,13 @@ public class GitLabLineNoteWriter implements LineNoteWriter {
 
     /** Where a package stages its drafts: the merge request, and each note's write marker by its delivery key. */
     private record Staging(String api, Map<String, String> markers) {
-        static Staging of(String api, OnWorkPackage publication) {
-            return new Staging(
-                    api,
-                    publication.notes().stream().collect(Collectors.toMap(LineNote::writeKey, LineNote::writeMarker)));
+        static Staging of(String api, OnWorkPackage publication, FeedbackTarget target) {
+            var markers =
+                    publication.notes().stream().collect(Collectors.toMap(LineNote::writeKey, LineNote::writeMarker));
+            var summary = publication.summary();
+            if (summary != null && target.commandCommentId() != null)
+                markers.put(GitLabDiscussionNotes.summaryKey(summary), Objects.requireNonNull(summary.writeMarker()));
+            return new Staging(api, markers);
         }
     }
 
@@ -328,7 +341,9 @@ public class GitLabLineNoteWriter implements LineNoteWriter {
                     || draft.path("author_id").longValue() != author
                     || !draft.path("id").isIntegralNumber()
                     || draft.path("id").longValue() <= 0
-                    || !draft.path("discussion_id").isNull()
+                    || draft.path("resolve_discussion").asBoolean(false)
+                    || !GitLabDiscussionNotes.sameDiscussion(
+                            draft.path("discussion_id"), fields.get("in_reply_to_discussion_id"))
                     || !GitLabDiscussionNotes.sameDraftPosition(draft.path("position"), fields.get("position")))
                 throw new FeedbackDeliveryException("Unrelated or changed draft notes prevent bulk publication");
         }
@@ -429,15 +444,30 @@ public class GitLabLineNoteWriter implements LineNoteWriter {
                     throw new FeedbackDeliveryException("Existing summary conflicts with the package");
                 if (result.stream().anyMatch(receipt -> receipt.copyId().equals(summary.copyId())))
                     throw new FeedbackDeliveryException("Duplicate summary markers prevent acknowledgement");
-                String id = Long.toString(note.path("id").longValue());
+                long id = note.path("id").longValue();
+                String externalRef = "gid://gitlab/Note/" + id;
+                var thread = scan.commandThread();
+                if (thread != null) {
+                    var reply = scan.copies().get(GitLabDiscussionNotes.summaryKey(summary));
+                    if (reply == null
+                            || !thread.equals(reply.discussionId())
+                            || !GitLabDiscussionNotes.identifies(reply.noteId(), id))
+                        throw new FeedbackDeliveryException("The summary is not in the command discussion");
+                    externalRef = reply.noteId();
+                }
                 result.add(new CopyReceipt(
                         summary.copyId(),
                         CopyDisposition.PRESERVED_EXISTING,
-                        "gid://gitlab/Note/" + id,
+                        externalRef,
                         projectUrl(workspace, mr) + "/-/merge_requests/" + mr.iid() + "#note_" + id,
                         true,
-                        null));
+                        null,
+                        thread));
             }
+            if (scan.commandThread() != null
+                    && scan.copies().containsKey(GitLabDiscussionNotes.summaryKey(summary))
+                    && result.stream().noneMatch(receipt -> receipt.copyId().equals(summary.copyId())))
+                throw new FeedbackDeliveryException("The command reply was missing from the notes read");
         }
         return List.copyOf(result);
     }
@@ -452,7 +482,9 @@ public class GitLabLineNoteWriter implements LineNoteWriter {
             // blocks a later package. It deletes them before it reads the notes, so it reads a publication that
             // consumed them instead of missing it.
             var staging = Staging.of(
-                    GitLabDiffVersionReader.mergeRequestApi(tokenService.resolveServerUrl(workspace), mr), publication);
+                    GitLabDiffVersionReader.mergeRequestApi(tokenService.resolveServerUrl(workspace), mr),
+                    publication,
+                    target);
             if (!discard(workspace, staging)) return null;
             return packageReceipts(workspace, mr, publication, indexCopies(workspace, mr, publication.notes(), target));
         } catch (RuntimeException unknown) {
@@ -467,6 +499,7 @@ public class GitLabLineNoteWriter implements LineNoteWriter {
             expected.putIfAbsent(item.writeKey(), item);
         }
         Map<String, Copy> copies = new LinkedHashMap<>();
+        String commandThread = null;
         try {
             String cursor = null;
             for (int page = 1; ; page++) {
@@ -493,7 +526,11 @@ public class GitLabLineNoteWriter implements LineNoteWriter {
                     throw new FeedbackDeliveryException("GitLab discussion lookup was incomplete");
                 }
                 for (Object discussion : discussions) {
-                    indexDiscussion(discussion, currentUserId, target, expected, copies);
+                    var thread = indexDiscussion(discussion, currentUserId, target, expected, copies);
+                    if (thread != null) {
+                        if (commandThread != null) throw new FeedbackDeliveryException("Ambiguous command discussion");
+                        commandThread = thread;
+                    }
                 }
                 Object hasNextPage = pageInfo.get("hasNextPage");
                 if (Boolean.FALSE.equals(hasNextPage)) {
@@ -504,7 +541,10 @@ public class GitLabLineNoteWriter implements LineNoteWriter {
                                     mr,
                                     Objects.requireNonNull(expected.get(entry.getKey())),
                                     entry.getValue()));
-                    return new Scan(copies, GitLabSyncConstants.extractNumericId(currentUserId));
+                    if (target.commandCommentId() != null && commandThread == null)
+                        throw new FeedbackDeliveryException(
+                                "The command discussion is unavailable on this merge request");
+                    return new Scan(copies, GitLabSyncConstants.extractNumericId(currentUserId), commandThread);
                 }
                 if (!Boolean.TRUE.equals(hasNextPage)
                         || page == MAX_DISCUSSION_PAGES
@@ -522,7 +562,7 @@ public class GitLabLineNoteWriter implements LineNoteWriter {
         }
     }
 
-    private void indexDiscussion(
+    private @Nullable String indexDiscussion(
             @Nullable Object node,
             String currentUserId,
             FeedbackTarget target,
@@ -536,6 +576,7 @@ public class GitLabLineNoteWriter implements LineNoteWriter {
             throw new FeedbackDeliveryException("A GitLab discussion was not read completely");
         }
         String discussionId = discussion.get("id") instanceof String id ? id : null;
+        String commandThread = null;
         for (Object entry : notes) {
             if (!(entry instanceof Map<?, ?> note)
                     || !(note.get("body") instanceof String body)
@@ -544,6 +585,9 @@ public class GitLabLineNoteWriter implements LineNoteWriter {
                 throw new FeedbackDeliveryException("A GitLab note was not read completely");
             }
             if (Boolean.TRUE.equals(note.get("system"))) continue;
+            if (target.commandCommentId() != null
+                    && GitLabDiscussionNotes.identifies(noteId, target.commandCommentId()))
+                commandThread = GitLabDiscussionNotes.publicDiscussion(note, discussionId);
             String key = ScmFeedbackFormatter.lastDeliveryKey(body);
             if (key == null) {
                 continue;
@@ -565,6 +609,7 @@ public class GitLabLineNoteWriter implements LineNoteWriter {
                 copies.put(key, new Copy(false, noteId, discussionId, url, null, false));
             }
         }
+        return commandThread;
     }
 
     // Encode each project segment independently so namespace slashes retain their structure.
@@ -656,7 +701,8 @@ public class GitLabLineNoteWriter implements LineNoteWriter {
         }
     }
 
-    private record Scan(Map<String, Copy> copies, long author) {}
+    private record Scan(
+            Map<String, Copy> copies, long author, @Nullable String commandThread) {}
 
     // GitLab has no node(id:) root field; its merge request notes API reads and edits every note type by REST id.
     @Override

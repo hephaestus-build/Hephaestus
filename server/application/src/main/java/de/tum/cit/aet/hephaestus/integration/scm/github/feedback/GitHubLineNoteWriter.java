@@ -119,8 +119,9 @@ public class GitHubLineNoteWriter implements LineNoteWriter {
             var footer = formatter.footer(target.item());
             var pr = GitHubSummaryWriter.parseSubjectExternalId(targets.subject(target, kind()));
             var copies = indexCopies(workspace, pr, publication.notes(), commitOid(target));
-            String body =
-                    publication.summary() == null ? packageMarker(publication) : footer.summary(publication.summary());
+            String body = publication.summary() == null
+                    ? packageMarker(publication)
+                    : GitHubSummaryWriter.reviewBody(targets, target, pr, footer.summary(publication.summary()));
             var reviews = reviewLookup(
                     workspace,
                     pr,

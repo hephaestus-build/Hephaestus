@@ -38,9 +38,6 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 public class ReviewServiceImpl implements ReviewService {
-    /** Where a review that a comment requested answers that comment when no feedback does. */
-    static final String COMMENT_ANSWER = "commentAnswer";
-
     private final ReviewStart starts;
     private final ReviewSnapshotQueryService snapshots;
     private final WorkspaceQueries workspaces;
@@ -226,6 +223,12 @@ public class ReviewServiceImpl implements ReviewService {
     @Transactional(readOnly = true)
     public Map<UUID, List<PinnedPractice>> findPinned(long workspaceId, Collection<UUID> reviewIds) {
         return snapshots.findPinned(workspaceId, reviewIds);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public boolean requestedByComment(long workspaceId, UUID reviewId, long itemId) {
+        return snapshots.requestedByComment(workspaceId, reviewId, itemId);
     }
 
     @Override

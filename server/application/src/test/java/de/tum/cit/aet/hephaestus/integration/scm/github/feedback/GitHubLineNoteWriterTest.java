@@ -198,6 +198,30 @@ public class GitHubLineNoteWriterTest extends BaseUnitTest implements InlineFeed
     }
 
     @Test
+    void shouldLinkTheCommandFromTheOneReviewEvenWhenSubmissionLosesItsAnswer() {
+        var target = new FeedbackTarget(TARGET.item(), TARGET.integration(), TARGET.version(), 87L);
+        var publication = publication();
+        loseSubmit = true;
+
+        assertThat(writer.postPackage(target, publication, (ids, done) -> true).receipts())
+                .allMatch(CopyReceipt::unconfirmed);
+        assertThat(writer.findPosted(target, publication)).hasSize(3).allMatch(CopyReceipt::acknowledged);
+        assertThat(writer.postPackage(target, publication, (ids, done) -> true).receipts())
+                .allMatch(CopyReceipt::acknowledged);
+
+        assertThat(reviews)
+                .singleElement()
+                .satisfies(review -> assertThat(review.get("body"))
+                        .isEqualTo(
+                                "In reply to [the review request](https://github.com/owner/repo/pull/42#issuecomment-87)\n\n"
+                                        + ScmFeedbackFixtures.formatter()
+                                                .footer(target.item())
+                                                .summary(Objects.requireNonNull(publication.summary()))));
+        assertThat(writes.stream().filter("SubmitFeedbackReview"::equals)).hasSize(1);
+        assertThat(threads).extracting(thread -> thread.get("subjectType")).containsExactly("LINE", "FILE");
+    }
+
+    @Test
     void shouldPostCodeAndPunctuationAsWrittenWhenALineNoteHoldsMarkdown() {
         var publication = new OnWorkPackage(
                 null,

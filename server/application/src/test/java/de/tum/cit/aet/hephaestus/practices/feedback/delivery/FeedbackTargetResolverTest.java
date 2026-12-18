@@ -7,21 +7,28 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.integration.core.framework.ItemSourceRegistry;
+import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationRef;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemCaptureException;
+import de.tum.cit.aet.hephaestus.integration.core.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemSource;
 import de.tum.cit.aet.hephaestus.practices.feedback.Feedback;
 import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackBasisRepository;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.practices.review.model.Review;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackStopReason;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewKind;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import tools.jackson.databind.node.JsonNodeFactory;
 
 class FeedbackTargetResolverTest extends BaseUnitTest {
     private final FeedbackBasisRepository basis = mock(FeedbackBasisRepository.class);
@@ -70,6 +77,38 @@ class FeedbackTargetResolverTest extends BaseUnitTest {
             ItemCaptureCode code, FeedbackStopReason reason) {
         when(source.pin(any(), any())).thenThrow(new ItemCaptureException(code, "Unavailable"));
         assertReason(() -> resolver.resolveExisting(feedback), reason);
+    }
+
+    @Test
+    void shouldKeepTheCommandOnTheReviewedWorkForPostingAndReadingBack() {
+        command(2L, "GITHUB");
+        assertThat(resolver.resolve(feedback).commandCommentId()).isEqualTo(87L);
+        assertThat(resolver.resolveExisting(feedback).commandCommentId()).isEqualTo(87L);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"3,GITHUB", "2,GITLAB"})
+    void shouldStopWhenTheCommandBelongsToAnotherItemOrProvider(long itemId, String kind) {
+        command(itemId, kind);
+        assertReason(() -> resolver.resolve(feedback), FeedbackStopReason.RECIPIENT_UNAVAILABLE);
+    }
+
+    private void command(long itemId, String kind) {
+        var checks = JsonNodeFactory.instance.objectNode();
+        checks.putObject("commentAnswer").put("kind", kind).put("commentId", 87L);
+        var review = Review.builder()
+                .id(reviewId)
+                .workspaceId(1L)
+                .kind(ReviewKind.ITEM)
+                .origin(ReviewOrigin.REQUEST)
+                .itemId(itemId)
+                .itemVersion("v1")
+                .checks(checks)
+                .build();
+        when(reviews.findByIdAndWorkspaceId(reviewId, 1L)).thenReturn(Optional.of(review));
+        var snapshot = mock(ItemSnapshot.class);
+        when(snapshot.integration()).thenReturn(new IntegrationRef(IntegrationKind.GITHUB, 1L, null));
+        when(source.pin(any(), any())).thenReturn(snapshot);
     }
 
     private static void assertReason(Runnable resolve, FeedbackStopReason reason) {

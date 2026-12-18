@@ -2133,8 +2133,9 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         var read = blockFirstFingerprintRead(item);
         var executor = Executors.newSingleThreadExecutor();
         try {
-            var requested = executor.submit(() ->
-                    requests.requestByComment(item.workspaceId(), item.itemId(), commenter, UUID.randomUUID(), null));
+            var command = new ReviewRequest.CommentAnswer(IntegrationKind.GITHUB, nativeId(), null);
+            var requested = executor.submit(() -> requests.requestByComment(
+                    item.workspaceId(), item.itemId(), commenter, UUID.randomUUID(), command));
             awaitLatch(read.reading());
             checkRuns.observe(
                     repositoryId,
@@ -2147,6 +2148,10 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
             var outcome = requested.get(30, TimeUnit.SECONDS);
 
             assertThat(outcome.status()).isEqualTo(ReviewRequestStatus.SUBMITTED);
+            assertThat(reviews.findByIdAndWorkspaceId(Objects.requireNonNull(outcome.reviewId()), item.workspaceId())
+                            .orElseThrow()
+                            .command())
+                    .contains(command);
             long readsChecks = practices
                     .findByWorkspaceIdAndSlug(item.workspaceId(), "event-test")
                     .orElseThrow()
@@ -5097,6 +5102,8 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
 
         assertThat(itemReviews(prepared)).singleElement().satisfies(review -> {
             assertThat(review.getOrigin()).isEqualTo(ReviewOrigin.REQUEST);
+            assertThat(review.command())
+                    .contains(new ReviewRequest.CommentAnswer(IntegrationKind.GITLAB, noteId, null));
             assertThat(review.getRequestedById()).isEqualTo(account(author));
             assertThat(review.getItemVersion()).isEqualTo(prepared.version().value());
         });

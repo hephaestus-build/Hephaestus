@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.practices.PracticeRepository;
 import de.tum.cit.aet.hephaestus.practices.PracticeVersionRepository;
 import de.tum.cit.aet.hephaestus.practices.model.Practice;
 import de.tum.cit.aet.hephaestus.practices.model.PracticeVersion;
+import de.tum.cit.aet.hephaestus.practices.review.model.Review;
 import de.tum.cit.aet.hephaestus.practices.spi.Currentness;
 import de.tum.cit.aet.hephaestus.practices.spi.PracticeLevel;
 import de.tum.cit.aet.hephaestus.practices.spi.ReadNeed;
@@ -214,8 +215,9 @@ class ReviewPlanner {
         checks.put("reuse", request.reuse());
         var answer = request.commentAnswer();
         if (answer != null)
-            checks.putObject(ReviewServiceImpl.COMMENT_ANSWER)
+            checks.putObject(Review.COMMENT_ANSWER)
                     .put("kind", answer.kind().name())
+                    .put("commentId", answer.commentId())
                     .put("address", answer.address());
         if (request.kind() == ReviewKind.SCAN) {
             var branch = pinned.state().get("defaultBranch");

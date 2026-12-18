@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.mentor.spi.PlaceKind;
 import de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef;
 import de.tum.cit.aet.hephaestus.mentor.spi.WorkPlaceCompositions;
+import de.tum.cit.aet.hephaestus.practices.feedback.text.ComposedFeedback;
 import de.tum.cit.aet.hephaestus.practices.feedback.text.FeedbackTextRefusedException;
 import de.tum.cit.aet.hephaestus.practices.spi.AdmittedResultQuery;
 import de.tum.cit.aet.hephaestus.practices.spi.AdmittedResultSnapshot;
@@ -156,8 +157,8 @@ class WorkPlaceCompositionsAdapter implements WorkPlaceCompositions {
         var checked = WorkPlaceComposer.check(session, answer);
         var composed = checked.draft();
         if (composed == null) return new Check.Refused(CheckRefusal.DRAFT_INVALID, checked.errors());
-        var request =
-                CompositionPackages.review(composed, prompt.publicationContext(), WorkPlaceComposer.publicBasis(scope));
+        var request = CompositionPackages.review(
+                answer(job, composed), prompt.publicationContext(), WorkPlaceComposer.publicBasis(scope));
         var kept = WorkPlaceScope.receipts(handoff.getPayload(), handoff.getPayloadDigest());
         try {
             var drafts = build(job, request, scope, kept, prompt.historyPeople());
@@ -185,6 +186,21 @@ class WorkPlaceCompositionsAdapter implements WorkPlaceCompositions {
                     List.of(Objects.requireNonNullElse(
                             e.getMessage(), e.getClass().getSimpleName())));
         }
+    }
+
+    // When every action is on a line, the command still needs a reply. Give it the notes' own support before
+    // preparation assigns copy ids, checks the package and records the words that may reach the work.
+    ReviewOnWork.ComposedReview answer(ReviewJob job, ReviewOnWork.ComposedReview composed) {
+        if (composed.summary() != null || composed.inline().isEmpty() || !assignments.requestedByComment(job))
+            return composed;
+        var support = composed.inline().stream()
+                .flatMap(note -> note.basedOn().stream())
+                .distinct()
+                .toList();
+        return new ReviewOnWork.ComposedReview(
+                new ReviewOnWork.Summary(ComposedFeedback.NOTES_REPLY, support),
+                composed.inline(),
+                composed.withheld());
     }
 
     /** The step of the draft's preparation that refused the answer. */

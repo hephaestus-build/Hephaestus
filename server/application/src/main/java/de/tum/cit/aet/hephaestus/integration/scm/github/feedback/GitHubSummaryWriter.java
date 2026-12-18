@@ -23,6 +23,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.graphql.client.ClientGraphQlResponse;
 import org.springframework.stereotype.Component;
+import org.springframework.web.util.UriComponentsBuilder;
 
 @Component
 @ConditionalOnServerRole
@@ -52,6 +53,20 @@ public class GitHubSummaryWriter implements SummaryWriter {
         return IntegrationKind.GITHUB;
     }
 
+    // A GitHub conversation has no nested replies. Link to the command even when the reader opens the review by email.
+    static String reviewBody(
+            ScmFeedbackTargetResolver targets, FeedbackTarget target, PrCoordinates pr, String summary) {
+        Long comment = target.commandCommentId();
+        if (comment == null) return summary;
+        var link = UriComponentsBuilder.fromUriString(targets.serverUrl(target, IntegrationKind.GITHUB))
+                .pathSegment("{owner}", "{repo}", "pull", Integer.toString(pr.number()))
+                .fragment("issuecomment-" + comment)
+                .encode()
+                .buildAndExpand(pr.owner(), pr.name())
+                .toUriString();
+        return "In reply to [the review request](" + link + ")\n\n" + summary;
+    }
+
     /**
      * Edit an already-posted summary comment in place via the {@code updateIssueComment} mutation
      * (ADR 0021 re-review UX). GitHub addresses both PR-level and issue comments as {@code
@@ -65,7 +80,7 @@ public class GitHubSummaryWriter implements SummaryWriter {
     @Override
     public CopyUpdateReceipt updateSummary(FeedbackTarget target, SummaryHandle existing, SummaryContent content) {
         String externalId = existing.externalRef();
-        targets.subject(target, kind());
+        String subject = targets.subject(target, kind());
         long scopeId = target.integration().workspaceId();
         if (externalId == null || externalId.isBlank()) {
             throw new FeedbackDeliveryException(
@@ -82,6 +97,8 @@ public class GitHubSummaryWriter implements SummaryWriter {
         try {
             egressGuard.requireDeliveryAllowed("github.update-summary");
             String body = formatter.footer(target.item()).summary(content);
+            if (review && target.commandCommentId() != null)
+                body = reviewBody(targets, target, parseSubjectExternalId(subject), body);
             response = gitHubProvider
                     .forScope(scopeId)
                     .documentName(review ? "UpdateFeedbackReview" : "UpdateIssueComment")

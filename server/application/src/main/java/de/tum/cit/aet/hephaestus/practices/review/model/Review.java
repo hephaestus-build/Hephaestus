@@ -1,10 +1,12 @@
 package de.tum.cit.aet.hephaestus.practices.review.model;
 
+import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackProducer;
 import de.tum.cit.aet.hephaestus.practices.spi.RawObservationAccess;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewAudience;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewOrigin;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewVersionKind;
@@ -17,6 +19,7 @@ import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.Optional;
 import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
@@ -51,6 +54,7 @@ import tools.jackson.databind.node.ObjectNode;
 @AllArgsConstructor
 @RawObservationAccess
 public class Review {
+    public static final String COMMENT_ANSWER = "commentAnswer";
 
     @Id
     @Column(name = "id", nullable = false)
@@ -209,6 +213,22 @@ public class Review {
      */
     public boolean isTrialOfAnother(long accountId) {
         return origin == ReviewOrigin.TRIAL && (requestedById == null || requestedById != accountId);
+    }
+
+    /** Only the native comment id identifies a command for delivery. Earlier reviews have no such id. */
+    public Optional<ReviewRequest.CommentAnswer> command() {
+        var stored = checks.path(COMMENT_ANSWER);
+        var id = stored.path("commentId");
+        if (id.isMissingNode()) return Optional.empty();
+        if (kind != ReviewKind.ITEM
+                || origin != ReviewOrigin.REQUEST
+                || !id.isIntegralNumber()
+                || !id.canConvertToLong()
+                || id.longValue() <= 0) throw new IllegalArgumentException("Invalid review command");
+        return Optional.of(new ReviewRequest.CommentAnswer(
+                IntegrationKind.valueOf(stored.path("kind").asString("")),
+                id.longValue(),
+                stored.path("address").isString() ? stored.path("address").asString() : null));
     }
 
     /** Whether the scan's inventory listed every file of its commit. */

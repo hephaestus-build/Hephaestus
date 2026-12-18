@@ -21,6 +21,7 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.ScmCommentReplySink;
 import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewRequestOutcomeDTO;
 import de.tum.cit.aet.hephaestus.practices.review.model.Review;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewKind;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewRequestStatus;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -204,6 +205,13 @@ class ReviewCommandListenerTest extends BaseUnitTest {
 
         listener.on(command(ADDRESS));
 
+        verify(requests)
+                .requestByComment(
+                        eq(11L),
+                        eq(22L),
+                        any(),
+                        any(),
+                        eq(new ReviewRequest.CommentAnswer(IntegrationKind.GITLAB, 44L, ADDRESS)));
         verify(sink, never()).reply(anyLong(), anyLong(), anyString(), anyString());
     }
 

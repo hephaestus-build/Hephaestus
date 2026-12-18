@@ -14,7 +14,7 @@ import org.jspecify.annotations.Nullable;
  * @param occasions for an event review, the names of every occasion that joined its quiet window, the event's own
  *     included; they select the practices. Empty for any other origin.
  * @param coalesced for an event review, the older occasions of its quiet window, which its review coalesces
- * @param commentAnswer for a request made by a comment on the work, where to answer it when no feedback does
+ * @param commentAnswer for a request made by a comment on the work, the comment to answer
  * @param scanRef for a scan, the branch the requester asks for; the scan is refused unless it is the default branch
  * @param expectedVersion for a scan, the version the requester expects; the scan is refused unless it pins that one
  * @param practiceVersionId for a trial, the version it tries, which need not be current; null tries the current one
@@ -47,8 +47,9 @@ public record ReviewRequest(
         @Nullable UUID setupId,
         @Nullable ReviewAudience audience,
         @Nullable UUID audienceTeamId) {
-    /** The thread of a request comment, in the address form of the adapter of {@code kind}. */
-    public record CommentAnswer(IntegrationKind kind, String address) {}
+    /** The provider comment and, when available, the address for an immediate answer without a feedback send. */
+    public record CommentAnswer(
+            IntegrationKind kind, long commentId, @Nullable String address) {}
 
     public ReviewRequest {
         practiceIds = List.copyOf(practiceIds);

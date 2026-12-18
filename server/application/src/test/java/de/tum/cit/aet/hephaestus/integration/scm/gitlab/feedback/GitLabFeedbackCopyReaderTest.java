@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CopyReadRequest;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CopyReadback;
 import de.tum.cit.aet.hephaestus.integration.core.spi.FeedbackAnchor;
+import de.tum.cit.aet.hephaestus.integration.core.spi.FeedbackTarget;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationRef;
 import de.tum.cit.aet.hephaestus.integration.scm.feedback.FeedbackReadbackFixtures;
@@ -220,6 +221,30 @@ class GitLabFeedbackCopyReaderTest {
     }
 
     @Test
+    void shouldRecognizeTheCommandBeforeItsSummaryButProtectAnotherReply() {
+        var note = note().putNull("position");
+        var discussion = note.path("discussion").path("notes");
+        var nodes = (ArrayNode) discussion.path("nodes");
+        nodes.removeAll();
+        nodes.addObject().put("id", "gid://gitlab/DiscussionNote/87");
+        nodes.addObject().put("id", "gid://gitlab/Note/1");
+        var copy = new CopyReadRequest(COPY, "gid://gitlab/Note/1", "gid://gitlab/Discussion/1", MARKER, null);
+        var target =
+                ScmFeedbackFixtures.target(new IntegrationRef(IntegrationKind.GITLAB, 1, null), "group/repo!3", HEAD);
+        var command = new FeedbackTarget(target.item(), target.integration(), target.version(), 87L);
+        var reader = reader(data(note), request -> Mono.just(answer(rest())));
+        assertThat(reader.read(command, List.of(copy)).getFirst().status()).isEqualTo(CopyReadback.Status.FOUND);
+        var restored = new CopyReadRequest(COPY, "gid://gitlab/Note/1", null, MARKER, null);
+        assertThat(reader.read(command, List.of(restored)).getFirst().status()).isEqualTo(CopyReadback.Status.FOUND);
+        assertThat(reader.read(target, List.of(copy)).getFirst().status()).isEqualTo(CopyReadback.Status.HUMAN_EDITED);
+
+        ((ObjectNode) discussion.path("pageInfo")).put("hasNextPage", true);
+        var replied = reader(data(note), request -> Mono.just(answer(rest())));
+        assertThat(replied.read(command, List.of(copy)).getFirst().status())
+                .isEqualTo(CopyReadback.Status.HUMAN_EDITED);
+    }
+
+    @Test
     void shouldProtectHumanEditsAndRepliesAndRefuseForeignMarkers() {
         var note = note();
         note.putObject("lastEditedBy").put("id", "gid://gitlab/User/2");
@@ -317,18 +342,21 @@ class GitLabFeedbackCopyReaderTest {
 
     private static List<CopyReadback> read(
             ObjectNode data, ExchangeFunction rest, boolean issue, List<CopyReadRequest> copies) {
-        var provider = mock(GitLabGraphQlClientProvider.class);
-        when(provider.forScope(1L)).thenReturn(FeedbackReadbackFixtures.client("gitlab", data));
-        var tokens = mock(GitLabTokenService.class);
-        when(tokens.getAccessToken(1L)).thenReturn("synthetic-test-credential");
-        var client = WebClient.builder().exchangeFunction(rest);
-        var reader =
-                new GitLabFeedbackCopyReader(provider, ScmFeedbackFixtures.resolver(), tokens, () -> client, MAPPER);
+        var reader = reader(data, rest);
         var target = ScmFeedbackFixtures.target(
                 new IntegrationRef(IntegrationKind.GITLAB, 1, "https://scm.example.test"),
                 issue ? "group/repo#3" : "group/repo!3",
                 HEAD);
         return reader.read(target, copies);
+    }
+
+    private static GitLabFeedbackCopyReader reader(ObjectNode data, ExchangeFunction rest) {
+        var provider = mock(GitLabGraphQlClientProvider.class);
+        when(provider.forScope(1L)).thenReturn(FeedbackReadbackFixtures.client("gitlab", data));
+        var tokens = mock(GitLabTokenService.class);
+        when(tokens.getAccessToken(1L)).thenReturn("synthetic-test-credential");
+        var client = WebClient.builder().exchangeFunction(rest);
+        return new GitLabFeedbackCopyReader(provider, ScmFeedbackFixtures.resolver(), tokens, () -> client, MAPPER);
     }
 
     private static ObjectNode data(ObjectNode note) {

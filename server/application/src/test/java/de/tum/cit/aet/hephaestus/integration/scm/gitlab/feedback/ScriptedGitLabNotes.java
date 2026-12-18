@@ -54,6 +54,9 @@ public final class ScriptedGitLabNotes {
     private final List<Map<String, Object>> drafts = new ArrayList<>();
     // GitLab CE 19.5 answers a draft created without a position with this position, not with null.
     private static final Map<String, Object> UNPOSITIONED = unpositioned();
+    private final Map<String, String> replies = new ConcurrentHashMap<>();
+    private final Set<String> internal = ConcurrentHashMap.newKeySet();
+
     private int draftCalls;
     private int failDraft;
 
@@ -242,7 +245,7 @@ public final class ScriptedGitLabNotes {
                         node.put("id", note.id());
                         node.put("body", note.body());
                         node.put("author", Map.of("id", BOT));
-                        node.put("discussion", Map.of("id", "gid://gitlab/Discussion/d" + number(note.id())));
+                        node.put("discussion", Map.of("id", "gid://gitlab/Discussion/" + discussionOf(note.id())));
                         node.put("position", projected(positions.get(note.id())));
                         return node;
                     })
@@ -394,7 +397,7 @@ public final class ScriptedGitLabNotes {
             draft.put("id", (long) draftCalls);
             draft.put("author_id", 1);
             draft.put("note", fields.get("note"));
-            draft.put("discussion_id", null);
+            draft.put("discussion_id", fields.get("in_reply_to_discussion_id"));
             draft.put("position", fields.get("position") == null ? UNPOSITIONED : fields.get("position"));
             drafts.add(draft);
             if (draftCalls == gatewayTimeoutDraft)
@@ -420,6 +423,7 @@ public final class ScriptedGitLabNotes {
                     parent,
                     position == null ? "gid://gitlab/DiscussionNote/" : "gid://gitlab/DiffNote/",
                     Objects.requireNonNull((String) draft.get("note")));
+            if (draft.get("discussion_id") instanceof String thread) replies.put(id, thread);
             if (position != null) positions.put(id, (Map<String, Object>) position);
         }
         drafts.clear();
@@ -502,28 +506,7 @@ public final class ScriptedGitLabNotes {
                                 "currentUser.id",
                                 BOT,
                                 "project.mergeRequest.discussions",
-                                Map.of(
-                                        "pageInfo",
-                                        Map.of("hasNextPage", false),
-                                        "nodes",
-                                        notes.stream()
-                                                .map(note -> {
-                                                    Map<String, Object> node = new HashMap<>();
-                                                    node.put("id", note.id());
-                                                    node.put("body", note.body());
-                                                    node.put("author", Map.of("id", BOT));
-                                                    node.put("position", projected(positions.get(note.id())));
-                                                    return Map.of(
-                                                            "id",
-                                                            "gid://gitlab/Discussion/d" + number(note.id()),
-                                                            "notes",
-                                                            Map.of(
-                                                                    "nodes",
-                                                                    List.of(node),
-                                                                    "pageInfo",
-                                                                    Map.of("hasNextPage", false)));
-                                                })
-                                                .toList())));
+                                Map.of("pageInfo", Map.of("hasNextPage", false), "nodes", discussions(notes))));
             case "CreateMergeRequestDiscussionReply" ->
                 threads.write(
                         request.text("discussionId"),
@@ -537,6 +520,36 @@ public final class ScriptedGitLabNotes {
                                 Map.of("note", Map.of("id", id), "errors", List.of())));
             default -> Mono.error(new IllegalStateException("Unscripted GitLab document " + request.document()));
         };
+    }
+
+    void internal(String noteId) {
+        internal.add(noteId);
+    }
+
+    String discussionOf(String noteId) {
+        return replies.getOrDefault(noteId, "d" + number(noteId));
+    }
+
+    private List<Map<String, Object>> discussions(List<ScriptedCommentThreads.Comment> notes) {
+        var groups = new LinkedHashMap<String, List<Map<String, Object>>>();
+        for (var note : notes) {
+            Map<String, Object> node = new HashMap<>();
+            node.put("id", note.id());
+            node.put("body", note.body());
+            node.put("internal", internal.contains(note.id()));
+            node.put("system", false);
+            node.put("author", Map.of("id", BOT));
+            node.put("position", projected(positions.get(note.id())));
+            groups.computeIfAbsent(discussionOf(note.id()), ignored -> new ArrayList<>())
+                    .add(node);
+        }
+        var discussions = new ArrayList<Map<String, Object>>();
+        groups.forEach((id, nodes) -> discussions.add(Map.of(
+                "id",
+                "gid://gitlab/Discussion/" + id,
+                "notes",
+                Map.of("nodes", nodes, "pageInfo", Map.of("hasNextPage", false)))));
+        return discussions;
     }
 
     // GraphQL's DiffPosition carries the position's own line, not its range.
