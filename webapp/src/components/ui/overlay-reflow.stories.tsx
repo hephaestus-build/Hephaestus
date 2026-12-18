@@ -3,13 +3,6 @@ import { expect, screen, userEvent } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import {
-	Combobox,
-	ComboboxContent,
-	ComboboxItem,
-	ComboboxList,
-	ComboboxTrigger,
-} from "@/components/ui/combobox";
-import {
 	Dialog,
 	DialogBody,
 	DialogContent,
@@ -32,6 +25,7 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "@/components/ui/select";
+import { SelectInput, SelectList } from "@/components/ui/select-search";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { settledPopup } from "@/stories/overlay";
 import { expectNoPageOverflow, expectOverlayFollowsTrigger } from "@/stories/reflow";
@@ -193,32 +187,38 @@ export const SelectOverlay = meta.story(
 	),
 );
 
-export const ComboboxOverlay = meta.story(
+export const SearchableSelectOverlay = meta.story(
 	reflowStory(
 		() => (
 			<Page>
-				<Combobox
-					items={["Propose feedback for a reviewer", optionLabel]}
-					itemToStringLabel={(item) => item}
-					value={null}
-					onValueChange={() => undefined}
+				<Select
+					items={["Propose feedback for a reviewer", optionLabel].map((item) => ({
+						value: item,
+						label: item,
+					}))}
 				>
-					<ComboboxTrigger>Feedback mode</ComboboxTrigger>
+					<SelectTrigger aria-label="Feedback mode">Feedback mode</SelectTrigger>
 					{/* `min-w-72` is the widest the app asks for. */}
-					<ComboboxContent align="start" className="min-w-72" aria-label="Feedback modes">
-						<ComboboxList aria-label="Feedback modes">
-							{(item: string) => (
-								<ComboboxItem key={item} value={item}>
+					<SelectContent
+						align="start"
+						alignItemWithTrigger={false}
+						className="min-w-72"
+						aria-label="Feedback modes"
+					>
+						<SelectInput aria-label="Search feedback modes" />
+						<SelectList aria-label="Feedback modes">
+							{["Propose feedback for a reviewer", optionLabel].map((item) => (
+								<SelectItem key={item} value={item}>
 									{item}
-								</ComboboxItem>
-							)}
-						</ComboboxList>
-					</ComboboxContent>
-				</Combobox>
+								</SelectItem>
+							))}
+						</SelectList>
+					</SelectContent>
+				</Select>
 			</Page>
 		),
 		async () => {
-			await userEvent.click(screen.getByRole("button", { name: "Feedback mode" }));
+			await userEvent.click(screen.getByRole("combobox", { name: "Feedback mode" }));
 			return screen.findByRole("option", { name: optionLabel });
 		},
 	),

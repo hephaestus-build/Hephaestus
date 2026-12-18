@@ -3,7 +3,7 @@ import { expect, waitFor } from "storybook/test";
 import { nextFrame } from "@/test/async";
 
 /**
- * The six popups that UI SDK places beside a trigger, open, by the `data-slot` each one carries.
+ * The five popups that UI SDK places beside a trigger, open, by the `data-slot` each one carries.
  * Spelled out rather than matched loosely, so an open dialog, which is not placed beside anything, is
  * not mistaken for one, and a closed tooltip that UI SDK keeps in the page is skipped.
  */
@@ -13,7 +13,6 @@ export const POSITIONED_POPUPS = [
 	"tooltip-content",
 	"menu-content",
 	"select-content",
-	"combobox-content",
 ]
 	.map((slot) => `[data-slot='${slot}'][data-open]`)
 	.join(", ");

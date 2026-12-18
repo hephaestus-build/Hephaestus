@@ -60,7 +60,7 @@ const meta = preview.meta({
 export const WithCandidates = meta.story({
 	play: async ({ args }) => {
 		const dialog = within(await screen.findByRole("dialog"));
-		await userEvent.click(dialog.getByRole("button", { name: /^channel$/iu }));
+		await userEvent.click(dialog.getByRole("combobox", { name: /^channel$/iu }));
 
 		await expect(await screen.findByRole("option", { name: /#team-archive/iu })).toHaveAttribute(
 			"aria-disabled",
@@ -128,7 +128,7 @@ export const CandidatesLoading = meta.story({
 	args: { candidates: [], candidatesLoading: true },
 	play: async () => {
 		const dialog = within(await screen.findByRole("dialog"));
-		await expect(dialog.queryByRole("button", { name: /^channel$/iu })).not.toBeInTheDocument();
+		await expect(dialog.queryByRole("combobox", { name: /^channel$/iu })).not.toBeInTheDocument();
 		await expect(dialog.queryByLabelText(/paste a channel link or id/iu)).not.toBeInTheDocument();
 		dialog.getByRole("button", { name: /paste a channel link or id instead/iu });
 	},

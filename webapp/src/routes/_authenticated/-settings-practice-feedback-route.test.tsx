@@ -67,7 +67,9 @@ describe("practice feedback in User settings", () => {
 			);
 			expect(toggle.getAttribute("aria-checked")).toBe(String(checked));
 			expect(writes).toHaveLength(1);
-			expect(screen.getByRole("button", { name: "Time zone" }).textContent).toContain("Asia/Tokyo");
+			expect(screen.getByRole("combobox", { name: "Time zone" }).textContent).toContain(
+				"Asia/Tokyo",
+			);
 		},
 	);
 });

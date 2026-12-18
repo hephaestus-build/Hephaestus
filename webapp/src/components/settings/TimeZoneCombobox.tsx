@@ -1,16 +1,7 @@
 import { ChevronsUpDownIcon } from "lucide-react";
 
-import {
-	Combobox,
-	ComboboxContent,
-	ComboboxEmpty,
-	ComboboxIcon,
-	ComboboxItem,
-	ComboboxItemIndicator,
-	ComboboxList,
-	ComboboxSearchInput,
-	ComboboxTrigger,
-} from "@/components/ui/combobox";
+import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/ui/select";
+import { SelectEmpty, SelectInput, SelectList } from "@/components/ui/select-search";
 
 export interface TimeZoneComboboxProps {
 	/** The trigger's id, for the field label. */
@@ -33,42 +24,51 @@ export function TimeZoneCombobox({
 	onChange,
 }: TimeZoneComboboxProps) {
 	return (
-		<Combobox
-			items={zones}
+		<Select
+			id={id}
+			items={zones.map((zone) => ({
+				value: zone,
+				label: zone,
+				keywords: [zone.replaceAll("_", " ")],
+			}))}
 			value={value}
 			onValueChange={(zone, details) => {
 				if (savesOnChange) {
 					details.cancel();
 				}
-				if (zone !== null && zone !== value) {
+				if (zone !== value) {
 					onChange(zone);
 				}
 			}}
 			disabled={disabled}
-			itemToStringLabel={(zone) => zone}
-			itemToSearchText={(zone) => zone.replaceAll("_", " ")}
 		>
-			<ComboboxTrigger id={id} className="w-full justify-between font-normal @md/field-group:w-56">
+			<SelectTrigger
+				icon={
+					<ChevronsUpDownIcon
+						aria-hidden
+						className="size-4 shrink-0 text-muted-foreground opacity-50"
+					/>
+				}
+				className="w-full justify-between font-normal @md/field-group:w-56"
+			>
 				<span className="truncate">{value}</span>
-				<ComboboxIcon>
-					<ChevronsUpDownIcon className="size-4 shrink-0 opacity-50" />
-				</ComboboxIcon>
-			</ComboboxTrigger>
-			<ComboboxContent align="start" className="min-w-72" aria-label="Time zones">
-				<ComboboxSearchInput placeholder="Search time zones…" aria-label="Search time zones" />
-				<ComboboxEmpty>No time zones found.</ComboboxEmpty>
-				<span id={`${id}-list-label`} className="sr-only">
-					Time zones
-				</span>
-				<ComboboxList aria-labelledby={`${id}-list-label`}>
-					{(zone: string) => (
-						<ComboboxItem key={zone} value={zone}>
+			</SelectTrigger>
+			<SelectContent
+				align="start"
+				alignItemWithTrigger={false}
+				className="min-w-72"
+				aria-label="Time zones"
+			>
+				<SelectInput placeholder="Search time zones…" aria-label="Search time zones" />
+				<SelectEmpty>No time zones found.</SelectEmpty>
+				<SelectList aria-label="Time zones">
+					{zones.map((zone) => (
+						<SelectItem key={zone} value={zone}>
 							<span className="truncate">{zone}</span>
-							<ComboboxItemIndicator />
-						</ComboboxItem>
-					)}
-				</ComboboxList>
-			</ComboboxContent>
-		</Combobox>
+						</SelectItem>
+					))}
+				</SelectList>
+			</SelectContent>
+		</Select>
 	);
 }
