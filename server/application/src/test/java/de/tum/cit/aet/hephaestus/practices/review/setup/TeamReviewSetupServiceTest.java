@@ -59,12 +59,16 @@ class TeamReviewSetupServiceTest extends BaseUnitTest {
         when(workspaces.findById(WORKSPACE)).thenReturn(Optional.of(workspace));
         when(workspace.features()).thenReturn(new ReviewFeatures(true, true, true, true));
         when(teams.holdForChange(WORKSPACE, teamId)).thenReturn(true);
+    }
+
+    private void offerIsNew() {
         when(setups.findByRequestKey(WORKSPACE, key)).thenReturn(Optional.empty());
     }
 
     @Test
     void shouldHoldPracticesInIdOrderAndRefuseDifferentKindsOfTeamWork(
             @Mock ReviewSetupRepository.HeldPractice board, @Mock ReviewSetupRepository.HeldPractice model) {
+        offerIsNew();
         when(setups.holdActivePractice(WORKSPACE, 2L)).thenReturn(Optional.of(board));
         when(setups.holdActivePractice(WORKSPACE, 3L)).thenReturn(Optional.of(model));
         when(board.getKind()).thenReturn("team.board");
@@ -83,6 +87,7 @@ class TeamReviewSetupServiceTest extends BaseUnitTest {
 
     @Test
     void shouldRefuseToOfferAnActivePracticeForAStorageOnlyTeamKind(@Mock ReviewSetupRepository.HeldPractice practice) {
+        offerIsNew();
         long practiceId = 2L;
         when(setups.holdActivePractice(WORKSPACE, practiceId)).thenReturn(Optional.of(practice));
         when(practice.getKind()).thenReturn("team.model");
@@ -98,6 +103,7 @@ class TeamReviewSetupServiceTest extends BaseUnitTest {
     @Test
     void shouldNameTheUnreviewedPracticesAfterHoldingThemWhenTheGateNeverSelectsThem(
             @Mock ReviewSetupRepository.HeldPractice board) {
+        offerIsNew();
         when(setups.holdActivePractice(WORKSPACE, 2L)).thenReturn(Optional.of(board));
         when(board.getKind()).thenReturn("team.board");
         when(practices.review(WORKSPACE, "team.board", List.of(2L))).thenReturn(new Verdict(true, List.of("naming")));
