@@ -25,6 +25,9 @@ import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunReaper;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunStopReason;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.run.StaleRunException;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelRoute;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelTarget;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelAdmission;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelBudgets;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.AgentResult;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.SandboxTestLimits;
@@ -37,10 +40,12 @@ import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.LlmModel;
 import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.LlmModelPrice;
 import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.LlmModelPriceRepository;
 import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.LlmModelRepository;
+import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.LlmModelResolver;
 import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.PricingMode;
 import de.tum.cit.aet.hephaestus.aimodels.agent.config.ConfigSnapshot;
 import de.tum.cit.aet.hephaestus.aimodels.agent.config.FrozenModel;
 import de.tum.cit.aet.hephaestus.aimodels.agent.config.ModelPurpose;
+import de.tum.cit.aet.hephaestus.aimodels.agent.config.RunModelPortFixtures;
 import de.tum.cit.aet.hephaestus.aimodels.agent.config.WorkspaceModelAssignment;
 import de.tum.cit.aet.hephaestus.aimodels.agent.config.WorkspaceModelAssignmentRepository;
 import de.tum.cit.aet.hephaestus.aimodels.agent.proxy.LlmCallPermitsTestFixtures;
@@ -123,6 +128,7 @@ import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.practices.spi.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.workspaces.practices.spi.FeedbackMode;
+import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.tracing.Tracer;
 import java.nio.charset.StandardCharsets;
@@ -1232,7 +1238,13 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
     private ReviewJobClaimService composeClaims() {
         var policy = mock(ReviewMemberAiPolicy.class);
         when(policy.permitsReview(any(), any())).thenReturn(true);
-        when(policy.binding(any(), any())).thenReturn(Optional.of(new WorkspaceModelAssignment()));
+        when(policy.route(any(), any()))
+                .thenReturn(Optional.of(new ModelRoute(
+                        requireNonNull(workspace.getId()),
+                        0L,
+                        UsageFundingSource.WORKSPACE,
+                        DataHandlingTier.UNDECLARED,
+                        ModelTarget.NONE)));
         var assignments = mock(ReviewJobAssignments.class);
         when(assignments.load(any())).thenReturn(List.of(RuntimeReviewTestData.assignment(null, null)));
         var budgets = mock(RunModelBudgets.class);
@@ -1246,7 +1258,7 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
                 context.getBean(JsonMapper.class),
                 context.getBean(ReviewStart.class),
                 budgets,
-                null,
+                RunModelPortFixtures.keepingFrozenModels(context.getBean(RunModelAdmission.class)),
                 context.getBean(ReviewJobTelemetry.class),
                 SandboxReviewClaims.poolAdmission(context, pools),
                 agentRuns,
@@ -1277,7 +1289,8 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
                         objectMapper,
                         telemetry,
                         context.getBean(JobEvidenceFiles.class),
-                        context.getBean(AgentRunAuthority.class)),
+                        context.getBean(AgentRunAuthority.class),
+                        context.getBean(RunModelAdmission.class)),
                 terminal,
                 reviewRuns,
                 context.getBean(ProviderOutages.class),
@@ -1600,7 +1613,8 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
             var binding = modelAssignmentRepository
                     .findByWorkspaceIdAndPurpose(workspace.getId(), ModelPurpose.PRACTICE_REVIEW)
                     .getFirst();
-            var frozen = methods.freeze(binding);
+            var frozen = methods.freeze(RunModelPortFixtures.route(
+                    requireNonNull(workspace.getId()), binding, context.getBean(LlmModelResolver.class)));
             var slots = List.of(new BoundModelSlot("review", ModelKind.CHAT, frozen));
             String digest = requireNonNull(jdbc.queryForObject(
                     "SELECT review_model_digest(CAST(? AS jsonb))",

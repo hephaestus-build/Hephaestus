@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.AccountDirectory;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelRoute;
 import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.LlmConnectionRepository;
 import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.LlmModelPrice;
 import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.LlmModelPriceRepository;
@@ -15,7 +16,7 @@ import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.LlmModelResolver;
 import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.PricingMode;
 import de.tum.cit.aet.hephaestus.aimodels.agent.config.MemberAiRoutingAdapter;
 import de.tum.cit.aet.hephaestus.aimodels.agent.config.ModelPurpose;
-import de.tum.cit.aet.hephaestus.aimodels.agent.config.WorkspaceModelAssignment;
+import de.tum.cit.aet.hephaestus.aimodels.agent.config.RunModelPortFixtures;
 import de.tum.cit.aet.hephaestus.aimodels.agent.config.WorkspaceModelAssignmentRepository;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.PracticeRepository;
@@ -572,12 +573,15 @@ class TeamReviewRequestIntegrationTest extends BaseIntegrationTest {
 
         var job = jobs.findByReviewIdAndWorkspaceIdOrderByAvailableAtAsc(review, workspace())
                 .getFirst();
-        Optional<WorkspaceModelAssignment> bound = transactions.execute(status -> aiPolicy.binding(job));
+        Optional<ModelRoute> bound = transactions.execute(status -> aiPolicy.route(job));
         assertThat(Objects.requireNonNull(bound))
                 .isPresent()
                 .get()
-                .isEqualTo(routing.binding(workspace(), ModelPurpose.PRACTICE_REVIEW, null)
-                        .orElseThrow());
+                .isEqualTo(transactions.execute(status -> RunModelPortFixtures.route(
+                        workspace(),
+                        routing.binding(workspace(), ModelPurpose.PRACTICE_REVIEW, null)
+                                .orElseThrow(),
+                        resolver)));
     }
 
     /** A queued review is admitted at the price of its instance model, so the bound model needs an open price row. */

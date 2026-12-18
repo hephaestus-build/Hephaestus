@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunRef;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunState;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.run.StaleRunException;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelAdmission;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.SandboxEnvBlocklist;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.SandboxGitHardening;
@@ -18,7 +19,6 @@ import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxKind;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxes;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.spi.SandboxResult;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.spi.SandboxSpec;
-import de.tum.cit.aet.hephaestus.aimodels.agent.config.ConfigSnapshot;
 import de.tum.cit.aet.hephaestus.core.authority.AuthorityRefusedException;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnAgentRuntime;
 import de.tum.cit.aet.hephaestus.core.runtime.RuntimeRole;
@@ -70,6 +70,7 @@ public class ReviewSandboxRuns implements SandboxRunKind {
     private final AgentRuns runs;
     private final ReviewAttemptMeasurements measurements;
     private final AgentRunAuthority authority;
+    private final RunModelAdmission models;
 
     public ReviewSandboxRuns(
             ReviewJobClaimService claims,
@@ -82,7 +83,8 @@ public class ReviewSandboxRuns implements SandboxRunKind {
             AgentRuns runs,
             AttemptCopyReceipts receipts,
             ReviewAttemptMeasurements measurements,
-            AgentRunAuthority authority) {
+            AgentRunAuthority authority,
+            RunModelAdmission models) {
         this.claims = claims;
         this.custody = custody;
         this.jobs = jobs;
@@ -94,6 +96,7 @@ public class ReviewSandboxRuns implements SandboxRunKind {
         this.receipts = receipts;
         this.measurements = measurements;
         this.authority = authority;
+        this.models = models;
     }
 
     @Override
@@ -132,8 +135,7 @@ public class ReviewSandboxRuns implements SandboxRunKind {
                                 job.workspaceId(),
                                 run.fence().epoch(),
                                 job.runId(),
-                                ReviewAttemptPreparation.workDeadline(
-                                        started, ConfigSnapshot.fromJson(job.configSnapshot(), objectMapper)))));
+                                ReviewAttemptPreparation.workDeadline(started, models.read(job.configSnapshot())))));
     }
 
     @Override
