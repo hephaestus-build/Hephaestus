@@ -88,6 +88,9 @@ export interface Host {
 	run: (code: string) => void;
 }
 
+/** The plugin data on a file's document root, by plugin ID and then by key. One value stands for one file. */
+export type RootPluginData = Map<string, Map<string, string>>;
+
 export interface HostOptions {
 	/** The nodes on the page. */
 	readonly board: readonly NodeSpec[];
@@ -99,6 +102,10 @@ export interface HostOptions {
 	 * plugin reads undefined.
 	 */
 	readonly fileKey?: string;
+	/** The root's plugin data. Give two hosts the same value to run them on one file. */
+	readonly rootPluginData?: RootPluginData;
+	/** The ID of the plugin that runs. Plugin data is private to it, so a plugin with another ID reads none of it. */
+	readonly pluginId?: string;
 }
 
 /** Settles the microtasks and timers that the bundle queued. */
@@ -163,6 +170,8 @@ export function figmaHost({
 	editorType = "figjam",
 	command = "",
 	fileKey,
+	rootPluginData = new Map(),
+	pluginId = "plugin",
 }: HostOptions): Host {
 	const page = figmaNode({ id: "0:1", type: "PAGE", name: "Page 1", children: [...board] });
 	const byId = new Map<string, FakeNode>();
@@ -240,6 +249,11 @@ export function figmaHost({
 		await settle();
 	};
 	const isEnded = () => ended;
+	const ownRootData = () => {
+		const data = rootPluginData.get(pluginId) ?? new Map<string, string>();
+		rootPluginData.set(pluginId, data);
+		return data;
+	};
 
 	const ui = {
 		postMessage: (message: unknown) => {
@@ -329,7 +343,21 @@ export function figmaHost({
 			currentPage: recorded("figma.currentPage", currentPage, missing, isEnded),
 			root: recorded(
 				"figma.root",
-				{ id: "0:0", type: "DOCUMENT", children: [page] },
+				{
+					id: "0:0",
+					type: "DOCUMENT",
+					children: [page],
+					/** `PluginDataMixin`: private to the plugin ID, "" for a key without data, and "" removes a key. */
+					getPluginData: (key: string) => ownRootData().get(key) ?? "",
+					setPluginData: (key: string, value: string) => {
+						if (value === "") {
+							ownRootData().delete(key);
+						} else {
+							ownRootData().set(key, value);
+						}
+					},
+					getPluginDataKeys: () => [...ownRootData().keys()],
+				},
 				missing,
 				isEnded,
 			),

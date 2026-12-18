@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { cardClick } from "./harness-checks.ts";
-import { figmaHost, type Host } from "./harness-host.ts";
+import { figmaHost, type Host, type HostOptions, type RootPluginData } from "./harness-host.ts";
 
 /** A widget whose card runs `onClick`, a function written in the bundle's own JavaScript. */
 function widgetHost(onClick: string): Host {
@@ -167,4 +167,25 @@ await test("a test aid stricter than Figma's docs: a widget that registers twice
 	assert.throws(() => {
 		host.run("figma.widget.register(() => null); figma.widget.register(() => null);");
 	}, /a test aid refuses a second register/u);
+});
+
+/** What a plugin started with these options reads from the root: the data of "id", and its keys. */
+function readRootData(options: HostOptions): string[] {
+	const host = figmaHost(options);
+	host.run(
+		`figma.notify(JSON.stringify([figma.root.getPluginData("id"), figma.root.getPluginDataKeys()]));`,
+	);
+	return host.notices;
+}
+
+await test("root plugin data belongs to one file and one plugin ID", () => {
+	const file: RootPluginData = new Map();
+	const write = figmaHost({ board: [], rootPluginData: file });
+	write.run(`figma.root.setPluginData("id", "a"); figma.root.setPluginData("gone", "b");
+		figma.root.setPluginData("gone", "");`);
+	assert.deepEqual(readRootData({ board: [], rootPluginData: file }), ['["a",["id"]]']);
+	assert.deepEqual(readRootData({ board: [], rootPluginData: file, pluginId: "widget" }), [
+		'["",[]]',
+	]);
+	assert.deepEqual(readRootData({ board: [] }), ['["",[]]']);
 });
