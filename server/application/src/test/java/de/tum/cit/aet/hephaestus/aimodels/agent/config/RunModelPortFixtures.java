@@ -72,6 +72,11 @@ public final class RunModelPortFixtures {
             }
 
             @Override
+            public int schemaVersion() {
+                return admission.schemaVersion();
+            }
+
+            @Override
             public JsonNode withSessionLimit(JsonNode frozen, int sessionLimit) {
                 return admission.withSessionLimit(frozen, sessionLimit);
             }

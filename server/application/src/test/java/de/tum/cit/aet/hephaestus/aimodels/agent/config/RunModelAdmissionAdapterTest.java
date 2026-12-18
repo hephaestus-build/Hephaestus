@@ -115,6 +115,9 @@ class RunModelAdmissionAdapterTest extends BaseUnitTest {
         JsonNode before =
                 mapper.valueToTree(ConfigSnapshot.from(assignment, resolver).withPriceSnapshot(PRICE));
         assertThat(frozen.json()).isEqualTo(before);
+        assertThat(frozen.json().path("schemaVersion").asInt())
+                .as("a query selects the frozen models that read accepts")
+                .isEqualTo(models.schemaVersion());
         assertThat(frozen.json()
                         .path("model")
                         .path("priceSnapshot")
