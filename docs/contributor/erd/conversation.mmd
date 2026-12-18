@@ -100,20 +100,6 @@ erDiagram
         JSONB anchors "NOT NULL"
     }
 
-    SupportShare {
-        UUID id PK
-        BIGINT account_id FK "NOT NULL"
-        BIGINT recipient_account_id FK "NOT NULL"
-        BIGINT workspace_id FK "NOT NULL"
-        UUID turn_id "NOT NULL"
-        VARCHAR(64) text_digest
-        TIMESTAMPTZ created_at "NOT NULL"
-        TIMESTAMPTZ expires_at "NOT NULL"
-        TIMESTAMPTZ revoked_at
-        INTEGER read_count "NOT NULL"
-        TIMESTAMPTZ last_read_at
-    }
-
     TeamMessage {
         UUID id PK,UK
         BIGINT workspace_id FK,UK "NOT NULL"
@@ -159,7 +145,7 @@ erDiagram
         TIMESTAMPTZ created_at "NOT NULL"
     }
 
-    Account["Account · Core"]
+    Account["Account · Accounts"]
     AgentRun["AgentRun · Agent"]
     PracticeAdviceRevision["PracticeAdviceRevision · Practices"]
     ProjectTeam["ProjectTeam · Project Teams"]
@@ -184,9 +170,6 @@ erDiagram
     Workspace ||--o{ ConversationEntry : has
     Conversation ||--o{ ConversationTurn : has
     Workspace ||--o{ ConversationTurn : has
-    Account ||--o{ SupportShare : account_id
-    Account ||--o{ SupportShare : recipient_account_id
-    Workspace ||--o{ SupportShare : has
     Account ||--o{ TeamMessage : has
     TeamThread ||--o{ TeamMessage : has
     TeamMessage ||--o{ TeamMessageSource : has

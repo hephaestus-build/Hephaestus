@@ -287,42 +287,6 @@ erDiagram
         BIGINT workspace_id FK,UK "NOT NULL"
     }
 
-    ResearchDisclosure {
-        UUID id PK,UK
-        TIMESTAMPTZ closed_at
-        VARCHAR(16) closure
-        VARCHAR(64) content_sha256 "NOT NULL"
-        TIMESTAMPTZ created_at "NOT NULL"
-        BIGINT created_by_account_id
-        TIMESTAMPTZ cutoff_at "NOT NULL"
-        INTEGER feedback_count "NOT NULL"
-        INTEGER feedback_excluded_count "NOT NULL"
-        VARCHAR(32) notice_version "NOT NULL"
-        INTEGER participant_count "NOT NULL"
-        INTEGER problem_count "NOT NULL"
-        VARCHAR(40) purpose "NOT NULL"
-        VARCHAR(255) research_organization "NOT NULL"
-        INTEGER result_count "NOT NULL"
-        VARCHAR(64) schema_name "NOT NULL"
-        INTEGER schema_version "NOT NULL"
-        TIMESTAMPTZ use_until "NOT NULL"
-        TIMESTAMPTZ window_from "NOT NULL"
-        TIMESTAMPTZ window_to "NOT NULL"
-        BIGINT workspace_id FK,UK "NOT NULL"
-    }
-
-    ResearchDisclosureSubject {
-        UUID id PK
-        BIGINT account_id UK
-        UUID disclosure_id FK,UK "NOT NULL"
-        BIGINT grant_decision_id
-        VARCHAR(32) participant_key UK "NOT NULL"
-        VARCHAR(24) removal_reason
-        TIMESTAMPTZ removal_required_at
-        TIMESTAMPTZ removed_at
-        BIGINT workspace_id FK "NOT NULL"
-    }
-
     Result {
         UUID id PK,UK
         BIGINT workspace_id FK,UK "NOT NULL"
@@ -576,14 +540,6 @@ erDiagram
         BIGINT workspace_id FK,UK "NOT NULL"
     }
 
-    UsageRelease {
-        DATE period_start PK
-        JSONB figures "NOT NULL"
-        DATE period_end "NOT NULL"
-        TIMESTAMPTZ computed_at "NOT NULL"
-        SMALLINT schema_version "NOT NULL"
-    }
-
     WorkCopyGeneration {
         BIGINT workspace_id PK,FK
         TEXT copy_lane PK
@@ -602,7 +558,7 @@ erDiagram
         TIMESTAMPTZ synced_at
     }
 
-    Account["Account · Core"]
+    Account["Account · Accounts"]
     ConversationEntry["ConversationEntry · Conversation"]
     ConversationTurn["ConversationTurn · Conversation"]
     Item["Item · Integration Identity"]
@@ -661,8 +617,6 @@ erDiagram
     Problem ||--o{ ProblemLineage : has
     Result ||--o{ ProblemLineage : prior_result_id
     Result ||--o{ ProblemLineage : result_id
-    Workspace ||--o{ ResearchDisclosure : has
-    ResearchDisclosure ||--o{ ResearchDisclosureSubject : has
     Membership ||--o{ Result : references
     Item ||--o{ Result : has
     Practice ||--o{ Result : has

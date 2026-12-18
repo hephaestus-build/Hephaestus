@@ -9,6 +9,24 @@ erDiagram
 
     direction LR
 
+    InstanceSetting {
+        BIGINT id PK
+        BOOLEAN silent_mode_engaged "NOT NULL"
+        VARCHAR(500) silent_mode_reason
+        TIMESTAMPTZ silent_mode_changed_at
+        BIGINT version "NOT NULL"
+        BIGINT silent_mode_changed_by_account_id FK
+        BOOLEAN public_activity_allowed
+        BOOLEAN public_usage_allowed
+        JSONB public_usage_withdrawn "NOT NULL"
+        VARCHAR(200) operator_name
+        VARCHAR(2000) operator_statement_url
+        BOOLEAN operator_not_employer "NOT NULL"
+        VARCHAR(4000) support_resources
+        TIMESTAMPTZ restore_point
+        TIMESTAMPTZ restored_at
+    }
+
     ProductFeedback {
         UUID id PK
         BIGINT account_id FK,UK "NOT NULL"
@@ -115,7 +133,87 @@ erDiagram
         TIMESTAMPTZ drafting_started_at
     }
 
-    Account["Account · Core"]
+    ReleaseActivation {
+        BIGINT id PK
+        TIMESTAMPTZ activated_at "NOT NULL"
+        VARCHAR(16) channel "NOT NULL"
+        VARCHAR(40) commit_sha
+        VARCHAR(36) deployment_uid UK
+        VARCHAR(64) environment UK "NOT NULL"
+        VARCHAR(512) image
+        BIGINT revision UK
+        VARCHAR(128) version "NOT NULL"
+    }
+
+    ReleaseStart {
+        BIGINT id PK
+        VARCHAR(16) channel "NOT NULL"
+        VARCHAR(40) commit_sha
+        VARCHAR(64) environment "NOT NULL"
+        VARCHAR(512) image
+        TIMESTAMPTZ started_at "NOT NULL"
+        VARCHAR(128) version "NOT NULL"
+    }
+
+    ResearchDisclosure {
+        UUID id PK,UK
+        TIMESTAMPTZ closed_at
+        VARCHAR(16) closure
+        VARCHAR(64) content_sha256 "NOT NULL"
+        TIMESTAMPTZ created_at "NOT NULL"
+        BIGINT created_by_account_id
+        TIMESTAMPTZ cutoff_at "NOT NULL"
+        INTEGER feedback_count "NOT NULL"
+        INTEGER feedback_excluded_count "NOT NULL"
+        VARCHAR(32) notice_version "NOT NULL"
+        INTEGER participant_count "NOT NULL"
+        INTEGER problem_count "NOT NULL"
+        VARCHAR(40) purpose "NOT NULL"
+        VARCHAR(255) research_organization "NOT NULL"
+        INTEGER result_count "NOT NULL"
+        VARCHAR(64) schema_name "NOT NULL"
+        INTEGER schema_version "NOT NULL"
+        TIMESTAMPTZ use_until "NOT NULL"
+        TIMESTAMPTZ window_from "NOT NULL"
+        TIMESTAMPTZ window_to "NOT NULL"
+        BIGINT workspace_id FK,UK "NOT NULL"
+    }
+
+    ResearchDisclosureSubject {
+        UUID id PK
+        BIGINT account_id UK
+        UUID disclosure_id FK,UK "NOT NULL"
+        BIGINT grant_decision_id
+        VARCHAR(32) participant_key UK "NOT NULL"
+        VARCHAR(24) removal_reason
+        TIMESTAMPTZ removal_required_at
+        TIMESTAMPTZ removed_at
+        BIGINT workspace_id FK "NOT NULL"
+    }
+
+    SupportShare {
+        UUID id PK
+        BIGINT account_id FK "NOT NULL"
+        BIGINT recipient_account_id FK "NOT NULL"
+        BIGINT workspace_id FK "NOT NULL"
+        UUID turn_id "NOT NULL"
+        VARCHAR(64) text_digest
+        TIMESTAMPTZ created_at "NOT NULL"
+        TIMESTAMPTZ expires_at "NOT NULL"
+        TIMESTAMPTZ revoked_at
+        INTEGER read_count "NOT NULL"
+        TIMESTAMPTZ last_read_at
+    }
+
+    UsageRelease {
+        DATE period_start PK
+        JSONB figures "NOT NULL"
+        DATE period_end "NOT NULL"
+        TIMESTAMPTZ computed_at "NOT NULL"
+        SMALLINT schema_version "NOT NULL"
+    }
+
+    Account["Account · Accounts"]
     Workspace["Workspace · Workspace (Tenancy)"]
 
     %% Relationships
@@ -123,9 +221,15 @@ erDiagram
     ProductFeedback ||--|| ProductFeedbackFiling : has
 
     %% One-to-Many relationships
+    Account ||--o{ InstanceSetting : has
     Account ||--o{ ProductFeedback : account_id
     Account ||--o{ ProductFeedback : resolved_by_account_id
     Workspace ||--o{ ProductFeedback : has
+    Workspace ||--o{ ResearchDisclosure : has
+    ResearchDisclosure ||--o{ ResearchDisclosureSubject : has
+    Account ||--o{ SupportShare : account_id
+    Account ||--o{ SupportShare : recipient_account_id
+    Workspace ||--o{ SupportShare : has
 
     %% Styling
     classDef primaryEntity stroke-width:2px
