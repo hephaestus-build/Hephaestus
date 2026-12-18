@@ -367,30 +367,20 @@ void test("a next answered 410 stops the driver, which asks no more", async () =
 	assert.equal(nexts, 1);
 });
 
-/**
- * The gaps between the `next` calls of a driver whose gateway answers no run after `holdMs`: from each answer to the
- * next call, and from each call to the next call. The idle wait is the least time from one call to the next, so a slow
- * answer shortens the gap after it.
- */
+/** The gaps from each answer to the next `next` call, of a driver whose gateway answers no run after `holdMs`. */
 async function pausesBetweenEmptyNexts(
 	holdMs: number,
 	idleWaitMs: number,
-): Promise<{ sinceAnswer: number[]; sinceCall: number[] }> {
+): Promise<{ sinceAnswer: number[] }> {
 	const stop = new AbortController();
-	const called: number[] = [];
 	const answered: number[] = [];
 	const sinceAnswer: number[] = [];
-	const sinceCall: number[] = [];
 	const fetch: typeof globalThis.fetch = async (input) => {
 		assert.ok(url(input).endsWith("/internal/agent/next"));
-		const now = performance.now();
 		const lastAnswer = answered.at(-1);
-		const lastCall = called.at(-1);
-		if (lastAnswer !== undefined && lastCall !== undefined) {
-			sinceAnswer.push(now - lastAnswer);
-			sinceCall.push(now - lastCall);
+		if (lastAnswer !== undefined) {
+			sinceAnswer.push(performance.now() - lastAnswer);
 		}
-		called.push(now);
 		await sleep(holdMs);
 		answered.push(performance.now());
 		if (answered.length === 3) {
@@ -408,7 +398,7 @@ async function pausesBetweenEmptyNexts(
 		log: quiet,
 		isolation: ISOLATED,
 	});
-	return { sinceAnswer, sinceCall };
+	return { sinceAnswer };
 }
 
 void test("a next that the gateway held until it ended with no run is asked again at once", async () => {
@@ -421,20 +411,54 @@ void test("a next that the gateway held until it ended with no run is asked agai
 	}
 });
 
-void test("a next that answers no run at once is asked again only after the idle wait", async () => {
-	// Also when the answer takes a while, as a timer on a loaded runner does: the wait counts from the call.
+void test("a next that answers no run at once is asked again only after the idle wait", async (t) => {
+	// The driver's clock and timers are the test's. On a loaded runner a real timer fires early against Node's lagging
+	// loop clock, so a wall-clock floor cannot tell a driver that waits too little from a busy loop.
+	t.mock.timers.enable({ apis: ["setTimeout"] });
+	// The driver imports the promise timer as an ESM binding.
+	syncBuiltinESMExports();
+	t.after(() => {
+		t.mock.timers.reset();
+		syncBuiltinESMExports();
+	});
+	const clock = { now: 0 };
+	t.mock.method(performance, "now", () => clock.now);
+	// Also when the answer takes a while: the wait counts from the call.
 	for (const holdMs of [0, 15]) {
-		const { sinceCall } = await pausesBetweenEmptyNexts(holdMs, 200);
-
-		assert.equal(sinceCall.length, 2);
-		for (const pause of sinceCall) {
-			// Node truncates a timer's delay to whole milliseconds and schedules it on a millisecond loop clock, so it
-			// can fire up to about 2 ms before the exact fractional wait.
-			assert.ok(
-				pause >= 198,
-				`asked again ${String(pause)} ms after the call (answer held ${holdMs} ms)`,
-			);
+		const stop = new AbortController();
+		const calls: number[] = [];
+		const fetch: typeof globalThis.fetch = async (input) => {
+			assert.ok(url(input).endsWith("/internal/agent/next"));
+			calls.push(clock.now);
+			clock.now += holdMs;
+			if (calls.length === 3) {
+				stop.abort();
+			}
+			return new Response(null, { status: 204 });
+		};
+		const running = drive({
+			gatewayUrl: GATEWAY,
+			token: "sandbox-token",
+			kinds: {},
+			signal: stop.signal,
+			fetch,
+			idleWaitMs: 200,
+			log: quiet,
+			isolation: ISOLATED,
+		});
+		// One millisecond at a time, so the clock shows the moment the driver's wait ends.
+		for (let elapsed = 0; elapsed < 500; elapsed += 1) {
+			await setImmediate();
+			clock.now += 1;
+			t.mock.timers.tick(1);
 		}
+		await running;
+
+		assert.deepEqual(
+			calls.slice(1).map((at, index) => at - (calls[index] ?? Number.NaN)),
+			[200, 200],
+			`answer held ${holdMs} ms`,
+		);
 	}
 });
 
