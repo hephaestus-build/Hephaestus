@@ -117,12 +117,15 @@ function FeedbackResponse({ feedback, responses }: FeedbackResponseProps) {
 	const write = (change: FeedbackResponseRequest) =>
 		responses.write(feedback.id, feedback.response, change);
 	const chooseResolution = (resolution: KnownFeedbackResolution) => {
-		if (pendingResolution === resolution) {
+		// Pressing the draft again, or the recorded answer behind it, drops only the draft.
+		if (
+			pendingResolution !== undefined &&
+			(resolution === pendingResolution || resolution === current.resolution)
+		) {
 			setPendingResolution(undefined);
 			return;
 		}
-		if (current.resolution === resolution) {
-			setPendingResolution(undefined);
+		if (resolution === current.resolution) {
 			write({ resolution: undefined, comment: undefined });
 			return;
 		}
