@@ -336,7 +336,7 @@ export default defineConfig({
 				"node --test scripts/check-api-operation-classification.test.ts && node scripts/check-api-operation-classification.ts",
 			),
 			"gate:architecture-debt": run(
-				"node --test scripts/check-architecture-debt.test.ts && node scripts/check-architecture-debt.ts",
+				"node --test scripts/check-architecture-debt.test.ts scripts/vertical-boundaries.test.ts && node scripts/check-architecture-debt.ts",
 			),
 			"test:server:selection": run("node scripts/verify-server-test-selection.ts"),
 			"test:server:unit": run(
@@ -481,6 +481,7 @@ export default defineConfig({
 				"gate:adr-confirmation",
 				"gate:owned-code",
 				"gate:server-test-analysis",
+				"gate:architecture-debt",
 				"gate:contracts",
 				"gate:env",
 			]),

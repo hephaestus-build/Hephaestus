@@ -1,0 +1,11 @@
+# debt: shrink-only
+# scope: projected
+connections.integration.core.connection.ConnectionCommands -> work.integration.core.spi.RepositoryReadersProvider$Credential
+connections.integration.core.connection.ConnectionService -> work.integration.core.sync.SyncJobService
+connections.integration.core.connection.ConnectionService -> work.integration.core.sync.SyncStateChangedEvent
+connections.integration.core.connection.ConnectionService -> work.integration.core.sync.SyncStateChangedEvent$Scope
+connections.integration.core.spi.AuthMode -> work.integration.core.spi.SourceControlContract
+connections.integration.core.spi.ConnectionSyncDetails -> work.integration.core.spi.BackfillSummary
+connections.integration.core.spi.ConnectionSyncStateProvider -> work.integration.core.spi.SyncResourceState
+connections.integration.core.spi.InstallationTokenProvider -> work.integration.core.spi.SourceControlContract
+connections.integration.core.spi.SelectedRepositoryVerifier -> work.integration.core.spi.RepositoryIdentityLookup$RepositoryIdentity
