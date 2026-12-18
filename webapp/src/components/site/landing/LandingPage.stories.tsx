@@ -49,7 +49,7 @@ export const Phone = meta.story({
 		await expect(hero.getAllByText("Illustration · example work and feedback")).toHaveLength(1);
 		for (const element of [
 			canvas.getByRole("heading", { level: 1 }),
-			canvas.getByRole("link", { name: "See a worked example" }),
+			canvas.getByRole("link", { name: "See an example of feedback" }),
 			canvas.getByRole("link", { name: /^Run it yourself/u }),
 			signIn,
 			canvas.getByText("No test covers a discounted total."),
@@ -82,7 +82,7 @@ export const KeyboardPath = meta.story({
 			header.getByRole("link", { name: /^Code on GitHub/u }),
 			header.getByRole("button", { name: "Change theme" }),
 			header.getByRole("button", { name: "Sign in" }),
-			canvas.getByRole("link", { name: "See a worked example" }),
+			canvas.getByRole("link", { name: "See an example of feedback" }),
 			canvas.getByRole("link", { name: /^Run it yourself/u }),
 		];
 		for (const link of links) {

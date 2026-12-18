@@ -23,8 +23,8 @@ export function AboutMissionSection() {
 						or close, it can post only if the workspace turns on Post feedback after merge.
 					</li>
 					<li>
-						<strong className="text-foreground">Evidence you can check.</strong> Each finding cites
-						the lines or the place it looked, so you can see what it is based on.
+						<strong className="text-foreground">Evidence you can check.</strong> Each piece of
+						feedback cites the lines or the place it looked, so you can see what it is based on.
 					</li>
 					<li>
 						<strong className="text-foreground">One next step.</strong> When a review finds a

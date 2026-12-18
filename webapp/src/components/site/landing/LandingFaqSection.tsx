@@ -44,7 +44,7 @@ const faqItems = [
 	{
 		key: "project-data",
 		q: "What project data can Hephaestus use?",
-		a: "Workspace admins choose which repositories, Slack channels, and Outline collections to connect. Each member chooses In-house, Cloud or No AI for their work across their workspaces. That choice limits which configured models can process their work. You can turn off use of your Slack channel messages. Check the privacy information published by your instance operator for provider terms.",
+		a: "Workspace admins choose which repositories, Slack channels, and Outline collections to connect. Each member chooses which AI may answer their questions to Hephaestus: In-house, Cloud or No AI. The choice applies in every workspace. Hephaestus does not review the work of a member who chose No AI. You can turn off use of your Slack channel messages. Check the privacy information published by your instance operator for provider terms.",
 	},
 	{
 		key: "ai-limitations",

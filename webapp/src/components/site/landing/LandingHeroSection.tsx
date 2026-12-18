@@ -3,7 +3,7 @@ import { cn } from "cn";
 import { ArrowRight, CircleDot, Lightbulb } from "lucide-react";
 import { HephaestusLogoMark } from "@/components/brand/HephaestusLogo";
 import { DocLink } from "@/components/common/DocLink";
-import { GitHubIcon, GitLabIcon, OutlineIcon, SlackIcon } from "@/components/icons/brand";
+import { GitHubIcon, GitLabIcon } from "@/components/icons/brand";
 import { getGroupVisual } from "@/components/practice-vocabulary/group-visuals";
 import { Badge } from "@/components/ui/badge";
 import { Bubble, BubbleContent } from "@/components/ui/bubble";
@@ -14,8 +14,6 @@ import styles from "./LandingIllustration.module.css";
 const PROVIDERS = [
 	{ name: "GitHub", Icon: GitHubIcon },
 	{ name: "GitLab", Icon: GitLabIcon },
-	{ name: "Slack", Icon: SlackIcon },
-	{ name: "Outline", Icon: OutlineIcon },
 ];
 
 /** The shipped example's change. Lines 41–42 are its cited quote; the lines around them frame it. */
@@ -171,7 +169,7 @@ export function LandingHeroSection() {
 								render={<Link to="/example" />}
 								className="w-full sm:w-auto"
 							>
-								See a worked example
+								See an example of feedback
 								<ArrowRight data-icon="inline-end" />
 							</Button>
 							<DocLink doc="firstSteps" className="self-center py-0.5 text-base font-medium">

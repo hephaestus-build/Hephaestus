@@ -6,7 +6,7 @@ import { FeedbackExamplePage } from "@/components/onboarding/FeedbackExamplePage
 import { pageHead } from "@/lib/page-title";
 
 export const Route = createFileRoute("/example")({
-	head: pageHead("Example feedback"),
+	head: pageHead("Example of feedback"),
 	validateSearch: (search): { view?: "evidence" | "revision" } => ({
 		view: search.view === "evidence" || search.view === "revision" ? search.view : undefined,
 	}),

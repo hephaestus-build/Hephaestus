@@ -14,7 +14,7 @@ export const Default = meta.story({
 	play: async ({ canvas }) => {
 		const heading = canvas.getByRole("heading", { level: 1, name: "Your personal AI mentor." });
 		await expect(heading).toBeVisible();
-		await expect(canvas.getByRole("link", { name: "See a worked example" })).toHaveAttribute(
+		await expect(canvas.getByRole("link", { name: "See an example of feedback" })).toHaveAttribute(
 			"href",
 			"/example",
 		);

@@ -95,7 +95,8 @@ Hephaestus adds feedback on everyday work alongside the guidance that reviewers 
 - **Built for Growth**: You decide what to do with each piece of feedback: fix the work, ask why, or disagree.
 - **Connected Services**: Connect GitHub or GitLab for repository work.
   Add Slack for conversations and team channels, or Outline for team documents.
-  Each member chooses which AI handles their reviews and answers: **In-house**, **Cloud**, or **No AI**.
+  Each member chooses which AI may answer their questions: **In-house**, **Cloud**, or **No AI**.
+  Hephaestus does not review the work of a member who chose **No AI**.
   The [model provider guide](https://docs.hephaestus.build/admin/ai-providers) lists the supported services.
 
 [MIT](./LICENSE) ·

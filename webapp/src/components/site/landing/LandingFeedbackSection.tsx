@@ -15,9 +15,10 @@ export function LandingFeedbackSection() {
 					AI writes the feedback and can make mistakes. Check the evidence, ask why, or disagree.
 				</li>
 				<li>
-					Each member chooses which AI may handle their work: only models that their organization
-					runs (<strong>In-house</strong>), those or a provider’s models (<strong>Cloud</strong>),
-					or <strong>No AI</strong>. <DocLink doc="whoCanSeeWhat">Who can see what</DocLink>
+					Each member chooses which AI may answer their questions to Hephaestus:{" "}
+					<strong>In-house</strong>, <strong>Cloud</strong> or <strong>No AI</strong>. Hephaestus
+					does not review the work of a member who chose <strong>No AI</strong>.{" "}
+					<DocLink doc="whoCanSeeWhat">Who can see what</DocLink>
 				</li>
 			</ul>
 		</section>

@@ -8,7 +8,7 @@ import { loadRouteCode, renderRouteAt, ROUTE_RENDER_WAIT } from "@/test/router-h
 
 beforeAll(async () => loadRouteCode("/", "/example"), ROUTE_RENDER_WAIT.timeout);
 
-it("introduces Hephaestus and opens the worked example for a signed-out visitor", async () => {
+it("introduces Hephaestus and opens the example of feedback for a signed-out visitor", async () => {
 	server.use(unauthenticatedUser);
 	renderRouteAt("/");
 
@@ -26,7 +26,7 @@ it("introduces Hephaestus and opens the worked example for a signed-out visitor"
 		"Frequently asked questions",
 		"Start with the work in front of you.",
 	]);
-	const example = main.getByRole("link", { name: "See a worked example" });
+	const example = main.getByRole("link", { name: "See an example of feedback" });
 	expect(example.getAttribute("href")).toBe("/example");
 	await userEvent.click(example);
 	await main.findByText(/A made-up pull request in a made-up web shop/u);
