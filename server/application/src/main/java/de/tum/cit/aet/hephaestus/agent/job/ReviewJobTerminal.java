@@ -43,7 +43,7 @@ public class ReviewJobTerminal {
 
     private final ReviewJobRepository jobs;
     private final AgentRuns runs;
-    private final @Nullable ReviewCompositionContinuation continuation;
+    private final @Nullable KeptCompositionInputs continuation;
     private final ApplicationEventPublisher events;
 
     /**
@@ -53,7 +53,7 @@ public class ReviewJobTerminal {
     public ReviewJobTerminal(
             ReviewJobRepository jobs,
             AgentRuns runs,
-            ObjectProvider<ReviewCompositionContinuation> continuation,
+            ObjectProvider<KeptCompositionInputs> continuation,
             ApplicationEventPublisher events) {
         this(jobs, runs, continuation.getIfAvailable(), events);
     }
@@ -61,7 +61,7 @@ public class ReviewJobTerminal {
     ReviewJobTerminal(
             ReviewJobRepository jobs,
             AgentRuns runs,
-            @Nullable ReviewCompositionContinuation continuation,
+            @Nullable KeptCompositionInputs continuation,
             ApplicationEventPublisher events) {
         this.jobs = jobs;
         this.runs = runs;
@@ -138,7 +138,7 @@ public class ReviewJobTerminal {
 
     /** Removes the inputs that an admitted review kept for its composition; a failure leaves them to their sweep. */
     public void forgetCompositionInputs(ReviewJob job) {
-        ReviewCompositionContinuation kept = continuation;
+        KeptCompositionInputs kept = continuation;
         if (kept == null) return;
         try {
             kept.forget(job);

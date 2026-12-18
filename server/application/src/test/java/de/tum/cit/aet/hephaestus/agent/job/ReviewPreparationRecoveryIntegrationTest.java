@@ -399,7 +399,7 @@ class ReviewPreparationRecoveryIntegrationTest extends BaseIntegrationTest {
                 files,
                 context.getBean(AgentRunAuthority.class));
         var reviewRuns = context.getBean(ReviewRunKind.class);
-        var terminal = new ReviewJobTerminal(jobs, runs, mock(ReviewCompositionContinuation.class), context);
+        var terminal = new ReviewJobTerminal(jobs, runs, mock(KeptCompositionInputs.class), context);
         var meters = new SimpleMeterRegistry();
         var results = new ReviewAttemptResults(
                 jobs,

@@ -26,8 +26,8 @@ import de.tum.cit.aet.hephaestus.practices.result.ResultVisibilityPolicy;
 import de.tum.cit.aet.hephaestus.practices.review.report.ScanReportService;
 import de.tum.cit.aet.hephaestus.practices.spi.EvidenceAuthorization;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackModeQuery;
-import de.tum.cit.aet.hephaestus.practices.spi.FeedbackRepair;
 import de.tum.cit.aet.hephaestus.practices.spi.HistoryCustodyQuery;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewFeedbackRepairs;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewFreshness;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewSnapshotQuery;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewStart;
@@ -83,7 +83,7 @@ class ReviewRuntimeRoleContextTest extends BaseUnitTest {
             AccountReferenceService.class,
             ResultCommunicationRepository.class,
             FeedbackVisibilityService.class,
-            FeedbackRepair.class,
+            ReviewFeedbackRepairs.class,
             ReviewRepository.class,
             ReviewItemRepository.class,
             ReviewPracticeRepository.class,
