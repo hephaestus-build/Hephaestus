@@ -363,6 +363,19 @@ The artifact contains the overview and per-module C4 diagrams, module canvases a
 Run `./gradlew :application:architectureTest --tests '*ContextMapCoverageTest'` from `server/` to write the same files under `application/build/spring-modulith-docs`.
 Do not keep a hand-drawn copy of the graph. The table below owns the relationships. Each module declaration owns its dependency list.
 
+The account service revokes sessions in the transaction that admits an erasure.
+The privacy coordinator calls `AccountDeletion` to start deletion.
+The account purge calls `AccountErasure` to resume the same request.
+The privacy coordinator does not need the account repositories for these steps.
+
+For a support share, `ConversationSupportQuery` reads the turn and its messages in the caller's transaction.
+It checks the workspace and account before it returns any content.
+The support service checks who can share the turn and when the share expires.
+
+For a report about Hephaestus, the agent module defines `ProductFeedbackDrafts` and `ProductFeedbackDraftCalls`.
+The report service owns the draft and decides whether to file it.
+The notification module uses `ProductFeedbackNotificationQuery` to check the report again before an email retry.
+
 | Module | Responsibility | Relationship | Decision |
 | --- | --- | --- | --- |
 | `account` | Account profile and sign-in views | Customer/Supplier: workspace and practice queries | [ADR 0099](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0099-aggregates-own-their-lifecycle-and-module-boundaries.md) |
