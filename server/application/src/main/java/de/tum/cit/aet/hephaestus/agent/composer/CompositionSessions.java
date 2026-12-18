@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.agent.composer;
 
 import de.tum.cit.aet.hephaestus.agent.catalog.LlmApiProtocol;
 import de.tum.cit.aet.hephaestus.agent.catalog.ReasoningEffort;
-import de.tum.cit.aet.hephaestus.agent.config.ConfigSnapshot;
 import de.tum.cit.aet.hephaestus.agent.handler.AdmissionConflictException;
 import de.tum.cit.aet.hephaestus.agent.handler.CompositionAdmissions;
 import de.tum.cit.aet.hephaestus.agent.handler.PublicationContextRefusedException;
@@ -11,6 +10,7 @@ import de.tum.cit.aet.hephaestus.agent.handler.composition.FeedbackPackage;
 import de.tum.cit.aet.hephaestus.agent.job.CompositionToolTrace;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewCompositionContinuation;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewJob;
+import de.tum.cit.aet.hephaestus.agent.run.model.RunModelAdmission;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnAgentRuntime;
 import de.tum.cit.aet.hephaestus.practices.feedback.text.FeedbackTextRefusedException;
 import de.tum.cit.aet.hephaestus.practices.review.PracticeReviewProperties;
@@ -73,6 +73,7 @@ public class CompositionSessions {
     private final FeedbackRepair repairs;
     private final CompositionToolTrace toolTrace;
     private final CompositionPlans plans;
+    private final RunModelAdmission runModels;
     private final Duration readbackPause;
     private final String reviewSystem;
     private final String privateSystem;
@@ -84,8 +85,9 @@ public class CompositionSessions {
             ObjectMapper mapper,
             FeedbackRepair repairs,
             CompositionToolTrace toolTrace,
-            CompositionPlans plans) {
-        this(compositionAdmissions, properties, mapper, repairs, toolTrace, plans, READBACK_PAUSE);
+            CompositionPlans plans,
+            RunModelAdmission runModels) {
+        this(compositionAdmissions, properties, mapper, repairs, toolTrace, plans, runModels, READBACK_PAUSE);
     }
 
     CompositionSessions(
@@ -95,6 +97,7 @@ public class CompositionSessions {
             FeedbackRepair repairs,
             CompositionToolTrace toolTrace,
             CompositionPlans plans,
+            RunModelAdmission runModels,
             Duration readbackPause) {
         this.compositionAdmissions = compositionAdmissions;
         this.properties = properties;
@@ -102,6 +105,7 @@ public class CompositionSessions {
         this.repairs = repairs;
         this.toolTrace = toolTrace;
         this.plans = plans;
+        this.runModels = runModels;
         this.readbackPause = readbackPause;
         String style = ComposerPrompts.sharedStyle();
         this.reviewSystem = ComposerPrompts.reviewSystem();
@@ -313,14 +317,14 @@ public class CompositionSessions {
             String nudge,
             boolean accepted,
             @Nullable String publicationContext) {
-        var snapshot = ConfigSnapshot.fromJson(job.getConfigSnapshot(), mapper);
+        var frozen = runModels.read(job.getConfigSnapshot());
         var model = new Model(
-                snapshot.model().apiProtocol(),
-                snapshot.model().upstreamModelId(),
-                snapshot.model().reasoningEffort(),
-                Objects.requireNonNullElse(snapshot.maxOutputTokens(), DEFAULT_MAX_TOKENS),
+                LlmApiProtocol.parse(frozen.protocol()).orElseThrow(),
+                frozen.upstreamModelId(),
+                frozen.reasoningEffort(),
+                Objects.requireNonNullElse(frozen.maxOutputTokens(), DEFAULT_MAX_TOKENS),
                 properties.samplingTemperature());
-        int window = Objects.requireNonNullElse(snapshot.contextWindow(), DEFAULT_CONTEXT_WINDOW);
+        int window = Objects.requireNonNullElse(frozen.contextWindow(), DEFAULT_CONTEXT_WINDOW);
         // About four characters per token over what the first request carries: the system prompt, the tools and
         // the turn.
         long characters =

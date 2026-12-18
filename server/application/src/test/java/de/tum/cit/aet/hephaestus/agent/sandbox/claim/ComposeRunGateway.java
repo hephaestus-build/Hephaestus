@@ -37,6 +37,7 @@ import de.tum.cit.aet.hephaestus.agent.proxy.ProxyAccounting;
 import de.tum.cit.aet.hephaestus.agent.proxy.SandboxModelProxy;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRunAuthority;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRuns;
+import de.tum.cit.aet.hephaestus.agent.run.model.RunModelAdmission;
 import de.tum.cit.aet.hephaestus.conversation.ConversationTurnRepository;
 import de.tum.cit.aet.hephaestus.core.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.core.exception.GlobalControllerAdvice;
@@ -145,7 +146,8 @@ public final class ComposeRunGateway implements AutoCloseable {
                 context.getBean(JsonMapper.class),
                 context.getBean(FeedbackRepair.class),
                 context.getBean(CompositionToolTrace.class),
-                plans);
+                plans,
+                context.getBean(RunModelAdmission.class));
         var closing = new CompositionClosing(
                 compositionAdmissions,
                 runs.capacity(),

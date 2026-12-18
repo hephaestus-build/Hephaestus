@@ -73,6 +73,7 @@ import de.tum.cit.aet.hephaestus.agent.run.AgentRunRef;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRunState;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRunStopReason;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRuns;
+import de.tum.cit.aet.hephaestus.agent.run.model.RunModelAdmission;
 import de.tum.cit.aet.hephaestus.agent.runtime.ProvenanceDigest;
 import de.tum.cit.aet.hephaestus.agent.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.agent.sandbox.claim.ComposeRunGateway;
@@ -440,6 +441,9 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private CompositionToolTrace toolTrace;
+
+    @Autowired
+    private RunModelAdmission runModels;
 
     @Autowired
     private ApplicationEventPublisher events;
@@ -6415,7 +6419,8 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
     }
 
     private CompositionSessions sessions() {
-        return new CompositionSessions(compositionAdmissions, reviewProperties, mapper, repairs, toolTrace, plans());
+        return new CompositionSessions(
+                compositionAdmissions, reviewProperties, mapper, repairs, toolTrace, plans(), runModels);
     }
 
     private CompositionClosing closing() {
