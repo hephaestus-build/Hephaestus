@@ -4,7 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.agentruns.catalog.LlmApiProtocol;
@@ -18,6 +21,7 @@ import de.tum.cit.aet.hephaestus.agentruns.usage.LlmBudgetBlockReason;
 import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.aimodels.agent.usage.LlmBudgetDecision;
 import de.tum.cit.aet.hephaestus.reviews.agent.handler.RuntimeReviewTestData;
+import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobStateConflictException;
 import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewMemberAiPolicy;
 import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewMethodVerifier;
 import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewRuntimeRepository;
@@ -44,8 +48,9 @@ class ScanBudgetTest extends BaseUnitTest {
     private final ReviewMemberAiPolicy policy = mock(ReviewMemberAiPolicy.class);
     private final RunModelStarts admission = mock(RunModelStarts.class);
     private final RunModelBudgets monthly = mock(RunModelBudgets.class);
+    private final ReviewMethodVerifier methods = mock(ReviewMethodVerifier.class);
     private final ScanBudget budget = new ScanBudget(
-            mock(ReviewMethodVerifier.class),
+            methods,
             new SandboxGatewayProperties(8081, 4194304, 120, 1000, 4096),
             runtime,
             policy,
@@ -178,5 +183,19 @@ class ScanBudgetTest extends BaseUnitTest {
         assertThatThrownBy(() -> budget.permits(scan, List.of(assignment)))
                 .isInstanceOf(ScanModelUnavailableException.class)
                 .hasMessage("A scan cannot reserve an unpriced model");
+    }
+
+    @Test
+    void shouldRefuseAChangedPinnedModelBeforeItAdmitsOrCostsAnything() {
+        when(runtime.spent(1L, scan.review().id()))
+                .thenReturn(new ReviewRuntimeRepository.Spend(BigDecimal.ZERO, true));
+        admitPricedModel(LlmBudgetDecision.ALLOWED);
+        var changed = new ReviewJobStateConflictException(
+                "The configured model or judgment options changed after the review was pinned");
+        doThrow(changed).when(methods).require(eq(assignment.practice().method()), eq("review"), any());
+
+        assertThatThrownBy(() -> budget.permits(scan, List.of(assignment))).isSameAs(changed);
+        verify(admission, never()).admit(any());
+        verify(admission, never()).cost(any(), any(Long.class), any(Long.class));
     }
 }

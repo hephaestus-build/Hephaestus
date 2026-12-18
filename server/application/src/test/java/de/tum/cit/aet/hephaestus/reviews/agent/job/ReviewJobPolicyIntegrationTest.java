@@ -2598,6 +2598,22 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldCancelAQueuedJobAsModelUnavailableWhenItsPinnedMethodNoLongerMatchesItsModel() {
+        var job = queued(binding(DataHandlingTier.IN_HOUSE));
+        doThrow(new ReviewJobStateConflictException(
+                        "The configured model or judgment options changed after the review was pinned"))
+                .when(methods)
+                .require(any(), eq("review"), any());
+
+        assertThat(claimLeased(job)).isEmpty();
+
+        assertThat(jobs.findById(job.getId()))
+                .get()
+                .extracting(ReviewJob::getStatus, ReviewJob::getCancellationReason)
+                .containsExactly(ReviewJobStatus.CANCELLED, ReviewJobCancellationReason.MODEL_UNAVAILABLE);
+    }
+
+    @Test
     void shouldKeepTheJobQueuedWhenModelAdmissionFailsUnexpectedly() {
         var job = queued(binding(DataHandlingTier.IN_HOUSE));
         var failure = new IllegalStateException("Unexpected programming error");
