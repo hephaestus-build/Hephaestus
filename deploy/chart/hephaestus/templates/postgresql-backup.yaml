@@ -127,6 +127,7 @@ spec:
               pgbackrest --stanza=hephaestus --delta "$@" restore &
               wait $! &&
               . /usr/local/bin/postgres-major.sh &&
+              { postgres_has_cluster {{ .Values.postgresql.majorVersion }} || postgres_fail "the restored cluster is not PostgreSQL {{ .Values.postgresql.majorVersion }}, so the major that runs did not change. Set postgresql.majorVersion to the major of the restore time, and restore again."; } &&
               postgres_write_record {{ .Values.postgresql.majorVersion }} &&
               sync
           env:

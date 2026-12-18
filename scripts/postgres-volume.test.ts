@@ -197,6 +197,38 @@ void test("a return never starts an 18 cluster that PostgreSQL 19 can have writt
 	assert.match(copied.calls(), /^sync 18 over 19$/mu);
 });
 
+void test("an 18 cluster whose restore did not end is never upgraded or returned to", (context) => {
+	const disk = volume(context);
+	disk.cluster("18", undefined);
+	disk.record("18");
+	const upgrade = disk.upgrade("link");
+	assert.equal(upgrade.status, 1);
+	assert.match(upgrade.output, /18 cluster is not complete, .*Repeat the restore/u);
+	assert.equal(disk.calls(), "");
+
+	disk.cluster("19", CLEAN, "hephaestus-upgraded-from");
+	disk.record("19");
+	const returned = disk.upgrade("return");
+	assert.equal(returned.status, 1);
+	assert.match(returned.output, /18 cluster is not complete, .*Restore the final archive/u);
+	assert.equal(disk.record(), "19");
+	assert.equal(disk.start().status, 0);
+});
+
+void test("the files of one major in the directory of the other are no cluster", (context) => {
+	const disk = volume(context);
+	disk.cluster("18", CLEAN);
+	writeFileSync(disk.at("data/18/docker/PG_VERSION"), "19\n");
+	const refused = disk.start();
+	assert.equal(refused.status, 1);
+	assert.match(refused.output, /holds files but no complete cluster/u);
+	disk.cluster("19", CLEAN);
+	disk.record("19");
+	assert.equal(disk.start().status, 0);
+	disk.record("18");
+	assert.match(disk.start().output, /records PostgreSQL 18 as active, but holds no cluster of it/u);
+});
+
 void test("each refusal to choose a cluster links to its steps", (context) => {
 	const lost = volume(context);
 	lost.cluster("18", CLEAN);
@@ -241,6 +273,7 @@ void test("an 18 cluster whose restore did not end does not stop the 19 copy tha
 	disk.record("19");
 	const started = disk.start();
 	assert.equal(started.status, 0, started.output);
+	assert.match(started.output, /18 cluster beside it is not complete/u);
 	assert.match(started.output, /running PostgreSQL 19/u);
 });
 
@@ -291,6 +324,15 @@ void test("the restore Job records the major only after pgBackRest succeeded", a
 	assert.equal(restored.status, 0, restored.output);
 	assert.equal(disk.record(), "18");
 	assert.match(disk.calls(), /^pgbackrest --stanza=hephaestus --delta restore\nsync 18 over 19$/mu);
+
+	// The backup is from the other major: pgBackRest succeeds, and the major that runs stays.
+	disk.record("19");
+	disk.program("bin/pgbackrest", `echo 19 >"${disk.at("data/18/docker/PG_VERSION")}"`);
+	const other = disk.run(script, { RESTORE_TIME: "" });
+	assert.equal(other.status, 1, other.output);
+	assert.match(other.output, /the restored cluster is not PostgreSQL 18/u);
+	assert.equal(disk.record(), "19");
+	assert.equal(disk.start().status, 0);
 
 	// The Pod is deleted while pgBackRest runs: the Job ends at once and records nothing.
 	disk.record("19");

@@ -48,6 +48,9 @@ if [ "$mode" = return ]; then
 	if ! postgres_has_cluster "$postgres_previous"; then
 		postgres_fail "the volume holds no PostgreSQL $postgres_previous cluster to return to. Restore the final archive of the upgrade window ($postgres_docs)."
 	fi
+	if ! postgres_complete "$postgres_previous"; then
+		postgres_fail "the PostgreSQL $postgres_previous cluster is not complete, such as after a restore that did not end, so it cannot start. PostgreSQL $postgres_newest stays active. Restore the final archive of the upgrade window ($postgres_docs)."
+	fi
 	postgres_write_record "$postgres_previous"
 	sync
 	echo "postgresql-upgrade: returned to the PostgreSQL $postgres_previous cluster, as it was before the upgrade"
@@ -69,6 +72,9 @@ new_bin=/usr/lib/postgresql/$postgres_newest/bin
 
 if postgres_linked "$postgres_previous"; then
 	postgres_fail "the PostgreSQL $postgres_previous cluster is part of an earlier link upgrade and cannot be upgraded. Follow $postgres_docs."
+fi
+if ! postgres_complete "$postgres_previous"; then
+	postgres_fail "the PostgreSQL $postgres_previous cluster is not complete, such as after a restore that did not end, so no release can start it. Repeat the restore, and upgrade again after that. Follow $postgres_volume_docs."
 fi
 cluster_state() {
 	"$old_bin/pg_controldata" -D "$old" | sed -n 's/^Database cluster state: *//p'
