@@ -116,7 +116,7 @@ function ToastHost() {
 						}}
 						onMouseDownCapture={(event) => {
 							const { target } = event;
-							// UI SDK gap: it moves focus into the region after a pointer close, pausing the timers.
+							// UI SDK gap: after a pointer close it focuses the next toast, or a fallback, not the page.
 							if (
 								target instanceof Element &&
 								target.closest('[data-slot="toast-action"], [data-slot="toast-close"]')
