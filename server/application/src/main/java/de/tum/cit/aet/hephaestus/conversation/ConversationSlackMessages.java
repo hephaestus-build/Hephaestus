@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.conversation;
 
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.practices.spi.ConversationClaims;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
@@ -25,6 +26,7 @@ public class ConversationSlackMessages {
     private final ConversationEntryRepository entries;
     private final ConversationTurnRepository turns;
     private final ConversationEntryViews views;
+    private final ConversationClaims claims;
 
     /**
      * A turn asked in Slack, with where its reply goes.
@@ -157,8 +159,8 @@ public class ConversationSlackMessages {
     }
 
     /**
-     * Checks delivery while the question is locked in the transaction that admits the Slack reply. It shares the tree
-     * first, so no redaction of the reply's answer commits before the send is admitted ({@link #stillShown}).
+     * The action is already locked. Share the feedback before the tree and the question, as an erasure does.
+     * An ended turn gains no calls. A redaction can remove one, in which case {@link #stillShown} refuses its answer.
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean admitReply(
@@ -168,6 +170,15 @@ public class ConversationSlackMessages {
             String team,
             String channel,
             Runnable requireDeliveryAllowed) {
+        var succeeded = entries.shownLinkCalls(workspaceId, List.of(turnId));
+        if (succeeded.stream().anyMatch(call -> call.tool().equals(ConversationPiEntries.LinkKind.FEEDBACK.tool))) {
+            var answers = entries.findByWorkspaceIdAndTurnIdAndKindOrderBySeqAsc(
+                    workspaceId, turnId, ConversationEntry.Kind.ANSWER);
+            claims.shareForReply(
+                    workspaceId,
+                    ConversationPiEntries.shownFeedback(turnId, answers, succeeded)
+                            .keySet());
+        }
         var root = conversations
                 .shareTreeOfTurn(workspaceId, turnId)
                 .flatMap(id -> conversations.findByIdAndWorkspaceId(id, workspaceId));
@@ -182,14 +193,31 @@ public class ConversationSlackMessages {
     }
 
     /**
-     * Whether none of the messages that a reply read is erased since, in the transaction that admitted the reply. A
-     * reply that read a message an erasure redacted since reads the turn again.
+     * Checks the exact messages and quotes the adapter rendered, under the locks of {@link #admitReply}. A refused
+     * attempt reads the turn again, so a reply can still send its own words without a withdrawn quote.
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    public boolean stillShown(long workspaceId, List<UUID> entryIds) {
-        if (entryIds.isEmpty()) return true;
-        return entries.findUnredactedIds(workspaceId, entryIds).size()
-                == entryIds.stream().distinct().count();
+    public boolean stillShown(long workspaceId, SlackTurn rendered) {
+        var messages = rendered.messages();
+        if (messages.isEmpty()) return true;
+        var ids = messages.stream().map(ConversationEntryDTO::id).toList();
+        if (entries.findUnredactedIds(workspaceId, ids).size() != ids.size()) return false;
+        if (messages.stream().flatMap(message -> message.links().stream()).noneMatch(ConversationLinkDTO::available))
+            return true;
+        var turn = rendered.turn();
+        var conversation = conversations.findByIdAndWorkspaceId(turn.getConversationId(), workspaceId);
+        if (conversation.isEmpty() || conversation.get().getAccountId() != rendered.accountId()) return false;
+        var answers = entries.findByWorkspaceIdAndTurnIdAndKindOrderBySeqAsc(
+                workspaceId, turn.getId(), ConversationEntry.Kind.ANSWER);
+        var current =
+                views.links(conversation.get(), answers, entries.shownLinkCalls(workspaceId, List.of(turn.getId())));
+        for (var message : messages) {
+            var links = current.getOrDefault(message.id(), List.of());
+            for (var link : message.links()) {
+                if (link.available() && !links.contains(link)) return false;
+            }
+        }
+        return true;
     }
 
     /** Binds an admitted ledger message to the Slack message that confirmed it. */

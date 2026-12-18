@@ -7,8 +7,6 @@ import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataWriteFence;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.Collections;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -548,15 +546,8 @@ public class ConversationTurnService {
             return Optional.of(new Answer(turn, accountId, null, Map.of()));
         }
         Set<ConversationPiEntries.ShownCall> succeeded = entries.shownLinkCalls(workspaceId, List.of(turnId));
-        Map<UUID, UUID> shown = new LinkedHashMap<>();
-        for (ConversationEntry message : messages) {
-            for (ConversationPiEntries.Link link : ConversationPiEntries.links(message.getPayload())) {
-                if (link.kind() == ConversationPiEntries.LinkKind.FEEDBACK && succeeded.contains(link.in(turnId))) {
-                    shown.putIfAbsent(link.id(), message.getId());
-                }
-            }
-        }
-        return Optional.of(new Answer(turn, accountId, messages.getLast().getId(), Collections.unmodifiableMap(shown)));
+        var shown = ConversationPiEntries.shownFeedback(turnId, messages, succeeded);
+        return Optional.of(new Answer(turn, accountId, messages.getLast().getId(), shown));
     }
 
     /**
@@ -578,8 +569,6 @@ public class ConversationTurnService {
         }
         UUID attemptBasis = turn.getBasisId();
         List<ConversationEntry> inserted = new ArrayList<>(appended.size());
-        Set<ConversationPiEntries.ShownCall> succeeded =
-                ConversationPiEntries.succeededLinkCalls(turn.getId(), appended);
         for (JsonNode piEntry : appended) {
             ConversationEntry.Kind kind = ConversationPiEntries.kind(piEntry);
             if (kind == ConversationEntry.Kind.USER) {
@@ -592,7 +581,6 @@ public class ConversationTurnService {
                             kind,
                             turn.getSurface().entrySurface(),
                             ConversationPiEntries.text(piEntry),
-                            kind.isMessage() ? ConversationPiEntries.searchText(piEntry, turn.getId(), succeeded) : "",
                             piEntry,
                             turn.getId(),
                             null,

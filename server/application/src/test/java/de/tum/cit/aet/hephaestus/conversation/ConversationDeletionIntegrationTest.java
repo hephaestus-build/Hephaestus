@@ -480,7 +480,6 @@ class ConversationDeletionIntegrationTest extends AbstractWorkspaceIntegrationTe
                 plain.kind(),
                 plain.surface(),
                 plain.text(),
-                plain.searchText(),
                 plain.payload(),
                 null,
                 UUID.randomUUID().toString(),
