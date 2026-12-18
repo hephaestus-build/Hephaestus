@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.workspace;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -27,9 +28,11 @@ class WorkspaceLifecycleServiceTest extends BaseUnitTest {
         when(workspaces.findByWorkspaceSlugForUpdate("purged-workspace")).thenReturn(Optional.of(workspace));
         when(workspaces.save(workspace)).thenReturn(workspace);
         var journal = new RecordingPrivacyJournal();
+        var admission = mock(WorkspacePurgeAdmission.class);
+        var memberships = mock(MembershipRepository.class);
         var service = new WorkspaceLifecycleService(
                 workspaces,
-                mock(MembershipRepository.class),
+                memberships,
                 mock(WorkspaceSlugHistoryRepository.class),
                 mock(WorkspaceSlugService.class),
                 List.of(),
@@ -39,11 +42,15 @@ class WorkspaceLifecycleServiceTest extends BaseUnitTest {
                 mock(PlatformTransactionManager.class),
                 mock(ConfigAuditPort.class),
                 journal,
-                mock(WorkspacePurgeAdmission.class));
+                admission);
 
         service.purgeWorkspace("purged-workspace");
         service.purgeWorkspace("purged-workspace");
 
+        var order = inOrder(admission, memberships);
+        order.verify(admission).admitWorkspacePurge(7L);
+        order.verify(memberships).deleteAllByWorkspaceId(7L);
+        order.verifyNoMoreInteractions();
         assertThat(workspace.getStatus()).isEqualTo(Workspace.WorkspaceStatus.PURGED);
         assertThat(journal.facts())
                 .containsExactly(new RecordingPrivacyJournal.Fact(

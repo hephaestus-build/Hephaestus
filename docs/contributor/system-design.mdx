@@ -363,10 +363,18 @@ The artifact contains the overview and per-module C4 diagrams, module canvases a
 Run `./gradlew :application:architectureTest --tests '*ContextMapCoverageTest'` from `server/` to write the same files under `application/build/spring-modulith-docs`.
 Do not keep a hand-drawn copy of the graph. The table below owns the relationships. Each module declaration owns its dependency list.
 
-The account service revokes sessions in the transaction that admits an erasure.
-The privacy coordinator calls `AccountDeletion` to start deletion.
-The account purge calls `AccountErasure` to resume the same request.
-The privacy coordinator does not need the account repositories for these steps.
+For self-service deletion, `AccountDeletionAdmission` admits the request and calls `AccountDeletion.softDelete` in the same transaction.
+The account service marks the account for deletion and revokes sessions.
+The account purge calls `AccountErasure` to resume the request.
+
+Three privacy operations still update the `account` table with native SQL and call `ErasureTokens.revokeForErasure`.
+The Accounts module must take over these writes when the packages move.
+
+- `PersonDataService.startErasure` marks the account for deletion unless it is already deleted.
+- `PersonDataService.eraseForAccount` starts deletion during a direct purge unless the account is already deleting or deleted.
+- `RestoredPersonErasures.admitAccount` reapplies deletion after a restore unless the account is already deleting or deleted.
+
+The direct purge and restore paths preserve an existing deletion time and revoke tokens only when the update changes a row.
 
 For a support share, `ConversationSupportQuery` reads the turn and its messages in the caller's transaction.
 It checks the workspace and account before it returns any content.
