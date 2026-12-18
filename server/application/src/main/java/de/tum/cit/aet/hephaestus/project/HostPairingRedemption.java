@@ -45,52 +45,53 @@ class HostPairingRedemption {
     Optional<HostSessionDTO> redeem(UUID pairingId, @Nullable String verifier, @Nullable HttpServletRequest request) {
         // A refusal deletes the approved row. Send the 404 after that delete has committed.
         var outcome = transactions.execute(status -> redeemInTransaction(pairingId, verifier, request));
-        if (outcome == null || (outcome.session() == null && !outcome.pending())) {
-            throw HostPairingRefusedException.unavailable();
-        }
-        return Optional.ofNullable(outcome.session());
+        return switch (outcome) {
+            case Outcome.Opened opened -> Optional.of(opened.session());
+            case Outcome.Pending _ -> Optional.empty();
+            case Outcome.Unavailable _ -> throw HostPairingRefusedException.unavailable();
+            case null -> throw HostPairingRefusedException.unavailable();
+        };
     }
 
-    private record Outcome(@Nullable HostSessionDTO session, boolean pending) {
-        static final Outcome UNAVAILABLE = new Outcome(null, false);
-        static final Outcome PENDING = new Outcome(null, true);
+    /** Exactly one of: the opened session, still waiting for approval, or unavailable (a 404). */
+    private sealed interface Outcome {
+        record Opened(HostSessionDTO session) implements Outcome {}
+
+        record Pending() implements Outcome {}
+
+        record Unavailable() implements Outcome {}
     }
 
     private Outcome redeemInTransaction(
             UUID pairingId, @Nullable String verifier, @Nullable HttpServletRequest request) {
         var candidate = pairings.findLiveForRedemption(pairingId, now()).orElse(null);
-        if (candidate == null) return Outcome.UNAVAILABLE;
+        if (candidate == null) return new Outcome.Unavailable();
         if (!matches(verifier, candidate.codeChallenge())) {
             if (candidate.status() == HostPairing.Status.APPROVED) pairings.refuseApproved(pairingId);
-            return Outcome.UNAVAILABLE;
+            return new Outcome.Unavailable();
         }
-        if (candidate.status() == HostPairing.Status.PENDING) return Outcome.PENDING;
+        if (candidate.status() == HostPairing.Status.PENDING) return new Outcome.Pending();
 
         long accountId = Objects.requireNonNull(candidate.accountId());
         // Account first and without waiting: an erasure can hold the account before it deletes this row.
         var hold = accounts.tryHoldForIssuance(accountId);
         if (hold == IssuanceHold.BUSY) throw HostPairingRefusedException.busy();
         var pairing = pairings.lockForRedemption(pairingId).orElse(null);
-        if (pairing == null) return Outcome.UNAVAILABLE;
+        if (pairing == null) return new Outcome.Unavailable();
         if (hold != IssuanceHold.HELD) {
             pairings.delete(pairing);
-            return Outcome.UNAVAILABLE;
+            return new Outcome.Unavailable();
         }
-        if (!pairing.getExpiresAt().isAfter(now())) return Outcome.UNAVAILABLE;
+        if (!pairing.getExpiresAt().isAfter(now())) return new Outcome.Unavailable();
         var opened = sessions.open(accountId, pairing.getClientKind(), pairing.getDeviceLabel(), request);
         if (opened.isEmpty()) {
             pairings.delete(pairing);
-            return Outcome.UNAVAILABLE;
+            return new Outcome.Unavailable();
         }
         pairings.delete(pairing);
         var tokens = opened.get();
-        return new Outcome(
-                new HostSessionDTO(
-                        tokens.accessToken(),
-                        tokens.accessTokenExpiresAt(),
-                        tokens.refreshToken(),
-                        tokens.sessionExpiresAt()),
-                false);
+        return new Outcome.Opened(new HostSessionDTO(
+                tokens.accessToken(), tokens.accessTokenExpiresAt(), tokens.refreshToken(), tokens.sessionExpiresAt()));
     }
 
     private static boolean matches(@Nullable String verifier, String challenge) {
