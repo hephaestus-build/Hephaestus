@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.agent.conversation.host.TurnSituation;
 import de.tum.cit.aet.hephaestus.agent.conversation.sandbox.TurnAttempt;
 import de.tum.cit.aet.hephaestus.agent.conversation.turn.ConversationTurnAdmission;
 import de.tum.cit.aet.hephaestus.agent.conversation.turn.ConversationTurnStarts;
+import de.tum.cit.aet.hephaestus.agent.usage.LlmPriceJson;
 import de.tum.cit.aet.hephaestus.conversation.ConversationAnchorUseDTO;
 import de.tum.cit.aet.hephaestus.conversation.ConversationAnchors;
 import de.tum.cit.aet.hephaestus.conversation.ConversationEntryDTO;
@@ -657,7 +658,7 @@ class AskPrivatelyIntegrationTest extends BaseIntegrationTest {
         assertThat(started.getId()).isEqualTo(submitted.turn().getId());
         ConversationTurn running =
                 turnRows.findByIdAndWorkspaceId(started.getId(), id(course)).orElseThrow();
-        var model = ConversationTurnAdmission.read(running.getAdmission())
+        var model = ConversationTurnAdmission.read(running.getAdmission(), LlmPriceJson::isPrice)
                 .orElseThrow()
                 .route();
         // Created through the factory, so its transaction proxy applies as on a worker.

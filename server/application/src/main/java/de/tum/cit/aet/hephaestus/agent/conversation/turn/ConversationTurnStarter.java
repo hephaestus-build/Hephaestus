@@ -7,6 +7,8 @@ import de.tum.cit.aet.hephaestus.agent.conversation.turn.exception.ConversationR
 import de.tum.cit.aet.hephaestus.agent.metrics.AgentMetrics;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRunFence;
 import de.tum.cit.aet.hephaestus.agent.usage.LlmBudgetExhaustedException;
+import de.tum.cit.aet.hephaestus.agent.usage.LlmPriceJson;
+import de.tum.cit.aet.hephaestus.agent.usage.LlmPriceSnapshot;
 import de.tum.cit.aet.hephaestus.agent.usage.LlmUnpricedUsageBlockedException;
 import de.tum.cit.aet.hephaestus.conversation.ConversationLeaseLostException;
 import de.tum.cit.aet.hephaestus.conversation.ConversationTurn;
@@ -128,13 +130,25 @@ public class ConversationTurnStarter {
         // eligibility read above refuses it.
         boolean admitted = admit(
                 turn,
-                ConversationTurnAdmission.of(
+                admission(
                         llm,
                         Objects.requireNonNull(llm.priceSnapshot(), "A conversation turn needs an admitted price")));
         if (!admitted) {
             return decline(turn, PERSON_DATA_HELD);
         }
         return Optional.of(new StartedTurn(turn, accountId, llm));
+    }
+
+    /** The admission document of a turn that runs with {@code llm} at {@code price}. */
+    public static ConversationTurnAdmission admission(ConversationLlmConfig llm, LlmPriceSnapshot price) {
+        return new ConversationTurnAdmission(
+                llm.upstreamModelId(),
+                LlmPriceJson.write(price),
+                new ConversationTurnAdmission.Route(
+                        llm.apiProtocol(), llm.baseUrl(), llm.connectionScope(), llm.connectionId(), llm.modelId()),
+                llm.contextWindow(),
+                llm.maxOutputTokens(),
+                llm.reasoningEffort());
     }
 
     /**

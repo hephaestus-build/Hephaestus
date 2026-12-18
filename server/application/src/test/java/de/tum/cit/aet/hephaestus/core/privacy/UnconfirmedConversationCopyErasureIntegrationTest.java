@@ -6,8 +6,8 @@ import static org.awaitility.Awaitility.await;
 
 import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.agent.conversation.ConversationLlmConfig;
-import de.tum.cit.aet.hephaestus.agent.conversation.turn.ConversationTurnAdmission;
 import de.tum.cit.aet.hephaestus.agent.conversation.turn.ConversationTurnCompletion;
+import de.tum.cit.aet.hephaestus.agent.conversation.turn.ConversationTurnStarter;
 import de.tum.cit.aet.hephaestus.conversation.Conversation;
 import de.tum.cit.aet.hephaestus.conversation.ConversationEntryRepository;
 import de.tum.cit.aet.hephaestus.conversation.ConversationHistoryRemoval;
@@ -1377,7 +1377,7 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
                 turn.getId(),
                 turn.getAttempt(),
                 Objects.requireNonNull(turn.getRunId()),
-                ConversationTurnAdmission.of(ADMITTED, Objects.requireNonNull(ADMITTED.priceSnapshot()))
+                ConversationTurnStarter.admission(ADMITTED, Objects.requireNonNull(ADMITTED.priceSnapshot()))
                         .toJson()));
     }
 

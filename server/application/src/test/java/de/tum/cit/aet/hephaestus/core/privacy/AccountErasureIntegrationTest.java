@@ -28,7 +28,7 @@ import de.tum.cit.aet.hephaestus.agent.context.PreparedEvidence;
 import de.tum.cit.aet.hephaestus.agent.context.ReviewAttemptCustody;
 import de.tum.cit.aet.hephaestus.agent.conversation.turn.ConversationAdmission;
 import de.tum.cit.aet.hephaestus.agent.conversation.turn.ConversationRefusal;
-import de.tum.cit.aet.hephaestus.agent.conversation.turn.ConversationTurnAdmission;
+import de.tum.cit.aet.hephaestus.agent.conversation.turn.ConversationTurnStarter;
 import de.tum.cit.aet.hephaestus.agent.gateway.SandboxGatewaySessions;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewJobLifecycleService;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewJobRepository;
@@ -2123,7 +2123,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 ownedTurn.getId(),
                 ownedTurn.getAttempt(),
                 Objects.requireNonNull(ownedTurn.getRunId()),
-                ConversationTurnAdmission.of(model, Objects.requireNonNull(model.priceSnapshot()))
+                ConversationTurnStarter.admission(model, Objects.requireNonNull(model.priceSnapshot()))
                         .toJson()));
 
         // A pending email to each person: the outbox holds it until it is sent or erased.
@@ -2938,7 +2938,8 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                         null));
         ConversationTurn turn = claims.claimNext().orElseThrow();
         var llm = LlmCatalogTestFixtures.admittedConversationConfig();
-        var admitted = ConversationTurnAdmission.of(llm, Objects.requireNonNull(llm.priceSnapshot()));
+        var price = Objects.requireNonNull(llm.priceSnapshot());
+        var admitted = ConversationTurnStarter.admission(llm, price);
 
         // The preview freezes the claimed turn before any call of it has a row.
         long providerId = Objects.requireNonNull(provider.getId());
@@ -2955,11 +2956,11 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 turn.getAttempt(),
                 Objects.requireNonNull(turn.getRunId()),
                 admitted.toJson()));
-        UUID ended = openCall(
-                workspaceId, turn.getRunId(), UsageSourceType.CONVERSATION_TURN, turn.getId(), null, admitted.price());
+        UUID ended =
+                openCall(workspaceId, turn.getRunId(), UsageSourceType.CONVERSATION_TURN, turn.getId(), null, price);
         completeCall(workspaceId, ended, 100_000, 0);
-        UUID stillOut = openCall(
-                workspaceId, turn.getRunId(), UsageSourceType.CONVERSATION_TURN, turn.getId(), null, admitted.price());
+        UUID stillOut =
+                openCall(workspaceId, turn.getRunId(), UsageSourceType.CONVERSATION_TURN, turn.getId(), null, price);
 
         personData.requestErasure(requestId, administratorId, false, false);
         personData.run(requestId);

@@ -4,7 +4,7 @@ import java.util.Optional;
 import tools.jackson.databind.JsonNode;
 
 /**
- * Admission of a route for a run: AI Models locks the assignment and its model, resolves them and freezes their price.
+ * Admission of a route for a run that starts later, such as a queued review: AI Models locks the assignment and its model, resolves them and freezes their price.
  * A route whose model is gone answers {@code LlmModelUnavailableException}, as AI Models' own admission does.
  */
 public interface RunModelAdmission {

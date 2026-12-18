@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.agent.catalog.LlmConnectionHealth;
 import de.tum.cit.aet.hephaestus.agent.conversation.ConversationLlmConfig;
 import de.tum.cit.aet.hephaestus.agent.conversation.turn.exception.ConversationRefusedException;
 import de.tum.cit.aet.hephaestus.agent.metrics.AgentMetrics;
+import de.tum.cit.aet.hephaestus.agent.usage.LlmPriceJson;
 import de.tum.cit.aet.hephaestus.conversation.Conversation;
 import de.tum.cit.aet.hephaestus.conversation.ConversationService;
 import de.tum.cit.aet.hephaestus.conversation.ConversationTurn;
@@ -91,15 +92,17 @@ class ConversationTurnStarterIntegrationTest extends AbstractWorkspaceIntegratio
         assertThat(started.accountId()).isEqualTo(accountId);
         ConversationTurn row = turnRepository.findById(started.turn().getId()).orElseThrow();
         assertThat(row.getStatus()).isEqualTo(ConversationTurn.Status.RUNNING);
-        assertThat(ConversationTurnAdmission.read(row.getAdmission())).hasValueSatisfying(admitted -> {
-            assertThat(admitted.model()).isEqualTo("test-model");
-            assertThat(admitted.price())
-                    .isEqualTo(Objects.requireNonNull(
-                            LlmCatalogTestFixtures.admittedConversationConfig().priceSnapshot()));
-        });
-        assertThat(ConversationTurnAdmission.read(row.getAdmission())
+        assertThat(ConversationTurnAdmission.read(row.getAdmission(), LlmPriceJson::isPrice))
+                .hasValueSatisfying(admitted -> {
+                    assertThat(admitted.model()).isEqualTo("test-model");
+                    assertThat(LlmPriceJson.read(admitted.price()))
+                            .contains(Objects.requireNonNull(LlmCatalogTestFixtures.admittedConversationConfig()
+                                    .priceSnapshot()));
+                });
+        assertThat(LlmPriceJson.read(ConversationTurnAdmission.read(row.getAdmission(), LlmPriceJson::isPrice)
+                                .orElseThrow()
+                                .price())
                         .orElseThrow()
-                        .price()
                         .per1mInputUsd())
                 .isEqualByComparingTo("10");
     }

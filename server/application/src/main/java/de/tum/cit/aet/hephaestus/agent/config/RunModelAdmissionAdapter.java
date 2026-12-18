@@ -3,15 +3,20 @@ package de.tum.cit.aet.hephaestus.agent.config;
 import de.tum.cit.aet.hephaestus.agent.catalog.LlmModelResolver;
 import de.tum.cit.aet.hephaestus.agent.catalog.LlmModelUnavailableException;
 import de.tum.cit.aet.hephaestus.agent.catalog.ResolvedLlmModel;
+import de.tum.cit.aet.hephaestus.agent.run.model.AdmittedRunModel;
 import de.tum.cit.aet.hephaestus.agent.run.model.FrozenRunModel;
 import de.tum.cit.aet.hephaestus.agent.run.model.ModelPin;
 import de.tum.cit.aet.hephaestus.agent.run.model.ModelRoute;
 import de.tum.cit.aet.hephaestus.agent.run.model.RunModelAdmission;
+import de.tum.cit.aet.hephaestus.agent.run.model.RunModelStarts;
 import de.tum.cit.aet.hephaestus.agent.usage.LlmAdmissionService;
+import de.tum.cit.aet.hephaestus.agent.usage.LlmPriceJson;
 import de.tum.cit.aet.hephaestus.workspace.spi.DataHandlingTier;
+import java.math.BigDecimal;
 import java.util.Objects;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.JsonNode;
@@ -21,7 +26,7 @@ import tools.jackson.databind.node.ObjectNode;
 /** {@link LlmAdmissionService} and {@link ConfigSnapshot} for a run that holds a route and the JSON it froze. */
 @Service
 @RequiredArgsConstructor
-class RunModelAdmissionAdapter implements RunModelAdmission {
+class RunModelAdmissionAdapter implements RunModelAdmission, RunModelStarts {
     /** Where a review's claim keeps its call pool's session limit, beside the frozen model. */
     static final String SESSION_LIMIT = "reviewSessionLimit";
 
@@ -29,6 +34,36 @@ class RunModelAdmissionAdapter implements RunModelAdmission {
     private final LlmModelResolver resolver;
     private final LlmAdmissionService admission;
     private final ObjectMapper mapper;
+
+    // The assignment admission locks is the one the route named, read in the route's workspace.
+    @Override
+    @Transactional
+    public AdmittedRunModel admit(ModelRoute route) {
+        var assignment = assignment(route).orElseThrow(RunModelAdmissionAdapter::unavailable);
+        var admitted = admission.admit(assignment);
+        var resolved = admitted.resolved();
+        return new AdmittedRunModel(
+                resolved.apiProtocol(),
+                resolved.baseUrl(),
+                resolved.upstreamModelId(),
+                resolved.contextWindow(),
+                resolved.maxOutputTokens(),
+                resolved.reasoningEffort(),
+                RunModelRoutesAdapter.target(admitted.connection()),
+                admitted.price().fundingSource(),
+                LlmPriceJson.write(admitted.price()),
+                assignment.getTimeoutSeconds());
+    }
+
+    @Override
+    public boolean isPrice(@Nullable JsonNode price) {
+        return LlmPriceJson.isPrice(price);
+    }
+
+    @Override
+    public Optional<BigDecimal> cost(JsonNode price, long inputTokens, long outputTokens) {
+        return LlmPriceJson.read(price).flatMap(read -> read.reservation(inputTokens, outputTokens));
+    }
 
     // Resolves the assignment before admission locks it, and prices it under that lock, as a review's enqueue did.
     @Override

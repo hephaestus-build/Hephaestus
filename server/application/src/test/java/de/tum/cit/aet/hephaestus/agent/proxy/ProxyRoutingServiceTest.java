@@ -32,6 +32,7 @@ import de.tum.cit.aet.hephaestus.agent.run.AgentRunRef;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agent.run.StaleRunException;
 import de.tum.cit.aet.hephaestus.agent.sandbox.claim.ConversationSandboxRevocations;
+import de.tum.cit.aet.hephaestus.agent.usage.LlmPriceJson;
 import de.tum.cit.aet.hephaestus.agent.usage.LlmPriceSnapshot;
 import de.tum.cit.aet.hephaestus.agent.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.agent.usage.UsageSourceType;
@@ -62,7 +63,9 @@ import org.mockito.Mockito;
 import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.JsonNodeFactory;
 
 class ProxyRoutingServiceTest extends BaseUnitTest {
     private static final UUID LEASE = UUID.fromString("fafb277e-9c90-58ff-9167-1f1b3b0dce88");
@@ -165,6 +168,17 @@ class ProxyRoutingServiceTest extends BaseUnitTest {
     }
 
     @Test
+    void turnRoutingOfAnAttemptWhoseRatesCannotBeReadIsAConflict() {
+        var jwt = turnJwt(3);
+        leasedTurn(jwt, true, JsonNodeFactory.instance.objectNode().put("pricingState", "NOT_A_STATE"));
+
+        assertThatThrownBy(() -> routing.resolve(ProxyIdentity.of(jwt)))
+                .isInstanceOfSatisfying(
+                        ResponseStatusException.class,
+                        failure -> assertThat(failure.getStatusCode()).isEqualTo(HttpStatus.CONFLICT));
+    }
+
+    @Test
     void shouldKeepAProactiveTurnInItsRunBandInsteadOfTheInteractiveReserve() {
         var jwt = turnJwt(3);
         leasedTurn(jwt, true);
@@ -192,19 +206,25 @@ class ProxyRoutingServiceTest extends BaseUnitTest {
     }
 
     private void leasedTurn(AttemptJwt jwt, boolean live) {
+        leasedTurn(
+                jwt,
+                live,
+                LlmPriceJson.write(new LlmPriceSnapshot(
+                        UsageFundingSource.WORKSPACE,
+                        UsagePricingState.PRICED,
+                        1L,
+                        null,
+                        BigDecimal.ONE,
+                        BigDecimal.ONE,
+                        null,
+                        null)));
+    }
+
+    private void leasedTurn(AttemptJwt jwt, boolean live, JsonNode price) {
         // A turn that lost its lease is refused before its rates are read.
         lenient()
                 .when(turns.hasLiveLease(jwt.workspaceId(), jwt.id(), jwt.epoch(), jwt.runId()))
                 .thenReturn(live);
-        var price = new LlmPriceSnapshot(
-                UsageFundingSource.WORKSPACE,
-                UsagePricingState.PRICED,
-                1L,
-                null,
-                BigDecimal.ONE,
-                BigDecimal.ONE,
-                null,
-                null);
         var admission = new ConversationTurnAdmission(
                         "model-1",
                         price,
