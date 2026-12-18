@@ -49,6 +49,9 @@ class LlmConnectionServiceTest extends BaseUnitTest {
     @Mock
     private TransactionTemplate transactions;
 
+    @Mock
+    private LlmModelToolChoiceTests toolChoiceTests;
+
     @InjectMocks
     private LlmConnectionService connectionService;
 
@@ -235,6 +238,7 @@ class LlmConnectionServiceTest extends BaseUnitTest {
             connectionService.update(5L, new UpdateLlmConnectionRequestDTO(null, "sk-new", false, null, null, null));
 
             assertThat(connection.apiKey(secrets)).isEqualTo("sk-new");
+            verify(toolChoiceTests).retestInstanceConnection(5L);
         }
 
         @Test
