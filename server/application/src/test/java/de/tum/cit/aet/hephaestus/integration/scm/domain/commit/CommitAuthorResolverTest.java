@@ -7,6 +7,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.integration.scm.domain.user.ErasedScmPeople;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -22,11 +23,14 @@ class CommitAuthorResolverTest extends BaseUnitTest {
     @Mock
     private UserRepository userRepository;
 
+    @Mock
+    private ErasedScmPeople erased;
+
     private CommitAuthorResolver resolver;
 
     @BeforeEach
     void setUp() {
-        resolver = new CommitAuthorResolver(userRepository);
+        resolver = new CommitAuthorResolver(userRepository, erased);
     }
 
     // Helper
@@ -175,5 +179,16 @@ class CommitAuthorResolverTest extends BaseUnitTest {
 
             assertThat(result).isNull();
         }
+    }
+
+    @Test
+    void shouldResolveNoErasedPersonFromTheirNoreplyAddress() {
+        when(userRepository.findAllByEmailAndProviderId("12345+erased@users.noreply.github.com", 1L))
+                .thenReturn(List.of());
+        when(erased.erased(1L, 12345L)).thenReturn(true);
+
+        assertThat(resolver.resolveByEmail("12345+erased@users.noreply.github.com", 1L))
+                .isNull();
+        verify(userRepository, never()).findGitHubUserIdByNativeId(anyLong(), anyLong());
     }
 }

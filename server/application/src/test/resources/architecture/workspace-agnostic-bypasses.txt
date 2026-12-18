@@ -392,6 +392,8 @@ de.tum.cit.aet.hephaestus.integration.scm.domain.commit.CommitRepository.bulkUpd
 de.tum.cit.aet.hephaestus.integration.scm.domain.commit.CommitRepository.deleteFileChanges(java.lang.Long, java.lang.String)
 de.tum.cit.aet.hephaestus.integration.scm.domain.commit.CommitRepository.linkCommitToPullRequests(java.lang.Long, java.lang.Long, java.util.List)
 de.tum.cit.aet.hephaestus.integration.scm.domain.commit.CommitRepository.linkPullRequestToCommits(java.lang.Long, java.lang.Integer, java.util.List)
+de.tum.cit.aet.hephaestus.integration.scm.domain.commit.CommitRepository.nativeUserErased(long, long)
+de.tum.cit.aet.hephaestus.integration.scm.domain.commit.CommitRepository.providerIdOfCommit(long)
 de.tum.cit.aet.hephaestus.integration.scm.domain.commit.CommitRepository.updateEnrichmentMetadata(java.lang.Long, java.lang.Integer, java.lang.Integer, java.lang.Integer, java.time.Instant, java.time.Instant, java.lang.String, java.lang.String, java.lang.String, java.lang.Boolean, java.lang.Boolean, java.lang.Boolean, java.lang.Integer, java.lang.String, java.lang.Boolean, java.lang.String, java.lang.String, java.lang.String, java.lang.String)
 de.tum.cit.aet.hephaestus.integration.scm.domain.commit.CommitRepository.updateParentMetadataBySha(java.lang.Long, java.lang.String, java.lang.Integer, java.lang.String)
 de.tum.cit.aet.hephaestus.integration.scm.domain.commit.identity.CommitIdentityChangeRepository.changeAuthors(long, java.lang.String, long, java.lang.String, java.time.Instant)

@@ -97,6 +97,7 @@ public interface CommitContributorRepository extends JpaRepository<CommitContrib
         SET user_id = :userId
         WHERE LOWER(email) = LOWER(:email) AND user_id IS NULL
           AND commit_id IN (SELECT id FROM git_commit WHERE repository_id = :repositoryId)
+          AND NOT public.scm_user_erased(CAST(:userId AS bigint))
         """, nativeQuery = true)
     int backfillUserIdByEmail(
             @Param("email") String email,
