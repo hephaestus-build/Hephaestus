@@ -1,7 +1,9 @@
-package de.tum.cit.aet.hephaestus.core.privacy.spi;
+package de.tum.cit.aet.hephaestus.core.auth.adapter;
 
 import de.tum.cit.aet.hephaestus.core.auth.oauth.VerifiedAccountClaim;
 import de.tum.cit.aet.hephaestus.core.database.RowSweepAdmissionKey;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.RowSweepRule;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.WorkspacePurgeAdmission;
 import de.tum.cit.aet.hephaestus.core.security.StoredSystemSecrets;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;

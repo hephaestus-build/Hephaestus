@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.core.auth;
+package de.tum.cit.aet.hephaestus.core.auth.adapter;
 
 import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.core.auth.domain.IdentityRepository;
