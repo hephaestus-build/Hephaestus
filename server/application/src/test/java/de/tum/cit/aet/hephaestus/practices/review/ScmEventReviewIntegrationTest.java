@@ -4170,17 +4170,20 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 .isEqualTo(prepared.version().value());
     }
 
-    @Test
-    void shouldWithholdAWaitingOccasionWhenItsRetainedRecordIsCorrupt() {
+    /**
+     * A record of the current schema that does not read is corrupt: one without its fields, or one whose work names no
+     * repository, which {@code ScmCapturedWork} refuses. A newer schema would be a newer server's record instead.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"'{\"schema\":1}'", "jsonb_set(evidence, '{work,repositoryId}', '0')"})
+    void shouldWithholdAWaitingOccasionWhenItsRetainedRecordIsCorrupt(String corruption) {
         var prepared = prepare(IdentityProviderType.GITHUB, false);
         long workspaceId = prepared.item().workspaceId();
         when(budget.canRequest(anyLong(), eq(ReviewKind.ITEM), isNull())).thenReturn(false);
         publish(prepared);
         var occasion = event(prepared);
         when(budget.canRequest(anyLong(), eq(ReviewKind.ITEM), isNull())).thenReturn(true);
-        // A record of the current schema without its fields is corrupt. A newer schema would be a newer server's
-        // record.
-        jdbc.update("UPDATE item_event SET evidence = '{\"schema\":1}' WHERE id = ?", occasion.getId());
+        jdbc.update("UPDATE item_event SET evidence = " + corruption + " WHERE id = ?", occasion.getId());
 
         // A corrupt record is no missing original, and no retry repairs it: the occasion is withheld with no usable
         // record, an operator reads an error, and the publication completes.
