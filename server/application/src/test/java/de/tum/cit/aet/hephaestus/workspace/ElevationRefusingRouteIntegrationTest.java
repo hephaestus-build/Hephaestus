@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.core.auth.audit.AuthEvent;
 import de.tum.cit.aet.hephaestus.core.auth.audit.AuthEventRepository;
 import de.tum.cit.aet.hephaestus.core.web.ApiPath;
+import de.tum.cit.aet.hephaestus.core.web.RequestReference;
 import de.tum.cit.aet.hephaestus.practices.review.TeamReviewController;
 import de.tum.cit.aet.hephaestus.project.TeamProjectReadController;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
@@ -14,11 +15,14 @@ import java.lang.reflect.AnnotatedElement;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.function.Function;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -27,6 +31,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.core.annotation.MergedAnnotation;
 import org.springframework.core.annotation.MergedAnnotations;
 import org.springframework.http.HttpMethod;
@@ -43,6 +48,12 @@ import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandl
  * passkey nor records an elevation (#6147).
  */
 class ElevationRefusingRouteIntegrationTest extends AbstractWorkspaceIntegrationTest {
+
+    /** No workspace has this slug, so its answer is the 404 that every non-member gets. */
+    private static final String UNKNOWN_SLUG = "no-such-workspace";
+
+    private static final ParameterizedTypeReference<Map<String, Object>> PROBLEM =
+            new ParameterizedTypeReference<>() {};
 
     @Autowired
     private WebTestClient webTestClient;
@@ -74,21 +85,20 @@ class ElevationRefusingRouteIntegrationTest extends AbstractWorkspaceIntegration
 
         var answered = new ArrayList<String>();
         for (var route : refusingRoutes()) {
-            var request = webTestClient
-                    .method(route.method())
-                    .uri(route.path().replace("{workspaceSlug}", slug))
-                    .headers(headers -> headers.setBearerAuth("mock-jwt-admin-" + adminId))
-                    .headers(TestAuthUtils.withCsrf(csrf));
-            var exchange = HttpMethod.GET.equals(route.method()) || HttpMethod.DELETE.equals(route.method())
-                    ? request.exchange()
-                    : request.contentType(MediaType.APPLICATION_JSON)
-                            .bodyValue("{}")
-                            .exchange();
-            int status =
-                    exchange.expectBody(Void.class).returnResult().getStatus().value();
-            if (status != 404) {
-                answered.add(route.method() + " " + route.path() + " -> " + status);
-            }
+            compareWithAnUnknownWorkspace(
+                    route.method() + " " + route.path(),
+                    workspaceSlug -> {
+                        var request = webTestClient
+                                .method(route.method())
+                                .uri(route.path().replace("{workspaceSlug}", workspaceSlug));
+                        return HttpMethod.GET.equals(route.method()) || HttpMethod.DELETE.equals(route.method())
+                                ? request
+                                : request.contentType(MediaType.APPLICATION_JSON)
+                                        .bodyValue("{}");
+                    },
+                    slug,
+                    csrf,
+                    answered);
         }
 
         assertThat(answered)
@@ -114,39 +124,31 @@ class ElevationRefusingRouteIntegrationTest extends AbstractWorkspaceIntegration
 
         var answered = new ArrayList<String>();
         refusingOnlyPaths().forEach((path, mapped) -> {
-            String uri = path.replace("{workspaceSlug}", slug);
             var unmapped = Stream.of(
                             HttpMethod.PATCH, HttpMethod.PUT, HttpMethod.DELETE, HttpMethod.POST, HttpMethod.GET)
                     .filter(method -> !mapped.contains(method))
                     .findFirst()
                     .orElseThrow();
-            var requests = new ArrayList<Map.Entry<String, WebTestClient.RequestHeadersSpec<?>>>();
-            requests.add(Map.entry(
+            var requests = new LinkedHashMap<String, Function<String, WebTestClient.RequestHeadersSpec<?>>>();
+            requests.put(
                     unmapped + " " + path,
-                    webTestClient
+                    workspaceSlug -> webTestClient
                             .method(unmapped)
-                            .uri(uri)
+                            .uri(path.replace("{workspaceSlug}", workspaceSlug))
                             .contentType(MediaType.APPLICATION_JSON)
-                            .bodyValue("{}")));
-            requests.add(Map.entry("OPTIONS " + path, webTestClient.options().uri(uri)));
+                            .bodyValue("{}"));
+            requests.put(
+                    "OPTIONS " + path,
+                    workspaceSlug -> webTestClient.options().uri(path.replace("{workspaceSlug}", workspaceSlug)));
             if (mapped.contains(HttpMethod.GET)) {
-                requests.add(Map.entry(
+                requests.put(
                         "GET " + path + " accepting XML",
-                        webTestClient.get().uri(uri).accept(MediaType.APPLICATION_XML)));
+                        workspaceSlug -> webTestClient
+                                .get()
+                                .uri(path.replace("{workspaceSlug}", workspaceSlug))
+                                .accept(MediaType.APPLICATION_XML));
             }
-            requests.forEach(request -> {
-                int status = request.getValue()
-                        .headers(headers -> headers.setBearerAuth("mock-jwt-admin-" + adminId))
-                        .headers(TestAuthUtils.withCsrf(csrf))
-                        .exchange()
-                        .expectBody(Void.class)
-                        .returnResult()
-                        .getStatus()
-                        .value();
-                if (status != 404) {
-                    answered.add(request.getKey() + " -> " + status);
-                }
-            });
+            requests.forEach((label, request) -> compareWithAnUnknownWorkspace(label, request, slug, csrf, answered));
         });
 
         assertThat(answered)
@@ -182,6 +184,41 @@ class ElevationRefusingRouteIntegrationTest extends AbstractWorkspaceIntegration
     }
 
     private record Route(HttpMethod method, String path) {}
+
+    private record Answer(int status, Map<String, Object> problem) {}
+
+    /**
+     * Notes the request when the admin's answer is not the 404 of a workspace that does not exist: the same status and
+     * the same problem, apart from the slug it names and its request reference.
+     */
+    private void compareWithAnUnknownWorkspace(
+            String label,
+            Function<String, WebTestClient.RequestHeadersSpec<?>> request,
+            String slug,
+            String csrf,
+            List<String> unlike) {
+        Answer answer = answer(request.apply(slug), slug, csrf);
+        Answer unknown = answer(request.apply(UNKNOWN_SLUG), UNKNOWN_SLUG, csrf);
+        if (answer.status() != 404 || !answer.equals(unknown)) {
+            unlike.add(label + " -> " + answer + ", unknown workspace -> " + unknown);
+        }
+    }
+
+    private Answer answer(WebTestClient.RequestHeadersSpec<?> request, String slug, String csrf) {
+        var result = request.headers(headers -> headers.setBearerAuth("mock-jwt-admin-" + adminId))
+                .headers(TestAuthUtils.withCsrf(csrf))
+                .exchange()
+                .expectBody(PROBLEM)
+                .returnResult();
+        var problem = new TreeMap<String, Object>();
+        Map<String, Object> body = result.getResponseBody();
+        if (body != null) {
+            problem.putAll(body);
+        }
+        problem.remove(RequestReference.PROPERTY);
+        problem.computeIfPresent("detail", (key, detail) -> detail.toString().replace(slug, "{workspaceSlug}"));
+        return new Answer(result.getStatus().value(), problem);
+    }
 
     /**
      * Every annotation-mapped workspace route whose authorization, as Spring Security reads it (the method's own
