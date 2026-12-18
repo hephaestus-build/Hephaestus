@@ -28832,7 +28832,7 @@ export type WithdrawTeamVersionData = {
 
 export type WithdrawTeamVersionErrors = {
 	/**
-	 * You cannot withdraw this version: its workspace is not active, the team mentor is off, your account is not active, you are not a current member of the team project, or the team project has no such version
+	 * You cannot withdraw this version: its workspace is not active, your account is not active, you are not a current member of the team project, or the team project has no such version
 	 */
 	404: ProblemDetail;
 	/**
