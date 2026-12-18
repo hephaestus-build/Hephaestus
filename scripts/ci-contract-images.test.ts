@@ -429,24 +429,24 @@ void describe("ci-contract: images", () => {
 			preflight,
 			/COMMIT: \$\{\{ github\.event\.pull_request\.head\.sha \|\| github\.sha \}\}/u,
 		);
-		const preflightJob = parseDocument(source).getIn(["jobs", "Release-preflight"]);
-		assert.ok(isMap(preflightJob));
-		const steps = asArray(
-			asRecord(preflightJob.toJSON(), "preflight job").steps,
-			"preflight steps",
-		).map((entry) => asRecord(entry, "step"));
-		const checkout = steps.find(
-			(entry) => typeof entry.uses === "string" && entry.uses.startsWith("actions/checkout@"),
+		// A pull request builds its images from the merge commit `github.sha` and only tags them with its
+		// head. A job that runs them checks out the same tree: a head checkout tests other chart and scripts,
+		// and reads CI files that can predate the workflow that runs it.
+		assert.equal(checkoutRef(String(reusable), ["jobs", "build"]), undefined);
+		for (const consumer of ["Release-preflight", "Sandbox-qualification"]) {
+			assert.equal(
+				checkoutRef(source, ["jobs", consumer]),
+				undefined,
+				`${consumer} checks out github.sha`,
+			);
+		}
+		const upgrade = await readFile(".github/workflows/chart-upgrade.yml", "utf8");
+		assert.equal(checkoutRef(upgrade, ["jobs", "upgrade"]), `\${{ env.CHECKOUT }}`);
+		assert.match(
+			upgrade,
+			/CHECKOUT: \$\{\{ github\.event_name == 'workflow_dispatch' && inputs\.commit \|\| github\.sha \}\}/u,
 		);
-		const generate = steps.find(
-			(entry) =>
-				typeof entry.run === "string" && entry.run.includes("generate-release-evidence.ts"),
-		);
-		assert.ok(checkout && generate);
-		assert.equal(
-			asRecord(checkout.with, "checkout inputs").ref,
-			asRecord(generate.env, "generation env").COMMIT,
-		);
+		assert.doesNotMatch(job(source, "Kubernetes"), /^\s+ref:/mu);
 		assert.match(preflight, /resolve-release-images\.ts "\$COMMIT"/u);
 		assert.match(preflight, /--commit "\$COMMIT"/u);
 		const cluster = job(source, "Kubernetes");
@@ -616,6 +616,20 @@ void test("a JRE pin below the fix of the 2026-11-17 OpenJDK advisory is refused
 });
 
 /** A first component without a dot or a port names a Docker Hub namespace, not a registry. */
+/** The ref that a job's workspace checkout takes, or undefined for the run's own commit. */
+function checkoutRef(document: string, at: string[]): unknown {
+	const node = parseDocument(document).getIn(at);
+	assert.ok(isMap(node), `${at.join(".")} is a job`);
+	const steps = asArray(asRecord(node.toJSON(), "job").steps, "steps").map((entry) =>
+		asRecord(entry, "step"),
+	);
+	const checkout = steps.find(
+		(entry) => typeof entry.uses === "string" && entry.uses.startsWith("actions/checkout@"),
+	);
+	assert.ok(checkout, `${at.join(".")} checks out the repository`);
+	return isRecord(checkout.with) ? checkout.with.ref : undefined;
+}
+
 function dockerHub(image: string): boolean {
 	const head = image.includes("/") ? (image.split("/")[0] ?? "") : "";
 	return head === "" || head === "docker.io" || (!/[.:]/u.test(head) && head !== "localhost");
