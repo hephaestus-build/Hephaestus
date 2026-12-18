@@ -14,6 +14,7 @@ import java.util.Arrays;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
@@ -56,13 +57,13 @@ class McpTrialCodesTest extends BaseUnitTest {
     void shouldGiveEveryStepAndEveryOutcomeTheSentenceThatTheSchemaDescribes() {
         String steps = PROPERTIES.path("nextStep").path("description").asString();
         for (var step : McpTrialCodes.Step.values()) {
-            String sentence = McpTrialCodes.stepSentence(step.name());
+            String sentence = Objects.requireNonNull(McpTrialCodes.stepSentence(step.name()));
             assertThat(sentence).as(step.name()).isNotBlank().endsWith(".");
             assertThat(steps).contains(step.name() + ": " + sentence);
         }
         String outcomes = PROPERTIES.path("outcome").path("description").asString();
         for (var outcome : ResultOutcome.values()) {
-            String sentence = McpTrialCodes.outcomeSentence(outcome);
+            String sentence = Objects.requireNonNull(McpTrialCodes.outcomeSentence(outcome));
             assertThat(sentence).as(outcome.name()).isNotBlank().endsWith(".");
             assertThat(outcomes).contains(outcome.name() + ": " + McpTrialCodes.meaning(outcome) + ".");
             assertThat(sentence.toLowerCase(Locale.ROOT))
