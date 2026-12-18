@@ -29,7 +29,6 @@
 	"src/components/create-workspace/WizardStepIndicator.tsx": { "aria": 1 },
 	"src/components/layout/Section.tsx": { "aria": 2 },
 	"src/components/layout/SkipToContent.tsx": { "focus": 1 },
-	"src/components/layout/detail-drawer/DetailDrawerStack.tsx": { "focus": 1 },
 	"src/components/layout/detail-drawer/DetailPath.tsx": { "aria": 1 },
 	"src/components/layout/detail-drawer/DetailStackLink.tsx": { "aria": 1 },
 	"src/components/layout/sidebar/AppSidebar.tsx": { "aria": 1 },
