@@ -166,11 +166,12 @@ When the UI SDK version in `webapp/package.json` changes, take the commit of its
 Then re-sync these four from that commit:
 
 1. `/ui-sdk`: run the `skills add` command in its row. `skills-lock.json` then pins the new commit.
-2. The three workflow skills: compare each [upstream skill](https://github.com/vercel-labs/ui/tree/7213cd402c7b42982bacd6d87ee654f97788a92f/.agents/skills) at that commit with ours.
+2. The three workflow skills: compare each upstream skill in `.agents/skills/` of the [UI SDK repository](https://github.com/vercel-labs/ui) at that commit with ours.
    Carry each upstream change into the text without a mark, and keep the marked text.
    Update the commit in the `metadata` block and in the notice file.
-3. The expert: carry upstream changes of the React expert ([agent](https://github.com/vercel-labs/ui/blob/7213cd402c7b42982bacd6d87ee654f97788a92f/.claude/agents/react-expert.md) and [expert](https://github.com/vercel-labs/ui/blob/7213cd402c7b42982bacd6d87ee654f97788a92f/.agents/experts/react/expert.md)) into `.claude/agents/ui-sdk-react-expert.md`.
-4. `react-knowledge.md`: replace it with the upstream [knowledge file](https://github.com/vercel-labs/ui/blob/7213cd402c7b42982bacd6d87ee654f97788a92f/.agents/experts/react/knowledge.md) at that commit, and update its source line.
+3. The expert: carry upstream changes of `.claude/agents/react-expert.md` and `.agents/experts/react/expert.md` into `.claude/agents/ui-sdk-react-expert.md`.
+   Update the commit in its header comment.
+4. `react-knowledge.md`: replace it with upstream `.agents/experts/react/knowledge.md` at that commit, and update its source line.
 
 Then copy the three skill folders to `.agents/skills/`, without `references/`, and run `vp run gate:instructions`.
 
