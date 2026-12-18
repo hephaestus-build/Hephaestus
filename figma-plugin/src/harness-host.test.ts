@@ -6,17 +6,27 @@ import { figmaHost, type Host } from "./harness-host.ts";
 
 /** A widget whose card runs `onClick`, a function written in the bundle's own JavaScript. */
 function widgetHost(onClick: string): Host {
-	const host = figmaHost({ board: [] });
+	const host = figmaHost({ board: [{ id: "1:1", type: "STICKY" }] });
 	host.run(
 		`figma.widget.register(() => figma.widget.h(figma.widget.AutoLayout, { onClick: ${onClick} }));`,
 	);
 	return host;
 }
 
+/** A click on the card: the card renders in the click's run, and its handler runs. */
 async function click(host: Host): Promise<void> {
-	const onClick = cardClick(host);
-	assert.ok(onClick, "the card has an onClick handler");
-	await host.click(onClick);
+	await host.click(() => {
+		const onClick = cardClick(host);
+		assert.ok(onClick, "the card has an onClick handler");
+		return onClick();
+	});
+}
+
+/** A plugin whose code, written in the bundle's own JavaScript, runs when the host starts. */
+function pluginHost(code: string): Host {
+	const host = figmaHost({ board: [{ id: "1:1", type: "STICKY" }] });
+	host.run(code);
+	return host;
 }
 
 await test("a click handler that returns no promise ends the widget and its panel when it returns", async () => {
@@ -30,7 +40,6 @@ await test("a click whose promise is pending keeps the panel open until the pers
 	const host = widgetHost(`() => new Promise(() => {
 		figma.showUI(__html__);
 		figma.on("close", () => figma.notify("closed"));
-		figma.on("selectionchange", () => figma.notify("selection"));
 	})`);
 	const clicked = click(host);
 	await host.fire("noop");
@@ -38,8 +47,6 @@ await test("a click whose promise is pending keeps the panel open until the pers
 	await host.closePanel();
 	await clicked;
 	assert.equal(host.panelOpen(), false);
-	host.select([]);
-	await host.fire("noop");
 	assert.deepEqual(host.notices, ["closed"]);
 });
 
@@ -49,6 +56,98 @@ await test("closePlugin ends a click whose promise is pending", async () => {
 	);
 	await click(host);
 	assert.equal(host.panelOpen(), false);
+});
+
+await test("after closePlugin, no callback runs, no timer fires, and figma refuses every read", async () => {
+	const host = pluginHost(`
+		figma.showUI(__html__);
+		figma.on("selectionchange", () => figma.notify("selection"));
+		setTimeout(() => figma.notify("timer"), 0);
+		figma.closePlugin();
+	`);
+	host.select([host.node("1:1")]);
+	await host.fire("noop");
+	assert.deepEqual(host.notices, []);
+	assert.equal(host.handlers("selectionchange"), 0);
+	assert.throws(() => {
+		host.run("figma.currentPage");
+	}, /the plugin has closed/u);
+});
+
+await test("a new click starts a new run without the handlers of the run that ended", async () => {
+	const host = widgetHost(`() => new Promise(() => {
+		figma.showUI(__html__);
+		if (globalThis.clicked === undefined) {
+			globalThis.clicked = true;
+			figma.on("selectionchange", () => figma.notify("selection"));
+		}
+	})`);
+	const first = click(host);
+	await host.fire("noop");
+	await host.closePanel();
+	await first;
+	const second = click(host);
+	host.select([host.node("1:1")]);
+	await host.fire("noop");
+	assert.deepEqual(host.notices, []);
+	await host.closePanel();
+	await second;
+});
+
+await test("a click's run ends with its own promise, not with the promise of an earlier click", async () => {
+	const host = widgetHost(`() => new Promise((resolve) => {
+		figma.showUI(__html__);
+		const earlier = globalThis.finish;
+		globalThis.finish = resolve;
+		if (earlier !== undefined) {
+			setTimeout(earlier, 0);
+		}
+	})`);
+	const first = click(host);
+	await host.fire("noop");
+	await host.closePanel();
+	await first;
+	const second = click(host);
+	await host.fire("noop");
+	assert.ok(host.panelOpen(), "the panel of the second click stays open");
+	await host.closePanel();
+	await second;
+});
+
+await test("figma.once calls its callback the first time only", async () => {
+	const host = pluginHost(`
+		figma.showUI(__html__);
+		figma.once("selectionchange", () => figma.notify("once"));
+	`);
+	host.select([host.node("1:1")]);
+	await host.fire("noop");
+	host.select([]);
+	await host.fire("noop");
+	assert.deepEqual(host.notices, ["once"]);
+});
+
+await test("a selection that the code sets fires selectionchange asynchronously", async () => {
+	const host = pluginHost(`
+		figma.showUI(__html__);
+		figma.on("selectionchange", () => figma.notify("selection"));
+		figma.currentPage.selection = [figma.currentPage.children[0]];
+		figma.notify("set");
+	`);
+	assert.deepEqual(host.notices, ["set"]);
+	await host.fire("noop");
+	assert.deepEqual(host.notices, ["set", "selection"]);
+});
+
+await test("after figma.ui.close, no message goes to the panel or comes from it", async () => {
+	const host = pluginHost(`
+		figma.showUI(__html__);
+		figma.ui.on("message", () => figma.notify("message"));
+		figma.ui.close();
+		figma.ui.postMessage({ type: "late" });
+	`);
+	await host.send({ type: "late" });
+	assert.deepEqual(host.posted, []);
+	assert.deepEqual(host.notices, []);
 });
 
 await test("a second showUI closes the panel that is open", async () => {
@@ -63,9 +162,9 @@ await test("a second showUI closes the panel that is open", async () => {
 	await clicked;
 });
 
-await test("a widget that registers twice fails", () => {
+await test("a test aid stricter than Figma's docs: a widget that registers twice fails", () => {
 	const host = figmaHost({ board: [] });
 	assert.throws(() => {
 		host.run("figma.widget.register(() => null); figma.widget.register(() => null);");
-	}, /registered a second time/u);
+	}, /a test aid refuses a second register/u);
 });

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 
@@ -12,7 +12,7 @@ import {
 	nestedSections,
 	tableInSection,
 } from "./harness-boards.ts";
-import { buildFolder } from "./harness-build.ts";
+import { buildFolder, widgetExpected } from "./harness-build.ts";
 import { cardClick, countDisagreements, lastPosted, preview } from "./harness-checks.ts";
 import { figmaHost, type Host } from "./harness-host.ts";
 
@@ -43,6 +43,11 @@ function last(host: Host, type: string): Record<string, unknown> {
 	return found;
 }
 
+/** Every test ends here: the bundle read no `figma` member that the harness lacks. */
+function noneMissing(host: Host) {
+	assert.deepEqual([...host.missing], [], "the bundle read figma members that the harness lacks");
+}
+
 function ids(nodes: readonly unknown[]): unknown[] {
 	return nodes.map((selected) => (isRecord(selected) ? selected.id : undefined));
 }
@@ -53,6 +58,7 @@ await test("the built plugin opens its panel and reports the selection", () => {
 	assert.equal(host.showUi[0]?.html, "<html></html>");
 	assert.deepEqual(last(host, "selection").summary, { kind: "EMPTY" });
 	assert.equal(host.handlers("selectionchange"), 1);
+	noneMissing(host);
 });
 
 /**
@@ -79,10 +85,12 @@ for (const [name, selection, todo] of SELECTIONS) {
 		const host = started();
 		const { preview: sent } = await preview(host, selection(host));
 		assert.equal(typeof sent, "object", JSON.stringify(sent));
+		noneMissing(host);
 	});
 	await test(`${name}: the panel counts what the preview sends`, { todo }, async () => {
 		const host = started();
 		assert.deepEqual(countDisagreements(await preview(host, selection(host))), []);
+		noneMissing(host);
 	});
 }
 
@@ -92,6 +100,7 @@ await test("a selected table cell: Figma gives it with its table as parent, and 
 	host.select([table.cellAt?.(1, 2)]);
 	await host.send({ type: "preview", excluded: [], headers: [] });
 	assert.equal(last(host, "preview").type, "preview");
+	noneMissing(host);
 });
 
 await test("Show in file selects the cited notes", async () => {
@@ -99,6 +108,7 @@ await test("Show in file selects the cited notes", async () => {
 	await host.send({ type: "show", id: 7, nodes: ["1:3", "1:4"] });
 	assert.deepEqual(last(host, "shown"), { type: "shown", id: 7, result: "shown" });
 	assert.deepEqual(ids(host.selection()), ["1:3", "1:4"]);
+	noneMissing(host);
 });
 
 await test("the review button goes on the one selected section", async () => {
@@ -108,12 +118,13 @@ await test("the review button goes on the one selected section", async () => {
 	await host.send({ type: "relaunch", enabled: true });
 	assert.equal(last(host, "relaunch").type, "relaunch");
 	assert.deepEqual(Object.keys(section.getRelaunchData()), ["review"]);
+	noneMissing(host);
 });
 
 await test(
 	"the built widget registers one card, and a click selects its section and opens the panel",
 	{
-		skip: existsSync(widgetPath) ? false : "this build has no widget",
+		skip: widgetExpected(folder) ? false : "this checkout has no widget",
 	},
 	async () => {
 		const card = { id: "9:1", type: "WIDGET" };
@@ -122,21 +133,18 @@ await test(
 		});
 		host.run(readFileSync(widgetPath, "utf8"));
 		assert.equal(host.registered.length, 1);
-		const onClick = cardClick(host);
-		assert.ok(onClick, "the card has an onClick handler");
-		const clicked = host.click(onClick);
+		const clicked = host.click(() => {
+			const onClick = cardClick(host);
+			assert.ok(onClick, "the card has an onClick handler");
+			return onClick();
+		});
 		await host.fire("noop");
 		assert.deepEqual(ids(host.selection()), ["1:1"]);
 		assert.equal(host.showUi.length, 1);
 		assert.ok(host.panelOpen(), "the panel stays open after the click handler returns");
 		await host.closePanel();
 		await clicked;
-		assert.equal(host.handlers("selectionchange"), 0);
+		assert.equal(host.panelOpen(), false);
+		noneMissing(host);
 	},
 );
-
-await test("the bundles read no figma member that the harness lacks", () => {
-	const host = started();
-	host.select([node(host, journeyMap().id)]);
-	assert.deepEqual([...host.missing], []);
-});
