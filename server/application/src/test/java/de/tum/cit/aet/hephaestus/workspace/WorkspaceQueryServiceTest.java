@@ -1,17 +1,15 @@
 package de.tum.cit.aet.hephaestus.workspace;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.core.instance.PublicActivityPolicy;
-import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionMetadataQuery;
-import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.integration.core.connection.ModelLinkHosts;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspace.dto.WorkspaceListItemDTO;
+import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceConnectionSummaries;
+import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceSourceConnection;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -30,10 +28,10 @@ class WorkspaceQueryServiceTest extends BaseUnitTest {
     private MembershipRepository workspaceMembershipRepository;
 
     @Mock
-    private ConnectionService connectionService;
+    private WorkspaceSourceConnection sourceConnection;
 
     @Mock
-    private ConnectionMetadataQuery connectionMetadata;
+    private WorkspaceConnectionSummaries connectionSummaries;
 
     @Mock
     private PublicActivityPolicy publicActivityPolicy;
@@ -42,9 +40,8 @@ class WorkspaceQueryServiceTest extends BaseUnitTest {
         return new WorkspaceQueryService(
                 workspaceRepository,
                 workspaceMembershipRepository,
-                connectionService,
-                connectionMetadata,
-                mock(ModelLinkHosts.class),
+                sourceConnection,
+                connectionSummaries,
                 publicActivityPolicy,
                 new WorkspaceProperties(false, null, false, null, WorkspaceProperties.CreationPolicy.ADMIN_ONLY),
                 "http://localhost:4200",
@@ -59,7 +56,7 @@ class WorkspaceQueryServiceTest extends BaseUnitTest {
     @Test
     void shouldNameTheProviderOfTheActiveConnection() {
         Workspace workspace = workspace(1L, "gh-space", "GitHub Workspace", false);
-        when(connectionService.findActiveProviderKind(1L)).thenReturn(Optional.of(IntegrationKind.GITLAB));
+        when(sourceConnection.activeKind(1L)).thenReturn(Optional.of(IntegrationKind.GITLAB));
 
         assertThat(newService().scmProviderType(workspace)).isEqualTo(IdentityProviderType.GITLAB);
     }
@@ -67,7 +64,7 @@ class WorkspaceQueryServiceTest extends BaseUnitTest {
     @Test
     void shouldNameNoProviderWithoutAnActiveConnection() {
         Workspace workspace = workspace(1L, "gh-space", "GitHub Workspace", false);
-        when(connectionService.findActiveProviderKind(1L)).thenReturn(Optional.empty());
+        when(sourceConnection.activeKind(1L)).thenReturn(Optional.empty());
 
         assertThat(newService().scmProviderType(workspace)).isNull();
     }

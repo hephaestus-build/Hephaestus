@@ -5,15 +5,14 @@ import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.core.instance.PublicActivityPolicy;
 import de.tum.cit.aet.hephaestus.core.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.core.security.SecurityUtils;
-import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionMetadataQuery;
-import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.integration.core.connection.ModelLinkHosts;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.WorkspaceProviderAvailability;
 import de.tum.cit.aet.hephaestus.workspace.dto.WorkspaceDTO;
 import de.tum.cit.aet.hephaestus.workspace.dto.WorkspaceListItemDTO;
 import de.tum.cit.aet.hephaestus.workspace.dto.WorkspaceProvidersDTO;
+import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceConnectionSummaries;
+import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceSourceConnection;
 import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.List;
@@ -33,9 +32,8 @@ public class WorkspaceQueryService {
 
     private final WorkspaceRepository workspaceRepository;
     private final MembershipRepository workspaceMembershipRepository;
-    private final ConnectionService connectionService;
-    private final ConnectionMetadataQuery connectionMetadata;
-    private final ModelLinkHosts modelLinkHosts;
+    private final WorkspaceSourceConnection sourceConnection;
+    private final WorkspaceConnectionSummaries connectionSummaries;
     private final PublicActivityPolicy publicActivityPolicy;
 
     private final Map<IntegrationKind, WorkspaceProviderAvailability> providerAvailability;
@@ -46,18 +44,16 @@ public class WorkspaceQueryService {
     public WorkspaceQueryService(
             WorkspaceRepository workspaceRepository,
             MembershipRepository workspaceMembershipRepository,
-            ConnectionService connectionService,
-            ConnectionMetadataQuery connectionMetadata,
-            ModelLinkHosts modelLinkHosts,
+            WorkspaceSourceConnection sourceConnection,
+            WorkspaceConnectionSummaries connectionSummaries,
             PublicActivityPolicy publicActivityPolicy,
             WorkspaceProperties workspaceProperties,
             @Value("${hephaestus.webapp.url}") String webappUrl,
             List<WorkspaceProviderAvailability> providerAvailabilityList) {
         this.workspaceRepository = workspaceRepository;
         this.workspaceMembershipRepository = workspaceMembershipRepository;
-        this.connectionService = connectionService;
-        this.connectionMetadata = connectionMetadata;
-        this.modelLinkHosts = modelLinkHosts;
+        this.sourceConnection = sourceConnection;
+        this.connectionSummaries = connectionSummaries;
         this.publicActivityPolicy = publicActivityPolicy;
         this.workspaceProperties = workspaceProperties;
         this.webappUrl = webappUrl;
@@ -70,9 +66,7 @@ public class WorkspaceQueryService {
 
     public WorkspaceDTO toWorkspaceDTO(Workspace workspace) {
         return WorkspaceDTO.from(
-                workspace,
-                connectionMetadata.findWorkspaceMetadata(workspace.getId()),
-                workspaceAddress(workspace.getWorkspaceSlug()));
+                workspace, connectionSummaries.of(workspace.getId()), workspaceAddress(workspace.getWorkspaceSlug()));
     }
 
     private String workspaceAddress(String slug) {
@@ -91,26 +85,28 @@ public class WorkspaceQueryService {
         if (ids.isEmpty()) return List.of();
         var workspaces = workspaceRepository.findListDataByIds(ids);
         var workspaceIds = workspaces.stream().map(WorkspaceListData::id).toList();
-        var connections = connectionMetadata.findActiveConnections(workspaceIds);
-        var kinds = ConnectionMetadataQuery.providerKinds(connections);
-        var linkHosts = modelLinkHosts.forConnections(workspaceIds, connections);
+        var listings = connectionSummaries.listings(workspaceIds);
         return workspaces.stream()
                 .sorted(Comparator.comparing(WorkspaceListData::displayName, String.CASE_INSENSITIVE_ORDER)
                         .thenComparing(WorkspaceListData::workspaceSlug, String.CASE_INSENSITIVE_ORDER))
-                .map(workspace -> WorkspaceListItemDTO.from(
-                        workspace,
-                        Optional.ofNullable(kinds.get(workspace.id()))
-                                .map(IdentityProviderType::from)
-                                .orElse(null),
-                        workspaceAddress(workspace.workspaceSlug()),
-                        publicActivityAllowed,
-                        linkHosts.getOrDefault(workspace.id(), Set.of())))
+                .map(workspace -> {
+                    var listing = Optional.ofNullable(listings.get(workspace.id()));
+                    return WorkspaceListItemDTO.from(
+                            workspace,
+                            listing.map(WorkspaceConnectionSummaries.Listing::sourceKind)
+                                    .map(IdentityProviderType::from)
+                                    .orElse(null),
+                            workspaceAddress(workspace.workspaceSlug()),
+                            publicActivityAllowed,
+                            listing.map(WorkspaceConnectionSummaries.Listing::linkHosts)
+                                    .orElse(Set.of()));
+                })
                 .toList();
     }
 
     public @Nullable IdentityProviderType scmProviderType(Workspace workspace) {
-        return connectionService
-                .findActiveProviderKind(workspace.getId())
+        return sourceConnection
+                .activeKind(workspace.getId())
                 .map(IdentityProviderType::from)
                 .orElse(null);
     }

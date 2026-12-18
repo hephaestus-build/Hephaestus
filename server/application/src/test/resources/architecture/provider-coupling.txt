@@ -104,9 +104,6 @@ de/tum/cit/aet/hephaestus/integration/core/connection/ConnectionConfig.java GITL
 de/tum/cit/aet/hephaestus/integration/core/connection/ConnectionConfig.java OUTLINE x1
 de/tum/cit/aet/hephaestus/integration/core/connection/ConnectionConfig.java SLACK x1
 de/tum/cit/aet/hephaestus/integration/core/connection/ConnectionMaintenanceQueries.java GITLAB x1
-de/tum/cit/aet/hephaestus/integration/core/connection/ConnectionMetadataQuery.java GITHUB x3
-de/tum/cit/aet/hephaestus/integration/core/connection/ConnectionMetadataQuery.java GITLAB x2
-de/tum/cit/aet/hephaestus/integration/core/connection/ConnectionMetadataQuery.java SLACK x2
 de/tum/cit/aet/hephaestus/integration/core/connection/ConnectionPurgeContributor.java FIGMA x1 | Name the provider in the existing exhaustive purge failure message.
 de/tum/cit/aet/hephaestus/integration/core/connection/ConnectionPurgeContributor.java GITHUB x1
 de/tum/cit/aet/hephaestus/integration/core/connection/ConnectionPurgeContributor.java GITLAB x1
@@ -130,6 +127,9 @@ de/tum/cit/aet/hephaestus/integration/core/connection/IdentityProviderType.java 
 de/tum/cit/aet/hephaestus/integration/core/connection/IdentityProviderType.java OUTLINE x2
 de/tum/cit/aet/hephaestus/integration/core/connection/IdentityProviderType.java SLACK x2
 de/tum/cit/aet/hephaestus/integration/core/connection/OutlineOriginBackfillChange.java OUTLINE x2
+de/tum/cit/aet/hephaestus/integration/core/connection/WorkspaceConnectionSummariesAdapter.java GITHUB x3 | Moved from ConnectionMetadataQuery: the workspace page summary reads the source and Slack connections.
+de/tum/cit/aet/hephaestus/integration/core/connection/WorkspaceConnectionSummariesAdapter.java GITLAB x2 | Moved from ConnectionMetadataQuery: the workspace page summary reads the source and Slack connections.
+de/tum/cit/aet/hephaestus/integration/core/connection/WorkspaceConnectionSummariesAdapter.java SLACK x2 | Moved from ConnectionMetadataQuery: the workspace page summary reads the source and Slack connections.
 de/tum/cit/aet/hephaestus/integration/core/connection/WorkspaceSourceConnectionAdapter.java FIGMA x1 | Moved from WorkspaceActivationService: the exhaustive switch names the non-SCM kinds.
 de/tum/cit/aet/hephaestus/integration/core/connection/WorkspaceSourceConnectionAdapter.java GITHUB x5 | Moved from the workspace services: the source connection status reads the SCM connections.
 de/tum/cit/aet/hephaestus/integration/core/connection/WorkspaceSourceConnectionAdapter.java GITLAB x5 | Moved from the workspace services: the source connection status reads the SCM connections.
