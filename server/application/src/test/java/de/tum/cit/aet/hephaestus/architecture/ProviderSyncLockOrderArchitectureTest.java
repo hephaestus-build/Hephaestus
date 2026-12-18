@@ -3,13 +3,16 @@ package de.tum.cit.aet.hephaestus.architecture;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.methods;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.BASE_PACKAGE;
+import static org.assertj.core.api.Assertions.assertThat;
 
 import com.tngtech.archunit.base.DescribedPredicate;
 import com.tngtech.archunit.core.domain.JavaClass;
+import com.tngtech.archunit.core.domain.JavaClasses;
 import com.tngtech.archunit.core.domain.JavaCodeUnit;
 import com.tngtech.archunit.core.domain.JavaCodeUnitAccess;
 import com.tngtech.archunit.core.domain.JavaMethod;
 import com.tngtech.archunit.core.domain.JavaMethodCall;
+import com.tngtech.archunit.core.importer.ClassFileImporter;
 import com.tngtech.archunit.lang.ArchCondition;
 import com.tngtech.archunit.lang.ArchRule;
 import com.tngtech.archunit.lang.ConditionEvents;
@@ -18,6 +21,11 @@ import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.core.auth.spi.PeopleRegistry;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataWriteFence;
+import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionService;
+import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.integration.core.connection.SourceProviderNamespaces;
+import de.tum.cit.aet.hephaestus.integration.core.connection.repair.ProviderResourceRegistrations;
 import de.tum.cit.aet.hephaestus.integration.core.spi.OrganizationMembershipListener;
 import de.tum.cit.aet.hephaestus.integration.core.spi.TeamMembershipListener;
 import de.tum.cit.aet.hephaestus.workspace.MembershipService;
@@ -30,6 +38,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.function.Predicate;
 import java.util.stream.Stream;
+import org.assertj.core.api.InstanceOfAssertFactories;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -49,6 +58,15 @@ class ProviderSyncLockOrderArchitectureTest extends HephaestusArchitectureTest {
     private static final String IDENTITY_KEY_LOCK = "de.tum.cit.aet.hephaestus.core.auth.IdentityKeyLock";
 
     private static final Set<String> HOLDS_KEYS = Set.of("holdBeforeEnsuring", "ensureHuman", "claim");
+
+    private static final Set<String> CONNECTION_LOCKS =
+            Set.of("acquireLifecycleLock", "findAndLockLifecycleConnection");
+
+    private static final Set<String> NAMESPACE_WAITS =
+            Set.of("holdBeforeConnection", "ensure", "registerIdentityProvider", "createIdentityProvider");
+
+    private static final Set<String> ACTIVATIONS =
+            Set.of("transition", "provisionPatConnection", "upsertGitHubAppConnection");
 
     private static final Set<String> COPY_FENCE_WAITS =
             Set.of("holdForCapture", "holdForErasure", "holdForErasureInRequest");
@@ -101,9 +119,10 @@ class ProviderSyncLockOrderArchitectureTest extends HephaestusArchitectureTest {
      * account rows. An erasure admission holds the copy fence while it waits for a person's key, and a member sync holds
      * keys and the workspace while it waits for the accounts that it lists. A method that takes two of them in the other
      * order can close a cycle with them (#6803). Each rule sees a lock that the method takes, by a call or a method
-     * reference, itself or in a method that one of its calls runs, and the named entry points of keys and provider
-     * syncs. It orders locks by line, not by path: two locks on one line, or on two branches of a callee, are not
-     * ordered here. A try-lock of the copy fence never waits. The rules are a ratchet, not a proof.
+     * reference, itself or in a method that one of its calls runs, and the named entry points of keys, provider syncs,
+     * namespace registrations and connection activations. It orders locks by line, not by path: two locks on one line,
+     * a lock on a branch that does not run, or two branches of a callee, are not ordered here. A try-lock of the copy
+     * fence never waits. The rules are a ratchet, not a proof.
      */
     @Test
     @DisplayName("a method locks no workspace row after an account row")
@@ -122,11 +141,8 @@ class ProviderSyncLockOrderArchitectureTest extends HephaestusArchitectureTest {
     @DisplayName("a method waits for the copy fence before it locks a workspace row")
     void shouldWaitForTheCopyFenceBeforeAWorkspaceRow() {
         methods()
-                .should(takeNoLockAfter(
-                        "a workspace row lock",
-                        ProviderSyncLockOrderArchitectureTest::locksAWorkspace,
-                        "copy fence wait",
-                        ProviderSyncLockOrderArchitectureTest::waitsForTheCopyFence))
+                .should(waitForTheCopyFenceBefore(
+                        "a workspace row lock", ProviderSyncLockOrderArchitectureTest::locksAWorkspace))
                 .because("an erasure holds the copy fence while it waits for a person's key, and a member sync holds"
                         + " that key while it waits for the workspace (#6803)")
                 .check(classes);
@@ -136,13 +152,102 @@ class ProviderSyncLockOrderArchitectureTest extends HephaestusArchitectureTest {
     @DisplayName("a method waits for the copy fence before it holds a person's key")
     void shouldWaitForTheCopyFenceBeforeAPersonsKey() {
         methods()
-                .should(takeNoLockAfter(
-                        "a person's key",
-                        ProviderSyncLockOrderArchitectureTest::holdsAPersonsKey,
-                        "copy fence wait",
-                        ProviderSyncLockOrderArchitectureTest::waitsForTheCopyFence))
+                .should(waitForTheCopyFenceBefore(
+                        "a person's key", ProviderSyncLockOrderArchitectureTest::holdsAPersonsKey))
                 .because("an erasure admission holds the copy fence and then waits for the person's key (#6803)")
                 .check(classes);
+    }
+
+    @Test
+    @DisplayName("a method waits for the copy fence before it locks a connection row")
+    void shouldWaitForTheCopyFenceBeforeAConnectionRow() {
+        methods()
+                .should(waitForTheCopyFenceBefore(
+                        "a connection row lock", ProviderSyncLockOrderArchitectureTest::locksAConnection))
+                .because("an erasure holds the copy fence while it waits for a person's key, and a member sync holds"
+                        + " that key while it waits for the connection")
+                .check(classes);
+    }
+
+    /** A callee that registers a provider instance, which ends its own fence hold, and then holds a person's key. */
+    @SuppressWarnings({"unused", "UnusedMethod"}) // Read by ArchUnit only.
+    static final class KeyAfterARegistration {
+        private final SourceProviderNamespaces namespaces;
+        private final PersonDataWriteFence keys;
+
+        KeyAfterARegistration(SourceProviderNamespaces namespaces, PersonDataWriteFence keys) {
+            this.namespaces = namespaces;
+            this.keys = keys;
+        }
+
+        boolean holdAKey(IdentityProviderType type, String serverUrl, long accountId) {
+            namespaces.registerIdentityProvider(type, serverUrl);
+            return keys.holdForAccountWrite(accountId);
+        }
+    }
+
+    @SuppressWarnings({"unused", "UnusedMethod"}) // Read by ArchUnit only.
+    static final class FenceAfterACalleesKey {
+        private final KeyAfterARegistration callee;
+        private final SourceProviderNamespaces namespaces;
+
+        FenceAfterACalleesKey(KeyAfterARegistration callee, SourceProviderNamespaces namespaces) {
+            this.callee = callee;
+            this.namespaces = namespaces;
+        }
+
+        void waitsAfterTheKey(IdentityProviderType type, String serverUrl, long accountId) {
+            callee.holdAKey(type, serverUrl, accountId);
+            namespaces.registerIdentityProvider(type, serverUrl);
+        }
+
+        void tookTheFenceFirst(IdentityProviderType type, String serverUrl, long accountId) {
+            namespaces.holdBeforeConnection();
+            callee.holdAKey(type, serverUrl, accountId);
+            namespaces.registerIdentityProvider(type, serverUrl);
+        }
+    }
+
+    @Test
+    @DisplayName("a callee's fence wait before its key hold does not exempt its caller's later wait")
+    void shouldSeeAKeyThatACalleeHoldsAfterItsOwnFenceWait() {
+        JavaClasses fixtures =
+                new ClassFileImporter().importClasses(KeyAfterARegistration.class, FenceAfterACalleesKey.class);
+
+        List<String> violations = methods()
+                .should(waitForTheCopyFenceBefore(
+                        "a person's key", ProviderSyncLockOrderArchitectureTest::holdsAPersonsKey))
+                .evaluate(fixtures)
+                .getFailureReport()
+                .getDetails();
+
+        assertThat(violations)
+                .singleElement(InstanceOfAssertFactories.STRING)
+                .contains("waitsAfterTheKey")
+                .contains("registerIdentityProvider");
+    }
+
+    /**
+     * A copy fence wait after the first lock is a violation, unless the method took the copy fence itself before that
+     * lock: it holds the fence then, so a later wait returns at once. Only a hold that the method takes directly counts.
+     * A callee's wait can end with the callee's own transaction (REQUIRES_NEW), or never happen (a transition that
+     * activates nothing), so it would exempt a later wait that still blocks.
+     */
+    private static ArchCondition<JavaMethod> waitForTheCopyFenceBefore(
+            String first, Predicate<JavaCodeUnitAccess<?>> firstLock) {
+        return new ArchCondition<>("wait for the copy fence before " + first) {
+            @Override
+            public void check(JavaMethod method, ConditionEvents events) {
+                int lock = firstLine(method, firstLock);
+                if (firstLine(method, ProviderSyncLockOrderArchitectureTest::holdsTheCopyFence) < lock) return;
+                accesses(method)
+                        .filter(access -> access.getLineNumber() > lock && waitsForTheCopyFence(access))
+                        .forEach(access -> events.add(SimpleConditionEvent.violated(
+                                method,
+                                access.getDescription() + " is a copy fence wait after " + first + " of line "
+                                        + lock)));
+            }
+        };
     }
 
     private static ArchCondition<JavaMethod> takeNoLockAfter(
@@ -169,26 +274,43 @@ class ProviderSyncLockOrderArchitectureTest extends HephaestusArchitectureTest {
         return Stream.concat(unit.getMethodCallsFromSelf().stream(), unit.getMethodReferencesFromSelf().stream());
     }
 
+    /** A hold of the copy fence that the calling method takes in its own transaction. */
+    private static boolean holdsTheCopyFence(JavaCodeUnitAccess<?> access) {
+        JavaClass owner = access.getTargetOwner();
+        String name = access.getName();
+        return (owner.isAssignableTo(PersonDataCopyFence.class) && COPY_FENCE_WAITS.contains(name))
+                || (owner.isEquivalentTo(SourceProviderNamespaces.class) && name.equals("holdBeforeConnection"));
+    }
+
     /** Whether the access waits for the copy fence, or runs a method that does. */
     private static boolean waitsForTheCopyFence(JavaCodeUnitAccess<?> access) {
         return reaches(access, ProviderSyncLockOrderArchitectureTest::copyFenceWait);
     }
 
     /**
-     * Whether the access holds a person's key through the write fence, or runs a method that holds one before it waits
-     * for the copy fence. A method that waits for the copy fence first, such as a mentor attempt's prepare, holds the
-     * fence already when a later step of its caller asks for it again.
+     * Whether the access holds a person's key through the write fence, or runs a method that holds one before it takes
+     * the copy fence itself. A method that takes the copy fence first, such as a mentor attempt's prepare, holds the
+     * fence already when a later step of its caller asks for it again. A wait in a callee does not count, as in
+     * {@link #waitForTheCopyFenceBefore}.
      */
     private static boolean holdsAPersonsKey(JavaCodeUnitAccess<?> access) {
         return keyHold(access)
                 || runs(access)
                         .anyMatch(method -> firstLine(method, ProviderSyncLockOrderArchitectureTest::keyHold)
-                                < firstLine(method, ProviderSyncLockOrderArchitectureTest::copyFenceWait));
+                                < firstLine(method, ProviderSyncLockOrderArchitectureTest::holdsTheCopyFence));
     }
 
+    /**
+     * A wait for the copy fence, or an entry point that waits for it before it returns: a namespace registration, or a
+     * connection activation. The entry points are named because their wait sits two or three calls deep. A transition
+     * counts whatever its target state, because the rule cannot read the state.
+     */
     private static boolean copyFenceWait(JavaCodeUnitAccess<?> access) {
-        return access.getTargetOwner().isAssignableTo(PersonDataCopyFence.class)
-                && COPY_FENCE_WAITS.contains(access.getName());
+        JavaClass owner = access.getTargetOwner();
+        String name = access.getName();
+        return (owner.isAssignableTo(PersonDataCopyFence.class) && COPY_FENCE_WAITS.contains(name))
+                || (owner.isEquivalentTo(SourceProviderNamespaces.class) && NAMESPACE_WAITS.contains(name))
+                || (owner.isEquivalentTo(ConnectionService.class) && ACTIVATIONS.contains(name));
     }
 
     /**
@@ -207,6 +329,7 @@ class ProviderSyncLockOrderArchitectureTest extends HephaestusArchitectureTest {
     /** A workspace row lock, or a provider sync's lock, which locks the workspace two calls deep. */
     private static boolean workspaceLock(JavaCodeUnitAccess<?> access) {
         return rowLock(access, WorkspaceRepository.class)
+                || rowLock(access, WorkspaceSummaryQuery.class)
                 || (access.getTargetOwner().isEquivalentTo(ProviderSyncLocks.class)
                         && access.getName().startsWith("lock"));
     }
@@ -222,6 +345,18 @@ class ProviderSyncLockOrderArchitectureTest extends HephaestusArchitectureTest {
     /** Whether the access row-locks the repository's table, or runs a method that does. */
     private static boolean locks(JavaCodeUnitAccess<?> access, Class<?> repository) {
         return reaches(access, inner -> rowLock(inner, repository));
+    }
+
+    /** Whether the access locks a connection row, or runs a method that does. */
+    private static boolean locksAConnection(JavaCodeUnitAccess<?> access) {
+        return reaches(
+                access,
+                inner -> rowLock(inner, ConnectionRepository.class)
+                        || (inner.getTargetOwner().isAssignableTo(ConnectionRepository.class)
+                                && CONNECTION_LOCKS.contains(inner.getName()))
+                        // It locks the connection two calls deep.
+                        || (inner.getTargetOwner().isEquivalentTo(ProviderResourceRegistrations.class)
+                                && inner.getName().equals("prepareCredentialCompletion")));
     }
 
     /** Whether the access locks a workspace row, or runs a method that does. */
@@ -243,15 +378,19 @@ class ProviderSyncLockOrderArchitectureTest extends HephaestusArchitectureTest {
                         || name.contains("ForShare"));
     }
 
-    /** The production methods that the access can run: the target and its overrides in the target's subclasses. */
+    /**
+     * The methods that the access can run: the target, and its overrides in the target's production subclasses. Test
+     * subclasses, such as stubs, are left out. The target's own class is kept, so the fixtures below can run the rules.
+     */
     private static Stream<JavaMethod> runs(JavaCodeUnitAccess<?> access) {
         JavaClass owner = access.getTargetOwner();
         if (!owner.getPackageName().startsWith(BASE_PACKAGE)) return Stream.empty();
         List<String> parameters = access.getTarget().getRawParameterTypes().stream()
                 .map(JavaClass::getName)
                 .toList();
-        return Stream.concat(Stream.of(owner), owner.getAllSubclasses().stream())
-                .filter(HephaestusArchitectureTest::inProduction)
+        return Stream.concat(
+                        Stream.of(owner),
+                        owner.getAllSubclasses().stream().filter(HephaestusArchitectureTest::inProduction))
                 .flatMap(type -> type.getMethods().stream())
                 .filter(method -> method.getName().equals(access.getName())
                         && method.getRawParameterTypes().stream()

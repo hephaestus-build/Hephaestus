@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionRepositor
 import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionService.TransitionRequest;
 import de.tum.cit.aet.hephaestus.integration.core.connection.CredentialBundleConverter;
+import de.tum.cit.aet.hephaestus.integration.core.connection.SourceProviderNamespaces;
 import de.tum.cit.aet.hephaestus.integration.core.connection.repair.ProviderResourceRegistrations;
 import de.tum.cit.aet.hephaestus.integration.core.connection.repair.ProviderResourceRepairs;
 import de.tum.cit.aet.hephaestus.integration.core.framework.IntegrationManifestRegistry;
@@ -71,6 +72,9 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
     @Mock
     private ProviderResourceRegistrations registrations;
 
+    @Mock
+    private SourceProviderNamespaces namespaces;
+
     private CredentialBundleConverter credentialConverter;
     private ConnectionAdminService service;
 
@@ -87,7 +91,8 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
                 credentialConverter,
                 repairs,
                 registrations,
-                mock(ApplicationEventPublisher.class));
+                mock(ApplicationEventPublisher.class),
+                namespaces);
         ReflectionTestUtils.setField(service, "entityManager", entityManager);
     }
 
@@ -247,7 +252,9 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
         assertThatThrownBy(() -> service.createInlineConnection(17L, IntegrationKind.GITLAB, reconnect, 42L))
                 .isInstanceOf(TransientDataAccessResourceException.class);
 
-        var order = inOrder(workspaces, repairs, connectionRepository, entityManager);
+        var order = inOrder(namespaces, workspaces, repairs, connectionRepository, entityManager);
+        // The copy fence comes before the workspace row (ProviderSyncLocks).
+        order.verify(namespaces).holdBeforeConnection();
         order.verify(workspaces).findStateForUpdate(17L);
         order.verify(repairs).requireAdoptableChange(previous, config, token);
         order.verify(connectionRepository).acquireLifecycleLock(99L, 17L);

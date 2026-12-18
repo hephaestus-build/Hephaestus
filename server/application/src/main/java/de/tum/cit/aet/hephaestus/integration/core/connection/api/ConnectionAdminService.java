@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionRepositor
 import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionService.TransitionRequest;
 import de.tum.cit.aet.hephaestus.integration.core.connection.CredentialBundleConverter;
+import de.tum.cit.aet.hephaestus.integration.core.connection.SourceProviderNamespaces;
 import de.tum.cit.aet.hephaestus.integration.core.connection.repair.ProviderResourceRegistrations;
 import de.tum.cit.aet.hephaestus.integration.core.connection.repair.ProviderResourceRepairs;
 import de.tum.cit.aet.hephaestus.integration.core.events.ConnectionCredentialsReplacedEvent;
@@ -64,6 +65,7 @@ public class ConnectionAdminService {
     private final IntegrationManifestRegistry manifests;
     private final CredentialBundleConverter credentialConverter;
     private final ApplicationEventPublisher events;
+    private final SourceProviderNamespaces sourceNamespaces;
 
     public ConnectionAdminService(
             ConnectionRepository connectionRepository,
@@ -73,8 +75,10 @@ public class ConnectionAdminService {
             CredentialBundleConverter credentialConverter,
             ProviderResourceRepairs repairs,
             ProviderResourceRegistrations registrations,
-            ApplicationEventPublisher events) {
+            ApplicationEventPublisher events,
+            SourceProviderNamespaces sourceNamespaces) {
         this.events = events;
+        this.sourceNamespaces = sourceNamespaces;
         this.repairs = repairs;
         this.registrations = registrations;
         this.connectionRepository = connectionRepository;
@@ -127,6 +131,8 @@ public class ConnectionAdminService {
     @Transactional
     public Connection createInlineConnection(
             long workspaceId, IntegrationKind kind, ConnectInitiation.Inline inline, @Nullable Long actorAccountId) {
+        // The activation below waits for the copy fence, which comes before the workspace and connection rows.
+        sourceNamespaces.holdBeforeConnection();
         boolean reconnectSource = inline instanceof ConnectInitiation.ReconnectSource;
         // Hold the workspace status steady while reconnecting.
         var workspace = (reconnectSource
