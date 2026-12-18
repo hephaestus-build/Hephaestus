@@ -389,6 +389,26 @@ class GitLabDiscussionSyncServiceTest extends BaseUnitTest {
         verify(pullRequests).recordMergeRequestDiscussion(SCOPE_ID, pr.getId(), true, UnstoredNotes.NONE, null);
     }
 
+    /** A thread with one withheld note and one missing note stays, so the next sync stores the missing one in it. */
+    @Test
+    void shouldKeepTheThreadWhenOneNoteIsWithheldAndAnotherIsMissing() {
+        var pages = pageDrivenService();
+        var withheld = note("601", diffPosition());
+        withheld.put("author", Map.of("id", "gid://gitlab/User/90002"));
+        var missing = note("602", null);
+        missing.put("author", Map.of("id", "gid://gitlab/User/90003", "username", "author"));
+        missing.put("createdAt", "2026-04-16T09:00:00.000+02:00");
+        scriptedResponses.add(discussionPage(List.of(discussion("a1", List.of(withheld, missing))), false));
+        when(threadProcessor.findOrCreateThread(any(), any(), any(), any())).thenReturn(new PullRequestReviewThread());
+        when(issueCommentProcessor.erased(PROVIDER_ID, 90002L)).thenReturn(true);
+
+        pages.syncDiscussionsForMergeRequest(SCOPE_ID, repository(), 3, pr);
+
+        verify(reviewCommentProcessor, times(2)).findOrCreateComment(any(), any());
+        verify(threadProcessor, never()).deleteIfEmpty(any(), any());
+        verify(pullRequests).recordMergeRequestDiscussion(SCOPE_ID, pr.getId(), true, UnstoredNotes.REFUSED, null);
+    }
+
     /** A thread whose note is missing for another reason stays, so the next sync stores the note in it. */
     @Test
     void shouldKeepTheThreadOfANoteThatIsMissing() {

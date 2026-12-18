@@ -25,6 +25,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.gitlab.issuecomment.dto.GitLabN
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.issuecomment.dto.GitLabNoteEventDTO.EmbeddedMergeRequest;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.issuecomment.dto.GitLabNoteEventDTO.NoteAttributes;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.user.GitLabUserService;
+import jakarta.persistence.EntityManager;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.HashSet;
@@ -52,6 +53,7 @@ public class GitLabIssueCommentProcessor extends BaseGitLabProcessor {
     private final IssueRepository issueRepository;
     private final PullRequestRepository pullRequestRepository;
     private final ApplicationEventPublisher eventPublisher;
+    private final EntityManager entityManager;
 
     private final Clock clock;
 
@@ -64,8 +66,10 @@ public class GitLabIssueCommentProcessor extends BaseGitLabProcessor {
             LabelRepository labelRepository,
             GitLabProperties gitLabProperties,
             ApplicationEventPublisher eventPublisher,
+            EntityManager entityManager,
             Clock clock) {
         super(gitLabUserService, userRepository, labelRepository, gitLabProperties);
+        this.entityManager = entityManager;
         this.commentRepository = commentRepository;
         this.issueRepository = issueRepository;
         this.pullRequestRepository = pullRequestRepository;
@@ -105,15 +109,15 @@ public class GitLabIssueCommentProcessor extends BaseGitLabProcessor {
             log.warn("Skipped issue note: reason=missingData");
             return null;
         }
-        if (skipsNoteOfErasedAuthor(attrs.authorId(), Objects.requireNonNull(context.providerId()))) {
-            withholdErasedNote(attrs.id(), context.providerId(), EventContext.from(context));
-            return null;
-        }
-
         Issue parent = issueRepository
                 .findByRepositoryIdAndNumber(
                         Objects.requireNonNull(context.repository()).getId(), embeddedIssue.iid())
                 .orElse(null);
+        if (skipsNoteOfErasedAuthor(attrs.authorId(), Objects.requireNonNull(context.providerId()))) {
+            if (parent != null)
+                withholdErasedNote(attrs.id(), context.providerId(), parent, EventContext.from(context));
+            return null;
+        }
 
         if (parent == null) {
             parent = createMinimalIssueWithRetry(embeddedIssue, event, context);
@@ -139,16 +143,16 @@ public class GitLabIssueCommentProcessor extends BaseGitLabProcessor {
             log.warn("Skipped MR note: reason=missingData");
             return null;
         }
-        if (skipsNoteOfErasedAuthor(attrs.authorId(), Objects.requireNonNull(context.providerId()))) {
-            withholdErasedNote(attrs.id(), context.providerId(), EventContext.from(context));
-            return null;
-        }
-
         // PullRequest extends Issue, so findByRepositoryIdAndNumber works
         PullRequest parent = pullRequestRepository
                 .findByRepositoryIdAndNumber(
                         Objects.requireNonNull(context.repository()).getId(), embeddedMr.iid())
                 .orElse(null);
+        if (skipsNoteOfErasedAuthor(attrs.authorId(), Objects.requireNonNull(context.providerId()))) {
+            if (parent != null)
+                withholdErasedNote(attrs.id(), context.providerId(), parent, EventContext.from(context));
+            return null;
+        }
 
         if (parent == null) {
             parent = createMinimalPullRequestWithRetry(embeddedMr, event, context);
@@ -192,15 +196,17 @@ public class GitLabIssueCommentProcessor extends BaseGitLabProcessor {
                 .findById(Objects.requireNonNull(suppliedParent.getId()))
                 .orElseThrow(() -> new IllegalStateException("The comment's reviewed work no longer exists"));
 
-        // GitLab's author ID decides, also when the author resolves to nobody, right before anything is read or
-        // changes.
+        // The author comes before the row lock, as on the webhook, so both paths take the locks in one order.
+        User author = findOrCreateUser(authorOf(data), providerId);
+        Optional<IssueComment> existingOpt =
+                commentRepository.findForUpdateByNativeIdAndProviderId(data.id(), providerId);
+        if (belongsToAnotherParent(existingOpt, parent, data.id())) return null;
+        // Checked under the lock, as an erasure can commit after the caller's check. GitLab's author ID decides, also
+        // when the author resolves to nobody.
         if (skipsNoteOfErasedAuthor(authorOf(data), providerId)) {
-            withholdErasedNote(data.id(), providerId, syncContext(parent, scopeId));
+            existingOpt.ifPresent(comment -> withhold(comment, syncContext(parent, scopeId)));
             return null;
         }
-        User author = findOrCreateUser(authorOf(data), providerId);
-
-        Optional<IssueComment> existingOpt = commentRepository.findByNativeIdAndProviderId(data.id(), providerId);
         boolean isNew = existingOpt.isEmpty();
         IssueComment comment = existingOpt.orElseGet(IssueComment::new);
         Set<String> changedFields = new HashSet<>();
@@ -286,12 +292,29 @@ public class GitLabIssueCommentProcessor extends BaseGitLabProcessor {
      * keeps no author and no words, as their erasure leaves a note: an earlier release stored some notes under the
      * person who edited them, where the erasure, which finds a person's notes by author, does not see them (#6206).
      */
-    private void withholdErasedNote(long nativeId, Long providerId, EventContext context) {
-        commentRepository.findNoteToWithhold(nativeId, providerId).ifPresent(commentId -> {
-            commentRepository.withhold(commentId);
-            eventPublisher.publishEvent(new ScmDomainEvent.CommentAuthorCorrected(commentId, null, context));
-            log.debug("Withheld note of an erased author: commentId={}", commentId);
-        });
+    private void withholdErasedNote(long nativeId, Long providerId, Issue parent, EventContext context) {
+        commentRepository
+                .findForUpdateByNativeIdAndProviderId(nativeId, providerId)
+                .filter(comment -> !belongsToAnotherParent(Optional.of(comment), parent, nativeId))
+                .ifPresent(comment -> withhold(comment, context));
+    }
+
+    /** Withholds the locked note, then reloads it, so the session holds no words that a later flush could write. */
+    private void withhold(IssueComment comment, EventContext context) {
+        long commentId = Objects.requireNonNull(comment.getId());
+        if (commentRepository.withhold(commentId) == 0) return;
+        entityManager.refresh(comment);
+        eventPublisher.publishEvent(new ScmDomainEvent.CommentAuthorCorrected(commentId, null, context));
+        log.debug("Withheld note of an erased author: commentId={}", commentId);
+    }
+
+    /** Note ids are instance-wide: a stored note cannot move to another issue or merge request, nor be changed by one. */
+    private static boolean belongsToAnotherParent(Optional<IssueComment> stored, Issue parent, long noteId) {
+        if (stored.map(IssueComment::getIssue)
+                .filter(issue -> !Objects.equals(issue.getId(), parent.getId()))
+                .isEmpty()) return false;
+        log.warn("Skipped note: reason=belongsToAnotherParent, noteId={}", noteId);
+        return true;
     }
 
     private EventContext syncContext(Issue parent, Long scopeId) {
@@ -315,20 +338,17 @@ public class GitLabIssueCommentProcessor extends BaseGitLabProcessor {
     private @Nullable IssueComment processCommentInternal(
             NoteAttributes attrs, Issue parent, @Nullable User author, ProcessingContext context) {
         Long issueId = parent.getId();
-        // Checked again before anything is read or changes, as an erasure can commit after the first check. GitLab's
-        // author ID decides, also when the author resolves to nobody.
-        if (skipsNoteOfErasedAuthor(attrs.authorId(), Objects.requireNonNull(context.providerId()))) {
-            withholdErasedNote(attrs.id(), context.providerId(), EventContext.from(context));
-            return null;
-        }
+        // The row lock comes first. An erasure that blanked the row before it committed is seen by the check below, and
+        // a
+        // later one waits for this write and blanks it after.
         Optional<IssueComment> existingOpt = commentRepository.findForUpdateByNativeIdAndProviderId(
                 attrs.id(), Objects.requireNonNull(context.providerId()));
-        // Note ids are instance-wide; a stored note cannot move to another issue or merge request.
-        if (existingOpt
-                .map(IssueComment::getIssue)
-                .filter(stored -> !stored.getId().equals(issueId))
-                .isPresent()) {
-            log.warn("Skipped note: reason=belongsToAnotherParent, noteId={}", attrs.id());
+        if (belongsToAnotherParent(existingOpt, parent, attrs.id())) return null;
+        // Checked again under the lock, as an erasure can commit after the first check. GitLab's author ID decides,
+        // also
+        // when the author resolves to nobody.
+        if (skipsNoteOfErasedAuthor(attrs.authorId(), context.providerId())) {
+            existingOpt.ifPresent(comment -> withhold(comment, EventContext.from(context)));
             return null;
         }
         boolean isNew = existingOpt.isEmpty();

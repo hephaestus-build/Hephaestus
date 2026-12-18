@@ -50,6 +50,7 @@ import de.tum.cit.aet.hephaestus.testconfig.ScriptedGraphQlClient;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
+import jakarta.persistence.EntityManager;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Duration;
@@ -120,6 +121,9 @@ class GitLabDiscussionSyncServiceIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private ApplicationEventPublisher applicationEvents;
 
+    @Autowired
+    private EntityManager entityManager;
+
     private long providerId;
     private long repositoryId;
     private long authorId;
@@ -184,6 +188,7 @@ class GitLabDiscussionSyncServiceIntegrationTest extends BaseIntegrationTest {
                         reviews,
                         publisher,
                         userService,
+                        entityManager,
                         Clock.fixed(Instant.EPOCH, ZoneOffset.UTC)),
                 reviewComments,
                 new GitLabReviewReconciler(reviews, pullRequests, publisher, mock(PersonProcessingSuppression.class)));
@@ -227,7 +232,7 @@ class GitLabDiscussionSyncServiceIntegrationTest extends BaseIntegrationTest {
         var clock = Clock.fixed(Instant.EPOCH, ZoneOffset.UTC);
         var threads = new GitLabPullRequestReviewThreadProcessor(reviewThreads, pullRequests, publisher, clock);
         var comments = new GitLabPullRequestReviewCommentProcessor(
-                reviewComments, pullRequests, reviews, publisher, mock(GitLabUserService.class), clock);
+                reviewComments, pullRequests, reviews, publisher, mock(GitLabUserService.class), entityManager, clock);
         var reconciler =
                 new GitLabReviewReconciler(reviews, pullRequests, publisher, mock(PersonProcessingSuppression.class));
         var discussion = "gid://gitlab/Discussion/abcdef1234567890";
@@ -268,14 +273,22 @@ class GitLabDiscussionSyncServiceIntegrationTest extends BaseIntegrationTest {
             fact(workspace, "REVIEW_COMMENTED", editorId, "review", reviewId);
             fact(workspace, "REVIEW_COMMENT_CREATED", editorId, "review_comment", noteId);
         }
-        // Another kind of target with the same ID is not the review.
+        // Another kind of target with the same ID is not the review, nor the note.
         fact(workspaceId, "REVIEW_COMMENT_EDITED", editorId, "review_comment", reviewId);
+        fact(workspaceId, "REVIEW_APPROVED", editorId, "review", noteId);
 
         write.executeWithoutResult(status -> correct(comments, threads, thread, prId, 40L));
 
         assertThat(reviewRows(reviewId)).isOne();
         assertThat(reviewActivity(reviewId)).isEqualTo(2);
         assertThat(actors("REVIEW_COMMENT_CREATED", noteId)).containsExactly(authorId, authorId);
+        assertThat(jdbc.queryForList(
+                        "SELECT actor_id FROM activity_event WHERE event_type='REVIEW_APPROVED' AND target_type='review'"
+                                + " AND target_id=?",
+                        Long.class,
+                        noteId))
+                .as("the move takes only the note's facts")
+                .containsExactly(editorId);
 
         write.executeWithoutResult(status -> correct(comments, threads, thread, prId, 41L));
 
@@ -717,7 +730,7 @@ class GitLabDiscussionSyncServiceIntegrationTest extends BaseIntegrationTest {
         var clock = Clock.fixed(Instant.EPOCH, ZoneOffset.UTC);
         var threads = new GitLabPullRequestReviewThreadProcessor(reviewThreads, pullRequests, publisher, clock);
         var comments = new GitLabPullRequestReviewCommentProcessor(
-                reviewComments, pullRequests, reviews, publisher, userService, clock);
+                reviewComments, pullRequests, reviews, publisher, userService, entityManager, clock);
         var reconciler =
                 new GitLabReviewReconciler(reviews, pullRequests, publisher, mock(PersonProcessingSuppression.class));
         var discussion = "gid://gitlab/Discussion/abcdef1234567890";
@@ -866,7 +879,7 @@ class GitLabDiscussionSyncServiceIntegrationTest extends BaseIntegrationTest {
                 responses,
                 new GitLabPullRequestReviewThreadProcessor(reviewThreads, pullRequests, publisher, clock),
                 new GitLabPullRequestReviewCommentProcessor(
-                        reviewComments, pullRequests, reviews, publisher, userService, clock),
+                        reviewComments, pullRequests, reviews, publisher, userService, entityManager, clock),
                 people,
                 new GitLabReviewReconciler(reviews, pullRequests, publisher, mock(PersonProcessingSuppression.class)),
                 properties,

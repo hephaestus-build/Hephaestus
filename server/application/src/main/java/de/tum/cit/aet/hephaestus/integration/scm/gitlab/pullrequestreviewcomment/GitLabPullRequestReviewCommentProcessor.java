@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.BaseGitLabProcess
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabSyncConstants;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.pullrequestreviewthread.GitLabPullRequestReviewThreadProcessor;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.user.GitLabUserService;
+import jakarta.persistence.EntityManager;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.HashSet;
@@ -50,6 +51,7 @@ public class GitLabPullRequestReviewCommentProcessor {
     private final PullRequestReviewRepository reviewRepository;
     private final ApplicationEventPublisher eventPublisher;
     private final GitLabUserService gitLabUserService;
+    private final EntityManager entityManager;
 
     private final Clock clock;
 
@@ -59,8 +61,10 @@ public class GitLabPullRequestReviewCommentProcessor {
             PullRequestReviewRepository reviewRepository,
             ApplicationEventPublisher eventPublisher,
             GitLabUserService gitLabUserService,
+            EntityManager entityManager,
             Clock clock) {
         this.clock = clock;
+        this.entityManager = entityManager;
         this.commentRepository = commentRepository;
         this.pullRequestRepository = pullRequestRepository;
         this.reviewRepository = reviewRepository;
@@ -126,20 +130,9 @@ public class GitLabPullRequestReviewCommentProcessor {
         Long providerId = Objects.requireNonNull(
                 Objects.requireNonNull(context.provider()).getId());
 
-        // Checked again before anything is read or changes, as an erasure can commit after the caller's check. GitLab's
-        // author ID decides, also when the author resolves to nobody.
-        if (BaseGitLabProcessor.skipped(gitLabUserService.erased(providerId, context.authorId()))) {
-            PullRequestReviewComment withheld = withhold(nativeId, providerId, context.scopeId());
-            // Instance-wide note ids cannot move a diff note to another merge request.
-            return withheld != null
-                            && withheld.getPullRequest() != null
-                            && Objects.equals(
-                                    withheld.getPullRequest().getId(),
-                                    context.pr().getId())
-                    ? withheld
-                    : null;
-        }
-        // The row lock makes the compare with the stored updated_at and the write after it one step.
+        // The row lock comes first. An erasure that blanked the row before it committed is seen by the check below, and
+        // a
+        // later one waits for this write and blanks it after.
         Optional<PullRequestReviewComment> existing =
                 commentRepository.findForUpdateByNativeIdAndProviderId(nativeId, providerId);
         // Instance-wide note ids cannot move a diff note to another merge request.
@@ -148,6 +141,12 @@ public class GitLabPullRequestReviewCommentProcessor {
                 .isPresent()) {
             log.warn("Skipped diff note: reason=belongsToAnotherMergeRequest, nativeId={}", nativeId);
             return null;
+        }
+        // Checked again under the lock, as an erasure can commit after the caller's check. GitLab's author ID decides,
+        // also when the author resolves to nobody.
+        if (BaseGitLabProcessor.skipped(gitLabUserService.erased(providerId, context.authorId()))) {
+            return existing.map(comment -> withhold(comment, context.pr(), context.scopeId()))
+                    .orElse(null);
         }
         CommentContext managed = managedContext(context);
         return existing.map(comment -> updateComment(comment, data, managed))
@@ -158,32 +157,36 @@ public class GitLabPullRequestReviewCommentProcessor {
      * Withholds a diff note that GitLab names an erased person as the author of. A new one is stored nowhere. A stored
      * one keeps no author, no words and no review, as their erasure leaves a note: an earlier release stored some notes
      * under the person who edited them, where the erasure, which finds a person's notes by author, does not see them
-     * (#6206). The stored row keeps its place in its thread, so a reply to it stays a reply on every path.
+     * (#6206). The stored row keeps its place in its thread, so a reply to it stays a reply on every path. Note ids are
+     * instance-wide, so only a note of the hook's merge request is withheld: a hook cannot reach another repository's.
      *
-     * @return the stored row, or null when none is stored
+     * @return the stored row, or null when the merge request stores none
      */
     @Transactional
-    public @Nullable PullRequestReviewComment withholdErasedNote(long nativeId, Long providerId, Long scopeId) {
-        return withhold(nativeId, providerId, scopeId);
+    public @Nullable PullRequestReviewComment withholdErasedNote(
+            long nativeId, Long providerId, PullRequest pr, Long scopeId) {
+        return commentRepository
+                .findForUpdateByNativeIdAndProviderId(nativeId, providerId)
+                .filter(comment -> comment.getPullRequest() != null
+                        && Objects.equals(comment.getPullRequest().getId(), pr.getId()))
+                .map(comment -> withhold(comment, pr, scopeId))
+                .orElse(null);
     }
 
-    private @Nullable PullRequestReviewComment withhold(long nativeId, Long providerId, Long scopeId) {
-        var note = commentRepository.findNoteToWithhold(nativeId, providerId).orElse(null);
-        if (note != null) {
-            commentRepository.withhold(note.getId());
-            PullRequest pr = pullRequestRepository
-                    .findById(note.getPullRequestId())
-                    .orElseThrow(() -> new IllegalStateException("The reviewed merge request no longer exists"));
-            EventContext eventContext = createSyncContext(pr, scopeId);
-            Long reviewId = note.getReviewId();
-            if (reviewId != null) deleteIfEmpty(reviewId, pr, eventContext);
-            eventPublisher.publishEvent(
-                    new ScmDomainEvent.ReviewCommentAuthorCorrected(note.getId(), null, eventContext));
-            log.debug("Withheld diff note of an erased author: commentId={}", note.getId());
-        }
-        return commentRepository
-                .findByNativeIdAndProviderId(nativeId, providerId)
-                .orElse(null);
+    /**
+     * Withholds the locked note of the merge request, then reloads it, so the session holds no words that a later flush
+     * could write.
+     */
+    private PullRequestReviewComment withhold(PullRequestReviewComment comment, PullRequest pr, Long scopeId) {
+        PullRequestReview review = comment.getReview();
+        if (commentRepository.withhold(Objects.requireNonNull(comment.getId())) == 0) return comment;
+        entityManager.refresh(comment);
+        EventContext eventContext = createSyncContext(pr, scopeId);
+        if (review != null) deleteIfEmpty(Objects.requireNonNull(review.getId()), pr, eventContext);
+        eventPublisher.publishEvent(
+                new ScmDomainEvent.ReviewCommentAuthorCorrected(comment.getId(), null, eventContext));
+        log.debug("Withheld diff note of an erased author: commentId={}", comment.getId());
+        return comment;
     }
 
     /** Whether a diff note has a stored row, which keeps its place in its thread also when its author was erased. */

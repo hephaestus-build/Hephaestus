@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -35,6 +36,8 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 
@@ -218,19 +221,26 @@ class GitLabDiffNoteWebhookProcessorTest extends BaseUnitTest {
 
     /**
      * An erased person's new diff note is stored nowhere, and neither is its thread or merge request (#6188). A stored
-     * one is withheld (#6206).
+     * one of the hook's merge request is withheld (#6206); with no stored merge request, nothing is.
      */
-    @Test
-    void shouldWriteNothingForADiffNoteOfAnErasedAuthor() {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldWriteNothingForADiffNoteOfAnErasedAuthor(boolean mergeRequestStored) {
         when(gitLabUserService.erased(PROVIDER_ID, AUTHOR_NATIVE_ID)).thenReturn(true);
+        PullRequest pullRequest = new PullRequest();
+        pullRequest.setId(101L);
+        when(pullRequestRepository.findByRepositoryIdAndNumber(REPO_ID, MR_IID))
+                .thenReturn(mergeRequestStored ? Optional.of(pullRequest) : Optional.empty());
 
         assertThat(processor.processDiffNote(
                         event(EDITOR_NATIVE_ID, AUTHOR_NATIVE_ID, PARENT_AUTHOR_NATIVE_ID), context))
                 .isNull();
 
-        verify(reviewCommentProcessor).withholdErasedNote(NOTE_ID, PROVIDER_ID, SCOPE_ID);
+        verify(reviewCommentProcessor, mergeRequestStored ? times(1) : never())
+                .withholdErasedNote(NOTE_ID, PROVIDER_ID, pullRequest, SCOPE_ID);
         verify(reviewCommentProcessor, never()).findOrCreateComment(any(), any());
-        verifyNoInteractions(pullRequestRepository, threadProcessor, reviewReconciler);
+        verify(pullRequestRepository, never()).save(any());
+        verifyNoInteractions(threadProcessor, reviewReconciler);
     }
 
     /** The writer's last check gets GitLab's author ID, also when that author resolves to nobody (#6206). */
@@ -245,6 +255,8 @@ class GitLabDiffNoteWebhookProcessorTest extends BaseUnitTest {
 
         assertThat(handedOver().author()).isNull();
         assertThat(handedOver().authorId()).isEqualTo(AUTHOR_NATIVE_ID);
+        // The writer stored nothing, so the thread that this hook found or created goes when it is empty.
+        verify(threadProcessor).deleteIfEmpty(any(PullRequestReviewThread.class), eq(pullRequest));
     }
 
     private void threadExists() {

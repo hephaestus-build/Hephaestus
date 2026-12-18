@@ -97,16 +97,16 @@ public interface IssueCommentRepository extends JpaRepository<IssueComment, Long
 
     Optional<IssueComment> findByNativeIdAndProviderId(Long nativeId, Long providerId);
 
-    /** A stored note that still has an author or words. */
-    @Query("""
-        SELECT c.id FROM IssueComment c
-        WHERE c.nativeId = :nativeId AND c.provider.id = :providerId AND (c.author IS NOT NULL OR c.body IS NOT NULL)
-        """)
-    Optional<Long> findNoteToWithhold(@Param("nativeId") long nativeId, @Param("providerId") long providerId);
-
-    /** Leaves a note as its author's erasure does: no author and no words. It flushes first and writes only these. */
+    /**
+     * Leaves a note as its author's erasure does: no author and no words. It flushes first and writes only these.
+     *
+     * @return 1 when the note still had an author or words, else 0
+     */
     @Modifying(flushAutomatically = true)
-    @Query("UPDATE IssueComment c SET c.author = NULL, c.body = NULL WHERE c.id = :id")
+    @Query("""
+        UPDATE IssueComment c SET c.author = NULL, c.body = NULL
+        WHERE c.id = :id AND (c.author IS NOT NULL OR c.body IS NOT NULL)
+        """)
     int withhold(@Param("id") long id);
 
     /** Locks the comment, so a compare with its stored {@code updated_at} and the write after it are atomic. */

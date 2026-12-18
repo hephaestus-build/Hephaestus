@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -38,6 +39,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.gitlab.issuecomment.dto.GitLabN
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.issuecomment.dto.GitLabNoteEventDTO.NoteAttributes;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.user.GitLabUserService;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import jakarta.persistence.EntityManager;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -94,6 +96,9 @@ class GitLabIssueCommentProcessorTest extends BaseUnitTest {
     private GitLabIssueCommentProcessor processor;
     private ProcessingContext context;
 
+    @Mock
+    private EntityManager entityManager;
+
     @BeforeEach
     void setUp() {
         processor = new GitLabIssueCommentProcessor(
@@ -110,6 +115,7 @@ class GitLabIssueCommentProcessorTest extends BaseUnitTest {
                         Duration.ofMillis(200),
                         Duration.ofMinutes(5)),
                 eventPublisher,
+                entityManager,
                 Clock.fixed(Instant.EPOCH, ZoneOffset.UTC));
 
         IdentityProvider provider = new IdentityProvider();
@@ -238,7 +244,7 @@ class GitLabIssueCommentProcessorTest extends BaseUnitTest {
         parent.setProvider(Objects.requireNonNull(context.provider()));
         parent.setRepository(Objects.requireNonNull(context.repository()));
         when(issueRepository.findById(100L)).thenReturn(Optional.of(parent));
-        when(commentRepository.findByNativeIdAndProviderId(NOTE_ID, PROVIDER_ID))
+        when(commentRepository.findForUpdateByNativeIdAndProviderId(NOTE_ID, PROVIDER_ID))
                 .thenReturn(Optional.empty());
         savesComments();
 
@@ -318,48 +324,79 @@ class GitLabIssueCommentProcessorTest extends BaseUnitTest {
                         mergeRequest, event(mergeRequest, EDITOR_NATIVE_ID, AUTHOR_NATIVE_ID, PARENT_AUTHOR_NATIVE_ID)))
                 .isNull();
 
-        verify(commentRepository).findNoteToWithhold(NOTE_ID, PROVIDER_ID);
         verify(commentRepository, never()).withhold(anyLong());
         verify(commentRepository, never()).save(any(IssueComment.class));
-        verifyNoInteractions(issueRepository, pullRequestRepository, userRepository, eventPublisher);
+        verify(issueRepository, never()).save(any());
+        verify(pullRequestRepository, never()).save(any());
+        verifyNoInteractions(userRepository, eventPublisher);
     }
 
     /**
      * A note that an earlier release stored under its editor loses its words and author when GitLab names an erased
-     * author, as their erasure could not find it, and the editor keeps no credit for it (#6206).
+     * author, as their erasure could not find it, and the editor keeps no credit for it (#6206). The row is locked
+     * first and reloaded after the write.
      */
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void shouldWithholdAStoredNoteWhenAWebhookNamesAnErasedAuthor(boolean mergeRequest) {
         when(gitLabUserService.erased(PROVIDER_ID, AUTHOR_NATIVE_ID)).thenReturn(true);
-        when(commentRepository.findNoteToWithhold(NOTE_ID, PROVIDER_ID)).thenReturn(Optional.of(10L));
+        IssueComment stored = storedNote(storedParent(mergeRequest));
+        when(commentRepository.withhold(10L)).thenReturn(1);
 
         assertThat(process(mergeRequest, event(mergeRequest, EDITOR_NATIVE_ID, AUTHOR_NATIVE_ID, null)))
                 .isNull();
 
-        verify(commentRepository).withhold(10L);
-        verify(commentRepository, never()).save(any(IssueComment.class));
-        verify(eventPublisher)
+        var order = inOrder(commentRepository, entityManager, eventPublisher);
+        order.verify(commentRepository).findForUpdateByNativeIdAndProviderId(NOTE_ID, PROVIDER_ID);
+        order.verify(commentRepository).withhold(10L);
+        order.verify(entityManager).refresh(stored);
+        order.verify(eventPublisher)
                 .publishEvent(argThat((Object event) -> event instanceof ScmDomainEvent.CommentAuthorCorrected corrected
                         && corrected.commentId() == 10L
                         && corrected.authorId() == null
                         && Objects.equals(corrected.context().scopeId(), SCOPE_ID)));
+        verify(commentRepository, never()).save(any(IssueComment.class));
     }
 
-    /** The sync withholds a stored note of an erased author as the webhook does (#6206). */
+    /**
+     * Note ids are instance-wide, so a hook that names an erased author and the note of another issue or merge request
+     * blanks nothing: the parent guard runs before any write.
+     */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldNotWithholdTheNoteOfAnotherParent(boolean mergeRequest) {
+        when(gitLabUserService.erased(PROVIDER_ID, AUTHOR_NATIVE_ID)).thenReturn(true);
+        storedParent(mergeRequest);
+        Issue other = new Issue();
+        other.setId(999L);
+        storedNote(other);
+
+        assertThat(process(mergeRequest, event(mergeRequest, EDITOR_NATIVE_ID, AUTHOR_NATIVE_ID, null)))
+                .isNull();
+
+        verify(commentRepository, never()).withhold(anyLong());
+        verifyNoInteractions(entityManager, eventPublisher);
+    }
+
+    /** The sync locks the stored note, then checks the author, then withholds it, as the webhook does (#6206). */
     @Test
     void shouldWithholdAStoredNoteWhenASyncNamesAnErasedAuthor() {
         Issue parent = syncParent();
+        IssueComment stored = storedNote(parent);
         var note = syncNote("gid://gitlab/User/" + AUTHOR_NATIVE_ID);
         when(gitLabUserService.isErased(any(GitLabUserLookup.class), eq(PROVIDER_ID)))
                 .thenReturn(true);
-        when(commentRepository.findNoteToWithhold(NOTE_ID, PROVIDER_ID)).thenReturn(Optional.of(10L));
+        when(commentRepository.withhold(10L)).thenReturn(1);
 
         assertThat(processor.processFromSync(note, parent, PROVIDER_ID, SCOPE_ID))
                 .isNull();
 
-        verify(commentRepository).withhold(10L);
-        verify(gitLabUserService, never()).findOrCreateUser(any(GitLabUserLookup.class), anyLong());
+        var order = inOrder(commentRepository, gitLabUserService, entityManager);
+        order.verify(commentRepository).findForUpdateByNativeIdAndProviderId(NOTE_ID, PROVIDER_ID);
+        order.verify(gitLabUserService).isErased(any(GitLabUserLookup.class), eq(PROVIDER_ID));
+        order.verify(commentRepository).withhold(10L);
+        order.verify(entityManager).refresh(stored);
+        verify(commentRepository, never()).save(any(IssueComment.class));
         verify(eventPublisher)
                 .publishEvent(argThat((Object event) -> event instanceof ScmDomainEvent.CommentAuthorCorrected corrected
                         && corrected.commentId() == 10L
@@ -367,20 +404,24 @@ class GitLabIssueCommentProcessorTest extends BaseUnitTest {
     }
 
     /**
-     * An erasure that commits after the first check still stops the write: the processor checks GitLab's author ID
-     * again, also when the author resolves to nobody (#6206).
+     * An erasure that commits after the first check still stops the write: the processor locks the row, then checks
+     * GitLab's author ID again, also when the author resolves to nobody (#6206).
      */
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void shouldWriteNothingWhenTheAuthorIsErasedBeforeTheSave(boolean mergeRequest) {
-        storedParent(mergeRequest);
+        storedNote(storedParent(mergeRequest));
         when(gitLabUserService.erased(PROVIDER_ID, AUTHOR_NATIVE_ID)).thenReturn(false, true);
-        when(commentRepository.findNoteToWithhold(NOTE_ID, PROVIDER_ID)).thenReturn(Optional.of(10L));
+        when(commentRepository.withhold(10L)).thenReturn(1);
 
         assertThat(process(mergeRequest, event(mergeRequest, EDITOR_NATIVE_ID, AUTHOR_NATIVE_ID, null)))
                 .isNull();
 
-        verify(commentRepository).withhold(10L);
+        var order = inOrder(commentRepository, gitLabUserService);
+        order.verify(gitLabUserService).erased(PROVIDER_ID, AUTHOR_NATIVE_ID);
+        order.verify(commentRepository).findForUpdateByNativeIdAndProviderId(NOTE_ID, PROVIDER_ID);
+        order.verify(gitLabUserService).erased(PROVIDER_ID, AUTHOR_NATIVE_ID);
+        order.verify(commentRepository).withhold(10L);
         verify(commentRepository, never()).save(any(IssueComment.class));
     }
 
@@ -479,7 +520,7 @@ class GitLabIssueCommentProcessorTest extends BaseUnitTest {
         stored.setIssue(parent);
         stored.setBody("Original words");
         stored.setAuthor(user(201L, EDITOR_NATIVE_ID));
-        when(commentRepository.findByNativeIdAndProviderId(NOTE_ID, PROVIDER_ID))
+        when(commentRepository.findForUpdateByNativeIdAndProviderId(NOTE_ID, PROVIDER_ID))
                 .thenReturn(Optional.of(stored));
         User author = user(200L, AUTHOR_NATIVE_ID);
         when(gitLabUserService.findOrCreateUser(any(GitLabUserLookup.class), eq(PROVIDER_ID)))
@@ -555,6 +596,18 @@ class GitLabIssueCommentProcessorTest extends BaseUnitTest {
         issue.setId(100L);
         when(issueRepository.findByRepositoryIdAndNumber(REPO_ID, ISSUE_IID)).thenReturn(Optional.of(issue));
         return issue;
+    }
+
+    /** A stored note of the parent, which the processor locks. */
+    private IssueComment storedNote(Issue parent) {
+        IssueComment stored = new IssueComment();
+        stored.setId(10L);
+        stored.setNativeId(NOTE_ID);
+        stored.setIssue(parent);
+        stored.setBody("Original words");
+        when(commentRepository.findForUpdateByNativeIdAndProviderId(NOTE_ID, PROVIDER_ID))
+                .thenReturn(Optional.of(stored));
+        return stored;
     }
 
     private void savesComments() {

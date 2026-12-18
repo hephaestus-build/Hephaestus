@@ -49,19 +49,17 @@ public interface PullRequestReviewCommentRepository extends JpaRepository<PullRe
 
     boolean existsByNativeIdAndProviderId(Long nativeId, Long providerId);
 
-    @Query("""
-        SELECT c.id AS id, c.pullRequest.id AS pullRequestId, r.id AS reviewId
-        FROM PullRequestReviewComment c LEFT JOIN c.review r
-        WHERE c.nativeId = :nativeId AND c.provider.id = :providerId AND (c.author IS NOT NULL OR c.body IS NOT NULL)
-        """)
-    Optional<NoteToWithhold> findNoteToWithhold(@Param("nativeId") long nativeId, @Param("providerId") long providerId);
-
     /**
      * Leaves a note as its author's erasure does: no author, no words, and no review. It flushes first and writes only
      * these columns, so the note keeps its place in its thread.
+     *
+     * @return 1 when the note still had an author, words or a review, else 0
      */
     @Modifying(flushAutomatically = true)
-    @Query("UPDATE PullRequestReviewComment c SET c.author = NULL, c.body = NULL, c.review = NULL WHERE c.id = :id")
+    @Query("""
+        UPDATE PullRequestReviewComment c SET c.author = NULL, c.body = NULL, c.review = NULL
+        WHERE c.id = :id AND (c.author IS NOT NULL OR c.body IS NOT NULL OR c.review IS NOT NULL)
+        """)
     int withhold(@Param("id") long id);
 
     /**

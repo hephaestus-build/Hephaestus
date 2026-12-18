@@ -89,9 +89,14 @@ public class GitLabDiffNoteWebhookProcessor extends BaseGitLabProcessor {
             log.warn("Skipped diff note: reason=missingData");
             return null;
         }
-        if (skipsNoteOfErasedAuthor(attrs.authorId(), Objects.requireNonNull(context.providerId()))) {
-            reviewCommentProcessor.withholdErasedNote(
-                    attrs.id(), context.providerId(), Objects.requireNonNull(context.scopeId()));
+        Long providerId = Objects.requireNonNull(context.providerId());
+        if (skipsNoteOfErasedAuthor(attrs.authorId(), providerId)) {
+            // Only a note of the hook's own merge request, which this skip never creates.
+            pullRequestRepository
+                    .findByRepositoryIdAndNumber(
+                            Objects.requireNonNull(context.repository()).getId(), embeddedMr.iid())
+                    .ifPresent(pr -> reviewCommentProcessor.withholdErasedNote(
+                            attrs.id(), providerId, pr, Objects.requireNonNull(context.scopeId())));
             return null;
         }
 
@@ -214,6 +219,9 @@ public class GitLabDiffNoteWebhookProcessor extends BaseGitLabProcessor {
 
         if (comment != null) {
             log.debug("Processed diff note webhook: noteId={}, mrIid={}", attrs.id(), embeddedMr.iid());
+        } else {
+            // The writer stored nothing, as for a note it withheld for an erasure committed meanwhile.
+            threadProcessor.deleteIfEmpty(thread, pr);
         }
 
         return comment;
