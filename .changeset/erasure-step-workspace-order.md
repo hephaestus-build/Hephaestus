@@ -4,5 +4,6 @@
 
 A member sync from GitHub or GitLab could stop with a database deadlock while a deletion removed someone's data.
 This happened when the instance admin who started the deletion was on the synced list.
-Linking an unclaimed account to a signed-in account could also deadlock with a member sync.
+A Slack message, an Outline document or a team mentor run could also deadlock with a member sync or a deletion.
+So could linking an unclaimed account to a signed-in account.
 Now one waits for the other, and both complete.

@@ -568,6 +568,52 @@ class MentorTeamRuntimeIntegrationTest extends BaseIntegrationTest {
                         """, Integer.class, team.teamId())).isOne();
     }
 
+    /**
+     * A team mentor run waits for the copy fence before it shares the workspace row. An erasure admission holds the
+     * copy fence while it waits for a person's key, and a member sync holds that key while it waits for the workspace.
+     * A run that shared the workspace while it waited for the fence would close that cycle of three (#6803). Here the
+     * fence is held, and the waiting run must leave the workspace row free.
+     */
+    @Test
+    void shouldHoldNoWorkspaceRowWhileATeamRunWaitsForTheCopyFence() throws Exception {
+        var running = request(team, "now() + interval '2 hours'");
+        UUID attempt = attempt(running, WorkClass.BACKGROUND, "now() + interval '1 hour'");
+        lease(attempt, "now() + interval '1 minute'", 1);
+        var lease = new TeamAttemptLease(
+                team,
+                attempt,
+                running.request(),
+                1,
+                WorkClass.BACKGROUND,
+                1,
+                (UUID) Objects.requireNonNull(row("mentor_attempt", attempt).get("lease_token")),
+                Instant.now());
+        var read = new CompletableFuture<TeamReadHold>();
+        whileHeld("SELECT 1 FROM pg_advisory_xact_lock(2165, 1)", () -> {
+            CompletableFuture.runAsync(() -> {
+                try {
+                    read.complete(new TransactionTemplate(transactions)
+                            .execute(status -> attempts.holdForRead(lease, List.of(running.review()))));
+                } catch (RuntimeException failure) {
+                    read.completeExceptionally(failure);
+                }
+            });
+            Awaitility.await()
+                    .atMost(10, TimeUnit.SECONDS)
+                    .until(() -> Integer.valueOf(1)
+                            .equals(owner.queryForObject(
+                                    "SELECT count(*)::int FROM pg_locks WHERE locktype = 'advisory' AND classid = 2165"
+                                            + " AND objid = 1 AND NOT granted",
+                                    Integer.class)));
+            assertThat(read).isNotDone();
+            assertThat(owner.queryForObject(
+                            "SELECT 1 FROM workspace WHERE id = ? FOR UPDATE NOWAIT", Integer.class, workspace))
+                    .as("the waiting run holds no lock on the workspace row")
+                    .isEqualTo(1);
+        });
+        assertThat(read.get(10, TimeUnit.SECONDS)).isNotNull();
+    }
+
     /** The pass lists a team while it has a live request or a sealed review that waits, in order, after a cursor. */
     @Test
     void shouldListTheTeamsWithMentorWorkInOrder() {

@@ -17,9 +17,13 @@ import org.springframework.transaction.annotation.Transactional;
  * workspaces are locked:
  *
  * <ol>
- *   <li>A writer of several people holds all their person-data keys first: native, then ownership keys. An
- *       administrator's erasure of a person holds the person's keys and then locks both their account rows, so a row
- *       held while waiting for a key can close a cycle with it (#6190).
+ *   <li>Fences come before every row. A writer waits for the copy fence ({@code PersonDataCopyFence}) first, and a
+ *       writer of several people then holds all their person-data keys: native, then ownership keys. An erasure
+ *       admission holds the copy fence and the person's keys exclusive and then locks the person's and the
+ *       administrator's account rows, so a row held while waiting for a fence can close a cycle with it (#6190,
+ *       #6803). A writer of one account, such as a team join, takes that account's write fence after the workspace
+ *       row: the holders of an exclusive key lock no workspace row, except the claim of an unclaimed account, which no
+ *       such writer fences.
  *   <li>Workspace rows come before account rows, each in id order. A provider sync, a team join, a submission, a
  *       withdrawal, a team mentor run, the claim of an unclaimed account and each erasure step
  *       ({@code HoldsWorkspaceRows}) take them so. An erasure step holds the person's and the administrator's account

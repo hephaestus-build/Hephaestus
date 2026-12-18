@@ -14,6 +14,7 @@ import com.tngtech.archunit.lang.ConditionEvents;
 import com.tngtech.archunit.lang.SimpleConditionEvent;
 import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.core.auth.spi.PeopleRegistry;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.integration.core.spi.OrganizationMembershipListener;
 import de.tum.cit.aet.hephaestus.integration.core.spi.TeamMembershipListener;
 import de.tum.cit.aet.hephaestus.workspace.MembershipService;
@@ -24,6 +25,7 @@ import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceLocks;
 import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceSummaryQuery;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Predicate;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -40,6 +42,9 @@ import org.junit.jupiter.api.Test;
 class ProviderSyncLockOrderArchitectureTest extends HephaestusArchitectureTest {
 
     private static final Set<String> ADMITS_A_HUMAN = Set.of("ensureHuman", "claim");
+
+    private static final Set<String> COPY_FENCE_WAITS =
+            Set.of("holdForCapture", "holdForErasure", "holdForErasureInRequest");
 
     private static final DescribedPredicate<JavaClass> MAKES_A_PROVIDER_SYNC =
             new DescribedPredicate<>("make a provider sync or run a membership listener") {
@@ -85,38 +90,70 @@ class ProviderSyncLockOrderArchitectureTest extends HephaestusArchitectureTest {
     }
 
     /**
-     * Every writer takes workspace rows before account rows, the order that {@link ProviderSyncLocks} states. A method
-     * that locks an account row and then a workspace row can deadlock with a member sync, which holds the workspace and
-     * then waits for the accounts that it lists. The rule sees a lock in the method itself, or in a method that one of
-     * its calls runs. The claim of an unclaimed account locked its workspaces in a contributor after both account rows
-     * (#6803). Two locks on one line are not ordered here.
+     * Every writer waits for the copy fence before it locks a workspace row, and locks workspace rows before account
+     * rows: the order that {@link ProviderSyncLocks} states. A member sync holds the workspace and then waits for the
+     * accounts that it lists, and an erasure holds the copy fence while it waits for a person's key. A method that takes
+     * them in another order can close a cycle with them. The rule sees a lock in the method itself, or in a method that
+     * one of its calls runs. The claim of an unclaimed account and the team mentor run did so (#6803). Two locks on one
+     * line are not ordered here, and a try-lock never waits.
      */
     @Test
     @DisplayName("a method locks no workspace row after an account row")
     void shouldLockWorkspaceRowsBeforeAccountRows() {
-        ArchRule rule = methods()
-                .should(lockNoWorkspaceRowAfterAnAccountRow())
-                .because("a member sync holds the workspace and then waits for the account rows (#6803)");
-        rule.check(classes);
+        methods()
+                .should(takeNoLockAfter(
+                        "an account row",
+                        call -> locks(call, AccountRepository.class),
+                        "a workspace row",
+                        call -> locks(call, WorkspaceRepository.class)))
+                .because("a member sync holds the workspace and then waits for the account rows (#6803)")
+                .check(classes);
     }
 
-    private static ArchCondition<JavaMethod> lockNoWorkspaceRowAfterAnAccountRow() {
-        return new ArchCondition<>("lock no workspace row after an account row") {
+    @Test
+    @DisplayName("a method waits for the copy fence before it locks a workspace row")
+    void shouldWaitForTheCopyFenceBeforeAWorkspaceRow() {
+        methods()
+                .should(takeNoLockAfter(
+                        "a workspace row",
+                        call -> locks(call, WorkspaceRepository.class),
+                        "a wait for the copy fence",
+                        ProviderSyncLockOrderArchitectureTest::waitsForTheCopyFence))
+                .because("an erasure holds the copy fence while it waits for a person's key, and a member sync holds"
+                        + " that key while it waits for the workspace (#6803)")
+                .check(classes);
+    }
+
+    private static ArchCondition<JavaMethod> takeNoLockAfter(
+            String first, Predicate<JavaMethodCall> firstLock, String later, Predicate<JavaMethodCall> laterLock) {
+        return new ArchCondition<>("take no " + later + " after " + first) {
             @Override
             public void check(JavaMethod method, ConditionEvents events) {
-                int firstAccountRow = method.getMethodCallsFromSelf().stream()
-                        .filter(call -> locks(call, AccountRepository.class))
+                int firstLine = method.getMethodCallsFromSelf().stream()
+                        .filter(firstLock)
                         .mapToInt(JavaMethodCall::getLineNumber)
                         .min()
                         .orElse(Integer.MAX_VALUE);
                 method.getMethodCallsFromSelf().stream()
-                        .filter(call -> call.getLineNumber() > firstAccountRow && locks(call, WorkspaceRepository.class))
+                        .filter(call -> call.getLineNumber() > firstLine && laterLock.test(call))
                         .forEach(call -> events.add(SimpleConditionEvent.violated(
                                 method,
-                                call.getDescription() + " locks a workspace row after the account row of line "
-                                        + firstAccountRow)));
+                                call.getDescription() + " takes " + later + " after " + first + " of line "
+                                        + firstLine)));
             }
         };
+    }
+
+    /** Whether the call waits for the copy fence, or runs a method that does. */
+    private static boolean waitsForTheCopyFence(JavaMethodCall call) {
+        return copyFenceWait(call)
+                || runs(call).anyMatch(method -> method.getMethodCallsFromSelf().stream()
+                        .anyMatch(ProviderSyncLockOrderArchitectureTest::copyFenceWait));
+    }
+
+    private static boolean copyFenceWait(JavaMethodCall call) {
+        return call.getTargetOwner().isAssignableTo(PersonDataCopyFence.class)
+                && COPY_FENCE_WAITS.contains(call.getName());
     }
 
     /** Whether the call row-locks the repository's table, or runs a method that does. */

@@ -181,6 +181,8 @@ This is the [transactional outbox](https://microservices.io/patterns/data/transa
   Each erasure step locks its workspaces before the account rows of the person and the administrator.
   So do a team join, a submission, a withdrawal, a team mentor run and the claim of an unclaimed account.
   `ProviderSyncLocks` states this order in one place.
+  The copy fence comes before the workspace too.
+  A team mentor run and a work-place mentor run wait for the copy fence first, then share the workspace row.
   The sync admits only the people whose keys it holds.
   A departure writes without a key, but a member-removed event still holds its person's key first.
   To end the membership of a person that it does not hold, it share-locks the account row with `SKIP LOCKED`.
@@ -192,6 +194,7 @@ This is the [transactional outbox](https://microservices.io/patterns/data/transa
   `ProviderSyncLockOrderArchitectureTest` checks the callers of `ProviderSyncLocks` and of the membership listeners.
   They lock no workspace or account row through `WorkspaceLocks`, a repository or `WorkspaceSummaryQuery`.
   It also checks that no method locks a workspace row after an account row.
+  No method waits for the copy fence after a workspace row.
   It looks into the method's own calls, one level deep.
 - An erasure, a feedback writer and a conversation turn's writes lock in this order:
   1. The person-data write fence, then the copy fence (`PersonDataCopyFence`).

@@ -31,6 +31,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
@@ -372,7 +373,8 @@ class PeopleRegistryIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldPreserveLeftMembershipControlsWhenAConnectedSourceSeesTheHumanAgain() {
-        long accountId = people.ensureHuman(identity(null), "Former member").requireAccountId();
+        var identity = identity(null);
+        long accountId = people.ensureHuman(identity, "Former member").requireAccountId();
         var workspace = new Workspace();
         workspace.setWorkspaceSlug("left-" + UUID.randomUUID());
         workspace.setAccountType(AccountType.ORG);
@@ -385,7 +387,8 @@ class PeopleRegistryIntegrationTest extends BaseIntegrationTest {
         former.setReviewSelected(true);
         former.setLeftAt(Instant.parse("2026-02-01T00:00:00Z"));
         memberships.saveAndFlush(former);
-        assertThat(roster.ensureMember(workspace.getId(), accountId)).isFalse();
+        assertThat(roster.admitMembers(workspace.getId(), Map.of(identity, "Former member")))
+                .isEmpty();
         var retained = memberships
                 .findById(new Membership.Id(workspace.getId(), accountId))
                 .orElseThrow();
