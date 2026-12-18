@@ -57,14 +57,15 @@ public interface RepositoryToMonitorRepository extends JpaRepository<RepositoryT
             + " AND (m.unavailableRetryAt IS NULL OR m.unavailableRetryAt <= :now)")
     int reserveUnavailableRecheck(Long workspaceId, Long id, Instant now, Instant reservedUntil);
 
-    // Lock the same rows we update, in the order used by connection changes and reader removals.
+    // Follow the monitor lock order of connection changes and reader removals. Only the retry time changes,
+    // so NO KEY UPDATE lets review scope inserts take KEY SHARE for their foreign keys in any order.
     @Modifying
     @Transactional
     @Query(value = """
         WITH locked AS MATERIALIZED (
             SELECT id FROM repository_to_monitor
             WHERE workspace_id = :workspaceId AND unavailable_since IS NOT NULL
-            ORDER BY native_id, id FOR UPDATE
+            ORDER BY native_id, id FOR NO KEY UPDATE
         )
         UPDATE repository_to_monitor SET unavailable_retry_at = NULL
         WHERE workspace_id = :workspaceId AND id IN (SELECT id FROM locked)

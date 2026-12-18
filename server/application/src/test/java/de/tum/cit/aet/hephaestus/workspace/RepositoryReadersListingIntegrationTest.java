@@ -831,6 +831,39 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
     }
 
     @Test
+    void shouldFinishAManualRecheckWhileAReviewScopeInsertIsUncommitted() throws Exception {
+        var monitor = monitor("recheck-review-scope");
+        long workspace = scope(monitor);
+        provider.recordRepositoryLoss(read(monitor));
+        provider.recordRepositoryLoss(read(monitor));
+        var before = monitors.findById(monitor.getId()).orElseThrow();
+        assertThat(before.getUnavailableSince()).isNotNull();
+        assertThat(before.getUnavailableRetryAt()).isNotNull();
+
+        var insert = HeldTransaction.holdIn(
+                transactions,
+                jdbc,
+                () -> jdbc.update(
+                        "INSERT INTO review_scope_repository (workspace_id, repository_monitor_id) VALUES (?, ?)",
+                        workspace,
+                        monitor.getId()));
+        var recheck = CompletableFuture.runAsync(() -> provider.recheckUnavailableRepositories(workspace));
+        insert.commitAfter(recheck, () -> assertThat(recheck).isCompleted());
+
+        var stored = monitors.findById(monitor.getId()).orElseThrow();
+        assertThat(stored.getUnavailableRetryAt()).isNull();
+        assertThat(stored.getUnavailableSince()).isEqualTo(before.getUnavailableSince());
+        assertThat(proof(monitor)).isEqualTo("UNPROVEN FAILED RESOURCE_UNAVAILABLE");
+        assertThat(jdbc.queryForObject(
+                        "SELECT repository_monitor_id FROM review_scope_repository"
+                                + " WHERE workspace_id = ? AND repository_monitor_id = ?",
+                        Long.class,
+                        workspace,
+                        monitor.getId()))
+                .isEqualTo(monitor.getId());
+    }
+
+    @Test
     void shouldFailAMonitorInsertedWhileRevocationHoldsTheConnection() throws Exception {
         var existing = monitor("insert-during-revocation");
         long workspace = scope(existing);
