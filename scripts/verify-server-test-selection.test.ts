@@ -82,6 +82,12 @@ void test("counts a parameterized class, which a dry run does not expand, as one
 		},
 		{ path: "a/SameTest.java", text: `${annotated}class SameTest {}\n` },
 		{ path: "b/SameTest.java", text: `${annotated}class SameTest {}\n` },
+		{ path: "a/HeirTest.java", text: `${annotated}class HeirTest {}\n` },
+		{ path: "b/HeirTest.java", text: "public final class HeirTest extends a.Base {}\n" },
+		{
+			path: "b/OtherTest.java",
+			text: "class OtherTest {\n\t@Nested\n\t@ParameterizedClass\n\tclass TopTest {}\n}\n",
+		},
 	]);
 	const entry = (className: string, name: string, outcome = "") =>
 		testIdentities(
@@ -102,5 +108,8 @@ void test("counts a parameterized class, which a dry run does not expand, as one
 	assert.throws(() => entry("a.TopTest", "method()"), /executed test/u);
 	assert.throws(() => entry(task, "PlainTest"), /executed test/u);
 	assert.throws(() => entry(task, "SameTest"), /a\.SameTest, b\.SameTest/u);
+	// The second class inherits the annotation, so only its name tells that the entry can be its own.
+	assert.throws(() => entry(task, "HeirTest"), /a\.HeirTest, b\.HeirTest/u);
+	assert.deepEqual(entry("b.OtherTest", "TopTest"), new Set(["b.OtherTest$TopTest"]));
 	assert.throws(() => entry(task, "TopTest", "<failure/>"), /failed test/u);
 });

@@ -18,6 +18,9 @@ interface TestSource {
 /**
  * The qualified names of the classes that declare `@ParameterizedClass`, by simple name. A dry run does not
  * expand such a class: its report has one entry for the whole class, without a skipped mark.
+ *
+ * A name also lists every other top-level class that has it. The report gives a top-level class no package,
+ * and a class can inherit the annotation, so the entry can stand for any of them.
  */
 export function parameterizedClasses(sources: readonly TestSource[]): Map<string, string[]> {
 	const classes = new Map<string, string[]>();
@@ -30,6 +33,20 @@ export function parameterizedClasses(sources: readonly TestSource[]): Map<string
 			assert.ok(name !== undefined);
 			const qualified = outer.split(".").at(-1) === name ? outer : `${outer}$${name}`;
 			classes.set(name, [...(classes.get(name) ?? []), qualified]);
+		}
+	}
+	for (const source of sources) {
+		const directory = path.posix.dirname(source.path).replaceAll("/", ".");
+		for (const { groups } of source.text.matchAll(
+			/^(?:@.*\s)?(?:(?:public|abstract|final|sealed|non-sealed)\s+)*(?:class|record)\s+(?<name>\w+)/gmu,
+		)) {
+			const name = groups?.name;
+			assert.ok(name !== undefined);
+			const known = classes.get(name);
+			const qualified = `${directory}.${name}`;
+			if (known !== undefined && !known.includes(qualified)) {
+				classes.set(name, [...known, qualified]);
+			}
 		}
 	}
 	return classes;
@@ -50,12 +67,12 @@ function unexpandedClass(
 	const [only] = candidates;
 	assert.ok(
 		only !== undefined,
-		`An inventory contains an executed test: ${className}#${name}. The inventory finds a @ParameterizedClass by its class name, so such a class takes no @DisplayName`,
+		`An inventory contains an executed test: ${className}#${name}. The inventory finds a @ParameterizedClass by its class name, so such a class declares the annotation itself and takes no @DisplayName`,
 	);
 	assert.equal(
 		candidates.length,
 		1,
-		`The report does not tell these parameterized classes apart. Rename one: ${candidates.join(", ")}`,
+		`The report does not tell these classes apart. Rename one: ${candidates.join(", ")}`,
 	);
 	return only;
 }
