@@ -1,0 +1,124 @@
+package de.tum.cit.aet.hephaestus.agent.config;
+
+import de.tum.cit.aet.hephaestus.agent.catalog.LlmModelResolver;
+import de.tum.cit.aet.hephaestus.agent.catalog.LlmModelUnavailableException;
+import de.tum.cit.aet.hephaestus.agent.catalog.ResolvedLlmModel;
+import de.tum.cit.aet.hephaestus.agent.run.model.FrozenRunModel;
+import de.tum.cit.aet.hephaestus.agent.run.model.ModelPin;
+import de.tum.cit.aet.hephaestus.agent.run.model.ModelRoute;
+import de.tum.cit.aet.hephaestus.agent.run.model.RunModelAdmission;
+import de.tum.cit.aet.hephaestus.agent.usage.LlmAdmissionService;
+import de.tum.cit.aet.hephaestus.workspace.spi.DataHandlingTier;
+import java.util.Objects;
+import java.util.Optional;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
+
+/** {@link LlmAdmissionService} and {@link ConfigSnapshot} for a run that holds a route and the JSON it froze. */
+@Service
+@RequiredArgsConstructor
+class RunModelAdmissionAdapter implements RunModelAdmission {
+    /** Where a review's claim keeps its call pool's session limit, beside the frozen model. */
+    static final String SESSION_LIMIT = "reviewSessionLimit";
+
+    private final WorkspaceModelAssignmentRepository assignments;
+    private final LlmModelResolver resolver;
+    private final LlmAdmissionService admission;
+    private final ObjectMapper mapper;
+
+    // Resolves the assignment before admission locks it, and prices it under that lock, as a review's enqueue did.
+    @Override
+    @Transactional
+    public FrozenRunModel freeze(ModelRoute route) {
+        var assignment = assignment(route).orElseThrow(RunModelAdmissionAdapter::unavailable);
+        var snapshot = ConfigSnapshot.from(assignment, resolver);
+        return frozen(snapshot.withPriceSnapshot(admission.admit(assignment).price()));
+    }
+
+    // Not transactional: a refusal must leave the caller's transaction usable. admitIfAvailable keeps its own.
+    @Override
+    public Optional<FrozenRunModel> readmit(ModelRoute route, JsonNode frozen) {
+        ConfigSnapshot submitted = ConfigSnapshot.fromJson(frozen, mapper);
+        if (Objects.requireNonNullElse(submitted.model().dataHandlingTier(), DataHandlingTier.UNDECLARED)
+                != route.tier()) return Optional.empty();
+        return assignment(route)
+                .flatMap(admission::admitIfAvailable)
+                .filter(admitted -> submitted.model().isAdmittedAs(admitted))
+                .map(admitted -> frozen(submitted.withPriceSnapshot(
+                        submitted.model().priceSnapshot() == null
+                                ? admitted.price()
+                                : submitted.model().priceSnapshot())));
+    }
+
+    @Override
+    public FrozenRunModel read(JsonNode frozen) {
+        return facts(frozen, ConfigSnapshot.fromJson(frozen, mapper));
+    }
+
+    @Override
+    public JsonNode withSessionLimit(JsonNode frozen, int sessionLimit) {
+        if (!(frozen instanceof ObjectNode object))
+            throw new IllegalArgumentException("A frozen model is a JSON object");
+        return object.deepCopy().put(SESSION_LIMIT, sessionLimit);
+    }
+
+    @Override
+    public int sessionLimit(JsonNode frozen) {
+        return frozen.path(SESSION_LIMIT).asInt(0);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public ModelPin pin(ModelRoute route) {
+        var assignment = assignment(route).orElseThrow(RunModelAdmissionAdapter::unavailable);
+        return pinOf(resolver.resolve(assignment));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<ModelPin> pinIfAvailable(ModelRoute route) {
+        return assignment(route)
+                .flatMap(assignment -> Optional.ofNullable(resolver.resolveIfAvailable(assignment)))
+                .map(RunModelAdmissionAdapter::pinOf);
+    }
+
+    private Optional<WorkspaceModelAssignment> assignment(ModelRoute route) {
+        return assignments.findByWorkspaceIdAndId(route.workspaceId(), route.assignmentId());
+    }
+
+    private FrozenRunModel frozen(ConfigSnapshot snapshot) {
+        return facts(mapper.valueToTree(snapshot), snapshot);
+    }
+
+    private static FrozenRunModel facts(JsonNode json, ConfigSnapshot snapshot) {
+        var model = snapshot.model();
+        return new FrozenRunModel(
+                json,
+                RunModelRoutesAdapter.target(model.connectionRef()),
+                model.dataHandlingTier(),
+                model.apiProtocol().wire(),
+                model.upstreamModelId(),
+                snapshot.contextWindow(),
+                snapshot.maxOutputTokens(),
+                model.reasoningEffort(),
+                model.forcedToolChoice(),
+                snapshot.timeoutSeconds());
+    }
+
+    private static ModelPin pinOf(ResolvedLlmModel model) {
+        return new ModelPin(
+                model.apiProtocol(),
+                model.upstreamModelId(),
+                model.contextWindow(),
+                model.maxOutputTokens(),
+                model.reasoningEffort());
+    }
+
+    private static LlmModelUnavailableException unavailable() {
+        return new LlmModelUnavailableException("The configured model is not available");
+    }
+}
