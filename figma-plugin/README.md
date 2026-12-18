@@ -116,6 +116,7 @@ The panels send tokens only to your Hephaestus instance, so this race does not e
 - The manifest asks for `dynamic-page` document access, under which Figma refuses its synchronous document APIs.
   Figma's ESLint plugin (`eslint.config.ts`) refuses those APIs. Oxlint refuses a Figma method taken off its node: Figma throws when the method runs without its node.
 - Every relaunch and plugin-data call checks that the node has the method. Some FigJam table nodes lack them, and an unguarded call throws.
+- The build refuses a bundle that calls `cellAt` apart from its node, which Figma refuses at run time, and a widget bundle that registers no widget when it runs (`src/bundle-checks.ts`).
 - The plugin writes two things into a file: the **Review with Hephaestus** relaunch button, on the section, frame or table that a review was for, and a random file ID.
   The button holds the command name and a fixed description: no team, token, review or feedback text, which everyone on the board can read.
   Figma's client storage on the device that asked for the review keeps which work the node belongs to, under the file ID and the node ID.

@@ -10,6 +10,7 @@ import path from "node:path";
 import { build } from "vite";
 
 import manifest from "./manifest.json" with { type: "json" };
+import { detachedCellAtCalls, widgetRegistrations } from "./src/bundle-checks.ts";
 import { originOf, targetManifests } from "./src/targets.ts";
 import widgetManifest from "./widget.manifest.json" with { type: "json" };
 
@@ -82,6 +83,19 @@ const [code, widget, ui] = await Promise.all([
 	bundle("src/widget.ts", "hephaestusWidget"),
 	bundle("src/ui.ts", "hephaestusPanel"),
 ]);
+for (const [entry, bundled] of [
+	["code.ts", code],
+	["widget.ts", widget],
+] as const) {
+	const detached = detachedCellAtCalls(bundled);
+	if (detached.length > 0) {
+		throw new Error(`The ${entry} bundle calls cellAt on no node: ${detached.join(" | ")}`);
+	}
+}
+const registered = widgetRegistrations(widget);
+if (registered !== 1) {
+	throw new Error(`The widget bundle registers ${registered} widgets when it runs, not 1.`);
+}
 // A function replacement, so a `$` in the bundle is never read as a replacement pattern.
 const panel = template.replace(scriptTag, () => `<script>${ui}</script>`);
 const out = path.join(root, "build", name);
