@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.workspace.adapter;
 
 import de.tum.cit.aet.hephaestus.core.privacy.spi.ErasesColumns;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.HoldsWorkspaceRows;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.JdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataContributor;
@@ -112,7 +113,7 @@ public class WorkspacePersonDataCatalog implements PersonDataCatalog {
      * The person's memberships of team workspaces. The workspace rows go first: deleting a membership also ends the
      * person's team memberships and, with them, their submitted versions.
      */
-    private final class Memberships extends JdbcPersonDataStore {
+    private final class Memberships extends JdbcPersonDataStore implements HoldsWorkspaceRows {
         // A personal space is the owner's alone: PersonalSpacePersonDataStore exports it and disposes of it whole.
         private static final String OF_THE_PERSON = "t.account_id=:account AND NOT EXISTS (SELECT 1 FROM workspace w"
                 + " WHERE w.id=t.workspace_id AND w.kind='PERSONAL')";
@@ -131,11 +132,16 @@ public class WorkspacePersonDataCatalog implements PersonDataCatalog {
         }
 
         @Override
-        public long erase(PersonDataSelection selection, PersonScope frozenScope) {
+        public void holdWorkspaceRows(PersonDataSelection selection, PersonScope frozenScope) {
             workspaces.holdForErasure(jdbc.query(
                     "SELECT t.workspace_id FROM membership t WHERE " + OF_THE_PERSON,
                     parameters(frozenScope, mapper),
                     (rs, row) -> rs.getLong(1)));
+        }
+
+        @Override
+        public long erase(PersonDataSelection selection, PersonScope frozenScope) {
+            holdWorkspaceRows(selection, frozenScope);
             return super.erase(selection, frozenScope);
         }
     }

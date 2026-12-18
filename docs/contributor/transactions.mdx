@@ -176,7 +176,9 @@ This is the [transactional outbox](https://microservices.io/patterns/data/transa
   The team feedback row and the discussion thread come last.
 - A provider sync (`ProviderSyncLocks`) first holds the native keys and then the ownership keys of the people that it lists.
   Then it locks the workspace row, and then their account rows in id order.
-  A team join, a submission, a withdrawal and a team mentor run also lock the workspace before an account row.
+  Each erasure step also locks the workspace before an account row.
+  So do a team join, a submission, a withdrawal and a team mentor run.
+  `ProviderSyncLocks` states this order in one place.
   The sync leaves the account row of a person being erased unlocked, because the erasure's steps hold it.
   It admits only the people whose keys it holds.
   A departure writes without a key, but a member-removed event still holds its person's key first.
@@ -185,13 +187,16 @@ This is the [transactional outbox](https://microservices.io/patterns/data/transa
   An erasure waits for a person's keys before it locks the accounts of the person and the administrator.
   A sync that holds an account row while it waits for a key can deadlock with that erasure.
   A sync that holds the workspace row while it waits makes every other writer of the workspace wait too.
-  `ProviderSyncLockOrderArchitectureTest` stops a caller of `ProviderSyncLocks` from locking a workspace or account row through `WorkspaceLocks` or a repository lock method.
+  `ProviderSyncLockOrderArchitectureTest` checks the callers of `ProviderSyncLocks` and of the membership listeners.
+  They lock no workspace or account row through `WorkspaceLocks`, a repository or `WorkspaceSummaryQuery`.
 - An erasure, a feedback writer and a conversation turn's writes lock in this order:
   1. The person-data write fence, then the copy fence (`PersonDataCopyFence`).
   2. The owner's history scope (`ConversationScopeFence`).
-  3. The erasure's account and request rows, then its integration rows: workspace, connection, channel, collection, document, repository.
+  3. The erasure step's workspace rows, in id order (`HoldsWorkspaceRows`).
+     Then the erasure's account and request rows, then its other integration rows: connection, channel, collection, document, repository.
      The Outline sync shares the collection row after the write fence and before it writes a document, so a collection removal, which locks the row first, never leaves a document behind.
-     The installation step locks each selected workspace row `FOR UPDATE`, in id order, before it erases the namespace or leaves it for the purge.
+     The installation step locks each selected workspace row `FOR UPDATE`, in id order, before its account rows.
+     It then erases the namespace or leaves it for the purge.
      A workspace purge holds that row too, and erases a namespace left for it in a contributor that takes no request row (`ErasedNamespacePurgeContributor`).
   4. The workspace's context fence (`ConversationContextFence`).
   5. Outbox actions, the sandbox, the turn, then its run.

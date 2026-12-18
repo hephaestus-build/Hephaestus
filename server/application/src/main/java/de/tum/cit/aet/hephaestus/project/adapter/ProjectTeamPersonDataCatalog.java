@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.project.adapter;
 
 import de.tum.cit.aet.hephaestus.core.auth.spi.IdentityAttributes;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.HoldsWorkspaceRows;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.JdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.LiveJdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCatalog;
@@ -74,7 +75,7 @@ public class ProjectTeamPersonDataCatalog implements PersonDataCatalog {
     }
 
     /** A live store that takes the workspace rows of the person's rows before the rows. */
-    private class HeldStore extends LiveJdbcPersonDataStore {
+    private class HeldStore extends LiveJdbcPersonDataStore implements HoldsWorkspaceRows {
         private final String workspacesOfThePerson;
 
         HeldStore(String table, String predicate, String columns, String redaction, int order) {
@@ -83,8 +84,13 @@ public class ProjectTeamPersonDataCatalog implements PersonDataCatalog {
         }
 
         @Override
-        public long erase(PersonDataSelection selection, PersonScope frozenScope) {
+        public void holdWorkspaceRows(PersonDataSelection selection, PersonScope frozenScope) {
             holdWorkspaces(JdbcPersonDataStore.parameters(frozenScope, mapper));
+        }
+
+        @Override
+        public long erase(PersonDataSelection selection, PersonScope frozenScope) {
+            holdWorkspaceRows(selection, frozenScope);
             return super.erase(selection, frozenScope);
         }
 
@@ -111,6 +117,11 @@ public class ProjectTeamPersonDataCatalog implements PersonDataCatalog {
         @Override
         public List<JsonNode> export(PersonDataSelection selection, PersonScope frozenScope) {
             return exportMatchingScope(selection, bindings(frozenScope));
+        }
+
+        @Override
+        public void holdWorkspaceRows(PersonDataSelection selection, PersonScope frozenScope) {
+            holdWorkspaces(bindings(frozenScope));
         }
 
         @Override
