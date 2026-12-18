@@ -1,11 +1,13 @@
 package de.tum.cit.aet.hephaestus.core.database;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.testconfig.TestDatabaseCleanup;
 import java.sql.DriverManager;
 import java.util.List;
 import liquibase.Liquibase;
+import liquibase.change.core.RawSQLChange;
 import liquibase.changelog.ChangeSet;
 import liquibase.database.DatabaseFactory;
 import liquibase.database.jvm.JdbcConnection;
@@ -60,9 +62,27 @@ class PublicationRewriteDatabaseTest {
                         VALUES (gen_random_uuid(), ?, ?, '{}', now(), 'FAILED', 1)
                         """, row.event(), row.listener());
             }
+            // ChangeSet.execute rolls back the precondition transaction before it runs the SQL.
+            connection.commit();
+            assertThat(rows(jdbc)).containsExactlyInAnyOrderElementsOf(before);
+
+            var statement = (RawSQLChange) change.getChanges().getFirst();
+            String sql = statement.getSql();
+            String missingHandler = sql.replace("'" + ORIGINAL + "Handler'", "'" + ORIGINAL + "Unused'");
+            assertThat(missingHandler).isNotEqualTo(sql);
+            for (String mutant : List.of("UPDATE event_publication SET event_type = event_type", missingHandler)) {
+                statement.setSql(mutant);
+                assertThat(change.execute(changelog, liquibase.getDatabase())).isEqualTo(ChangeSet.ExecType.EXECUTED);
+                var actual = rows(jdbc);
+                assertThat(actual).hasSize(before.size());
+                assertThatThrownBy(() -> assertRewritten(actual, after)).isInstanceOf(AssertionError.class);
+                change.rollback(liquibase.getDatabase());
+                assertThat(rows(jdbc)).containsExactlyInAnyOrderElementsOf(before);
+            }
+            statement.setSql(sql);
             for (int pass = 0; pass < 2; pass++) {
                 assertThat(change.execute(changelog, liquibase.getDatabase())).isEqualTo(ChangeSet.ExecType.EXECUTED);
-                assertThat(rows(jdbc)).containsExactlyInAnyOrderElementsOf(after);
+                assertRewritten(rows(jdbc), after);
             }
             change.rollback(liquibase.getDatabase());
             assertThat(rows(jdbc)).containsExactlyInAnyOrderElementsOf(before);
@@ -70,6 +90,10 @@ class PublicationRewriteDatabaseTest {
     }
 
     private record Row(String event, String listener) {}
+
+    private static void assertRewritten(List<Row> actual, List<Row> expected) {
+        assertThat(actual).containsExactlyInAnyOrderElementsOf(expected);
+    }
 
     private static List<Row> rows(JdbcTemplate jdbc) {
         return jdbc.query(
