@@ -29,6 +29,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.feedback.ScmFeedbackTargetResol
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabSyncConstants;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabTokenService;
+import de.tum.cit.aet.hephaestus.integration.scm.gitlab.feedback.GitLabDiscussionNotes.CommandDiscussion;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.feedback.GitLabMrResolver.MrCoordinates;
 import java.net.URI;
 import java.util.ArrayList;
@@ -280,9 +281,17 @@ public class GitLabLineNoteWriter implements LineNoteWriter {
             egressGuard.requireDeliveryAllowed("gitlab.submit-feedback-package");
             if (!fence.beforeNotify()) return discarded(workspace, staging, publication);
             // The reply is already a draft. The bulk note would post a second, top-level summary.
-            var fields = summary == null || thread != null
-                    ? Map.<String, Object>of()
-                    : Map.<String, Object>of("note", footer.summary(summary));
+            var fields = new LinkedHashMap<String, Object>();
+            if (summary != null && thread == null) {
+                fields.put("note", footer.summary(summary));
+                if (scan.internalCommand()) fields.put("internal", true);
+                if (target.commandCommentId() != null)
+                    log.info(
+                            "Publishing a top-level GitLab summary: cause={}, workspaceId={}, mergeRequestIid={}",
+                            scan.internalCommand() ? "command-internal" : "command-missing",
+                            workspace,
+                            mr.iid());
+            }
             var submitted = http.exchange(
                     workspace,
                     HttpMethod.POST,
@@ -440,6 +449,9 @@ public class GitLabLineNoteWriter implements LineNoteWriter {
                         || note.path("author").path("id").longValue() != scan.author()
                         || !note.path("id").isIntegralNumber()
                         || note.path("id").longValue() <= 0
+                        || (scan.internalCommand()
+                                && (!note.path("internal").isBoolean()
+                                        || !note.path("internal").booleanValue()))
                         || note.path("system").asBoolean(true))
                     throw new FeedbackDeliveryException("Existing summary conflicts with the package");
                 if (result.stream().anyMatch(receipt -> receipt.copyId().equals(summary.copyId())))
@@ -499,7 +511,7 @@ public class GitLabLineNoteWriter implements LineNoteWriter {
             expected.putIfAbsent(item.writeKey(), item);
         }
         Map<String, Copy> copies = new LinkedHashMap<>();
-        String commandThread = null;
+        CommandDiscussion command = null;
         try {
             String cursor = null;
             for (int page = 1; ; page++) {
@@ -525,13 +537,8 @@ public class GitLabLineNoteWriter implements LineNoteWriter {
                         || !(connection.get("pageInfo") instanceof Map<?, ?> pageInfo)) {
                     throw new FeedbackDeliveryException("GitLab discussion lookup was incomplete");
                 }
-                for (Object discussion : discussions) {
-                    var thread = indexDiscussion(discussion, currentUserId, target, expected, copies);
-                    if (thread != null) {
-                        if (commandThread != null) throw new FeedbackDeliveryException("Ambiguous command discussion");
-                        commandThread = thread;
-                    }
-                }
+                for (Object discussion : discussions)
+                    command = indexDiscussion(discussion, currentUserId, target, expected, copies, command);
                 Object hasNextPage = pageInfo.get("hasNextPage");
                 if (Boolean.FALSE.equals(hasNextPage)) {
                     for (var entry : copies.entrySet())
@@ -541,10 +548,7 @@ public class GitLabLineNoteWriter implements LineNoteWriter {
                                     mr,
                                     Objects.requireNonNull(expected.get(entry.getKey())),
                                     entry.getValue()));
-                    if (target.commandCommentId() != null && commandThread == null)
-                        throw new FeedbackDeliveryException(
-                                "The command discussion is unavailable on this merge request");
-                    return new Scan(copies, GitLabSyncConstants.extractNumericId(currentUserId), commandThread);
+                    return new Scan(copies, GitLabSyncConstants.extractNumericId(currentUserId), command);
                 }
                 if (!Boolean.TRUE.equals(hasNextPage)
                         || page == MAX_DISCUSSION_PAGES
@@ -562,12 +566,13 @@ public class GitLabLineNoteWriter implements LineNoteWriter {
         }
     }
 
-    private @Nullable String indexDiscussion(
+    private @Nullable CommandDiscussion indexDiscussion(
             @Nullable Object node,
             String currentUserId,
             FeedbackTarget target,
             Map<String, LineNote> expected,
-            Map<String, Copy> copies) {
+            Map<String, Copy> copies,
+            @Nullable CommandDiscussion earlier) {
         if (!(node instanceof Map<?, ?> discussion)
                 || !(discussion.get("notes") instanceof Map<?, ?> connection)
                 || !(connection.get("nodes") instanceof List<?> notes)
@@ -576,7 +581,7 @@ public class GitLabLineNoteWriter implements LineNoteWriter {
             throw new FeedbackDeliveryException("A GitLab discussion was not read completely");
         }
         String discussionId = discussion.get("id") instanceof String id ? id : null;
-        String commandThread = null;
+        CommandDiscussion found = earlier;
         for (Object entry : notes) {
             if (!(entry instanceof Map<?, ?> note)
                     || !(note.get("body") instanceof String body)
@@ -584,10 +589,12 @@ public class GitLabLineNoteWriter implements LineNoteWriter {
                     || noteId.isBlank()) {
                 throw new FeedbackDeliveryException("A GitLab note was not read completely");
             }
-            if (Boolean.TRUE.equals(note.get("system"))) continue;
             if (target.commandCommentId() != null
-                    && GitLabDiscussionNotes.identifies(noteId, target.commandCommentId()))
-                commandThread = GitLabDiscussionNotes.publicDiscussion(note, discussionId);
+                    && GitLabDiscussionNotes.identifies(noteId, target.commandCommentId())) {
+                if (found != null) throw new FeedbackDeliveryException("Ambiguous command discussion");
+                found = GitLabDiscussionNotes.commandDiscussion(note, discussionId);
+            }
+            if (Boolean.TRUE.equals(note.get("system"))) continue;
             String key = ScmFeedbackFormatter.lastDeliveryKey(body);
             if (key == null) {
                 continue;
@@ -609,7 +616,7 @@ public class GitLabLineNoteWriter implements LineNoteWriter {
                 copies.put(key, new Copy(false, noteId, discussionId, url, null, false));
             }
         }
-        return commandThread;
+        return found;
     }
 
     // Encode each project segment independently so namespace slashes retain their structure.
@@ -702,7 +709,16 @@ public class GitLabLineNoteWriter implements LineNoteWriter {
     }
 
     private record Scan(
-            Map<String, Copy> copies, long author, @Nullable String commandThread) {}
+            Map<String, Copy> copies, long author, @Nullable CommandDiscussion command) {
+        boolean internalCommand() {
+            return command != null && command.internal();
+        }
+
+        @Nullable
+        String commandThread() {
+            return command == null || command.internal() ? null : command.id();
+        }
+    }
 
     // GitLab has no node(id:) root field; its merge request notes API reads and edits every note type by REST id.
     @Override

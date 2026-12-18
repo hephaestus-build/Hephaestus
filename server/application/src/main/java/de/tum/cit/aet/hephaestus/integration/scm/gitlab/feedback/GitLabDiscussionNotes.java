@@ -47,15 +47,16 @@ final class GitLabDiscussionNotes {
         return match.matches() && Long.parseLong(match.group(2)) == noteId;
     }
 
-    /** Only a public note on the reviewed merge request can identify the discussion to answer. */
-    static String publicDiscussion(Map<?, ?> note, @Nullable String discussionId) {
-        if (!Boolean.FALSE.equals(note.get("internal"))
+    record CommandDiscussion(String id, boolean internal) {}
+
+    static CommandDiscussion commandDiscussion(Map<?, ?> note, @Nullable String discussionId) {
+        if (!(note.get("internal") instanceof Boolean internal)
                 || !Boolean.FALSE.equals(note.get("system"))
                 || discussionId == null
                 || !discussionId.startsWith(DISCUSSION_GID)
                 || !SEGMENT.matcher(discussionId.substring(DISCUSSION_GID.length()))
-                        .matches()) throw new FeedbackDeliveryException("The command has no public discussion");
-        return discussionId;
+                        .matches()) throw new FeedbackDeliveryException("Incomplete command discussion");
+        return new CommandDiscussion(discussionId, internal);
     }
 
     static String summaryKey(SummaryContent summary) {

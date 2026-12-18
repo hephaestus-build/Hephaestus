@@ -1677,14 +1677,19 @@ The sender first checks access to the work in the workspace.
 The comment ID selects a reply on that work.
 
 On GitHub, the review body links to the comment on the pull request.
-On GitLab, the sender finds the comment in a public discussion on the merge request.
-It stages the summary as a reply in that discussion and omits the top-level summary from the bulk publication.
-If the sender cannot find the discussion, it stops before it writes a draft.
-After publication, it checks that the summary marker belongs to a reply in that discussion.
+On GitLab, the sender reads all pages of discussions on the merge request.
+An incomplete read, an ambiguous match, a missing visibility or system flag, or an invalid discussion ID stops the send before the first draft.
+For a public command, the sender stages the summary as a reply and checks the reply ID and discussion after publication.
+
+If no note matches the command ID, the sender includes the summary as a top-level note in the bulk publication.
+If the command is internal, the sender sets `internal` to `true` for the summary in the same [bulk publication](https://docs.gitlab.com/api/draft_notes/#publish-all-pending-draft-notes).
+It confirms that summary only if GitLab marks it as internal.
+Line notes stay public in both cases.
+If the command disappears after publication, readback accepts the original reply or a top-level summary and records no command discussion.
 
 If the review has only line notes, the reply directs the reader to those notes.
 It uses the same evidence as the notes and goes through the checks for feedback on the work.
-The command does not change the delivery key or who can read the feedback.
+The command does not change the delivery key.
 
 A send that stops before its submission deletes its drafts, for example when the check before the final write refuses the piece.
 An interrupted attempt adopts only drafts with this package's exact words, markers and positions.

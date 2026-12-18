@@ -56,6 +56,7 @@ public final class ScriptedGitLabNotes {
     private static final Map<String, Object> UNPOSITIONED = unpositioned();
     private final Map<String, String> replies = new ConcurrentHashMap<>();
     private final Set<String> internal = ConcurrentHashMap.newKeySet();
+    private final Set<String> missingVisibility = ConcurrentHashMap.newKeySet();
 
     private int draftCalls;
     private int failDraft;
@@ -261,6 +262,12 @@ public final class ScriptedGitLabNotes {
         return rest.builder();
     }
 
+    List<ScriptedGitLabRest.Call> posts() {
+        return rest.calls().stream()
+                .filter(call -> HttpMethod.POST.equals(call.method()))
+                .toList();
+    }
+
     public SummaryWriter channel() {
         return channel;
     }
@@ -375,6 +382,7 @@ public final class ScriptedGitLabNotes {
                                 row.put("body", note.body());
                                 row.put("author", Map.of("id", 1));
                                 row.put("system", false);
+                                row.put("internal", internal.contains(note.id()));
                                 return row;
                             })
                             .toList());
@@ -408,7 +416,10 @@ public final class ScriptedGitLabNotes {
         }
         if (!endpoint.equals("draft_notes/bulk_publish")) return Mono.error(new IllegalArgumentException(endpoint));
         publish(parent);
-        if (fields.get("note") instanceof String summary) threads.append(parent, "gid://gitlab/Note/", summary);
+        if (fields.get("note") instanceof String summary) {
+            String id = threads.append(parent, "gid://gitlab/Note/", summary);
+            if (Boolean.TRUE.equals(fields.get("internal"))) internal.add(id);
+        }
         return losePublish
                 ? Mono.error(new IllegalStateException("Response lost after bulk publication"))
                 : ScriptedGitLabRest.respond(204, "");
@@ -526,6 +537,14 @@ public final class ScriptedGitLabNotes {
         internal.add(noteId);
     }
 
+    void omitVisibility(String noteId) {
+        missingVisibility.add(noteId);
+    }
+
+    boolean isInternal(String noteId) {
+        return internal.contains(noteId);
+    }
+
     String discussionOf(String noteId) {
         return replies.getOrDefault(noteId, "d" + number(noteId));
     }
@@ -536,7 +555,7 @@ public final class ScriptedGitLabNotes {
             Map<String, Object> node = new HashMap<>();
             node.put("id", note.id());
             node.put("body", note.body());
-            node.put("internal", internal.contains(note.id()));
+            if (!missingVisibility.contains(note.id())) node.put("internal", internal.contains(note.id()));
             node.put("system", false);
             node.put("author", Map.of("id", BOT));
             node.put("position", projected(positions.get(note.id())));

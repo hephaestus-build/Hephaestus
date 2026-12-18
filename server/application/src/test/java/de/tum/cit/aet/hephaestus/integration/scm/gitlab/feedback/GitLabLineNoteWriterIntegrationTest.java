@@ -49,6 +49,8 @@ import reactor.core.publisher.Mono;
 class GitLabLineNoteWriterIntegrationTest extends AbstractFeedbackDeliveryIntegrationTest {
     enum MergeRequestCase {
         COMMAND,
+        DELETED_COMMAND,
+        INTERNAL_COMMAND,
         OPEN,
         REJECTED_POSITION,
         MERGED_WITHOUT_BRANCH,
@@ -61,7 +63,10 @@ class GitLabLineNoteWriterIntegrationTest extends AbstractFeedbackDeliveryIntegr
         String base = "a".repeat(40);
         String head = "c".repeat(40);
         String start = "b".repeat(40);
-        boolean command = scenario == MergeRequestCase.COMMAND;
+        boolean command = switch (scenario) {
+            case COMMAND, DELETED_COMMAND, INTERNAL_COMMAND -> true;
+            default -> false;
+        };
         var reviewed = ScmVersion.pullRequest(base, head, "Test", null);
         var checks = mapper.createObjectNode();
         if (command)
@@ -95,6 +100,8 @@ class GitLabLineNoteWriterIntegrationTest extends AbstractFeedbackDeliveryIntegr
         var gitlab = new ScriptedGitLabNotes(guard, targets);
         String mr = ScriptedGitLabNotes.mergeRequest(42);
         gitlab.threads().publish(mr, "gid://gitlab/Note/87", "/hephaestus review");
+        if (scenario == MergeRequestCase.DELETED_COMMAND) gitlab.threads().delete(mr, "gid://gitlab/Note/87");
+        if (scenario == MergeRequestCase.INTERNAL_COMMAND) gitlab.internal("gid://gitlab/Note/87");
         gitlab.rejectPositions(scenario == MergeRequestCase.REJECTED_POSITION);
         gitlab.head(42, head);
         if (scenario == MergeRequestCase.MERGED_WITHOUT_BRANCH) gitlab.merge(42);
@@ -191,19 +198,29 @@ class GitLabLineNoteWriterIntegrationTest extends AbstractFeedbackDeliveryIntegr
                 });
         var summary = children().getFirst();
         assertThat(summary.getKind()).isEqualTo(FeedbackCopyKind.SUMMARY);
+        assertThat(summary.getState()).isEqualTo(FeedbackCopyState.POSTED);
+        assertThat(copy.getState()).isEqualTo(FeedbackCopyState.POSTED);
+        assertThat(summary.getThreadRef())
+                .isEqualTo(scenario == MergeRequestCase.COMMAND ? "gid://gitlab/Discussion/d87" : null);
         assertThat(DeliveryKeys.workMarkerOf(Objects.requireNonNull(summary.getWriteMarker()))
                         .orElseThrow()
                         .key())
                 .isEqualTo(marker.key());
         assertThat(gitlab.threads().on(mr))
-                .hasSize(3)
+                .hasSize(scenario == MergeRequestCase.DELETED_COMMAND ? 2 : 3)
                 .filteredOn(comment -> comment.body().contains(Objects.requireNonNull(summary.getWriteMarker())))
                 .singleElement()
                 .satisfies(comment -> {
                     assertThat(comment.body()).contains("Add a focused regression test.");
-                    if (command) assertThat(gitlab.discussionOf(comment.id())).isEqualTo("d87");
+                    assertThat(comment.id()).isEqualTo(summary.getExternalRef());
+                    assertThat(gitlab.isInternal(comment.id()))
+                            .isEqualTo(scenario == MergeRequestCase.INTERNAL_COMMAND);
+                    if (scenario == MergeRequestCase.COMMAND)
+                        assertThat(gitlab.discussionOf(comment.id())).isEqualTo("d87");
                     else assertThat(gitlab.discussionOf(comment.id())).isNotEqualTo("d87");
                 });
+        assertThat(gitlab.isInternal(Objects.requireNonNull(copy.getExternalRef())))
+                .isFalse();
         assertThat(gitlab.discussionOf(Objects.requireNonNull(copy.getExternalRef())))
                 .isNotEqualTo("d87");
         // The old-side range 10-12 is one native range thread.
