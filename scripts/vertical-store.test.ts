@@ -7,6 +7,7 @@ import { test } from "node:test";
 import { baselineCount, projectedBaselines } from "./check-architecture-debt.ts";
 import { environmentWithoutGitRepository } from "./lib/git-environment.ts";
 import { writeChanges } from "./vertical-trees.ts";
+import { testRoot } from "./verticals/paths.ts";
 import { main, plan, recipe, root } from "./verticals/plan.ts";
 import { prove } from "./verticals/proof.ts";
 import { BASELINE_DIRECTORY, DEBT_MARKER, projectStores } from "./verticals/store.ts";
@@ -213,5 +214,29 @@ void test("a former root loses its table label only when the moved descriptor dr
 			stored.replace("of productfeedback", "of operations.productfeedback"),
 		);
 		assert.equal(closed.get(file), stored.replace("of productfeedback", "of operations"));
+	}
+});
+
+void test("only explicit native table assignments survive without a mapped entity", () => {
+	const file = `${testRoot}architecture/TableOwners.java`;
+	const native = `${DEBT_MARKER}\naccount ${old} reads hidden_activity of core x2\n`;
+	const files = new Map(before)
+		.set(
+			file,
+			'static final Map<String, String> NATIVE_TABLES = Map.of("hidden_activity", "core");',
+		)
+		.set(reads, native);
+	assert.equal(
+		projectStores(files, move.paths).get(reads),
+		native.replace(`account ${old}`, `accounts ${moved}`),
+	);
+	for (const changed of [
+		native.replace("of core", "of agent"),
+		native.replace("hidden_activity", "another_table"),
+	]) {
+		assert.throws(
+			() => projectStores(new Map(files).set(reads, changed), move.paths),
+			/Unresolved table owner/u,
+		);
 	}
 });

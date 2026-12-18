@@ -1,4 +1,13 @@
-import { application, javaRoot, main, packageName, root, type Sources, typeName } from "./paths.ts";
+import {
+	application,
+	javaRoot,
+	main,
+	packageName,
+	root,
+	type Sources,
+	testRoot,
+	typeName,
+} from "./paths.ts";
 
 export const BASELINE_DIRECTORY = `${application}src/test/resources/architecture`;
 /** Unexplained entries may only shrink. Other lists have their own approval rules. */
@@ -56,6 +65,12 @@ function ownership(files: Sources, paths: Sources, descriptor?: MovedDescriptor)
 	const before = new Set<string>();
 	const after = new Set<string>();
 	const tables = new Map<string, Set<string>>();
+	// Tables without a JPA type keep the owner assigned by the architecture test.
+	const manual = javaCode(files.get(`${testRoot}architecture/TableOwners.java`) ?? "");
+	const native = /\bNATIVE_TABLES\s*=\s*Map\.of\(([^)]*)\)/u.exec(manual)?.[1] ?? "";
+	const nativeTables = new Map(
+		[...native.matchAll(/"(\w+)"\s*,\s*"([\w.]+)"/gu)].map(([, name, module]) => [name, module]),
+	);
 	for (const [file, source] of files) {
 		if (!file.startsWith(main)) {
 			continue;
@@ -88,6 +103,9 @@ function ownership(files: Sources, paths: Sources, descriptor?: MovedDescriptor)
 	}
 	function table(name: string, previous: string) {
 		const targets = new Set([...(tables.get(name) ?? [])].map((file) => owner(file, previous)));
+		if (targets.size === 0 && nativeTables.get(name) === previous) {
+			return previous;
+		}
 		const [target] = targets;
 		if (targets.size !== 1 || target === undefined) {
 			throw new Error(`Unresolved table owner: ${name} (${previous})`);
