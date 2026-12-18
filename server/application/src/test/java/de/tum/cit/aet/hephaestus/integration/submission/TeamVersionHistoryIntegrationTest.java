@@ -234,6 +234,22 @@ class TeamVersionHistoryIntegrationTest extends BaseIntegrationTest {
         assertThat(notFound(list(workspace, caller, path, ""), path)).isEqualTo(unknown);
     }
 
+    /** Team mentoring off hides the history and deletes nothing: turned on again, the same page reads. */
+    @Test
+    void shouldReadTheSameHistoryOnceTeamMentoringIsBackOn() {
+        version(course, board, 1, MORNING, "Cup return");
+        String shown = page(student, "").toString();
+        jdbc.update("UPDATE workspace SET team_mentor_enabled = false WHERE id = ?", id(course));
+        UUID unknownTeam = UUID.randomUUID();
+
+        assertThat(notFound(list(course, student, team, ""), team))
+                .isEqualTo(notFound(list(course, student, unknownTeam, ""), unknownTeam));
+
+        jdbc.update("UPDATE workspace SET team_mentor_enabled = true WHERE id = ?", id(course));
+
+        assertThat(page(student, "").toString()).isEqualTo(shown);
+    }
+
     /** A suspension that commits after the filter has admitted the request must still refuse the read. */
     @Test
     void shouldRefuseTheReadWhenTheWorkspaceIsSuspendedAfterTheRequestWasAdmitted() {

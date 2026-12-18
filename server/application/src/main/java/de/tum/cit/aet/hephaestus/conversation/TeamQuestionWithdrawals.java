@@ -44,8 +44,8 @@ public class TeamQuestionWithdrawals {
 
     /**
      * Takes back the asker's own question. Its words and its name go, the answer that rests on it loses its content, and
-     * a request that still answers it ends. This works for a current member also while Hephaestus answers no questions or
-     * the submitted version has ended, because the words are the member's own. A repeat for a question that is empty
+     * a request that still answers it ends. This works for a current member also while team mentoring is off or the
+     * submitted version has ended, because the words are the member's own. A repeat for a question that is empty
      * already answers as the first request did.
      *
      * <p>Locks, in this order: the workspace, the asker's account, what the answering module takes, the team's key, the
@@ -56,7 +56,7 @@ public class TeamQuestionWithdrawals {
     public void withdraw(long workspaceId, UUID reviewId, UUID messageId, long asker) {
         if (!workspaceLocks.holdActive(workspaceId)
                 || !writes.holdForAccountRecordWrite(asker)
-                || !guard.mayReadReview(workspaceId, reviewId, asker)) throw notFound(reviewId);
+                || !guard.inAudienceForOwnWords(workspaceId, reviewId, asker)) throw notFound(reviewId);
         var thread = discussions.findThread(workspaceId, reviewId).orElseThrow(() -> notFound(reviewId));
         // The account tells a repeat by the author apart from a request by anyone else.
         var fact = Map.<String, Object>of("workspaceId", workspaceId, "entryId", messageId, "accountId", asker);

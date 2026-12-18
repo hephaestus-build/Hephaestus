@@ -141,6 +141,7 @@ class EndedVersionResultSweeperIntegrationTest extends BaseIntegrationTest {
         sweeper.sweepNow();
 
         assertThat(rows("result", "id", result.getId())).isZero();
+        new TeamReviewRows(jdbc).teamMentoring(scm.workspace().getId(), true);
         asAccount(developer(scm));
         var review = summaries.detail(result.getWorkspaceId(), result.getReviewId());
         assertThat(review.contentState()).isEqualTo(ReviewContentState.UNAVAILABLE);

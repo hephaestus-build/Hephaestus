@@ -51,7 +51,7 @@ public class TeamReviewOutputController {
     @ApiResponse(responseCode = "200", description = "A page of the review's observations")
     @ApiResponse(
             responseCode = "404",
-            description = "No review that the reader may read",
+            description = "No review that the reader may read, or team mentoring is off in the workspace",
             content =
                     @Content(
                             mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
@@ -81,7 +81,7 @@ public class TeamReviewOutputController {
     @ApiResponse(responseCode = "200", description = "The comparison state and any problem changes")
     @ApiResponse(
             responseCode = "404",
-            description = "No review that the reader may read",
+            description = "No review that the reader may read, or team mentoring is off in the workspace",
             content =
                     @Content(
                             mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,

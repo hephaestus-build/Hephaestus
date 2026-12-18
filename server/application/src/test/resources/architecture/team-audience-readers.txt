@@ -7,7 +7,6 @@
 # OWN_EXPORT_E2 (the person's own export, decision E2). A read that no tag fits gets a TeamAudience fragment instead.
 CapturedPersonDataContributor#select ALL_ROWS NEVER_SERVED erasure and export select the person's derived jobs through the review items that copied their identities; job ids only
 ContentAudienceGuardRepository#findTeamObservations ALL_ROWS NEVER_SERVED the guard itself reads each observation's team to decide who may read it
-ContentAudienceGuardRepository#findTeamObservationsAddressedTo ALL_ROWS NEVER_SERVED the guard's own-export rule reads which team observations were addressed to the person
 DeliveredWorkFeedbackRepository#basis CHECKED_IN_JAVA DeliveredWorkFeedbackService passes pieces that findDelivered returned, whose SQL applies TeamAudience.FEEDBACK; result ids only
 DeliveredWorkFeedbackRepository#copies CHECKED_IN_JAVA findDelivered reads the copies of pieces that its own query returned under TeamAudience.FEEDBACK
 DeliveredWorkFeedbackRepository#practices CHECKED_IN_JAVA findDelivered reads the practices of pieces that its own query returned under TeamAudience.FEEDBACK

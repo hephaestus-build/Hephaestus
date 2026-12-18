@@ -55,7 +55,7 @@ public class TeamProjectReadController {
     @ApiResponse(responseCode = "200", description = "The team project")
     @ApiResponse(
             responseCode = "404",
-            description = "No team project that the reader may read",
+            description = "No team project that the reader may read, or team mentoring is off in the workspace",
             content =
                     @Content(
                             mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,

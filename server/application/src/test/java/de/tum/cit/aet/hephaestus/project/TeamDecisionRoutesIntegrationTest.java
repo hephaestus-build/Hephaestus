@@ -307,11 +307,9 @@ class TeamDecisionRoutesIntegrationTest extends BaseIntegrationTest {
         UUID id = recorded(author, problem, "OPEN", NOTE, null);
         jdbc.update("UPDATE workspace SET team_mentor_enabled = false WHERE id = ?", ws());
 
-        list(author, null).expectStatus().isNotFound().expectBody(Void.class);
-        record(author, problem, "OPEN", "While off", id)
-                .expectStatus()
-                .isNotFound()
-                .expectBody(Void.class);
+        assertThat(notFound(list(author, null))).isEqualTo(notFound(list(author, UUID.randomUUID(), null)));
+        assertThat(notFound(record(author, problem, "OPEN", "While off", id)))
+                .isEqualTo(notFound(record(author, UUID.randomUUID(), problem, "OPEN", "While off", id)));
         assertThat(notesOfTeam()).doesNotContain("While off");
 
         jdbc.update("UPDATE workspace SET team_mentor_enabled = true WHERE id = ?", ws());

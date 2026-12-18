@@ -320,6 +320,7 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
         var running = data.scan(scenario, ReviewStatus.RUNNING, Instant.now().minusSeconds(60));
         long ws = scan.getWorkspaceId();
         var rows = new TeamReviewRows(jdbc);
+        rows.teamMentoring(ws, true);
         var team = rows.team(ws, Objects.requireNonNull(members.member(ws).getId()));
         for (var ofTeam : List.of(baseline.getId(), scan.getId(), running.getId()))
             rows.audience(ofTeam, "REPOSITORY_COMMIT", ReviewAudience.TEAM, team);
@@ -418,6 +419,7 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
         var scan = data.scan(scenario, ReviewStatus.COMPLETE, Instant.now().minusSeconds(120));
         long ws = scan.getWorkspaceId();
         var rows = new TeamReviewRows(jdbc);
+        rows.teamMentoring(ws, true);
         rows.audience(scan.getId(), "REPOSITORY_COMMIT", ReviewAudience.TEAM, rows.team(ws, scenarioAccountId));
         String token = "mock-jwt-member-" + members.member(ws).getId();
         String root = "/workspaces/" + scenario.owner().workspace().getWorkspaceSlug() + "/practices/scans/";
@@ -443,6 +445,7 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
         var earlier = data.scan(scenario, ReviewStatus.COMPLETE, day.plusSeconds(8 * 3600));
         long ws = ofTeam.getWorkspaceId();
         var rows = new TeamReviewRows(jdbc);
+        rows.teamMentoring(ws, true);
         var team = rows.team(ws, Objects.requireNonNull(members.member(ws).getId()));
         rows.audience(ofTeam.getId(), "REPOSITORY_COMMIT", ReviewAudience.TEAM, team);
         var adapter = new ReviewRuntimeQueryAdapter(jobs, runtimeRows, mock(ReviewTimingFactsQuery.class));
@@ -505,6 +508,7 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
         data.result(scenario, scan);
         long ws = scan.getWorkspaceId();
         var rows = new TeamReviewRows(jdbc);
+        rows.teamMentoring(ws, true);
         var team = rows.team(ws, Objects.requireNonNull(members.member(ws).getId()));
         rows.audience(scan.getId(), "REPOSITORY_COMMIT", ReviewAudience.TEAM, team);
         String sarif = "/workspaces/" + scenario.owner().workspace().getWorkspaceSlug() + "/practices/scans/"

@@ -4,13 +4,11 @@ import de.tum.cit.aet.hephaestus.conversation.dto.AskTeamQuestionRequestDTO;
 import de.tum.cit.aet.hephaestus.conversation.dto.TeamDiscussionDTO;
 import de.tum.cit.aet.hephaestus.conversation.dto.TeamEntryDTO;
 import de.tum.cit.aet.hephaestus.core.RecentSignInExempt;
-import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.core.security.SecurityUtils;
 import de.tum.cit.aet.hephaestus.workspace.context.TeamOnly;
 import de.tum.cit.aet.hephaestus.workspace.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspace.context.WorkspaceScopedController;
-import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceQueries;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -37,9 +35,10 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 
 /**
  * The discussion of a team review, for the current members of its team (ADR 0167 decision 3). The content audience
- * guard holds who may read; a reader whom it refuses, a review that is unknown or of another workspace, and a read of
- * any review while team mentoring is off get the same 404. A member can still take back their own question then.
- * Instance-admin elevation gives no access. A read records nothing. The same members ask Hephaestus here.
+ * guard holds who may read, and it refuses every reader while team mentoring is off; a reader whom it refuses and a
+ * review that is unknown or of another workspace get the same 404. A member can still take back their own question
+ * while team mentoring is off. Instance-admin elevation gives no access. A read records nothing. The same members ask
+ * Hephaestus here.
  */
 @ConditionalOnServerRole
 @WorkspaceScopedController
@@ -52,7 +51,6 @@ public class TeamDiscussionController {
     private final TeamDiscussionReader discussions;
     private final TeamQuestionService questions;
     private final TeamQuestionWithdrawals withdrawals;
-    private final WorkspaceQueries workspaces;
 
     @GetMapping("/reviews/{reviewId}/discussion")
     @Operation(
@@ -65,7 +63,7 @@ public class TeamDiscussionController {
     @ApiResponse(responseCode = "200", description = "A page of the discussion")
     @ApiResponse(
             responseCode = "404",
-            description = "No review that the reader may read",
+            description = "No review that the reader may read, or team mentoring is off in the workspace",
             content =
                     @Content(
                             mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
@@ -75,8 +73,6 @@ public class TeamDiscussionController {
             @PathVariable UUID reviewId,
             @RequestParam(required = false) @Nullable String cursor,
             @RequestParam(defaultValue = "50") @Min(1) @Max(100) int size) {
-        // The discussion is there only while team mentoring is on, as team projects are. Off deletes nothing.
-        if (!teamMentoring(workspace.id())) throw new EntityNotFoundException("Review", reviewId.toString());
         return discussions.read(
                 workspace.id(), reviewId, SecurityUtils.getCurrentAccountId().orElseThrow(), cursor, size);
     }
@@ -99,9 +95,10 @@ public class TeamDiscussionController {
                             schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(
             responseCode = "404",
-            description = "No review whose discussion you may ask in: you are not a current member of its team, its"
-                    + " submitted version has ended, it has no discussion, the request key belongs to another"
-                    + " question, or Hephaestus answers no team questions on this server",
+            description = "No review whose discussion you may ask in: you are not a current member of its team, team"
+                    + " mentoring is off in the workspace, its submitted version has ended, it has no discussion, the"
+                    + " request key belongs to another question, or Hephaestus answers no team questions on this"
+                    + " server",
             content =
                     @Content(
                             mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
@@ -152,12 +149,5 @@ public class TeamDiscussionController {
                 reviewId,
                 messageId,
                 SecurityUtils.getCurrentAccountId().orElseThrow());
-    }
-
-    private boolean teamMentoring(long workspaceId) {
-        return workspaces
-                .findById(workspaceId)
-                .map(found -> found.features().teamMentorEnabled())
-                .orElse(false);
     }
 }

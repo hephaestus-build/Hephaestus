@@ -68,6 +68,7 @@ class ContentAudienceGuardIntegrationTest extends BaseIntegrationTest {
         databaseTestUtils.cleanDatabase();
         scenario = data.scenario();
         course = scenario.workspace();
+        teams.teamMentoring(course, true);
         a = account();
         b = account();
         c = account();
@@ -283,6 +284,7 @@ class ContentAudienceGuardIntegrationTest extends BaseIntegrationTest {
         long admin = account(WorkspaceRole.ADMIN);
         UUID personal = teams.result(scenario, "PERSONAL", null, "ITEM_REVISION", item, version.toString(), a);
         var otherScenario = data.scenario();
+        teams.teamMentoring(otherScenario.workspace(), true);
         long otherWorkspace = Objects.requireNonNull(otherScenario.workspace().getId());
         long otherAdmin =
                 Objects.requireNonNull(accounts.save(AccountFixtures.withStatus("Tutor", Account.Status.ACTIVE))
@@ -317,18 +319,53 @@ class ContentAudienceGuardIntegrationTest extends BaseIntegrationTest {
         }
     }
 
+    /**
+     * Team mentoring off: no member reads the team, its reviews or its observations. Nothing is gone, so turned on
+     * again every read answers as before.
+     */
     @Test
-    void shouldExportWhatATeamReviewAddressedToThePersonFromEveryMembershipAndNothingElse() {
-        UUID addressed = observation(SEALED, c);
-        UUID teamWide = observation(SEALED, null);
-        UUID aboutA = observation(SEALED, a);
-        UUID personal = teams.result(scenario, "PERSONAL", null, "ITEM_REVISION", item, version.toString(), c);
-        var all = List.of(addressed, teamWide, aboutA, personal);
-        jdbc.update("DELETE FROM project_team_member WHERE team_id = ? AND account_id = ?", team, c);
+    void shouldReadNothingWhileTeamMentoringIsOffAndEverythingOnceItIsBackOn() {
+        UUID observation = observation(SEALED, a);
+        UUID review = reviewOf(observation);
+        seal(review, SEALED, CLOSED);
+        assertReadable(a, review, observation);
 
-        assertThat(guard.readableObservations(id(), all, c)).isEmpty();
-        assertThat(guard.addressedInOwnExport(id(), all, c)).containsExactly(addressed);
-        assertThat(guard.addressedInOwnExport(id(), all, a)).containsExactly(aboutA);
+        teams.teamMentoring(course, false);
+
+        assertNotReadable(a, review, observation);
+        assertNotReadable(c, review, observation);
+        assertThat(guard.readableTeams(id(), a)).isEmpty();
+
+        teams.teamMentoring(course, true);
+
+        assertReadable(a, review, observation);
+        assertReadable(c, review, observation);
+    }
+
+    /** A member's control over their own words holds while team mentoring is off; the review's audience stays as is. */
+    @Test
+    void shouldKeepTheAudienceForOwnWordsWhileTeamMentoringIsOff() {
+        UUID review = reviewOf(observation(SEALED, null));
+        seal(review, SEALED, CLOSED);
+        UUID personal =
+                reviewOf(teams.result(scenario, "PERSONAL", null, "ITEM_REVISION", item, version.toString(), a));
+
+        teams.teamMentoring(course, false);
+
+        assertThat(guard.mayReadReview(id(), review, a)).as("a read").isFalse();
+        assertThat(guard.inAudienceForOwnWords(id(), review, a))
+                .as("a current member")
+                .isTrue();
+        assertThat(guard.inAudienceForOwnWords(id(), review, account()))
+                .as("a workspace member outside the team")
+                .isFalse();
+        assertThat(guard.inAudienceForOwnWords(id(), personal, a))
+                .as("a personal review")
+                .isFalse();
+        jdbc.update("DELETE FROM project_team_member WHERE team_id = ? AND account_id = ?", team, a);
+        assertThat(guard.inAudienceForOwnWords(id(), review, a))
+                .as("a removed member")
+                .isFalse();
     }
 
     private void assertReadable(long reader, UUID review, UUID observation) {

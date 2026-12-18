@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.ReviewAudience;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewVersionKind;
 import de.tum.cit.aet.hephaestus.practices.spi.TeamAiReviewCheck;
+import de.tum.cit.aet.hephaestus.workspace.spi.TeamAiPermission;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -34,6 +35,7 @@ class TrialTargets {
     private final ContentAudienceGuard audience;
     private final SubmittedVersions submittedVersions;
     private final TeamAiReviewCheck teamAi;
+    private final TeamAiPermission teamWorkRule;
 
     /**
      * Refuses an item that a trial cannot read, before its pin fetches anything. For a team's work, the trial pins one
@@ -63,6 +65,11 @@ class TrialTargets {
                         ReviewRequestRejected.Reason.ITEM_INELIGIBLE, ReviewRefusal.VERSION_NOT_NAMEABLE);
             return false;
         }
+        // The course's team AI rule (ADR 0165) refuses as for a team review request, before the guard answers the team
+        // as unknown while team mentoring is off.
+        if (!teamWorkRule.permitsTeamWork(workspaceId))
+            throw new ReviewRequestRejected(
+                    ReviewRequestRejected.Reason.ITEM_INELIGIBLE, ReviewRefusal.TEAM_AI_NOT_PERMITTED);
         long teamItem = Objects.requireNonNull(item.sourceId());
         var team = teams.teamOf(workspaceId, teamItem)
                 .filter(id -> audience.mayReadTeam(workspaceId, id, accountId))

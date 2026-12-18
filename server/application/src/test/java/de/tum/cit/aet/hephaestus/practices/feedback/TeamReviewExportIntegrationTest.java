@@ -17,9 +17,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
 /**
- * A person's own export holds the feedback of a team review that was addressed to them, while they are a member and
- * after they left: a right of access does not end with a team (ADR 0167 decision 3, the reader ceiling of #5597). What
- * a team review addressed to another member is not theirs to export.
+ * A person's own export holds the feedback of a team review that was addressed to them, while they are a member, after
+ * they left and while team mentoring is off: a right of access does not end with a team (ADR 0167 decision 3, the
+ * reader ceiling of #5597). What a team review addressed to another member is not theirs to export.
  */
 class TeamReviewExportIntegrationTest extends BaseIntegrationTest {
 
@@ -39,6 +39,7 @@ class TeamReviewExportIntegrationTest extends BaseIntegrationTest {
         long ws = scm.workspace().getId();
         long person = Objects.requireNonNull(scm.account().getId());
         var rows = new TeamReviewRows(jdbc);
+        rows.teamMentoring(ws, true);
         UUID team = rows.team(ws, person);
         var other = data.member(ws);
         jdbc.sql("INSERT INTO project_team_member(id, workspace_id, team_id, account_id, joined_at)"
@@ -65,6 +66,13 @@ class TeamReviewExportIntegrationTest extends BaseIntegrationTest {
 
         assertThat(received(person))
                 .as("a current member")
+                .contains(toThePerson)
+                .doesNotContain(toAnother);
+        // The export is the person's right of access, whatever the team mentoring setting: off, nobody reads the team's
+        // reviews, and the person still exports what was addressed to them.
+        rows.teamMentoring(ws, false);
+        assertThat(received(person))
+                .as("while team mentoring is off")
                 .contains(toThePerson)
                 .doesNotContain(toAnother);
 

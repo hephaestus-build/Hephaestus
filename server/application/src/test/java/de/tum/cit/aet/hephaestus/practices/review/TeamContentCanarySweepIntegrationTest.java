@@ -68,6 +68,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
@@ -144,6 +145,9 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
 
     /** The workspace prefix of a route, as the mappings spell it below the API prefix. */
     private static final String W = "/workspaces/{workspaceSlug}";
+    /** What stays the member's own while team mentoring is off: their copies of their data and their conversation. */
+    private static final Set<String> MEMBERS_OWN_WHILE_OFF =
+            Set.of(OWN_EXPORT, "/user/person-data-deliveries/{id}/download", W + "/conversation/entries");
 
     /**
      * GET routes that the sweep does not probe, by path below the API prefix, with the reason. A route that serves review
@@ -672,6 +676,59 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
                     .as("routes that serve the team's content to %s%n%s", reader, answers(answers, routes))
                     .containsAll(routes));
         });
+    }
+
+    /**
+     * Team mentoring off: no probed route serves the team's content to any reader, the readers that the guard admits
+     * included: no review list, feedback list, scan, result or detail. Only the person's own copies of their data keep
+     * it. Nothing is gone: turned on again, the same routes serve it to the same readers, and each by-id read answers
+     * as before.
+     */
+    @Test
+    void shouldServeTheTeamsContentOnNoRouteWhileTeamMentoringIsOffAndOnTheSameRoutesOnceItIsBackOn() {
+        var seeded = seed();
+        var on = teamContent(seeded);
+        SHOWN.forEach(
+                (reader, routes) -> assertThat(on.getOrDefault(reader, Map.of()).keySet())
+                        .as("the control for %s", reader)
+                        .containsAll(routes));
+
+        jdbc.update("UPDATE workspace SET team_mentor_enabled = false WHERE id = ?", seeded.workspaceId());
+
+        // The member's own conversation holds the marker as their own answer (seed): it is theirs, not the team's.
+        teamContent(seeded)
+                .forEach((reader, served) -> assertThat(served.keySet())
+                        .as("routes that serve the team's content to %s while team mentoring is off", reader)
+                        .isSubsetOf(reader == Reader.MEMBER ? MEMBERS_OWN_WHILE_OFF : OWN_COPIES));
+
+        jdbc.update("UPDATE workspace SET team_mentor_enabled = true WHERE id = ?", seeded.workspaceId());
+
+        var again = teamContent(seeded);
+        for (Reader reader : Reader.values()) {
+            var before = on.getOrDefault(reader, Map.of());
+            var after = again.getOrDefault(reader, Map.of());
+            assertThat(after.keySet()).as(reader.name()).isEqualTo(before.keySet());
+            for (String route : SHOWN.getOrDefault(reader, Set.of()))
+                assertThat(after.get(route)).as("%s for %s", route, reader).isEqualTo(before.get(route));
+        }
+    }
+
+    /** For each reader, each probed route whose answer holds the team's marker or one of its ids, with that answer. */
+    private Map<Reader, Map<String, String>> teamContent(Seeded seeded) {
+        Map<Reader, Map<String, String>> served = new EnumMap<>(Reader.class);
+        for (Route route : routes()) {
+            if (NOT_PROBED.containsKey(route.path())) continue;
+            for (Reader reader : Reader.values()) {
+                var values = seeded.values(reader);
+                if (!resolvable(route, values)) continue;
+                String content = INSTANCE.matcher(
+                                get(fill(route, values), seeded.account(reader)).body())
+                        .replaceAll("");
+                if (content.contains(TEAM) || seeded.teamIds().stream().anyMatch(content::contains))
+                    served.computeIfAbsent(reader, missing -> new TreeMap<>()).put(route.path(), content);
+            }
+        }
+        return served;
     }
 
     @ParameterizedTest

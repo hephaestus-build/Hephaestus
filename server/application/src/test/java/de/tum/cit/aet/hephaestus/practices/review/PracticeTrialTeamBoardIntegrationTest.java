@@ -40,6 +40,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.workspace.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspace.MembershipService;
+import de.tum.cit.aet.hephaestus.workspace.spi.TeamAiPermission;
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.List;
@@ -656,17 +657,29 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * The team AI rule decides a trial of a board as it decides a team review: with it off, the claim cancels the
-     * trial with {@code TEAM_AI_NOT_PERMITTED} before any model call, and the admin's MCP client gets no detail.
+     * The team AI rule decides a trial of a board as it decides a team review: with it off, no trial starts, the claim
+     * cancels a trial that started before with {@code TEAM_AI_NOT_PERMITTED} before any model call, and the admin's MCP
+     * client gets no detail.
      */
     @Test
     void shouldKeepTheBoardFromEveryModelAndTheDetailFromTheClientWhileTheTeamAiRuleIsOff() {
         var version = submit(student, team, null);
         long admin = requester();
+        UUID trial = started(trialOf(board(version), null)).id();
         jdbc.update("UPDATE workspace SET team_mentor_enabled = false WHERE id = ?", workspace());
 
-        UUID trial = started(trialOf(board(version), null)).id();
-
+        start(trialOf(board(version), null))
+                .expectStatus()
+                .isEqualTo(422)
+                .expectBody()
+                .jsonPath("$.type")
+                .isEqualTo(ProblemType.REVIEW_REFUSED.uri().toString())
+                .jsonPath("$.label.code")
+                .isEqualTo("review.refused.team-ai-not-permitted")
+                .jsonPath("$.detail")
+                .isEqualTo(TeamAiPermission.NOT_PERMITTED);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM review WHERE workspace_id = ?", Long.class, workspace()))
+                .isOne();
         assertThat(aiPolicy.refusesTeamWork(workspace(), trial)).isTrue();
         assertThat(trials.mayReadDetail(workspace(), trial, admin)).isFalse();
 
