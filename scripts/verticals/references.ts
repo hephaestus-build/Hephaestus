@@ -67,6 +67,25 @@ function lookup(move: Names) {
 export const javaTokens =
 	/\/\*[\s\S]*?\*\/|\/\/[^\n]*|'(?:[^'\\\n]|\\.)'|"""(?:[^"\\]|"(?!"")|\\[\s\S])*"""|"(?:[^"\\\n]|\\.)*"/gu;
 const className = /\bde\.tum\.cit\.aet\.hephaestus(?:\.[\w$]+)+/gu;
+
+// OpenRewrite can leave package Javadoc unresolved. Only the reference before
+// the label is a binding. A split package can also contain types that stay put.
+export function javadocLinks(source: string, types: Sources) {
+	if (!source.includes("{@link")) {
+		return source;
+	}
+	return source.replaceAll(javaTokens, (token) => {
+		if (!token.startsWith("/**")) {
+			return token;
+		}
+		return token.replaceAll(
+			/\{@link(?:plain)?\s+(?:\*\s*)?[\w.$]*(?:#[\w$]+(?:\([^)}]*\))?)?/gu,
+			(target) =>
+				target.replaceAll(/\b(?:[a-z]\w*\.)+[A-Z]\w*/gu, (name) => types.get(name) ?? name),
+		);
+	});
+}
+
 const scans =
 	/@(?:[\w.]+\.)?(?:EntityScan|EnableJpaRepositories|ComponentScan|ConfigurationPropertiesScan)\b/u;
 const hints =

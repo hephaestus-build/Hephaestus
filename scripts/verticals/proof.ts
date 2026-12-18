@@ -1,7 +1,7 @@
 import { type Move, packageName, type Sources, typeName } from "./plan.ts";
 import { migrationPath } from "./publication-migration.ts";
 import { publications } from "./publications.ts";
-import { referenceExpression } from "./references.ts";
+import { javadocLinks, referenceExpression } from "./references.ts";
 import { isStore, projectStores, storeText, tableOwners } from "./store.ts";
 import { sourcePath } from "./tracked.ts";
 
@@ -134,7 +134,7 @@ function difference(file: string, left: string, right: string, expected = left) 
 }
 
 function qualifiedReferences(file: string, body: string, move: Move) {
-	const expected = metadata(file, body, move);
+	const expected = javadocLinks(metadata(file, body, move), move.types);
 	// Source references must follow their types. A parser can also update
 	// qualified names in documentation, which still belong in the remainder.
 	const qualified = expected.replaceAll(

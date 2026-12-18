@@ -12,6 +12,7 @@ import { headerRecipe } from "./verticals/headers.ts";
 import { inventory } from "./verticals/persistence.ts";
 import { classify, plan, recipe, root, typeName } from "./verticals/plan.ts";
 import { prove } from "./verticals/proof.ts";
+import { javadocLinks } from "./verticals/references.ts";
 
 const java = `server/application/src/main/java/${root.replaceAll(".", "/")}/`;
 const tests = java.replace("/main/", "/test/");
@@ -203,7 +204,73 @@ void test("the header recipe only encodes changed imports even for large callers
 	assert.equal(caller(500), change);
 });
 
+const authInfo = `${java}core/auth/package-info.java`;
+const movedInfo = `${java}accounts/core/auth/package-info.java`;
+const auth = `${root}.core.auth`;
+const links = `/**
+ * See {@link
+ * ${auth}.provider.LoginProvider} and {@link ${auth}.domain.Account Account}.
+ * {@linkplain ${auth}.domain.Account.State#valueOf(java.lang.String) state}
+ * {@link ${auth}.audit.AuthEvent AuthEvent} and {@code ${auth}.domain.Account}.
+ */
+`;
+const linkedFiles = new Map([
+	[authInfo, `${links}package ${auth};\n`],
+	[
+		`${java}core/auth/provider/LoginProvider.java`,
+		`package ${auth}.provider;\npublic class LoginProvider {}\n`,
+	],
+	[
+		`${java}core/auth/domain/Account.java`,
+		`package ${auth}.domain;\npublic class Account { public enum State { READY } }\n`,
+	],
+	[`${java}core/auth/audit/AuthEvent.java`, `package ${auth}.audit;\npublic class AuthEvent {}\n`],
+]);
+const linkedPlan = plan("accounts", linkedFiles);
+const expectedLinks = links
+	.replace(`{@link ${auth}.domain`, `{@link ${root}.accounts.core.auth.domain`)
+	.replace(`* ${auth}.provider`, `* ${root}.accounts.core.auth.provider`)
+	.replace(`{@linkplain ${auth}.domain`, `{@linkplain ${root}.accounts.core.auth.domain`);
+
+void test("package links follow moved types and the proof refuses a stale target", async () => {
+	const parsed = new Map(linkedPlan.create);
+	for (const [file, body] of linkedFiles) {
+		const target = linkedPlan.paths.get(file);
+		parsed.set(
+			target ?? file,
+			target === undefined
+				? body
+				: body.replace(`package ${auth}`, `package ${root}.accounts.core.auth`),
+		);
+	}
+	assert.equal(prove(linkedFiles, parsed, linkedPlan).ok, false);
+	const result = await completeHeaders(parsed, linkedPlan, linkedFiles);
+	assert.equal(result.get(movedInfo), `${expectedLinks}package ${root}.accounts.core.auth;\n`);
+	const proof = prove(linkedFiles, result, linkedPlan);
+	assert.ok(proof.ok, proof.remainder.join("\n"));
+});
+
+void test("only the link target changes in Java source", () => {
+	const member = `{@link\r\n     * ${auth}.spi.AccountDirectory#DEFAULT_TIME_ZONE}`;
+	const example = `/** ${member} */`;
+	const source = `// ${member}\nString example = """\n${example}\n""";\n`;
+	const types = new Map([
+		[`${auth}.spi.AccountDirectory`, `${root}.accounts.core.auth.spi.AccountDirectory`],
+	]);
+	assert.equal(
+		javadocLinks(source + example, types),
+		source + example.replace(auth, `${root}.accounts.core.auth`),
+	);
+});
+
 if (import.meta.main && process.argv.includes("--rewrite")) {
+	void test("OpenRewrite and replay keep qualified Javadoc targets current", async () => {
+		const after = await rewrite(linkedFiles, linkedPlan);
+		assert.equal(after.get(movedInfo)?.startsWith(expectedLinks), true);
+		const proof = prove(linkedFiles, after, linkedPlan);
+		assert.ok(proof.ok, proof.remainder.join("\n"));
+		assert.deepEqual(await rewrite(after, linkedPlan), after);
+	});
 	void test("OpenRewrite restores static and Javadoc imports and discards transitive imports after a split", async () => {
 		const caller = `${java}core/privacy/spi/Other.java`;
 		const moved = `${java}accounts/core/privacy/spi/RowSweepAdmission.java`;

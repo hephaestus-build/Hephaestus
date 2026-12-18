@@ -56,6 +56,8 @@ Review the inventory on the **old** tree. It includes consumers outside the sele
   and relative method names in the after-commit repair inventory.
   Only the declaring type moves. Nested class names, method names and context keys stay fixed.
   A split package can have more than one destination. Resolve its consumers before retrying.
+- The move updates qualified Java types in Javadoc `{@link}` and `{@linkplain}` targets, including in
+  `package-info.java`. It keeps labels and member names. The proof rejects a link to a type at its old path.
 - Check the source paths and dotted names in tracked text, including files without an extension.
   The plan projects code ownership, workflow filters, PMD types, service registrations and build selectors.
   A relative source filter must select the same files after the move.
