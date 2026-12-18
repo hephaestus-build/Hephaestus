@@ -69,6 +69,26 @@ void test("the last consumer leaves agent after the pilot splits the auth interf
 	assert.deepEqual(project("all", pilot), direct);
 });
 
+void test("type-level grants follow the last consumer after the pilot", () => {
+	const before = new Map(auth);
+	before.delete(`${main}core/auth/spi/package-info.java`);
+	for (const name of ["AccountDirectory", "InstallationReplayAudit"]) {
+		const file = `${main}core/auth/spi/${name}.java`;
+		before.set(
+			file,
+			(before.get(file) ?? "").replace(
+				"public interface",
+				'@NamedInterface("auth-spi") public interface',
+			),
+		);
+	}
+	const direct = project("all", before);
+	const pilot = project("pilot", before);
+	assert.match(pilot.get(`${main}agent/package-info.java`) ?? "", /"accounts::auth-spi"/u);
+	assert.doesNotMatch(direct.get(`${main}agentruns/package-info.java`) ?? "", /auth-spi/u);
+	assert.deepEqual(project("all", pilot), direct);
+});
+
 void test("a remaining consumer keeps only its half of the split grant", () => {
 	const before = new Map([
 		...auth,

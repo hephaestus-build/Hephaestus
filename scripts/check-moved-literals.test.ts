@@ -59,7 +59,7 @@ void test("a stable listener id does not excuse a stale use of the same name", (
 	const files = new Map([
 		[
 			`${main}accounts/core/auth/AccountDeletionRecord.java`,
-			`${listener}\n@Query("select new ${old}(e)")`,
+			`class AccountDeletionRecord { ${listener}\n@Query("select new ${old}(e)") void query() {} }`,
 		],
 	]);
 	assert.equal(staleLiterals(files).length, 1);

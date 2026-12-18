@@ -127,23 +127,32 @@ export function splitInterfaces(
 			retained.add(key);
 		}
 	}
-	// The pilot leaves the package annotation on the original half and
-	// creates <owner>.<original>. The new half can be private.
+	// The pilot creates <owner>.<original>. Type annotations travel with
+	// their declarations. A package annotation can leave the new half private.
 	function earlierSplits() {
-		const packages = new Map(
-			sources.filter((file) => file.endsWith(info)).map((file) => [relative(file), file]),
-		);
+		const packages = Map.groupBy([...members.values()].flat(), (member) => relative(member.file));
 		const split = new Set<string>();
-		for (const [pkg, file] of packages) {
+		for (const file of sources) {
+			if (!file.endsWith(info)) {
+				continue;
+			}
+			const pkg = relative(file);
 			const [prefix = "", ...rest] = pkg.split(".");
-			const original = packages.get(rest.join("."));
-			if (
-				original !== undefined &&
-				Object.hasOwn(mapping.targets, `owner:${prefix}`) &&
-				named.test(files.get(original) ?? "")
-			) {
-				split.add(original);
-				split.add(file);
+			if (!Object.hasOwn(mapping.targets, `owner:${prefix}`)) {
+				continue;
+			}
+			for (const original of packages.get(rest.join(".")) ?? []) {
+				if (original.annotation.endsWith(info)) {
+					split.add(original.key);
+				}
+				const name = original.key.slice(original.key.indexOf("::"));
+				const alias = original.key.replaceAll(/\.|::/gu, "-");
+				for (const member of packages.get(pkg) ?? []) {
+					if (member.key.endsWith(name) || member.key.endsWith(`::${alias}`)) {
+						split.add(original.key);
+						split.add(member.key);
+					}
+				}
 			}
 		}
 		return split;
@@ -155,7 +164,7 @@ export function splitInterfaces(
 		const split = new Set(group.map((m) => m.destination)).size > 1;
 		if (split) {
 			splits.add(key);
-		} else if (!group.some((m) => earlier.has(m.annotation))) {
+		} else if (!earlier.has(key)) {
 			continue;
 		}
 		for (const member of group) {

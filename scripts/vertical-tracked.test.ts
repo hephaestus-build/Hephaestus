@@ -81,6 +81,21 @@ void test("mutation targets, PMD, service metadata, CI filters and source paths 
 	}
 });
 
+void test("ServiceLoader needs the moved interface name in the descriptor path", () => {
+	const descriptor = `server/application/src/main/resources/META-INF/services/${root}.account.Api`;
+	const files = new Map([
+		[`${main}account/Api.java`, `package ${root}.account;\npublic interface Api {}`],
+		[`${main}account/Impl.java`, `package ${root}.account;\npublic class Impl implements Api {}`],
+		[descriptor, `${root}.account.Impl\n`],
+	]);
+	const move = plan("pilot", files);
+	assert.equal(
+		move.names.edits.get(descriptor)?.get(`${root}.account.Impl`),
+		`${root}.accounts.Impl`,
+	);
+	assert.deepEqual(move.names.blocked, [`service descriptor ${root}.account.Api in ${descriptor}`]);
+});
+
 void test("coverage floors follow every production package, fail on empty coverage and ignore subpackages", () => {
 	const from = `${root}.agent.context`;
 	const files = new Map([

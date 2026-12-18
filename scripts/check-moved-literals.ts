@@ -14,16 +14,26 @@ import { listeners } from "./verticals/publications.ts";
 
 // These persisted keys survive a package move. The inventory and listener tests
 // check their exact values.
-function fixedKey(file: string, type: string, value: string, source: string, index: number) {
+function fixedKey(
+	file: string,
+	target: string,
+	type: string,
+	value: string,
+	source: string,
+	index: number,
+) {
 	const prefix = source.slice(0, index);
 	if (value === `${type}.challenge` && type === `${root}.core.auth.mcp.McpGrantGuard`) {
-		return /private static final String CHALLENGE\s*=\s*$/u.test(prefix);
+		return target === file && /private static final String CHALLENGE\s*=\s*$/u.test(prefix);
 	}
 	return [...listeners(file, source)].some(
 		(listener) =>
 			listener?.index === index &&
-			listener.pinned?.startsWith(`${type}.`) === true &&
-			listener.stable === value,
+			listener.stable === value &&
+			listener.pinned !== undefined &&
+			((target === file && listener.pinned.handler.startsWith(`${type}.`)) ||
+				(listener.pinned.event.split("$")[0] === type &&
+					listener.event.split("$")[0] === typeName(target))),
 	);
 }
 
@@ -74,7 +84,7 @@ export function staleLiterals(files: Sources) {
 				const target = movedTarget(files, old);
 				if (
 					target === null ||
-					(target === file && fixedKey(file, old, text.slice(1, -1), source, literal.index))
+					fixedKey(file, target, old, text.slice(1, -1), source, literal.index)
 				) {
 					continue;
 				}

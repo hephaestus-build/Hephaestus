@@ -255,6 +255,12 @@ export function externalNames(files: Sources, move: Names) {
 	const handled = splitInterfaces(files, move, reference);
 	const tracked = trackedReferences(files, move, reference);
 	function resource(file: string, source: string) {
+		// ServiceLoader looks up the descriptor by binary name. The recipe
+		// can edit providers but cannot rename a resource.
+		const service = /(?:^|\/)META-INF\/services\/(?<type>[^/]+)$/u.exec(file)?.groups?.type;
+		if (service !== undefined && target(service) !== undefined) {
+			reference("service descriptor", file, service);
+		}
 		const config = /\/application[^/]*\.ya?ml$/u.test(file) || file.startsWith("deploy/");
 		const hint = /reflect-config|native-image|reachability-metadata/u.test(file);
 		const spring =

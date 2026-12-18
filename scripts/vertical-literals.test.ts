@@ -138,7 +138,7 @@ void test("the role notice fixture and publication migration track the event tog
 		[file, source],
 		[
 			`${main}notification/Listener.java`,
-			"@ApplicationModuleListener void on(RoleChangeEmailRequested event) {}",
+			"class Listener { @ApplicationModuleListener void on(RoleChangeEmailRequested event) {} }",
 		],
 	]);
 	// Deliberately move the event in this fixture, even if the mapping pins it.

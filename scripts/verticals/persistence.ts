@@ -18,17 +18,25 @@ function* serializedClasses(source: string) {
 		} else if (token.groups?.type === undefined) {
 			calls.push(token.groups?.method ?? "");
 		} else {
+			// convertValue accepts either a Class or a JavaType from the type
+			// factory. Only the input value goes through the serializer.
+			const method = calls.at(-1) ?? "";
+			const after = code.slice(token.index + token[0].length);
+			const lastArgument = /,\s*$/u.test(code.slice(0, token.index)) && /^\s*\)/u.test(after);
+			const collection =
+				method === "constructCollectionType" &&
+				calls.at(-2) === "convertValue" &&
+				/^\s*\)\s*\)/u.test(after);
+			if (lastArgument && (method === "convertValue" || collection)) {
+				continue;
+			}
 			const writer = calls.some((name) =>
-				/^(?:writeValue(?:AsBytes|AsString)?|valueToTree|putPOJO)$/u.test(name),
+				/^(?:writeValue(?:AsBytes|AsString)?|valueToTree|putPOJO|addPOJO|convertValue)$/u.test(
+					name,
+				),
 			);
-			// A conversion's last argument specifies its result type. Only the
-			// converted object enters the collection.
 			const conversion =
-				/^(?:convertValue|treeToValue|readValue|getObject|queryForObject)$/u.test(
-					calls.at(-1) ?? "",
-				) &&
-				/,\s*$/u.test(code.slice(0, token.index)) &&
-				/^\s*\)/u.test(code.slice(token.index + token[0].length));
+				lastArgument && /^(?:treeToValue|readValue|getObject|queryForObject)$/u.test(method);
 			if (writer || (!conversion && calls.some((name) => /^(?:put|set|add)$/u.test(name)))) {
 				yield token.groups.type.replaceAll(/\s/gu, "");
 			}

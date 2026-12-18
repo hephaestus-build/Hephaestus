@@ -357,7 +357,10 @@ void test("a stable listener id does not alias the event, and Jackson names do n
 		['@ApplicationModuleListener(id="fixed")', "event_type"],
 		['@JsonTypeName("fixed") @ApplicationModuleListener', "listener_id"],
 	] as const) {
-		const files = new Map([...before, [file, `${annotation} void on(Person event) {}`] as const]);
+		const files = new Map([
+			...before,
+			[file, `class Person { ${annotation} void on(Person event) {} }`] as const,
+		]);
 		assert.ok(inventory(files, missing).blocked.some((line) => line.includes(column)));
 	}
 	for (const source of [

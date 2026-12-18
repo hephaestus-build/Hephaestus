@@ -59,6 +59,29 @@ function project(scope: string, before: Sources) {
 	return { move, after, change, changes };
 }
 
+void test("a second top-level listener cannot borrow the file's class name", () => {
+	const file = `${main}account/Worker.java`;
+	const input = new Map([
+		[
+			`${main}core/event/Requested.java`,
+			`package ${root}.core.event;
+public record Requested() {}`,
+		],
+		[
+			file,
+			`package ${root}.account;
+import ${root}.core.event.Requested;
+public class Worker {}
+@Component class Handler {
+ @ApplicationModuleListener public void on(Requested event) {}
+}`,
+		],
+	]);
+	const report = inventory(input, plan("pilot", input));
+	assert.match(report.blocked.join("\n"), /unresolved listener/u);
+	assert.equal(report.registry.change, undefined);
+});
+
 void test("pilot and remaining migrations match their sources and skip previous deltas", () => {
 	const pilot = project("pilot", files);
 	assert.ok(pilot.change.file.endsWith("/20261218090000-move-pilot.xml"));

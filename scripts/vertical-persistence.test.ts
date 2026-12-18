@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { staleLiterals } from "./check-moved-literals.ts";
 import { inventory } from "./verticals/persistence.ts";
 import { main, packageName, plan, root, typeName } from "./verticals/plan.ts";
+import { prove } from "./verticals/proof.ts";
 
 const auth = `${main}core/auth/`;
 const event = `${root}.core.event.AccountDeletionRequestedEvent`;
@@ -59,9 +60,10 @@ class Consumer {
  void on(Requested event) {}
 }`,
 		],
-		[`${auth}Requested.java`, "record Requested() {}"],
+		[`${auth}Requested.java`, `package ${root}.core.auth;\nrecord Requested() {}`],
 	]);
-	const report = inspect(files);
+	const move = plan("pilot", files);
+	const report = inventory(files, move);
 	assert.deepEqual(report.blocked, []);
 	assert.deepEqual(report.registry.changes, [
 		`event_type\t${root}.core.auth.Requested\t${root}.accounts.core.auth.Requested`,
@@ -71,6 +73,28 @@ class Consumer {
 			`NOT IN ('${root}.core.auth.Consumer.on(${root}.core.auth.Requested)')`,
 		),
 	);
+	const after = new Map(move.create);
+	for (const [file, body] of files) {
+		const target = move.paths.get(file) ?? file;
+		after.set(target, body.replace(packageName(file), packageName(target)));
+	}
+	const { change } = report.registry;
+	assert.ok(change);
+	after.set(change.file, change.xml);
+	assert.ok(prove(files, after, move).ok);
+	assert.deepEqual(staleLiterals(after), []);
+	assert.deepEqual(inventory(after, plan("all", after)).blocked, []);
+	const consumer = `${main}accounts/core/auth/Consumer.java`;
+	const source = after.get(consumer) ?? "";
+	for (const changed of [
+		source.replace("Consumer.on(", "Consumer.other("),
+		source.replace("auth.Requested)", "auth.Other)"),
+		`${source}\nclass Store { String job = "${root}.core.auth.Requested"; }`,
+	]) {
+		after.set(consumer, changed);
+		assert.ok(staleLiterals(after).length, changed);
+		assert.ok(inspect(after).blocked.length, changed);
+	}
 });
 
 void test("a pinned listener on a base type cannot prove the published event's binary name", () => {
@@ -119,7 +143,7 @@ void test("the exact nested event must be concrete even when its host is final",
 		[base, "final class Events { interface Notice {} class Other { record Notice() {} } }"],
 		[
 			`${main}core/event/Consumer.java`,
-			'@ApplicationModuleListener(id="notice") void on(Events.Notice e) {}',
+			'class Consumer { @ApplicationModuleListener(id="notice") void on(Events.Notice e) {} }',
 		],
 	]);
 	assert.match(inspect(files).blocked.join("\n"), /event_type .*Events\$Notice/u);
@@ -160,11 +184,37 @@ class Writer { void write() { ${body} } }`,
 		[],
 	);
 	assert.deepEqual(writer("list.add(mapper.convertValue(value, Requested.class));").blocked, []);
+	const result = "mapper.getTypeFactory().constructCollectionType(List.class, Requested.class)";
+	assert.deepEqual(writer(`mapper.convertValue(value, ${result});`).blocked, []);
+	assert.ok(writer(`mapper.convertValue(Requested.class, ${result});`).blocked.includes(risk));
+	assert.ok(writer(`mapper.convertValue(${result}, JsonNode.class);`).blocked.includes(risk));
 	assert.match(
 		writer("mapper.valueToTree(List.of(Requested.class));", `${root}.account.*`).blocked.join("\n"),
 		/serialized class literal/u,
 	);
 });
+
+for (const expression of [
+	'mapper.convertValue(Map.of("type", Requested.class), JsonNode.class)',
+	"mapper.createArrayNode().addPOJO(Requested.class)",
+]) {
+	void test(`Jackson can store a moved class in ${expression}`, () => {
+		const file = `${main}core/event/Writer.java`;
+		const requested = `${main}account/Requested.java`;
+		const files = new Map([
+			[requested, "public record Requested() {}"],
+			[
+				file,
+				`package ${root}.core.event;
+import ${typeName(requested)};
+class Writer { JsonNode write() { return ${expression}; } }`,
+			],
+		]);
+		assert.deepEqual(inspect(files).blocked, [
+			`serialized class literal ${typeName(requested)} in ${file}`,
+		]);
+	});
+}
 
 void test("only explicit non-commit phases of Spring transaction listeners are outside the registry", () => {
 	const file = `${auth}Audit.java`;
@@ -451,7 +501,10 @@ t.serialized_event::jsonb
 	const files = new Map([
 		[file, source],
 		[eventFile, "record ActivityFact() {}"],
-		[listenerFile, "@ApplicationModuleListener void on(ActivityFact fact) {}"],
+		[
+			listenerFile,
+			"class ActivityFactDelivery { @ApplicationModuleListener void on(ActivityFact fact) {} }",
+		],
 	]);
 	const report = () => inventory(files, plan("all", files));
 	assert.deepEqual(report().blocked, []);

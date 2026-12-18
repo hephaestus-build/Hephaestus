@@ -2,9 +2,9 @@ import { parseAllDocuments } from "yaml";
 
 import {
 	application,
-	classify,
 	destination,
 	main,
+	mappedOwner,
 	type Move,
 	packageName,
 	root,
@@ -92,32 +92,66 @@ function outsideRegistry(
 		: undefined;
 }
 
-// The file path supplies the declaring class. Do not assign a nested listener
-// to the enclosing class merely because they share a source file.
-function nestedListener(prefix: string) {
-	const code = prefix.replaceAll(/"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)'/gu, "");
-	return (code.match(/\{/gu)?.length ?? 0) - (code.match(/\}/gu)?.length ?? 0) > 1;
+// A source file can declare several top-level types. Only the type named
+// by the path has a proven destination in the class map.
+function* scopes(source: string) {
+	const scope: string[] = [];
+	let pending;
+	for (const token of source
+		.replaceAll(javaTokens, " ")
+		.matchAll(
+			/(?<![\w.])(?<kind>record|final\s+class|class|interface|enum)\s+(?<name>[\p{ID_Continue}$]+)|[{}]/gu,
+		)) {
+		if (token[0] === "{") {
+			scope.push(pending?.name ?? "");
+			yield { name: scope.join("$"), kind: pending?.kind };
+			pending = undefined;
+		} else if (token[0] === "}") {
+			scope.pop();
+			yield { name: scope.join("$"), kind: undefined };
+		} else {
+			pending = token.groups;
+		}
+	}
 }
 
-// On a later plan the handler has already moved. Its stored ID still names
-// the original class. Accept that class only at its mapped Java destination.
-function pinnedHandler(file: string, stable: string | undefined, method: string, event: string) {
-	const suffix = `.${method}(${event})`;
-	if (stable === undefined || !stable.startsWith(`${root}.`) || !stable.endsWith(suffix)) {
+function declaresListener(file: string, prefix: string) {
+	const enclosing = [...scopes(prefix)].at(-1);
+	return enclosing?.name === typeName(file).split(".").at(-1);
+}
+
+// An explicit ID can predate either move. The outer type moves as one
+// file and the nested part of the binary name must match exactly.
+function matchesType(original: string, current: string) {
+	if (!supportedClass.test(original)) {
+		return false;
+	}
+	if (original === current) {
+		return true;
+	}
+	const outer = original.split("$")[0] ?? "";
+	const path = `${outer.slice(root.length + 1).replaceAll(".", "/")}.java`;
+	const owner = mappedOwner("java", path);
+	return (
+		owner?.startsWith("owner:") === true &&
+		typeName(main + destination(owner.slice(6), path)) + original.slice(outer.length) === current
+	);
+}
+
+function pinnedSignature(file: string, stable: string | undefined, method: string, event: string) {
+	const signature = /^(?<type>[\w.]+)\.(?<method>\w+)\((?<event>[\w.$]+)\)$/u.exec(
+		stable ?? "",
+	)?.groups;
+	if (
+		signature?.method !== method ||
+		signature.type === undefined ||
+		signature.event === undefined ||
+		!matchesType(signature.type, typeName(file)) ||
+		!matchesType(signature.event, event)
+	) {
 		return;
 	}
-	const original = stable.slice(0, -suffix.length);
-	if (original !== typeName(file)) {
-		if (!/^(?:[a-z]\w*\.)+[A-Z]\w*$/u.test(original)) {
-			return;
-		}
-		const path = `${original.slice(root.length + 1).replaceAll(".", "/")}.java`;
-		const owner = classify("java", path);
-		if (!owner.startsWith("owner:") || main + destination(owner.slice(6), path) !== file) {
-			return;
-		}
-	}
-	return `${original}.${method}`;
+	return { handler: `${signature.type}.${method}`, event: signature.event };
 }
 
 export function* listeners(file: string, source: string, restricted = false) {
@@ -142,7 +176,7 @@ export function* listeners(file: string, source: string, restricted = false) {
 		if (
 			method?.event === undefined ||
 			method.method === undefined ||
-			nestedListener(code.slice(0, listener.index)) ||
+			!declaresListener(file, code.slice(0, listener.index)) ||
 			/\b(?:classes|value)\s*=/u.test(attributes) ||
 			(stable === undefined && /\bid\s*=/u.test(attributes))
 		) {
@@ -157,7 +191,7 @@ export function* listeners(file: string, source: string, restricted = false) {
 			/^@(?:org\.springframework\.modulith\.events\.)?ApplicationModuleListener\b/u.test(
 				listener[0],
 			);
-		const pinned = durable ? pinnedHandler(file, stable, method.method, event) : undefined;
+		const pinned = durable ? pinnedSignature(file, stable, method.method, event) : undefined;
 		const index =
 			id === null
 				? -1
@@ -184,26 +218,8 @@ export function fixedEventType(files: Sources, event: string) {
 	const file = `${main}${outer.slice(root.length + 1).replaceAll(".", "/")}.java`;
 	const source = files.get(file) ?? "";
 	const binaryName = event.slice(event.lastIndexOf(".") + 1);
-	const scope: string[] = [];
-	let pending = "";
-	for (const token of source
-		.replaceAll(javaTokens, " ")
-		.matchAll(
-			/(?<![\w.])(?<kind>record|final\s+class|class|interface|enum)\s+(?<name>\w+)|[{}]/gu,
-		)) {
-		if (token[0] === "{") {
-			scope.push(pending);
-			pending = "";
-		} else if (token[0] === "}") {
-			scope.pop();
-		} else {
-			pending = token.groups?.name ?? "";
-			if ([...scope, pending].join("$") === binaryName) {
-				return token.groups?.kind === "record" || token.groups?.kind?.startsWith("final") === true;
-			}
-		}
-	}
-	return false;
+	const kind = scopes(source).find((type) => type.name === binaryName)?.kind;
+	return kind === "record" || kind?.startsWith("final") === true;
 }
 
 export function publications(files: Sources, move: Move) {
@@ -246,17 +262,17 @@ export function publications(files: Sources, move: Move) {
 		file: string,
 		stable: string,
 		event: string,
-		pinned: string | undefined,
+		pinned: ReturnType<typeof pinnedSignature>,
 		pins: Map<string, Set<string>>,
 		eventMoved: boolean,
 	) {
 		explicit.add(stable);
 		if (pinned !== undefined) {
-			const events = pins.get(pinned) ?? new Set<string>();
+			const events = pins.get(pinned.handler) ?? new Set<string>();
 			events.add(event);
-			pins.set(pinned, events);
-			if (eventMoved) {
-				fixed.push([file, event, 1]);
+			pins.set(pinned.handler, events);
+			if (eventMoved || pinned.event !== event) {
+				fixed.push([file, pinned.event, 1]);
 			}
 		} else if (stable.startsWith(`${root}.`) && stable.includes("(")) {
 			blocked.push(`event_publication.listener_id unexpected signature ${stable} in ${file}`);
