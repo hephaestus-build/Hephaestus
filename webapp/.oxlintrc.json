@@ -336,6 +336,10 @@
 								"message": "React Compiler memoises at build time; `ref` is a plain prop in React 19."
 							},
 							{
+								"name": "@storybook/react",
+								"message": "Import story types from the framework package `@storybook/react-vite`, not the renderer `@storybook/react`."
+							},
+							{
 								"name": "@ui-sdk/react/toast",
 								"allowTypeImports": true,
 								"message": "Send messages through `@/lib/toast` so errors and warnings stay until dismissed."
@@ -388,6 +392,10 @@
 								"importNames": ["useMemo", "useCallback", "memo", "forwardRef"],
 								"allowTypeImports": true,
 								"message": "React Compiler memoises at build time; `ref` is a plain prop in React 19."
+							},
+							{
+								"name": "@storybook/react",
+								"message": "Import story types from the framework package `@storybook/react-vite`, not the renderer `@storybook/react`."
 							},
 							{
 								"name": "@ui-sdk/react/toast",
@@ -450,6 +458,10 @@
 								"message": "React Compiler memoises at build time; `ref` is a plain prop in React 19."
 							},
 							{
+								"name": "@storybook/react",
+								"message": "Import story types from the framework package `@storybook/react-vite`, not the renderer `@storybook/react`."
+							},
+							{
 								"name": "@ui-sdk/react/toast",
 								"allowTypeImports": true,
 								"message": "Send messages through `@/lib/toast` so errors and warnings stay until dismissed."
@@ -504,6 +516,10 @@
 								"importNames": ["useMemo", "useCallback", "memo", "forwardRef"],
 								"allowTypeImports": true,
 								"message": "React Compiler memoises at build time; `ref` is a plain prop in React 19."
+							},
+							{
+								"name": "@storybook/react",
+								"message": "Import story types from the framework package `@storybook/react-vite`, not the renderer `@storybook/react`."
 							},
 							{
 								"name": "@ui-sdk/react/toast",
@@ -564,6 +580,10 @@
 								"importNames": ["useMemo", "useCallback", "memo", "forwardRef"],
 								"allowTypeImports": true,
 								"message": "React Compiler memoises at build time; `ref` is a plain prop in React 19."
+							},
+							{
+								"name": "@storybook/react",
+								"message": "Import story types from the framework package `@storybook/react-vite`, not the renderer `@storybook/react`."
 							},
 							{
 								"name": "@ui-sdk/react/toast",

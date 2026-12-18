@@ -691,9 +691,6 @@ importers:
       '@storybook/addon-vitest':
         specifier: 11.0.5
         version: 11.0.5(@vitest/browser-playwright@5.1.0)(@vitest/browser@5.1.0)(react@19.2.8)(storybook@11.0.5(@types/react@19.2.18)(prettier@3.9.10)(react@19.2.8))(vitest@5.1.0)
-      '@storybook/react':
-        specifier: 11.0.5
-        version: 11.0.5(@types/react-dom@19.2.7(@types/react@19.2.18))(@types/react@19.2.18)(react-docgen-typescript@2.4.0(typescript@7.0.2))(react-docgen@8.0.4(supports-color@8.1.1))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(storybook@11.0.5(@types/react@19.2.18)(prettier@3.9.10)(react@19.2.8))(typescript@7.0.2)
       '@storybook/react-vite':
         specifier: 11.0.5
         version: 11.0.5(@types/react-dom@19.2.7(@types/react@19.2.18))(@types/react@19.2.18)(@voidzero-dev/vite-plus-core@1.5.1(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.2)(typescript@7.0.2)(yaml@2.9.1))(react-docgen-typescript@2.4.0(typescript@7.0.2))(react-docgen@8.0.4(supports-color@8.1.1))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(storybook@11.0.5(@types/react@19.2.18)(prettier@3.9.10)(react@19.2.8))(typescript@7.0.2)
