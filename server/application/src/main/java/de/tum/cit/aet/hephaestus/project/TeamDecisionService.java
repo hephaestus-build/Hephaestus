@@ -6,7 +6,6 @@ import de.tum.cit.aet.hephaestus.core.exception.MentoringProblems;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ContentAudienceGuard;
-import de.tum.cit.aet.hephaestus.integration.core.spi.SubmittedVersions;
 import de.tum.cit.aet.hephaestus.integration.core.spi.TeamDecisionReferences;
 import de.tum.cit.aet.hephaestus.integration.core.spi.TeamDecisionReferences.Citation;
 import de.tum.cit.aet.hephaestus.integration.core.spi.TeamDecisionReferences.StoredRef;
@@ -15,6 +14,7 @@ import de.tum.cit.aet.hephaestus.project.dto.RecordTeamDecisionRequestDTO;
 import de.tum.cit.aet.hephaestus.project.dto.TeamDecisionAuthorDTO;
 import de.tum.cit.aet.hephaestus.project.dto.TeamDecisionDTO;
 import de.tum.cit.aet.hephaestus.project.dto.TeamDecisionProblemDTO;
+import de.tum.cit.aet.hephaestus.project.spi.CitedTeamVersions;
 import de.tum.cit.aet.hephaestus.project.spi.ProjectTeams;
 import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceLocks;
 import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceQueries;
@@ -55,7 +55,7 @@ class TeamDecisionService {
     private final TeamDecisionRepository decisions;
     private final TeamDecisionReferences references;
     private final ContentAudienceGuard audience;
-    private final SubmittedVersions versions;
+    private final CitedTeamVersions versions;
     private final ProjectTeams teams;
     private final AccountDirectory accounts;
     private final WorkspaceQueries workspaces;
@@ -99,9 +99,8 @@ class TeamDecisionService {
         decisions.holdTeamWrites(workspaceId, teamId);
         var cited = cite(workspaceId, teamId, request.problemId(), writer);
         // The citation was read without a lock: the version stays as it is now until this transaction ends.
-        var version = new SubmittedVersions.Ref(cited.teamItemId(), cited.versionId());
-        if (versions.hold(workspaceId, version) != SubmittedVersions.State.AVAILABLE)
-            throw problemNotFound(request.problemId());
+        var version = new CitedTeamVersions.Ref(cited.teamItemId(), cited.versionId());
+        if (!versions.holdAvailable(workspaceId, version)) throw problemNotFound(request.problemId());
         var chain = chainOf(workspaceId, decisions.findCurrentOfTeam(workspaceId, teamId), cited);
         UUID id = UUID.randomUUID();
         UUID supersedes = request.supersedes();
@@ -135,8 +134,7 @@ class TeamDecisionService {
                 writer));
         // The append dated the decision by the database clock after the check above, and an expiry date passes with no
         // write. A version that is still available now was available at that date, because an end is permanent.
-        if (versions.hold(workspaceId, version) != SubmittedVersions.State.AVAILABLE)
-            throw problemNotFound(request.problemId());
+        if (!versions.holdAvailable(workspaceId, version)) throw problemNotFound(request.problemId());
         log.info(
                 "team.decision: recorded a decision: workspaceId={}, teamId={}, decisionId={}",
                 workspaceId,

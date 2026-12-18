@@ -6,10 +6,10 @@ import de.tum.cit.aet.hephaestus.core.mcp.McpToolFor;
 import de.tum.cit.aet.hephaestus.core.mcp.McpTools;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.core.web.OffsetPageDTO;
-import de.tum.cit.aet.hephaestus.integration.core.spi.TeamItems;
 import de.tum.cit.aet.hephaestus.project.TeamProjectController;
 import de.tum.cit.aet.hephaestus.project.TeamProjectService;
 import de.tum.cit.aet.hephaestus.project.dto.TeamProjectDTO;
+import de.tum.cit.aet.hephaestus.project.spi.TeamStandingItems;
 import de.tum.cit.aet.hephaestus.workspace.authorization.RequireAtLeastWorkspaceAdmin;
 import de.tum.cit.aet.hephaestus.workspace.context.WorkspaceContextHolder;
 import io.modelcontextprotocol.spec.McpSchema;
@@ -81,10 +81,10 @@ class ListTeamProjectsTool implements McpTool {
             """;
 
     private final TeamProjectService teamProjects;
-    private final TeamItems items;
+    private final TeamStandingItems items;
     private final McpSchema.Tool definition;
 
-    ListTeamProjectsTool(TeamProjectService teamProjects, TeamItems items, JsonMapper jsonMapper) {
+    ListTeamProjectsTool(TeamProjectService teamProjects, TeamStandingItems items, JsonMapper jsonMapper) {
         this.teamProjects = teamProjects;
         this.items = items;
         this.definition = McpTools.readTool(
@@ -127,9 +127,9 @@ class ListTeamProjectsTool implements McpTool {
         List<UUID> teamIds = found.content().stream().map(TeamProjectDTO::id).toList();
         var submitted = items.newestSubmissions(workspaceId, teamIds);
         // One more than a row shows, so the same read says whether the team has more.
-        Map<UUID, List<Item>> itemsByTeam = items.newestStandingItems(workspaceId, teamIds, ITEMS_PER_TEAM + 1).stream()
+        Map<UUID, List<Item>> itemsByTeam = items.newest(workspaceId, teamIds, ITEMS_PER_TEAM + 1).stream()
                 .collect(Collectors.groupingBy(
-                        TeamItems.StandingItem::teamId,
+                        TeamStandingItems.StandingItem::teamId,
                         Collectors.mapping(
                                 item -> new Item(String.valueOf(item.itemId()), item.kind()), Collectors.toList())));
         List<Team> rows = found.content().stream()

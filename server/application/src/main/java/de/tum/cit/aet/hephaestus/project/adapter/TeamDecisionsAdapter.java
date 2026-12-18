@@ -2,11 +2,11 @@ package de.tum.cit.aet.hephaestus.project.adapter;
 
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.integration.core.spi.DecisionState;
-import de.tum.cit.aet.hephaestus.integration.core.spi.SubmittedVersions;
 import de.tum.cit.aet.hephaestus.integration.core.spi.TeamDecisions;
 import de.tum.cit.aet.hephaestus.project.TeamDecisionRepository;
 import de.tum.cit.aet.hephaestus.project.TeamDecisionRepository.Current;
 import de.tum.cit.aet.hephaestus.project.TeamDecisionState;
+import de.tum.cit.aet.hephaestus.project.spi.CitedTeamVersions;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -18,7 +18,7 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 class TeamDecisionsAdapter implements TeamDecisions {
     private final TeamDecisionRepository decisions;
-    private final SubmittedVersions versions;
+    private final CitedTeamVersions versions;
 
     @Override
     @Transactional(readOnly = true)
