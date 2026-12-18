@@ -141,9 +141,8 @@ public class ConversationEntry implements Persistable<UUID> {
     private String text;
 
     /**
-     * The words the app shows for a message, stored once when it is written: its text and, for Hephaestus's message, the
-     * {@code text} of each link call that succeeded. Never thinking, other tool calls or tool results. Search reads it
-     * through its full-text index, and the personal-data export reads it. An edit replaces it and a redaction clears it.
+     * The message's own text for the full-text index, empty for other entries. Link quotes stay in the payload
+     * because the reader can lose access to their sources. An edit replaces the text and a redaction clears it.
      */
     @Column(name = "search_text", nullable = false, columnDefinition = "TEXT")
     private String searchText;

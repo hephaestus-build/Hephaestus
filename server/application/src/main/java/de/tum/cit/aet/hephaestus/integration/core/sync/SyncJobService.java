@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.core.LoggingUtils;
 import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.core.exception.MaintenanceInProgressException;
+import de.tum.cit.aet.hephaestus.integration.core.connection.ActiveSyncJobFence;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationState;
@@ -37,7 +38,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * self-invoke; long-running runner bodies execute outside a transaction.
  */
 @Service
-public class SyncJobService implements SmartLifecycle {
+public class SyncJobService implements SmartLifecycle, ActiveSyncJobFence {
 
     private static final Logger log = LoggerFactory.getLogger(SyncJobService.class);
 
@@ -338,6 +339,7 @@ public class SyncJobService implements SmartLifecycle {
      *
      * @return the id of the job still holding the connection, empty when the connection is free
      */
+    @Override
     public Optional<Long> requestCancelForTeardown(long connectionId) {
         reapAbandonedForConnection(connectionId);
         Optional<Long> blockingJobId = Optional.ofNullable(transactionTemplate.execute(status -> syncJobRepository
