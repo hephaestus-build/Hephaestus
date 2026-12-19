@@ -60,7 +60,8 @@ Option 6.
    - `allow` permits only these actions: `setValue`, `setChecked`, `setPressed`, `clear`, `setOpen`, `open`, `close` and `toggle`.
    - `allow` refuses `press`, every other action, and every step that has `confirm`. No code answers a `confirm` for the person.
    - Why no `press`: a press can start an effect that has no reverse. If a mark is missing, text on the page could then cause that effect. A staged value causes nothing until the person presses.
-   - `registerTools` gets the same `allow`. Hephaestus and a browser assistant reach the page through the same rules.
+   - Hephaestus and a browser assistant reach the page through the same rules.
+   - A page tool reads only what is on the page now. UI SDK remembers the last state of a field that left the page until the document reloads, also after a switch of the workspace. `toolsOnPage` removes it from the results of `snapshot`, `query` and `act`. A closed tab or section of the current page is part of the page: `query({ closed: true })` reads its controls. It leaves out a part there that has no action and is not disabled, such as a progress bar, because UI SDK lists that part like one that left.
 2. **Authorization stays on the server.**
    - Every write goes through the generated client to a workspace-scoped endpoint, with the person's session. The server checks the role on each call, as for a click.
    - That server check is the only write path. The page tools add no endpoint, no token and no grant row. So the token audience, scopes and audit grant of ADR 0110 and ADR 0136 have nothing to bind.
@@ -105,7 +106,7 @@ Option 6.
    - The browser is the host. A grant in one browser reaches no other browser, and turning it off unregisters the tools at once, also in the other tabs.
    - No AI hides the setting and registers nothing.
    - Why WebMCP at all: a browser assistant reaches the page without it, through the DOM and by pixels, and then no mark and no `allow` applies. Through WebMCP it reads our labels, and our marks and `allow` apply. The tools add structure, not reach.
-   - `registerTools` registers `snapshot`, `query` and `act` (decisions 1 to 5), and one Hephaestus tool, `open_page`.
+   - `registerBrowserTools` registers `snapshot`, `query` and `act` (decisions 1 to 5), and one Hephaestus tool, `open_page`. It does not use `registerTools` of UI SDK, because that gives out what left the page (decision 1).
    - A browser assistant gets the page tools on every page, also on a page that is not attachable. The hidden marks still apply, but no sweep checks them there. Why: the assistant can read that page from the DOM anyway, and its own model is the person's choice.
    - The AI choice In-house does not limit a browser assistant, because the person chose that assistant and its model. Only No AI registers nothing.
    - `open_page` opens a page from the command list of the app, such as a practice, a review or a setting. It takes only commands that navigate, never an action. Its ids and labels are the fixed ones of the command list, never text from data such as a practice name.
@@ -147,7 +148,7 @@ A page proposal is not an action of ADR 0148: it writes nothing, and the person 
 - Bad: Hephaestus reads less on admin and team pages, because other people's content is hidden, and a page is not attachable until it is declared.
 - Bad: a browser assistant cannot open the practice page, the conversation page or the conversation drawer itself. It gives the person a link.
 - Bad: UI SDK and WebMCP are both in draft. The bridge semantics and `document.modelContext` can change in a version bump.
-- Bad: the bridge has no `destroy`. After the grant ends, `registerTools` is unregistered, but the bridge stays until the page reloads. It sends nothing without a question or a call.
+- Bad: the bridge has no `destroy`. After the grant ends, the tools are unregistered, but the bridge stays until the page reloads. It sends nothing without a question or a call.
 - Bad: the grant lives in the browser. A person who uses two browsers turns it on twice.
 
 ## Confirmation
@@ -163,6 +164,7 @@ The pull request that adds the page side adds these checks:
 - A unit test fails when a tool registers without the grant or under No AI, when turning the grant off in another tab leaves a tool registered, or when a tool takes a workspace argument.
 - A unit test fails when the `open_page` list holds an action, a page of another workspace, a page on the list of pages whose load writes, or a label from data, or when a workspace switch leaves the old list registered.
 - A unit test fails when a Hephaestus tool sends a request.
+- A unit test and a route test fail when a result of `snapshot`, `query` or `act` holds a field that left the page. The route test switches the workspace first.
 - A route test sweep fails when an allowed action on a route causes a request other than `GET`. It runs the production `allow` on every entry of `query({ closed: true })`, so it also reaches the controls behind closed tabs and sections. It finds a consequential control without a mark. Its fixtures put each known write in the state that triggers it, such as an unread answer for the conversation drawer, so that a write that happens only in that state is seen. `query` walks at most 24 closed places without a report (`reach` in `dist/page/agent/agent.js` of `@ui-sdk/core` 0.1.0-beta.18), and cuts its result at 100 entries. The sweep therefore counts the tabs and sections of the page itself, and fails when `query` reached fewer of them or cut its result. It then never passes on a part that it did not see.
 - A route test sweep over every attachable page seeds another person with distinctive fixture text and a fixture secret. It fails when that text or the secret appears anywhere in the serialized result of `snapshot` or `query({ closed: true })`, which includes `value`, `query`, `error` and `errors`.
 - A route test fails when an open through `open_page` sends a request that a click on the same link does not send.
