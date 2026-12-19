@@ -559,7 +559,7 @@ class ConversationBasisIntegrationTest extends AbstractWorkspaceIntegrationTest 
                                         ConversationLedgerFixtures.piIdOf(question)),
                                 ConversationLedgerFixtures.user(ConversationLedgerFixtures.piId(), prompt)),
                         "Hephaestus could not finish this reply.",
-                        "its Hephaestus host reported ERROR: provider_unavailable",
+                        ConversationTurn.SANDBOX_REPORTED_CAUSE + "ERROR: provider_unavailable",
                         null,
                         null));
 

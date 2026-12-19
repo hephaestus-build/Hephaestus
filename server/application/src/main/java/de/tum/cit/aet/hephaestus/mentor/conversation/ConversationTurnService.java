@@ -104,8 +104,8 @@ public class ConversationTurnService {
      *
      * @param feedbackCalled the feedback the attempt called {@code show_feedback} for, in its entries or its last
      *     partial answer
-     * @param contextLost whether the attempt failed because a source that it read was erased. The turn then holds that
-     *     cause, whatever its holder reported.
+     * @param contextLost whether the end stored no words because a source that the attempt read was erased. A turn that
+     *     then ends {@code FAILED} holds that cause, whatever its holder reported.
      */
     public record EndedTurn(ConversationTurn turn, long accountId, Set<UUID> feedbackCalled, boolean contextLost) {}
 

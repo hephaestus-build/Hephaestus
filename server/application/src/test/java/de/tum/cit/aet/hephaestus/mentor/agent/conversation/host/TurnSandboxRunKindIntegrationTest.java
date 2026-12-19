@@ -589,7 +589,10 @@ class TurnSandboxRunKindIntegrationTest extends AbstractWorkspaceIntegrationTest
         beans.getBean(AgentRunReaper.class).reap();
 
         assertThat(runs.find(fence.run()).orElseThrow().getStopReason()).isEqualTo(AgentRunStopReason.DEADLINE);
-        assertThat(turnRows.findById(turn.getId()).orElseThrow().getStatus()).isEqualTo(ConversationTurn.Status.FAILED);
+        var ended = turnRows.findById(turn.getId()).orElseThrow();
+        assertThat(ended.getStatus()).isEqualTo(ConversationTurn.Status.FAILED);
+        assertThat(ended.getFailureCause())
+                .isEqualTo("its holder did not end it within " + TurnRunsAdapter.GRACE + " after its deadline");
     }
 
     @Test
