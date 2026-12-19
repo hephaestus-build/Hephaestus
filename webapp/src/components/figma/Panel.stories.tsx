@@ -18,6 +18,8 @@ const meta = preview.meta({ parameters: { layout: "centered" } });
 type State =
 	| "connect"
 	| "ready"
+	| "versions"
+	| "relaunch"
 	| "empty"
 	| "waiting"
 	| "error"
@@ -99,7 +101,10 @@ function panel(state: State, dark = false) {
 		action.textContent = "Sign out";
 		byId("session-status", HTMLElement, root).textContent = "Connected to Hephaestus";
 	}
-	if (state === "ready") {
+	if (state === "relaunch") {
+		byId("relaunch", HTMLElement, root).hidden = false;
+	}
+	if (state === "ready" || state === "versions" || state === "relaunch") {
 		byId("preview", HTMLElement, root).hidden = false;
 		byId("preview-heading", HTMLElement, root).textContent = "Bike share · 6 columns · 3 notes";
 		byId("preview-status", HTMLElement, root).textContent = "32 items included.";
@@ -130,6 +135,8 @@ function drawReview(
 		connect: "",
 		empty: "",
 		ready: "",
+		versions: "",
+		relaunch: "",
 		feedback: "",
 		badges: "",
 		running: "",
@@ -145,16 +152,22 @@ function drawReview(
 		visible: state !== "connect",
 		teams: [{ value: "bike", label: "Team Wheelie (Studio)" }],
 		team: "bike",
-		targets: [{ value: "new", label: "New work" }],
+		targets: [
+			{ value: "new", label: "New work" },
+			...(state === "versions"
+				? [{ value: "8", label: "New version of Bike share (version 3, 18 Dec 2026, 09:12)" }]
+				: []),
+		],
 		target: "new",
-		destination: "Only current members of Team Wheelie can see this copy.",
-		canSubmit: state === "ready",
+		destination:
+			"Get feedback sends this preview to Team Wheelie. Only current members of the team can see it.",
+		canSubmit: state === "ready" || state === "versions" || state === "relaunch",
 		locked: false,
 		message: messages[state],
 		retry: false,
 		latest: false,
 		// A closed review does not reopen, so the panel offers no Check again for it.
-		checkAgain: !["connect", "ready", "empty", "heldBack", "failed"].includes(state),
+		checkAgain: ["feedback", "waiting", "error", "badges", "running"].includes(state),
 		announcement: "",
 		result:
 			state === "feedback"
@@ -222,6 +235,48 @@ export const Ready = meta.story({
 		drawReview(root, "feedback");
 		await expect(root.activeElement).toBe(root.getElementById("review-back"));
 		drawReview(root, "ready");
+		await expect(root.getElementById("review-target-field")).not.toBeVisible();
+		// No selected item carries the relaunch button here.
+		await expect(root.getElementById("relaunch")).not.toBeVisible();
+	},
+});
+/** The team holds earlier work, so the member chooses between new work and a new version of it. */
+export const Versions = meta.story({
+	render: () => panel("versions"),
+	play: async ({ canvas }) => {
+		const frame = canvas.getByTitle("FigJam panel");
+		if (!(frame instanceof HTMLIFrameElement)) {
+			throw new TypeError("Expected the panel frame");
+		}
+		const field = await waitFor(() => {
+			const element = frame.contentDocument?.getElementById("review-target-field");
+			if (!element) {
+				throw new Error("Waiting for the panel");
+			}
+			return element;
+		});
+		await expect(field).toBeVisible();
+		await expect(field).toHaveTextContent("Save the selection as");
+	},
+});
+/** Any member who selects an item that carries the plugin's relaunch button can take the button off. */
+export const RemoveReviewButton = meta.story({
+	render: () => panel("relaunch"),
+	play: async ({ canvas }) => {
+		const frame = canvas.getByTitle("FigJam panel");
+		if (!(frame instanceof HTMLIFrameElement)) {
+			throw new TypeError("Expected the panel frame");
+		}
+		const control = await waitFor(() => {
+			const element = frame.contentDocument?.getElementById("relaunch-remove");
+			if (!element) {
+				throw new Error("Waiting for the panel");
+			}
+			return element;
+		});
+		await expect(control).toBeVisible();
+		await expect(control).toHaveAccessibleName("Remove the review button from the selected work");
+		await expect(control.ownerDocument.getElementById("relaunch-status")).toHaveTextContent("");
 	},
 });
 export const Feedback = meta.story({ render: () => panel("feedback") });

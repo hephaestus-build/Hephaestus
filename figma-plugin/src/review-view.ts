@@ -122,6 +122,7 @@ export function reviewRenderer(
 		form: byId("review-form", dom.HTMLElement, root),
 		team: byId("review-team", dom.HTMLSelectElement, root),
 		target: byId("review-target", dom.HTMLSelectElement, root),
+		targetField: byId("review-target-field", dom.HTMLLabelElement, root),
 		destination: byId("review-destination", dom.HTMLParagraphElement, root),
 		submit: byId("review-submit", dom.HTMLElement, root),
 		back: byId("review-back", dom.HTMLButtonElement, root),
@@ -174,7 +175,8 @@ export function reviewRenderer(
 		controls.destination.textContent = view.destination;
 		controls.team.disabled = view.locked;
 		controls.target.disabled = view.locked;
-		controls.target.hidden = view.targets.length === 1;
+		// With nothing to choose, the field and its label say nothing: new work is the only choice.
+		controls.targetField.hidden = view.targets.length === 1;
 		controls.submit.toggleAttribute("disabled", !view.canSubmit);
 		if (message.textContent !== view.message) {
 			message.textContent = view.message;

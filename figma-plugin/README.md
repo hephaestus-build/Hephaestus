@@ -26,7 +26,7 @@ Use the Figma desktop app. The browser version of Figma cannot import a developm
    The file dialog of macOS hides folders whose names start with a dot. If your checkout is in such a folder, copy the build folder to a visible folder first.
 3. Open the plugin from **Plugins → Development**. It is called "Hephaestus", "Hephaestus (staging)" or "Hephaestus (local)".
 
-The manifest has the ID that Figma assigned to the plugin. Do not edit the built manifest: build again instead.
+The manifest has the ID that Figma assigned to the plugin. The three builds share that ID, so import one folder at a time. Do not edit the built manifest: build again instead.
 After a new build into the same folder, Figma runs the new files the next time you open the plugin.
 
 The plugin works in FigJam and Figma Design. It does not support Figma Slides or Figma Buzz: it cannot capture their content for a review.
@@ -63,6 +63,19 @@ If Hephaestus asks you to review a notice, open it in your browser. After you fi
 7. **Back to selection** shows the new selection and stops checking for updates. After a restart, choose the team and the item.
    **Show latest feedback** opens the newest review of that item.
 
+### Come back to the feedback
+
+After Hephaestus starts a review of a section, a frame or a table, that section, frame or table carries the **Review with Hephaestus** button.
+Everyone who selects it sees the button in Figma's relaunch bar, which is the same for every person.
+Choose it to open the plugin on that selection.
+On the device that asked for the review, in the same file, the panel also opens the latest feedback of that work.
+On any other device, choose your team and the work, and then **Show latest feedback**.
+In a file where the plugin cannot write its file ID, for example a file you can only view, the plugin keeps no link, and the button opens the panel on the selection.
+The button holds only its command and the fixed text "Opens Hephaestus on the selected work".
+The file holds no team, review, status or feedback.
+When the selected section, frame or table carries the button, the panel shows **Remove the review button from the selected work** to every member.
+It removes the button and the link that this device kept for it.
+
 If the work is stored but the review request fails, **Try again** repeats only the review request.
 After a lost reply, choose **Get feedback** again. The plugin keeps one request key for the same selection, team and item, so Hephaestus stores one version. The key also stays when you have to reconnect in between.
 A new key starts after a success, and after any change of selection, team or item.
@@ -87,7 +100,15 @@ The panels send tokens only to your Hephaestus instance, so this race does not e
 - The manifest asks for `dynamic-page` document access, under which Figma refuses its synchronous document APIs.
   Figma's ESLint plugin (`eslint.config.ts`) refuses those APIs. Oxlint refuses a Figma method taken off its node: Figma throws when the method runs without its node.
 - Every relaunch and plugin-data call checks that the node has the method. Some FigJam table nodes lack them, and an unguarded call throws.
-- The only thing the plugin writes into a file is the **Review with Hephaestus** relaunch button, on an instructor's act.
+- The plugin writes two things into a file: the **Review with Hephaestus** relaunch button, on the section, frame or table that a review was for, and a random file ID.
+  The button holds the command name and a fixed description: no team, token, review or feedback text, which everyone on the board can read.
+  Figma's client storage on the device that asked for the review keeps which work the node belongs to, under the file ID and the node ID.
+  Node IDs repeat across files, and Figma gives `figma.fileKey` only to private plugins.
+  So the first review in a file stores a random ID in the document's plugin data, which only this plugin reads.
+  Without a file ID the plugin stores no link and follows none.
+  Figma's docs do not say whether a copy of a file keeps plugin data. If a copy keeps the ID, the button in the copy opens the same feedback on this device.
+  The panel's control removes the button.
+  A node that cannot hold the button, or a refusal by Figma, leaves the review as it is.
 
 ## Generated client
 

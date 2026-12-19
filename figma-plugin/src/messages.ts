@@ -1,17 +1,30 @@
-import type { RelaunchWrite } from "./node-capabilities.ts";
 import type { PreviewDocuments } from "./previewer.ts";
 import type { SelectionSummary } from "./selection-summary.ts";
+
+/** Where the feedback of a reviewed node lives. It stays on the device of the member who asked for the review. */
+export interface FeedbackLink {
+	workspaceSlug: string;
+	teamId: string;
+	itemId: number;
+}
 
 export type ShowResult = "shown" | "partial" | "missing" | "failed" | "cancelled";
 
 /** What the plugin's main thread tells the panel. A preview stays in the panel: nothing leaves the file. */
 export type MainMessage =
 	| { type: "shown"; id: number; result: ShowResult }
-	| { type: "selection"; summary: SelectionSummary }
-	| { type: "relaunch"; result: RelaunchWrite | "NOT_ONE_TAGGABLE_NODE" }
+	| {
+			type: "selection";
+			summary: SelectionSummary;
+			/** Exactly one node is selected and it carries the plugin's relaunch button. */
+			relaunch: boolean;
+	  }
+	/** The selection was not one node with the button, or Figma refused to remove it. */
+	| { type: "relaunch-refused"; by: "selection" | "figma" }
+	| { type: "feedback"; link: FeedbackLink }
 	| {
 			type: "preview";
-			result: ({ kind: "DOCUMENT" } & PreviewDocuments) | { kind: "NOT_FIGJAM" };
+			result: ({ kind: "DOCUMENT"; root?: string } & PreviewDocuments) | { kind: "NOT_FIGJAM" };
 	  };
 
 export const DEFAULT_SIZE = { width: 400, height: 520 };
@@ -37,7 +50,8 @@ export function panelSize(value: unknown) {
 
 export type UiMessage =
 	| { type: "show"; id: number; nodes: string[] }
-	| { type: "relaunch"; enabled: boolean }
+	| ({ type: "reviewed"; node: string } & FeedbackLink)
+	| { type: "remove-relaunch" }
 	| PreviewRequest
 	| ({ type: "resize"; save: boolean } & typeof DEFAULT_SIZE);
 
@@ -97,6 +111,25 @@ function parsePreview(value: object): PreviewRequest | undefined {
 		: { type: "preview", excluded: ids, headers };
 }
 
+/** The link is read back from client storage too, so the same check guards both. */
+export function parseLink(value: unknown): FeedbackLink | undefined {
+	if (
+		typeof value !== "object" ||
+		value === null ||
+		!("workspaceSlug" in value && "teamId" in value && "itemId" in value)
+	) {
+		return undefined;
+	}
+	const { workspaceSlug, teamId, itemId } = value;
+	return isId(workspaceSlug) &&
+		isId(teamId) &&
+		typeof itemId === "number" &&
+		Number.isSafeInteger(itemId) &&
+		itemId > 0
+		? { workspaceSlug, teamId, itemId }
+		: undefined;
+}
+
 function parseShow(id: unknown, nodes: unknown): UiMessage | undefined {
 	if (
 		typeof id !== "number" ||
@@ -126,17 +159,33 @@ export function parseUiMessage(value: unknown): UiMessage | undefined {
 	if (value.type === "show" && keys === 3 && "id" in value && "nodes" in value) {
 		return parseShow(value.id, value.nodes);
 	}
-	if (value.type === "resize" && keys === 4 && "save" in value && typeof value.save === "boolean") {
+	if (value.type === "remove-relaunch") {
+		return keys === 1 ? { type: "remove-relaunch" } : undefined;
+	}
+	return parseRecord(value, keys);
+}
+
+/** The messages of the panel's own records: its size, and the item that a review was for. */
+function parseRecord(value: object, keys: number): UiMessage | undefined {
+	if (
+		"type" in value &&
+		value.type === "resize" &&
+		keys === 4 &&
+		"save" in value &&
+		typeof value.save === "boolean"
+	) {
 		const size = panelSize(value);
 		return size && { type: "resize", ...size, save: value.save };
 	}
 	if (
-		value.type === "relaunch" &&
-		"enabled" in value &&
-		typeof value.enabled === "boolean" &&
-		keys === 2
+		"type" in value &&
+		value.type === "reviewed" &&
+		keys === 5 &&
+		"node" in value &&
+		isId(value.node)
 	) {
-		return { type: "relaunch", enabled: value.enabled };
+		const link = parseLink(value);
+		return link && { type: "reviewed", node: value.node, ...link };
 	}
 	return undefined;
 }

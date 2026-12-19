@@ -1,5 +1,18 @@
-import { DEFAULT_SIZE, panelSize, parseUiMessage, type MainMessage } from "./messages.ts";
-import { setReviewRelaunch } from "./node-capabilities.ts";
+import { feedbackFileId, feedbackLinkKey, randomFileId } from "./feedback-link.ts";
+import {
+	DEFAULT_SIZE,
+	panelSize,
+	parseLink,
+	parseUiMessage,
+	type FeedbackLink,
+	type MainMessage,
+} from "./messages.ts";
+import {
+	addReviewRelaunch,
+	hasReviewRelaunch,
+	RELAUNCH_COMMAND,
+	removeReviewRelaunch,
+} from "./node-capabilities.ts";
 import { pairingLink } from "./pairing.ts";
 import { createPreviewer } from "./previewer.ts";
 import { summarizeSelection } from "./selection-summary.ts";
@@ -24,7 +37,13 @@ function send(message: MainMessage) {
 }
 
 function sendSelection() {
-	send({ type: "selection", summary: summarizeSelection(figma.currentPage.selection) });
+	const { selection } = figma.currentPage;
+	const [only] = selection;
+	send({
+		type: "selection",
+		summary: summarizeSelection(selection),
+		relaunch: selection.length === 1 && only !== undefined && hasReviewRelaunch(only),
+	});
 }
 
 const preview = createPreviewer();
@@ -44,8 +63,85 @@ const showInFile = createShowInFile<SceneNode>(
 	},
 );
 
-/** The node types an instructor can give the relaunch button (PLUGIN-DESIGN § 1). */
+/** The node types that carry the relaunch button after a review (PLUGIN-DESIGN § 1). */
 const TAGGABLE: ReadonlySet<string> = new Set(["SECTION", "FRAME", "TABLE"]);
+
+/**
+ * No key without a file ID: nothing is stored and no link is followed, so the panel opens on the selection. Only a
+ * review gives the file its ID.
+ */
+const linkKey = (nodeId: string, create = false) =>
+	feedbackLinkKey(
+		HEPHAESTUS_ORIGIN,
+		feedbackFileId(figma.root, create ? randomFileId : undefined),
+		nodeId,
+	);
+
+/**
+ * After a review exists, the node it was for carries the relaunch button. The file never holds the feedback or where
+ * it lives: this device's client storage keeps the item that the node belongs to. Both writes are optional, so a node
+ * that cannot hold a button, or storage that refuses, never turns a created review into an error.
+ */
+async function markReviewed({ node: id, ...link }: { node: string } & FeedbackLink) {
+	try {
+		const node = await figma.getNodeByIdAsync(id);
+		if (node === null || !TAGGABLE.has(node.type)) {
+			return;
+		}
+		addReviewRelaunch(node);
+		const key = linkKey(node.id, true);
+		if (key !== undefined) {
+			await figma.clientStorage.setAsync(key, link);
+		}
+	} catch {
+		// The button then opens the panel on the selection, as it does for a member who did not ask for the review.
+	}
+}
+
+/**
+ * The panel's control for taking the button off the selected item, for any member. It clears this device's link too.
+ * Then the selection is sent again, so the control goes away. A selection of more or less than one node, and a refusal
+ * by Figma, each get their own sentence in the panel.
+ */
+async function removeRelaunch() {
+	const { selection } = figma.currentPage;
+	const [node] = selection;
+	if (selection.length !== 1 || node === undefined) {
+		send({ type: "relaunch-refused", by: "selection" });
+		return;
+	}
+	if (!removeReviewRelaunch(node)) {
+		send({ type: "relaunch-refused", by: "figma" });
+		return;
+	}
+	try {
+		const key = linkKey(node.id);
+		if (key !== undefined) {
+			await figma.clientStorage.deleteAsync(key);
+		}
+	} catch {
+		// A link without a button is never followed: the button opens the link only from a selection that holds it.
+	}
+	sendSelection();
+}
+
+/** The relaunch button opens the panel on the latest feedback of the selected node, when this device knows the item. */
+async function openRelaunched() {
+	const { selection } = figma.currentPage;
+	const [node] = selection;
+	if (figma.command !== RELAUNCH_COMMAND || selection.length !== 1 || node === undefined) {
+		return;
+	}
+	try {
+		const key = linkKey(node.id);
+		const link = key === undefined ? undefined : parseLink(await figma.clientStorage.getAsync(key));
+		if (link !== undefined) {
+			send({ type: "feedback", link });
+		}
+	} catch {
+		// The panel opens on the selection.
+	}
+}
 
 const position = panelPosition();
 figma.showUI(__html__, {
@@ -78,6 +174,7 @@ async function saveSize(previous: Promise<void>, size: typeof DEFAULT_SIZE) {
 void restoreSize();
 figma.on("selectionchange", sendSelection);
 sendSelection();
+void openRelaunched();
 
 const sessionStore = createClientSessionStore(
 	figma.clientStorage,
@@ -129,24 +226,28 @@ figma.ui.on("message", (value: unknown) => {
 		void showCitation(message.id, message.nodes);
 		return;
 	}
-	if (message.type === "preview") {
-		// The Design capture is a later unit (PLUGIN-DESIGN § 8, F3).
-		send({
-			type: "preview",
-			result:
-				figma.editorType === "figjam"
-					? { kind: "DOCUMENT", ...preview(figma.currentPage.selection, message) }
-					: { kind: "NOT_FIGJAM" },
-		});
+	if (message.type === "remove-relaunch") {
+		void removeRelaunch();
+		return;
+	}
+	if (message.type === "reviewed") {
+		void markReviewed(message);
 		return;
 	}
 	const { selection } = figma.currentPage;
-	const node = selection.length === 1 ? selection[0] : undefined;
+	const [only] = selection;
+	// The Design capture is a later unit (PLUGIN-DESIGN § 8, F3).
 	send({
-		type: "relaunch",
+		type: "preview",
 		result:
-			node === undefined || !TAGGABLE.has(node.type)
-				? "NOT_ONE_TAGGABLE_NODE"
-				: setReviewRelaunch(node, message.enabled),
+			figma.editorType === "figjam"
+				? {
+						kind: "DOCUMENT",
+						...(selection.length === 1 && only !== undefined && TAGGABLE.has(only.type)
+							? { root: only.id }
+							: {}),
+						...preview(selection, message),
+					}
+				: { kind: "NOT_FIGJAM" },
 	});
 });
