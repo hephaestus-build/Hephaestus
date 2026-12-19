@@ -8,6 +8,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.agentruns.practices.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelAdmission;
 import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.LlmConnectionRepository;
 import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.LlmModelPrice;
 import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.LlmModelPriceRepository;
@@ -15,9 +16,9 @@ import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.LlmModelRepository;
 import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.LlmModelResolver;
 import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.PricingMode;
 import de.tum.cit.aet.hephaestus.aimodels.agent.config.ModelPurpose;
+import de.tum.cit.aet.hephaestus.aimodels.agent.config.RunModelPortFixtures;
 import de.tum.cit.aet.hephaestus.aimodels.agent.config.WorkspaceModelAssignment;
 import de.tum.cit.aet.hephaestus.aimodels.agent.config.WorkspaceModelAssignmentRepository;
-import de.tum.cit.aet.hephaestus.aimodels.agent.usage.LlmAdmissionService;
 import de.tum.cit.aet.hephaestus.observability.LogCapture;
 import de.tum.cit.aet.hephaestus.reviews.agent.adapter.ReviewJobService;
 import de.tum.cit.aet.hephaestus.reviews.agent.runtime.PiResultParser;
@@ -91,7 +92,7 @@ class ReviewMethodPersistenceIntegrationTest extends BaseIntegrationTest {
     private ReviewMethodVerifier methods;
 
     @Autowired
-    private LlmAdmissionService admission;
+    private RunModelAdmission runModels;
 
     @Autowired
     private TransactionTemplate transactions;
@@ -264,7 +265,8 @@ class ReviewMethodPersistenceIntegrationTest extends BaseIntegrationTest {
         binding.setInstanceModel(model);
         binding.setEnabled(true);
         var savedBinding = bindings.saveAndFlush(binding);
-        var frozen = transactions.execute(status -> methods.freeze(savedBinding));
+        var frozen = transactions.execute(status -> methods.freeze(
+                RunModelPortFixtures.route(Objects.requireNonNull(workspace.getId()), savedBinding, resolver)));
         var slots = List.of(
                 new BoundModelSlot("review", ModelKind.CHAT, frozen),
                 new BoundModelSlot("chat", ModelKind.CHAT, null),
@@ -293,9 +295,11 @@ class ReviewMethodPersistenceIntegrationTest extends BaseIntegrationTest {
                 ReviewMethod.class);
         assertThat(stored).isEqualTo(method);
         var policy = mock(ReviewMemberAiPolicy.class);
-        when(policy.binding(any())).thenReturn(Optional.of(savedBinding));
-        var queue = new ReviewJobService(
-                jobs, guard, assignments, assignmentStore, policy, resolver, mapper, admission, methods, agentRuns);
+        when(policy.route(any()))
+                .thenReturn(Optional.of(
+                        RunModelPortFixtures.route(Objects.requireNonNull(workspace.getId()), savedBinding, resolver)));
+        var queue =
+                new ReviewJobService(jobs, guard, assignments, assignmentStore, policy, runModels, methods, agentRuns);
         UUID jobId = Objects.requireNonNull(transactions.execute(status -> {
             var review = snapshots.find(workspace.getId(), reviewId).orElseThrow();
             return queue.enqueue(review, 978006L, List.of(new ReviewAssignmentId(reviewId, 978004L, 978006L)));

@@ -430,8 +430,9 @@ abstract class ScanEndToEndFixtures extends AbstractWorkspaceIntegrationTest {
         runtime.reportPromptTokens(1_000);
         long calls = budget.callCap(1);
         long input = Math.min(AgentRuntimeTestSupport.CONTEXT_WINDOW, gateway.maxRequestBytes());
-        return ScanBudget.cost(
-                        AgentRuntimeTestSupport.PRICE, calls * input, calls * AgentRuntimeTestSupport.MAX_OUTPUT_TOKENS)
+        return AgentRuntimeTestSupport.PRICE
+                .reservation(calls * input, calls * AgentRuntimeTestSupport.MAX_OUTPUT_TOKENS)
+                .orElseThrow()
                 .add(BigDecimal.valueOf(calls).movePointLeft(6))
                 .setScale(4, RoundingMode.UP);
     }

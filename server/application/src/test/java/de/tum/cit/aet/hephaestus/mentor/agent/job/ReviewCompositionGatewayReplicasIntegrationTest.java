@@ -28,6 +28,7 @@ import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunLease;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelAdmission;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxKind;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxes;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.SandboxOwnerFixtures;
@@ -137,6 +138,9 @@ class ReviewCompositionGatewayReplicasIntegrationTest extends BaseIntegrationTes
 
     @Autowired
     private ObjectMapper mapper;
+
+    @Autowired
+    private RunModelAdmission runModels;
 
     private ReviewJob job;
     private AgentRunFence fence;
@@ -339,11 +343,7 @@ class ReviewCompositionGatewayReplicasIntegrationTest extends BaseIntegrationTes
         var claims = mock(ReviewJobClaimService.class);
         when(claims.claimLeased(fence))
                 .thenReturn(Optional.of(new ReviewJobClaimService.ClaimResult(
-                        job,
-                        fence,
-                        ConfigSnapshot.fromJson(job.getConfigSnapshot(), mapper),
-                        "test.item",
-                        CompositionStop.BUDGET)));
+                        job, fence, runModels.read(job.getConfigSnapshot()), "test.item", CompositionStop.BUDGET)));
         var admission = mock(ResultAdmissionService.class);
         when(admission.composing(fence))
                 .thenAnswer(call -> new ResultAdmissionService.Composing(

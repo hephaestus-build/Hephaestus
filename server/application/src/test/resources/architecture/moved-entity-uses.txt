@@ -16,8 +16,6 @@ de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewSandboxRuns -> de.tum.cit.aet.
 
 # AI Models owns aimodels.agent.config.WorkspaceModelAssignment. Pass its id or a value instead of the row.
 de.tum.cit.aet.hephaestus.mentor.agent.conversation.turn.ConversationAdmission -> de.tum.cit.aet.hephaestus.aimodels.agent.config.WorkspaceModelAssignment x1
-de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobClaimService -> de.tum.cit.aet.hephaestus.aimodels.agent.config.WorkspaceModelAssignment x3
-de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewMemberAiPolicy -> de.tum.cit.aet.hephaestus.aimodels.agent.config.WorkspaceModelAssignment x3
 
 # Connections owns connections.integration.core.connection.Connection. Pass its id or a value instead of the row.
 de.tum.cit.aet.hephaestus.integration.core.webhook.ProviderEventReceiver -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.Connection x15
