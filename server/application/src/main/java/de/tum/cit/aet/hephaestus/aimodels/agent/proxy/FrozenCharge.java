@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.reviews.agent.job;
+package de.tum.cit.aet.hephaestus.aimodels.agent.proxy;
 
 import de.tum.cit.aet.hephaestus.aimodels.agent.config.FrozenModel;
 import de.tum.cit.aet.hephaestus.aimodels.agent.usage.LlmPriceSnapshot;
@@ -11,13 +11,13 @@ import org.jspecify.annotations.Nullable;
  *
  * @param model the upstream model id the ledger row names; {@code null} when the attempt froze no readable model
  */
-public record FrozenCharge(@Nullable String model, LlmPriceSnapshot price) {
+record FrozenCharge(@Nullable String model, LlmPriceSnapshot price) {
 
     /** The charge of a model whose price cannot be recovered: instance-funded and unpriced, so it reads unknown. */
-    public static final FrozenCharge UNKNOWN = new FrozenCharge(null, LlmPriceSnapshot.unpricedInstance());
+    static final FrozenCharge UNKNOWN = new FrozenCharge(null, LlmPriceSnapshot.unpricedInstance());
 
     /** The charge of one frozen model; a model admitted without a price stays unpriced. */
-    public static FrozenCharge of(FrozenModel model) {
+    static FrozenCharge of(FrozenModel model) {
         LlmPriceSnapshot price = model.priceSnapshot();
         return new FrozenCharge(model.upstreamModelId(), price != null ? price : LlmPriceSnapshot.unpricedInstance());
     }

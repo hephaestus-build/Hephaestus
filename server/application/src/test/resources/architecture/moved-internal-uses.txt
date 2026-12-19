@@ -287,26 +287,6 @@ de.tum.cit.aet.hephaestus.reviews.agent.practice.PracticePiAdapter -> de.tum.cit
 de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewAttemptPreparation -> de.tum.cit.aet.hephaestus.agentruns.practice.PracticeSandboxSpec x11
 de.tum.cit.aet.hephaestus.reviews.agent.practice.PracticePiAdapter -> de.tum.cit.aet.hephaestus.agentruns.practice.PracticeSandboxSpec x2
 
-# Agent Runs is open and has no interface with agentruns.proxy.ProxyAttempt yet.
-de.tum.cit.aet.hephaestus.aimodels.agent.productfeedback.DraftReportSandboxRun -> de.tum.cit.aet.hephaestus.agentruns.proxy.ProxyAttempt x2
-de.tum.cit.aet.hephaestus.aimodels.agent.proxy.JobTokenAuthenticationFilter -> de.tum.cit.aet.hephaestus.agentruns.proxy.ProxyAttempt x8
-de.tum.cit.aet.hephaestus.aimodels.agent.proxy.LlmProxyController -> de.tum.cit.aet.hephaestus.agentruns.proxy.ProxyAttempt x13
-de.tum.cit.aet.hephaestus.aimodels.agent.proxy.ProxyIdentity -> de.tum.cit.aet.hephaestus.agentruns.proxy.ProxyAttempt x15
-de.tum.cit.aet.hephaestus.aimodels.agent.proxy.ProxyRoutingService -> de.tum.cit.aet.hephaestus.agentruns.proxy.ProxyAttempt x25
-de.tum.cit.aet.hephaestus.mentor.agent.composer.ReviewComposeSandboxKind -> de.tum.cit.aet.hephaestus.agentruns.proxy.ProxyAttempt x2
-de.tum.cit.aet.hephaestus.mentor.agent.conversation.host.TurnSandboxRunKind -> de.tum.cit.aet.hephaestus.agentruns.proxy.ProxyAttempt x2
-de.tum.cit.aet.hephaestus.mentor.agent.proxy.ResultAdmissionController -> de.tum.cit.aet.hephaestus.agentruns.proxy.ProxyAttempt x4
-de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewSandboxRuns -> de.tum.cit.aet.hephaestus.agentruns.proxy.ProxyAttempt x2
-
-# Agent Runs is open and has no interface with agentruns.proxy.ProxyAttempt$Caller yet.
-de.tum.cit.aet.hephaestus.aimodels.agent.productfeedback.DraftReportSandboxRun -> de.tum.cit.aet.hephaestus.agentruns.proxy.ProxyAttempt$Caller x1
-de.tum.cit.aet.hephaestus.aimodels.agent.proxy.JobTokenAuthenticationFilter -> de.tum.cit.aet.hephaestus.agentruns.proxy.ProxyAttempt$Caller x1
-de.tum.cit.aet.hephaestus.aimodels.agent.proxy.ProxyIdentity -> de.tum.cit.aet.hephaestus.agentruns.proxy.ProxyAttempt$Caller x4
-de.tum.cit.aet.hephaestus.aimodels.agent.proxy.ProxyIdentity$1 -> de.tum.cit.aet.hephaestus.agentruns.proxy.ProxyAttempt$Caller x7
-de.tum.cit.aet.hephaestus.mentor.agent.composer.ReviewComposeSandboxKind -> de.tum.cit.aet.hephaestus.agentruns.proxy.ProxyAttempt$Caller x1
-de.tum.cit.aet.hephaestus.mentor.agent.conversation.host.TurnSandboxRunKind -> de.tum.cit.aet.hephaestus.agentruns.proxy.ProxyAttempt$Caller x1
-de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewSandboxRuns -> de.tum.cit.aet.hephaestus.agentruns.proxy.ProxyAttempt$Caller x1
-
 # Agent Runs is open and has no interface with agentruns.run.AgentRun yet.
 de.tum.cit.aet.hephaestus.aimodels.agent.productfeedback.DraftReportRuns -> de.tum.cit.aet.hephaestus.agentruns.run.AgentRun x1
 de.tum.cit.aet.hephaestus.aimodels.agent.productfeedback.DraftReportSandboxRun -> de.tum.cit.aet.hephaestus.agentruns.run.AgentRun x3
@@ -770,9 +750,6 @@ de.tum.cit.aet.hephaestus.mentor.agent.conversation.ConversationLlmConfig -> de.
 # AI Models is open and has no interface with aimodels.agent.catalog.ResolvedLlmModel yet.
 de.tum.cit.aet.hephaestus.mentor.agent.conversation.ConversationLlmConfig -> de.tum.cit.aet.hephaestus.aimodels.agent.catalog.ResolvedLlmModel x6
 
-# AI Models is open and has no interface with aimodels.agent.config.FrozenModel yet.
-de.tum.cit.aet.hephaestus.reviews.agent.job.FrozenCharge -> de.tum.cit.aet.hephaestus.aimodels.agent.config.FrozenModel x3
-
 # AI Models is open and has no interface with aimodels.agent.config.MemberAiRoutingAdapter yet.
 de.tum.cit.aet.hephaestus.mentor.agent.conversation.turn.ConversationAdmission -> de.tum.cit.aet.hephaestus.aimodels.agent.config.MemberAiRoutingAdapter x4
 
@@ -789,9 +766,6 @@ de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewPoolAdmission$ReviewPass -> de
 # AI Models is open and has no interface with aimodels.agent.proxy.ProviderOutage yet.
 de.tum.cit.aet.hephaestus.reviews.agent.job.ProviderOutages -> de.tum.cit.aet.hephaestus.aimodels.agent.proxy.ProviderOutage x10
 de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewAttemptResults -> de.tum.cit.aet.hephaestus.aimodels.agent.proxy.ProviderOutage x1
-
-# AI Models is open and has no interface with aimodels.agent.proxy.ProxyIdentity yet.
-de.tum.cit.aet.hephaestus.mentor.agent.proxy.ResultAdmissionController -> de.tum.cit.aet.hephaestus.aimodels.agent.proxy.ProxyIdentity x3
 
 # AI Models is open and has no interface with aimodels.agent.usage.AdmittedLlmModel yet.
 de.tum.cit.aet.hephaestus.mentor.agent.conversation.ConversationLlmConfig -> de.tum.cit.aet.hephaestus.aimodels.agent.usage.AdmittedLlmModel x4
@@ -811,7 +785,6 @@ de.tum.cit.aet.hephaestus.mentor.agent.conversation.turn.ConversationTurnStarter
 # AI Models is open and has no interface with aimodels.agent.usage.LlmPriceSnapshot yet.
 de.tum.cit.aet.hephaestus.mentor.agent.conversation.ConversationLlmConfig -> de.tum.cit.aet.hephaestus.aimodels.agent.usage.LlmPriceSnapshot x3
 de.tum.cit.aet.hephaestus.mentor.agent.conversation.turn.ConversationTurnStarter -> de.tum.cit.aet.hephaestus.aimodels.agent.usage.LlmPriceSnapshot x1
-de.tum.cit.aet.hephaestus.reviews.agent.job.FrozenCharge -> de.tum.cit.aet.hephaestus.aimodels.agent.usage.LlmPriceSnapshot x5
 
 # AI Models is open and has no interface with aimodels.agent.usage.LlmUsageEventRepository yet.
 de.tum.cit.aet.hephaestus.mentor.agent.conversation.turn.ConversationTurnCompletion -> de.tum.cit.aet.hephaestus.aimodels.agent.usage.LlmUsageEventRepository x4
@@ -950,9 +923,6 @@ de.tum.cit.aet.hephaestus.mentor.agent.proxy.ResultAdmissionController -> de.tum
 
 # Reviews is open and has no interface with reviews.agent.job.CompositionAttemptEnded yet.
 de.tum.cit.aet.hephaestus.mentor.agent.job.CompositionInputsRelease -> de.tum.cit.aet.hephaestus.reviews.agent.job.CompositionAttemptEnded x3
-
-# Reviews is open and has no interface with reviews.agent.job.FrozenCharge yet.
-de.tum.cit.aet.hephaestus.aimodels.agent.proxy.ProxyCallLedger -> de.tum.cit.aet.hephaestus.reviews.agent.job.FrozenCharge x9
 
 # Reviews is open and has no interface with reviews.agent.job.HandoffExpiry yet.
 de.tum.cit.aet.hephaestus.mentor.agent.job.WorkPlaceHandoffExpiry -> de.tum.cit.aet.hephaestus.reviews.agent.job.HandoffExpiry x1

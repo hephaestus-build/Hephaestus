@@ -769,15 +769,15 @@ void test("openai-responses times a call across an adapter request retry and wai
 });
 
 void test("the runner and the gateway share the text of the attempt-ended refusal", () => {
-	const filterSource = readFileSync(
+	const attemptSource = readFileSync(
 		new URL(
-			"../../../main/java/de/tum/cit/aet/hephaestus/aimodels/agent/proxy/JobTokenAuthenticationFilter.java",
+			"../../../main/java/de/tum/cit/aet/hephaestus/agentruns/proxy/ProxyAttempt.java",
 			import.meta.url,
 		),
 		"utf8",
 	);
 	const literal = /static final String ATTEMPT_ENDED\s*=\s*(?<literal>"(?:[^"\\]|\\.)*");/u.exec(
-		filterSource,
+		attemptSource,
 	)?.groups?.literal;
 	assert.ok(literal !== undefined, "the gateway owns the attempt-ended refusal");
 	assert.equal(

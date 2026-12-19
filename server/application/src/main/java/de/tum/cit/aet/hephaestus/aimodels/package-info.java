@@ -14,6 +14,7 @@
             "accounts::auth-types",
             "agentruns",
             "agentruns::integration-core-spi",
+            "agentruns::proxy",
             "agentruns::run-model",
             "agentruns::spi",
             "core",

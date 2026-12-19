@@ -30,6 +30,7 @@
             // A team review's ending posts its fixed line, and an answer's receipt reads its sources, through the
             // conversation's ports.
             // The review keys point at practices: sfk_mentor_event_review and sfk_mentor_request_review.
+            "agentruns::proxy",
             "agentruns::run-model",
             "agentruns::spi",
             "delivery::spi",

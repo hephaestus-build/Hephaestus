@@ -2,11 +2,11 @@ package de.tum.cit.aet.hephaestus.mentor.agent.proxy;
 
 import de.tum.cit.aet.hephaestus.agentruns.context.AttemptFolderBusyException;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRoute;
+import de.tum.cit.aet.hephaestus.agentruns.proxy.GatewayCaller;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunAuthority;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
 import de.tum.cit.aet.hephaestus.agentruns.run.ReadsContext;
 import de.tum.cit.aet.hephaestus.agentruns.run.StaleRunException;
-import de.tum.cit.aet.hephaestus.aimodels.agent.proxy.ProxyIdentity;
 import de.tum.cit.aet.hephaestus.core.authority.AuthorityBoundary;
 import de.tum.cit.aet.hephaestus.core.authority.AuthorityRefusedException;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnAgentRuntime;
@@ -162,7 +162,7 @@ public class ResultAdmissionController {
      * sources, and an attempt token reaches no {@code SandboxRun} resolver, so the route rechecks it here.
      */
     private ResultAdmissionService.AdmissionIdentity attemptOf(Authentication authentication) {
-        if (!(authentication.getPrincipal() instanceof ProxyIdentity identity) || identity.job() == null)
+        if (!(authentication.getPrincipal() instanceof GatewayCaller identity) || identity.job() == null)
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Review job credential required");
         var job = identity.job();
         var attempt = new ResultAdmissionService.AdmissionIdentity(
