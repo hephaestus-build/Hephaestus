@@ -198,7 +198,7 @@ de.tum.cit.aet.hephaestus.mentor.agent.job.ReviewCompositionContinuation -> de.t
 de.tum.cit.aet.hephaestus.mentor.agent.context.providers.conversation.ReviewAttemptsContentSource -> de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewAttemptHistory x3
 
 # Reviews is open and has no interface with reviews.agent.job.ReviewAttemptHistory$RetainedAttempt yet.
-de.tum.cit.aet.hephaestus.mentor.agent.context.providers.conversation.ReviewAttemptsContentSource -> de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewAttemptHistory$RetainedAttempt x16
+de.tum.cit.aet.hephaestus.mentor.agent.context.providers.conversation.ReviewAttemptsContentSource -> de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewAttemptHistory$RetainedAttempt x15
 
 # Reviews is open and has no interface with reviews.agent.job.ReviewCompositionBasis yet.
 de.tum.cit.aet.hephaestus.mentor.agent.handler.WorkPlaceHandoffEnrolment -> de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewCompositionBasis x2
