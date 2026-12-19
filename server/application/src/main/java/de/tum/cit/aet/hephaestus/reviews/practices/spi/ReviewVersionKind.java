@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.reviews.practices.spi;
 
-
 /** What a review pinned (ADR 0167 decision 2). */
 public enum ReviewVersionKind {
     /** A repository at a commit, with the evidence pinned beside it. A scan reviews one. */

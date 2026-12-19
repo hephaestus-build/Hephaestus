@@ -31,8 +31,8 @@ PostgreSQL holds all Hephaestus state in three workspace-scoped tables:
 
 A thread is a `conversation` row with `parent_conversation_id` and `parent_entry_id`.
 It forks the main conversation at that entry.
-The `conversation` module owns these tables, their services, and the path builder.
-The `agent.conversation` packages own TURN run admission, sandbox context, and the web API.
+The `mentor.conversation` package owns these tables, their services, and the path builder.
+The `mentor.agent.conversation` packages own TURN run admission, sandbox context, and the web API.
 
 An entry that Pi wrote keeps the Pi session entry verbatim in `payload`.
 The server derives the kind from the Pi entry (`ConversationPiEntries.kind`).
@@ -661,7 +661,7 @@ A path with no source gets `404`. a source can return its own `NOT_FOUND` result
 
 #### Context loaders
 
-A [context loader](/contributor/practice-review-glossary#runtime-terms) (`integration.core.spi.ContextLoader`) prepares a heavy item on request:
+A [context loader](/contributor/practice-review-glossary#runtime-terms) (`work.integration.core.spi.ContextLoader`) prepares a heavy item on request:
 
 - `prefix()` is the folder path that the loader owns, for example `repos/`.
 - `index(workspaceId, accountId)` returns the loader's section of INDEX.md.
@@ -953,7 +953,7 @@ Its folder holds only the documents that [Context folder](#context-folder) lists
 ### Context documents
 
 A context document is one file under `inputs/context/` in the [context folder](#context-folder).
-An `evidence.capture.ContentSource` builds each document from a `ConversationContextRequest`: the workspace, the account, the conversation, and the question.
+An `work.evidence.capture.ContentSource` builds each document from a `ConversationContextRequest`: the workspace, the account, the conversation, and the question.
 `ConversationContextKeys` lists the fixed keys.
 INDEX.md gives Hephaestus one line about each built document (`ContextFolderIndex`).
 That index is the only description of the documents.
@@ -963,8 +963,8 @@ The source of each document is in the module that owns its data:
 
 | Document under `inputs/context/` | Source |
 | --- | --- |
-| `user.json`, `workspace.json`, `practice_catalog.json`, `practice_profile.json`, `delivered_feedback.json` with the item path `delivered_feedback/<id>`, `prepared_conversation_feedback.json` | `agent/context/providers/conversation/` |
-| `results_history.json` and `review_attempts.json`, and the item paths `results_history/<id>` and `review_attempts/<kind>/<id>` | `ResultHistoryContentSource` and `ReviewAttemptsContentSource` in `agent/context/providers/conversation/` |
+| `user.json`, `workspace.json`, `practice_catalog.json`, `practice_profile.json`, `delivered_feedback.json` with the item path `delivered_feedback/<id>`, `prepared_conversation_feedback.json` | `mentor/agent/context/providers/conversation/` |
+| `results_history.json` and `review_attempts.json`, and the item paths `results_history/<id>` and `review_attempts/<kind>/<id>` | `ResultHistoryContentSource` and `ReviewAttemptsContentSource` in `mentor/agent/context/providers/conversation/` |
 | `recent_authored_work.json`, `activity.json`, `merge_readiness.json`, and the item paths `merge_readiness/<id>` and `issue/<id>` | `integration/scm/context/` |
 | `slack_conversations.json` | `integration/slack/capture/SlackThreadsCaptureSource` |
 | `outline_docs.json` | `integration/outline/capture/DocumentCaptureSource` |

@@ -404,7 +404,8 @@ class McpTeamProjectToolIntegrationTest extends RealAuthIntegrationTest {
         assertThat(repeated).isEqualTo(setup);
         assertThat(setupsOf(team)).containsExactly(setup);
         assertThat(audit(team)).hasSize(1);
-        AuditedRequestCheck.acceptUnchanged(tool("de.tum.cit.aet.hephaestus.workspaces.practices.mcp.SetTeamReviewSetupTool"), "call");
+        AuditedRequestCheck.acceptUnchanged(
+                tool("de.tum.cit.aet.hephaestus.workspaces.practices.mcp.SetTeamReviewSetupTool"), "call");
     }
 
     @Test
@@ -446,7 +447,8 @@ class McpTeamProjectToolIntegrationTest extends RealAuthIntegrationTest {
                                 "old_value",
                                 "{\"reviewSetupId\":\"%s\",\"practiceIds\":[%d]}".formatted(setup, practice))
                         .containsEntry("new_value", "{\"reviewSetupId\":null,\"practiceIds\":null}"));
-        AuditedRequestCheck.acceptUnchanged(tool("de.tum.cit.aet.hephaestus.workspaces.practices.mcp.RemoveTeamReviewSetupTool"), "call");
+        AuditedRequestCheck.acceptUnchanged(
+                tool("de.tum.cit.aet.hephaestus.workspaces.practices.mcp.RemoveTeamReviewSetupTool"), "call");
     }
 
     @Test
@@ -619,7 +621,8 @@ class McpTeamProjectToolIntegrationTest extends RealAuthIntegrationTest {
         assertThat(sameAgain).isEqualTo(webAgain.id());
         assertThat(setupsOf(team)).containsExactly(web.id(), other, webAgain.id());
         assertThat(audit(team)).hasSize(3);
-        AuditedRequestCheck.acceptUnchanged(tool("de.tum.cit.aet.hephaestus.workspaces.practices.mcp.SetTeamReviewSetupTool"), "call");
+        AuditedRequestCheck.acceptUnchanged(
+                tool("de.tum.cit.aet.hephaestus.workspaces.practices.mcp.SetTeamReviewSetupTool"), "call");
     }
 
     @Test

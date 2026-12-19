@@ -18,14 +18,16 @@ class CopyGuardrailsWriteNothingArchTest extends HephaestusArchitectureTest {
                 .that()
                 .resideInAPackage(BASE_PACKAGE + ".reviews.practices.guardrail..")
                 .should()
-                .transitivelyDependOnClassesThat(resideInAnyPackage(
-                        "jakarta.persistence..",
-                        "org.springframework.data..",
-                        "org.springframework.jdbc..",
-                        "org.springframework.transaction..",
-                        BASE_PACKAGE + ".[mentor.practices.feedback|reviews.practices.feedback]..",
-                        BASE_PACKAGE + ".core.action..",
-                        BASE_PACKAGE + ".[agentruns.integration|connections.integration|delivery.integration|integration|mentor.integration|reviews.integration|work.integration|workspaces.integration].."))
+                .transitivelyDependOnClassesThat(
+                        resideInAnyPackage(
+                                "jakarta.persistence..",
+                                "org.springframework.data..",
+                                "org.springframework.jdbc..",
+                                "org.springframework.transaction..",
+                                BASE_PACKAGE + ".[mentor.practices.feedback|reviews.practices.feedback]..",
+                                BASE_PACKAGE + ".core.action..",
+                                BASE_PACKAGE
+                                        + ".[agentruns.integration|connections.integration|delivery.integration|integration|mentor.integration|reviews.integration|work.integration|workspaces.integration].."))
                 .because("a guardrail returns its refusal and writes no copy state")
                 .check(classes);
     }

@@ -141,7 +141,8 @@ class ModuleBoundaryTest extends HephaestusArchitectureTest {
                     .resideInAPackage("de.tum.cit.aet.hephaestus.integration.scm.domain..")
                     .should()
                     .dependOnClassesThat()
-                    .resideInAPackage("de.tum.cit.aet.hephaestus.[work.workspace..|workspaces|workspaces.adapter..|workspaces.audit..|workspaces.authorization..|workspaces.context..|workspaces.dto..|workspaces.events..|workspaces.exception..|workspaces.mcp..|workspaces.metrics..|workspaces.onboarding..|workspaces.settings..|workspaces.spi..|workspaces.validation..]")
+                    .resideInAPackage(
+                            "de.tum.cit.aet.hephaestus.[work.workspace..|workspaces|workspaces.adapter..|workspaces.audit..|workspaces.authorization..|workspaces.context..|workspaces.dto..|workspaces.events..|workspaces.exception..|workspaces.mcp..|workspaces.metrics..|workspaces.onboarding..|workspaces.settings..|workspaces.spi..|workspaces.validation..]")
                     .because("Vendor-neutral SCM domain must depend on SPIs, not workspace implementation. "
                             + "Vendor adapters (scm.github/scm.gitlab) are exempt — they bridge workspace concerns.");
             rule.check(classes);

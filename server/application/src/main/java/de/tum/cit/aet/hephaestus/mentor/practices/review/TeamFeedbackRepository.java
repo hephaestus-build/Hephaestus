@@ -25,7 +25,8 @@ public interface TeamFeedbackRepository extends Repository<TeamFeedback, UUID> {
     /** The recorded outcome of one review. */
     record Outcome(TeamFeedbackState state, @Nullable String stopReason) {}
 
-    @Query("SELECT new de.tum.cit.aet.hephaestus.mentor.practices.review.TeamFeedbackRepository$Outcome(f.state, f.stopReason)"
-            + " FROM TeamFeedback f WHERE f.reviewId = :reviewId AND f.workspaceId = :workspaceId")
+    @Query(
+            "SELECT new de.tum.cit.aet.hephaestus.mentor.practices.review.TeamFeedbackRepository$Outcome(f.state, f.stopReason)"
+                    + " FROM TeamFeedback f WHERE f.reviewId = :reviewId AND f.workspaceId = :workspaceId")
     Optional<Outcome> findOutcome(@Param("workspaceId") long workspaceId, @Param("reviewId") UUID reviewId);
 }

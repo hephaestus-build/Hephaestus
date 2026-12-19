@@ -31,8 +31,10 @@ class SourceCatalogCoverageTest {
         // The tier's shared import, tests included. A separate import of these packages would sit in the one
         // architecture JVM next to the shared ones.
         return HephaestusArchitectureTest.classesWithTests
-                .that(resideInAnyPackage(
-                        "de.tum.cit.aet.hephaestus.[agentruns.integration|connections.integration|delivery.integration|integration|mentor.integration|reviews.integration|work.integration|workspaces.integration]..", "de.tum.cit.aet.hephaestus.[agentruns.context|mentor.agent.context|reviews.agent.context|work.agent.context].."))
+                .that(
+                        resideInAnyPackage(
+                                "de.tum.cit.aet.hephaestus.[agentruns.integration|connections.integration|delivery.integration|integration|mentor.integration|reviews.integration|work.integration|workspaces.integration]..",
+                                "de.tum.cit.aet.hephaestus.[agentruns.context|mentor.agent.context|reviews.agent.context|work.agent.context].."))
                 .stream()
                 .map(JavaClass::reflect)
                 .filter(type -> !type.isInterface() && !Modifier.isAbstract(type.getModifiers()))

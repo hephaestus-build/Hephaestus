@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.work.integration.core.spi;
 
-
 /**
  * The repository-scoped entity whose pagination cursor a {@link BackfillStateProvider}
  * persists, keyed by {@code syncTargetId}.

@@ -17,7 +17,8 @@ final class CriteriaCaseSelection {
 
     static final String PROPERTY = "hephaestus.live.criteriaCases";
 
-    static final String SOURCE = "de.tum.cit.aet.hephaestus.agentruns.practice.live.CriteriaCaseSelection#criteriaCases";
+    static final String SOURCE =
+            "de.tum.cit.aet.hephaestus.agentruns.practice.live.CriteriaCaseSelection#criteriaCases";
 
     static final String NAME = "{argumentSetName}";
 

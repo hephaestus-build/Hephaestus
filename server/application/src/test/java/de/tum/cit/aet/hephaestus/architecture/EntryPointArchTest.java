@@ -21,18 +21,24 @@ class EntryPointArchTest extends HephaestusArchitectureTest {
     private static final Pattern ENTRY_POINT = Pattern.compile(".*(?:Intake|Ingress|Scheduler|Driver)");
 
     /** The provider adapters translate a provider's own doors; the kernel {@code integration.core} is not one. */
-    private static final Pattern ADAPTER = Pattern.compile(
-            Pattern.quote(BASE_PACKAGE) + "\\.integration\\.(?!(?:core|identity)(?:\\.|$))[a-z]+(?:\\..*)?");
+    private static final Pattern ADAPTER = Pattern.compile(Pattern.quote(BASE_PACKAGE)
+            + "(?:\\.[a-z]+)?\\.integration\\.(?!(?:core|identity)(?:\\.|$))[a-z]+(?:\\..*)?");
 
     private static final List<String> DOMAIN_MODULES = List.of(
             "practices",
+            "agentruns.job",
+            "agentruns.practices",
+            "calibration",
             "mentor",
-            "conversation",
-            "agent.job",
-            "agent.scan",
+            "reviews",
+            "delivery.practices",
+            "workspaces.practices",
             "operations.productfeedback",
             "operations.practices.usage",
             "operations.conversation.support");
+
+    /** Agent code that the ten-owner move brought into the Mentor. The rule covers its jobs, as before the move. */
+    private static final Pattern AGENT_RUNTIME = Pattern.compile("mentor\\.agent\\.(?!job\\.).*");
 
     @Test
     void shouldAddNoNewEntryPointOrScheduler() {
@@ -58,9 +64,13 @@ class EntryPointArchTest extends HephaestusArchitectureTest {
                 .isTrue();
         assertThat(ADAPTER.matcher(BASE_PACKAGE + ".integration.core.consumer").matches())
                 .isFalse();
-        assertThat(ADAPTER.matcher(BASE_PACKAGE + ".integration.identity").matches())
+        assertThat(ADAPTER.matcher(BASE_PACKAGE + ".connections.integration.identity")
+                        .matches())
                 .isFalse();
         assertThat(scheduled(fixtures)).containsExactly(Sweeps.class.getName() + ".sweep");
+        assertThat(List.of("mentor.agent.job.Sweeps.sweep", "mentor.agent.NewSweeps.sweep", "mentor.NewSweeps.sweep"))
+                .filteredOn(EntryPointArchTest::inDomain)
+                .containsExactly("mentor.agent.job.Sweeps.sweep", "mentor.NewSweeps.sweep");
     }
 
     private static List<String> entryPoints(JavaClasses types) {
@@ -75,9 +85,13 @@ class EntryPointArchTest extends HephaestusArchitectureTest {
 
     private static List<String> schedules(JavaClasses types) {
         return scheduled(types).stream()
-                .filter(method -> DOMAIN_MODULES.stream()
-                        .anyMatch(module -> method.startsWith(BASE_PACKAGE + "." + module + ".")))
+                .filter(method -> inDomain(method.substring(BASE_PACKAGE.length() + 1)))
                 .toList();
+    }
+
+    private static boolean inDomain(String method) {
+        return DOMAIN_MODULES.stream().anyMatch(module -> method.startsWith(module + "."))
+                && !AGENT_RUNTIME.matcher(method).matches();
     }
 
     private static List<String> scheduled(JavaClasses types) {

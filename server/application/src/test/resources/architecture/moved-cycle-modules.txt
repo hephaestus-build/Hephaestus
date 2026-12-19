@@ -1,0 +1,11 @@
+# debt: shrink-only
+# Closed modules that share a cycle with an open module (ADR 0188).
+# No change can add a module, with or without a reason. Remove a line when the module leaves the cycle.
+
+# The open verticals and the open integration modules close these cycles.
+connections
+delivery
+mentor
+practices
+work
+workspaces

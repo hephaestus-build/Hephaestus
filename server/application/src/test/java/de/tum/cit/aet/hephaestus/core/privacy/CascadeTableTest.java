@@ -88,23 +88,23 @@ class CascadeTableTest extends BaseUnitTest {
 
     private static final String PACKAGE = "de.tum.cit.aet.hephaestus.";
 
-    private static final String ENTRIES = "conversation.ConversationEntryServiceIntegrationTest#";
-    private static final String LEDGER = "conversation.ConversationLedgerConcurrencyIntegrationTest#";
-    private static final String TURNS = "conversation.ConversationTurnServiceIntegrationTest#";
-    private static final String CONTROLLER = "conversation.ConversationControllerIntegrationTest#";
-    private static final String RETENTION = "conversation.ConversationRetentionIntegrationTest#";
-    private static final String CONTEXT = "conversation.ConversationContextChangesTest#";
+    private static final String ENTRIES = "mentor.conversation.ConversationEntryServiceIntegrationTest#";
+    private static final String LEDGER = "mentor.conversation.ConversationLedgerConcurrencyIntegrationTest#";
+    private static final String TURNS = "mentor.conversation.ConversationTurnServiceIntegrationTest#";
+    private static final String CONTROLLER = "mentor.conversation.ConversationControllerIntegrationTest#";
+    private static final String RETENTION = "mentor.conversation.ConversationRetentionIntegrationTest#";
+    private static final String CONTEXT = "mentor.conversation.ConversationContextChangesTest#";
     private static final String PERSON_ERASURE = "core.privacy.ConversationTurnPersonErasureIntegrationTest#";
     private static final String SANDBOX_ERASURE = "core.privacy.ConversationSandboxErasureIntegrationTest#";
     private static final String SLACK = "integration.slack.conversation.SlackConversationProjectorIntegrationTest#";
-    private static final String SANDBOX_RUNS = "agent.conversation.host.TurnSandboxRunKindIntegrationTest#";
-    private static final String DERIVED_RESULTS = "practices.adapter.ProviderDerivedErasureIntegrationTest#";
-    private static final String BASIS = "conversation.ConversationBasisIntegrationTest#";
-    private static final String ADVICE = "conversation.ConversationAdviceErasureIntegrationTest#";
+    private static final String SANDBOX_RUNS = "mentor.agent.conversation.host.TurnSandboxRunKindIntegrationTest#";
+    private static final String DERIVED_RESULTS = "reviews.practices.adapter.ProviderDerivedErasureIntegrationTest#";
+    private static final String BASIS = "mentor.conversation.ConversationBasisIntegrationTest#";
+    private static final String ADVICE = "mentor.conversation.ConversationAdviceErasureIntegrationTest#";
     private static final String CLAIMED = "core.privacy.ClaimedFeedbackAnswerErasureIntegrationTest#";
-    private static final String OUTLINE_SOURCE = "conversation.OutlineSourceErasureIntegrationTest#";
-    private static final String TEAM = "conversation.TeamMessageRedactionIntegrationTest#";
-    private static final String GUIDANCE = "practices.advice.TeamAdvicePersonDataIntegrationTest#";
+    private static final String OUTLINE_SOURCE = "mentor.conversation.OutlineSourceErasureIntegrationTest#";
+    private static final String TEAM = "mentor.conversation.TeamMessageRedactionIntegrationTest#";
+    private static final String GUIDANCE = "mentor.practices.advice.TeamAdvicePersonDataIntegrationTest#";
 
     private static final String DELETE_PROOF =
             ENTRIES + "shouldEraseEverySummaryAndSearchResultOfAMessageWhenTheDeveloperDeletesIt";
@@ -135,7 +135,7 @@ class CascadeTableTest extends BaseUnitTest {
 
     /** Each source erasure's context change, entered through its cause, and the revocation that a change makes. */
     private static final List<String> CONTEXT_CHANGE_PROOFS = List.of(
-            "integration.core.connection.ConnectionServiceTest#"
+            "connections.integration.core.connection.ConnectionServiceTest#"
                     + "disconnect_erasesUnderTheFenceAndKeepsTheFootprintForTheProviderTeardown",
             "integration.slack.channel.SlackChannelConsentServiceTest#"
                     + "transitionToRevoked_tellsRunningTurnsTheContextChanged",
@@ -159,8 +159,8 @@ class CascadeTableTest extends BaseUnitTest {
 
     /** Every server drops the partial answers of a workspace whose context changed, and so does every stream. */
     private static final List<String> PARTIAL_DROPPED = List.of(
-            "conversation.ConversationTurnProgressTest#shouldDropThePartialAnswersOfAChangedWorkspaceAndKeepOnlyTheFeedbackTheyCalled",
-            "agent.conversation.web.ConversationLiveHubTest#shouldSendNoPartialAnswerReadBeforeAContextChangeAfterIt",
+            "mentor.conversation.ConversationTurnProgressTest#shouldDropThePartialAnswersOfAChangedWorkspaceAndKeepOnlyTheFeedbackTheyCalled",
+            "mentor.agent.conversation.web.ConversationLiveHubTest#shouldSendNoPartialAnswerReadBeforeAContextChangeAfterIt",
             SANDBOX_RUNS + "shouldAnswerBusyWhileAnErasureHoldsTheWorkspacesContextFence",
             SANDBOX_RUNS + "shouldAdmitNoModelCallAfterAContextChangeRevokedTheSandbox");
 
@@ -207,9 +207,9 @@ class CascadeTableTest extends BaseUnitTest {
                     Action.KEEP,
                     List.of(
                             DISCONNECT_PROOF,
-                            "conversation.ConversationContextPathBuilderIntegrationTest#"
+                            "mentor.conversation.ConversationContextPathBuilderIntegrationTest#"
                                     + "shouldStoreAndReplayTheNoteOfAContextToolResultWhenTheAgentSentItsOutput",
-                            "conversation.ConversationContextPathBuilderIntegrationTest#"
+                            "mentor.conversation.ConversationContextPathBuilderIntegrationTest#"
                                     + "shouldReplayAResultThatAnOlderServerStoredWithItsOutputAsItsNote"),
                     "A Slack disconnect erases every tool result that could have copied a message. A turn stores a"
                             + " context tool's result as its note, never its output, and this release's path renders an"
@@ -271,7 +271,7 @@ class CascadeTableTest extends BaseUnitTest {
                     CascadeDependent.PARTIAL_ANSWER,
                     Action.EVICT,
                     List.of(
-                            "agent.conversation.host.TurnSandboxRunKindIntegrationTest#shouldFenceBothReplicasWhenConversationHistoryIsRemoved"),
+                            "mentor.agent.conversation.host.TurnSandboxRunKindIntegrationTest#shouldFenceBothReplicasWhenConversationHistoryIsRemoved"),
                     "An epoch check also rejects old partials while a replica has yet to hear the removal."),
             new Cell(
                     CascadeCause.SOURCE_ERASURE,
@@ -410,7 +410,7 @@ class CascadeTableTest extends BaseUnitTest {
                     CascadeDependent.SANDBOX,
                     Action.REVOKE,
                     List.of(
-                            "agent.conversation.host.TurnSandboxRunKindIntegrationTest#shouldFenceBothReplicasWhenConversationHistoryIsRemoved"),
+                            "mentor.agent.conversation.host.TurnSandboxRunKindIntegrationTest#shouldFenceBothReplicasWhenConversationHistoryIsRemoved"),
                     ""),
             new Cell(
                     CascadeCause.SOURCE_ERASURE,
@@ -511,7 +511,7 @@ class CascadeTableTest extends BaseUnitTest {
                     List.of(
                             "core.privacy.AccountErasureIntegrationTest"
                                     + "#shouldEraseNotMetResultsAndTheirProblemsWithoutTouchingAnotherPersonsResult",
-                            "practices.scan.ScanReportIntegrationTest"
+                            "reviews.practices.scan.ScanReportIntegrationTest"
                                     + "#erasureRemovesProofReferencesAndKeepsLabelledCloseCounts"),
                     "The person's own results go, with their problems, their feedback and the scan-report"
                             + " references to them. Another person's result loses the proof that names the person."),

@@ -14,26 +14,30 @@ import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 import org.springframework.modulith.events.ApplicationModuleListener;
 
 /**
- * Checks the changelog that the move tool generated for the pilot, not the fixture that drives
+ * Checks the changelog that the move tool generated for each move, not the fixture that drives
  * {@code EventPublicationMigrationIntegrationTest}. That test runs real SQL against the rows that the fixture
  * lists. A pair that the fixture omits goes unrun there, and a class that the changelog omits goes unnoticed.
  * This test reads the changelog and the compiled listeners, so it names both gaps. It needs no database.
  */
-class PilotPublicationChangelogTest extends HephaestusArchitectureTest {
+class PublicationMoveChangelogTest extends HephaestusArchitectureTest {
 
     private static final String ROOT = "de.tum.cit.aet.hephaestus.";
     private static final Pattern PAIR = Pattern.compile("\\('([^']+)', '([^']+)'\\)");
     /** The arguments of a string_agg call, with one level of nested parentheses. */
     private static final Pattern AGGREGATE = Pattern.compile("string_agg\\(((?:[^()]|\\([^()]*\\))*)\\)");
 
+    // A listener that arrives after a move never had an old name, so a later one would fail this check. It covers only
+    // the pilot. The fixture of the other move comes from the listeners on both sides of that move.
     @Test
     void shouldRenameExactlyTheClassesThatTheStoredDeliveriesNameWhenThePilotMoves() throws IOException {
-        var forward = pairs(sections()[0]);
+        var forward = pairs(sections("pilot")[0]);
         var participants = new TreeSet<String>();
         for (JavaClass type : classes) {
             for (JavaMethod method : type.getMethods()) {
@@ -51,9 +55,10 @@ class PilotPublicationChangelogTest extends HephaestusArchitectureTest {
                 .isEqualTo(participants);
     }
 
-    @Test
-    void shouldMoveOnlyThePackageOfEachRenamedClass() throws IOException {
-        var forward = pairs(sections()[0]);
+    @ParameterizedTest
+    @ValueSource(strings = {"pilot", "all"})
+    void shouldMoveOnlyThePackageOfEachRenamedClass(String move) throws IOException {
+        var forward = pairs(sections(move)[0]);
         var existing = new TreeSet<String>();
         classesWithTests.forEach(type -> existing.add(type.getFullName()));
 
@@ -69,9 +74,10 @@ class PilotPublicationChangelogTest extends HephaestusArchitectureTest {
         });
     }
 
-    @Test
-    void shouldRestoreTheOldNamesWhenTheChangelogRollsBack() throws IOException {
-        var sections = sections();
+    @ParameterizedTest
+    @ValueSource(strings = {"pilot", "all"})
+    void shouldRestoreTheOldNamesWhenTheChangelogRollsBack(String move) throws IOException {
+        var sections = sections(move);
         var forward = pairs(sections[0]);
         var rollback = pairs(sections[1]);
 
@@ -88,16 +94,18 @@ class PilotPublicationChangelogTest extends HephaestusArchitectureTest {
 
     // PostgreSQL does not promise the input order of an aggregate. A plan can keep the parts in order without the
     // clause, so a database run alone cannot show that it is missing.
-    @Test
-    void shouldJoinTheTokensOfEachListenerIdInTheirOriginalOrderInBothDirections() throws IOException {
-        for (String section : sections()) {
+    @ParameterizedTest
+    @ValueSource(strings = {"pilot", "all"})
+    void shouldJoinTheTokensOfEachListenerIdInTheirOriginalOrderInBothDirections(String move) throws IOException {
+        for (String section : sections(move)) {
             assertTokensInOrder(sql(section));
         }
     }
 
-    @Test
-    void shouldRejectAChangelogThatJoinsTheTokensWithoutTheirOrder() throws IOException {
-        for (String section : sections()) {
+    @ParameterizedTest
+    @ValueSource(strings = {"pilot", "all"})
+    void shouldRejectAChangelogThatJoinsTheTokensWithoutTheirOrder(String move) throws IOException {
+        for (String section : sections(move)) {
             String sql = sql(section);
             String unordered = sql.replace(" ORDER BY pos)", ")");
             assertThat(unordered).isNotEqualTo(sql);
@@ -119,11 +127,12 @@ class PilotPublicationChangelogTest extends HephaestusArchitectureTest {
         assertThat(sql).as("pos is the position of each part").contains("WITH ORDINALITY AS parts(part, pos)");
     }
 
-    @Test
-    void shouldRunEveryRenamedClassThroughTheFixtureThatExecutesTheChangelog() throws IOException {
-        var forward = pairs(sections()[0]);
+    @ParameterizedTest
+    @ValueSource(strings = {"pilot", "all"})
+    void shouldRunEveryRenamedClassThroughTheFixtureThatExecutesTheChangelog(String move) throws IOException {
+        var forward = pairs(sections(move)[0]);
         var fixture = new TreeSet<String>();
-        new ClassPathResource("db/publication-moves/pilot.txt")
+        new ClassPathResource("db/publication-moves/" + move + ".txt")
                 .getContentAsString(StandardCharsets.UTF_8)
                 .lines()
                 .forEach(line -> {
@@ -144,10 +153,10 @@ class PilotPublicationChangelogTest extends HephaestusArchitectureTest {
     }
 
     // The forward statement, then the rollback statement.
-    private static String[] sections() throws IOException {
-        var files =
-                new PathMatchingResourcePatternResolver().getResources("classpath*:db/changelog/next/*-move-pilot.xml");
-        assertThat(files).as("the generated changelog of the pilot move").hasSize(1);
+    private static String[] sections(String move) throws IOException {
+        var files = new PathMatchingResourcePatternResolver()
+                .getResources("classpath*:db/changelog/next/*-move-" + move + ".xml");
+        assertThat(files).as("the generated changelog of the move %s", move).hasSize(1);
         String xml = files[0].getContentAsString(StandardCharsets.UTF_8);
         String[] parts = xml.split("<rollback>");
         assertThat(parts).hasSize(2);

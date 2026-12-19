@@ -112,8 +112,10 @@ A reference against the edge is a plain id with no foreign key.
 The higher module then writes both rows in one transaction through the lower module's port.
 `ForeignKeyDirectionDatabaseTest` fails on a table without an owner, and on a foreign key against an edge.
 Main's earlier foreign keys against an edge are listed in `legacy-foreign-keys.txt`.
-Keys that first crossed a boundary when Accounts and Operations split out are listed in `split-foreign-keys.txt`.
-A key that touches a mentoring module has no exception ([System design § Mentoring modules](./system-design#mentoring-modules)).
+Keys that first crossed a boundary when a module split out are listed in `split-foreign-keys.txt`.
+
+Two modules that declare each other have no lower module, so that file also lists each key between them until the cycle closes.
+A key that touches the Mentor against an undeclared edge has no exception ([System design § The Mentor module](./system-design#the-mentor-module)).
 
 ## Personal-data map
 

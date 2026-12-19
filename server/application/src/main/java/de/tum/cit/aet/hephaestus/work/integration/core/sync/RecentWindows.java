@@ -1,4 +1,5 @@
 package de.tum.cit.aet.hephaestus.work.integration.core.sync;
+
 import de.tum.cit.aet.hephaestus.work.integration.core.spi.RecentSyncResult;
 import de.tum.cit.aet.hephaestus.work.integration.core.spi.SyncCursorKind;
 import de.tum.cit.aet.hephaestus.work.integration.core.spi.SyncResult;

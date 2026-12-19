@@ -1,17 +1,13 @@
 /**
- * Cross-module port surface for the auth module. Holds both directions of the dependency:
+ * Ports for account data that does not belong to Accounts.
  *
  * <ul>
- *   <li><b>Provided (inbound) ports</b> — contracts {@code core.auth} implements for other modules
- *       to consume: e.g. {@code AccountIdentityQuery}, {@code AccountPreferencesQuery}, {@code
- *       AccountMembershipQuery}.
- *   <li><b>Required (outbound) ports</b> — contracts {@code core.auth} <em>consumes</em> but
- *       expects another module (typically {@code integration}) to implement, keeping vendor
- *       knowledge out of auth: e.g. {@code GitProviderRegistry}, {@code IdentityProviderCatalog}.
+ *   <li>Each module that holds an account's data implements {@code AccountErasureContributor}.
+ *   <li>A module records an administrative decision through the {@code *Audit} port of that decision. Core implements
+ *       these ports.
  * </ul>
  *
- * <p>Modulith verification enforces that this is the only {@code core.auth} package other modules
- * may depend on.
+ * <p>The ports of Accounts itself are in {@code accounts.core.auth.spi}.
  */
 @org.springframework.modulith.NamedInterface("auth-spi")
 @org.jspecify.annotations.NullMarked

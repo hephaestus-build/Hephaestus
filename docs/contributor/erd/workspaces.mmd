@@ -9,6 +9,19 @@ erDiagram
 
     direction LR
 
+    HostPairing {
+        UUID id PK
+        VARCHAR(64) code_hash UK "NOT NULL"
+        VARCHAR(128) code_challenge "NOT NULL"
+        VARCHAR(16) status "NOT NULL"
+        BIGINT approved_account_id FK
+        TIMESTAMPTZ created_at "NOT NULL"
+        TIMESTAMPTZ expires_at "NOT NULL"
+        VARCHAR(26) code_choices "NOT NULL"
+        VARCHAR(32) client_kind "NOT NULL"
+        VARCHAR(64) device_label "NOT NULL"
+    }
+
     Membership {
         BIGINT workspace_id PK,FK
         BIGINT account_id PK,FK
@@ -20,6 +33,50 @@ erDiagram
         TIMESTAMPTZ joined_at "NOT NULL"
         TIMESTAMPTZ left_at
         VARCHAR(16) role_source "NOT NULL"
+    }
+
+    ProjectTeam {
+        UUID id PK,UK
+        BIGINT workspace_id FK,UK "NOT NULL"
+        VARCHAR(100) name "NOT NULL"
+        TIMESTAMPTZ created_at "NOT NULL"
+        TIMESTAMPTZ removed_at
+        UUID request_key
+    }
+
+    ProjectTeamJoinLink {
+        UUID team_id PK,FK
+        BIGINT workspace_id FK "NOT NULL"
+        VARCHAR(43) token UK "NOT NULL"
+        TIMESTAMPTZ created_at "NOT NULL"
+        TIMESTAMPTZ expires_at "NOT NULL"
+    }
+
+    ProjectTeamMember {
+        UUID id PK
+        BIGINT workspace_id FK "NOT NULL"
+        UUID team_id FK,UK "NOT NULL"
+        BIGINT account_id FK,UK "NOT NULL"
+        TIMESTAMPTZ joined_at "NOT NULL"
+    }
+
+    ProjectTeamPlacement {
+        UUID id PK
+        BIGINT workspace_id FK,UK "NOT NULL"
+        UUID team_id FK "NOT NULL"
+        VARCHAR(64) provider_registration_id FK,UK "NOT NULL"
+        VARCHAR(64) identifier UK "NOT NULL"
+        TIMESTAMPTZ created_at "NOT NULL"
+        TIMESTAMPTZ applied_at
+        BIGINT applied_account_id FK
+    }
+
+    ProjectTeamRepository {
+        UUID id PK
+        BIGINT workspace_id FK "NOT NULL"
+        UUID team_id FK,UK "NOT NULL"
+        BIGINT repository_item_id UK "NOT NULL"
+        TIMESTAMPTZ mapped_at "NOT NULL"
     }
 
     RepositoryToMonitor {
@@ -73,6 +130,58 @@ erDiagram
         BIGINT workspace_id PK,FK
         BIGINT repository_monitor_id PK,FK
         JSONB base_branches "NOT NULL"
+    }
+
+    ReviewSetup {
+        UUID id PK,UK
+        BIGINT workspace_id FK,UK "NOT NULL"
+        VARCHAR(100) name "NOT NULL"
+        VARCHAR(1000) description
+        VARCHAR(64) item_kind "NOT NULL"
+        VARCHAR(16) audience "NOT NULL"
+        JSONB scope
+        JSONB evidence_slots "NOT NULL"
+        VARCHAR(16) cadence
+        NUMERIC(18,6) budget_usd
+        BOOLEAN enabled "NOT NULL"
+        TIMESTAMPTZ created_at "NOT NULL"
+        TIMESTAMPTZ removed_at
+        UUID request_key
+    }
+
+    ReviewSetupPractice {
+        UUID setup_id PK,FK
+        BIGINT practice_id PK,FK
+        BIGINT workspace_id FK "NOT NULL"
+    }
+
+    ReviewSetupTeam {
+        UUID setup_id PK,FK
+        UUID team_id PK
+        BIGINT workspace_id FK "NOT NULL"
+    }
+
+    TeamDecision {
+        UUID id PK,UK
+        BIGINT workspace_id FK,UK "NOT NULL"
+        UUID team_id FK,UK "NOT NULL"
+        UUID root_id "NOT NULL"
+        UUID supersedes_id FK,UK
+        UUID version_id "NOT NULL"
+        BIGINT practice_id "NOT NULL"
+        VARCHAR(512) problem_identity "NOT NULL"
+        VARCHAR(16) state "NOT NULL"
+        VARCHAR(2000) note
+        BIGINT decided_by FK
+        TIMESTAMPTZ decided_at "NOT NULL"
+    }
+
+    TeamJoinBlock {
+        UUID id PK
+        BIGINT workspace_id FK "NOT NULL"
+        BIGINT account_id "NOT NULL"
+        UUID team_id FK
+        TIMESTAMPTZ blocked_at "NOT NULL"
     }
 
     Workspace {
@@ -140,26 +249,47 @@ erDiagram
     }
 
     Account["Account · Accounts"]
-    IdentityProvider["IdentityProvider · Integration Identity"]
+    IdentityProvider["IdentityProvider · Connections"]
+    LoginProvider["LoginProvider · Accounts"]
     Organization["Organization · Integration Identity"]
+    Practice["Practice · Practices"]
 
     %% Relationships
     %% One-to-One relationships
+    ProjectTeam ||--|| ProjectTeamJoinLink : has
+    TeamDecision ||--|| TeamDecision : references
     Organization ||--|| Workspace : has
     Account ||--|| Workspace : has
     Workspace ||--|| WorkspaceOnboardingSetting : has
 
     %% One-to-Many relationships
+    Account ||--o{ HostPairing : has
     Account ||--o{ Membership : belongs_to
     Workspace ||--o{ Membership : belongs_to
+    Workspace ||--o{ ProjectTeam : has
+    Membership ||--o{ ProjectTeamMember : belongs_to
+    ProjectTeam ||--o{ ProjectTeamMember : belongs_to
+    Account ||--o{ ProjectTeamPlacement : has
+    LoginProvider ||--o{ ProjectTeamPlacement : references
+    ProjectTeam ||--o{ ProjectTeamPlacement : has
+    Workspace ||--o{ ProjectTeamPlacement : has
+    ProjectTeam ||--o{ ProjectTeamRepository : has
     Workspace ||--o{ RepositoryToMonitor : monitors
     RepositoryToMonitor ||--o{ ResourceReader : has
     IdentityProvider ||--o{ ResourceReader : references
+    Workspace ||--o{ ReviewSetup : reviewed
+    ReviewSetup ||--o{ ReviewSetupTeam : reviewed
+    Account ||--o{ TeamDecision : references
+    ProjectTeam ||--o{ TeamDecision : has
+    ProjectTeam ||--o{ TeamJoinBlock : has
+    Workspace ||--o{ TeamJoinBlock : has
     Workspace ||--o{ WorkspaceSlugHistory : has
 
     %% Many-to-Many relationships
     RepositoryToMonitor }o--o{ ReviewScopeRepository : reviewed
     Workspace }o--o{ ReviewScopeRepository : reviewed
+    Practice }o--o{ ReviewSetupPractice : reviewed
+    ReviewSetup }o--o{ ReviewSetupPractice : reviewed
 
     %% Styling
     classDef primaryEntity stroke-width:2px
@@ -169,6 +299,8 @@ erDiagram
 
     class Account referenceEntity
     class IdentityProvider referenceEntity
+    class LoginProvider referenceEntity
     class Organization referenceEntity
+    class Practice referenceEntity
     class RepositoryToMonitor metadataEntity
     class Workspace primaryEntity

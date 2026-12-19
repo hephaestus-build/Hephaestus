@@ -9,11 +9,13 @@ import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
+import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /** Reads one turn in the transaction where the support share bound the person's account. */
+@NamedInterface("conversation-support")
 @Service
 @ConditionalOnServerRole
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
@@ -21,6 +23,7 @@ public class ConversationSupportQuery {
     private final ConversationTurnRepository turns;
     private final ConversationEntryRepository entries;
 
+    @NamedInterface("conversation-support")
     public record Diagnostics(
             UUID turnId,
             UUID runId,
@@ -34,6 +37,7 @@ public class ConversationSupportQuery {
             @Nullable Instant startedAt,
             @Nullable Instant finishedAt) {}
 
+    @NamedInterface("conversation-support")
     @PrivateContent
     public record Message(UUID entryId, boolean question, String text, Instant createdAt) {}
 

@@ -210,11 +210,11 @@ class AdvancedArchitectureTest extends HephaestusArchitectureTest {
                         return;
                     }
 
-                    // Any class under integration.<kind>.* is a per-vendor adapter by
+                    // Any class under integration.<kind>.*, at the top or inside its owner, is an adapter by
                     // definition (webhook/credentials/connect/lifecycle/sync/…).
                     boolean inIntegrationVendorPackage = javaClass
                             .getPackageName()
-                            .matches("^de\\.tum\\.cit\\.aet\\.hephaestus\\.integration\\.[a-z]+\\..*");
+                            .matches("^de\\.tum\\.cit\\.aet\\.hephaestus\\.(?:[a-z]+\\.)?integration\\.[a-z]+\\..*");
 
                     // Same-module SPI impl, including inherited interfaces: the class lives in the same top-level
                     // module as
@@ -257,14 +257,17 @@ class AdvancedArchitectureTest extends HephaestusArchitectureTest {
                     if (!inAdapterPackage) {
                         events.add(SimpleConditionEvent.violated(
                                 javaClass,
-                                String.format(
-                                        "%s implements SPI but is not in adapter package", javaClass.getSimpleName())));
+                                String.format("%s implements SPI but is not in adapter package", javaClass.getName())));
                     }
                 }
             };
 
             ArchRule rule = classes().should(implementSpiInterfaces).because("SPI implementations are adapters");
-            rule.check(classes);
+            LegacyBoundaryBaseline.assertRuleMatches(
+                    "moved-spi-implementations",
+                    rule,
+                    classes,
+                    "Implement another module's SPI in an adapter package, and remove the line of a class that moved there");
         }
     }
 
@@ -334,7 +337,7 @@ class AdvancedArchitectureTest extends HephaestusArchitectureTest {
 
         @Test
         void noCyclesWithinFeatureModules() {
-            ArchRule rule = slices().matching(BASE_PACKAGE + ".workspace.(*)..")
+            ArchRule rule = slices().matching(BASE_PACKAGE + ".workspaces.(*)..")
                     .should()
                     .beFreeOfCycles()
                     .because("Feature module subpackages should not have cycles");

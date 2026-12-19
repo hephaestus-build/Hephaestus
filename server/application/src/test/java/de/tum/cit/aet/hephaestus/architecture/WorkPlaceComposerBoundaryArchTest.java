@@ -123,7 +123,8 @@ class WorkPlaceComposerBoundaryArchTest extends HephaestusArchitectureTest {
                     BASE_PACKAGE + ".mentor.practices.weeklydigest..",
                     BASE_PACKAGE + ".[agentruns.job|mentor.agent.job|reviews.agent.job]..",
                     BASE_PACKAGE + ".core.action..",
-                    BASE_PACKAGE + ".[agentruns.integration|connections.integration|delivery.integration|integration|mentor.integration|reviews.integration|work.integration|workspaces.integration]..")
+                    BASE_PACKAGE
+                            + ".[agentruns.integration|connections.integration|delivery.integration|integration|mentor.integration|reviews.integration|work.integration|workspaces.integration]..")
             .or(resideInAnyPackage(BASE_PACKAGE + ".[mentor.practices.feedback|reviews.practices.feedback]..")
                     .and(not(belongToAnyOf(FeedbackTextPolicy.class, ComposedFeedback.class))))
             // The composer may use the package record of the review handler, which reads nothing.
@@ -157,15 +158,35 @@ class WorkPlaceComposerBoundaryArchTest extends HephaestusArchitectureTest {
             new Door(PRACTICES_SPI + "PracticeAdviceWrites", Set.of("revise"), Set.of(MENTOR)),
             new Door(PRACTICES_SPI + "TeamGuidanceWrites", Set.of("revise"), Set.of(MENTOR)),
             new Door(CONVERSATION + "ConversationEntryService", Set.of("append", "appendOnce"), Set.of(MENTOR)),
-            new Door(PRACTICES_SPI + "FeedbackStore", Set.of("prepareAll", "decide", "retry"), Set.of(DELIVERY, BASE_PACKAGE + ".reviews.practices.feedback.")),
-            new Door(PRACTICES_SPI + "FeedbackRepair", Set.of("prepare"), Set.of(DELIVERY, BASE_PACKAGE + ".reviews.practices.feedback.")),
-            new Door(PRACTICES_SPI + "ConversationClaims", Set.of("claimConversationCopy"), Set.of(DELIVERY, BASE_PACKAGE + ".reviews.practices.feedback.")),
-            new Door(DELIVERY + "delivery.FeedbackPreparationService", Set.of("prepare"), Set.of(DELIVERY, BASE_PACKAGE + ".reviews.practices.feedback.", MENTOR)),
             new Door(
-                    DELIVERY + "FeedbackSendQueue", Set.of("queue", "queueBySeal", "follow"), Set.of(DELIVERY, BASE_PACKAGE + ".reviews.practices.feedback.", MENTOR)),
+                    PRACTICES_SPI + "FeedbackStore",
+                    Set.of("prepareAll", "decide", "retry"),
+                    Set.of(DELIVERY, BASE_PACKAGE + ".reviews.practices.feedback.")),
+            new Door(
+                    PRACTICES_SPI + "FeedbackRepair",
+                    Set.of("prepare"),
+                    Set.of(DELIVERY, BASE_PACKAGE + ".reviews.practices.feedback.")),
+            new Door(
+                    PRACTICES_SPI + "ConversationClaims",
+                    Set.of("claimConversationCopy"),
+                    Set.of(DELIVERY, BASE_PACKAGE + ".reviews.practices.feedback.")),
+            new Door(
+                    DELIVERY + "delivery.FeedbackPreparationService",
+                    Set.of("prepare"),
+                    Set.of(DELIVERY, BASE_PACKAGE + ".reviews.practices.feedback.", MENTOR)),
+            new Door(
+                    DELIVERY + "FeedbackSendQueue",
+                    Set.of("queue", "queueBySeal", "follow"),
+                    Set.of(DELIVERY, BASE_PACKAGE + ".reviews.practices.feedback.", MENTOR)),
             new Door(FeedbackCompositionService.class.getName(), Set.of("prepare", "repair"), Set.of()),
-            new Door(LineNoteWriter.class.getName(), Set.of("postPackage", "restore", "editOwn"), Set.of(DELIVERY, BASE_PACKAGE + ".reviews.practices.feedback.")),
-            new Door(SummaryWriter.class.getName(), Set.of("updateSummary"), Set.of(DELIVERY, BASE_PACKAGE + ".reviews.practices.feedback.")),
+            new Door(
+                    LineNoteWriter.class.getName(),
+                    Set.of("postPackage", "restore", "editOwn"),
+                    Set.of(DELIVERY, BASE_PACKAGE + ".reviews.practices.feedback.")),
+            new Door(
+                    SummaryWriter.class.getName(),
+                    Set.of("updateSummary"),
+                    Set.of(DELIVERY, BASE_PACKAGE + ".reviews.practices.feedback.")),
             new Door(ScmCommentReplySink.class.getName(), Set.of("reply"), Set.of()),
             new Door(INTEGRATION + "slack.conversation.SlackNoticeActions", Set.of("reply"), Set.of()),
             new Door(
@@ -704,7 +725,15 @@ class WorkPlaceComposerBoundaryArchTest extends HephaestusArchitectureTest {
     private static boolean permitted(Door door, JavaAccess<?> access) {
         var origin = access.getOriginOwner();
         return origin.equals(access.getTargetOwner())
-                || door.callers().stream().anyMatch(prefix -> ((origin.getPackageName() + ".").startsWith(prefix) && (!prefix.equals(MENTOR) || (!(origin.getPackageName() + ".").startsWith(MENTOR + "agent.") && !(origin.getPackageName() + ".").startsWith(MENTOR + "conversation.") && !(origin.getPackageName() + ".").startsWith(MENTOR + "integration.") && !(origin.getPackageName() + ".").startsWith(MENTOR + "practices.") && !(origin.getPackageName() + ".").startsWith(MENTOR + "relationship.")))));
+                || door.callers().stream()
+                        .anyMatch(prefix -> ((origin.getPackageName() + ".").startsWith(prefix)
+                                && (!prefix.equals(MENTOR)
+                                        || (!(origin.getPackageName() + ".").startsWith(MENTOR + "agent.")
+                                                && !(origin.getPackageName() + ".").startsWith(MENTOR + "conversation.")
+                                                && !(origin.getPackageName() + ".").startsWith(MENTOR + "integration.")
+                                                && !(origin.getPackageName() + ".").startsWith(MENTOR + "practices.")
+                                                && !(origin.getPackageName() + ".")
+                                                        .startsWith(MENTOR + "relationship.")))));
     }
 
     private static boolean covers(Set<String> listed, String caller) {

@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.reviews.practices.spi;
 
-
 /** Why a result's {@link Currentness#UNVERIFIABLE} currentness cannot be checked against the work. */
 public enum UnverifiableReason {
     /**

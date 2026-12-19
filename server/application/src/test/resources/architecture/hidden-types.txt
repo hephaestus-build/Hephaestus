@@ -1,0 +1,744 @@
+# debt: shrink-only
+# A closed module does not expose these types, and another module still uses them (ADR 0188).
+# No change can add an entry, with or without a reason. Remove a line when the use goes away.
+
+# Connections has no interface with connections.integration.core.connection.ActiveConnectionGuard yet.
+de.tum.cit.aet.hephaestus.integration.slack.events.SlackWorkspaceResolver -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ActiveConnectionGuard x3
+
+# Connections has no interface with connections.integration.core.connection.ActiveScmConnections yet.
+de.tum.cit.aet.hephaestus.integration.scm.domain.commit.identity.CommitIdentityResolutionJob -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ActiveScmConnections x3
+de.tum.cit.aet.hephaestus.integration.scm.feedback.ScmDeliveryMarkers -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ActiveScmConnections x4
+de.tum.cit.aet.hephaestus.integration.scm.gitlab.commit.GitLabCommitIdentityProvider -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ActiveScmConnections x4
+
+# Connections has no interface with connections.integration.core.connection.ActiveScmConnections$ActiveScm yet.
+de.tum.cit.aet.hephaestus.integration.scm.domain.commit.identity.CommitIdentityProvider -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ActiveScmConnections$ActiveScm x1
+de.tum.cit.aet.hephaestus.integration.scm.domain.commit.identity.CommitIdentityResolutionJob -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ActiveScmConnections$ActiveScm x6
+de.tum.cit.aet.hephaestus.integration.scm.domain.commit.identity.CommitIdentityResolutionJob$RepositoryAccess -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ActiveScmConnections$ActiveScm x3
+de.tum.cit.aet.hephaestus.integration.scm.feedback.ScmDeliveryMarkers -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ActiveScmConnections$ActiveScm x2
+de.tum.cit.aet.hephaestus.integration.scm.github.commit.CommitAuthorEnrichmentService -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ActiveScmConnections$ActiveScm x2
+de.tum.cit.aet.hephaestus.integration.scm.github.commit.GitHubCommitIdentityProvider -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ActiveScmConnections$ActiveScm x3
+de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubGraphQlClientProvider -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ActiveScmConnections$ActiveScm x6
+de.tum.cit.aet.hephaestus.integration.scm.github.feedback.GitHubWorkMarkerReader -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ActiveScmConnections$ActiveScm x1
+de.tum.cit.aet.hephaestus.integration.scm.gitlab.commit.GitLabCommitIdentityProvider -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ActiveScmConnections$ActiveScm x7
+de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabGraphQlClientProvider -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ActiveScmConnections$ActiveScm x8
+de.tum.cit.aet.hephaestus.integration.scm.gitlab.feedback.GitLabWorkMarkerReader -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ActiveScmConnections$ActiveScm x5
+de.tum.cit.aet.hephaestus.integration.scm.spi.WorkMarkerReader -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ActiveScmConnections$ActiveScm x1
+
+# Connections has no interface with connections.integration.core.connection.ActiveSyncJobFence yet.
+de.tum.cit.aet.hephaestus.work.integration.core.sync.SyncJobService -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ActiveSyncJobFence x1
+
+# Connections has no interface with connections.integration.core.connection.BearerTokenReplacement yet.
+de.tum.cit.aet.hephaestus.integration.outline.connect.OutlineConnectionAdminService -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.BearerTokenReplacement x1
+de.tum.cit.aet.hephaestus.integration.scm.gitlab.credentials.GitLabTokenLifecycleService -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.BearerTokenReplacement x1
+
+# Connections has no interface with connections.integration.core.connection.Connection yet.
+de.tum.cit.aet.hephaestus.integration.core.webhook.ProviderEventReceiver -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.Connection x15
+de.tum.cit.aet.hephaestus.integration.outline.collection.OutlineCollectionAdminService -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.Connection x2
+de.tum.cit.aet.hephaestus.integration.outline.connect.OutlineConnectionAdminService -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.Connection x7
+de.tum.cit.aet.hephaestus.integration.outline.connect.OutlineConnectionResolver -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.Connection x2
+de.tum.cit.aet.hephaestus.integration.outline.credentials.OutlineCredentialProvider -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.Connection x2
+de.tum.cit.aet.hephaestus.integration.outline.documentation.OutlineDocumentPermission -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.Connection x6
+de.tum.cit.aet.hephaestus.integration.outline.documentation.OutlineDocumentPermission$Context -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.Connection x3
+de.tum.cit.aet.hephaestus.integration.outline.documentation.OutlineDocumentProjector -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.Connection x6
+de.tum.cit.aet.hephaestus.integration.outline.identity.OutlineRosterIdentityResolver -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.Connection x2
+de.tum.cit.aet.hephaestus.integration.outline.item.DocumentItemSource -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.Connection x3
+de.tum.cit.aet.hephaestus.integration.outline.lifecycle.OutlineWebhookRegistrar -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.Connection x4
+de.tum.cit.aet.hephaestus.integration.outline.status.OutlineConnectionSyncStateProvider -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.Connection x1
+de.tum.cit.aet.hephaestus.integration.outline.sync.OutlineDocumentSyncScheduler -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.Connection x2
+de.tum.cit.aet.hephaestus.integration.outline.sync.OutlineDocumentSyncService -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.Connection x4
+de.tum.cit.aet.hephaestus.integration.scm.domain.capture.ReviewRepositoryPreparer -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.Connection x1
+de.tum.cit.aet.hephaestus.integration.scm.domain.item.ScmMonitoredRepositoryQuery -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.Connection x1
+de.tum.cit.aet.hephaestus.integration.scm.domain.item.ScmRepositoryAccess -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.Connection x3
+de.tum.cit.aet.hephaestus.integration.scm.feedback.ScmFeedbackTargetResolver -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.Connection x4
+de.tum.cit.aet.hephaestus.integration.scm.github.credentials.GitHubCredentialProvider -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.Connection x5
+de.tum.cit.aet.hephaestus.integration.scm.github.lifecycle.GitHubInstallationLifecycle -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.Connection x1
+de.tum.cit.aet.hephaestus.integration.scm.github.lifecycle.GitHubSuspensionResumeGuard -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.Connection x1
+de.tum.cit.aet.hephaestus.integration.scm.github.workspace.GitHubScmTokenSource -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.Connection x2
+de.tum.cit.aet.hephaestus.integration.scm.gitlab.credentials.GitLabCredentialHealth -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.Connection x2
+de.tum.cit.aet.hephaestus.integration.scm.gitlab.credentials.GitLabCredentialProvider -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.Connection x1
+de.tum.cit.aet.hephaestus.integration.scm.gitlab.credentials.GitLabTokenLifecycleService -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.Connection x17
+de.tum.cit.aet.hephaestus.integration.scm.gitlab.organization.GitLabSelectionSnapshots -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.Connection x3
+de.tum.cit.aet.hephaestus.integration.scm.gitlab.sync.status.GitLabConnectionSyncStateProvider -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.Connection x1
+de.tum.cit.aet.hephaestus.integration.scm.gitlab.workspace.GitLabRepositoryMonitors -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.Connection x1
+de.tum.cit.aet.hephaestus.integration.scm.gitlab.workspace.GitLabRouteAdmission -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.Connection x1
+de.tum.cit.aet.hephaestus.integration.scm.gitlab.workspace.GitLabRouteWrites -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.Connection x6
+de.tum.cit.aet.hephaestus.integration.scm.gitlab.workspace.GitLabSuspendedWebhookCleanup -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.Connection x3
+de.tum.cit.aet.hephaestus.integration.scm.gitlab.workspace.GitLabWebhookService -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.Connection x9
+de.tum.cit.aet.hephaestus.integration.scm.gitlab.workspace.GitLabWorkspaceInitializationService -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.Connection x1
+de.tum.cit.aet.hephaestus.integration.scm.workspace.ManualMonitorGrants -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.Connection x1
+de.tum.cit.aet.hephaestus.integration.scm.workspace.ManualRepositoryMonitorService -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.Connection x2
+de.tum.cit.aet.hephaestus.integration.scm.workspace.WorkspaceRepositoryMonitorService -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.Connection x4
+de.tum.cit.aet.hephaestus.integration.scm.workspace.adapter.WorkspaceOrganizationMembershipAdapter -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.Connection x1
+de.tum.cit.aet.hephaestus.integration.scm.workspace.gitlab.GitLabManualRepositoryMonitor -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.Connection x2
+de.tum.cit.aet.hephaestus.integration.scm.workspace.gitlab.GitLabRepositorySelectionService -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.Connection x2
+de.tum.cit.aet.hephaestus.integration.scm.workspace.gitlab.GitLabStoppedProjectService -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.Connection x2
+de.tum.cit.aet.hephaestus.integration.slack.capture.ThreadCaptureSource -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.Connection x1
+de.tum.cit.aet.hephaestus.integration.slack.credentials.SlackCredentialProvider -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.Connection x2
+de.tum.cit.aet.hephaestus.integration.slack.events.SlackUninstallService -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.Connection x2
+de.tum.cit.aet.hephaestus.integration.slack.item.ThreadItemSource -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.Connection x4
+de.tum.cit.aet.hephaestus.integration.slack.preferences.SlackUserPreferencesService -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.Connection x5
+de.tum.cit.aet.hephaestus.integration.slack.sync.SlackDataSyncScheduler -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.Connection x1
+de.tum.cit.aet.hephaestus.integration.slack.thread.SlackThreadProjector -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.Connection x1
+de.tum.cit.aet.hephaestus.work.integration.core.sync.SyncJob -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.Connection x5
+de.tum.cit.aet.hephaestus.work.integration.core.sync.SyncJobConflictException -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.Connection x1
+de.tum.cit.aet.hephaestus.work.integration.core.sync.SyncJobService -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.Connection x17
+de.tum.cit.aet.hephaestus.work.integration.core.sync.activity.ConnectionActivity -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.Connection x1
+de.tum.cit.aet.hephaestus.work.integration.core.sync.activity.ConnectionActivityRecorder -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.Connection x1
+de.tum.cit.aet.hephaestus.work.integration.core.sync.api.SyncStatusService -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.Connection x35
+
+# Connections has no interface with connections.integration.core.connection.ConnectionCommands yet.
+de.tum.cit.aet.hephaestus.integration.outline.connect.OutlineConnectionAdminService -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionCommands x3
+de.tum.cit.aet.hephaestus.integration.scm.gitlab.credentials.GitLabTokenLifecycleService -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionCommands x5
+de.tum.cit.aet.hephaestus.integration.scm.gitlab.organization.GitLabSelectedMembershipProjection -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionCommands x3
+de.tum.cit.aet.hephaestus.integration.scm.gitlab.organization.GitLabSelectionSnapshots -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionCommands x3
+de.tum.cit.aet.hephaestus.integration.scm.gitlab.workspace.GitLabProjectAdmission -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionCommands x6
+de.tum.cit.aet.hephaestus.integration.scm.gitlab.workspace.GitLabRepositoryMonitors -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionCommands x3
+de.tum.cit.aet.hephaestus.integration.scm.gitlab.workspace.GitLabRouteAdmission -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionCommands x4
+de.tum.cit.aet.hephaestus.integration.scm.gitlab.workspace.GitLabRouteWrites -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionCommands x6
+de.tum.cit.aet.hephaestus.integration.scm.gitlab.workspace.GitLabSuspendedWebhookCleanup -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionCommands x5
+de.tum.cit.aet.hephaestus.integration.scm.workspace.ManualMonitorGrants -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionCommands x3
+de.tum.cit.aet.hephaestus.integration.scm.workspace.WorkspaceRepositoryMonitorService -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionCommands x5
+de.tum.cit.aet.hephaestus.integration.scm.workspace.adapter.WorkspaceOrganizationMembershipAdapter -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionCommands x3
+de.tum.cit.aet.hephaestus.integration.scm.workspace.gitlab.GitLabRepositorySelectionService -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionCommands x4
+de.tum.cit.aet.hephaestus.integration.scm.workspace.gitlab.GitLabStoppedProjectService -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionCommands x3
+
+# Connections has no interface with connections.integration.core.connection.ConnectionConfig$GitHubAppConfig yet.
+de.tum.cit.aet.hephaestus.integration.core.webhook.ProviderEventReceiver -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionConfig$GitHubAppConfig x5
+de.tum.cit.aet.hephaestus.integration.scm.domain.commit.identity.CommitIdentityResolutionJob -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionConfig$GitHubAppConfig x1
+de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubGraphQlClientProvider -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionConfig$GitHubAppConfig x3
+de.tum.cit.aet.hephaestus.integration.scm.github.connect.GitHubConnectionStrategy -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionConfig$GitHubAppConfig x1
+de.tum.cit.aet.hephaestus.integration.scm.github.connect.GitHubResourceAdapter -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionConfig$GitHubAppConfig x7
+de.tum.cit.aet.hephaestus.integration.scm.github.credentials.GitHubCredentialProvider -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionConfig$GitHubAppConfig x1
+de.tum.cit.aet.hephaestus.integration.scm.github.sync.status.GitHubConnectionSyncStateProvider -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionConfig$GitHubAppConfig x2
+de.tum.cit.aet.hephaestus.integration.scm.github.workspace.GitHubScmTokenSource -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionConfig$GitHubAppConfig x4
+de.tum.cit.aet.hephaestus.integration.scm.github.workspace.GitHubWorkspaceDataSyncTrigger -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionConfig$GitHubAppConfig x3
+de.tum.cit.aet.hephaestus.integration.scm.workspace.WorkspaceRepositoryMonitorService -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionConfig$GitHubAppConfig x2
+de.tum.cit.aet.hephaestus.work.workspace.SyncTargetFactory -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionConfig$GitHubAppConfig x1
+de.tum.cit.aet.hephaestus.work.workspace.adapter.RepositorySyncTargets -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionConfig$GitHubAppConfig x2
+
+# Connections has no interface with connections.integration.core.connection.ConnectionConfig$GitHubPatConfig yet.
+de.tum.cit.aet.hephaestus.integration.scm.github.repository.GitHubRepositoryIdentityLookup -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionConfig$GitHubPatConfig x2
+de.tum.cit.aet.hephaestus.integration.scm.github.workspace.GitHubScmTokenSource -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionConfig$GitHubPatConfig x2
+de.tum.cit.aet.hephaestus.integration.scm.workspace.ManualRepositoryMonitorService -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionConfig$GitHubPatConfig x2
+de.tum.cit.aet.hephaestus.integration.scm.workspace.WorkspaceProvisioningService -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionConfig$GitHubPatConfig x1
+de.tum.cit.aet.hephaestus.work.workspace.adapter.RepositorySyncTargets -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionConfig$GitHubPatConfig x1
+
+# Connections has no interface with connections.integration.core.connection.ConnectionConfig$GitLabConfig yet.
+de.tum.cit.aet.hephaestus.integration.core.webhook.ProviderEventReceiver -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionConfig$GitLabConfig x3
+de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabGraphQlClientProvider -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionConfig$GitLabConfig x4
+de.tum.cit.aet.hephaestus.integration.scm.gitlab.connect.GitLabConnectionStrategy -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionConfig$GitLabConfig x6
+de.tum.cit.aet.hephaestus.integration.scm.gitlab.connect.GitLabResourceAdapter -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionConfig$GitLabConfig x9
+de.tum.cit.aet.hephaestus.integration.scm.gitlab.credentials.GitLabTokenLifecycleService -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionConfig$GitLabConfig x7
+de.tum.cit.aet.hephaestus.integration.scm.gitlab.credentials.GitLabTokenLifecycleService$Check -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionConfig$GitLabConfig x3
+de.tum.cit.aet.hephaestus.integration.scm.gitlab.feedback.GitLabWorkMarkerReader -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionConfig$GitLabConfig x2
+de.tum.cit.aet.hephaestus.integration.scm.gitlab.organization.GitLabSelectionSnapshots -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionConfig$GitLabConfig x4
+de.tum.cit.aet.hephaestus.integration.scm.gitlab.repository.GitLabRepositoryIdentityLookup -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionConfig$GitLabConfig x2
+de.tum.cit.aet.hephaestus.integration.scm.gitlab.sync.status.GitLabConnectionSyncStateProvider -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionConfig$GitLabConfig x3
+de.tum.cit.aet.hephaestus.integration.scm.gitlab.workspace.GitLabProjectAdmission -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionConfig$GitLabConfig x10
+de.tum.cit.aet.hephaestus.integration.scm.gitlab.workspace.GitLabRepositoryMonitors -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionConfig$GitLabConfig x4
+de.tum.cit.aet.hephaestus.integration.scm.gitlab.workspace.GitLabRouteWrites -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionConfig$GitLabConfig x6
+de.tum.cit.aet.hephaestus.integration.scm.gitlab.workspace.GitLabSuspendedWebhookCleanup -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionConfig$GitLabConfig x1
+de.tum.cit.aet.hephaestus.integration.scm.gitlab.workspace.GitLabWebhookService -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionConfig$GitLabConfig x60
+de.tum.cit.aet.hephaestus.integration.scm.gitlab.workspace.GitLabWebhookService$Registration -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionConfig$GitLabConfig x3
+de.tum.cit.aet.hephaestus.integration.scm.gitlab.workspace.GitLabWorkspaceInitializationService -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionConfig$GitLabConfig x5
+de.tum.cit.aet.hephaestus.integration.scm.workspace.WorkspaceProvisioningService -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionConfig$GitLabConfig x1
+de.tum.cit.aet.hephaestus.integration.scm.workspace.adapter.WorkspaceOrganizationMembershipAdapter -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionConfig$GitLabConfig x2
+de.tum.cit.aet.hephaestus.integration.scm.workspace.gitlab.GitLabManualRepositoryMonitor -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionConfig$GitLabConfig x4
+de.tum.cit.aet.hephaestus.integration.scm.workspace.gitlab.GitLabRepositorySelectionService -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionConfig$GitLabConfig x2
+de.tum.cit.aet.hephaestus.integration.scm.workspace.gitlab.GitLabStoppedProjectService -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionConfig$GitLabConfig x2
+de.tum.cit.aet.hephaestus.work.workspace.adapter.RepositorySyncTargets -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionConfig$GitLabConfig x1
+
+# Connections has no interface with connections.integration.core.connection.ConnectionConfig$GitLabProjectExclusions yet.
+de.tum.cit.aet.hephaestus.integration.scm.gitlab.workspace.GitLabProjectAdmission -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionConfig$GitLabProjectExclusions x2
+de.tum.cit.aet.hephaestus.integration.scm.gitlab.workspace.GitLabRepositoryMonitors -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionConfig$GitLabProjectExclusions x1
+de.tum.cit.aet.hephaestus.integration.scm.gitlab.workspace.GitLabRouteWrites -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionConfig$GitLabProjectExclusions x1
+de.tum.cit.aet.hephaestus.integration.scm.workspace.WorkspaceRepositoryMonitorService -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionConfig$GitLabProjectExclusions x1
+de.tum.cit.aet.hephaestus.integration.scm.workspace.adapter.RepositoryRemovalRecoveryAdapter -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionConfig$GitLabProjectExclusions x2
+de.tum.cit.aet.hephaestus.integration.scm.workspace.gitlab.GitLabManualRepositoryMonitor -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionConfig$GitLabProjectExclusions x1
+de.tum.cit.aet.hephaestus.integration.scm.workspace.gitlab.GitLabStoppedProjectService -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionConfig$GitLabProjectExclusions x2
+
+# Connections has no interface with connections.integration.core.connection.ConnectionConfig$GitLabProjectHook yet.
+de.tum.cit.aet.hephaestus.integration.scm.gitlab.connect.GitLabResourceAdapter -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionConfig$GitLabProjectHook x2
+de.tum.cit.aet.hephaestus.integration.scm.gitlab.workspace.GitLabWebhookService -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionConfig$GitLabProjectHook x13
+
+# Connections has no interface with connections.integration.core.connection.ConnectionConfig$GitLabTokenMetadata yet.
+de.tum.cit.aet.hephaestus.integration.scm.gitlab.credentials.GitLabTokenLifecycleService -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionConfig$GitLabTokenMetadata x3
+
+# Connections has no interface with connections.integration.core.connection.ConnectionConfig$OutlineConfig yet.
+de.tum.cit.aet.hephaestus.integration.core.webhook.ProviderEventReceiver -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionConfig$OutlineConfig x3
+de.tum.cit.aet.hephaestus.integration.outline.collection.OutlineCollectionAdminService -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionConfig$OutlineConfig x1
+de.tum.cit.aet.hephaestus.integration.outline.connect.OutlineConnectionAdminService -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionConfig$OutlineConfig x2
+de.tum.cit.aet.hephaestus.integration.outline.connect.OutlineConnectionResolver -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionConfig$OutlineConfig x3
+de.tum.cit.aet.hephaestus.integration.outline.connect.OutlineConnectionStrategy -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionConfig$OutlineConfig x1
+de.tum.cit.aet.hephaestus.integration.outline.documentation.OutlineDocumentPermission -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionConfig$OutlineConfig x11
+de.tum.cit.aet.hephaestus.integration.outline.documentation.OutlineDocumentProjector -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionConfig$OutlineConfig x8
+de.tum.cit.aet.hephaestus.integration.outline.identity.OutlineRosterIdentityResolver -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionConfig$OutlineConfig x2
+de.tum.cit.aet.hephaestus.integration.outline.lifecycle.OutlineResourceAdapter -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionConfig$OutlineConfig x6
+de.tum.cit.aet.hephaestus.integration.outline.lifecycle.OutlineWebhookRegistrar -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionConfig$OutlineConfig x6
+de.tum.cit.aet.hephaestus.integration.outline.status.OutlineConnectionSyncStateProvider -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionConfig$OutlineConfig x5
+de.tum.cit.aet.hephaestus.integration.outline.sync.OutlineDocumentSyncService -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionConfig$OutlineConfig x2
+
+# Connections has no interface with connections.integration.core.connection.ConnectionConfig$SlackConfig yet.
+de.tum.cit.aet.hephaestus.integration.slack.adapter.SlackTurnGrantAdapter -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionConfig$SlackConfig x2
+de.tum.cit.aet.hephaestus.integration.slack.channel.SlackChannelConsentService -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionConfig$SlackConfig x1
+de.tum.cit.aet.hephaestus.integration.slack.channel.SlackJoinAdapter -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionConfig$SlackConfig x1
+de.tum.cit.aet.hephaestus.integration.slack.connect.SlackConnectionStrategy -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionConfig$SlackConfig x1
+de.tum.cit.aet.hephaestus.integration.slack.connect.SlackResourceAdapter -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionConfig$SlackConfig x7
+de.tum.cit.aet.hephaestus.integration.slack.conversation.SlackNoticeAdapter -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionConfig$SlackConfig x1
+de.tum.cit.aet.hephaestus.integration.slack.events.SlackPersonErasureService -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionConfig$SlackConfig x1
+de.tum.cit.aet.hephaestus.integration.slack.preferences.SlackPersonalContextService -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionConfig$SlackConfig x2
+de.tum.cit.aet.hephaestus.integration.slack.retention.SlackRetentionSweeper -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionConfig$SlackConfig x1
+de.tum.cit.aet.hephaestus.integration.slack.sync.SlackChannelHistorySyncService -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionConfig$SlackConfig x1
+de.tum.cit.aet.hephaestus.integration.slack.webhook.SlackChannelMessagePublishGate -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionConfig$SlackConfig x1
+de.tum.cit.aet.hephaestus.integration.slack.webhook.SlackMentorEvent -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionConfig$SlackConfig x3
+de.tum.cit.aet.hephaestus.integration.slack.webhook.SlackMentorHandoff -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionConfig$SlackConfig x1
+
+# Connections has no interface with connections.integration.core.connection.ConnectionConfig$WebhookFailure yet.
+de.tum.cit.aet.hephaestus.integration.scm.gitlab.workspace.GitLabWebhookService -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionConfig$WebhookFailure x2
+
+# Connections has no interface with connections.integration.core.connection.ConnectionErasures yet.
+de.tum.cit.aet.hephaestus.integration.slack.events.SlackUninstallService -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionErasures x1
+
+# Connections has no interface with connections.integration.core.connection.ConnectionLoginErasure yet.
+de.tum.cit.aet.hephaestus.integration.scm.privacy.ErasedNamespaces -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionLoginErasure x8
+
+# Connections has no interface with connections.integration.core.connection.ConnectionMaintenanceQueries yet.
+de.tum.cit.aet.hephaestus.integration.scm.gitlab.workspace.GitLabSuspendedWebhookCleanup -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionMaintenanceQueries x3
+de.tum.cit.aet.hephaestus.integration.scm.workspace.WorkspaceRepositoryMonitorService -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionMaintenanceQueries x3
+
+# Connections has no interface with connections.integration.core.connection.ConnectionMaintenanceQueries$InstallationSnapshot yet.
+de.tum.cit.aet.hephaestus.integration.scm.workspace.WorkspaceRepositoryMonitorService -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionMaintenanceQueries$InstallationSnapshot x10
+
+# Connections has no interface with connections.integration.core.connection.ConnectionMaintenanceQueries$WebhookCleanupCandidate yet.
+de.tum.cit.aet.hephaestus.integration.scm.gitlab.workspace.GitLabSuspendedWebhookCleanup -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionMaintenanceQueries$WebhookCleanupCandidate x2
+
+# Connections has no interface with connections.integration.core.connection.ConnectionMetadataQuery yet.
+de.tum.cit.aet.hephaestus.integration.slack.webhook.SlackMentorHandoff -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionMetadataQuery x3
+
+# Connections has no interface with connections.integration.core.connection.ConnectionRepository yet.
+de.tum.cit.aet.hephaestus.integration.core.webhook.ProviderEventReceiver -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionRepository x5
+de.tum.cit.aet.hephaestus.work.integration.core.sync.SyncJobService -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionRepository x5
+de.tum.cit.aet.hephaestus.work.integration.core.sync.activity.ConnectionActivityRecorder -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionRepository x3
+
+# Connections has no interface with connections.integration.core.connection.ConnectionService yet.
+de.tum.cit.aet.hephaestus.integration.core.framework.DeclaredItemEventCoverage -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionService x3
+de.tum.cit.aet.hephaestus.integration.outline.collection.OutlineCollectionAdminService -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionService x3
+de.tum.cit.aet.hephaestus.integration.outline.connect.OutlineConnectionAdminService -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionService x4
+de.tum.cit.aet.hephaestus.integration.outline.connect.OutlineConnectionResolver -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionService x2
+de.tum.cit.aet.hephaestus.integration.outline.credentials.OutlineCredentialProvider -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionService x3
+de.tum.cit.aet.hephaestus.integration.outline.documentation.OutlineDocumentPermission -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionService x4
+de.tum.cit.aet.hephaestus.integration.outline.documentation.OutlineDocumentProjector -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionService x4
+de.tum.cit.aet.hephaestus.integration.outline.identity.OutlineRosterIdentityResolver -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionService x3
+de.tum.cit.aet.hephaestus.integration.outline.item.DocumentItemSource -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionService x3
+de.tum.cit.aet.hephaestus.integration.outline.lifecycle.OutlineWebhookRegistrar -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionService x5
+de.tum.cit.aet.hephaestus.integration.outline.status.OutlineConnectionSyncStateProvider -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionService x3
+de.tum.cit.aet.hephaestus.integration.outline.sync.OutlineDocumentSyncScheduler -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionService x4
+de.tum.cit.aet.hephaestus.integration.outline.sync.OutlineDocumentSyncService -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionService x4
+de.tum.cit.aet.hephaestus.integration.outline.webhook.OutlineWebhookMessageHandler -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionService x3
+de.tum.cit.aet.hephaestus.integration.scm.domain.capture.ReviewRepositoryPreparer -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionService x4
+de.tum.cit.aet.hephaestus.integration.scm.domain.item.ScmItemUrlResolver -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionService x3
+de.tum.cit.aet.hephaestus.integration.scm.domain.item.ScmMonitoredRepositoryQuery -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionService x4
+de.tum.cit.aet.hephaestus.integration.scm.domain.item.ScmRepositoryAccess -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionService x3
+de.tum.cit.aet.hephaestus.integration.scm.feedback.ScmFeedbackTargetResolver -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionService x4
+de.tum.cit.aet.hephaestus.integration.scm.github.credentials.GitHubCredentialProvider -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionService x3
+de.tum.cit.aet.hephaestus.integration.scm.github.lifecycle.GitHubInstallationLifecycle -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionService x5
+de.tum.cit.aet.hephaestus.integration.scm.github.lifecycle.GitHubInstallationProvisioning -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionService x5
+de.tum.cit.aet.hephaestus.integration.scm.github.lifecycle.GitHubSuspensionResumeGuard -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionService x3
+de.tum.cit.aet.hephaestus.integration.scm.github.repository.GitHubRepositoryIdentityLookup -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionService x3
+de.tum.cit.aet.hephaestus.integration.scm.github.workspace.GitHubConnectionStateListener -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionService x3
+de.tum.cit.aet.hephaestus.integration.scm.github.workspace.GitHubScmTokenSource -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionService x5
+de.tum.cit.aet.hephaestus.integration.scm.gitlab.credentials.GitLabCredentialHealth -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionService x3
+de.tum.cit.aet.hephaestus.integration.scm.gitlab.credentials.GitLabCredentialProvider -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionService x3
+de.tum.cit.aet.hephaestus.integration.scm.gitlab.credentials.GitLabTokenLifecycleService -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionService x7
+de.tum.cit.aet.hephaestus.integration.scm.gitlab.credentials.GitLabTokenRotationScheduler -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionService x3
+de.tum.cit.aet.hephaestus.integration.scm.gitlab.repository.GitLabRepositoryIdentityLookup -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionService x3
+de.tum.cit.aet.hephaestus.integration.scm.gitlab.sync.status.GitLabConnectionSyncStateProvider -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionService x4
+de.tum.cit.aet.hephaestus.integration.scm.gitlab.workspace.GitLabWebhookService -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionService x8
+de.tum.cit.aet.hephaestus.integration.scm.gitlab.workspace.GitLabWorkspaceInitializationService -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionService x8
+de.tum.cit.aet.hephaestus.integration.scm.workspace.ManualRepositoryMonitorService -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionService x3
+de.tum.cit.aet.hephaestus.integration.scm.workspace.WorkspaceProvisioningService -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionService x5
+de.tum.cit.aet.hephaestus.integration.scm.workspace.WorkspaceRepositoryMonitorService -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionService x9
+de.tum.cit.aet.hephaestus.integration.scm.workspace.adapter.RepositoryRemovalRecoveryAdapter -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionService x3
+de.tum.cit.aet.hephaestus.integration.scm.workspace.gitlab.GitLabManualRepositoryMonitor -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionService x3
+de.tum.cit.aet.hephaestus.integration.scm.workspace.gitlab.GitLabStoppedProjectService -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionService x4
+de.tum.cit.aet.hephaestus.integration.slack.capture.ThreadCaptureSource -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionService x3
+de.tum.cit.aet.hephaestus.integration.slack.channel.SlackChannelConsentService -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionService x3
+de.tum.cit.aet.hephaestus.integration.slack.channel.SlackJoinAdapter -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionService x3
+de.tum.cit.aet.hephaestus.integration.slack.conversation.SlackNoticeAdapter -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionService x3
+de.tum.cit.aet.hephaestus.integration.slack.credentials.SlackCredentialProvider -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionService x3
+de.tum.cit.aet.hephaestus.integration.slack.events.SlackPersonErasureService -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionService x3
+de.tum.cit.aet.hephaestus.integration.slack.events.SlackUninstallService -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionService x4
+de.tum.cit.aet.hephaestus.integration.slack.events.SlackWorkspaceResolver -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionService x4
+de.tum.cit.aet.hephaestus.integration.slack.item.ThreadItemSource -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionService x3
+de.tum.cit.aet.hephaestus.integration.slack.preferences.SlackUserPreferencesService -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionService x4
+de.tum.cit.aet.hephaestus.integration.slack.retention.SlackRetentionSweeper -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionService x4
+de.tum.cit.aet.hephaestus.integration.slack.sync.SlackChannelHistorySyncService -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionService x3
+de.tum.cit.aet.hephaestus.integration.slack.sync.SlackDataSyncScheduler -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionService x6
+de.tum.cit.aet.hephaestus.integration.slack.thread.SlackThreadProjector -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionService x3
+de.tum.cit.aet.hephaestus.integration.slack.webhook.SlackChannelMessagePublishGate -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionService x4
+de.tum.cit.aet.hephaestus.work.workspace.SyncTargetFactory -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionService x6
+de.tum.cit.aet.hephaestus.work.workspace.adapter.RepositorySyncTargets -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionService x6
+
+# Connections has no interface with connections.integration.core.connection.ConnectionService$BearerConnection yet.
+de.tum.cit.aet.hephaestus.integration.scm.github.repository.GitHubRepositoryIdentityLookup -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionService$BearerConnection x2
+de.tum.cit.aet.hephaestus.integration.scm.gitlab.repository.GitLabRepositoryIdentityLookup -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionService$BearerConnection x3
+
+# Connections has no interface with connections.integration.core.connection.ConnectionService$CredentialFence yet.
+de.tum.cit.aet.hephaestus.integration.outline.connect.OutlineConnectionAdminService -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionService$CredentialFence x1
+de.tum.cit.aet.hephaestus.integration.scm.gitlab.credentials.GitLabTokenLifecycleService -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionService$CredentialFence x6
+de.tum.cit.aet.hephaestus.integration.scm.gitlab.credentials.GitLabTokenLifecycleService$Check -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionService$CredentialFence x3
+
+# Connections has no interface with connections.integration.core.connection.ConnectionService$OutlineSubscription yet.
+de.tum.cit.aet.hephaestus.integration.outline.webhook.OutlineWebhookMessageHandler -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionService$OutlineSubscription x3
+
+# Connections has no interface with connections.integration.core.connection.ConnectionService$TransitionRequest yet.
+de.tum.cit.aet.hephaestus.integration.scm.github.lifecycle.GitHubInstallationLifecycle -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionService$TransitionRequest x1
+de.tum.cit.aet.hephaestus.integration.slack.events.SlackUninstallService -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionService$TransitionRequest x1
+
+# Connections has no interface with connections.integration.core.connection.CredentialReader yet.
+de.tum.cit.aet.hephaestus.integration.outline.credentials.OutlineCredentialProvider -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.CredentialReader x3
+de.tum.cit.aet.hephaestus.integration.scm.github.credentials.GitHubCredentialProvider -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.CredentialReader x3
+de.tum.cit.aet.hephaestus.integration.scm.gitlab.credentials.GitLabCredentialProvider -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.CredentialReader x3
+de.tum.cit.aet.hephaestus.integration.slack.conversation.SlackDeliveryMarkers -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.CredentialReader x3
+de.tum.cit.aet.hephaestus.integration.slack.credentials.SlackCredentialProvider -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.CredentialReader x6
+
+# Connections has no interface with connections.integration.core.connection.CredentialReader$BoundBot yet.
+de.tum.cit.aet.hephaestus.integration.slack.conversation.SlackDeliveryMarkers -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.CredentialReader$BoundBot x1
+de.tum.cit.aet.hephaestus.integration.slack.credentials.SlackCredentialProvider -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.CredentialReader$BoundBot x2
+de.tum.cit.aet.hephaestus.integration.slack.messaging.SlackMessageService -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.CredentialReader$BoundBot x8
+de.tum.cit.aet.hephaestus.integration.slack.messaging.SlackMessageService$BoundRoute -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.CredentialReader$BoundBot x9
+
+# Connections has no interface with connections.integration.core.connection.CredentialUnreadableException yet.
+de.tum.cit.aet.hephaestus.integration.scm.domain.commit.identity.CommitIdentityResolutionJob -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.CredentialUnreadableException x1
+de.tum.cit.aet.hephaestus.integration.scm.gitlab.commit.GitLabCommitIdentityProvider -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.CredentialUnreadableException x1
+de.tum.cit.aet.hephaestus.integration.slack.channel.SlackJoinAdapter -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.CredentialUnreadableException x1
+de.tum.cit.aet.hephaestus.integration.slack.conversation.MentorSlackEffectAdapter -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.CredentialUnreadableException x1
+de.tum.cit.aet.hephaestus.integration.slack.conversation.MentorSlackRetraction -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.CredentialUnreadableException x1
+de.tum.cit.aet.hephaestus.integration.slack.messaging.SlackMessageService -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.CredentialUnreadableException x1
+de.tum.cit.aet.hephaestus.integration.slack.messaging.SlackReplyDeletionAdapter -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.CredentialUnreadableException x1
+de.tum.cit.aet.hephaestus.work.workspace.adapter.RepositorySyncTargets -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.CredentialUnreadableException x3
+
+# Connections has no interface with connections.integration.core.connection.IdentityProvider yet.
+de.tum.cit.aet.hephaestus.integration.scm.context.MergeReadinessContentSource -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProvider x1
+de.tum.cit.aet.hephaestus.integration.scm.domain.capture.IssueContentSource -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProvider x1
+de.tum.cit.aet.hephaestus.integration.scm.domain.capture.PullRequestContentSource -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProvider x1
+de.tum.cit.aet.hephaestus.integration.scm.domain.capture.ReviewRepositoryPreparer -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProvider x4
+de.tum.cit.aet.hephaestus.integration.scm.domain.capture.ScmContextLoader -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProvider x2
+de.tum.cit.aet.hephaestus.integration.scm.domain.capture.ScmRepositoryCheckouts -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProvider x1
+de.tum.cit.aet.hephaestus.integration.scm.domain.common.BaseGitServiceEntity -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProvider x3
+de.tum.cit.aet.hephaestus.integration.scm.domain.common.ProcessingContext -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProvider x7
+de.tum.cit.aet.hephaestus.integration.scm.domain.item.ScmCaptureConsent$Contributor -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProvider x3
+de.tum.cit.aet.hephaestus.integration.scm.domain.item.ScmItemService -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProvider x2
+de.tum.cit.aet.hephaestus.integration.scm.domain.item.ScmRepositoryAccess -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProvider x7
+de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreviewcomment.PullRequestReviewComment -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProvider x1
+de.tum.cit.aet.hephaestus.integration.scm.domain.user.ScmIdentityLookupAdapter -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProvider x3
+de.tum.cit.aet.hephaestus.integration.scm.events.EventContext -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProvider x1
+de.tum.cit.aet.hephaestus.integration.scm.feedback.ScmFeedbackTargetResolver -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProvider x2
+de.tum.cit.aet.hephaestus.integration.scm.github.commit.GitHubCommitBackfillService -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProvider x1
+de.tum.cit.aet.hephaestus.integration.scm.github.commit.GitHubPushMessageHandler -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProvider x2
+de.tum.cit.aet.hephaestus.integration.scm.github.common.BaseGitHubProcessor -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProvider x3
+de.tum.cit.aet.hephaestus.integration.scm.github.issuecomment.GitHubIssueCommentMessageHandler -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProvider x1
+de.tum.cit.aet.hephaestus.integration.scm.github.issuecomment.GitHubIssueCommentProcessor -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProvider x3
+de.tum.cit.aet.hephaestus.integration.scm.github.lifecycle.GitHubInstallationProvisioning -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProvider x1
+de.tum.cit.aet.hephaestus.integration.scm.github.organization.GitHubOrganizationSyncService -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProvider x1
+de.tum.cit.aet.hephaestus.integration.scm.github.pullrequest.GitHubPullRequestProcessor -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProvider x2
+de.tum.cit.aet.hephaestus.integration.scm.github.pullrequestreviewcomment.GitHubPullRequestReviewCommentProcessor -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProvider x7
+de.tum.cit.aet.hephaestus.integration.scm.github.pullrequestreviewcomment.GitHubPullRequestReviewCommentSyncService -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProvider x2
+de.tum.cit.aet.hephaestus.integration.scm.github.repository.GitHubRepositorySyncService -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProvider x10
+de.tum.cit.aet.hephaestus.integration.scm.github.repository.collaborator.GitHubCollaboratorSyncService -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProvider x1
+de.tum.cit.aet.hephaestus.integration.scm.github.subissue.GitHubSubIssueSyncService -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProvider x3
+de.tum.cit.aet.hephaestus.integration.scm.github.sync.GitHubDataSyncService -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProvider x4
+de.tum.cit.aet.hephaestus.integration.scm.github.team.GitHubTeamMessageHandler -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProvider x2
+de.tum.cit.aet.hephaestus.integration.scm.github.team.GitHubTeamSyncService -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProvider x2
+de.tum.cit.aet.hephaestus.integration.scm.gitlab.commit.GitLabCommitBackfillService -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProvider x1
+de.tum.cit.aet.hephaestus.integration.scm.gitlab.commit.GitLabCommitMergeRequestLinker -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProvider x1
+de.tum.cit.aet.hephaestus.integration.scm.gitlab.commit.GitLabCommitSyncService -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProvider x1
+de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.BaseGitLabProcessor -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProvider x2
+de.tum.cit.aet.hephaestus.integration.scm.gitlab.issue.GitLabIssueProcessor -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProvider x3
+de.tum.cit.aet.hephaestus.integration.scm.gitlab.issuecomment.GitLabNoteSyncService -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProvider x1
+de.tum.cit.aet.hephaestus.integration.scm.gitlab.issuedependency.GitLabIssueDependencySyncService -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProvider x1
+de.tum.cit.aet.hephaestus.integration.scm.gitlab.organization.GitLabGroupMemberSyncService -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProvider x1
+de.tum.cit.aet.hephaestus.integration.scm.gitlab.organization.GitLabGroupSyncService -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProvider x5
+de.tum.cit.aet.hephaestus.integration.scm.gitlab.pullrequest.GitLabMergeRequestProcessor -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProvider x3
+de.tum.cit.aet.hephaestus.integration.scm.gitlab.pullrequest.GitLabMergeRequestReadiness -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProvider x7
+de.tum.cit.aet.hephaestus.integration.scm.gitlab.pullrequestreview.GitLabReviewReconciler -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProvider x9
+de.tum.cit.aet.hephaestus.integration.scm.gitlab.pullrequestreviewcomment.GitLabDiscussionSyncService -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProvider x5
+de.tum.cit.aet.hephaestus.integration.scm.gitlab.pullrequestreviewcomment.GitLabPullRequestReviewCommentProcessor -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProvider x1
+de.tum.cit.aet.hephaestus.integration.scm.gitlab.pullrequestreviewcomment.GitLabPullRequestReviewCommentProcessor$CommentContext -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProvider x3
+de.tum.cit.aet.hephaestus.integration.scm.gitlab.pullrequestreviewthread.GitLabPullRequestReviewThreadProcessor -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProvider x7
+de.tum.cit.aet.hephaestus.integration.scm.gitlab.repository.GitLabProjectProcessor -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProvider x2
+de.tum.cit.aet.hephaestus.integration.scm.gitlab.repository.GitLabProjectSyncService -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProvider x5
+de.tum.cit.aet.hephaestus.integration.scm.gitlab.repository.GitLabPushCommits -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProvider x1
+de.tum.cit.aet.hephaestus.integration.scm.gitlab.repository.collaborator.GitLabCollaboratorSyncService -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProvider x1
+de.tum.cit.aet.hephaestus.integration.scm.gitlab.subissue.GitLabSubIssueSyncService -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProvider x1
+de.tum.cit.aet.hephaestus.integration.scm.gitlab.team.GitLabSubgroupMessageHandler -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProvider x2
+de.tum.cit.aet.hephaestus.integration.scm.gitlab.team.GitLabTeamProcessor -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProvider x4
+de.tum.cit.aet.hephaestus.integration.scm.gitlab.team.GitLabTeamSyncService -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProvider x4
+de.tum.cit.aet.hephaestus.integration.scm.gitlab.workspace.GitLabProjectAdmission -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProvider x6
+de.tum.cit.aet.hephaestus.integration.scm.gitlab.workspace.GitLabRepositoryMonitors -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProvider x2
+de.tum.cit.aet.hephaestus.integration.scm.gitlab.workspace.GitLabRouteWrites -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProvider x1
+de.tum.cit.aet.hephaestus.integration.scm.gitlab.workspace.GitLabWorkspaceLinkService -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProvider x5
+de.tum.cit.aet.hephaestus.integration.scm.workspace.ScmWorkspaceContentEraser -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProvider x1
+de.tum.cit.aet.hephaestus.integration.scm.workspace.WorkspaceTeamScope -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProvider x1
+de.tum.cit.aet.hephaestus.integration.scm.workspace.WorkspaceTeamScopeResolver -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProvider x1
+de.tum.cit.aet.hephaestus.integration.scm.workspace.adapter.WorkspaceOrganizationMembershipAdapter -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProvider x6
+de.tum.cit.aet.hephaestus.work.activity.ActivityPersonWriteAdmission -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProvider x1
+de.tum.cit.aet.hephaestus.work.activity.overview.OpenWorkService -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProvider x1
+
+# Connections has no interface with connections.integration.core.connection.IntegrationAttentionService yet.
+de.tum.cit.aet.hephaestus.delivery.notification.WorkspaceAlertEmailListener -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.IntegrationAttentionService x3
+de.tum.cit.aet.hephaestus.integration.scm.github.credentials.GitHubCredentialRefusalFilter -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.IntegrationAttentionService x3
+de.tum.cit.aet.hephaestus.integration.scm.github.lifecycle.GitHubInstallationLifecycle -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.IntegrationAttentionService x3
+de.tum.cit.aet.hephaestus.integration.scm.gitlab.credentials.GitLabCredentialHealth -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.IntegrationAttentionService x4
+de.tum.cit.aet.hephaestus.integration.scm.gitlab.workspace.GitLabWebhookService -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.IntegrationAttentionService x4
+de.tum.cit.aet.hephaestus.integration.slack.events.SlackUninstallService -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.IntegrationAttentionService x3
+
+# Connections has no interface with connections.integration.core.connection.IntegrationCoreConnectionPersonDataCatalog yet.
+de.tum.cit.aet.hephaestus.integration.scm.privacy.ScmRestrictedIdentitySweep -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.IntegrationCoreConnectionPersonDataCatalog x1
+
+# Connections has no interface with connections.integration.core.connection.ModelLinkHosts yet.
+de.tum.cit.aet.hephaestus.integration.slack.conversation.MentorSlackEffectAdapter -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ModelLinkHosts x3
+de.tum.cit.aet.hephaestus.integration.slack.conversation.SlackPostAdapter -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ModelLinkHosts x5
+
+# Connections has no interface with connections.integration.core.connection.SourceProviderNamespaces yet.
+de.tum.cit.aet.hephaestus.integration.core.webhook.ProviderEventReceiver -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.SourceProviderNamespaces x2
+de.tum.cit.aet.hephaestus.integration.scm.domain.commit.identity.CommitIdentityResolutionJob -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.SourceProviderNamespaces x1
+de.tum.cit.aet.hephaestus.integration.scm.domain.item.ScmMonitoredRepositoryQuery -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.SourceProviderNamespaces x1
+de.tum.cit.aet.hephaestus.integration.scm.domain.item.ScmRepositoryAccess -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.SourceProviderNamespaces x1
+de.tum.cit.aet.hephaestus.integration.scm.feedback.ScmDeliveryMarkers -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.SourceProviderNamespaces x1
+de.tum.cit.aet.hephaestus.integration.scm.feedback.ScmFeedbackTargetResolver -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.SourceProviderNamespaces x2
+de.tum.cit.aet.hephaestus.integration.scm.github.label.GitHubLabelProcessor -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.SourceProviderNamespaces x3
+de.tum.cit.aet.hephaestus.integration.scm.github.organization.GitHubOrganizationProcessor -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.SourceProviderNamespaces x3
+de.tum.cit.aet.hephaestus.integration.scm.github.repository.GitHubRepositoryIdentityLookup -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.SourceProviderNamespaces x1
+de.tum.cit.aet.hephaestus.integration.scm.github.sync.GitHubDataSyncService -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.SourceProviderNamespaces x3
+de.tum.cit.aet.hephaestus.integration.scm.github.team.GitHubTeamMessageHandler -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.SourceProviderNamespaces x4
+de.tum.cit.aet.hephaestus.integration.scm.gitlab.commit.GitLabCommitIdentityProvider -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.SourceProviderNamespaces x2
+de.tum.cit.aet.hephaestus.integration.scm.gitlab.organization.GitLabGroupProcessor -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.SourceProviderNamespaces x3
+de.tum.cit.aet.hephaestus.integration.scm.gitlab.organization.GitLabGroupSyncService -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.SourceProviderNamespaces x3
+de.tum.cit.aet.hephaestus.integration.scm.gitlab.repository.GitLabProjectSyncService -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.SourceProviderNamespaces x4
+de.tum.cit.aet.hephaestus.integration.scm.gitlab.team.GitLabSubgroupMessageHandler -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.SourceProviderNamespaces x3
+de.tum.cit.aet.hephaestus.integration.scm.gitlab.workspace.GitLabWorkspaceLinkService -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.SourceProviderNamespaces x3
+de.tum.cit.aet.hephaestus.integration.scm.workspace.ManualRepositoryMonitorService -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.SourceProviderNamespaces x2
+de.tum.cit.aet.hephaestus.integration.scm.workspace.WorkspaceProvisioningService -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.SourceProviderNamespaces x3
+de.tum.cit.aet.hephaestus.integration.scm.workspace.gitlab.GitLabStoppedProjectService -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.SourceProviderNamespaces x1
+
+# Connections has no interface with connections.integration.core.connection.api.ConnectionAdminService yet.
+de.tum.cit.aet.hephaestus.work.integration.core.sync.api.SyncStatusService -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.api.ConnectionAdminService x8
+
+# Connections has no interface with connections.integration.core.connection.identity.GitLabWorkspaceInstance yet.
+de.tum.cit.aet.hephaestus.integration.scm.gitlab.connect.GitLabConnectionStrategy -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.identity.GitLabWorkspaceInstance x3
+de.tum.cit.aet.hephaestus.integration.scm.gitlab.workspace.GitLabPreflightService -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.identity.GitLabWorkspaceInstance x7
+
+# Connections has no interface with connections.integration.core.connection.repair.ProviderResourceRegistrations yet.
+de.tum.cit.aet.hephaestus.integration.outline.lifecycle.OutlineWebhookRegistrar -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.repair.ProviderResourceRegistrations x5
+de.tum.cit.aet.hephaestus.integration.scm.gitlab.workspace.GitLabSuspendedWebhookCleanup -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.repair.ProviderResourceRegistrations x3
+de.tum.cit.aet.hephaestus.integration.scm.gitlab.workspace.GitLabWebhookService -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.repair.ProviderResourceRegistrations x10
+
+# Connections has no interface with connections.integration.core.connection.repair.ProviderResourceRepairs yet.
+de.tum.cit.aet.hephaestus.integration.scm.gitlab.workspace.GitLabSuspendedWebhookCleanup -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.repair.ProviderResourceRepairs x3
+
+# Connections has no interface with connections.integration.core.oauth.state.OAuthStateService yet.
+de.tum.cit.aet.hephaestus.integration.scm.github.connect.GitHubConnectionStrategy -> de.tum.cit.aet.hephaestus.connections.integration.core.oauth.state.OAuthStateService x3
+de.tum.cit.aet.hephaestus.integration.slack.connect.SlackConnectionStrategy -> de.tum.cit.aet.hephaestus.connections.integration.core.oauth.state.OAuthStateService x3
+
+# Delivery has no interface with delivery.practices.review.dto.DeliveredFeedbackPracticeDTO yet.
+de.tum.cit.aet.hephaestus.mentor.practices.review.DeliveredWorkFeedbackRepository -> de.tum.cit.aet.hephaestus.delivery.practices.review.dto.DeliveredFeedbackPracticeDTO x1
+
+# Delivery has no interface with delivery.practices.review.dto.DeliveredWorkFeedbackCopyDTO yet.
+de.tum.cit.aet.hephaestus.mentor.practices.review.DeliveredWorkFeedbackRepository -> de.tum.cit.aet.hephaestus.delivery.practices.review.dto.DeliveredWorkFeedbackCopyDTO x1
+
+# Delivery has no interface with delivery.practices.review.dto.DeliveredWorkFeedbackDTO yet.
+de.tum.cit.aet.hephaestus.mentor.practices.review.DeliveredWorkFeedbackController -> de.tum.cit.aet.hephaestus.delivery.practices.review.dto.DeliveredWorkFeedbackDTO x1
+de.tum.cit.aet.hephaestus.mentor.practices.review.DeliveredWorkFeedbackService -> de.tum.cit.aet.hephaestus.delivery.practices.review.dto.DeliveredWorkFeedbackDTO x4
+
+# Delivery has no interface with delivery.practices.review.dto.DeliveredWorkFeedbackItemDTO yet.
+de.tum.cit.aet.hephaestus.mentor.practices.review.DeliveredWorkFeedbackRepository -> de.tum.cit.aet.hephaestus.delivery.practices.review.dto.DeliveredWorkFeedbackItemDTO x2
+de.tum.cit.aet.hephaestus.mentor.practices.review.DeliveredWorkFeedbackService -> de.tum.cit.aet.hephaestus.delivery.practices.review.dto.DeliveredWorkFeedbackItemDTO x6
+
+# Mentor has no interface with mentor.agent.composer.ComposerStreamAnswer yet.
+de.tum.cit.aet.hephaestus.aimodels.agent.proxy.LlmProxyController -> de.tum.cit.aet.hephaestus.mentor.agent.composer.ComposerStreamAnswer x2
+
+# Mentor has no interface with mentor.agent.composer.ComposerTranscript yet.
+de.tum.cit.aet.hephaestus.aimodels.agent.proxy.LlmProxyController -> de.tum.cit.aet.hephaestus.mentor.agent.composer.ComposerTranscript x5
+
+# Mentor has no interface with mentor.agent.composer.ComposerTranscript$Forward yet.
+de.tum.cit.aet.hephaestus.aimodels.agent.proxy.LlmProxyController -> de.tum.cit.aet.hephaestus.mentor.agent.composer.ComposerTranscript$Forward x1
+
+# Mentor has no interface with mentor.agent.composer.ComposerTranscript$Refuse yet.
+de.tum.cit.aet.hephaestus.aimodels.agent.proxy.LlmProxyController -> de.tum.cit.aet.hephaestus.mentor.agent.composer.ComposerTranscript$Refuse x2
+
+# Mentor has no interface with mentor.agent.composer.ComposerTranscript$Replay yet.
+de.tum.cit.aet.hephaestus.aimodels.agent.proxy.LlmProxyController -> de.tum.cit.aet.hephaestus.mentor.agent.composer.ComposerTranscript$Replay x1
+
+# Mentor has no interface with mentor.agent.context.WorkspaceContextBuilder yet.
+de.tum.cit.aet.hephaestus.reviews.agent.handler.DefaultReviewExecutionHandler -> de.tum.cit.aet.hephaestus.mentor.agent.context.WorkspaceContextBuilder x3
+
+# Mentor has no interface with mentor.agent.conversation.turn.TurnRunsAdapter yet.
+de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.ConversationSandboxRevocations -> de.tum.cit.aet.hephaestus.mentor.agent.conversation.turn.TurnRunsAdapter x2
+
+# Mentor has no interface with mentor.practices.advice.AdviceRedaction yet.
+de.tum.cit.aet.hephaestus.reviews.practices.adapter.DerivedResultEraser -> de.tum.cit.aet.hephaestus.mentor.practices.advice.AdviceRedaction x3
+de.tum.cit.aet.hephaestus.reviews.practices.result.ResultRetentionService -> de.tum.cit.aet.hephaestus.mentor.practices.advice.AdviceRedaction x3
+
+# Mentor has no interface with mentor.practices.feedback.Feedback yet.
+de.tum.cit.aet.hephaestus.reviews.practices.profile.ProfileChangeQuery -> de.tum.cit.aet.hephaestus.mentor.practices.feedback.Feedback x5
+de.tum.cit.aet.hephaestus.reviews.practices.profile.ProfileFeedbackQuery -> de.tum.cit.aet.hephaestus.mentor.practices.feedback.Feedback x7
+de.tum.cit.aet.hephaestus.reviews.practices.profile.ProfileFeedbackQuery$Facts -> de.tum.cit.aet.hephaestus.mentor.practices.feedback.Feedback x3
+de.tum.cit.aet.hephaestus.reviews.practices.review.TeamAudience -> de.tum.cit.aet.hephaestus.mentor.practices.feedback.Feedback x1
+de.tum.cit.aet.hephaestus.reviews.practices.reviewoutput.ReviewLineageRepository -> de.tum.cit.aet.hephaestus.mentor.practices.feedback.Feedback x1
+
+# Mentor has no interface with mentor.practices.feedback.FeedbackBasis yet.
+de.tum.cit.aet.hephaestus.reviews.practices.review.TeamAudience -> de.tum.cit.aet.hephaestus.mentor.practices.feedback.FeedbackBasis x2
+
+# Mentor has no interface with mentor.practices.feedback.FeedbackCopyCleanupCustody yet.
+de.tum.cit.aet.hephaestus.reviews.practices.adapter.DerivedResultEraser -> de.tum.cit.aet.hephaestus.mentor.practices.feedback.FeedbackCopyCleanupCustody x3
+de.tum.cit.aet.hephaestus.reviews.practices.adapter.PracticesWorkspacePurgeAdapter -> de.tum.cit.aet.hephaestus.mentor.practices.feedback.FeedbackCopyCleanupCustody x3
+de.tum.cit.aet.hephaestus.reviews.practices.result.ResultRetentionService -> de.tum.cit.aet.hephaestus.mentor.practices.feedback.FeedbackCopyCleanupCustody x3
+
+# Mentor has no interface with mentor.practices.feedback.FeedbackQueryFilter yet.
+de.tum.cit.aet.hephaestus.reviews.practices.review.ReviewTabCountFilterParams -> de.tum.cit.aet.hephaestus.mentor.practices.feedback.FeedbackQueryFilter x2
+
+# Mentor has no interface with mentor.practices.feedback.FeedbackReadService yet.
+de.tum.cit.aet.hephaestus.reviews.practices.review.ReviewSummaryController -> de.tum.cit.aet.hephaestus.mentor.practices.feedback.FeedbackReadService x3
+
+# Mentor has no interface with mentor.practices.feedback.FeedbackRepository yet.
+de.tum.cit.aet.hephaestus.reviews.practices.profile.ProfileFeedbackQuery -> de.tum.cit.aet.hephaestus.mentor.practices.feedback.FeedbackRepository x3
+de.tum.cit.aet.hephaestus.reviews.practices.result.ResultRetentionService -> de.tum.cit.aet.hephaestus.mentor.practices.feedback.FeedbackRepository x5
+
+# Mentor has no interface with mentor.practices.feedback.FeedbackVisibilityService yet.
+de.tum.cit.aet.hephaestus.reviews.practices.result.ResultPresentation -> de.tum.cit.aet.hephaestus.mentor.practices.feedback.FeedbackVisibilityService x3
+
+# Mentor has no interface with mentor.practices.feedback.decision.FeedbackDecisionRepository yet.
+de.tum.cit.aet.hephaestus.reviews.practices.profile.ProfileFeedbackQuery -> de.tum.cit.aet.hephaestus.mentor.practices.feedback.decision.FeedbackDecisionRepository x3
+
+# Mentor has no interface with mentor.practices.feedback.decision.FeedbackDecisionRepository$Visibility yet.
+de.tum.cit.aet.hephaestus.reviews.practices.profile.ProfileFeedbackQuery -> de.tum.cit.aet.hephaestus.mentor.practices.feedback.decision.FeedbackDecisionRepository$Visibility x2
+
+# Mentor has no interface with mentor.practices.feedback.dto.FeedbackResponseDTO yet.
+de.tum.cit.aet.hephaestus.reviews.practices.feedback.dto.OwnFeedbackRefDTO -> de.tum.cit.aet.hephaestus.mentor.practices.feedback.dto.FeedbackResponseDTO x3
+de.tum.cit.aet.hephaestus.reviews.practices.result.ResultPresentation -> de.tum.cit.aet.hephaestus.mentor.practices.feedback.dto.FeedbackResponseDTO x1
+
+# Mentor has no interface with mentor.practices.feedback.dto.OwnFeedbackCopyRefDTO yet.
+de.tum.cit.aet.hephaestus.reviews.practices.feedback.dto.OwnFeedbackRefDTO -> de.tum.cit.aet.hephaestus.mentor.practices.feedback.dto.OwnFeedbackCopyRefDTO x3
+de.tum.cit.aet.hephaestus.reviews.practices.result.ResultPresentation -> de.tum.cit.aet.hephaestus.mentor.practices.feedback.dto.OwnFeedbackCopyRefDTO x1
+
+# Mentor has no interface with mentor.practices.feedback.page.FeedbackClosure yet.
+de.tum.cit.aet.hephaestus.reviews.practices.profile.ProfileChangeQuery -> de.tum.cit.aet.hephaestus.mentor.practices.feedback.page.FeedbackClosure x6
+
+# Mentor has no interface with mentor.practices.feedback.page.PracticePageFeedbackBasis yet.
+de.tum.cit.aet.hephaestus.reviews.practices.profile.ProfileFeedbackQuery -> de.tum.cit.aet.hephaestus.mentor.practices.feedback.page.PracticePageFeedbackBasis x6
+
+# Mentor has no interface with mentor.practices.feedback.page.PracticePageFeedbackService yet.
+de.tum.cit.aet.hephaestus.reviews.practices.acrossworkspace.PracticesAcrossWorkspaceService -> de.tum.cit.aet.hephaestus.mentor.practices.feedback.page.PracticePageFeedbackService x3
+
+# Practices has no interface with practices.dto.FeedbackSourceCountDTO yet.
+de.tum.cit.aet.hephaestus.reviews.practices.result.PracticeGroupStandingService -> de.tum.cit.aet.hephaestus.practices.dto.FeedbackSourceCountDTO x2
+de.tum.cit.aet.hephaestus.reviews.practices.result.PracticeGroupStandingService$GroupStandingInput -> de.tum.cit.aet.hephaestus.practices.dto.FeedbackSourceCountDTO x3
+de.tum.cit.aet.hephaestus.reviews.practices.result.dto.PracticeGroupStandingDTO -> de.tum.cit.aet.hephaestus.practices.dto.FeedbackSourceCountDTO x3
+
+# Practices has no interface with practices.dto.GroupRefDTO yet.
+de.tum.cit.aet.hephaestus.reviews.practices.review.ReviewOverviewService -> de.tum.cit.aet.hephaestus.practices.dto.GroupRefDTO x1
+de.tum.cit.aet.hephaestus.reviews.practices.review.dto.ReviewPracticeCountsDTO -> de.tum.cit.aet.hephaestus.practices.dto.GroupRefDTO x3
+de.tum.cit.aet.hephaestus.reviews.practices.reviewoutput.ReviewResultQueryService -> de.tum.cit.aet.hephaestus.practices.dto.GroupRefDTO x1
+de.tum.cit.aet.hephaestus.reviews.practices.reviewoutput.dto.ReviewProblemDTO -> de.tum.cit.aet.hephaestus.practices.dto.GroupRefDTO x3
+de.tum.cit.aet.hephaestus.reviews.practices.reviewoutput.dto.ReviewProblemDetailDTO -> de.tum.cit.aet.hephaestus.practices.dto.GroupRefDTO x3
+
+# Practices has no interface with practices.mcp.McpProjections yet.
+de.tum.cit.aet.hephaestus.calibration.practices.mcp.McpTrial -> de.tum.cit.aet.hephaestus.practices.mcp.McpProjections x2
+de.tum.cit.aet.hephaestus.calibration.practices.mcp.McpTrialCodes -> de.tum.cit.aet.hephaestus.practices.mcp.McpProjections x1
+de.tum.cit.aet.hephaestus.reviews.practices.mcp.GetReviewTool -> de.tum.cit.aet.hephaestus.practices.mcp.McpProjections x1
+de.tum.cit.aet.hephaestus.reviews.practices.mcp.ListRepositoriesTool -> de.tum.cit.aet.hephaestus.practices.mcp.McpProjections x1
+de.tum.cit.aet.hephaestus.reviews.practices.mcp.ListReviewsTool -> de.tum.cit.aet.hephaestus.practices.mcp.McpProjections x1
+de.tum.cit.aet.hephaestus.reviews.practices.mcp.ReviewStatusProjection -> de.tum.cit.aet.hephaestus.practices.mcp.McpProjections x1
+
+# Practices has no interface with practices.mcp.McpProjections$ItemReference yet.
+de.tum.cit.aet.hephaestus.reviews.practices.mcp.GetReviewQueueTool$Job -> de.tum.cit.aet.hephaestus.practices.mcp.McpProjections$ItemReference x4
+de.tum.cit.aet.hephaestus.reviews.practices.mcp.GetReviewTool -> de.tum.cit.aet.hephaestus.practices.mcp.McpProjections$ItemReference x1
+de.tum.cit.aet.hephaestus.reviews.practices.mcp.GetReviewTool$Result -> de.tum.cit.aet.hephaestus.practices.mcp.McpProjections$ItemReference x3
+de.tum.cit.aet.hephaestus.reviews.practices.mcp.ListReviewsTool -> de.tum.cit.aet.hephaestus.practices.mcp.McpProjections$ItemReference x1
+de.tum.cit.aet.hephaestus.reviews.practices.mcp.ListReviewsTool$Review -> de.tum.cit.aet.hephaestus.practices.mcp.McpProjections$ItemReference x3
+
+# Practices has no interface with practices.review.feedbackmode.FeedbackModeResolver yet.
+de.tum.cit.aet.hephaestus.mentor.practices.feedback.page.PracticePageWords -> de.tum.cit.aet.hephaestus.practices.review.feedbackmode.FeedbackModeResolver x1
+de.tum.cit.aet.hephaestus.reviews.practices.review.ReviewHealthService -> de.tum.cit.aet.hephaestus.practices.review.feedbackmode.FeedbackModeResolver x1
+de.tum.cit.aet.hephaestus.reviews.practices.trace.ItemTraceQueryService -> de.tum.cit.aet.hephaestus.practices.review.feedbackmode.FeedbackModeResolver x1
+
+# Practices has no interface with practices.web.QueryFilterSupport yet.
+de.tum.cit.aet.hephaestus.mentor.practices.feedback.FeedbackQueryFilter -> de.tum.cit.aet.hephaestus.practices.web.QueryFilterSupport x1
+de.tum.cit.aet.hephaestus.reviews.practices.result.ResultFeedFilterParams -> de.tum.cit.aet.hephaestus.practices.web.QueryFilterSupport x1
+de.tum.cit.aet.hephaestus.reviews.practices.review.ReviewFilterParams -> de.tum.cit.aet.hephaestus.practices.web.QueryFilterSupport x1
+de.tum.cit.aet.hephaestus.reviews.practices.reviewoutput.ReviewResultFilterParams -> de.tum.cit.aet.hephaestus.practices.web.QueryFilterSupport x1
+
+# Work has no interface with work.agent.context.CaptureConsentRefusedException yet.
+de.tum.cit.aet.hephaestus.mentor.agent.context.WorkspaceContextBuilder -> de.tum.cit.aet.hephaestus.work.agent.context.CaptureConsentRefusedException x1
+de.tum.cit.aet.hephaestus.reviews.agent.handler.DefaultReviewExecutionHandler -> de.tum.cit.aet.hephaestus.work.agent.context.CaptureConsentRefusedException x2
+
+# Work has no interface with work.agent.context.EvidenceCollectionException yet.
+de.tum.cit.aet.hephaestus.reviews.agent.job.PreparationFailure -> de.tum.cit.aet.hephaestus.work.agent.context.EvidenceCollectionException x1
+
+# Work has no interface with work.agent.context.PreparedEvidence yet.
+de.tum.cit.aet.hephaestus.agentruns.context.CapturedSourceFingerprints -> de.tum.cit.aet.hephaestus.work.agent.context.PreparedEvidence x5
+de.tum.cit.aet.hephaestus.agentruns.context.JobFolderIndexBuilder -> de.tum.cit.aet.hephaestus.work.agent.context.PreparedEvidence x2
+de.tum.cit.aet.hephaestus.mentor.agent.context.WorkspaceContextBuilder -> de.tum.cit.aet.hephaestus.work.agent.context.PreparedEvidence x1
+de.tum.cit.aet.hephaestus.mentor.agent.job.ReviewCompositionContinuation -> de.tum.cit.aet.hephaestus.work.agent.context.PreparedEvidence x2
+de.tum.cit.aet.hephaestus.reviews.agent.context.JobEvidenceFiles -> de.tum.cit.aet.hephaestus.work.agent.context.PreparedEvidence x15
+de.tum.cit.aet.hephaestus.reviews.agent.handler.DefaultReviewExecutionHandler -> de.tum.cit.aet.hephaestus.work.agent.context.PreparedEvidence x6
+
+# Work has no interface with work.integration.core.fabric.EvidenceSpool yet.
+de.tum.cit.aet.hephaestus.integration.scm.domain.workdir.GitTreeSnapshots -> de.tum.cit.aet.hephaestus.work.integration.core.fabric.EvidenceSpool x5
+de.tum.cit.aet.hephaestus.integration.scm.domain.workdir.GitTreeSnapshots$GitTreeSnapshot -> de.tum.cit.aet.hephaestus.work.integration.core.fabric.EvidenceSpool x1
+de.tum.cit.aet.hephaestus.mentor.agent.conversation.sandbox.TurnContextLoads -> de.tum.cit.aet.hephaestus.work.integration.core.fabric.EvidenceSpool x1
+de.tum.cit.aet.hephaestus.reviews.agent.adapter.EvidenceCaptures -> de.tum.cit.aet.hephaestus.work.integration.core.fabric.EvidenceSpool x1
+de.tum.cit.aet.hephaestus.reviews.agent.adapter.EvidenceReceipts -> de.tum.cit.aet.hephaestus.work.integration.core.fabric.EvidenceSpool x1
+de.tum.cit.aet.hephaestus.reviews.agent.context.AttemptFolderSweep -> de.tum.cit.aet.hephaestus.work.integration.core.fabric.EvidenceSpool x1
+
+# Work has no interface with work.integration.core.fabric.EvidenceSpool$Capture yet.
+de.tum.cit.aet.hephaestus.integration.scm.domain.workdir.GitTreeSnapshots -> de.tum.cit.aet.hephaestus.work.integration.core.fabric.EvidenceSpool$Capture x4
+de.tum.cit.aet.hephaestus.mentor.agent.conversation.sandbox.TurnContextLoads -> de.tum.cit.aet.hephaestus.work.integration.core.fabric.EvidenceSpool$Capture x2
+de.tum.cit.aet.hephaestus.reviews.agent.adapter.EvidenceCaptures -> de.tum.cit.aet.hephaestus.work.integration.core.fabric.EvidenceSpool$Capture x1
+de.tum.cit.aet.hephaestus.reviews.agent.adapter.EvidenceReceipts -> de.tum.cit.aet.hephaestus.work.integration.core.fabric.EvidenceSpool$Capture x3
+
+# Work has no interface with work.integration.core.fabric.EvidenceSpool$Copy yet.
+de.tum.cit.aet.hephaestus.integration.scm.domain.workdir.GitTreeSnapshots -> de.tum.cit.aet.hephaestus.work.integration.core.fabric.EvidenceSpool$Copy x2
+
+# Work has no interface with work.integration.core.fabric.FabricLayout yet.
+de.tum.cit.aet.hephaestus.integration.scm.domain.workdir.GitMirrorRetention -> de.tum.cit.aet.hephaestus.work.integration.core.fabric.FabricLayout x6
+de.tum.cit.aet.hephaestus.integration.scm.domain.workdir.GitRepositoryManager -> de.tum.cit.aet.hephaestus.work.integration.core.fabric.FabricLayout x4
+de.tum.cit.aet.hephaestus.integration.scm.domain.workdir.GitTreeSnapshots -> de.tum.cit.aet.hephaestus.work.integration.core.fabric.FabricLayout x6
+de.tum.cit.aet.hephaestus.mentor.agent.conversation.host.ConversationTurnConfiguration -> de.tum.cit.aet.hephaestus.work.integration.core.fabric.FabricLayout x1
+de.tum.cit.aet.hephaestus.mentor.agent.conversation.sandbox.TurnContextLoads -> de.tum.cit.aet.hephaestus.work.integration.core.fabric.FabricLayout x3
+de.tum.cit.aet.hephaestus.reviews.agent.adapter.EvidenceCaptures -> de.tum.cit.aet.hephaestus.work.integration.core.fabric.FabricLayout x5
+de.tum.cit.aet.hephaestus.reviews.agent.adapter.EvidenceFolderPersonDataCatalog -> de.tum.cit.aet.hephaestus.work.integration.core.fabric.FabricLayout x5
+de.tum.cit.aet.hephaestus.reviews.agent.adapter.EvidenceReceipts -> de.tum.cit.aet.hephaestus.work.integration.core.fabric.FabricLayout x3
+de.tum.cit.aet.hephaestus.reviews.agent.context.AttemptCopyReceipts -> de.tum.cit.aet.hephaestus.work.integration.core.fabric.FabricLayout x4
+de.tum.cit.aet.hephaestus.reviews.agent.context.AttemptFolderSweep -> de.tum.cit.aet.hephaestus.work.integration.core.fabric.FabricLayout x12
+de.tum.cit.aet.hephaestus.reviews.agent.context.AttemptTranscripts -> de.tum.cit.aet.hephaestus.work.integration.core.fabric.FabricLayout x4
+de.tum.cit.aet.hephaestus.reviews.agent.context.EvidenceFileReads -> de.tum.cit.aet.hephaestus.work.integration.core.fabric.FabricLayout x6
+de.tum.cit.aet.hephaestus.reviews.agent.context.JobEvidenceFiles -> de.tum.cit.aet.hephaestus.work.integration.core.fabric.FabricLayout x10
+
+# Work has no interface with work.integration.core.item.Item yet.
+de.tum.cit.aet.hephaestus.integration.scm.domain.item.ScmItemQueryRepository -> de.tum.cit.aet.hephaestus.work.integration.core.item.Item x1
+
+# Work has no interface with work.integration.core.sync.RecentWindows yet.
+de.tum.cit.aet.hephaestus.integration.scm.github.sync.GitHubDataSyncService -> de.tum.cit.aet.hephaestus.work.integration.core.sync.RecentWindows x6
+de.tum.cit.aet.hephaestus.integration.scm.gitlab.sync.GitLabRepositorySync -> de.tum.cit.aet.hephaestus.work.integration.core.sync.RecentWindows x6
+
+# Work has no interface with work.integration.core.sync.ScopeSyncFanOut yet.
+de.tum.cit.aet.hephaestus.integration.scm.github.sync.GitHubDataSyncScheduler -> de.tum.cit.aet.hephaestus.work.integration.core.sync.ScopeSyncFanOut x1
+de.tum.cit.aet.hephaestus.integration.scm.gitlab.sync.GitLabDataSyncScheduler -> de.tum.cit.aet.hephaestus.work.integration.core.sync.ScopeSyncFanOut x1
+
+# Work has no interface with work.integration.core.sync.ScopeSyncFanOut$Outcome yet.
+de.tum.cit.aet.hephaestus.integration.scm.github.sync.GitHubDataSyncScheduler -> de.tum.cit.aet.hephaestus.work.integration.core.sync.ScopeSyncFanOut$Outcome x3
+de.tum.cit.aet.hephaestus.integration.scm.gitlab.sync.GitLabDataSyncScheduler -> de.tum.cit.aet.hephaestus.work.integration.core.sync.ScopeSyncFanOut$Outcome x3
+
+# Work has no interface with work.integration.core.sync.SyncJob yet.
+de.tum.cit.aet.hephaestus.integration.outline.lifecycle.OutlineConnectionStateListener -> de.tum.cit.aet.hephaestus.work.integration.core.sync.SyncJob x1
+de.tum.cit.aet.hephaestus.integration.outline.sync.OutlineDocumentSyncScheduler -> de.tum.cit.aet.hephaestus.work.integration.core.sync.SyncJob x1
+de.tum.cit.aet.hephaestus.integration.scm.github.sync.GitHubDataSyncScheduler -> de.tum.cit.aet.hephaestus.work.integration.core.sync.SyncJob x1
+de.tum.cit.aet.hephaestus.integration.scm.github.workspace.GitHubWorkspaceDataSyncTrigger -> de.tum.cit.aet.hephaestus.work.integration.core.sync.SyncJob x2
+
+# Work has no interface with work.integration.core.sync.SyncJobConflictException yet.
+de.tum.cit.aet.hephaestus.integration.outline.lifecycle.OutlineConnectionStateListener -> de.tum.cit.aet.hephaestus.work.integration.core.sync.SyncJobConflictException x2
+de.tum.cit.aet.hephaestus.integration.outline.sync.OutlineDocumentSyncScheduler -> de.tum.cit.aet.hephaestus.work.integration.core.sync.SyncJobConflictException x2
+de.tum.cit.aet.hephaestus.integration.scm.github.sync.GitHubDataSyncScheduler -> de.tum.cit.aet.hephaestus.work.integration.core.sync.SyncJobConflictException x2
+de.tum.cit.aet.hephaestus.integration.scm.github.workspace.GitHubWorkspaceDataSyncTrigger -> de.tum.cit.aet.hephaestus.work.integration.core.sync.SyncJobConflictException x4
+de.tum.cit.aet.hephaestus.integration.scm.gitlab.sync.GitLabDataSyncScheduler -> de.tum.cit.aet.hephaestus.work.integration.core.sync.SyncJobConflictException x1
+de.tum.cit.aet.hephaestus.integration.scm.gitlab.workspace.GitLabWorkspaceDataSyncTrigger -> de.tum.cit.aet.hephaestus.work.integration.core.sync.SyncJobConflictException x1
+de.tum.cit.aet.hephaestus.integration.slack.sync.SlackDataSyncScheduler -> de.tum.cit.aet.hephaestus.work.integration.core.sync.SyncJobConflictException x1
+
+# Work has no interface with work.integration.core.sync.SyncJobHandle yet.
+de.tum.cit.aet.hephaestus.integration.outline.lifecycle.OutlineConnectionStateListener -> de.tum.cit.aet.hephaestus.work.integration.core.sync.SyncJobHandle x2
+de.tum.cit.aet.hephaestus.integration.scm.github.workspace.GitHubWorkspaceDataSyncTrigger -> de.tum.cit.aet.hephaestus.work.integration.core.sync.SyncJobHandle x3
+de.tum.cit.aet.hephaestus.integration.scm.gitlab.workspace.GitLabWorkspaceDataSyncTrigger -> de.tum.cit.aet.hephaestus.work.integration.core.sync.SyncJobHandle x1
+de.tum.cit.aet.hephaestus.integration.slack.sync.SlackDataSyncScheduler -> de.tum.cit.aet.hephaestus.work.integration.core.sync.SyncJobHandle x4
+
+# Work has no interface with work.integration.core.sync.SyncJobRequest yet.
+de.tum.cit.aet.hephaestus.integration.outline.lifecycle.OutlineConnectionStateListener -> de.tum.cit.aet.hephaestus.work.integration.core.sync.SyncJobRequest x1
+de.tum.cit.aet.hephaestus.integration.outline.sync.OutlineDocumentSyncScheduler -> de.tum.cit.aet.hephaestus.work.integration.core.sync.SyncJobRequest x1
+de.tum.cit.aet.hephaestus.integration.scm.github.sync.GitHubDataSyncScheduler -> de.tum.cit.aet.hephaestus.work.integration.core.sync.SyncJobRequest x1
+de.tum.cit.aet.hephaestus.integration.scm.github.workspace.GitHubWorkspaceDataSyncTrigger -> de.tum.cit.aet.hephaestus.work.integration.core.sync.SyncJobRequest x2
+de.tum.cit.aet.hephaestus.integration.scm.gitlab.sync.GitLabDataSyncScheduler -> de.tum.cit.aet.hephaestus.work.integration.core.sync.SyncJobRequest x1
+de.tum.cit.aet.hephaestus.integration.scm.gitlab.workspace.GitLabWorkspaceDataSyncTrigger -> de.tum.cit.aet.hephaestus.work.integration.core.sync.SyncJobRequest x1
+de.tum.cit.aet.hephaestus.integration.slack.sync.SlackDataSyncScheduler -> de.tum.cit.aet.hephaestus.work.integration.core.sync.SyncJobRequest x1
+
+# Work has no interface with work.integration.core.sync.SyncJobService yet.
+de.tum.cit.aet.hephaestus.integration.outline.lifecycle.OutlineConnectionStateListener -> de.tum.cit.aet.hephaestus.work.integration.core.sync.SyncJobService x3
+de.tum.cit.aet.hephaestus.integration.outline.sync.OutlineDocumentSyncScheduler -> de.tum.cit.aet.hephaestus.work.integration.core.sync.SyncJobService x3
+de.tum.cit.aet.hephaestus.integration.scm.github.sync.GitHubDataSyncScheduler -> de.tum.cit.aet.hephaestus.work.integration.core.sync.SyncJobService x4
+de.tum.cit.aet.hephaestus.integration.scm.github.workspace.GitHubWorkspaceDataSyncTrigger -> de.tum.cit.aet.hephaestus.work.integration.core.sync.SyncJobService x4
+de.tum.cit.aet.hephaestus.integration.scm.gitlab.sync.GitLabDataSyncScheduler -> de.tum.cit.aet.hephaestus.work.integration.core.sync.SyncJobService x4
+de.tum.cit.aet.hephaestus.integration.scm.gitlab.workspace.GitLabWorkspaceDataSyncTrigger -> de.tum.cit.aet.hephaestus.work.integration.core.sync.SyncJobService x4
+de.tum.cit.aet.hephaestus.integration.slack.sync.SlackDataSyncScheduler -> de.tum.cit.aet.hephaestus.work.integration.core.sync.SyncJobService x4
+
+# Work has no interface with work.integration.core.sync.SyncJobTrigger yet.
+de.tum.cit.aet.hephaestus.integration.outline.lifecycle.OutlineConnectionStateListener -> de.tum.cit.aet.hephaestus.work.integration.core.sync.SyncJobTrigger x1
+de.tum.cit.aet.hephaestus.integration.outline.sync.OutlineDocumentSyncScheduler -> de.tum.cit.aet.hephaestus.work.integration.core.sync.SyncJobTrigger x4
+de.tum.cit.aet.hephaestus.integration.scm.github.sync.GitHubDataSyncScheduler -> de.tum.cit.aet.hephaestus.work.integration.core.sync.SyncJobTrigger x1
+de.tum.cit.aet.hephaestus.integration.scm.github.workspace.GitHubWorkspaceDataSyncTrigger -> de.tum.cit.aet.hephaestus.work.integration.core.sync.SyncJobTrigger x2
+de.tum.cit.aet.hephaestus.integration.scm.gitlab.sync.GitLabDataSyncScheduler -> de.tum.cit.aet.hephaestus.work.integration.core.sync.SyncJobTrigger x1
+de.tum.cit.aet.hephaestus.integration.scm.gitlab.workspace.GitLabWorkspaceDataSyncTrigger -> de.tum.cit.aet.hephaestus.work.integration.core.sync.SyncJobTrigger x1
+de.tum.cit.aet.hephaestus.integration.slack.sync.SlackDataSyncScheduler -> de.tum.cit.aet.hephaestus.work.integration.core.sync.SyncJobTrigger x1
+
+# Work has no interface with work.integration.core.sync.SyncJobType yet.
+de.tum.cit.aet.hephaestus.integration.outline.lifecycle.OutlineConnectionStateListener -> de.tum.cit.aet.hephaestus.work.integration.core.sync.SyncJobType x2
+de.tum.cit.aet.hephaestus.integration.outline.sync.OutlineDocumentSyncScheduler -> de.tum.cit.aet.hephaestus.work.integration.core.sync.SyncJobType x3
+de.tum.cit.aet.hephaestus.integration.outline.sync.OutlineDocumentSyncService -> de.tum.cit.aet.hephaestus.work.integration.core.sync.SyncJobType x7
+de.tum.cit.aet.hephaestus.integration.outline.sync.OutlineIntegrationSyncRunner -> de.tum.cit.aet.hephaestus.work.integration.core.sync.SyncJobType x1
+de.tum.cit.aet.hephaestus.integration.scm.github.sync.GitHubDataSyncScheduler -> de.tum.cit.aet.hephaestus.work.integration.core.sync.SyncJobType x2
+de.tum.cit.aet.hephaestus.integration.scm.github.sync.GitHubScopeSync -> de.tum.cit.aet.hephaestus.work.integration.core.sync.SyncJobType x3
+de.tum.cit.aet.hephaestus.integration.scm.github.sync.status.GitHubIntegrationSyncRunner -> de.tum.cit.aet.hephaestus.work.integration.core.sync.SyncJobType x1
+de.tum.cit.aet.hephaestus.integration.scm.github.workspace.GitHubWorkspaceDataSyncTrigger -> de.tum.cit.aet.hephaestus.work.integration.core.sync.SyncJobType x4
+de.tum.cit.aet.hephaestus.integration.scm.gitlab.sync.GitLabDataSyncScheduler -> de.tum.cit.aet.hephaestus.work.integration.core.sync.SyncJobType x2
+de.tum.cit.aet.hephaestus.integration.scm.gitlab.sync.GitLabRepositorySync -> de.tum.cit.aet.hephaestus.work.integration.core.sync.SyncJobType x2
+de.tum.cit.aet.hephaestus.integration.scm.gitlab.sync.GitLabScopeSync -> de.tum.cit.aet.hephaestus.work.integration.core.sync.SyncJobType x4
+de.tum.cit.aet.hephaestus.integration.scm.gitlab.sync.status.GitLabIntegrationSyncRunner -> de.tum.cit.aet.hephaestus.work.integration.core.sync.SyncJobType x1
+de.tum.cit.aet.hephaestus.integration.scm.gitlab.workspace.GitLabWorkspaceDataSyncTrigger -> de.tum.cit.aet.hephaestus.work.integration.core.sync.SyncJobType x2
+de.tum.cit.aet.hephaestus.integration.slack.sync.SlackDataSyncScheduler -> de.tum.cit.aet.hephaestus.work.integration.core.sync.SyncJobType x1
+de.tum.cit.aet.hephaestus.integration.slack.sync.status.SlackIntegrationSyncRunner -> de.tum.cit.aet.hephaestus.work.integration.core.sync.SyncJobType x1
+
+# Work has no interface with work.integration.core.sync.activity.ConnectionActivityRecorder yet.
+de.tum.cit.aet.hephaestus.integration.core.consumer.ProviderEventConsumer -> de.tum.cit.aet.hephaestus.work.integration.core.sync.activity.ConnectionActivityRecorder x3
+
+# Work has no interface with work.workspace.WorkspaceReviewRepositories yet.
+de.tum.cit.aet.hephaestus.reviews.practices.review.PracticeReviewCoverageService -> de.tum.cit.aet.hephaestus.work.workspace.WorkspaceReviewRepositories x4
+
+# Workspaces has no interface with workspaces.practices.FeedbackModeChoice yet.
+de.tum.cit.aet.hephaestus.practices.PracticeGroupService -> de.tum.cit.aet.hephaestus.workspaces.practices.FeedbackModeChoice x1
+de.tum.cit.aet.hephaestus.practices.PracticeService -> de.tum.cit.aet.hephaestus.workspaces.practices.FeedbackModeChoice x1
+de.tum.cit.aet.hephaestus.reviews.practices.review.PracticeReviewSettingsService -> de.tum.cit.aet.hephaestus.workspaces.practices.FeedbackModeChoice x1
+
+# Workspaces has no interface with workspaces.practices.review.dto.ReviewScopeRepositoryDTO yet.
+de.tum.cit.aet.hephaestus.reviews.practices.mcp.ReviewSettingsProjection -> de.tum.cit.aet.hephaestus.workspaces.practices.review.dto.ReviewScopeRepositoryDTO x2
+de.tum.cit.aet.hephaestus.reviews.practices.review.PracticeReviewCoverageService -> de.tum.cit.aet.hephaestus.workspaces.practices.review.dto.ReviewScopeRepositoryDTO x3
+
+# Workspaces has no interface with workspaces.practices.review.dto.WorkspaceReviewScopeDTO yet.
+de.tum.cit.aet.hephaestus.reviews.practices.mcp.ReviewSettingsProjection -> de.tum.cit.aet.hephaestus.workspaces.practices.review.dto.WorkspaceReviewScopeDTO x4
+de.tum.cit.aet.hephaestus.reviews.practices.review.PracticeReviewCoverageService -> de.tum.cit.aet.hephaestus.workspaces.practices.review.dto.WorkspaceReviewScopeDTO x7
+de.tum.cit.aet.hephaestus.reviews.practices.review.PracticeReviewSettingsController -> de.tum.cit.aet.hephaestus.workspaces.practices.review.dto.WorkspaceReviewScopeDTO x1
+de.tum.cit.aet.hephaestus.reviews.practices.review.PracticeReviewSettingsService -> de.tum.cit.aet.hephaestus.workspaces.practices.review.dto.WorkspaceReviewScopeDTO x1
+
+# Workspaces has no interface with workspaces.practices.review.setup.ReviewSetupRepository yet.
+de.tum.cit.aet.hephaestus.reviews.practices.review.setup.SetupReviewRequests -> de.tum.cit.aet.hephaestus.workspaces.practices.review.setup.ReviewSetupRepository x5
+de.tum.cit.aet.hephaestus.reviews.practices.review.setup.SetupReviewScheduler -> de.tum.cit.aet.hephaestus.workspaces.practices.review.setup.ReviewSetupRepository x3
+de.tum.cit.aet.hephaestus.reviews.practices.review.setup.TeamReviewRequestService -> de.tum.cit.aet.hephaestus.workspaces.practices.review.setup.ReviewSetupRepository x4
+
+# Workspaces has no interface with workspaces.practices.review.setup.ReviewSetupRepository$Offered yet.
+de.tum.cit.aet.hephaestus.reviews.practices.review.setup.TeamReviewRequestService -> de.tum.cit.aet.hephaestus.workspaces.practices.review.setup.ReviewSetupRepository$Offered x1
+
+# Workspaces has no interface with workspaces.practices.review.setup.ReviewSetupRepository$ScheduledSetup yet.
+de.tum.cit.aet.hephaestus.reviews.practices.review.setup.SetupReviewScheduler -> de.tum.cit.aet.hephaestus.workspaces.practices.review.setup.ReviewSetupRepository$ScheduledSetup x16
+
+# Workspaces has no interface with workspaces.practices.review.setup.ReviewSetupRepository$SetupForRequest yet.
+de.tum.cit.aet.hephaestus.reviews.practices.review.setup.SetupReviewRequests -> de.tum.cit.aet.hephaestus.workspaces.practices.review.setup.ReviewSetupRepository$SetupForRequest x8
+de.tum.cit.aet.hephaestus.reviews.practices.review.setup.SetupReviewRequests$Setup -> de.tum.cit.aet.hephaestus.workspaces.practices.review.setup.ReviewSetupRepository$SetupForRequest x3
+
+# Workspaces has no interface with workspaces.practices.review.setup.TeamReviewSetupService yet.
+de.tum.cit.aet.hephaestus.practices.PracticeService -> de.tum.cit.aet.hephaestus.workspaces.practices.review.setup.TeamReviewSetupService x3
+
+# Workspaces has no interface with workspaces.project.HostSessionPrincipal yet.
+de.tum.cit.aet.hephaestus.reviews.project.HostReviewController -> de.tum.cit.aet.hephaestus.workspaces.project.HostSessionPrincipal x7
+de.tum.cit.aet.hephaestus.work.project.HostSubmissionController -> de.tum.cit.aet.hephaestus.workspaces.project.HostSessionPrincipal x7
+
+# Workspaces has no interface with workspaces.project.HostSessionPrincipal$HostTeamScope yet.
+de.tum.cit.aet.hephaestus.reviews.project.HostReviewController -> de.tum.cit.aet.hephaestus.workspaces.project.HostSessionPrincipal$HostTeamScope x4
+de.tum.cit.aet.hephaestus.work.project.HostSubmissionController -> de.tum.cit.aet.hephaestus.workspaces.project.HostSessionPrincipal$HostTeamScope x1

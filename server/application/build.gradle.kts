@@ -1,6 +1,7 @@
 import java.time.Duration
 import net.ltgt.gradle.errorprone.errorprone
 import org.gradle.testing.jacoco.plugins.JacocoTaskExtension
+import org.gradle.testing.jacoco.tasks.JacocoCoverageVerification
 import org.gradle.testing.jacoco.tasks.JacocoReportBase
 
 plugins {
@@ -699,8 +700,49 @@ tasks.jacocoTestReport {
     }
 }
 
+// The ten-owner move split agent.handler between the Mentor and Reviews. Its one floor still covers
+// the same classes, so it counts both parts together. When the Mentor's part reaches 0.73, give
+// each part this floor below and delete the task.
+val splitHandlerCoverage =
+    tasks.register<JacocoCoverageVerification>("splitHandlerCoverage") {
+        dependsOn(tasks.test)
+        executionData(tasks.test.get())
+        // The source set output brings compileJava with it. A packaged run must not compile, so it
+        // reads the restored classes in the same directory.
+        val root = layout.buildDirectory.dir("classes/java/main").get()
+        val mainClasses =
+            if (packagedServer.get()) files(root) else sourceSets.main.get().output.classesDirs
+        val packages =
+            listOf("mentor", "reviews").map { "de/tum/cit/aet/hephaestus/$it/agent/handler" }
+        classDirectories.setFrom(
+            mainClasses.asFileTree.matching { include(packages.map { "$it/*.class" }) }
+        )
+        // Local variables: the action may not capture the script, which the configuration cache
+        // cannot store.
+        val rootDirectory = root.asFile
+        val counted = classDirectories
+        doFirst {
+            val found =
+                counted.asFileTree.files
+                    .map { it.parentFile.relativeTo(rootDirectory).invariantSeparatorsPath }
+                    .toSet()
+            require(found == packages.toSet()) {
+                "The floor must count exactly $packages, but it counts ${found.size} packages: ${found.sorted().take(5)}"
+            }
+        }
+        violationRules {
+            rule {
+                limit {
+                    counter = "BRANCH"
+                    value = "COVEREDRATIO"
+                    minimum = "0.73".toBigDecimal()
+                }
+            }
+        }
+    }
+
 tasks.jacocoTestCoverageVerification {
-    dependsOn(tasks.test)
+    dependsOn(tasks.test, splitHandlerCoverage)
     violationRules {
         rule {
             element = "PACKAGE"
@@ -710,8 +752,12 @@ tasks.jacocoTestCoverageVerification {
                     "de.tum.cit.aet.hephaestus.integration.scm.github.webhook",
                     "de.tum.cit.aet.hephaestus.integration.scm.gitlab.webhook",
                     "de.tum.cit.aet.hephaestus.integration.outline.webhook",
-                    "de.tum.cit.aet.hephaestus.agentruns.context", "de.tum.cit.aet.hephaestus.mentor.agent.context", "de.tum.cit.aet.hephaestus.reviews.agent.context", "de.tum.cit.aet.hephaestus.work.agent.context",
-                    "de.tum.cit.aet.hephaestus.mentor.agent.context.providers", "de.tum.cit.aet.hephaestus.reviews.agent.context.providers",
+                    "de.tum.cit.aet.hephaestus.agentruns.context",
+                    "de.tum.cit.aet.hephaestus.mentor.agent.context",
+                    "de.tum.cit.aet.hephaestus.reviews.agent.context",
+                    "de.tum.cit.aet.hephaestus.work.agent.context",
+                    "de.tum.cit.aet.hephaestus.mentor.agent.context.providers",
+                    "de.tum.cit.aet.hephaestus.reviews.agent.context.providers",
                 )
             limit {
                 counter = "BRANCH"
@@ -733,7 +779,6 @@ tasks.jacocoTestCoverageVerification {
             }
         }
         mapOf(
-                "mentor.agent.handler" to "0.73", "reviews.agent.handler" to "0.73",
                 "reviews.practices.review.admission" to "0.81",
                 "reviews.practices.review.admission.candidate" to "0.83",
                 "mentor.practices.feedback.text" to "0.85",
@@ -905,8 +950,11 @@ if (packagedServer.get()) {
     }
     // The coverage floors read the restored main classes; the default source set output would
     // schedule compileJava.
+    // splitHandlerCoverage already reads them, and only its own packages.
     tasks.withType<JacocoReportBase>().configureEach {
-        classDirectories.setFrom(layout.buildDirectory.dir("classes/java/main"))
+        if (name != splitHandlerCoverage.name) {
+            classDirectories.setFrom(layout.buildDirectory.dir("classes/java/main"))
+        }
     }
 }
 

@@ -74,7 +74,8 @@ class CrossCuttingModuleBoundaryTest extends HephaestusArchitectureTest {
                             "[de.tum.cit.aet.hephaestus.accounts|de.tum.cit.aet.hephaestus.accounts.adapter..|de.tum.cit.aet.hephaestus.accounts.spi..]")
                     .should()
                     .dependOnClassesThat()
-                    .resideInAnyPackage("..activity..", "..conversation..", "..delivery.notification..", "..work.contributors..")
+                    .resideInAnyPackage(
+                            "..activity..", "..conversation..", "..delivery.notification..", "..work.contributors..")
                     .because("Account is a foundational module - feature modules depend on it");
             rule.check(classes);
         }
@@ -117,7 +118,11 @@ class CrossCuttingModuleBoundaryTest extends HephaestusArchitectureTest {
                     .should()
                     .dependOnClassesThat()
                     .resideInAnyPackage(
-                            "..activity..", "..conversation..", "..delivery.notification..", "..work.contributors..", "[..workspace..|de.tum.cit.aet.hephaestus.workspaces|de.tum.cit.aet.hephaestus.workspaces.adapter..|de.tum.cit.aet.hephaestus.workspaces.audit..|de.tum.cit.aet.hephaestus.workspaces.authorization..|de.tum.cit.aet.hephaestus.workspaces.context..|de.tum.cit.aet.hephaestus.workspaces.dto..|de.tum.cit.aet.hephaestus.workspaces.events..|de.tum.cit.aet.hephaestus.workspaces.exception..|de.tum.cit.aet.hephaestus.workspaces.mcp..|de.tum.cit.aet.hephaestus.workspaces.metrics..|de.tum.cit.aet.hephaestus.workspaces.onboarding..|de.tum.cit.aet.hephaestus.workspaces.settings..|de.tum.cit.aet.hephaestus.workspaces.spi..|de.tum.cit.aet.hephaestus.workspaces.validation..]")
+                            "..activity..",
+                            "..conversation..",
+                            "..delivery.notification..",
+                            "..work.contributors..",
+                            "[..workspace..|de.tum.cit.aet.hephaestus.workspaces|de.tum.cit.aet.hephaestus.workspaces.adapter..|de.tum.cit.aet.hephaestus.workspaces.audit..|de.tum.cit.aet.hephaestus.workspaces.authorization..|de.tum.cit.aet.hephaestus.workspaces.context..|de.tum.cit.aet.hephaestus.workspaces.dto..|de.tum.cit.aet.hephaestus.workspaces.events..|de.tum.cit.aet.hephaestus.workspaces.exception..|de.tum.cit.aet.hephaestus.workspaces.mcp..|de.tum.cit.aet.hephaestus.workspaces.metrics..|de.tum.cit.aet.hephaestus.workspaces.onboarding..|de.tum.cit.aet.hephaestus.workspaces.settings..|de.tum.cit.aet.hephaestus.workspaces.spi..|de.tum.cit.aet.hephaestus.workspaces.validation..]")
                     .because("Core is a foundation layer - should not depend on feature modules");
             rule.check(classes);
         }
@@ -136,7 +141,8 @@ class CrossCuttingModuleBoundaryTest extends HephaestusArchitectureTest {
         void workspaceAdaptersAreInternal() {
             ArchRule rule = noClasses()
                     .that()
-                    .resideOutsideOfPackage("[..workspace..|de.tum.cit.aet.hephaestus.workspaces|de.tum.cit.aet.hephaestus.workspaces.adapter..|de.tum.cit.aet.hephaestus.workspaces.audit..|de.tum.cit.aet.hephaestus.workspaces.authorization..|de.tum.cit.aet.hephaestus.workspaces.context..|de.tum.cit.aet.hephaestus.workspaces.dto..|de.tum.cit.aet.hephaestus.workspaces.events..|de.tum.cit.aet.hephaestus.workspaces.exception..|de.tum.cit.aet.hephaestus.workspaces.mcp..|de.tum.cit.aet.hephaestus.workspaces.metrics..|de.tum.cit.aet.hephaestus.workspaces.onboarding..|de.tum.cit.aet.hephaestus.workspaces.settings..|de.tum.cit.aet.hephaestus.workspaces.spi..|de.tum.cit.aet.hephaestus.workspaces.validation..]")
+                    .resideOutsideOfPackage(
+                            "[..workspace..|de.tum.cit.aet.hephaestus.workspaces|de.tum.cit.aet.hephaestus.workspaces.adapter..|de.tum.cit.aet.hephaestus.workspaces.audit..|de.tum.cit.aet.hephaestus.workspaces.authorization..|de.tum.cit.aet.hephaestus.workspaces.context..|de.tum.cit.aet.hephaestus.workspaces.dto..|de.tum.cit.aet.hephaestus.workspaces.events..|de.tum.cit.aet.hephaestus.workspaces.exception..|de.tum.cit.aet.hephaestus.workspaces.mcp..|de.tum.cit.aet.hephaestus.workspaces.metrics..|de.tum.cit.aet.hephaestus.workspaces.onboarding..|de.tum.cit.aet.hephaestus.workspaces.settings..|de.tum.cit.aet.hephaestus.workspaces.spi..|de.tum.cit.aet.hephaestus.workspaces.validation..]")
                     .should()
                     .dependOnClassesThat()
                     .resideInAPackage("[..workspace.adapter..|de.tum.cit.aet.hephaestus.workspaces.adapter..]")

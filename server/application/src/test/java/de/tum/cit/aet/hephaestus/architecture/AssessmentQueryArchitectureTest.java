@@ -43,9 +43,8 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
 class AssessmentQueryArchitectureTest extends HephaestusArchitectureTest {
-    static final DescribedPredicate<JavaClass> CONSUMER = resideInAnyPackage(MentoringModules.PACKAGES)
-            .or(resideInAnyPackage("..conversation.."))
-            .or(assignableTo(ContentSource.class));
+    static final DescribedPredicate<JavaClass> CONSUMER =
+            MentoringModules.CODE.or(resideInAnyPackage("..conversation..")).or(assignableTo(ContentSource.class));
 
     private static final Pattern READ = Pattern.compile("\\b(?:from|join|table|update)\\b", Pattern.CASE_INSENSITIVE);
     private static final String SQL_NAME = "\"?[a-z_][a-z0-9_]*\"?";

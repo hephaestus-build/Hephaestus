@@ -175,9 +175,9 @@ The org tier (`team`, `team_membership`, `organization_membership`) has its own 
 No repository cascade reaches it.
 Erasure occurs only when no other non-purged workspace binds to the same `Organization`. The `Organization` row itself is global: unlinked, never deleted.
 
-Derived rows go first, while the items they reference still exist: the eraser publishes a
-synchronous in-transaction `ScmMirrorErasedEvent`, and `practices` (SCM item results and
-feedback) and `activity` (`activity_event`) listen.
+Derived rows go first, while the items they reference still exist.
+The eraser publishes a synchronous `ScmMirrorErasedEvent` in its transaction.
+Reviews, Work and the Mentor listen. They erase results, feedback, `activity_event` and item evidence.
 
 Disconnect and purge call the same eraser, so they reach the same end state by construction.
 The purge contributor uses order `-200`.
@@ -603,10 +603,10 @@ A practice that must review every push also selects **Opened**, **Ready** or **S
 
 | Concern | Class |
 | --- | --- |
-| Job types and what each implies | `integration.core.sync.SyncJobType` |
+| Job types and what each implies | `work.integration.core.sync.SyncJobType` |
 | Per-integration job bodies | `…{github,gitlab,slack,outline}…IntegrationSyncRunner` |
 | Deletion sweeps | `GitHubDeletionSweepService`, `GitLabDeletionSweepService`, `OutlineMirrorRetentionService#tombstoneVanished` |
-| SCM erasure | `workspace.ScmWorkspaceContentEraser`, `workspace.adapter.ScmWorkspacePurgeAdapter` |
+| SCM erasure | `integration.scm.workspace.ScmWorkspaceContentEraser`, `integration.scm.workspace.adapter.ScmWorkspacePurgeAdapter` |
 | Slack / Outline erasure | `SlackWorkspaceContentEraser`, `OutlineConnectionStrategy#eraseLocalData`, `OutlineWorkspacePurgeAdapter` |
 | Monitor identity healing | `BackfillStateProvider#reconcileSyncTargetIdentity` / `#reconcileSyncTargetsForRepository` |
 | Subject grammar | `…webhook.*SubjectKeyDeriver`, `integration.core.consumer.ConsumerSubjectMath` |

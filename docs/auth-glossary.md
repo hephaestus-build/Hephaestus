@@ -13,7 +13,7 @@ The implementation column gives exact code names for those separate concepts.
 | **External actor** | Read-only mirror of a git-provider account (USER / ORGANIZATION / BOT). Authors activity (PRs, issues, reviews). **Not a principal** — does not authenticate. Activity references this row. Native account choices do not. | `integration.scm.domain.user.User`; SQL table `"user"` | `(provider_id, native_id)` |
 | **Account vs provider actor** | Accounts own membership, native choices and authentication. Provider actors own authored source activity and may be bots. Exact identity resolution links human activity to an account without changing provider facts. | Native account and SCM user mirror | Different keys and authority |
 | **Provider actor** | A mirror of source attribution, including bots. It is not the workspace principal. Exact provider/native identity resolves its account when appropriate. | `integration.scm.domain.user.User` | Provider and native identity |
-| **Membership** | Joins an account to a workspace with a role, review selection and retained left state. | `workspace.Membership` | Workspace and account |
+| **Membership** | Joins an account to a workspace with a role, review selection and retained left state. | `workspaces.Membership` | Workspace and account |
 | **`AccountFeature`** | Per-account feature opt-in. | `core.auth.domain.AccountFeature` | composite `(account_id, flag)` |
 | **`AuthEvent`** | Append-only authentication and privileged-access event. Monthly RANGE-partitioned on `occurred_at`, managed by `pg_partman` (create-ahead + 12-month retention; maintenance via `AuthEventPartitionMaintenance`). On an earlier `USER_VIEW` row, `viewed_actor_id` keeps the exact provider disclosure and `viewed_account_id` the native account; View as user is removed, and [earlier user views](./contributor/instance-admin.mdx#earlier-user-views) has the row's attribution. INSERT-only at the SQL-grant level in non-test environments. | `core.auth.audit.AuthEvent` | composite `(id, occurred_at)` (Postgres partitioning requires it) |
 | **Elevated workspace access** | An instance admin reaching a workspace they hold no membership in. Marked once per access window as an `AuthEvent` of type `WORKSPACE_ELEVATION`, and per row as `elevated_via_instance_admin` on both `auth_event` and `config_audit_event`. Elevation gives workspace-admin access, never a person's private content ([support shares](./contributor/instance-admin.mdx#support-shares)); `false` means "no elevation recorded", never "the actor was a member". Recorded and read in [Instance administration](./contributor/instance-admin.mdx#elevated-workspace-access). | `core.security.WorkspaceElevationContext`; `core.auth.audit.WorkspaceElevationAuditAdapter` | `(account_id, workspace_id)` of the row |
@@ -34,7 +34,7 @@ The implementation column gives exact code names for those separate concepts.
 - New `@RestController` without `@Tag`; new public mapping without `@Operation(summary, operationId)`.
 
 `com.auth0.jwt.*` is **not** banned: it signs and verifies the attempt tokens of sandboxes
-(`agent.attempt`) and the GitHub App installation token, and `NoKeycloakImportTest` says so
+(`agentruns.attempt`) and the GitHub App installation token, and `NoKeycloakImportTest` says so
 explicitly. Cookie-session JWTs are a separate path and do not use it.
 
 Login lookup never queries by email — the identity repository deliberately has no `findByEmail`, the

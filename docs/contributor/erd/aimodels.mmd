@@ -9,63 +9,6 @@ erDiagram
 
     direction LR
 
-    AgentRun {
-        UUID id PK,UK
-        BIGINT workspace_id FK,UK
-        VARCHAR(24) kind "NOT NULL"
-        VARCHAR(16) band "NOT NULL"
-        VARCHAR(96) concurrency_key "NOT NULL"
-        VARCHAR(8) state "NOT NULL"
-        INTEGER attempt "NOT NULL"
-        INTEGER lease_epoch "NOT NULL"
-        TIMESTAMPTZ leased_until
-        TIMESTAMPTZ available_at "NOT NULL"
-        TIMESTAMPTZ deadline
-        VARCHAR(24) stop_reason
-        TIMESTAMPTZ created_at "NOT NULL"
-        TIMESTAMPTZ started_at
-        TIMESTAMPTZ ended_at
-        VARCHAR(16) hold_reason
-        INTEGER start_within_seconds
-        TIMESTAMPTZ deferred_until
-        JSONB authorization_stamp "NOT NULL"
-    }
-
-    AgentSandbox {
-        UUID id PK,UK
-        BIGINT workspace_id FK,UK
-        VARCHAR(96) subject_key "NOT NULL"
-        VARCHAR(16) kind "NOT NULL"
-        VARCHAR(63) claim_name UK "NOT NULL"
-        VARCHAR(12) state "NOT NULL"
-        TIMESTAMPTZ created_at "NOT NULL"
-        TIMESTAMPTZ last_used_at "NOT NULL"
-        TIMESTAMPTZ shutdown_at "NOT NULL"
-        BOOLEAN carries_source "NOT NULL"
-        VARCHAR(45) address
-    }
-
-    AttemptPublicKey {
-        VARCHAR(36) kid PK
-        TIMESTAMPTZ not_after "NOT NULL"
-        BYTEA public_key "NOT NULL"
-    }
-
-    ComposerTranscriptPart {
-        UUID id PK
-        BIGINT workspace_id FK "NOT NULL"
-        UUID run_id FK "NOT NULL"
-        INTEGER lease_epoch "NOT NULL"
-        VARCHAR(8) kind "NOT NULL"
-        VARCHAR(64) digest "NOT NULL"
-        VARCHAR(16) destination
-        VARCHAR(256) call_id
-        VARCHAR(64) tool
-        TIMESTAMPTZ created_at "NOT NULL"
-        TIMESTAMPTZ used_at
-        BYTEA answer
-    }
-
     FxRate {
         BIGINT id PK
         DATE rate_date UK "NOT NULL"
@@ -228,108 +171,10 @@ erDiagram
         BIGINT payer_account_id FK
     }
 
-    PersonEvidenceCopy {
-        UUID id PK,UK
-        UUID job_id "NOT NULL"
-        VARCHAR(24) state "NOT NULL"
-        JSONB payload "NOT NULL"
-        BIGINT workspace_id UK "NOT NULL"
-        TIMESTAMPTZ created_at "NOT NULL"
-    }
-
     PersonalModelAssignment {
         VARCHAR(16) tier PK
         TIMESTAMPTZ changed_at "NOT NULL"
         BIGINT llm_model_id FK "NOT NULL"
-    }
-
-    ReviewAttemptInput {
-        UUID id PK
-        BIGINT workspace_id FK "NOT NULL"
-        UUID job_id FK,UK "NOT NULL"
-        INTEGER attempt UK "NOT NULL"
-        UUID run_id UK "NOT NULL"
-        VARCHAR(1024) path UK "NOT NULL"
-        VARCHAR(64) sha256 "NOT NULL"
-        VARCHAR(9) permissions "NOT NULL"
-        BYTEA content "NOT NULL"
-        TIMESTAMPTZ created_at "NOT NULL"
-    }
-
-    ReviewCompositionBasi {
-        UUID job_id PK,FK,UK
-        BIGINT workspace_id FK,UK "NOT NULL"
-        INTEGER admission_attempt "NOT NULL"
-        VARCHAR(64) admission_digest
-        VARCHAR(64) basis_digest "NOT NULL"
-        INTEGER basis_version "NOT NULL"
-        UUID copy_id "NOT NULL"
-        TIMESTAMPTZ expires_at "NOT NULL"
-        JSONB payload "NOT NULL"
-        JSONB copies "NOT NULL"
-        JSONB tools "NOT NULL"
-    }
-
-    ReviewJob {
-        UUID id PK,UK
-        UUID review_id FK "NOT NULL"
-        BIGINT workspace_id FK,UK "NOT NULL"
-        TIMESTAMPTZ submitted_at "NOT NULL"
-        VARCHAR(20) status "NOT NULL"
-        VARCHAR(16) processing_status "NOT NULL"
-        VARCHAR(32) trace_id "NOT NULL"
-        JSONB input "NOT NULL"
-        JSONB config_snapshot "NOT NULL"
-        JSONB capture
-        JSONB output
-        INTEGER exit_code
-        TEXT error_message
-        VARCHAR(32) cancellation_reason
-        TIMESTAMPTZ conversation_prepared_at
-        TIMESTAMPTZ practice_page_prepared_at
-        VARCHAR(64) public_review_digest
-        INTEGER admission_attempt
-        VARCHAR(64) admission_digest
-        TIMESTAMPTZ started_at
-        TIMESTAMPTZ execution_started_at
-        TIMESTAMPTZ completed_at
-        UUID run_id FK,UK "NOT NULL"
-        UUID scan_call_lease
-        TIMESTAMPTZ scan_call_until
-        UUID handed_off_run_id FK,UK
-        TIMESTAMPTZ admitted_at
-        BIGINT call_pool_id
-        VARCHAR(16) feedback_producer
-        VARCHAR(32) feedback_producer_reason
-    }
-
-    ReviewJobScriptRun {
-        UUID job_id PK,FK
-        INTEGER attempt PK
-        BIGINT practice_id PK,FK
-        BIGINT workspace_id FK "NOT NULL"
-        BIGINT practice_version_id FK "NOT NULL"
-        VARCHAR(16) status "NOT NULL"
-        VARCHAR(16) script_kind "NOT NULL"
-        VARCHAR(32) stop_reason
-        JSONB calls
-        TIMESTAMPTZ finished_at "NOT NULL"
-        VARCHAR(500) error
-        INTEGER duration_ms
-    }
-
-    WorkPlaceHandoff {
-        UUID id PK
-        BIGINT workspace_id FK,UK "NOT NULL"
-        UUID review_id UK "NOT NULL"
-        UUID job_id FK "NOT NULL"
-        BIGINT item_id "NOT NULL"
-        VARCHAR(1024) item_version
-        VARCHAR(16) producer "NOT NULL"
-        JSONB payload "NOT NULL"
-        VARCHAR(64) payload_digest "NOT NULL"
-        TIMESTAMPTZ expires_at "NOT NULL"
-        TIMESTAMPTZ created_at "NOT NULL"
     }
 
     WorkspaceLlmConnection {
@@ -390,20 +235,12 @@ erDiagram
     }
 
     Account["Account · Accounts"]
-    PracticeVersion["PracticeVersion · Practices"]
-    Review["Review · Practices"]
-    Workspace["Workspace · Workspace (Tenancy)"]
+    AgentRun["AgentRun · Agent Runs"]
+    Review["Review · Reviews"]
+    Workspace["Workspace · Workspaces"]
 
     %% Relationships
-    %% One-to-One relationships
-    ReviewJob ||--|| ReviewCompositionBasi : reviewed
-    AgentRun ||--|| ReviewJob : handed_off_run_id
-    AgentRun ||--|| ReviewJob : run_id
-
     %% One-to-Many relationships
-    Workspace ||--o{ AgentRun : has
-    Workspace ||--o{ AgentSandbox : has
-    AgentRun ||--o{ ComposerTranscriptPart : has
     Account ||--o{ InstanceLlmSetting : has
     LlmCallPool ||--o{ LlmCallPermit : has
     LlmConnection ||--o{ LlmModel : has
@@ -415,16 +252,6 @@ erDiagram
     AgentRun ||--o{ LlmUsageEvent : run_id
     Workspace ||--o{ LlmUsageEvent : has
     LlmModel ||--o{ PersonalModelAssignment : has
-    ReviewJob ||--o{ ReviewAttemptInput : reviewed
-    Workspace ||--o{ ReviewAttemptInput : reviewed
-    Workspace ||--o{ ReviewCompositionBasi : reviewed
-    Review ||--o{ ReviewJob : reviewed
-    Workspace ||--o{ ReviewJob : reviewed
-    ReviewJob ||--o{ ReviewJobScriptRun : reviewed
-    PracticeVersion ||--o{ ReviewJobScriptRun : reviewed
-    Workspace ||--o{ ReviewJobScriptRun : reviewed
-    ReviewJob ||--o{ WorkPlaceHandoff : has
-    Workspace ||--o{ WorkPlaceHandoff : has
     Workspace ||--o{ WorkspaceLlmConnection : has
     WorkspaceLlmConnection ||--o{ WorkspaceLlmModel : connection_id
     Workspace ||--o{ WorkspaceLlmModel : has
@@ -446,6 +273,6 @@ erDiagram
     classDef referenceEntity stroke-dasharray:5 5
 
     class Account referenceEntity
-    class PracticeVersion referenceEntity
+    class AgentRun referenceEntity
     class Review referenceEntity
     class Workspace referenceEntity

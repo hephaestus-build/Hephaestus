@@ -1,4 +1,5 @@
 package de.tum.cit.aet.hephaestus.work.integration.core.spi;
+
 import de.tum.cit.aet.hephaestus.work.integration.core.spi.SyncTargetProvider.SyncMetadata;
 import de.tum.cit.aet.hephaestus.work.integration.core.spi.SyncTargetProvider.SyncType;
 import java.time.Instant;

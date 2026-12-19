@@ -33,15 +33,21 @@ class DomainNeutralityArchTest extends HephaestusArchitectureTest {
      * {@code integration.chat}, and host adapters such as {@code integration.figma}. Their vendor libraries too.
      */
     private static final DescribedPredicate<JavaClass> PROVIDER_CODE = resideInAnyPackage(
-                    BASE_PACKAGE + ".[agentruns.integration|connections.integration|delivery.integration|integration|mentor.integration|reviews.integration|work.integration|workspaces.integration]..", "org.kohsuke.github..", "org.gitlab4j..", "com.slack.api..")
-            .and(not(resideInAPackage(BASE_PACKAGE + ".[agentruns.integration.core|connections.integration.core|delivery.integration.core|integration.core|reviews.integration.core|work.integration.core|workspaces.integration.core]..")))
+                    BASE_PACKAGE
+                            + ".[agentruns.integration|connections.integration|delivery.integration|integration|mentor.integration|reviews.integration|work.integration|workspaces.integration]..",
+                    "org.kohsuke.github..",
+                    "org.gitlab4j..",
+                    "com.slack.api..")
+            .and(
+                    not(
+                            resideInAPackage(
+                                    BASE_PACKAGE
+                                            + ".[agentruns.integration.core|connections.integration.core|delivery.integration.core|integration.core|reviews.integration.core|work.integration.core|workspaces.integration.core]..")))
             .as("provider adapters, provider families and their vendor libraries");
 
     @Test
     void shouldKeepTheMentoringModulesFreeOfSourceControlAndProviderAdapters() {
-        neutrality(DescribedPredicate.describe(
-                        "mentoring classes", type -> MentoringModules.holds(type.getPackageName())))
-                .check(classes);
+        neutrality(MentoringModules.CODE).check(classes);
     }
 
     @Test

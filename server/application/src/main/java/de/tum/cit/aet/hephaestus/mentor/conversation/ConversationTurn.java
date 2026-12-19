@@ -25,6 +25,7 @@ import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Persistable;
+import org.springframework.modulith.NamedInterface;
 import tools.jackson.databind.JsonNode;
 
 /**
@@ -61,6 +62,7 @@ import tools.jackson.databind.JsonNode;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class ConversationTurn implements Persistable<UUID> {
 
+    @NamedInterface("conversation-support")
     public enum Status {
         QUEUED,
         RUNNING,
@@ -97,6 +99,7 @@ public class ConversationTurn implements Persistable<UUID> {
     }
 
     /** Why a turn failed, as a client may act on it. {@link #of} maps the operator's free-text cause. */
+    @NamedInterface("conversation-support")
     public enum FailureReason {
         /** The turn waited past its start window for a free Hephaestus. */
         START_WAIT_EXPIRED,
@@ -152,6 +155,7 @@ public class ConversationTurn implements Persistable<UUID> {
     }
 
     /** Where the developer asked. */
+    @NamedInterface("conversation-support")
     public enum Surface {
         APP,
         SLACK,

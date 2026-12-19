@@ -56,34 +56,50 @@ class RuntimeRoleBoundaryTest extends HephaestusArchitectureTest {
             Map.entry(
                     "de.tum.cit.aet.hephaestus.aimodels.agent.catalog.LlmConnectionAdminController",
                     RuntimeRole.SERVER_PROPERTY),
-            Map.entry("de.tum.cit.aet.hephaestus.aimodels.agent.catalog.LlmConnectionService", RuntimeRole.SERVER_PROPERTY),
-            Map.entry("de.tum.cit.aet.hephaestus.aimodels.agent.catalog.LlmModelAdminController", RuntimeRole.SERVER_PROPERTY),
+            Map.entry(
+                    "de.tum.cit.aet.hephaestus.aimodels.agent.catalog.LlmConnectionService",
+                    RuntimeRole.SERVER_PROPERTY),
+            Map.entry(
+                    "de.tum.cit.aet.hephaestus.aimodels.agent.catalog.LlmModelAdminController",
+                    RuntimeRole.SERVER_PROPERTY),
             Map.entry("de.tum.cit.aet.hephaestus.aimodels.agent.catalog.LlmModelService", RuntimeRole.SERVER_PROPERTY),
             Map.entry(
                     "de.tum.cit.aet.hephaestus.aimodels.agent.catalog.InstanceLlmSettingsController",
                     RuntimeRole.SERVER_PROPERTY),
             // NOT listed: InstanceLlmSettingsService. It is deliberately ungated — the workspace-scoped
             // read of the instance policy goes through it too, and the gate belongs on the admin surface.
-            Map.entry("de.tum.cit.aet.hephaestus.aimodels.agent.usage.LlmUsageAdminController", RuntimeRole.SERVER_PROPERTY),
+            Map.entry(
+                    "de.tum.cit.aet.hephaestus.aimodels.agent.usage.LlmUsageAdminController",
+                    RuntimeRole.SERVER_PROPERTY),
             // This fetcher is the only egress the display-currency feature has.
-            Map.entry("de.tum.cit.aet.hephaestus.aimodels.agent.usage.fx.FxRateFetchScheduler", RuntimeRole.SERVER_PROPERTY),
+            Map.entry(
+                    "de.tum.cit.aet.hephaestus.aimodels.agent.usage.fx.FxRateFetchScheduler",
+                    RuntimeRole.SERVER_PROPERTY),
             // Email leaves the instance from the server role only: the adapter, the listeners that feed the outbox,
             // the redelivery sweep and the admin verification surface all boot with it.
-            Map.entry("de.tum.cit.aet.hephaestus.delivery.notification.email.EmailAdapter", RuntimeRole.SERVER_PROPERTY),
+            Map.entry(
+                    "de.tum.cit.aet.hephaestus.delivery.notification.email.EmailAdapter", RuntimeRole.SERVER_PROPERTY),
             Map.entry("de.tum.cit.aet.hephaestus.delivery.notification.email.Emails", RuntimeRole.SERVER_PROPERTY),
             // The outbox executor runs on every server replica and nowhere else.
             Map.entry("de.tum.cit.aet.hephaestus.core.action.ActionExecutor", RuntimeRole.SERVER_PROPERTY),
-            Map.entry("de.tum.cit.aet.hephaestus.delivery.notification.email.EmailAdminController", RuntimeRole.SERVER_PROPERTY),
-            Map.entry("de.tum.cit.aet.hephaestus.delivery.notification.NotificationRedeliveryJob", RuntimeRole.SERVER_PROPERTY),
+            Map.entry(
+                    "de.tum.cit.aet.hephaestus.delivery.notification.email.EmailAdminController",
+                    RuntimeRole.SERVER_PROPERTY),
+            Map.entry(
+                    "de.tum.cit.aet.hephaestus.delivery.notification.NotificationRedeliveryJob",
+                    RuntimeRole.SERVER_PROPERTY),
             Map.entry(
                     "de.tum.cit.aet.hephaestus.delivery.notification.NotificationPublicationConfiguration",
                     RuntimeRole.SERVER_PROPERTY),
             Map.entry(
-                    "de.tum.cit.aet.hephaestus.delivery.notification.AccountSecurityEmailListener", RuntimeRole.SERVER_PROPERTY),
+                    "de.tum.cit.aet.hephaestus.delivery.notification.AccountSecurityEmailListener",
+                    RuntimeRole.SERVER_PROPERTY),
             Map.entry(
                     "de.tum.cit.aet.hephaestus.delivery.notification.email.EmailUnsubscribeController",
                     RuntimeRole.SERVER_PROPERTY),
-            Map.entry("de.tum.cit.aet.hephaestus.delivery.notification.email.EmailRateLimiter", RuntimeRole.SERVER_PROPERTY),
+            Map.entry(
+                    "de.tum.cit.aet.hephaestus.delivery.notification.email.EmailRateLimiter",
+                    RuntimeRole.SERVER_PROPERTY),
             Map.entry(
                     "de.tum.cit.aet.hephaestus.delivery.notification.preferences.NotificationSubscriptionService",
                     RuntimeRole.SERVER_PROPERTY),
@@ -94,9 +110,11 @@ class RuntimeRoleBoundaryTest extends HephaestusArchitectureTest {
                     "de.tum.cit.aet.hephaestus.delivery.notification.ProductFeedbackEmailPreparation",
                     RuntimeRole.SERVER_PROPERTY),
             Map.entry(
-                    "de.tum.cit.aet.hephaestus.delivery.notification.ProductFeedbackEmailListener", RuntimeRole.SERVER_PROPERTY),
+                    "de.tum.cit.aet.hephaestus.delivery.notification.ProductFeedbackEmailListener",
+                    RuntimeRole.SERVER_PROPERTY),
             Map.entry(
-                    "de.tum.cit.aet.hephaestus.delivery.notification.WorkspaceAlertEmailListener", RuntimeRole.SERVER_PROPERTY),
+                    "de.tum.cit.aet.hephaestus.delivery.notification.WorkspaceAlertEmailListener",
+                    RuntimeRole.SERVER_PROPERTY),
             Map.entry(
                     "de.tum.cit.aet.hephaestus.delivery.notification.WorkspaceAlertEmailPreparation",
                     RuntimeRole.SERVER_PROPERTY),
@@ -117,7 +135,9 @@ class RuntimeRoleBoundaryTest extends HephaestusArchitectureTest {
             // never sample. Gate the bean, not just the tick.
             Map.entry("de.tum.cit.aet.hephaestus.agentruns.run.AgentRunSampler", RuntimeRole.SERVER_PROPERTY),
             Map.entry("de.tum.cit.aet.hephaestus.core.database.WalArchiveMonitor", RuntimeRole.SERVER_PROPERTY),
-            Map.entry("de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobRetentionService", RuntimeRole.SERVER_PROPERTY),
+            Map.entry(
+                    "de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobRetentionService",
+                    RuntimeRole.SERVER_PROPERTY),
             Map.entry(
                     "de.tum.cit.aet.hephaestus.integration.scm.github.lifecycle.GitHubInstallationLifecycle",
                     RuntimeRole.SERVER_PROPERTY),

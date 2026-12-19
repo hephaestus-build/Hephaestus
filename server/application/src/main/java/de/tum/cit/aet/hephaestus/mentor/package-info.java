@@ -1,6 +1,9 @@
 /**
  * Mentor module: the account-owned runtime of the personal mentor (ADR 0120): its typed mailbox, requests, attempts,
  * tasks, callbacks and effects. Transports and evidence adapters reach it only through {@code mentor.spi}.
+ *
+ * <p>The target map of ADR 0188 has no dependency on AI Models, Connections and Practices. Remove these grants with
+ * their last callers.
  */
 @ApplicationModule(
         displayName = "Mentor",
@@ -34,7 +37,38 @@
             "workspaces::practices-spi",
             "workspaces::project-teams",
             // The typed log admits only declared fields and filters the caller's context.
-            "workspaces::spi"
+            "workspaces::spi",
+            "accounts::auth-dto",
+            "agentruns",
+            "aimodels",
+            "connections::spi",
+            "core::auth-spi",
+            "core::authority",
+            "core::config-audit-spi",
+            "core::event",
+            "core::lock",
+            "core::provenance",
+            "delivery",
+            "delivery::integration-core-spi",
+            "integration.core::framework",
+            "integration.core::spi",
+            "observability",
+            "practices",
+            "practices::model",
+            "reviews",
+            "reviews::admission",
+            "reviews::model",
+            "reviews::result",
+            "reviews::review",
+            "work",
+            "work::items",
+            "work::spi",
+            "workspaces",
+            "workspaces::authorization",
+            "workspaces::context",
+            "workspaces::integration-core-spi",
+            "workspaces::review",
+            "workspaces::settings",
         })
 @NullMarked
 package de.tum.cit.aet.hephaestus.mentor;

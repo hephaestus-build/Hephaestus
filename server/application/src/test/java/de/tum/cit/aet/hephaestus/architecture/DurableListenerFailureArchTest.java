@@ -69,7 +69,7 @@ class DurableListenerFailureArchTest extends HephaestusArchitectureTest {
      */
     private static final Map<String, Escape> ESCAPES = Map.ofEntries(
             Map.entry(
-                    "integration.scm.gitlab.workspace.GitLabConnectionStateListener.onDeactivated(integration.core.events.ConnectionLifecycleEvent$Deactivated)",
+                    "integration.scm.gitlab.workspace.GitLabConnectionStateListener.onDeactivated(connections.integration.core.events.ConnectionLifecycleEvent$Deactivated)",
                     new Escape(
                             Set.of(
                                     "connections.integration.core.connection.CredentialUnreadableException",
@@ -81,7 +81,7 @@ class DurableListenerFailureArchTest extends HephaestusArchitectureTest {
                                     + " CredentialUnreadableException, so none reaches the listener. The repair then"
                                     + " stops as NEEDS_AUTHORIZATION")),
             Map.entry(
-                    "practices.review.ItemEventReviewListener.on(integration.core.api.ItemEventRecorded)",
+                    "reviews.practices.review.ItemEventReviewListener.on(work.integration.core.api.ItemEventRecorded)",
                     new Escape(
                             Set.of(
                                     "core.exception.EntityNotFoundException",
@@ -104,7 +104,7 @@ class DurableListenerFailureArchTest extends HephaestusArchitectureTest {
                                     + " no occasion reason. ReviewRequestRefused is thrown only for a member's"
                                     + " request, never for an event's, but the walk cannot tell")),
             Map.entry(
-                    "practices.review.ItemEventReviewListener.on(integration.core.api.ItemSourceObserved)",
+                    "reviews.practices.review.ItemEventReviewListener.on(work.integration.core.api.ItemSourceObserved)",
                     new Escape(
                             Set.of(
                                     "work.integration.core.spi.ItemCaptureException",
@@ -114,7 +114,7 @@ class DurableListenerFailureArchTest extends HephaestusArchitectureTest {
                                     + " failure is an outage or a busy mirror that the next attempt survives, and no"
                                     + " occasion is involved")),
             Map.entry(
-                    "integration.core.connection.repair.ProviderResourceRepairDispatcher.on(integration.core.events.ConnectionCredentialsReplacedEvent)",
+                    "connections.integration.core.connection.repair.ProviderResourceRepairDispatcher.on(connections.integration.core.events.ConnectionCredentialsReplacedEvent)",
                     new Escape(
                             Set.of(
                                     "connections.integration.core.connection.CredentialUnreadableException",
@@ -127,7 +127,7 @@ class DurableListenerFailureArchTest extends HephaestusArchitectureTest {
                                     + " constructor, when withoutWebhooks copies a configuration that"
                                     + " already passed it.")),
             Map.entry(
-                    "integration.core.connection.repair.ProviderResourceRepairDispatcher.on(integration.core.connection.repair.ProviderResourceRepairRequested)",
+                    "connections.integration.core.connection.repair.ProviderResourceRepairDispatcher.on(connections.integration.core.connection.repair.ProviderResourceRepairRequested)",
                     new Escape(
                             Set.of(
                                     "connections.integration.core.connection.CredentialUnreadableException",
@@ -140,7 +140,7 @@ class DurableListenerFailureArchTest extends HephaestusArchitectureTest {
                                     + " constructor, when withoutWebhooks copies a configuration that"
                                     + " already passed it.")),
             Map.entry(
-                    "integration.core.connection.ProviderTeardown.on(integration.core.connection.ProviderTeardownRequested)",
+                    "connections.integration.core.connection.ProviderTeardown.on(connections.integration.core.connection.ProviderTeardownRequested)",
                     new Escape(
                             Set.of(
                                     "connections.integration.core.connection.CredentialUnreadableException",
@@ -152,7 +152,7 @@ class DurableListenerFailureArchTest extends HephaestusArchitectureTest {
                                     "integration.slack.connect.SlackOAuthException"),
                             "#5196: provider failures outside the recorded removal")),
             Map.entry(
-                    "practices.review.ReviewCommandListener.on(integration.core.events.BotCommandReceivedEvent)",
+                    "reviews.practices.review.ReviewCommandListener.on(integration.core.events.BotCommandReceivedEvent)",
                     new Escape(
                             Set.of(
                                     "connections.integration.core.connection.CredentialUnreadableException",
@@ -165,7 +165,7 @@ class DurableListenerFailureArchTest extends HephaestusArchitectureTest {
                                     "reviews.practices.review.ReviewRequestRefused"),
                             "#5196: the reply or the requested review cannot proceed")),
             Map.entry(
-                    "practices.review.ReviewCommandListener.on(practices.review.CommentRequestedReviewEnded)",
+                    "reviews.practices.review.ReviewCommandListener.on(reviews.practices.review.CommentRequestedReviewEnded)",
                     new Escape(
                             Set.of(
                                     "connections.integration.core.connection.CredentialUnreadableException",

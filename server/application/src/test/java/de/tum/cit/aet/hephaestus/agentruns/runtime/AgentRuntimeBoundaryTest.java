@@ -23,7 +23,8 @@ class AgentRuntimeBoundaryTest extends HephaestusArchitectureTest {
     private static final String CONTEXT = "[..agent.context..|de.tum.cit.aet.hephaestus.agentruns.context..]";
     private static final String CONTEXT_PROVIDERS = "..agent.context.providers..";
     private static final String PRACTICE = "[..agent.practice..|de.tum.cit.aet.hephaestus.agentruns.practice..]";
-    private static final String CONVERSATION = "[..agent.conversation..|de.tum.cit.aet.hephaestus.agentruns.conversation..]";
+    private static final String CONVERSATION =
+            "[..agent.conversation..|de.tum.cit.aet.hephaestus.agentruns.conversation..]";
     private static final String TASK = "..agentruns.task..";
 
     @Nested

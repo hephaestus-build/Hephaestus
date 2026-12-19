@@ -504,7 +504,10 @@ await test("practice reviews run exactly when the sandboxes run, with the instal
 		const volume = amount(String(get(cache, "emptyDir", "sizeLimit")));
 		const loads =
 			Number(envValue(server, "HEPHAESTUS_CONVERSATION_TURN_CAPACITY") ?? 0) > 0
-				? javaCapacityConstant("mentor/agent/conversation/sandbox/TurnContextLoads.java", "LOADS_AT_ONCE")
+				? javaCapacityConstant(
+						"mentor/agent/conversation/sandbox/TurnContextLoads.java",
+						"LOADS_AT_ONCE",
+					)
 				: 0;
 		const snapshots =
 			(Number(envValue(server, "SANDBOX_MAX_CONCURRENT")) + loads) *

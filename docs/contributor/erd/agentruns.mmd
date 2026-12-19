@@ -1,0 +1,67 @@
+---
+config:
+    layout: elk
+---
+erDiagram
+    %% Generated automatically from PostgreSQL database schema
+    %% using scripts/generate-mermaid-erd.ts
+    %% To regenerate: vp run db:generate-erd-docs
+
+    direction LR
+
+    AgentRun {
+        UUID id PK,UK
+        BIGINT workspace_id FK,UK
+        VARCHAR(24) kind "NOT NULL"
+        VARCHAR(16) band "NOT NULL"
+        VARCHAR(96) concurrency_key "NOT NULL"
+        VARCHAR(8) state "NOT NULL"
+        INTEGER attempt "NOT NULL"
+        INTEGER lease_epoch "NOT NULL"
+        TIMESTAMPTZ leased_until
+        TIMESTAMPTZ available_at "NOT NULL"
+        TIMESTAMPTZ deadline
+        VARCHAR(24) stop_reason
+        TIMESTAMPTZ created_at "NOT NULL"
+        TIMESTAMPTZ started_at
+        TIMESTAMPTZ ended_at
+        VARCHAR(16) hold_reason
+        INTEGER start_within_seconds
+        TIMESTAMPTZ deferred_until
+        JSONB authorization_stamp "NOT NULL"
+    }
+
+    AgentSandbox {
+        UUID id PK,UK
+        BIGINT workspace_id FK,UK
+        VARCHAR(96) subject_key "NOT NULL"
+        VARCHAR(16) kind "NOT NULL"
+        VARCHAR(63) claim_name UK "NOT NULL"
+        VARCHAR(12) state "NOT NULL"
+        TIMESTAMPTZ created_at "NOT NULL"
+        TIMESTAMPTZ last_used_at "NOT NULL"
+        TIMESTAMPTZ shutdown_at "NOT NULL"
+        BOOLEAN carries_source "NOT NULL"
+        VARCHAR(45) address
+    }
+
+    AttemptPublicKey {
+        VARCHAR(36) kid PK
+        TIMESTAMPTZ not_after "NOT NULL"
+        BYTEA public_key "NOT NULL"
+    }
+
+    Workspace["Workspace · Workspaces"]
+
+    %% Relationships
+    %% One-to-Many relationships
+    Workspace ||--o{ AgentRun : has
+    Workspace ||--o{ AgentSandbox : has
+
+    %% Styling
+    classDef primaryEntity stroke-width:2px
+    classDef associationEntity stroke-width:1px
+    classDef metadataEntity stroke-width:1px
+    classDef referenceEntity stroke-dasharray:5 5
+
+    class Workspace referenceEntity

@@ -1,4 +1,5 @@
 package de.tum.cit.aet.hephaestus.integration.scm.domain.commit.identity;
+
 import de.tum.cit.aet.hephaestus.connections.integration.core.connection.ActiveScmConnections;
 import de.tum.cit.aet.hephaestus.connections.integration.core.connection.ActiveScmConnections.ActiveScm;
 import de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionConfig.GitHubAppConfig;

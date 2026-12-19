@@ -1,3 +1,6 @@
+/**
+ * Definitions and versions of practices.
+ */
 @org.springframework.modulith.ApplicationModule(
         displayName = "Practices",
         allowedDependencies = {

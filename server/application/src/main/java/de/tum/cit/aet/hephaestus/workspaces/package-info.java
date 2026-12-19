@@ -13,7 +13,7 @@
  * {@code integration.scm} (workspace adapters already implement integration.spi SPIs).
  */
 @org.springframework.modulith.ApplicationModule(
-        displayName = "Workspace (Tenancy)",
+        displayName = "Workspaces",
         allowedDependencies = {
             "core",
             "accounts::auth-dto",
@@ -38,10 +38,12 @@
             "core::security",
             "core::web",
             "integration.core",
-            "integration.core::consumer",
             "integration.core::framework",
             "integration.core::handler",
             "integration.core::spi",
+            "accounts::auth-ratelimit",
+            "accounts::installed-client-kinds",
+            "observability",
         })
 @org.jspecify.annotations.NullMarked
 package de.tum.cit.aet.hephaestus.workspaces;

@@ -112,6 +112,9 @@ class IntegrationStructuralRulesTest extends HephaestusArchitectureTest {
         var expected = new HashSet<>(KERNEL);
         expected.addAll(ADAPTERS);
         expected.add(SHARED.resolve("package-info.java"));
+        // The owners of a review and of the advice keep the rules for submitted work that has no provider.
+        expected.add(application.resolve("mentor/integration/submission"));
+        expected.add(application.resolve("reviews/integration/submission"));
         assertThat(actual).isEqualTo(expected);
     }
 

@@ -36,6 +36,7 @@ import org.springframework.util.ClassUtils;
 
 class EventPublicationMigrationIntegrationTest extends BaseIntegrationTest {
     private static final String PILOT = "1797584400000-1";
+    private static final String ALL = "1797584401000-1";
     private static final String UNMOVED = "de.tum.cit.aet.hephaestus.core.event.Unmoved";
 
     @Autowired
@@ -44,6 +45,11 @@ class EventPublicationMigrationIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldResolveAccountPublicationsWhenThePilotMoves() throws Exception {
         verifyMove("pilot", PILOT, 3, 1, "moved", UnaryOperator.identity());
+    }
+
+    @Test
+    void shouldResolveEveryPublicationWhenTheRemainingOwnersMove() throws Exception {
+        verifyMove("all", ALL, 24, 22, "moved", UnaryOperator.identity());
     }
 
     // These two tests run the same checks on a broken change set. They show that the checks can fail.
@@ -214,7 +220,7 @@ class EventPublicationMigrationIntegrationTest extends BaseIntegrationTest {
                 new Change(new Identity(old, "stable"), new Identity(moved, "stable")),
                 new Change(new Identity(old + "Extra", old), new Identity(old + "Extra", moved)),
                 // An unmoved name between two moved ones must stay whole, and the rollback must restore the mixed ID.
-                // PilotPublicationChangelogTest owns the order of the parts.
+                // PublicationMoveChangelogTest owns the order of the parts.
                 new Change(
                         new Identity(old, method(change.before()) + "(" + UNMOVED + "," + old + ")"),
                         new Identity(moved, method(change.after()) + "(" + UNMOVED + "," + moved + ")")));

@@ -15,11 +15,11 @@ The model supplies structured data but has no tools and no authority to publish.
 
 ## Modules and runtime roles
 
-The `productfeedback` module owns the lifecycle and trust decisions.
+The `operations.productfeedback` package owns the lifecycle and trust decisions.
 It owns input stripping, redaction, the prompt, output validation, routing, rendering, and the durable filing state.
 
-The `agent` module supplies the `DRAFT_REPORT` run kind in `agent.productfeedback`.
-The `agent` module defines `ProductFeedbackDrafts` for the run and `ProductFeedbackDraftCalls` for the LLM proxy.
+The `aimodels` module supplies the `DRAFT_REPORT` run kind in `aimodels.agent.productfeedback`.
+It defines `ProductFeedbackDrafts` for the run and `ProductFeedbackDraftCalls` for the LLM proxy.
 The report service implements both interfaces. It owns the draft and decides whether to file the report.
 
 ```mermaid

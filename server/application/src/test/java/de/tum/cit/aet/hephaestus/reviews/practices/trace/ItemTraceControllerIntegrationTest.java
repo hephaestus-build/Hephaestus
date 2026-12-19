@@ -1,4 +1,5 @@
 package de.tum.cit.aet.hephaestus.reviews.practices.trace;
+
 import de.tum.cit.aet.hephaestus.reviews.practices.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.practices.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ResultOutcome;

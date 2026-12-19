@@ -44,9 +44,11 @@ import org.springframework.jdbc.core.simple.JdbcClient;
  * A module reads only its own tables, and another module's through that module's interface (ADR 0138). The test reads
  * every SQL string in the production source, whichever API runs it, and the compiled value of each query
  * annotation, its count query included. The tables of a module are the tables of its entities, its join
- * tables, and the tables without an entity that {@link TableOwners#NATIVE_TABLES} assigns. An edge that touches a
- * mentoring module has no exception. Main's earlier reads are listed in {@code legacy-native-table-reads.txt}.
- * Reads that first crossed a boundary when accounts and operations split out are in {@code split-native-table-reads.txt}.
+ * tables, and the tables without an entity that {@link TableOwners#NATIVE_TABLES} assigns. Main's
+ * earlier reads are listed in {@code legacy-native-table-reads.txt}. Reads that first crossed a boundary when accounts
+ * and operations split out are in {@code split-native-table-reads.txt}. The ten-owner move (ADR 0188) exposed the reads in
+ * {@code moved-table-reads.txt}. Only that list may hold a read that touches a mentoring module, and no change can
+ * extend it.
  */
 class TableOwnershipArchTest extends HephaestusArchitectureTest {
     private static final Path SOURCES = Path.of("src/main/java");
@@ -100,24 +102,20 @@ class TableOwnershipArchTest extends HephaestusArchitectureTest {
             }
         }
         assertThat(migrations).as("Each named class is a Java migration").isEqualTo(SPLIT_MIGRATION_READS.keySet());
-        assertThat(reads.stream().filter(Read::touchesMentoring).toList())
-                .as("Read a mentoring module's table only through its interface, and none of another from one")
-                .isEmpty();
-        var split = new ArrayList<Read>();
-        var legacy = new ArrayList<Read>();
         Map<String, Set<String>> exempted = new TreeMap<>();
+        var crossing = new ArrayList<Read>();
         for (Read read : reads) {
-            if (read.exposedBySplit()
-                    && SPLIT_MIGRATION_READS.getOrDefault(read.type(), Set.of()).contains(read.table()))
+            if (SPLIT_MIGRATION_READS.getOrDefault(read.type(), Set.of()).contains(read.table()))
                 exempted.computeIfAbsent(read.type(), type -> new HashSet<>()).add(read.table());
-            else if (read.exposedBySplit()) split.add(read);
-            else legacy.add(read);
+            else crossing.add(read);
         }
         assertThat(exempted)
                 .as("Each named migration reads each table listed for it")
                 .isEqualTo(SPLIT_MIGRATION_READS);
-        LegacyBoundaryBaseline.assertMatches("split-native-table-reads", counted(split));
-        LegacyBoundaryBaseline.assertMatches("legacy-native-table-reads", counted(legacy));
+        LegacyBoundaryBaseline.assertMatches(
+                List.of("legacy-native-table-reads", "split-native-table-reads", "moved-table-reads"),
+                counted(crossing),
+                counted(crossing.stream().filter(Read::touchesMentoring).toList()));
     }
 
     private record Read(String module, String type, String table, String owner) {
@@ -125,26 +123,9 @@ class TableOwnershipArchTest extends HephaestusArchitectureTest {
             return MentoringModules.touches(module, owner);
         }
 
-        boolean exposedBySplit() {
-            return LegacyBoundaryBaseline.exposedBySplit(module, owner);
-        }
-
         String key() {
-            return module + " " + type + " reads " + table + " of " + owner + (touchesMentoring() ? " !mentoring" : "");
+            return module + " " + type + " reads " + table + " of " + owner;
         }
-    }
-
-    @Test
-    void shouldKeepEarlierCrossModuleReadsSeparateWhenTheSameReaderMoves() {
-        var reads = reads(
-                "operations",
-                "Reader",
-                List.of("SELECT * FROM result JOIN item ON true JOIN result ON true"),
-                Map.of("result", "practices", "item", "integration.core"));
-        assertThat(counted(reads.stream().filter(Read::exposedBySplit).toList()))
-                .containsExactly("operations Reader reads result of practices x2");
-        assertThat(counted(reads.stream().filter(read -> !read.exposedBySplit()).toList()))
-                .containsExactly("operations Reader reads item of integration.core x1");
     }
 
     @Test
@@ -178,13 +159,13 @@ class TableOwnershipArchTest extends HephaestusArchitectureTest {
                 .as("the annotation is read from the compiled class, not from the source")
                 .containsExactly(
                         "practices Fixture reads conversation_entry of conversation x2",
-                        "practices Fixture reads relationship of relationship !mentoring x2");
+                        "practices Fixture reads relationship of relationship x2");
         var compiled = annotationSql(classesWithTests.get(ConstantQueries.class));
         assertThat(counted(reads("practices", "ConstantQueries", compiled, owners)))
                 .as("constant-assembled SQL with a comment, a quoted count query, and two annotations with one text")
                 .containsExactly(
                         "practices ConstantQueries reads conversation_entry of conversation x2",
-                        "practices ConstantQueries reads relationship of relationship !mentoring x5");
+                        "practices ConstantQueries reads relationship of relationship x5");
     }
 
     @Test
@@ -214,8 +195,7 @@ class TableOwnershipArchTest extends HephaestusArchitectureTest {
                 .noneSatisfy(detail -> assertThat(detail).contains("ConstantQueries"));
         LegacyBoundaryBaseline.assertRuleMatches(
                 "mentoring-direct-sql",
-                checkedSqlOnly(DescribedPredicate.describe(
-                        "mentoring classes", type -> MentoringModules.holds(type.getPackageName()))),
+                checkedSqlOnly(MentoringModules.CODE),
                 classes,
                 "Use a repository query annotation so the table ownership check can read the complete statement");
     }
