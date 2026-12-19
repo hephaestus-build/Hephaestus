@@ -2,19 +2,12 @@ package de.tum.cit.aet.hephaestus.agentruns.sandbox;
 
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnAgentRuntime;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
-import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Profile;
 
-/** The server's review workspaces: the archives that a review sandbox downloads. */
+/** The limits of the sandboxes that the server starts. */
 @Configuration(proxyBeanMethods = false)
 @Profile("!specs & !cds-training")
 @ConditionalOnAgentRuntime
 @EnableConfigurationProperties(SandboxProperties.class)
-public class SandboxRuntimeConfiguration {
-
-    @Bean
-    public SandboxWorkspaceManager sandboxWorkspaceManager() {
-        return new SandboxWorkspaceManager();
-    }
-}
+public class SandboxRuntimeConfiguration {}

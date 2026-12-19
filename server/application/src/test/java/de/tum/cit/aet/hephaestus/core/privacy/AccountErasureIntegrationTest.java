@@ -16,7 +16,6 @@ import de.tum.cit.aet.hephaestus.accounts.core.auth.export.ExportGenerationWorke
 import de.tum.cit.aet.hephaestus.accounts.core.auth.jwt.IssuedJwt;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.jwt.IssuedJwtRepository;
 import de.tum.cit.aet.hephaestus.agentruns.catalog.LlmApiProtocol;
-import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxGatewaySessions;
 import de.tum.cit.aet.hephaestus.agentruns.integration.core.spi.UsagePricingState;
 import de.tum.cit.aet.hephaestus.agentruns.practices.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxes;
@@ -88,6 +87,7 @@ import de.tum.cit.aet.hephaestus.reviews.agent.context.ReviewAttemptCustody;
 import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobLifecycleService;
 import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.reviews.agent.job.RuntimeJobTestData;
+import de.tum.cit.aet.hephaestus.reviews.agent.job.SandboxGatewaySessions;
 import de.tum.cit.aet.hephaestus.reviews.practices.model.ResultMark;
 import de.tum.cit.aet.hephaestus.reviews.practices.result.ResultMarkRepository;
 import de.tum.cit.aet.hephaestus.reviews.practices.result.ResultRepository;

@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.agentruns.adapter;
+package de.tum.cit.aet.hephaestus.reviews.agent.context;
 
 import java.sql.DriverManager;
 import java.sql.SQLException;

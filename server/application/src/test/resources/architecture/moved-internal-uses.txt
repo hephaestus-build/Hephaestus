@@ -2,20 +2,6 @@
 # Uses of a type that an open vertical publishes neither in its root package nor in a named interface (ADR 0188).
 # No change can add an entry, with or without a reason. Remove a line when the use goes away.
 
-# Agent Runs is open and has no interface with agentruns.adapter.EvidenceErasureNotifications yet.
-de.tum.cit.aet.hephaestus.reviews.agent.context.JobEvidenceMaintenanceConfiguration -> de.tum.cit.aet.hephaestus.agentruns.adapter.EvidenceErasureNotifications x2
-
-# Agent Runs is open and has no interface with agentruns.adapter.EvidenceFolderLease yet.
-de.tum.cit.aet.hephaestus.reviews.agent.adapter.EvidenceCaptures -> de.tum.cit.aet.hephaestus.agentruns.adapter.EvidenceFolderLease x6
-de.tum.cit.aet.hephaestus.reviews.agent.adapter.EvidenceCaptures$ActiveCapture -> de.tum.cit.aet.hephaestus.agentruns.adapter.EvidenceFolderLease x3
-de.tum.cit.aet.hephaestus.reviews.agent.adapter.EvidenceFolderPersonDataCatalog -> de.tum.cit.aet.hephaestus.agentruns.adapter.EvidenceFolderLease x3
-de.tum.cit.aet.hephaestus.reviews.agent.context.AttemptFolderSweep -> de.tum.cit.aet.hephaestus.agentruns.adapter.EvidenceFolderLease x14
-de.tum.cit.aet.hephaestus.reviews.agent.context.AttemptTranscripts -> de.tum.cit.aet.hephaestus.agentruns.adapter.EvidenceFolderLease x1
-de.tum.cit.aet.hephaestus.reviews.agent.context.JobEvidenceFiles -> de.tum.cit.aet.hephaestus.agentruns.adapter.EvidenceFolderLease x7
-
-# Agent Runs is open and has no interface with agentruns.adapter.EvidenceFolderLease$Removal yet.
-de.tum.cit.aet.hephaestus.reviews.agent.context.AttemptTranscripts -> de.tum.cit.aet.hephaestus.agentruns.adapter.EvidenceFolderLease$Removal x1
-
 # Agent Runs is open and has no interface with agentruns.context.JobFolderIndexBuilder yet.
 de.tum.cit.aet.hephaestus.mentor.agent.context.WorkspaceContextBuilder -> de.tum.cit.aet.hephaestus.agentruns.context.JobFolderIndexBuilder x3
 
@@ -23,21 +9,6 @@ de.tum.cit.aet.hephaestus.mentor.agent.context.WorkspaceContextBuilder -> de.tum
 de.tum.cit.aet.hephaestus.aimodels.agent.proxy.LlmProxySecurityConfig -> de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxGatewayProperties x7
 de.tum.cit.aet.hephaestus.aimodels.agent.proxy.ScanCallGuard -> de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxGatewayProperties x3
 de.tum.cit.aet.hephaestus.reviews.agent.scan.ScanBudget -> de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxGatewayProperties x3
-
-# Agent Runs is open and has no interface with agentruns.gateway.SandboxGatewaySessions yet.
-de.tum.cit.aet.hephaestus.reviews.agent.adapter.EvidenceFolderPersonDataCatalog -> de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxGatewaySessions x4
-de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewAttemptMeasurements -> de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxGatewaySessions x3
-de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewSandboxRuns -> de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxGatewaySessions x3
-
-# Agent Runs is open and has no interface with agentruns.gateway.SandboxGatewaySessions$ReceivedResult yet.
-de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewSandboxController -> de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxGatewaySessions$ReceivedResult x3
-de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewSandboxRuns -> de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxGatewaySessions$ReceivedResult x1
-
-# Agent Runs is open and has no interface with agentruns.gateway.SandboxGatewaySessions$Session yet.
-de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewAttemptMeasurements -> de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxGatewaySessions$Session x2
-de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewAttemptMeasurements$Measurement -> de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxGatewaySessions$Session x3
-de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewSandboxController -> de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxGatewaySessions$Session x3
-de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewSandboxRuns -> de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxGatewaySessions$Session x1
 
 # Agent Runs is open and has no interface with agentruns.job.AgentProperties yet.
 de.tum.cit.aet.hephaestus.aimodels.agent.config.PracticeReviewHealthIndicator -> de.tum.cit.aet.hephaestus.agentruns.job.AgentProperties x3
@@ -54,12 +25,6 @@ de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewAttemptPreparation -> de.tum.c
 
 # Agent Runs is open and has no interface with agentruns.sandbox.SandboxProperties$DefaultResourceLimits yet.
 de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewAttemptPreparation -> de.tum.cit.aet.hephaestus.agentruns.sandbox.SandboxProperties$DefaultResourceLimits x2
-
-# Agent Runs is open and has no interface with agentruns.sandbox.SandboxWorkspaceManager yet.
-de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewAttemptMeasurements -> de.tum.cit.aet.hephaestus.agentruns.sandbox.SandboxWorkspaceManager x3
-
-# Agent Runs is open and has no interface with agentruns.sandbox.SandboxWorkspaceManager$InputArchive yet.
-de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewAttemptMeasurements -> de.tum.cit.aet.hephaestus.agentruns.sandbox.SandboxWorkspaceManager$InputArchive x1
 
 # AI Models is open and has no interface with aimodels.agent.catalog.LlmCallLimit yet.
 de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewPoolAdmission -> de.tum.cit.aet.hephaestus.aimodels.agent.catalog.LlmCallLimit x2

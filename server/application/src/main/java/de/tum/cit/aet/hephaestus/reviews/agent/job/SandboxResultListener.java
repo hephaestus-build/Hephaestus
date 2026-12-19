@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.agentruns.gateway;
+package de.tum.cit.aet.hephaestus.reviews.agent.job;
 
 import java.util.Map;
 import java.util.UUID;

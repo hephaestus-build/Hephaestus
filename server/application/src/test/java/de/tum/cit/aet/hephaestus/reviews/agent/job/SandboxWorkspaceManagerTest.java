@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.agentruns.sandbox;
+package de.tum.cit.aet.hephaestus.reviews.agent.job;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;

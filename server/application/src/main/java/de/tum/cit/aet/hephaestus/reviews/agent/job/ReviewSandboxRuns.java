@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.reviews.agent.job;
 
-import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxGatewaySessions;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRun;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRunKind;
 import de.tum.cit.aet.hephaestus.agentruns.proxy.ProxyAttempt;

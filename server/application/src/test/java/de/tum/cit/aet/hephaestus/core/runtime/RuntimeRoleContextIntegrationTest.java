@@ -200,7 +200,7 @@ class RuntimeRoleContextIntegrationTest {
      */
     private static final List<String> LISTENERS = List.of(
             "de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLedgerNotifications",
-            "de.tum.cit.aet.hephaestus.agentruns.adapter.EvidenceErasureNotifications",
+            "de.tum.cit.aet.hephaestus.reviews.agent.context.EvidenceErasureNotifications",
             "de.tum.cit.aet.hephaestus.aimodels.agent.proxy.LlmPoolNotifications",
             "de.tum.cit.aet.hephaestus.agentruns.run.AgentRunNotifications",
             "de.tum.cit.aet.hephaestus.work.integration.core.sync.push.SyncPushService");
