@@ -3,10 +3,10 @@ package de.tum.cit.aet.hephaestus.aimodels.agent.proxy;
 import de.tum.cit.aet.hephaestus.agentruns.catalog.LlmApiProtocol;
 import de.tum.cit.aet.hephaestus.agentruns.catalog.ReasoningEffort;
 import de.tum.cit.aet.hephaestus.agentruns.practices.spi.ModelKind;
-import de.tum.cit.aet.hephaestus.aimodels.agent.config.MentorReviewRouteAdapter;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelCalls;
+import de.tum.cit.aet.hephaestus.aimodels.agent.config.RunModelRouteReader;
 import de.tum.cit.aet.hephaestus.aimodels.agent.usage.UsageSourceType;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnAgentRuntime;
-import de.tum.cit.aet.hephaestus.mentor.spi.ReviewModelCalls;
 import de.tum.cit.aet.hephaestus.observability.StructuredLogKeys;
 import java.nio.charset.StandardCharsets;
 import java.util.Locale;
@@ -25,15 +25,15 @@ import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
 /**
- * Calls the model for a sealed review's mentor attempt, in process and without a stream, on the attempt's frozen route
- * as it routes now ({@link MentorReviewRouteAdapter#current}). The call takes every rule of a sandbox's call: the AI choice,
- * the budget, the pool, the ledger row billed to the attempt ({@link UsageSourceType#MENTOR_ATTEMPT}), and the
- * attempt's dispatch fence around the send ({@link ProxyRoutingService#sendFence}).
+ * Calls the model for a mentor attempt, in process and without a stream, on the route that the caller read. The call
+ * takes every rule of a sandbox's call: the AI choice, the budget, the pool, the ledger row billed to the attempt
+ * ({@link UsageSourceType#MENTOR_ATTEMPT}), and the attempt's dispatch fence around the send ({@link
+ * ProxyRoutingService#sendFence}).
  */
 @Component
 @ConditionalOnAgentRuntime
 @RequiredArgsConstructor
-class MentorReviewCallAdapter implements ReviewModelCalls {
+class RunModelCallsAdapter implements RunModelCalls {
     private static final int MAX_RESPONSE_BYTES = 1024 * 1024;
 
     /** The call guard refused the call: the review is gone, is a scan, or belongs to another workspace. */
@@ -50,12 +50,12 @@ class MentorReviewCallAdapter implements ReviewModelCalls {
             ProxyRefusal.BUDGET_HELD.name());
 
     private final LlmProxyService proxy;
-    private final MentorReviewRouteAdapter routes;
+    private final RunModelRouteReader routes;
     private final ObjectMapper mapper;
 
     @Override
     public Answer ask(Call call) {
-        var routed = routes.current(call.scope(), call.review(), call.route()).orElse(null);
+        var routed = routes.read(call.route()).orElse(null);
         if (routed == null) return new Answer.Refused("ROUTE_CHANGED", true);
         var protocol = LlmApiProtocol.parse(routed.model().apiProtocol())
                 .filter(parsed -> parsed.serves(ModelKind.CHAT))
@@ -70,7 +70,7 @@ class MentorReviewCallAdapter implements ReviewModelCalls {
                 return new Answer.Cut();
             effort = ReasoningEffort.NONE;
         }
-        long workspace = call.review().workspaceId();
+        long workspace = call.route().workspaceId();
         var routing = new ProxyRouting(
                 "mentor-attempt:" + call.attemptId(),
                 protocol.wire(),
@@ -98,7 +98,7 @@ class MentorReviewCallAdapter implements ReviewModelCalls {
             MDC.remove(StructuredLogKeys.JOB_ID);
             MDC.remove(StructuredLogKeys.JOB_ATTEMPT);
             MDC.put(StructuredLogKeys.WORKSPACE_ID, Long.toString(workspace));
-            MDC.put(StructuredLogKeys.REVIEW_ID, call.review().reviewId().toString());
+            MDC.put(StructuredLogKeys.REVIEW_ID, call.reviewId().toString());
             ResponseEntity<?> response;
             try {
                 response = Objects.requireNonNull(
@@ -191,11 +191,7 @@ class MentorReviewCallAdapter implements ReviewModelCalls {
      * the model's reasoning effort where it has one. The effort goes on the OpenAI protocols only, as a composition's
      * does. The proxy sets the upstream model and caps the output at the route's limit.
      */
-    ObjectNode body(
-            LlmApiProtocol protocol,
-            ReviewModelCalls.Prompt prompt,
-            boolean forced,
-            @Nullable ReasoningEffort reasoningEffort) {
+    ObjectNode body(LlmApiProtocol protocol, Prompt prompt, boolean forced, @Nullable ReasoningEffort reasoningEffort) {
         var body = mapper.createObjectNode().put("model", "mentor");
         @Nullable
         String effort = reasoningEffort == null ? null : reasoningEffort.name().toLowerCase(Locale.ROOT);

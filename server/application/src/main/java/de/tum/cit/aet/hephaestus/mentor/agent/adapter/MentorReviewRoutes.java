@@ -47,8 +47,26 @@ class MentorReviewRoutes implements ReviewRouteAdmission {
     @Override
     @Transactional(readOnly = true)
     public boolean routes(ReviewScope scope, SealedReviewRef review, FrozenRoute frozen) {
-        return teamAi.permits(review.workspaceId(), review.reviewId())
-                && frozen(scope, review.workspaceId()).filter(frozen::equals).isPresent();
+        return now(scope, review, frozen).isPresent();
+    }
+
+    /**
+     * The route as it stands now, only while it is still {@code frozen}: a route that moved since the attempt froze it is
+     * not called.
+     */
+    @Transactional(readOnly = true)
+    public Optional<ModelRoute> current(ReviewScope scope, SealedReviewRef review, FrozenRoute frozen) {
+        return now(scope, review, frozen);
+    }
+
+    private Optional<ModelRoute> now(ReviewScope scope, SealedReviewRef review, FrozenRoute frozen) {
+        long workspace = review.workspaceId();
+        return teamAi.permits(workspace, review.reviewId())
+                ? available(scope, workspace)
+                        .filter(found -> frozen(workspace, found.target())
+                                .filter(frozen::equals)
+                                .isPresent())
+                : Optional.empty();
     }
 
     /**
@@ -62,9 +80,12 @@ class MentorReviewRoutes implements ReviewRouteAdmission {
 
     /** The scope's route as an attempt freezes it, or empty when its model is not available. */
     private Optional<FrozenRoute> frozen(ReviewScope scope, long workspace) {
+        return available(scope, workspace).flatMap(found -> frozen(workspace, found.target()));
+    }
+
+    private Optional<ModelRoute> available(ReviewScope scope, long workspace) {
         return route(scope, workspace)
-                .filter(found -> models.pinIfAvailable(found).isPresent())
-                .flatMap(found -> frozen(workspace, found.target()));
+                .filter(found -> models.pinIfAvailable(found).isPresent());
     }
 
     private Optional<ModelRoute> route(ReviewScope scope, long workspace) {

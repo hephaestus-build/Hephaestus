@@ -166,6 +166,21 @@ class MentorReviewRoutesTest {
         assertThat(routes.admitReview(PERSON, REVIEW)).isEqualTo(new RouteAdmission.Refused("NO_ROUTE"));
     }
 
+    /** A call takes the route as it stands now, and none once it is no longer the frozen one. */
+    @Test
+    void shouldReadTheCurrentRouteOnlyWhileItIsStillTheFrozenOne() {
+        var frozen = frozen(ModelCatalog.WORKSPACE, 11L, 12L);
+        assertThat(routes.current(PERSON, REVIEW, frozen)).contains(personal);
+
+        assertThat(routes.current(PERSON, REVIEW, frozen(ModelCatalog.INSTANCE, 11L, 12L)))
+                .as("the instance's model with the same ids")
+                .isEmpty();
+        when(teamAi.permits(WORKSPACE, REVIEW.reviewId())).thenReturn(false);
+        assertThat(routes.current(PERSON, REVIEW, frozen))
+                .as("the team AI rule turned off")
+                .isEmpty();
+    }
+
     /** The review still routes only to the model, connection, catalog and workspace that its attempt froze. */
     @Test
     void shouldStillRouteOnlyToTheFrozenModel() {

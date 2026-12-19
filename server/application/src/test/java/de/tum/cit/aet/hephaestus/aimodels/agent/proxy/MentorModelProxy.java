@@ -12,7 +12,7 @@ import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelRoutes;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUsage;
 import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.LlmConnectionHealth;
 import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.LlmModelResolver;
-import de.tum.cit.aet.hephaestus.aimodels.agent.config.MentorReviewRouteAdapter;
+import de.tum.cit.aet.hephaestus.aimodels.agent.config.RunModelRouteReader;
 import de.tum.cit.aet.hephaestus.aimodels.agent.proxy.drafting.ProductFeedbackDraftCalls;
 import de.tum.cit.aet.hephaestus.aimodels.agent.usage.LlmAdmissionService;
 import de.tum.cit.aet.hephaestus.aimodels.agent.usage.LlmBudgetService;
@@ -54,7 +54,7 @@ public final class MentorModelProxy {
     public static Gateway gateway(
             ApplicationContext context,
             MentorDispatchFence fence,
-            MentorReviewRouteAdapter routes,
+            RunModelRouteReader routes,
             Supplier<@Nullable ProxyRefusal> policy) {
         var permits = mock(LlmCallPermits.class);
         when(permits.learning()).thenReturn(mock(LlmPoolLearning.class));
@@ -107,6 +107,7 @@ public final class MentorModelProxy {
                 new LlmConnectionHealth(CircuitBreakerRegistry.ofDefaults()),
                 permits,
                 new ConversationCallProperties(Duration.ofMinutes(5), Duration.ofMinutes(2)));
-        return new Gateway(new MentorReviewCallAdapter(service, routes, mapper), budgets::spent);
+        return new Gateway(
+                MentorCallFixtures.reviewCalls(new RunModelCallsAdapter(service, routes, mapper)), budgets::spent);
     }
 }

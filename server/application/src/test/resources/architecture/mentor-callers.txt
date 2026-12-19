@@ -11,15 +11,6 @@ de.tum.cit.aet.hephaestus.aimodels.agent.config.MemberAiReadinessAdapter -> de.t
 # Callers of mentor.agent.conversation.turn.ConversationRefusal. Cut them before their module closes.
 de.tum.cit.aet.hephaestus.aimodels.agent.config.MemberAiReadinessAdapter -> de.tum.cit.aet.hephaestus.mentor.agent.conversation.turn.ConversationRefusal x1
 
-# Callers of mentor.spi.FrozenRoute. Cut them before their module closes.
-de.tum.cit.aet.hephaestus.aimodels.agent.config.MentorReviewRouteAdapter -> de.tum.cit.aet.hephaestus.mentor.spi.FrozenRoute x9
-
-# Callers of mentor.spi.FrozenRoute$Payer. Cut them before their module closes.
-de.tum.cit.aet.hephaestus.aimodels.agent.config.MentorReviewRouteAdapter -> de.tum.cit.aet.hephaestus.mentor.spi.FrozenRoute$Payer x1
-
-# Callers of mentor.spi.ModelCatalog. Cut them before their module closes.
-de.tum.cit.aet.hephaestus.aimodels.agent.config.MentorReviewRouteAdapter -> de.tum.cit.aet.hephaestus.mentor.spi.ModelCatalog x3
-
 # Callers of mentor.spi.PersonalAdmission. Cut them before their module closes.
 de.tum.cit.aet.hephaestus.aimodels.agent.config.PersonalAdmissionPolicy -> de.tum.cit.aet.hephaestus.mentor.spi.PersonalAdmission x1
 de.tum.cit.aet.hephaestus.aimodels.agent.config.PersonalModelAdmissionAdapter -> de.tum.cit.aet.hephaestus.mentor.spi.PersonalAdmission x2
@@ -73,43 +64,3 @@ de.tum.cit.aet.hephaestus.aimodels.agent.config.PersonalModelAdmissionAdapter ->
 de.tum.cit.aet.hephaestus.aimodels.agent.config.PersonalAdmissionPolicy -> de.tum.cit.aet.hephaestus.mentor.spi.PersonalRoute x7
 de.tum.cit.aet.hephaestus.aimodels.agent.config.PersonalDispatchGrant -> de.tum.cit.aet.hephaestus.mentor.spi.PersonalRoute x13
 de.tum.cit.aet.hephaestus.aimodels.agent.config.PersonalModelAdmissionAdapter -> de.tum.cit.aet.hephaestus.mentor.spi.PersonalRoute x4
-
-# Callers of mentor.spi.ReviewModelCalls. Cut them before their module closes.
-de.tum.cit.aet.hephaestus.aimodels.agent.proxy.MentorReviewCallAdapter -> de.tum.cit.aet.hephaestus.mentor.spi.ReviewModelCalls x1
-
-# Callers of mentor.spi.ReviewModelCalls$Answer. Cut them before their module closes.
-de.tum.cit.aet.hephaestus.aimodels.agent.proxy.MentorReviewCallAdapter -> de.tum.cit.aet.hephaestus.mentor.spi.ReviewModelCalls$Answer x1
-
-# Callers of mentor.spi.ReviewModelCalls$Answer$Called. Cut them before their module closes.
-de.tum.cit.aet.hephaestus.aimodels.agent.proxy.MentorReviewCallAdapter -> de.tum.cit.aet.hephaestus.mentor.spi.ReviewModelCalls$Answer$Called x1
-
-# Callers of mentor.spi.ReviewModelCalls$Answer$Cut. Cut them before their module closes.
-de.tum.cit.aet.hephaestus.aimodels.agent.proxy.MentorReviewCallAdapter -> de.tum.cit.aet.hephaestus.mentor.spi.ReviewModelCalls$Answer$Cut x2
-
-# Callers of mentor.spi.ReviewModelCalls$Answer$NoCall. Cut them before their module closes.
-de.tum.cit.aet.hephaestus.aimodels.agent.proxy.MentorReviewCallAdapter -> de.tum.cit.aet.hephaestus.mentor.spi.ReviewModelCalls$Answer$NoCall x1
-
-# Callers of mentor.spi.ReviewModelCalls$Answer$Refused. Cut them before their module closes.
-de.tum.cit.aet.hephaestus.aimodels.agent.proxy.MentorReviewCallAdapter -> de.tum.cit.aet.hephaestus.mentor.spi.ReviewModelCalls$Answer$Refused x7
-
-# Callers of mentor.spi.ReviewModelCalls$Call. Cut them before their module closes.
-de.tum.cit.aet.hephaestus.aimodels.agent.proxy.MentorReviewCallAdapter -> de.tum.cit.aet.hephaestus.mentor.spi.ReviewModelCalls$Call x13
-
-# Callers of mentor.spi.ReviewModelCalls$Prompt. Cut them before their module closes.
-de.tum.cit.aet.hephaestus.aimodels.agent.proxy.MentorReviewCallAdapter -> de.tum.cit.aet.hephaestus.mentor.spi.ReviewModelCalls$Prompt x14
-
-# Callers of mentor.spi.ReviewScope. Cut them before their module closes.
-de.tum.cit.aet.hephaestus.aimodels.agent.config.MentorReviewRouteAdapter -> de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope x5
-
-# Callers of mentor.spi.ReviewScope$Personal. Cut them before their module closes.
-de.tum.cit.aet.hephaestus.aimodels.agent.config.MentorReviewRouteAdapter -> de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope$Personal x1
-
-# Callers of mentor.spi.ReviewScope$Team. Cut them before their module closes.
-de.tum.cit.aet.hephaestus.aimodels.agent.config.MentorReviewRouteAdapter -> de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope$Team x5
-
-# Callers of mentor.spi.ReviewScope$WorkPlace. Cut them before their module closes.
-de.tum.cit.aet.hephaestus.aimodels.agent.config.MentorReviewRouteAdapter -> de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope$WorkPlace x2
-
-# Callers of mentor.spi.SealedReviewRef. Cut them before their module closes.
-de.tum.cit.aet.hephaestus.aimodels.agent.config.MentorReviewRouteAdapter -> de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef x12
-de.tum.cit.aet.hephaestus.aimodels.agent.proxy.MentorReviewCallAdapter -> de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef x2

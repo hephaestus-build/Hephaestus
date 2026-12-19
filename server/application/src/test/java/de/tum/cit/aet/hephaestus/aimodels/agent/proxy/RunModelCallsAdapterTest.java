@@ -13,17 +13,15 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.agentruns.catalog.LlmApiProtocol;
 import de.tum.cit.aet.hephaestus.agentruns.catalog.ReasoningEffort;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelRoute;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelTarget;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelCalls;
 import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.LlmModelResolver;
 import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.ResolvedLlmModel;
-import de.tum.cit.aet.hephaestus.aimodels.agent.config.MentorReviewRouteAdapter;
+import de.tum.cit.aet.hephaestus.aimodels.agent.config.RunModelRouteReader;
 import de.tum.cit.aet.hephaestus.aimodels.agent.usage.UsageSourceType;
-import de.tum.cit.aet.hephaestus.mentor.spi.FrozenRoute;
-import de.tum.cit.aet.hephaestus.mentor.spi.ModelCatalog;
-import de.tum.cit.aet.hephaestus.mentor.spi.ReviewModelCalls;
-import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
-import de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef;
-import de.tum.cit.aet.hephaestus.mentor.spi.WorkPlaceCompositions;
+import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -45,40 +43,31 @@ import tools.jackson.databind.json.JsonMapper;
 
 /** The mentor's in-process model call: what it bills, what it sends, and what it reads back. */
 @Tag("unit")
-class MentorReviewCallAdapterTest {
+class RunModelCallsAdapterTest {
     private static final long WORKSPACE = 3L;
     private static final UUID ATTEMPT = UUID.fromString("2d0b4f8e-5a3c-4f3b-9a51-0c7d6e9f1b22");
     private static final Instant DEADLINE = Instant.parse("2026-12-06T10:10:00Z");
-    private static final FrozenRoute ROUTE = FrozenRoute.workspace(WORKSPACE, ModelCatalog.WORKSPACE, 11L, 12L);
-    private static final SealedReviewRef REVIEW = new SealedReviewRef(
-            WORKSPACE, UUID.fromString("8a3f0f4c-7d0e-4c55-9d43-1b2d9f2f4a10"), UUID.randomUUID(), "admission");
-    private static final ReviewScope SCOPE = new ReviewScope.Personal(7L);
-    private static final WorkPlaceCompositions.Prompt PROMPT = new WorkPlaceCompositions.Prompt(
-            "You review work.",
-            "The work.",
-            "check_package",
-            "Check the complete draft.",
-            "{\"type\":\"object\"}",
-            "digest",
-            "[]",
-            null,
-            List.of(),
-            DEADLINE);
+    private static final UUID REVIEW = UUID.fromString("8a3f0f4c-7d0e-4c55-9d43-1b2d9f2f4a10");
+    private static final ModelRoute ROUTE = new ModelRoute(
+            WORKSPACE,
+            5L,
+            UsageFundingSource.WORKSPACE,
+            DataHandlingTier.IN_HOUSE,
+            new ModelTarget(UsageFundingSource.WORKSPACE, 12L, 11L, WORKSPACE));
+    private static final RunModelCalls.Prompt PROMPT = new RunModelCalls.Prompt(
+            "You review work.", "The work.", "check_package", "Check the complete draft.", "{\"type\":\"object\"}");
 
     private final LlmProxyService proxy = mock(LlmProxyService.class);
-    private final MentorReviewRouteAdapter routes = mock(MentorReviewRouteAdapter.class);
+    private final RunModelRouteReader routes = mock(RunModelRouteReader.class);
     private final JsonMapper mapper = new JsonMapper();
-    private final MentorReviewCallAdapter gateway = new MentorReviewCallAdapter(proxy, routes, mapper);
+    private final RunModelCallsAdapter gateway = new RunModelCallsAdapter(proxy, routes, mapper);
 
-    /**
-     * A route that moved since the attempt froze it, or a team review whose model is not the course-approved one, is
-     * refused with no call.
-     */
+    /** A route whose assignment or model changed since the caller read it is refused with no call. */
     @Test
-    void shouldCallNothingWhenTheRouteNoLongerRoutesToTheFrozenModel() {
-        when(routes.current(SCOPE, REVIEW, ROUTE)).thenReturn(Optional.empty());
+    void shouldCallNothingWhenTheRouteNoLongerNamesItsModel() {
+        when(routes.read(ROUTE)).thenReturn(Optional.empty());
 
-        assertThat(gateway.ask(call())).isEqualTo(new ReviewModelCalls.Answer.Refused("ROUTE_CHANGED", true));
+        assertThat(gateway.ask(call())).isEqualTo(new RunModelCalls.Answer.Refused("ROUTE_CHANGED", true));
         verifyNoInteractions(proxy);
     }
 
@@ -93,7 +82,7 @@ class MentorReviewCallAdapterTest {
                 .serve(any(), eq(LlmApiProtocol.ANTHROPIC_MESSAGES), isNull(), any(), any(), isNull());
 
         assertThat(gateway.ask(call()))
-                .isEqualTo(new ReviewModelCalls.Answer.Called("{\"summary\":\"ok\"}", "upstream-model"));
+                .isEqualTo(new RunModelCalls.Answer.Called("{\"summary\":\"ok\"}", "upstream-model"));
 
         var routing = ArgumentCaptor.forClass(ProxyRouting.class);
         var body = ArgumentCaptor.forClass(byte[].class);
@@ -131,9 +120,9 @@ class MentorReviewCallAdapterTest {
                 "{\"choices\":[{\"message\":{\"tool_calls\":[{\"function\":{\"name\":\"check_package\","
                         + "\"arguments\":\"{\\\"a\\\":1}\"}}]}}]}";
         };
-        assertThat(MentorReviewCallAdapter.arguments(protocol, mapper.readTree(answer), "check_package"))
+        assertThat(RunModelCallsAdapter.arguments(protocol, mapper.readTree(answer), "check_package"))
                 .isEqualTo("{\"a\":1}");
-        assertThat(MentorReviewCallAdapter.arguments(protocol, mapper.readTree(answer), "another_tool"))
+        assertThat(RunModelCallsAdapter.arguments(protocol, mapper.readTree(answer), "another_tool"))
                 .isNull();
     }
 
@@ -173,7 +162,7 @@ class MentorReviewCallAdapterTest {
                 .when(proxy)
                 .serve(any(), eq(LlmApiProtocol.OPENAI_RESPONSES), isNull(), any(), any(), isNull());
 
-        assertThat(gateway.ask(call())).isEqualTo(new ReviewModelCalls.Answer.NoCall());
+        assertThat(gateway.ask(call())).isEqualTo(new RunModelCalls.Answer.NoCall());
 
         var body = ArgumentCaptor.forClass(byte[].class);
         verify(proxy).serve(any(), any(), isNull(), any(), body.capture(), isNull());
@@ -197,7 +186,7 @@ class MentorReviewCallAdapterTest {
         routed(protocol, true);
         doReturn(ResponseEntity.ok(answer)).when(proxy).serve(any(), eq(protocol), isNull(), any(), any(), isNull());
 
-        assertThat(gateway.ask(call())).isEqualTo(new ReviewModelCalls.Answer.Cut());
+        assertThat(gateway.ask(call())).isEqualTo(new RunModelCalls.Answer.Cut());
     }
 
     /**
@@ -239,7 +228,7 @@ class MentorReviewCallAdapterTest {
     void shouldMakeNoLeanCallWhenNoEffortLowersTheReasoning(LlmApiProtocol protocol, @Nullable ReasoningEffort effort) {
         routed(protocol, true, effort);
 
-        assertThat(gateway.ask(call(true))).isEqualTo(new ReviewModelCalls.Answer.Cut());
+        assertThat(gateway.ask(call(true))).isEqualTo(new RunModelCalls.Answer.Cut());
         verifyNoInteractions(proxy);
     }
 
@@ -299,9 +288,9 @@ class MentorReviewCallAdapterTest {
                 .when(proxy)
                 .serve(any(), any(), isNull(), any(), any(), isNull());
 
-        assertThat(gateway.ask(call())).isEqualTo(new ReviewModelCalls.Answer.Refused("ATTEMPT_ENDED", true));
-        assertThat(gateway.ask(call())).isEqualTo(new ReviewModelCalls.Answer.Refused("CAPACITY", false));
-        assertThat(gateway.ask(call())).isEqualTo(new ReviewModelCalls.Answer.NoCall());
+        assertThat(gateway.ask(call())).isEqualTo(new RunModelCalls.Answer.Refused("ATTEMPT_ENDED", true));
+        assertThat(gateway.ask(call())).isEqualTo(new RunModelCalls.Answer.Refused("CAPACITY", false));
+        assertThat(gateway.ask(call())).isEqualTo(new RunModelCalls.Answer.NoCall());
     }
 
     /**
@@ -327,8 +316,8 @@ class MentorReviewCallAdapterTest {
     })
     void shouldEndTheAttemptOnlyForARefusalThatALaterClaimWouldMeetAgain(
             int status, @Nullable String rule, String reason, boolean ended) {
-        assertThat(MentorReviewCallAdapter.refused(status, rule))
-                .isEqualTo(new ReviewModelCalls.Answer.Refused(reason, ended));
+        assertThat(RunModelCallsAdapter.refused(status, rule))
+                .isEqualTo(new RunModelCalls.Answer.Refused(reason, ended));
     }
 
     /** The call guard's refusal comes as an exception: it ends the attempt with the guard's reason, not the runner. */
@@ -341,9 +330,9 @@ class MentorReviewCallAdapterTest {
                 .serve(any(), any(), isNull(), any(), any(), isNull());
 
         assertThat(gateway.ask(call()))
-                .isEqualTo(new ReviewModelCalls.Answer.Refused(MentorReviewCallAdapter.REVIEW_UNAVAILABLE, true));
+                .isEqualTo(new RunModelCalls.Answer.Refused(RunModelCallsAdapter.REVIEW_UNAVAILABLE, true));
         assertThat(gateway.ask(call()))
-                .isEqualTo(new ReviewModelCalls.Answer.Refused(MentorReviewCallAdapter.WORK_SPENT, true));
+                .isEqualTo(new RunModelCalls.Answer.Refused(RunModelCallsAdapter.WORK_SPENT, true));
     }
 
     private void routed(LlmApiProtocol protocol, boolean forced) {
@@ -351,8 +340,8 @@ class MentorReviewCallAdapterTest {
     }
 
     private void routed(LlmApiProtocol protocol, boolean forced, @Nullable ReasoningEffort effort) {
-        when(routes.current(SCOPE, REVIEW, ROUTE))
-                .thenReturn(Optional.of(new MentorReviewRouteAdapter.Routed(
+        when(routes.read(ROUTE))
+                .thenReturn(Optional.of(new RunModelRouteReader.Routed(
                         new LlmModelResolver.ConnectionRef(UsageFundingSource.WORKSPACE, 12L, 11L, WORKSPACE),
                         new ResolvedLlmModel(
                                 "https://models.invalid",
@@ -364,11 +353,11 @@ class MentorReviewCallAdapterTest {
                                 forced))));
     }
 
-    private static ReviewModelCalls.Call call() {
+    private static RunModelCalls.Call call() {
         return call(false);
     }
 
-    private static ReviewModelCalls.Call call(boolean lean) {
-        return new ReviewModelCalls.Call(ATTEMPT, 4L, DEADLINE, SCOPE, ROUTE, REVIEW, PROMPT, lean);
+    private static RunModelCalls.Call call(boolean lean) {
+        return new RunModelCalls.Call(ATTEMPT, 4L, REVIEW, DEADLINE, ROUTE, PROMPT, lean);
     }
 }

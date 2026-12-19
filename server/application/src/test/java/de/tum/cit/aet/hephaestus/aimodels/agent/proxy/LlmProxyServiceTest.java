@@ -38,9 +38,10 @@ import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.LlmAuthMode;
 import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.LlmConnectionHealth;
 import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.LlmModelResolver;
 import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.ResolvedLlmModel;
-import de.tum.cit.aet.hephaestus.aimodels.agent.config.MentorReviewRouteAdapter;
+import de.tum.cit.aet.hephaestus.aimodels.agent.config.RunModelRouteReader;
 import de.tum.cit.aet.hephaestus.aimodels.agent.usage.LlmUsageRecorder;
 import de.tum.cit.aet.hephaestus.aimodels.agent.usage.UsageSourceType;
+import de.tum.cit.aet.hephaestus.mentor.agent.adapter.MentorCallFixtures;
 import de.tum.cit.aet.hephaestus.mentor.spi.FrozenRoute;
 import de.tum.cit.aet.hephaestus.mentor.spi.ModelCatalog;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewModelCalls;
@@ -1821,11 +1822,11 @@ class LlmProxyServiceTest extends BaseUnitTest {
         @MethodSource("owners")
         void shouldTakeTheReasonOfAReviewCallsRefusalFromItsOwnChecks(ReviewScope owner) {
             var ref = new LlmModelResolver.ConnectionRef(UsageFundingSource.WORKSPACE, 12L, 11L, 3L);
-            var route = FrozenRoute.workspace(3L, ModelCatalog.WORKSPACE, 11L, 12L);
+            var frozen = FrozenRoute.workspace(3L, ModelCatalog.WORKSPACE, 11L, 12L);
             var review = new SealedReviewRef(3L, UUID.randomUUID(), UUID.randomUUID(), "admission");
-            var routes = mock(MentorReviewRouteAdapter.class);
-            when(routes.current(owner, review, route))
-                    .thenReturn(Optional.of(new MentorReviewRouteAdapter.Routed(
+            var routes = mock(RunModelRouteReader.class);
+            when(routes.read(any()))
+                    .thenReturn(Optional.of(new RunModelRouteReader.Routed(
                             ref,
                             new ResolvedLlmModel(
                                     upstream.url("/v1").toString(),
@@ -1853,9 +1854,10 @@ class LlmProxyServiceTest extends BaseUnitTest {
             var prompt = new WorkPlaceCompositions.Prompt(
                     "System.", "Input.", "tool", "A tool.", "{}", "digest", "[]", null, null, Instant.EPOCH);
 
-            var answer = new MentorReviewCallAdapter(streamingController, routes, OBJECT_MAPPER)
+            var answer = MentorCallFixtures.reviewCalls(
+                            new RunModelCallsAdapter(streamingController, routes, OBJECT_MAPPER))
                     .ask(new ReviewModelCalls.Call(
-                            UUID.randomUUID(), 1L, laterThanAnyTest(), owner, route, review, prompt, false));
+                            UUID.randomUUID(), 1L, laterThanAnyTest(), owner, frozen, review, prompt, false));
 
             assertThat(upstream.getRequestCount()).isOne();
             assertThat(answer).isEqualTo(new ReviewModelCalls.Answer.Refused("STATUS_502", false));
