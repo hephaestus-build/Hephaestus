@@ -14,7 +14,7 @@ export const BUNDLED_PINS: Record<string, string> = {
 	vite: "vite",
 	oxfmt: "oxfmt",
 	oxlint: "oxlint",
-	"oxlint-tsgolint": "oxlint-tsgolint",
+	tsrs: "tsrs",
 	"@oxlint/plugins": "@oxlint/plugins",
 	vitest: "vitest",
 	"@vitest/browser": "@vitest/browser",

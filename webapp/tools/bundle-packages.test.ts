@@ -178,10 +178,9 @@ describe("a license report that omits a bundled package", () => {
 				bundlePackages(),
 			],
 			build: { license: { fileName: BUNDLE_LICENSE_FILE } },
-		}).then(
-			() => undefined,
-			(error: unknown) => error,
-		);
+		})
+			.then(() => undefined)
+			.catch((error: unknown) => error);
 	});
 
 	afterAll(async () => {

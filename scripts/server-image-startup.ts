@@ -259,10 +259,9 @@ async function start(
 		}
 		const ready = await fetch(`${application}/readyz`, {
 			signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-		}).then(
-			(response) => response.ok,
-			() => false,
-		);
+		})
+			.then((response) => response.ok)
+			.catch(() => false);
 		if (ready) {
 			break;
 		}

@@ -1,10 +1,10 @@
 ---
-import { BASE } from "@/lib/site";
+import feedbackSceneDark from "@images/readme/feedback-scene-dark.webp";
+import feedbackSceneLight from "@images/readme/feedback-scene-light.webp";
 import Footer from "@/components/footer.astro";
 import { Home } from "@/components/home";
 import Layout from "@/layouts/layout.astro";
-import feedbackSceneDark from "@images/readme/feedback-scene-dark.webp";
-import feedbackSceneLight from "@images/readme/feedback-scene-light.webp";
+import { BASE } from "@/lib/site";
 
 const base = BASE;
 
@@ -91,104 +91,109 @@ const features = [
 <Layout canonical={base}>
 	<Home client:load pathname={Astro.url.pathname} params={Astro.params}>
 		<main class="flex-1">
-				<header class="mx-auto grid max-w-(--fd-layout-width) items-center gap-10 px-4 py-14 lg:grid-cols-2">
-					<div>
-						<p class="text-fd-primary mb-3 text-sm font-medium">
-							Open source · from TUM
-						</p>
-						<h1 class="mb-5 text-4xl font-semibold tracking-tight text-balance sm:text-5xl">
-							Your personal AI mentor.
-						</h1>
-						<p class="text-fd-muted-foreground mb-8 text-lg">
-							<strong class="text-fd-foreground font-medium">Get better at the work you already do.</strong> Hephaestus reads your pull requests and issues, and it can tell you what matters, why, and what to try next. It checks your work against practices: ways of working that your team agrees on, such as writing clear issues or testing a change. Feedback is about your work, without scores, grades or ranks. AI writes it and can make mistakes, so check it against the evidence it cites. <a class="text-fd-primary" href={`${base}user/privacy#who-can-see-what`}>See who can see what</a>.
-						</p>
-						<div class="flex flex-wrap gap-3">
+			<header class="mx-auto grid max-w-(--fd-layout-width) items-center gap-10 px-4 py-14 lg:grid-cols-2">
+				<div>
+					<p class="text-fd-primary mb-3 text-sm font-medium">Open source · from TUM</p>
+					<h1 class="mb-5 text-4xl font-semibold tracking-tight text-balance sm:text-5xl">
+						Your personal AI mentor.
+					</h1>
+					<p class="text-fd-muted-foreground mb-8 text-lg">
+						<strong class="text-fd-foreground font-medium">
+							Get better at the work you already do.
+						</strong>{" "}
+						Hephaestus reads your pull requests and issues, and it can tell you what matters, why,
+						and what to try next. It checks your work against practices: ways of working that your
+						team agrees on, such as writing clear issues or testing a change. Feedback is about your
+						work, without scores, grades or ranks. AI writes it and can make mistakes, so check it
+						against the evidence it cites.{" "}
+						<a class="text-fd-primary" href={`${base}user/privacy#who-can-see-what`}>
+							See who can see what
+						</a>
+						.
+					</p>
+					<div class="flex flex-wrap gap-3">
+						<a
+							class="bg-fd-primary text-fd-primary-foreground rounded-lg px-4 py-2.5 font-medium"
+							href={`${base}user/practice-feedback-example`}
+						>
+							See an example
+						</a>
+						<a
+							class="border-fd-border rounded-lg border px-4 py-2.5 font-medium"
+							href={`${base}user/overview`}
+						>
+							Read the user guide
+						</a>
+					</div>
+				</div>
+				<figure>
+					<img
+						class="h-auto w-full dark:hidden"
+						src={feedbackSceneLight.src}
+						width={1792}
+						height={1426}
+						alt="Four cards from one change: an issue, a pull request, a review and the merge. Example feedback points to decisions made along the way."
+					/>
+					<img
+						class="hidden h-auto w-full dark:block"
+						src={feedbackSceneDark.src}
+						width={1792}
+						height={1426}
+						alt="Four cards from one change: an issue, a pull request, a review and the merge. Example feedback points to decisions made along the way."
+					/>
+				</figure>
+			</header>
+			<section class="mx-auto max-w-(--fd-layout-width) px-4 py-10">
+				<h2 class="mb-1 text-2xl font-semibold">Pick the guide that matches your role</h2>
+				<p class="text-fd-muted-foreground mb-6">
+					Every page says who it is for in its first line.
+				</p>
+				<div class="grid gap-4 md:grid-cols-3">
+					{guides.map((guide) => (
+						<div class="border-fd-border bg-fd-card rounded-xl border p-5">
+							<p class="text-fd-muted-foreground mb-1 text-sm">{guide.audience}</p>
+							<h3 class="mb-2 text-lg font-semibold">
+								<a class="hover:text-fd-primary" href={`${base}${guide.to.slice(1)}`}>
+									{guide.title}
+								</a>
+							</h3>
+							<p class="text-fd-muted-foreground mb-4 text-sm">{guide.description}</p>
+							<ul class="space-y-1.5 text-sm">
+								{guide.links.map((link) => (
+									<li>
+										<a class="text-fd-primary hover:underline" href={`${base}${link.to.slice(1)}`}>
+											{link.label}
+										</a>
+									</li>
+								))}
+							</ul>
+						</div>
+					))}
+				</div>
+			</section>
+			<section
+				class="mx-auto max-w-(--fd-layout-width) px-4 pt-6 pb-16"
+				aria-labelledby="homepage-features-heading"
+			>
+				<h2 id="homepage-features-heading" class="mb-6 text-2xl font-semibold">
+					Features
+				</h2>
+				<div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+					{features.map((feature) => (
+						<div class="border-fd-border flex flex-col rounded-xl border p-5">
+							<h3 class="mb-2 font-semibold">{feature.title}</h3>
+							<p class="text-fd-muted-foreground mb-4 flex-1 text-sm">{feature.description}</p>
 							<a
-								class="bg-fd-primary text-fd-primary-foreground rounded-lg px-4 py-2.5 font-medium"
-								href={`${base}user/practice-feedback-example`}
+								class="text-fd-primary text-sm font-medium hover:underline"
+								href={`${base}${feature.cta.to.slice(1)}`}
 							>
-								See an example
-							</a>
-							<a
-								class="border-fd-border rounded-lg border px-4 py-2.5 font-medium"
-								href={`${base}user/overview`}
-							>
-								Read the user guide
+								{feature.cta.label}
 							</a>
 						</div>
-					</div>
-					<figure>
-						<img
-							class="h-auto w-full dark:hidden"
-							src={feedbackSceneLight.src}
-							width={1792}
-							height={1426}
-							alt="Four cards from one change: an issue, a pull request, a review and the merge. Example feedback points to decisions made along the way."
-						/>
-						<img
-							class="hidden h-auto w-full dark:block"
-							src={feedbackSceneDark.src}
-							width={1792}
-							height={1426}
-							alt="Four cards from one change: an issue, a pull request, a review and the merge. Example feedback points to decisions made along the way."
-						/>
-					</figure>
-				</header>
-				<section class="mx-auto max-w-(--fd-layout-width) px-4 py-10">
-					<h2 class="mb-1 text-2xl font-semibold">Pick the guide that matches your role</h2>
-					<p class="text-fd-muted-foreground mb-6">
-						Every page says who it is for in its first line.
-					</p>
-					<div class="grid gap-4 md:grid-cols-3">
-						{guides.map((guide) => (
-							<div class="border-fd-border bg-fd-card rounded-xl border p-5">
-								<p class="text-fd-muted-foreground mb-1 text-sm">{guide.audience}</p>
-								<h3 class="mb-2 text-lg font-semibold">
-									<a class="hover:text-fd-primary" href={`${base}${(guide.to).slice(1)}`}>
-										{guide.title}
-									</a>
-								</h3>
-								<p class="text-fd-muted-foreground mb-4 text-sm">{guide.description}</p>
-								<ul class="space-y-1.5 text-sm">
-									{guide.links.map((link) => (
-										<li>
-											<a class="text-fd-primary hover:underline" href={`${base}${(link.to).slice(1)}`}>
-												{link.label}
-											</a>
-										</li>
-									))}
-								</ul>
-							</div>
-						))}
-					</div>
-				</section>
-				<section
-					class="mx-auto max-w-(--fd-layout-width) px-4 pt-6 pb-16"
-					aria-labelledby="homepage-features-heading"
-				>
-					<h2 id="homepage-features-heading" class="mb-6 text-2xl font-semibold">
-						Features
-					</h2>
-					<div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-						{features.map((feature) => (
-							<div
-								class="border-fd-border flex flex-col rounded-xl border p-5"
-							>
-								<h3 class="mb-2 font-semibold">{feature.title}</h3>
-								<p class="text-fd-muted-foreground mb-4 flex-1 text-sm">
-									{feature.description}
-								</p>
-								<a
-									class="text-fd-primary text-sm font-medium hover:underline"
-									href={`${base}${feature.cta.to.slice(1)}`}
-								>
-									{feature.cta.label}
-								</a>
-							</div>
-						))}
-					</div>
-				</section>
-			</main>
+					))}
+				</div>
+			</section>
+		</main>
 		<Footer />
 	</Home>
 </Layout>

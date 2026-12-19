@@ -499,16 +499,10 @@ function WorkspaceProviders({
 	// The save outlives its form, which may be dismissed meanwhile; its result closes only that form.
 	// Each mutation's own onError reports a failure, so the form stays open on it.
 	const saveConnectionForm = (saved: ConnectionForm | null, request: Promise<unknown>) => {
-		void request.then(
-			() => setConnectionForm(closedIf(saved)),
-			() => undefined,
-		);
+		void request.then(() => setConnectionForm(closedIf(saved))).catch(() => undefined);
 	};
 	const saveModelForm = (saved: ModelForm | null, request: Promise<unknown>) => {
-		void request.then(
-			() => setModelForm(closedIf(saved)),
-			() => undefined,
-		);
+		void request.then(() => setModelForm(closedIf(saved))).catch(() => undefined);
 	};
 
 	const refreshFailure = blockingFailure ? undefined : failure;

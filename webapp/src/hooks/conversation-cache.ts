@@ -373,12 +373,7 @@ function orderedRead<Context extends { client: QueryClient; queryKey: QueryKey }
 			hold(
 				byWorkspace,
 				workspaceSlug,
-				previous === undefined
-					? landed
-					: previous.then(
-							async () => landed,
-							async () => landed,
-						),
+				previous === undefined ? landed : previous.catch(() => undefined).then(async () => landed),
 			);
 		}
 		return read(context);
@@ -399,7 +394,7 @@ export function inOrder(queryClient: QueryClient, workspaceSlug: string, write: 
 		write();
 		return;
 	}
-	hold(byWorkspace, workspaceSlug, previous.then(write, write));
+	hold(byWorkspace, workspaceSlug, previous.catch(() => undefined).then(write));
 }
 
 /** As {@link inOrder}, for a write that starts a reread: the writes after it wait until it lands. */
@@ -413,7 +408,7 @@ export function rereadInOrder(
 	hold(
 		byWorkspace,
 		workspaceSlug,
-		previous === undefined ? reread() : previous.then(reread, reread),
+		previous === undefined ? reread() : previous.catch(() => undefined).then(reread),
 	);
 }
 

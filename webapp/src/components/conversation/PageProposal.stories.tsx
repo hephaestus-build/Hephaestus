@@ -204,7 +204,13 @@ function ProposalsOnAPage({ save }: { save: () => Promise<void> }) {
 	};
 	const onSave = async () => {
 		setSaving(true);
-		await save().then(saved, failed);
+		try {
+			await save();
+		} catch {
+			failed();
+			return;
+		}
+		await saved();
 	};
 
 	return (

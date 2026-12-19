@@ -25,7 +25,7 @@ export const admittedResultSchema = z
 		),
 	})
 	.refine((result) => (result.outcome === "NOT_MET") === result.problems.length > 0, {
-		message: "Only NOT_MET results have problems",
+		error: "Only NOT_MET results have problems",
 	});
 
 export const admissionResponseSchema = z.looseObject({

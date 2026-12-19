@@ -37,7 +37,6 @@ export function precompress(): Plugin {
 		},
 		closeBundle: {
 			order: "post",
-			sequential: true,
 			handler() {
 				if (process.env.BUNDLE_MEASURE_ONLY === "1") {
 					return;

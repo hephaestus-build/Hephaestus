@@ -32,10 +32,17 @@ export const expectedWithholds = (
 
 /** One composition case as an Ichnaea case record. */
 export function toIchnaeaCase(item: CompositionCase): Record<string, unknown> {
-	const { id, provider, theme, expected, unsettled, expectedWhy, compositions, ...input } = item;
 	// The labelled compositions and the reason for the expected decisions are for labellers, not the composer.
-	void expectedWhy;
-	void compositions;
+	const {
+		id,
+		provider,
+		theme,
+		expected,
+		unsettled,
+		expectedWhy: _expectedWhy,
+		compositions: _compositions,
+		...input
+	} = item;
 	return {
 		schema: "ichnaea.case/1",
 		id,
