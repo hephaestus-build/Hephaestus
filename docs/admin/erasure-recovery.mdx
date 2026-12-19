@@ -734,13 +734,16 @@ The meter `hephaestus.privacy.recovery.releases.without.disclosure` carries the 
 A research release is a dataset that left Hephaestus.
 The backup lacks the disclosure of the release, so recovery cannot apply its removals.
 The server runs, and the research steward still owes each removal for that dataset.
+Stop research exports in the affected workspaces.
+The server cannot check for overlap with a release whose record the backup lacks.
 
 1. Read the `person_data.recovery.release.without_disclosure` records of the recovery Pod.
    Each one has the dataset ID in `research.dataset.id`. The ID names no person.
 2. Give the dataset IDs to the research steward.
 3. The steward checks each dataset against the removals of the incident record.
    The steward then removes the rows that the removals name from the released copy.
-4. Keep the dataset IDs in the incident record.
+4. Record the workspace and UTC days of each dataset with its ID in the incident record.
+   Do not resume exports until you can exclude every day in those datasets from new exports.
 
 ### The recovery Pod logs `person_data.recovery.failed`
 
