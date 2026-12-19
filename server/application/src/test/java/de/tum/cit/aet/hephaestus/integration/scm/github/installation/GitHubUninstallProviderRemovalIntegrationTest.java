@@ -29,9 +29,9 @@ import de.tum.cit.aet.hephaestus.integration.outline.client.model.OutlineWebhook
 import de.tum.cit.aet.hephaestus.integration.outline.webhook.OutlineWebhookController;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.organization.OrganizationService;
 import de.tum.cit.aet.hephaestus.integration.scm.github.app.GitHubAppTokenService;
+import de.tum.cit.aet.hephaestus.integration.scm.github.connect.GitHubConnectionStrategy;
 import de.tum.cit.aet.hephaestus.integration.scm.github.installation.dto.GitHubInstallationEventDTO;
 import de.tum.cit.aet.hephaestus.integration.scm.github.lifecycle.GitHubInstallationLifecycle;
-import de.tum.cit.aet.hephaestus.integration.scm.github.connect.GitHubConnectionStrategy;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.work.integration.core.sync.SyncJob;
 import de.tum.cit.aet.hephaestus.work.integration.core.sync.SyncJobRepository;
@@ -258,12 +258,7 @@ class GitHubUninstallProviderRemovalIntegrationTest extends BaseIntegrationTest 
         long currentId = newInstallationId();
         Workspace workspace = installedWorkspace(replacedId);
         Connection outlineConnection = outlineConnection(workspace, "subscription-" + UUID.randomUUID());
-        transactionTemplate.executeWithoutResult(status -> connectionService.upsertGitHubAppConnection(
-                workspaceRepository.findById(workspace.getId()).orElseThrow(),
-                1L,
-                currentId,
-                workspace.getAccountLogin(),
-                "install-bind-" + currentId));
+        bindInstallation(workspace, currentId);
 
         installations.handleEvent(installationEvent("installation.deleted", replacedId));
 
@@ -318,6 +313,29 @@ class GitHubUninstallProviderRemovalIntegrationTest extends BaseIntegrationTest 
         installations.handleEvent(installationEvent("installation.deleted", installationId));
 
         assertThat(workspaceStatus(workspace)).isEqualTo("PURGED");
+    }
+
+    @Test
+    void shouldNotResumeAnInterruptedPurgeAfterAnotherInstallationWasUsedAndDisconnected() throws Exception {
+        long originalId = newInstallationId();
+        Workspace workspace = installedWorkspace(originalId);
+        installationLifecycle.removeAtProvidersBeforePurge(originalId);
+        long replacementId = newInstallationId();
+        bindInstallation(workspace, replacementId);
+        disconnectGitHub(workspace, replacementId);
+
+        installations.handleEvent(installationEvent("installation.deleted", originalId));
+
+        assertThat(workspaceStatus(workspace)).isEqualTo("ACTIVE");
+    }
+
+    private void bindInstallation(Workspace workspace, long currentId) {
+        transactionTemplate.executeWithoutResult(status -> connectionService.upsertGitHubAppConnection(
+                workspaceRepository.findById(workspace.getId()).orElseThrow(),
+                1L,
+                currentId,
+                workspace.getAccountLogin(),
+                "install-bind-" + currentId));
     }
 
     private static long newInstallationId() {
