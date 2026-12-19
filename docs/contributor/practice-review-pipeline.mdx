@@ -940,14 +940,19 @@ The host refuses an empty selection, unknown paths and unknown hunk numbers.
 It records the selected ranges, file and line counts inside and outside the scope, and the session's explanation.
 It also records up to 50 excluded paths.
 
-The runner applies the estimate to the selected lines, with a minimum of 12 calls and a maximum of `PI_PRACTICE_MODEL_CALLS`.
-The maximum takes precedence. Scans and question sessions keep their configured budgets.
-If the estimate exceeds the maximum, the runner tells the session once how many lines fit.
+Every practice keeps its full `PI_PRACTICE_MODEL_CALLS` budget.
+The runner also estimates how many calls the selected lines need.
+If the estimate exceeds the limit, the runner tells the session once how many lines fit.
 The session can still submit confirmed problems.
 
-If the remaining calls cannot cover the unread ranges and submission, a Met attempt ends the practice as `NOT_REACHED` with reason `too-large`.
+If the remaining calls cannot cover the unread ranges and submission, a Met attempt ends the practice.
 A second Met attempt with unread ranges has the same effect.
 The session must submit or retract drafted problems before it can end without a result.
+
+The coverage ledger records `NOT_REACHED`.
+The script report records the stop reason `too-large`.
+The server records `EVIDENCE_TOO_LARGE` on the assignment.
+If this is the only reason for missing results, the completed run closes the review as Partial with the same reason.
 
 If the host required a scope, admission refuses Met without the stored scope.
 A Met applies only to the selected changes.

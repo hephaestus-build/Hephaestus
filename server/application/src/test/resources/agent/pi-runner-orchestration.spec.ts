@@ -821,6 +821,9 @@ if (scenario !== undefined && scenario !== "") {
 								assert.ok(isRecord(transformed));
 								record(`forced:${JSON.stringify(transformed.tool_choice)}`);
 								record(`opening:${JSON.stringify(context.messages).includes("unrelated")}`);
+								if (scenario === "scope-native-diff-review") {
+									assert.match(JSON.stringify(context.messages), /You have 16 model calls/u);
+								}
 							}
 							const id = String(requests);
 							const select = (path: string, hunks?: number[]) =>
@@ -3397,13 +3400,12 @@ export default definePracticeScript({
 							assert.match(replies, /too_small|at least 1|>=1/u);
 							assert.match(replies, /Unknown path/u);
 							assert.match(replies, /Unknown hunk/u);
-							assert.match(replies, /12 model calls in total/u);
 							assert.match(replies, /needs complete coverage.*offset.*5/u);
 							assert.match(
 								events.filter((event) => event.startsWith("diff-reply:2:")).join("\n"),
 								/needs complete coverage.*offset.*1.*limit.*7/u,
 							);
-							assert.match(child.stderr, /practice.scope .*scope_lines=2 .*call_budget=12/u);
+							assert.match(child.stderr, /practice.scope .*scope_lines=2 .*call_budget=16/u);
 							const candidates = candidatesIn(nodePath.join(cwd, "out/result.json"));
 							const candidate = candidates.get("test-practice");
 							assert.equal(candidate?.outcome, "MET");
@@ -3440,6 +3442,28 @@ export default definePracticeScript({
 								1,
 							);
 							assert.match(child.stderr, /practice.not_reached .*reason=too-large/u);
+							assert.equal(child.status, 0, child.stderr);
+							assert.equal(admissions, 1);
+							const written = recordOf(
+								JSON.parse(readFileSync(nodePath.join(cwd, "out/result.json"), "utf8")),
+							);
+							const staged = readFileSync(nodePath.join(cwd, "staging.jsonl"), "utf8")
+								.trim()
+								.split("\n")
+								.flatMap((line) => listOf(recordOf(JSON.parse(line)).nonResults));
+							const expected = slugs.map((practiceSlug) => ({
+								practiceSlug,
+								reason: "EVIDENCE_TOO_LARGE",
+							}));
+							assert.deepEqual(written.nonResults, expected);
+							assert.deepEqual(
+								staged
+									.map(recordOf)
+									.toSorted((left, right) =>
+										String(left.practiceSlug).localeCompare(String(right.practiceSlug)),
+									),
+								expected,
+							);
 							for (const entry of executions.values()) {
 								assert.equal(entry.stopReason, "too-large", child.stderr);
 							}
@@ -4035,11 +4059,10 @@ export default definePracticeScript({
 							break;
 						}
 						case "context-unfit": {
-							assert.equal(child.status, 1, child.stderr);
-							assert.deepEqual(runnerEnd(), { event: "review.failed", reason: "no_practice" });
+							assert.equal(child.status, 0, child.stderr);
+							assert.equal(admissions, 1);
 							assert.equal(events.filter((event) => event === "compact").length, 0);
 							assert.ok(!events.some((event) => event.startsWith("prompt:")));
-							assert.ok(!existsSync(nodePath.join(cwd, "out/result.json")));
 							reached({ "test-practice": "NOT_REACHED" });
 							ran({ "test-practice": "failed (too-large)" });
 							break;
@@ -4797,7 +4820,7 @@ for (const item of nullableCases) {
 							);
 							assert.match(
 								readFileSync(nodePath.join(cwd, "prompt-1.md"), "utf8"),
-								/You have 26 model calls/u,
+								/You have 36 model calls/u,
 							);
 							assert.ok(!events.some((event) => event.includes("scope_review")));
 							if (stage === "met-coverage-repair") {

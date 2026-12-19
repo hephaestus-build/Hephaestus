@@ -167,15 +167,21 @@ public class ReviewJobCompletionService {
                         ReviewWithholdings.unmeasured(openReason),
                         "The execution ended without an admitted result (" + openReason.name() + ").");
         var capture = job.getCapture();
-        boolean runtimeIncomplete =
-                admitted && capture != null && !capture.path("nonResults").isEmpty();
-        if (runtimeIncomplete) {
+        ReviewStopReason runtimeStop = null;
+        if (admitted && capture != null && !capture.path("nonResults").isEmpty()) {
+            // The seal also lists staged non-results among the withheld assignments.
+            boolean onlyTooLarge = capture.path("withheld")
+                    .valueStream()
+                    .allMatch(row -> ReviewStopReason.EVIDENCE_TOO_LARGE
+                            .name()
+                            .equals(row.path("reason").asString()));
             var bySlug = assignments.bySlug(job);
-            for (var nonResult : Objects.requireNonNull(capture).path("nonResults")) {
+            for (var nonResult : capture.path("nonResults")) {
                 var assignment = Objects.requireNonNull(
                         bySlug.get(nonResult.path("practiceSlug").asString()));
                 var runtimeReason =
                         ReviewStopReason.valueOf(nonResult.path("reason").asString());
+                onlyTooLarge &= runtimeReason == ReviewStopReason.EVIDENCE_TOO_LARGE;
                 members.fail(
                         job.getWorkspaceId(),
                         assignment,
@@ -183,6 +189,7 @@ public class ReviewJobCompletionService {
                         ReviewWithholdings.unmeasured(runtimeReason),
                         "Runtime execution ended without a result for this practice (" + runtimeReason.name() + ").");
             }
+            runtimeStop = onlyTooLarge ? ReviewStopReason.EVIDENCE_TOO_LARGE : ReviewStopReason.EXECUTION_INCOMPLETE;
         }
         job.setProcessingStatus(completed ? ProcessingStatus.DONE : ProcessingStatus.FAILED);
         jobs.saveAndFlush(job);
@@ -199,7 +206,7 @@ public class ReviewJobCompletionService {
                         : refusal != null
                                 ? ReviewStatus.PARTIAL
                                 : completed
-                                        ? runtimeIncomplete ? ReviewStatus.PARTIAL : ReviewStatus.COMPLETE
+                                        ? runtimeStop != null ? ReviewStatus.PARTIAL : ReviewStatus.COMPLETE
                                         : admitted || job.getExecutionStartedAt() != null
                                                 ? ReviewStatus.PARTIAL
                                                 : ReviewStatus.FAILED;
@@ -213,7 +220,7 @@ public class ReviewJobCompletionService {
                                 : unconfirmed
                                         ? ReviewStopReason.COMPOSITION_UNCONFIRMED
                                         : completed
-                                                ? runtimeIncomplete ? ReviewStopReason.EXECUTION_INCOMPLETE : null
+                                                ? runtimeStop
                                                 : job.getStatus() == ReviewJobStatus.TIMED_OUT
                                                         ? ReviewStopReason.TIMED_OUT
                                                         : reason;

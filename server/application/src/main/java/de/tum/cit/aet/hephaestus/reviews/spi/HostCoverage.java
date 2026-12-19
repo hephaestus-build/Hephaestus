@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.spi;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
 
@@ -12,8 +13,8 @@ public record HostCoverage(
         int truncatedReads,
         int failedReads,
         List<ReadReceipt> receipts,
-        @Nullable Boolean scopeRequired,
-        @Nullable DiffReviewScope scope)
+        @Schema(hidden = true) @Nullable Boolean scopeRequired,
+        @Schema(hidden = true) @Nullable DiffReviewScope scope)
         implements ResultCoverage {
     public HostCoverage(
             boolean complete,
@@ -23,6 +24,13 @@ public record HostCoverage(
             int failedReads,
             List<ReadReceipt> receipts) {
         this(complete, omitted, reads, truncatedReads, failedReads, receipts, null, null);
+    }
+
+    @Override
+    public HostCoverage withoutScope() {
+        return scope == null && scopeRequired == null
+                ? this
+                : new HostCoverage(complete, omitted, reads, truncatedReads, failedReads, receipts);
     }
 
     public HostCoverage {

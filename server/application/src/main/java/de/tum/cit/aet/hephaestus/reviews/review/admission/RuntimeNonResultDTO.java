@@ -15,6 +15,7 @@ public record RuntimeNonResultDTO(
             throw new IllegalArgumentException("Invalid practice slug");
         if (!Set.of(
                         ReviewStopReason.BUDGET,
+                        ReviewStopReason.EVIDENCE_TOO_LARGE,
                         ReviewStopReason.DEADLINE,
                         ReviewStopReason.CANCELLED,
                         ReviewStopReason.MODEL_UNAVAILABLE,

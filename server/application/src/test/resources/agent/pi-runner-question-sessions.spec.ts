@@ -395,6 +395,7 @@ void test("a practice with questions that reads the repository files ends too la
 
 	// Each answer cites lines of the brief, and no brief holds the checkout.
 	assert.deepEqual(asked(cwd), [], exit.stderr);
+	assert.equal(exit.status, 0, exit.stderr);
 	assert.deepEqual(
 		execution(cwd),
 		{ stopReason: "too-large", error: "a source of test-practice is not in its brief whole" },
@@ -403,6 +404,6 @@ void test("a practice with questions that reads the repository files ends too la
 	// The stop is final: staging records the practice as a non-result, with no answer and no result.
 	const { results, nonResults, questions } = stagedRequest(cwd);
 	assert.deepEqual(results, []);
-	assert.deepEqual(nonResults, [{ practiceSlug: "test-practice", reason: "EXECUTION_FAILED" }]);
+	assert.deepEqual(nonResults, [{ practiceSlug: "test-practice", reason: "EVIDENCE_TOO_LARGE" }]);
 	assert.equal(questions, undefined);
 });

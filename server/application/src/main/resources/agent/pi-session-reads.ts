@@ -174,7 +174,10 @@ export class SessionReads {
 			if (citation.sourceKind !== DIFF_SOURCE) {
 				continue;
 			}
-			const file = index.files.get(citation.path);
+			const file =
+				citation.side === "OLD"
+					? (index.renamedFrom.get(citation.path) ?? index.files.get(citation.path))
+					: index.files.get(citation.path);
 			if (!file) {
 				required.push({ start: 1, end: index.lines });
 				continue;

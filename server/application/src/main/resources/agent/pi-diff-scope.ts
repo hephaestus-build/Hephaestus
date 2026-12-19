@@ -24,8 +24,6 @@ const LINES_PER_CALL = Math.min(DEFAULT_MAX_LINES, Math.floor(DEFAULT_MAX_BYTES 
 const OVERHEAD = RECORD_CALL_RESERVE + 1;
 export const readCalls = (lines: number) => Math.ceil(lines / LINES_PER_CALL);
 export const callsNeeded = (lines: number) => OVERHEAD + readCalls(lines);
-export const diffBudget = (lines: number, cap: number) =>
-	Math.min(cap, Math.max(12, callsNeeded(lines)));
 
 interface Hunk extends LineRange {
 	header: string;
@@ -41,6 +39,7 @@ interface FileSection extends LineRange {
 }
 export interface DiffIndex {
 	files: Map<string, FileSection>;
+	renamedFrom: Map<string, FileSection>;
 	lines: number;
 	version: string;
 }
@@ -48,8 +47,9 @@ export interface DiffIndex {
 export function indexDiff(patch: string): DiffIndex {
 	const lines = patch.split("\n");
 	const files = new Map<string, FileSection>();
+	const renamedFrom = new Map<string, FileSection>();
 	const sections = diffSections(patch);
-	for (const { path, oldPath } of patchFiles(patch)) {
+	for (const { path, oldPath, status } of patchFiles(patch)) {
 		const section = sections.get(`a/${oldPath ?? path} b/${path}`);
 		if (!section || files.has(path)) {
 			throw new Error("Cannot identify a unique diff section");
@@ -57,6 +57,9 @@ export function indexDiff(patch: string): DiffIndex {
 		const [start, end] = section;
 		const file: FileSection = { start, end, hunks: [], changed: 0 };
 		files.set(path, file);
+		if (status === "R" && oldPath !== undefined) {
+			renamedFrom.set(oldPath, file);
+		}
 		let hunk: Hunk | undefined;
 		for (let n = start; n <= end; n += 1) {
 			const line = lines[n - 1] ?? "";
@@ -84,6 +87,7 @@ export function indexDiff(patch: string): DiffIndex {
 	}
 	return {
 		files,
+		renamedFrom,
 		lines: lines.length - Number(patch.endsWith("\n")),
 		version: createHash("sha256").update(patch).digest("hex"),
 	};
@@ -183,11 +187,7 @@ export function chooseScope(index: DiffIndex, raw: unknown): DiffReviewScope {
 	};
 }
 
-export function scopeTool(
-	index: DiffIndex,
-	cap: number,
-	accept: (scope: DiffReviewScope) => number,
-) {
+export function scopeTool(index: DiffIndex, cap: number, accept: (scope: DiffReviewScope) => void) {
 	return defineTool({
 		name: SCOPE_TOOL,
 		exposure: "model-only",
@@ -199,7 +199,7 @@ export function scopeTool(
 		prepareArguments: (raw) => choice.parse(unwrapToolArguments(raw)),
 		execute: async (_id, params) => {
 			const scope = chooseScope(index, params);
-			const budget = accept(scope);
+			accept(scope);
 			const notice =
 				callsNeeded(scope.linesIn) > cap
 					? ` A Met needs all ${scope.linesIn} scoped lines read. About ${Math.max(0, cap - OVERHEAD) * LINES_PER_CALL} fit. You can still record confirmed problems.`
@@ -209,7 +209,7 @@ export function scopeTool(
 				content: [
 					{
 						type: "text" as const,
-						text: `You have ${budget} model calls in total, including this call.${notice} Read ${DIFF_PATCH} lines ${ranges}. Use physical offsets, not [L<n>] markers. Limit a Met to the selected changes. Keep the scope and exclusions out of feedback.`,
+						text: `Read ${DIFF_PATCH} lines ${ranges}. Use physical offsets, not [L<n>] markers.${notice} Limit a Met to the selected changes. Keep the scope and exclusions out of feedback.`,
 					},
 				],
 				details: {},

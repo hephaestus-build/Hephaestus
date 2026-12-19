@@ -12,7 +12,6 @@ import { type DiagnosticValue, diagnose, errorKind } from "./pi-diagnostics.ts";
 import {
 	type DiffIndex,
 	callsNeeded,
-	diffBudget,
 	scopeOpening,
 	scopeTool,
 	SCOPE_TOOL,
@@ -399,7 +398,7 @@ export async function runScope(
 	if (slugs.length === 0) {
 		return null;
 	}
-	const budget = { ...perPracticeWork };
+	const budget = perPracticeWork;
 	diagnose("turn.started", {
 		...placeOf(label),
 		practices: slugs.length,
@@ -657,8 +656,7 @@ export async function runScope(
 				? context.job.diff
 				: undefined;
 		const cap = perPracticeWork.modelCalls;
-		const setBudget = (lines: number, files: number) => {
-			budget.modelCalls = diffBudget(lines, cap);
+		const logScope = (lines: number, files: number) => {
 			diagnose("practice.scope", {
 				practice: practiceAt(slug),
 				diff_lines: diff?.lines,
@@ -666,12 +664,11 @@ export async function runScope(
 				scope_files: files,
 				call_budget: budget.modelCalls,
 			});
-			return budget.modelCalls;
 		};
 		let index = "";
 		if (diff !== undefined) {
 			if (callsNeeded(diff.lines) <= cap) {
-				setBudget(diff.lines, diff.files.size);
+				logScope(diff.lines, diff.files.size);
 			} else {
 				review.reads.requireScope(diff);
 				review.forcedTool = SCOPE_TOOL;
@@ -684,7 +681,7 @@ export async function runScope(
 						review.reads.setScope(scope);
 						review.forcedTool = undefined;
 						index = "";
-						return setBudget(scope.linesIn, scope.filesIn);
+						logScope(scope.linesIn, scope.filesIn);
 					}),
 				);
 			}

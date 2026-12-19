@@ -8,7 +8,7 @@ import de.tum.cit.aet.hephaestus.reviews.runtime.PiResultParser;
 import de.tum.cit.aet.hephaestus.reviews.runtime.PiResultParser.PracticeScriptRunReport;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ScriptKind;
-import de.tum.cit.aet.hephaestus.reviews.spi.ScriptRunStatus;
+import de.tum.cit.aet.hephaestus.reviews.spi.ScriptStopReason;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Tags;
@@ -75,7 +75,7 @@ class PracticeScriptRunRecorder {
                             run.durationMs());
                 })
                 .toList());
-        afterCommit(() -> reported.forEach(run -> scripts(run.status()).increment()));
+        afterCommit(() -> reported.forEach(run -> scripts(run).increment()));
     }
 
     // The column has no schema of its own; the runner's review-session counts sit beside the host's calls.
@@ -88,9 +88,11 @@ class PracticeScriptRunRecorder {
         return calls;
     }
 
-    private Counter scripts(ScriptRunStatus status) {
-        return meterRegistry.counter(
-                AgentMetrics.AGENT_REVIEW_PRACTICE_SCRIPTS,
-                Tags.of("status", status.name().toLowerCase(Locale.ROOT)));
+    private Counter scripts(PracticeScriptRunReport run) {
+        // A started script keeps its stop reason in the trace. A size limit is not an execution fault.
+        String status = run.stopReason() == ScriptStopReason.TOO_LARGE
+                ? "too_large"
+                : run.status().name().toLowerCase(Locale.ROOT);
+        return meterRegistry.counter(AgentMetrics.AGENT_REVIEW_PRACTICE_SCRIPTS, Tags.of("status", status));
     }
 }

@@ -5,20 +5,19 @@ import { test } from "node:test";
 import {
 	callsNeeded,
 	chooseScope,
-	diffBudget,
 	indexDiff,
 	scopeOpening,
 } from "../../../main/resources/agent/pi-diff-scope.ts";
-import { parseCandidate } from "../../../main/resources/agent/work/practice-scripts/lib/core/contract.ts";
+import { SessionReads } from "../../../main/resources/agent/pi-session-reads.ts";
+import {
+	DIFF_PATCH,
+	parseCandidate,
+} from "../../../main/resources/agent/work/practice-scripts/lib/core/contract.ts";
 import { ReadRanges } from "../../../main/resources/agent/work/practice-scripts/lib/core/read-ranges.ts";
 
 void test("the fit boundary counts native pages and keeps the recording reserve", () => {
 	assert.equal(callsNeeded(1400), 12);
 	assert.equal(callsNeeded(1401), 13);
-	assert.equal(diffBudget(5, 36), 12);
-	assert.equal(diffBudget(1500, 36), 13);
-	assert.equal(diffBudget(2700, 12), 12);
-	assert.equal(diffBudget(3, 6), 6);
 });
 
 void test("the index keeps physical ranges, including renames and files without hunks", () => {
@@ -57,6 +56,47 @@ void test("the index keeps physical ranges, including renames and files without 
 	assert.throws(() =>
 		chooseScope(index, { entries: [{ path: "logo", hunks: [1] }], leftOut: "Nothing." }),
 	);
+});
+
+void test("an old-path citation adds the renamed hunk without requiring the whole patch", () => {
+	const index = indexDiff(
+		[
+			"diff --git a/old.ts b/new.ts",
+			"rename from old.ts",
+			"rename to new.ts",
+			"@@ -9 +9 @@ login",
+			"[L9] -old",
+			"[L9] +new",
+			"@@ -12,0 +12 @@ another",
+			"[L12] +other",
+			"diff --git a/logo b/logo",
+			"Binary files a/logo and b/logo differ",
+			"",
+		].join("\n"),
+	);
+	const reads = new SessionReads("/workspace");
+	reads.requireScope(index);
+	reads.setScope(
+		chooseScope(index, {
+			entries: [{ path: "new.ts", hunks: [2] }],
+			leftOut: "The other changes do not affect the practice.",
+		}),
+	);
+	reads.ranges.add(DIFF_PATCH, 7, 8, index.lines);
+	reads.requireCitedChanges([
+		{
+			sourceKind: "scm.pull-request.diff",
+			sourcePath: "context/change.json",
+			path: "old.ts",
+			side: "OLD",
+			startLine: 9,
+			endLine: 9,
+			quote: "old",
+		},
+	]);
+	assert.deepEqual(reads.remaining(DIFF_PATCH), [{ start: 4, end: 6 }]);
+	reads.ranges.add(DIFF_PATCH, 4, 6, index.lines);
+	assert.ok(reads.hasCompleteRead(DIFF_PATCH));
 });
 
 void test("the index bounds its text and excluded paths without dropping the last file behind a long header", () => {

@@ -1111,6 +1111,7 @@ async function runReview(): Promise<void> {
 	let sessionFailure: { error: unknown } | undefined;
 	const runtimeReasons: Partial<Record<NonNullable<ProgramOutcome["stopReason"]>, string>> = {
 		budget: "BUDGET",
+		"too-large": "EVIDENCE_TOO_LARGE",
 		deadline: "DEADLINE",
 		cancelled: "CANCELLED",
 		unavailable: "EXECUTION_INCOMPLETE",
@@ -1218,14 +1219,14 @@ async function runReview(): Promise<void> {
 		writeFileSync(REVIEW_STATE_PATH, JSON.stringify(admissionRequest(), null, 2));
 	}
 
-	/**
-	 * A practice that its start withheld because its sources changed has its answer: the server recorded why. A run
-	 * whose every practice was withheld at its start therefore ends with its empty result, not as a failed run.
-	 */
+	// The server can seal a run with only deliberate withholdings, even when no practice returned a result.
 	function everyPracticeWithheld(): boolean {
 		return (
 			practiceIndex.length > 0 &&
-			practiceIndex.every((practice) => skippedPractices.has(practice.slug))
+			practiceIndex.every(
+				({ slug }) =>
+					skippedPractices.has(slug) || executions.get(slug)?.stopReason === "too-large",
+			)
 		);
 	}
 
@@ -3133,20 +3134,14 @@ ${example.map((result) => `\`\`\`json\n${JSON.stringify(result, null, 1)}\n\`\`\
 		brief: string,
 		prepared: string,
 	): string {
-		const state = sessionState();
-		const illustrations = state.openingInContext ? "" : `\n\n${RESULT_EXAMPLE}`;
-		const budget = state.currentTurn?.budget ?? PER_PRACTICE_WORK;
-		const calls =
-			state.activeReview?.forcedTool === SCOPE_TOOL
-				? `The limit is ${budget.modelCalls} model calls. scope_review sets the total for the selected lines, including the scope call.`
-				: callBudgetText(budget);
+		const illustrations = sessionState().openingInContext ? "" : `\n\n${RESULT_EXAMPLE}`;
 		return `${openingIfNeeded(brief)}${heading}
 
 ${assignmentText(assignedInputs.get(slug))}${criteriaOf([slug])}${illustrations}${preparedSectionOf(slug, prepared)}
 
 Submit one result for ${slug} with submit_result: the outcome its criterion above decides through its applicability, Judge and Defer, as the evidence supports it, DOES_NOT_APPLY and COULD_NOT_DETERMINE included. What the brief shows is yours to quote; read more when the criterion needs evidence beyond it. This session submits only this practice's result. For several NOT_MET problems, optionally use upsert_problem with a stable key for each full problem body; remove_problem retracts a draft. Then submit_result selects the ordered problemKeys instead of inline problems. Nothing is admitted until the complete result passes server admission.
 
-${calls}`;
+${callBudgetText(PER_PRACTICE_WORK)}`;
 	}
 
 	async function main() {

@@ -1177,8 +1177,11 @@ class ReviewOutputServiceTest extends BaseUnitTest {
                 .isEqualTo("malformed_candidate");
     }
 
-    @Test
-    void shouldAdmitACompletedPracticeWhenAnotherExhaustsItsRuntimeBudget() {
+    @ParameterizedTest
+    @EnumSource(
+            value = ReviewStopReason.class,
+            names = {"BUDGET", "EVIDENCE_TOO_LARGE"})
+    void shouldAdmitACompletedPracticeWhenAnotherReachesItsLimit(ReviewStopReason reason) {
         acceptReadReceipts();
         when(verifier.verifyCandidate(eq(attemptEvidence), any(), eq(ReviewKind.ITEM), any(), any()))
                 .thenAnswer(invocation -> invocation.getArgument(3));
@@ -1204,7 +1207,7 @@ class ReviewOutputServiceTest extends BaseUnitTest {
                 job.getId(),
                 0,
                 submission("clear-names", "docs:one").results(),
-                List.of(new RuntimeNonResultDTO("other-practice", ReviewStopReason.BUDGET)),
+                List.of(new RuntimeNonResultDTO("other-practice", reason)),
                 null);
         var prepared = prepare(job, request);
         verifyNoInteractions(results, membership);
@@ -1215,7 +1218,7 @@ class ReviewOutputServiceTest extends BaseUnitTest {
                 .satisfies(result -> assertThat(result.practiceId()).isEqualTo(31));
         assertThat(Objects.requireNonNull(job.getCapture()).path("nonResults"))
                 .isEqualTo(mapper.valueToTree(request.nonResults()));
-        verify(membership).fail(eq(1L), eq(second.id()), eq(job.getId()), eq(ReviewStopReason.BUDGET), any());
+        verify(membership).fail(eq(1L), eq(second.id()), eq(job.getId()), eq(reason), any());
     }
 
     @Test
