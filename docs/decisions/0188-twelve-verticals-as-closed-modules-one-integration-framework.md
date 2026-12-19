@@ -75,7 +75,7 @@ Full closure is not enforced yet. These lists hold what the move left, and the d
 | List | Content |
 | --- | --- |
 | `open-modules.txt` | Each open module. `ModuleDeclarationTest` also fails when an open vertical is in no cycle. |
-| `hidden-types.txt` | Each use of a type that its closed module does not expose |
+| `hidden-types.txt` | Each use of a type that its closed module does not expose. A use can enter only from `moved-internal-uses.txt`, in the change that closes the module. |
 | `mentor-callers.txt` | Each class of an open vertical that depends on the Mentor |
 | `moved-repository-uses.txt`, `moved-entity-uses.txt`, `moved-table-reads.txt` | Each use of another module's rows that the move exposed |
 | `moved-jpql-reads.txt` | Each entity that a JPQL query of another module names |

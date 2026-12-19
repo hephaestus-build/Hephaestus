@@ -1,6 +1,6 @@
 # debt: shrink-only
 # A closed module does not expose these types, and another module still uses them (ADR 0188).
-# No change can add an entry, with or without a reason. Remove a line when the use goes away.
+# An entry can enter only from moved-internal-uses.txt, in the change that closes its module. Remove a line when the use goes away.
 
 # Connections has no interface with connections.integration.core.connection.ActiveConnectionGuard yet.
 de.tum.cit.aet.hephaestus.integration.slack.events.SlackWorkspaceResolver -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ActiveConnectionGuard x3
