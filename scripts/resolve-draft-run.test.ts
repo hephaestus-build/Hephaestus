@@ -19,6 +19,7 @@ const run = {
 	event: "pull_request",
 	status: "completed",
 	conclusion: "success",
+	run_attempt: 1,
 	head_sha: head,
 	path: ".github/workflows/cicd.yml",
 	repository: { full_name: repository },
@@ -112,8 +113,9 @@ void describe("resolve-draft-run", () => {
 			{ conclusion: "failure" },
 			{ conclusion: "cancelled" },
 			{ status: "in_progress", conclusion: null },
+			{ run_attempt: 2 },
 		]) {
-			for (const id of [99, 103]) {
+			for (const id of [99, 103, currentRun + 1]) {
 				const other = { run: { ...run, ...change, id }, pages: [green] };
 				const runs = id > run.id ? [other, source] : [source, other];
 				const label = JSON.stringify({ ...change, id });
@@ -128,6 +130,7 @@ void describe("resolve-draft-run", () => {
 			{ status: "in_progress" },
 			{ conclusion: "failure" },
 			{ conclusion: "cancelled" },
+			{ run_attempt: 2 },
 			{ head_sha: "c".repeat(40) },
 			{ path: ".github/workflows/nightly.yml" },
 			{ repository: { full_name: "other/Hephaestus" } },
@@ -210,7 +213,9 @@ void describe("resolve-draft-run", () => {
 				);
 				return { status, summary, output: readFileSync(output, "utf8") };
 			};
-			const reused = runScript("reused", [run]);
+			// The listing holds the current run, as GitHub's does.
+			const self = { ...run, id: currentRun, status: "in_progress", conclusion: null };
+			const reused = runScript("reused", [self, run]);
 			assert.equal(reused.status, 0);
 			assert.equal(reused.output, 'legs=["Quality / Server"]\n');
 			const summary = readFileSync(reused.summary, "utf8");

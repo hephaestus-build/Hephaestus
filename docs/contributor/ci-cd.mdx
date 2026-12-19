@@ -1442,8 +1442,8 @@ If no push came after the draft run, both runs check the same files with the sam
 Thus, the ready run skips the legs that the draft run passed.
 
 `Changes` runs `scripts/resolve-draft-run.ts` in the ready run.
-First, every other CI/CD run of the head must have succeeded.
-A run that failed, was cancelled or still runs stops the reuse, because a leg can have failed in it.
+First, every other pull-request CI/CD run of the head must have succeeded at its first attempt.
+A run that failed, was cancelled, was rerun or still runs stops the reuse, because a leg can have failed in it.
 Then the script finds the newest draft run that has all of these properties:
 
 - Its `CI Status Gate` succeeded.

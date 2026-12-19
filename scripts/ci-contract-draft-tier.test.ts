@@ -740,6 +740,7 @@ void describe("ci-contract: draft tier", () => {
 		assert.equal(find.get("continue-on-error"), true, "a failed lookup repeats every leg");
 		assert.equal(find.get("id"), "draft_run");
 		assert.equal(find.get("run"), "node scripts/resolve-draft-run.ts");
+		assert.equal(find.getIn(["env", "GH_TOKEN"]), `\${{ github.token }}`);
 		assert.equal(find.getIn(["env", "HEAD_SHA"]), `\${{ github.event.pull_request.head.sha }}`);
 		const reused = namedStep(cicd, ["jobs", "detect-changes"], REUSED_DRAFT_STEP).get("if");
 		for (const outputs of [{}, { legs: '["Server tests / Unit"]' }]) {

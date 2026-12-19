@@ -52,7 +52,8 @@ export const draftRecord = (mergeCommit: string) =>
 
 /**
  * The newest draft run of `mergeCommit`, and the reusable legs that passed in it. There is none when any
- * other run of the head did not pass: a leg that failed once on this commit must run again.
+ * other pull-request run of the head did not pass at its first attempt: a leg that failed once on this
+ * commit must run again.
  */
 export async function resolveDraftRun(
 	{
@@ -88,6 +89,7 @@ export async function resolveDraftRun(
 			run.event === "pull_request" &&
 			run.status === "completed" &&
 			run.conclusion === "success" &&
+			run.run_attempt === 1 &&
 			run.head_sha === head &&
 			run.path === ".github/workflows/cicd.yml" &&
 			asRecord(run.repository, "repository").full_name === repository &&
