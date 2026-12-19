@@ -1563,6 +1563,10 @@ The integration jobs set `TESTCONTAINERS_RYUK_DISABLED`, so Testcontainers start
 Ryuk removes a JVM's containers after the JVM exits. The hosted runner is discarded after the job, so CI does not need it.
 Local runs keep Ryuk.
 
+Without Ryuk, Testcontainers removes the containers while the JVM exits.
+Thus, the test JVMs do not close their cached Spring contexts at exit (`spring.main.register-shutdown-hook`).
+A context that closes after its database waits ten seconds for a connection.
+
 The release evidence and the image scans read Docker Hub images anonymously through Syft, Trivy and `docker buildx imagetools`, with no mirror and no cache.
 The Syft SBOM is bound to the image's repository, and a mirror must never serve evidence.
 Changing `pinned-images` requires the same reference in the script that runs the image. `scripts/ci-contract-images.test.ts` checks both.
