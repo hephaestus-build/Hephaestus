@@ -3,17 +3,19 @@
  * fields of that vocabulary only: counts, flags and closed codes. A text that a tool, a
  * model, a provider or reviewed code wrote has no field to go in, and neither has a label, a slug, a
  * path or an id: such text can hold reviewed code, a credential or a person's words. A practice and
- * a turn are named by their positions.
+ * a turn are named by their positions. A `codes` field holds reason codes that the server sent, each
+ * in upper or lower snake case. The form does not prove that a word is a code: only text that the server sent as one
+ * may go into this field.
  */
 
 import vocabulary from "./pi-diagnostics.json" with { type: "json" };
 
 export type DiagnosticValue = string | number | boolean | undefined;
 
-type FieldType = "count" | "ratio" | "flag" | readonly string[];
+type FieldType = "count" | "ratio" | "flag" | "codes" | readonly string[];
 
 const EVENTS: ReadonlySet<string> = new Set(vocabulary.events);
-const SCALARS = ["count", "ratio", "flag"] as const;
+const SCALARS = ["count", "ratio", "flag", "codes"] as const;
 const FIELDS: ReadonlyMap<string, FieldType> = new Map(
 	Object.entries(vocabulary.fields).map(([key, type]): [string, FieldType] => {
 		const scalar = SCALARS.find((candidate) => candidate === type);
@@ -28,11 +30,15 @@ const FIELDS: ReadonlyMap<string, FieldType> = new Map(
 );
 const ERRORS: ReadonlySet<string> = new Set(vocabulary.fields.error);
 
+/** A reason code that the server sent: upper or lower snake case, never other text. */
+const CODE = "(?:[A-Z][A-Z0-9_]{0,63}|[a-z][a-z0-9_]{0,63})";
+
 /** The text each scalar type allows. */
 const SCALAR_TEXT = {
 	count: /^\d{1,16}$/u,
 	ratio: /^\d{1,6}(?:\.\d{1,6})?$/u,
 	flag: /^(?:true|false)$/u,
+	codes: new RegExp(`^${CODE}(?:,${CODE}){0,31}$`, "u"),
 } as const;
 
 function textAllowed(type: FieldType, text: string): boolean {
