@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackConversationPost
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSupportResources;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 
 /** Narrow keyword guard for conversation DMs. It is not a general moderation or crisis-detection system. */
 public class KeywordSlackConversationInputGuard implements SlackConversationInputGuard {
@@ -45,10 +46,11 @@ public class KeywordSlackConversationInputGuard implements SlackConversationInpu
         if (text == null || text.isBlank()) {
             return new Verdict(Action.ALLOW, null);
         }
-        String normalized = text.toLowerCase(Locale.ROOT);
-        if (containsAny(normalized, SELF_HARM_CUES)) {
-            return new Verdict(Action.REPLY, supportReply(workspaceId));
+        Optional<String> support = supportReply(workspaceId, text);
+        if (support.isPresent()) {
+            return new Verdict(Action.REPLY, support.get());
         }
+        String normalized = text.toLowerCase(Locale.ROOT);
         if (containsAny(normalized, HARASSMENT_CUES)) {
             return new Verdict(Action.IGNORE, null);
         }
@@ -58,12 +60,14 @@ public class KeywordSlackConversationInputGuard implements SlackConversationInpu
         return new Verdict(Action.ALLOW, null);
     }
 
-    private String supportReply(long workspaceId) {
-        return supportResources
+    @Override
+    public Optional<String> supportReply(long workspaceId, String text) {
+        if (!containsAny(text.toLowerCase(Locale.ROOT), SELF_HARM_CUES)) return Optional.empty();
+        return Optional.of(supportResources
                 .effectiveText(workspaceId)
                 .map(resources -> SELF_HARM_RESPONSE + "\n\nYou can also find help here:\n"
                         + SlackConversationPosts.escape(resources))
-                .orElse(SELF_HARM_RESPONSE);
+                .orElse(SELF_HARM_RESPONSE));
     }
 
     private static boolean isSlackThreadingQuestion(String normalized) {

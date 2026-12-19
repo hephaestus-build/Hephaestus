@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.events;
 
+import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -32,4 +33,7 @@ public interface SlackConversationInputGuard {
 
     /** Decide how to handle one inbound DM body sent to this workspace. Never returns {@code null}. */
     Verdict decide(long workspaceId, String text);
+
+    /** The fixed reply that points to human help, if the text asks for one. It is empty for every other text. */
+    Optional<String> supportReply(long workspaceId, String text);
 }

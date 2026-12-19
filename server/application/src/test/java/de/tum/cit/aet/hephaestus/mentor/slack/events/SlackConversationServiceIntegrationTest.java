@@ -1133,6 +1133,42 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
         assertNotice("100.1", null, KeywordSlackConversationInputGuard.THREADING_RESPONSE, false);
     }
 
+    @Test
+    void shouldPointToHelpOnceWhenSlackRedeliversAnEditThatSpeaksOfSelfHarm() {
+        setSupportResources(workspace, "Counselling at https://example.org/help");
+        service.handleDm(TEAM, CHANNEL, SLACK_USER, "How is my review practice?", "100.1", "100.1");
+
+        service.supportAfterEdit(TEAM, CHANNEL, SLACK_USER, "100.9", "I want to die");
+        service.supportAfterEdit(TEAM, CHANNEL, SLACK_USER, "100.9", "I want to die");
+
+        assertNotice(
+                "100.9",
+                null,
+                KeywordSlackConversationInputGuard.SELF_HARM_RESPONSE
+                        + "\n\nYou can also find help here:\nCounselling at https://example.org/help",
+                false);
+    }
+
+    @Test
+    void shouldPointToHelpAfterAnEditWhenTheMessageAlreadyGotANotice() {
+        when(readiness.isReady(workspace.getId())).thenReturn(false);
+        service.handleDm(TEAM, CHANNEL, SLACK_USER, "Hi", "100.1", "100.1");
+
+        service.supportAfterEdit(TEAM, CHANNEL, SLACK_USER, "100.9", "I want to die");
+
+        assertNotice("100.1", null, ConversationRefusal.UNAVAILABLE.userMessage(), false);
+        assertNotice("100.9", null, KeywordSlackConversationInputGuard.SELF_HARM_RESPONSE, false);
+    }
+
+    @Test
+    void shouldSendNothingAfterAnEditThatAsksAboutThreads() {
+        service.supportAfterEdit(TEAM, CHANNEL, SLACK_USER, "100.9", "Reply in a thread");
+
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM agent_action WHERE workspace_id = ?", Integer.class, workspace.getId()))
+                .isZero();
+    }
+
     private void setSupportResources(Workspace target, String text) {
         jdbc.update("UPDATE workspace SET support_resources = ? WHERE id = ?", text, target.getId());
     }

@@ -54,6 +54,12 @@ public class SlackConversationDmMessageHandler extends AbstractSlackEnvelopeHand
                 if (message.has("bot_id") || !message.has("edited")) {
                     return;
                 }
+                conversationService.supportAfterEdit(
+                        teamId,
+                        channelId,
+                        message.path("user").asString(""),
+                        message.path("edited").path("ts").asString(""),
+                        message.path("text").asString(""));
                 conversationService.handleEdit(
                         teamId,
                         channelId,

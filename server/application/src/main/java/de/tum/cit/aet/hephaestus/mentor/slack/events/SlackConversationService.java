@@ -230,6 +230,21 @@ public class SlackConversationService {
         return conversations.openThread(workspaceId, parent.getId()).getId();
     }
 
+    /**
+     * The developer edited a DM into words that ask for human help. Hephaestus answers no edit, but it still sends the
+     * fixed support reply. The reply is stored under the time of the edit, so another notice to the same message, such
+     * as the one to link an account, does not replace it.
+     */
+    public void supportAfterEdit(String teamId, String channelId, String slackUserId, String editedTs, String text) {
+        if (slackUserId.isBlank() || text.isBlank()) return;
+        workspaceResolver
+                .resolveWorkspaceId(teamId)
+                .ifPresent(workspaceId -> inputGuard
+                        .supportReply(workspaceId, text)
+                        .ifPresent(support -> reply(
+                                workspaceId, teamId, slackUserId, channelId, null, editedTs, support, false, null)));
+    }
+
     /** The developer edited a DM: the ledger keeps the new text and marks it edited. */
     public void handleEdit(String teamId, String channelId, String slackUserId, String messageTs, String text) {
         if (slackUserId.isBlank() || text.isBlank()) return;
