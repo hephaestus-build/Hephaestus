@@ -51,6 +51,15 @@ class MentorReviewRoutes implements ReviewRouteAdmission {
                 && frozen(scope, review.workspaceId()).filter(frozen::equals).isPresent();
     }
 
+    /**
+     * Whether a team's review routes to {@code frozen} now. It does not ask the team AI rule: the caller does, which
+     * names that refusal.
+     */
+    @Transactional(readOnly = true)
+    public boolean routesTeam(ReviewScope.Team team, FrozenRoute frozen) {
+        return frozen(team, team.workspaceId()).filter(frozen::equals).isPresent();
+    }
+
     /** The scope's route as an attempt freezes it, or empty when its model is not available. */
     private Optional<FrozenRoute> frozen(ReviewScope scope, long workspace) {
         return route(scope, workspace)
@@ -74,7 +83,8 @@ class MentorReviewRoutes implements ReviewRouteAdmission {
         };
     }
 
-    private static Optional<FrozenRoute> frozen(long workspace, ModelTarget target) {
+    /** The route of a call to {@code target} that the workspace pays for; empty when the target names no model. */
+    static Optional<FrozenRoute> frozen(long workspace, ModelTarget target) {
         var scope = target.scope();
         var model = target.modelId();
         var connection = target.connectionId();

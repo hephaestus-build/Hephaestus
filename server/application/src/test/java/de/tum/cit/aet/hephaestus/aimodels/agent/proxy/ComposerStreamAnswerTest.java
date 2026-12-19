@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.mentor.agent.composer;
+package de.tum.cit.aet.hephaestus.aimodels.agent.proxy;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -42,9 +42,6 @@ class ComposerStreamAnswerTest {
         JsonNode answer = Objects.requireNonNull(streamed.answer());
 
         assertThat(answer).isEqualTo(unstreamed);
-        var requests = new ComposerRequests(MAPPER);
-        assertThat(requests.reply(LlmApiProtocol.OPENAI_COMPLETIONS, answer))
-                .isEqualTo(requests.reply(LlmApiProtocol.OPENAI_COMPLETIONS, unstreamed));
     }
 
     @Test

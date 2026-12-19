@@ -17,14 +17,21 @@ import de.tum.cit.aet.hephaestus.agentruns.integration.core.spi.UsagePricingStat
 import de.tum.cit.aet.hephaestus.agentruns.practices.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunRef;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
+import de.tum.cit.aet.hephaestus.agentruns.run.call.AttemptCallLimits;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.AttemptWork;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.ReviewSpend;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelAdmission;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelRoutes;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUsage;
 import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.aimodels.agent.config.ConfigSnapshot;
 import de.tum.cit.aet.hephaestus.aimodels.agent.usage.LlmPriceSnapshot;
-import de.tum.cit.aet.hephaestus.aimodels.agent.usage.LlmUsageEventRepository;
 import de.tum.cit.aet.hephaestus.aimodels.agent.usage.UsageSourceType;
+import de.tum.cit.aet.hephaestus.mentor.agent.adapter.MentorCallFixtures;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorCallSources;
+import de.tum.cit.aet.hephaestus.mentor.spi.MentorDispatchFence;
 import de.tum.cit.aet.hephaestus.practices.spi.PracticeLevel;
+import de.tum.cit.aet.hephaestus.reviews.agent.call.ReviewCallFixtures;
 import de.tum.cit.aet.hephaestus.reviews.agent.handler.RuntimeReviewTestData;
 import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobRepository;
@@ -41,6 +48,7 @@ import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewMethod;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewSnapshotQuery;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.TeamAiReviewCheck;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.ReviewJobFixtures;
 import de.tum.cit.aet.hephaestus.work.integration.core.spi.ItemVersion;
@@ -66,18 +74,17 @@ import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.json.JsonMapper;
 
-class ScanCallGuardTest extends BaseUnitTest {
+class AttemptCallGuardTest extends BaseUnitTest {
     private static final UUID LEASE = UUID.fromString("fafb277e-9c90-58ff-9167-1f1b3b0dce88");
 
     private final ReviewJobRepository jobs = mock(ReviewJobRepository.class);
     private final AgentRuns runs = mock(AgentRuns.class);
     private final ReviewSnapshotQuery reviews = mock(ReviewSnapshotQuery.class);
     private final ScanBudget budget = mock(ScanBudget.class);
-    private final ScanCallLeases leases = mock(ScanCallLeases.class);
     /** The lease row as the database holds it: one call at a time, whichever replica asks. */
     private final AtomicReference<@Nullable UUID> leaseRow = new AtomicReference<>();
 
-    private final LlmUsageEventRepository usage = mock(LlmUsageEventRepository.class);
+    private final RunModelUsage usage = mock(RunModelUsage.class);
     private final MentorCallSources mentorCalls = mock(MentorCallSources.class);
     private long calls;
     private long outputTokens;
@@ -87,17 +94,26 @@ class ScanCallGuardTest extends BaseUnitTest {
     private ReviewSnapshot scan;
     private static final PracticeReviewProperties PRACTICE_REVIEW =
             new PracticeReviewProperties(false, 15, 5, null, 36, 48_000, 342_000, Duration.ofMinutes(10));
-    private final ScanCallGuard guard = new ScanCallGuard(
-            jobs,
-            runs,
-            reviews,
-            budget,
-            new GatewayLimits(10000, 120, 1000),
-            mapper,
-            PRACTICE_REVIEW,
-            usage,
-            leases,
-            mentorCalls);
+    private final AttemptCallGuard guard = new AttemptCallGuard(
+            CallOwnerFixtures.owners(
+                    ReviewCallFixtures.limits(
+                            jobs,
+                            runs,
+                            reviews,
+                            budget,
+                            new GatewayLimits(10000, 120, 1000),
+                            PRACTICE_REVIEW,
+                            usage,
+                            leaseRow),
+                    MentorCallFixtures.calls(
+                            mentorCalls,
+                            mock(MentorDispatchFence.class),
+                            mock(RunModelRoutes.class),
+                            mock(RunModelAdmission.class),
+                            mock(TeamAiReviewCheck.class),
+                            reviews,
+                            usage)),
+            mapper);
 
     private ProxyRouting route() {
         return route(Instant.now().plusSeconds(60));
@@ -169,7 +185,8 @@ class ScanCallGuardTest extends BaseUnitTest {
                 } catch (ResponseStatusException refusal) {
                     interrupted.complete(refusal.getStatusCode() == HttpStatus.FORBIDDEN
                             && Thread.currentThread().isInterrupted()
-                            && refusal.getCause() instanceof InterruptedException);
+                            && refusal.getCause() instanceof AttemptCallLimits.Refused refused
+                            && refused.getCause() instanceof InterruptedException);
                 }
             });
             waiting.get(10, TimeUnit.SECONDS);
@@ -181,17 +198,6 @@ class ScanCallGuardTest extends BaseUnitTest {
 
     @BeforeEach
     void setup() {
-        lenient().when(leases.take(any(UUID.class), anyLong())).thenAnswer(call -> {
-            UUID lease = UUID.randomUUID();
-            return leaseRow.compareAndSet(null, lease) ? Optional.of(lease) : Optional.empty();
-        });
-        lenient()
-                .doAnswer(call -> {
-                    leaseRow.compareAndSet(call.getArgument(2), null);
-                    return null;
-                })
-                .when(leases)
-                .release(any(UUID.class), anyLong(), any(UUID.class));
         lenient().when(budget.callCap(ArgumentMatchers.anyInt())).thenReturn(36L);
         ReviewJobFixtures.withStatus(job, ReviewJobStatus.RUNNING);
         job.setRunId(LEASE);
@@ -252,7 +258,9 @@ class ScanCallGuardTest extends BaseUnitTest {
         when(reviews.find(1, job.getReviewId())).thenReturn(Optional.of(scan));
         lenient().when(reviews.budgetUsd(1, job.getReviewId())).thenReturn(Optional.of(BigDecimal.ONE));
         lenient().when(budget.spent(1, job.getReviewId())).thenReturn(new ReviewSpend(BigDecimal.ZERO, true));
-        lenient().when(usage.countReviewCalls(anyLong(), any(), anyInt())).thenAnswer(invocation -> reviewCalls());
+        lenient()
+                .when(usage.reviewAttemptWork(anyLong(), any(), anyInt()))
+                .thenAnswer(invocation -> new AttemptWork(calls, inputTokens, outputTokens));
     }
 
     private void refused(String json) {
@@ -310,7 +318,7 @@ class ScanCallGuardTest extends BaseUnitTest {
         assertThat(guard.acquire(route(), "{\"max_tokens\":10}".getBytes(StandardCharsets.UTF_8)))
                 .isPresent()
                 .get()
-                .satisfies(ScanCallGuard.Lease::close);
+                .satisfies(AttemptCallLimits.Hold::close);
     }
 
     /** A request above the frozen limit is forwarded clamped to it, so its bound is the frozen limit's. */
@@ -377,33 +385,33 @@ class ScanCallGuardTest extends BaseUnitTest {
         assertThatThrownBy(() -> guard.acquire(route, "{}".getBytes(StandardCharsets.UTF_8)))
                 .isInstanceOfSatisfying(ResponseStatusException.class, failure -> {
                     assertThat(failure.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
-                    assertThat(failure.getReason()).isEqualTo(ScanCallGuard.ATTEMPT_WORK_SPENT);
+                    assertThat(failure.getReason()).isEqualTo(AttemptCallGuard.ATTEMPT_WORK_SPENT);
                 });
     }
 
     @Test
     void shouldServeAReviewThatStaysWithinTwiceWhatItsLoopMaySpend() {
         ordinaryReview();
-        calls = ScanCallGuard.WORK_MARGIN * loopCalls() - 1;
-        outputTokens = ScanCallGuard.WORK_MARGIN * loopOutputTokens() - 1;
-        inputTokens = ScanCallGuard.WORK_MARGIN * loopInputTokens() - 1;
+        calls = ReviewCallFixtures.WORK_MARGIN * loopCalls() - 1;
+        outputTokens = ReviewCallFixtures.WORK_MARGIN * loopOutputTokens() - 1;
+        inputTokens = ReviewCallFixtures.WORK_MARGIN * loopInputTokens() - 1;
 
         assertThat(guard.acquire(route(), "{}".getBytes(StandardCharsets.UTF_8)))
-                .isEmpty();
+                .containsSame(AttemptCallLimits.Hold.NONE);
     }
 
     @Test
     void shouldRefuseADirectCallPastTwiceTheCallsOrTokensThatTheLoopMaySpend() {
         ordinaryReview();
-        calls = ScanCallGuard.WORK_MARGIN * loopCalls();
+        calls = ReviewCallFixtures.WORK_MARGIN * loopCalls();
         refusedForWork(route());
 
         calls = 0;
-        outputTokens = ScanCallGuard.WORK_MARGIN * loopOutputTokens();
+        outputTokens = ReviewCallFixtures.WORK_MARGIN * loopOutputTokens();
         refusedForWork(route());
 
         outputTokens = 0;
-        inputTokens = ScanCallGuard.WORK_MARGIN * loopInputTokens();
+        inputTokens = ReviewCallFixtures.WORK_MARGIN * loopInputTokens();
         refusedForWork(route());
     }
 
@@ -428,17 +436,13 @@ class ScanCallGuardTest extends BaseUnitTest {
     private void mentorAnswers(long workspace, long callsAtEpoch) {
         when(mentorCalls.source(MENTOR_ATTEMPT, 2))
                 .thenReturn(Optional.of(new MentorCallSources.Source.Personal(7L, workspace, job.getReviewId())));
-        lenient()
-                .when(usage.countAttemptCalls(1L, UsageSourceType.MENTOR_ATTEMPT.name(), MENTOR_ATTEMPT, 2))
-                .thenReturn(callsAtEpoch);
+        lenient().when(usage.mentorAttemptCalls(1L, MENTOR_ATTEMPT, 2)).thenReturn(callsAtEpoch);
     }
 
     private void teamMentorAnswers(long callsAtEpoch) {
         when(mentorCalls.source(MENTOR_ATTEMPT, 2))
                 .thenReturn(Optional.of(new MentorCallSources.Source.Team(1L, UUID.randomUUID(), job.getReviewId())));
-        lenient()
-                .when(usage.countAttemptCalls(1L, UsageSourceType.MENTOR_ATTEMPT.name(), MENTOR_ATTEMPT, 2))
-                .thenReturn(callsAtEpoch);
+        lenient().when(usage.mentorAttemptCalls(1L, MENTOR_ATTEMPT, 2)).thenReturn(callsAtEpoch);
     }
 
     private void mentorRefused(HttpStatus status) {
@@ -455,10 +459,10 @@ class ScanCallGuardTest extends BaseUnitTest {
     @Test
     void shouldServeAMentorCallOnItsOwnReviewWithoutAReviewJob() {
         ordinaryReview();
-        mentorAnswers(1L, ScanCallGuard.WORK_MARGIN * ScanCallGuard.MENTOR_CALLS_PER_EPOCH - 1);
+        mentorAnswers(1L, MentorCallFixtures.WORK_MARGIN * MentorCallFixtures.CALLS_PER_EPOCH - 1);
 
         assertThat(guard.acquire(mentorRoute(), "{}".getBytes(StandardCharsets.UTF_8)))
-                .isEmpty();
+                .containsSame(AttemptCallLimits.Hold.NONE);
         verify(jobs, never()).findCall(any(), anyLong());
     }
 
@@ -469,18 +473,18 @@ class ScanCallGuardTest extends BaseUnitTest {
         mentorAnswers(1L, 2);
 
         assertThat(guard.acquire(mentorRoute(), "{}".getBytes(StandardCharsets.UTF_8)))
-                .isEmpty();
+                .containsSame(AttemptCallLimits.Hold.NONE);
     }
 
     @Test
     void shouldRefuseAMentorCallPastTwiceTheCallsOfItsEpoch() {
         ordinaryReview();
-        mentorAnswers(1L, ScanCallGuard.WORK_MARGIN * ScanCallGuard.MENTOR_CALLS_PER_EPOCH);
+        mentorAnswers(1L, MentorCallFixtures.WORK_MARGIN * MentorCallFixtures.CALLS_PER_EPOCH);
 
         assertThatThrownBy(() -> guard.acquire(mentorRoute(), "{}".getBytes(StandardCharsets.UTF_8)))
                 .isInstanceOfSatisfying(ResponseStatusException.class, failure -> {
                     assertThat(failure.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
-                    assertThat(failure.getReason()).isEqualTo(ScanCallGuard.ATTEMPT_WORK_SPENT);
+                    assertThat(failure.getReason()).isEqualTo(AttemptCallGuard.ATTEMPT_WORK_SPENT);
                 });
     }
 
@@ -504,7 +508,7 @@ class ScanCallGuardTest extends BaseUnitTest {
     void shouldLeaveALapsedMentorAttemptToTheRefusalThatNamesIt() {
         when(mentorCalls.source(MENTOR_ATTEMPT, 2)).thenReturn(Optional.empty());
         assertThat(guard.acquire(mentorRoute(), "{}".getBytes(StandardCharsets.UTF_8)))
-                .isEmpty();
+                .containsSame(AttemptCallLimits.Hold.NONE);
         verify(jobs, never()).findCall(any(), anyLong());
     }
 
@@ -512,34 +516,12 @@ class ScanCallGuardTest extends BaseUnitTest {
     @Test
     void shouldHoldATeamMentorAttemptToTwiceTheCallsOfItsEpoch() {
         ordinaryReview();
-        int bound = ScanCallGuard.WORK_MARGIN * ScanCallGuard.TEAM_MENTOR_CALLS_PER_EPOCH;
+        int bound = MentorCallFixtures.WORK_MARGIN * MentorCallFixtures.TEAM_CALLS_PER_EPOCH;
         teamMentorAnswers(bound - 1);
         assertThat(guard.acquire(mentorRoute(), "{}".getBytes(StandardCharsets.UTF_8)))
-                .isEmpty();
+                .containsSame(AttemptCallLimits.Hold.NONE);
 
         teamMentorAnswers(bound);
         mentorRefused(HttpStatus.FORBIDDEN);
-    }
-
-    private LlmUsageEventRepository.ReviewCalls reviewCalls() {
-        long counted = calls;
-        long output = outputTokens;
-        long input = inputTokens;
-        return new LlmUsageEventRepository.ReviewCalls() {
-            @Override
-            public long getCalls() {
-                return counted;
-            }
-
-            @Override
-            public long getOutputTokens() {
-                return output;
-            }
-
-            @Override
-            public long getInputTokens() {
-                return input;
-            }
-        };
     }
 }

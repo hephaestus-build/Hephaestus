@@ -23,6 +23,7 @@
             "agentruns::stage-telemetry",
             "agentruns::integration-core-spi",
             "agentruns::proxy",
+            "agentruns::run-call",
             "agentruns::run-model",
             "agentruns::spi",
             "aimodels",

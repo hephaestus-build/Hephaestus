@@ -5,27 +5,24 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.agentruns.gateway.GatewayLimits;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunAuthority;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
-import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.ConversationSandboxRevocations;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelAdmission;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelRoutes;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUsage;
 import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.LlmConnectionHealth;
 import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.LlmModelResolver;
 import de.tum.cit.aet.hephaestus.aimodels.agent.config.MentorReviewRouteAdapter;
 import de.tum.cit.aet.hephaestus.aimodels.agent.proxy.drafting.ProductFeedbackDraftCalls;
 import de.tum.cit.aet.hephaestus.aimodels.agent.usage.LlmAdmissionService;
 import de.tum.cit.aet.hephaestus.aimodels.agent.usage.LlmBudgetService;
-import de.tum.cit.aet.hephaestus.aimodels.agent.usage.LlmUsageEventRepository;
 import de.tum.cit.aet.hephaestus.aimodels.agent.usage.LlmUsageRecorder;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationScopeFence;
-import de.tum.cit.aet.hephaestus.mentor.conversation.spi.ConversationTurnAccess;
+import de.tum.cit.aet.hephaestus.mentor.agent.adapter.MentorCallFixtures;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorCallSources;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorDispatchFence;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewModelCalls;
-import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobRepository;
-import de.tum.cit.aet.hephaestus.reviews.agent.scan.ScanBudget;
-import de.tum.cit.aet.hephaestus.reviews.practices.review.PracticeReviewProperties;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewSnapshotQuery;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.TeamAiReviewCheck;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.tracing.Tracer;
@@ -69,7 +66,16 @@ public final class MentorModelProxy {
         when(requestPolicy.refusal(any())).thenAnswer(call -> policy.get());
         var mapper = context.getBean(ObjectMapper.class);
         var meters = context.getBean(MeterRegistry.class);
-        var mentorCalls = context.getBean(MentorCallSources.class);
+        var owners = CallOwnerFixtures.owners(
+                context,
+                MentorCallFixtures.calls(
+                        context.getBean(MentorCallSources.class),
+                        fence,
+                        context.getBean(RunModelRoutes.class),
+                        context.getBean(RunModelAdmission.class),
+                        context.getBean(TeamAiReviewCheck.class),
+                        context.getBean(ReviewSnapshotQuery.class),
+                        context.getBean(RunModelUsage.class)));
         // A gate of its own: no other test's cached verdict on the workspace's budget reaches this one.
         var budgets = new ProxyBudgetGate(context.getBean(LlmBudgetService.class));
         var ledger = new ProxyCallLedger(
@@ -77,26 +83,11 @@ public final class MentorModelProxy {
                 mock(ProductFeedbackDraftCalls.class),
                 context.getBean(LlmUsageRecorder.class),
                 context.getBean(AgentRuns.class),
-                context.getBean(ReviewJobRepository.class),
-                context.getBean(ConversationTurnAccess.class),
+                owners,
                 budgets,
                 mapper,
                 meters,
-                context.getBean(PlatformTransactionManager.class),
-                mentorCalls);
-        // The guard is an agent-runtime bean, so the server's test context has none: it is built from the context's
-        // beans. A mentor call takes no scan lease, and the leases start their renewal thread when constructed.
-        var guard = new ScanCallGuard(
-                context.getBean(ReviewJobRepository.class),
-                context.getBean(AgentRuns.class),
-                context.getBean(ReviewSnapshotQuery.class),
-                context.getBean(ScanBudget.class),
-                context.getBean(GatewayLimits.class),
-                mapper,
-                context.getBean(PracticeReviewProperties.class),
-                context.getBean(LlmUsageEventRepository.class),
-                mock(ScanCallLeases.class),
-                mentorCalls);
+                context.getBean(PlatformTransactionManager.class));
         var service = new LlmProxyService(
                 Tracer.NOOP,
                 context.getBean(WebClient.Builder.class).clone().build(),
@@ -104,20 +95,14 @@ public final class MentorModelProxy {
                 mapper,
                 new ProxyAccounting(budgets, ledger, meters, mapper),
                 requestPolicy,
-                guard,
+                new AttemptCallGuard(owners, mapper),
                 new ProxyRoutingService(
-                        context.getBean(ReviewJobRepository.class),
-                        context.getBean(ConversationTurnAccess.class),
-                        context.getBean(ConversationScopeFence.class),
+                        owners,
                         mapper,
-                        context.getBean(ReviewSnapshotQuery.class),
                         context.getBean(AgentRuns.class),
                         mock(ProductFeedbackDraftCalls.class),
                         context.getBean(LlmModelResolver.class),
-                        context.getBean(AgentRunAuthority.class),
-                        context.getBean(ConversationSandboxRevocations.class),
-                        mentorCalls,
-                        fence),
+                        context.getBean(AgentRunAuthority.class)),
                 new ProxyCallsInFlight(12),
                 new LlmConnectionHealth(CircuitBreakerRegistry.ofDefaults()),
                 permits,

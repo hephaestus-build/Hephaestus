@@ -108,6 +108,25 @@ class MentorReviewRoutesTest {
                 .isFalse();
     }
 
+    /** A team's call is on the model that its review routes to, in this workspace: no other model, scope or team. */
+    @Test
+    void shouldRouteATeamsCallOnlyToTheCourseApprovedModel() {
+        var approved = frozen(ModelCatalog.WORKSPACE, 21L, 22L);
+        assertThat(routes.routesTeam(TEAM, approved))
+                .as("a model the course did not approve")
+                .isFalse();
+
+        when(modelRoutes.isTeamModel(WORKSPACE, workspace.target())).thenReturn(true);
+
+        assertThat(routes.routesTeam(TEAM, approved)).isTrue();
+        assertThat(routes.routesTeam(TEAM, frozen(ModelCatalog.WORKSPACE, 99L, 22L)))
+                .as("another model")
+                .isFalse();
+        assertThat(routes.routesTeam(TEAM, frozen(ModelCatalog.INSTANCE, 21L, 22L)))
+                .as("the same ids in the other catalogue")
+                .isFalse();
+    }
+
     /** A team of another workspace has no route, even on a model that this workspace's course approved. */
     @Test
     void shouldRefuseATeamOfAnotherWorkspace() {

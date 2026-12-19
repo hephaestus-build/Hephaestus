@@ -34,19 +34,6 @@ public class MentorReviewRouteAdapter {
     public record Routed(LlmModelResolver.ConnectionRef ref, ResolvedLlmModel model) {}
 
     /**
-     * Whether a team's review routes to {@code call} now, the rule that admits the attempt's route.
-     * It does not ask the team AI rule: the caller does, which names that refusal.
-     */
-    @Transactional(readOnly = true)
-    public boolean routesTeam(ReviewScope.Team team, LlmModelResolver.ConnectionRef call) {
-        return routed(team, team.workspaceId())
-                .filter(found -> found.ref().scope() == call.scope()
-                        && Objects.equals(found.ref().modelId(), call.modelId())
-                        && Objects.equals(found.ref().connectionId(), call.connectionId()))
-                .isPresent();
-    }
-
-    /**
      * The route as it stands now, only while it is still {@code frozen}: a call reads the model's connection scope, its
      * protocol and its limits here, and a route that moved since the attempt froze it is not called.
      */
@@ -62,7 +49,7 @@ public class MentorReviewRouteAdapter {
     }
 
     /** The catalog that numbers a connection of this scope and its models. */
-    public static ModelCatalog catalog(UsageFundingSource scope) {
+    private static ModelCatalog catalog(UsageFundingSource scope) {
         return switch (scope) {
             case INSTANCE -> ModelCatalog.INSTANCE;
             case WORKSPACE -> ModelCatalog.WORKSPACE;

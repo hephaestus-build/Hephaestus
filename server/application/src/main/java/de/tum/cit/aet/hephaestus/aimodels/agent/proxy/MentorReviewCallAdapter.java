@@ -28,7 +28,7 @@ import tools.jackson.databind.node.ObjectNode;
  * Calls the model for a sealed review's mentor attempt, in process and without a stream, on the attempt's frozen route
  * as it routes now ({@link MentorReviewRouteAdapter#current}). The call takes every rule of a sandbox's call: the AI choice,
  * the budget, the pool, the ledger row billed to the attempt ({@link UsageSourceType#MENTOR_ATTEMPT}), and the
- * attempt's dispatch fence around the send ({@link ProxyRoutingService#sendMentorRequest}).
+ * attempt's dispatch fence around the send ({@link ProxyRoutingService#sendFence}).
  */
 @Component
 @ConditionalOnAgentRuntime

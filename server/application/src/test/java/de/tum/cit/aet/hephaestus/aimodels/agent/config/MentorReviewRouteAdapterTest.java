@@ -48,27 +48,6 @@ class MentorReviewRouteAdapterTest {
         when(routing.binding(WORKSPACE, ModelPurpose.PRACTICE_REVIEW, null)).thenReturn(Optional.of(workspace));
     }
 
-    /** A team's call is on the model that its review routes to, in this workspace: no other model, scope or team. */
-    @Test
-    void shouldRouteATeamsCallOnlyToTheCourseApprovedModel() {
-        var approved = new LlmModelResolver.ConnectionRef(UsageFundingSource.WORKSPACE, 22L, 21L, WORKSPACE);
-        assertThat(routes.routesTeam(TEAM, approved))
-                .as("a model the course did not approve")
-                .isFalse();
-
-        when(routing.isTeamModel(WORKSPACE, workspace)).thenReturn(true);
-
-        assertThat(routes.routesTeam(TEAM, approved)).isTrue();
-        assertThat(routes.routesTeam(
-                        TEAM, new LlmModelResolver.ConnectionRef(UsageFundingSource.WORKSPACE, 22L, 99L, WORKSPACE)))
-                .as("another model")
-                .isFalse();
-        assertThat(routes.routesTeam(
-                        TEAM, new LlmModelResolver.ConnectionRef(UsageFundingSource.INSTANCE, 22L, 21L, WORKSPACE)))
-                .as("the same ids in the other catalogue")
-                .isFalse();
-    }
-
     /** A team's review on a model that the course did not approve has no route, so its call reads none. */
     @Test
     void shouldReadNoRouteForATeamsReviewOnAModelTheCourseDidNotApprove() {

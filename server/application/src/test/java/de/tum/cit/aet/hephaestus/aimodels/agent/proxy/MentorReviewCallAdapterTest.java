@@ -336,7 +336,7 @@ class MentorReviewCallAdapterTest {
     void shouldEndTheAttemptWhenTheCallGuardRefuses() {
         routed(LlmApiProtocol.OPENAI_COMPLETIONS, false);
         doThrow(new ResponseStatusException(HttpStatus.PAYMENT_REQUIRED, "no review"))
-                .doThrow(new ResponseStatusException(HttpStatus.FORBIDDEN, ScanCallGuard.ATTEMPT_WORK_SPENT))
+                .doThrow(new ResponseStatusException(HttpStatus.FORBIDDEN, AttemptCallGuard.ATTEMPT_WORK_SPENT))
                 .when(proxy)
                 .serve(any(), any(), isNull(), any(), any(), isNull());
 

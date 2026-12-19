@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.aimodels.agent.proxy;
+package de.tum.cit.aet.hephaestus.reviews.agent.call;
 
 import static org.assertj.core.api.Assertions.assertThat;
 

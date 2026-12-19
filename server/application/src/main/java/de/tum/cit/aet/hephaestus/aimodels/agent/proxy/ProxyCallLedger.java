@@ -8,6 +8,9 @@ import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunRef;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.run.StaleRunException;
+import de.tum.cit.aet.hephaestus.agentruns.run.call.AttemptCallBilling.Bill;
+import de.tum.cit.aet.hephaestus.agentruns.run.call.CallAttempt;
+import de.tum.cit.aet.hephaestus.agentruns.run.call.CallSource;
 import de.tum.cit.aet.hephaestus.agentruns.usage.ModelCallFailure;
 import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.LlmModelResolver;
@@ -22,16 +25,11 @@ import de.tum.cit.aet.hephaestus.aimodels.agent.usage.LlmUsageRecorder.CallUsage
 import de.tum.cit.aet.hephaestus.aimodels.agent.usage.LlmUsageRecorder.OpenCall;
 import de.tum.cit.aet.hephaestus.aimodels.agent.usage.UsageSourceType;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnAgentRuntime;
-import de.tum.cit.aet.hephaestus.mentor.conversation.spi.ConversationTurnAccess;
-import de.tum.cit.aet.hephaestus.mentor.spi.MentorCallSources;
-import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobRepository;
-import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewAssignmentId;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.io.Serial;
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.regex.Pattern;
@@ -43,6 +41,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /**
@@ -88,33 +87,27 @@ class ProxyCallLedger {
     private final ProductFeedbackDraftCalls drafts;
     private final LlmUsageRecorder recorder;
     private final AgentRuns runs;
-    private final ReviewJobRepository jobs;
-    private final ConversationTurnAccess turns;
+    private final AttemptCallOwners owners;
     private final ProxyBudgetGate budgetGate;
     private final ObjectMapper mapper;
     private final MeterRegistry meterRegistry;
     private final TransactionTemplate ownTransaction;
-    private final MentorCallSources mentorCalls;
 
     ProxyCallLedger(
             LlmAdmissionService admission,
             ProductFeedbackDraftCalls drafts,
             LlmUsageRecorder recorder,
             AgentRuns runs,
-            ReviewJobRepository jobs,
-            ConversationTurnAccess turns,
+            AttemptCallOwners owners,
             ProxyBudgetGate budgetGate,
             ObjectMapper mapper,
             MeterRegistry meterRegistry,
-            PlatformTransactionManager transactionManager,
-            MentorCallSources mentorCalls) {
-        this.mentorCalls = mentorCalls;
+            PlatformTransactionManager transactionManager) {
         this.admission = admission;
         this.drafts = drafts;
         this.recorder = recorder;
         this.runs = runs;
-        this.jobs = jobs;
-        this.turns = turns;
+        this.owners = owners;
         this.budgetGate = budgetGate;
         this.mapper = mapper;
         this.meterRegistry = meterRegistry;
@@ -143,20 +136,17 @@ class ProxyCallLedger {
      * @throws BudgetHeld when the call's bound does not fit under its purse's cap
      */
     UUID open(ProxyRouting routing, Bound bound, String upstreamModel, @Nullable Long practiceId) {
-        var attempt = routing.attempt();
-
-        if (attempt.sourceType() == UsageSourceType.PRODUCT_FEEDBACK_DRAFT) return draftCall(routing, bound);
-        if (attempt.sourceType() == UsageSourceType.PROBE) return probeCall(routing, bound, upstreamModel);
-        if (attempt.sourceType() == UsageSourceType.MENTOR_ATTEMPT) return mentorCall(routing, bound, upstreamModel);
-        long workspaceId = Objects.requireNonNull(routing.workspaceId(), "a billed call has a workspace");
+        var billed = routing.attempt();
+        if (billed.sourceType() == UsageSourceType.PRODUCT_FEEDBACK_DRAFT) return draftCall(routing, bound);
+        if (billed.sourceType() == UsageSourceType.PROBE) return probeCall(routing, bound, upstreamModel);
+        var attempt = Objects.requireNonNull(routing.ownedAttempt(), "a billed call has an owner");
+        if (attempt.source() == CallSource.MENTOR) return mentorCall(routing, attempt, bound, upstreamModel);
         UUID runId = Objects.requireNonNull(attempt.runId(), "a billed call has a run");
         UUID call;
         try {
             call = Objects.requireNonNull(ownTransaction.execute(status -> {
-                runs.requireCurrent(new AgentRunFence(runId, workspaceId, attempt.epoch()));
-                OpenCall open = attempt.sourceType() == UsageSourceType.CONVERSATION_TURN
-                        ? turnCall(attempt, workspaceId, runId, bound)
-                        : reviewCall(attempt, workspaceId, runId, bound, practiceId);
+                runs.requireCurrent(new AgentRunFence(runId, attempt.workspaceId(), billed.epoch()));
+                var open = runCall(billed, attempt, runId, bound, bill(attempt, practiceId));
                 // The bound that the row stores is the one held against the cap.
                 if (budgetGate.refusesHold(routing, open.costBoundUsd())) throw new BudgetHeld();
                 return recorder.open(open);
@@ -164,10 +154,17 @@ class ProxyCallLedger {
         } catch (StaleRunException lost) {
             throw new ClaimLost(lost);
         }
-        budgetGate.spent(workspaceId);
-        if (attempt.sourceType() == UsageSourceType.CONVERSATION_TURN)
-            turnCallAdmitted(workspaceId, attempt.sourceId());
+        budgetGate.spent(attempt.workspaceId());
+        opened(attempt);
         return call;
+    }
+
+    /** What the attempt's owner lets the call's row name, under the owner's holds in the row's transaction. */
+    private Bill bill(CallAttempt attempt, @Nullable Long practiceId) {
+        return owners.billing(attempt.source())
+                .bill(attempt, practiceId)
+                .orElseThrow(
+                        () -> new ClaimLost(new IllegalStateException("The call's attempt may no longer bill a call")));
     }
 
     private UUID draftCall(ProxyRouting routing, Bound bound) {
@@ -205,13 +202,14 @@ class ProxyCallLedger {
     }
 
     /** After the call's row committed, so a failure here cannot refuse the call: readers only see the change late. */
-    private void turnCallAdmitted(long workspaceId, UUID turnId) {
+    private void opened(CallAttempt attempt) {
         try {
-            turns.modelCallAdmitted(workspaceId, turnId);
+            owners.billing(attempt.source()).opened(attempt);
         } catch (RuntimeException failed) {
             log.warn(
-                    "A conversation turn's admitted model call was not published: turnId={}, error={}",
-                    turnId,
+                    "An attempt's admitted model call was not published: source={}, id={}, error={}",
+                    attempt.source(),
+                    attempt.id(),
                     failed.getClass().getSimpleName());
         }
     }
@@ -235,20 +233,9 @@ class ProxyCallLedger {
      */
     @Nullable
     Integer sessionRank(ProxyRouting routing, @Nullable Long practiceId) {
-        Long workspaceId = routing.workspaceId();
-        if (practiceId == null || workspaceId == null || routing.attempt().sourceType() != UsageSourceType.REVIEW_JOB)
-            return null;
-        return jobs.findCall(routing.attempt().sourceId(), workspaceId)
-                .map(job -> rankIn(job.input().assignments(), practiceId))
-                .orElse(null);
-    }
-
-    /** The practice's place in a job's assignments; null for a practice that the job does not measure. */
-    private static @Nullable Integer rankIn(List<ReviewAssignmentId> assigned, @Nullable Long practiceId) {
-        if (practiceId == null) return null;
-        for (int rank = 0; rank < assigned.size(); rank++)
-            if (assigned.get(rank).practiceId() == practiceId) return rank;
-        return null;
+        var attempt = routing.ownedAttempt();
+        if (practiceId == null || attempt == null) return null;
+        return owners.billing(attempt.source()).rank(attempt, practiceId);
     }
 
     private UUID probeCall(ProxyRouting routing, Bound bound, String upstreamModel) {
@@ -288,28 +275,17 @@ class ProxyCallLedger {
      * A mentor attempt's call has no run whose end could settle its row. So the row carries its own recovery deadline,
      * the call's work deadline: a replica that stops during the call leaves the row to the ledger's recovery, which
      * settles it unverifiable at its bound. The row opens only while its bound fits under the workspace's cap, and only
-     * under the copy fence and the owner's write fence ({@link MentorCallSources#holdForCall}): an erasure that admitted
-     * first refuses it, and one that admits later selects it through its review.
+     * under what the mentor holds for it: an erasure that admitted first refuses it, and one that admits later selects it
+     * through its review.
      *
      * @throws ClaimLost when the lease no longer holds the attempt, or the owner's writes are refused
      */
-    private UUID mentorCall(ProxyRouting routing, Bound bound, String upstreamModel) {
-        long workspaceId = Objects.requireNonNull(routing.workspaceId(), "a mentor call has a workspace");
+    private UUID mentorCall(ProxyRouting routing, CallAttempt attempt, Bound bound, String upstreamModel) {
+        long workspaceId = attempt.workspaceId();
         Instant until = Objects.requireNonNull(routing.workDeadline(), "a mentor call has a work deadline");
         UUID call = Objects.requireNonNull(ownTransaction.execute(status -> {
-            var attempt = routing.attempt();
-            if (!mentorCalls.holdForCall(attempt.sourceId(), attempt.number()))
-                throw new ClaimLost(new IllegalStateException("The mentor attempt's call is no longer admitted"));
             // The review the attempt answers: a person's erasure selects the row through it (AgentPersonDataCatalog).
-            var source = mentorCalls
-                    .source(attempt.sourceId(), attempt.number())
-                    .orElseThrow(() -> new ClaimLost(new IllegalStateException("The mentor attempt's lease ended")));
-            @Nullable
-            UUID review = switch (source) {
-                case MentorCallSources.Source.Personal personal -> personal.reviewId();
-                case MentorCallSources.Source.Team team -> team.reviewId();
-                case MentorCallSources.Source.WorkPlace place -> place.reviewId();
-            };
+            var bill = bill(attempt, null);
             var charge = admission.admitRoute(new LlmModelResolver.ConnectionRef(
                     routing.connectionScope(), routing.connectionId(), routing.modelId(), workspaceId));
             if (!charge.model().equals(upstreamModel))
@@ -327,9 +303,9 @@ class ProxyCallLedger {
                     null,
                     UsageSourceType.MENTOR_ATTEMPT.name(),
                     UsageSourceType.MENTOR_ATTEMPT,
-                    attempt.sourceId(),
+                    attempt.id(),
                     attempt.number(),
-                    review,
+                    bill.reviewId(),
                     ModelKind.CHAT,
                     null,
                     charge.model(),
@@ -341,6 +317,7 @@ class ProxyCallLedger {
                     routing.connectionScope() == UsageFundingSource.INSTANCE ? routing.modelId() : null));
         }));
         budgetGate.spent(workspaceId);
+        opened(attempt);
         return call;
     }
 
@@ -353,50 +330,38 @@ class ProxyCallLedger {
         return output == null ? null : price.upperBound(bound.inputBytes(), output);
     }
 
-    private OpenCall turnCall(ProxyRouting.BilledAttempt attempt, long workspaceId, UUID runId, Bound bound) {
-        FrozenCharge charge = turns.find(workspaceId, attempt.sourceId())
-                .flatMap(turn -> ConversationTurnAdmission.read(turn.admission(), LlmPriceJson::isPrice))
-                .flatMap(admitted ->
-                        LlmPriceJson.read(admitted.price()).map(price -> new FrozenCharge(admitted.model(), price)))
-                .orElse(FrozenCharge.UNKNOWN);
+    /** The row of a call that a run's claim made, at the model and rates that its attempt froze. */
+    private OpenCall runCall(
+            ProxyRouting.BilledAttempt billed, CallAttempt attempt, UUID runId, Bound bound, Bill bill) {
+        boolean turn = attempt.source() == CallSource.TURN;
+        FrozenCharge charge = turn ? turnCharge(bill.admission()) : reviewCharge(bill.admission());
         return new OpenCall(
-                workspaceId,
+                attempt.workspaceId(),
                 runId,
-                attempt.epoch(),
-                UsageSourceType.CONVERSATION_TURN.name(),
-                UsageSourceType.CONVERSATION_TURN,
-                attempt.sourceId(),
+                billed.epoch(),
+                turn ? UsageSourceType.CONVERSATION_TURN.name() : "PRACTICE_REVIEW",
+                billed.sourceType(),
+                attempt.id(),
                 attempt.number(),
-                null,
+                bill.reviewId(),
                 ModelKind.CHAT,
-                null,
+                bill.practiceId(),
                 charge.model(),
                 charge.price(),
                 costBound(charge.price(), bound));
     }
 
-    private OpenCall reviewCall(
-            ProxyRouting.BilledAttempt attempt, long workspaceId, UUID runId, Bound bound, @Nullable Long practiceId) {
-        var job = jobs.findCall(attempt.sourceId(), workspaceId)
-                .filter(found -> found.runId().equals(runId))
-                .orElseThrow(() -> new ClaimLost(new IllegalStateException("The call's job moved to another run")));
-        ConfigSnapshot snapshot = ConfigSnapshot.fromJson(job.configSnapshot(), mapper);
-        FrozenCharge charge = FrozenCharge.of(snapshot.model());
-        return new OpenCall(
-                workspaceId,
-                runId,
-                attempt.epoch(),
-                "PRACTICE_REVIEW",
-                UsageSourceType.REVIEW_JOB,
-                job.id(),
-                attempt.number(),
-                job.reviewId(),
-                ModelKind.CHAT,
-                // The sandbox names the practice, so only a practice of the job's own assignments is kept.
-                rankIn(job.input().assignments(), practiceId) == null ? null : practiceId,
-                charge.model(),
-                charge.price(),
-                costBound(charge.price(), bound));
+    /** A turn whose admission cannot be read still bills, at unknown rates. */
+    private static FrozenCharge turnCharge(@Nullable JsonNode admission) {
+        return ConversationTurnAdmission.read(admission, LlmPriceJson::isPrice)
+                .flatMap(admitted ->
+                        LlmPriceJson.read(admitted.price()).map(price -> new FrozenCharge(admitted.model(), price)))
+                .orElse(FrozenCharge.UNKNOWN);
+    }
+
+    private FrozenCharge reviewCharge(@Nullable JsonNode admission) {
+        var frozen = Objects.requireNonNull(admission, "a review attempt froze its model");
+        return FrozenCharge.of(ConfigSnapshot.fromJson(frozen, mapper).model());
     }
 
     /**

@@ -14,6 +14,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.agentruns.catalog.LlmApiProtocol;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
+import de.tum.cit.aet.hephaestus.agentruns.run.call.CallTranscript;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
@@ -189,7 +190,7 @@ class ComposerTranscriptTest {
         assertThat(transcript.check(
                         WORKSPACE, RUN, EPOCH, COMPLETIONS, bytes(steps.get(0).get("request"))))
                 .isInstanceOfSatisfying(
-                        ComposerTranscript.Replay.class,
+                        CallTranscript.Replay.class,
                         replay -> assertThat(replay.answer())
                                 .isEqualTo(bytes(steps.get(0).get("answer"))));
         // The composer goes on from the replayed answer as from the first one.
@@ -215,21 +216,21 @@ class ComposerTranscriptTest {
         var protocol = LlmApiProtocol.OPENAI_RESPONSES;
         var first = (ObjectNode) conversation(protocol).get(0).get("request");
         transcript.issued(FENCE, session(protocol, "Compose the review."));
-        var forward = (ComposerTranscript.Forward) transcript.check(WORKSPACE, RUN, EPOCH, protocol, bytes(first));
+        var forward = (CallTranscript.Forward) transcript.check(WORKSPACE, RUN, EPOCH, protocol, bytes(first));
         byte[] empty = bytes(json("{\"output\": []}"));
         transcript.served(WORKSPACE, RUN, EPOCH, protocol, forward, empty);
 
         // An answer that the composer keeps nothing of is replayed like any other when it was lost on its way.
         assertThat(transcript.check(WORKSPACE, RUN, EPOCH, protocol, bytes(first)))
                 .isInstanceOfSatisfying(
-                        ComposerTranscript.Replay.class,
+                        CallTranscript.Replay.class,
                         replay -> assertThat(replay.answer()).isEqualTo(empty));
         ((ArrayNode) first.get("input")).add(user("Finish now."));
         assertThat(transcript.check(WORKSPACE, RUN, EPOCH, protocol, bytes(first)))
-                .isInstanceOf(ComposerTranscript.Forward.class);
+                .isInstanceOf(CallTranscript.Forward.class);
         ((ArrayNode) first.get("input")).add(user("Finish now."));
         assertThat(transcript.check(WORKSPACE, RUN, EPOCH, protocol, bytes(first)))
-                .isEqualTo(new ComposerTranscript.Refuse("order"));
+                .isEqualTo(new CallTranscript.Refuse("order"));
     }
 
     @Test
@@ -280,10 +281,10 @@ class ComposerTranscriptTest {
     }
 
     /** Forwards one step of the composer's conversation and serves its answer. */
-    private ComposerTranscript.Forward served(LlmApiProtocol protocol, JsonNode step) {
+    private CallTranscript.Forward served(LlmApiProtocol protocol, JsonNode step) {
         var check = transcript.check(WORKSPACE, RUN, EPOCH, protocol, bytes(step.get("request")));
-        assertThat(check).isInstanceOf(ComposerTranscript.Forward.class);
-        var forward = (ComposerTranscript.Forward) check;
+        assertThat(check).isInstanceOf(CallTranscript.Forward.class);
+        var forward = (CallTranscript.Forward) check;
         transcript.served(WORKSPACE, RUN, EPOCH, protocol, forward, bytes(step.get("answer")));
         return forward;
     }
@@ -297,8 +298,7 @@ class ComposerTranscriptTest {
     private @Nullable String refusal(JsonNode request, Consumer<ObjectNode> change) {
         var body = (ObjectNode) request.deepCopy();
         change.accept(body);
-        return transcript.check(WORKSPACE, RUN, EPOCH, COMPLETIONS, bytes(body))
-                        instanceof ComposerTranscript.Refuse refuse
+        return transcript.check(WORKSPACE, RUN, EPOCH, COMPLETIONS, bytes(body)) instanceof CallTranscript.Refuse refuse
                 ? refuse.reason()
                 : null;
     }

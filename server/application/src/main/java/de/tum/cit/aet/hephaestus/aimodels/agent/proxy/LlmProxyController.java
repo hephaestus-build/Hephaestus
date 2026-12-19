@@ -3,9 +3,8 @@ package de.tum.cit.aet.hephaestus.aimodels.agent.proxy;
 import de.tum.cit.aet.hephaestus.agentruns.catalog.LlmApiProtocol;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRoute;
 import de.tum.cit.aet.hephaestus.agentruns.proxy.ProxyAttempt;
+import de.tum.cit.aet.hephaestus.agentruns.run.call.CallTranscript;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnAgentRuntime;
-import de.tum.cit.aet.hephaestus.mentor.agent.composer.ComposerStreamAnswer;
-import de.tum.cit.aet.hephaestus.mentor.agent.composer.ComposerTranscript;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
@@ -30,7 +29,7 @@ import tools.jackson.databind.ObjectMapper;
 
 /**
  * The model routes of the sandbox gateway. A {@code review_compose} run's request goes on only when it continues the
- * claim's conversation as the {@link ComposerTranscript} allows it, and the reply and tool calls of its answer go into
+ * claim's conversation as the {@link CallTranscript} allows it, and the reply and tool calls of its answer go into
  * that transcript before the answer leaves. The composer streams: the server assembles the stream's answer
  * ({@link ComposerStreamAnswer}), records it, and only then writes it as the stream's last event, which the composer
  * reads as the answer.
@@ -44,15 +43,12 @@ public class LlmProxyController {
     private static final String PREFIX = "/internal/llm";
 
     private final LlmProxyService proxyService;
-    private final ComposerTranscript transcript;
+    private final CallTranscript transcript;
     private final ProxyAccounting accounting;
     private final ObjectMapper mapper;
 
     LlmProxyController(
-            LlmProxyService proxyService,
-            ComposerTranscript transcript,
-            ProxyAccounting accounting,
-            ObjectMapper mapper) {
+            LlmProxyService proxyService, CallTranscript transcript, ProxyAccounting accounting, ObjectMapper mapper) {
         this.proxyService = proxyService;
         this.transcript = transcript;
         this.accounting = accounting;
@@ -67,11 +63,11 @@ public class LlmProxyController {
             @RequestBody(required = false) byte @Nullable [] body) {
         ProxyAttempt composing = composing();
         Optional<LlmApiProtocol> protocol = protocol(request);
-        ComposerTranscript.Forward forward = null;
+        CallTranscript.Forward forward = null;
         if (composing != null && protocol.isPresent() && body != null) {
             switch (transcript.check(
                     composing.workspaceId(), composing.runId(), composing.epoch(), protocol.get(), body)) {
-                case ComposerTranscript.Refuse refuse -> {
+                case CallTranscript.Refuse refuse -> {
                     accounting.refused(ProxyRefusal.NOT_COMPOSER_REQUEST);
                     log.warn(
                             "Refused a model request that does not continue the composer's conversation: runId={}, reason={}",
@@ -81,7 +77,7 @@ public class LlmProxyController {
                             .header(LlmProxyService.REFUSAL_HEADER, ProxyRefusal.NOT_COMPOSER_REQUEST.name())
                             .body("This request does not continue this composition's conversation: " + refuse.reason());
                 }
-                case ComposerTranscript.Replay replay -> {
+                case CallTranscript.Replay replay -> {
                     var refused = proxyService.replayRefusal();
                     if (refused != null) return refused;
                     // The composer lost the answer on its way; the model is not asked again.
@@ -90,7 +86,7 @@ public class LlmProxyController {
                             .contentType(MediaType.APPLICATION_JSON)
                             .body(replay.answer());
                 }
-                case ComposerTranscript.Forward found -> forward = found;
+                case CallTranscript.Forward found -> forward = found;
             }
         }
         ComposerStreamAnswer streamed = forward != null ? new ComposerStreamAnswer(protocol.get(), mapper) : null;
@@ -116,7 +112,7 @@ public class LlmProxyController {
      * transcript does not hold could not be continued, so the composer asks again instead.
      */
     private boolean record(
-            ProxyAttempt composing, LlmApiProtocol protocol, ComposerTranscript.Forward forward, byte[] answer) {
+            ProxyAttempt composing, LlmApiProtocol protocol, CallTranscript.Forward forward, byte[] answer) {
         try {
             transcript.served(composing.workspaceId(), composing.runId(), composing.epoch(), protocol, forward, answer);
             return true;

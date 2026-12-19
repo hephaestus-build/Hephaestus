@@ -31,6 +31,7 @@
             // conversation's ports.
             // The review keys point at practices: sfk_mentor_event_review and sfk_mentor_request_review.
             "agentruns::proxy",
+            "agentruns::run-call",
             "agentruns::run-model",
             "agentruns::spi",
             "delivery::spi",

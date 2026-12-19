@@ -4,14 +4,14 @@ import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptTokenVerifier;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRun;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRunArgumentResolver;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRunKind;
+import de.tum.cit.aet.hephaestus.agentruns.practices.spi.ReviewAttemptNumber;
 import de.tum.cit.aet.hephaestus.agentruns.proxy.ProxyAttempt;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunRef;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
+import de.tum.cit.aet.hephaestus.agentruns.run.call.GatewayAttempts;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxes;
 import de.tum.cit.aet.hephaestus.observability.StructuredLogKeys;
-import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobRepository;
-import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewRunKind;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -46,14 +46,14 @@ public final class JobTokenAuthenticationFilter extends AuthenticationFilter {
             new IpAddressMatcher("fc00::/7"));
 
     JobTokenAuthenticationFilter(
-            ReviewJobRepository jobs,
+            GatewayAttempts reviews,
             AgentRuns runs,
             AttemptTokenVerifier verifier,
             @Nullable AgentSandboxes sandboxes,
             Map<AgentRunKind, SandboxRunKind> kinds,
             ProxyAccounting accounting) {
         super(
-                new ProviderManager(new JobTokenAuthenticationProvider(jobs, runs, verifier, sandboxes, kinds)),
+                new ProviderManager(new JobTokenAuthenticationProvider(reviews, runs, verifier, sandboxes, kinds)),
                 JobTokenAuthenticationFilter::convert);
         setSuccessHandler((request, response, authentication) -> {
             var identity = ((JobTokenAuthentication) authentication).getPrincipal();
@@ -66,7 +66,9 @@ public final class JobTokenAuthenticationFilter extends AuthenticationFilter {
                     MDC.put(StructuredLogKeys.RUN_ID, caller.runId().toString());
                     MDC.put(StructuredLogKeys.RUN_EPOCH, Integer.toString(caller.epoch()));
                     if (caller.caller() == ProxyAttempt.Caller.REVIEW)
-                        MDC.put(StructuredLogKeys.JOB_ATTEMPT, Integer.toString(ReviewRunKind.attempt(caller.epoch())));
+                        MDC.put(
+                                StructuredLogKeys.JOB_ATTEMPT,
+                                Integer.toString(ReviewAttemptNumber.ofEpoch(caller.epoch())));
                     runs.facts(new AgentRunRef(caller.runId(), caller.workspaceId()))
                             .ifPresent(run -> {
                                 String subject = run.concurrencyKey();

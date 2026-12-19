@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.aimodels.agent.proxy;
+package de.tum.cit.aet.hephaestus.reviews.agent.call;
 
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnAgentRuntime;
 import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobRepository;
@@ -19,7 +19,7 @@ import org.springframework.stereotype.Component;
 
 /**
  * The lease that lets one model call of a scan review's attempt run at a time, on any server replica: the budget check
- * of a scan call must see each earlier call of its attempt settled ({@link ScanCallGuard}). The attempt's
+ * of a scan call must see each earlier call of its attempt settled ({@link ReviewCallLimits}). The attempt's
  * {@code review_job} row holds the lease. A conditional UPDATE takes it, so no database connection waits while a call
  * runs. The replica that took a lease renews it while its call runs; the lease of a replica that stopped expires after
  * {@link #TTL}, and another replica can take it then.

@@ -40,6 +40,11 @@ class RunModelRoutesAdapter implements RunModelRoutes {
     }
 
     @Override
+    public boolean allows(long workspaceId, @Nullable Long developerId, ModelTarget model) {
+        return routing.allows(workspaceId, developerId, ref(model));
+    }
+
+    @Override
     public boolean allowsInReview(long workspaceId, @Nullable Long developerId, ModelTarget model) {
         return routing.allowsInReview(workspaceId, developerId, ref(model));
     }

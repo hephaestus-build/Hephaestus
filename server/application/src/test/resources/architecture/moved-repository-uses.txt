@@ -63,14 +63,6 @@ de.tum.cit.aet.hephaestus.mentor.agent.job.CompositionToolTrace -> de.tum.cit.ae
 de.tum.cit.aet.hephaestus.mentor.agent.job.ReviewCompositionContinuation -> de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewCompositionBasisRepository x8
 
 # Reviews has no port for the rows behind reviews.agent.job.ReviewJobRepository yet.
-de.tum.cit.aet.hephaestus.aimodels.agent.proxy.JobTokenAuthenticationFilter -> de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobRepository x1
-de.tum.cit.aet.hephaestus.aimodels.agent.proxy.JobTokenAuthenticationProvider -> de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobRepository x3
-de.tum.cit.aet.hephaestus.aimodels.agent.proxy.LlmProxySecurityConfig -> de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobRepository x1
-de.tum.cit.aet.hephaestus.aimodels.agent.proxy.ProxyCallLedger -> de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobRepository x4
-de.tum.cit.aet.hephaestus.aimodels.agent.proxy.ProxyRequestPolicy -> de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobRepository x4
-de.tum.cit.aet.hephaestus.aimodels.agent.proxy.ProxyRoutingService -> de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobRepository x4
-de.tum.cit.aet.hephaestus.aimodels.agent.proxy.ScanCallGuard -> de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobRepository x4
-de.tum.cit.aet.hephaestus.aimodels.agent.proxy.ScanCallLeases -> de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobRepository x5
 de.tum.cit.aet.hephaestus.mentor.agent.composer.WorkPlaceCompositionsAdapter -> de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobRepository x5
 de.tum.cit.aet.hephaestus.mentor.agent.handler.CompositionAdmissions -> de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobRepository x6
 de.tum.cit.aet.hephaestus.mentor.agent.handler.MentorReviewSeals -> de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobRepository x3

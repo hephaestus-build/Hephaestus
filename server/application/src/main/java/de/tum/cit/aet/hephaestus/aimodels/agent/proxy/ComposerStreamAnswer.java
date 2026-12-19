@@ -1,6 +1,7 @@
-package de.tum.cit.aet.hephaestus.mentor.agent.composer;
+package de.tum.cit.aet.hephaestus.aimodels.agent.proxy;
 
 import de.tum.cit.aet.hephaestus.agentruns.catalog.LlmApiProtocol;
+import de.tum.cit.aet.hephaestus.agentruns.run.call.CallTranscript;
 import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
@@ -20,7 +21,7 @@ import tools.jackson.databind.node.ObjectNode;
 /**
  * The answer of a composer's streamed model call, assembled from the stream's events into the body that the same call
  * answers without streaming. The composer streams so that the proxy sees a long composition keep sending; the server
- * assembles the answer here once, records it in the {@link ComposerTranscript} and hands it to the composer as the
+ * assembles the answer here once, records it in the {@link CallTranscript} and hands it to the composer as the
  * stream's last event, so the composer keeps exactly the reply that the transcript holds.
  *
  * <p>An answer exists only when the stream reached its protocol's end: the finish reason of a chat completion, the

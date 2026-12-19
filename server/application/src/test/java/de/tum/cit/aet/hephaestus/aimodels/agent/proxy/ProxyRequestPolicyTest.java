@@ -2,23 +2,36 @@ package de.tum.cit.aet.hephaestus.aimodels.agent.proxy;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelPin;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelRoute;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelTarget;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelAdmission;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelRoutes;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUsage;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUse;
+import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.ConversationSandboxRevocations;
 import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.EgressPolicy;
 import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.LlmModelResolver;
-import de.tum.cit.aet.hephaestus.aimodels.agent.config.MemberAiRoutingAdapter;
-import de.tum.cit.aet.hephaestus.aimodels.agent.config.MentorReviewRouteAdapter;
 import de.tum.cit.aet.hephaestus.aimodels.agent.proxy.drafting.ProductFeedbackDraftCalls;
 import de.tum.cit.aet.hephaestus.aimodels.agent.usage.UsageSourceType;
+import de.tum.cit.aet.hephaestus.mentor.agent.adapter.MentorCallFixtures;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationScopeFence;
+import de.tum.cit.aet.hephaestus.mentor.conversation.adapter.TurnCallFixtures;
 import de.tum.cit.aet.hephaestus.mentor.conversation.spi.ConversationTurnAccess;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorCallSources;
-import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
+import de.tum.cit.aet.hephaestus.mentor.spi.MentorDispatchFence;
+import de.tum.cit.aet.hephaestus.reviews.agent.call.ReviewCallFixtures;
 import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobCancellationReason;
 import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobLifecycleService;
@@ -26,8 +39,10 @@ import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobStateConflictException;
 import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewMemberAiPolicy;
 import de.tum.cit.aet.hephaestus.reviews.agent.job.RuntimeJobTestData;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewSnapshotQuery;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.TeamAiReviewCheck;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
@@ -53,7 +68,7 @@ class ProxyRequestPolicyTest extends BaseUnitTest {
     private ReviewMemberAiPolicy reviews;
 
     @Mock
-    private MemberAiRoutingAdapter routing;
+    private RunModelRoutes routing;
 
     @Mock
     private ProductFeedbackDraftCalls drafts;
@@ -68,12 +83,11 @@ class ProxyRequestPolicyTest extends BaseUnitTest {
     private MentorCallSources mentorCalls;
 
     @Mock
-    private MentorReviewRouteAdapter teamRoutes;
+    private RunModelAdmission models;
 
     private ProxyRequestPolicy policy;
     private final UUID id = UUID.fromString("5f6696f2-1557-4ea1-b3d2-bfc338ae41bc");
-    private final LlmModelResolver.ConnectionRef model =
-            new LlmModelResolver.ConnectionRef(UsageFundingSource.INSTANCE, 7L, 8L, 1L);
+    private final ModelTarget model = new ModelTarget(UsageFundingSource.INSTANCE, 7L, 8L, 1L);
 
     @BeforeEach
     void setUp() {
@@ -81,14 +95,22 @@ class ProxyRequestPolicyTest extends BaseUnitTest {
                 drafts,
                 mock(LlmModelResolver.class),
                 egress,
-                jobs,
-                turns,
-                reviews,
-                routing,
-                teamAi,
-                lifecycle,
-                mentorCalls,
-                teamRoutes);
+                CallOwnerFixtures.owners(
+                        ReviewCallFixtures.calls(jobs, reviews, teamAi, lifecycle),
+                        TurnCallFixtures.calls(
+                                turns,
+                                mock(ConversationScopeFence.class),
+                                mock(ConversationSandboxRevocations.class),
+                                mock(AgentRuns.class),
+                                routing),
+                        MentorCallFixtures.calls(
+                                mentorCalls,
+                                mock(MentorDispatchFence.class),
+                                routing,
+                                models,
+                                teamAi,
+                                mock(ReviewSnapshotQuery.class),
+                                mock(RunModelUsage.class))));
     }
 
     private ProxyRouting request(UsageSourceType source) {
@@ -122,8 +144,7 @@ class ProxyRequestPolicyTest extends BaseUnitTest {
         var job = RuntimeJobTestData.call(entity);
         when(jobs.findCall(id, 1L)).thenReturn(Optional.of(job));
         when(teamAi.permits(1L, job.reviewId())).thenReturn(true);
-        when(reviews.allows(job, new ModelTarget(UsageFundingSource.INSTANCE, 7L, 8L, 1L)))
-                .thenReturn(true, false);
+        when(reviews.allows(job, model)).thenReturn(true, false);
         assertThat(policy.refusal(request(UsageSourceType.REVIEW_JOB))).isNull();
         assertThat(policy.refusal(request(UsageSourceType.REVIEW_JOB))).isEqualTo(ProxyRefusal.AI_CHOICE);
     }
@@ -153,12 +174,12 @@ class ProxyRequestPolicyTest extends BaseUnitTest {
     @Test
     void shouldEndTheUnadmittedJobOfACallThatTheTeamAiRuleRefused() {
         var job = reviewJob();
-        policy.endTeamRefusedJob(request(UsageSourceType.REVIEW_JOB));
+        policy.teamWorkRefused(request(UsageSourceType.REVIEW_JOB));
         verify(lifecycle).cancel(1L, job.id(), ReviewJobCancellationReason.TEAM_AI_NOT_PERMITTED);
 
         when(lifecycle.cancel(1L, job.id(), ReviewJobCancellationReason.TEAM_AI_NOT_PERMITTED))
                 .thenThrow(new ReviewJobStateConflictException("finished"));
-        policy.endTeamRefusedJob(request(UsageSourceType.REVIEW_JOB));
+        policy.teamWorkRefused(request(UsageSourceType.REVIEW_JOB));
     }
 
     @Test
@@ -170,8 +191,8 @@ class ProxyRequestPolicyTest extends BaseUnitTest {
         entity.setAdmissionDigest("admitted");
         when(jobs.findCall(id, 1L)).thenReturn(Optional.of(RuntimeJobTestData.call(entity)));
 
-        policy.endTeamRefusedJob(request(UsageSourceType.REVIEW_JOB));
-        policy.endTeamRefusedJob(request(UsageSourceType.CONVERSATION_TURN));
+        policy.teamWorkRefused(request(UsageSourceType.REVIEW_JOB));
+        policy.teamWorkRefused(request(UsageSourceType.CONVERSATION_TURN));
 
         verifyNoInteractions(lifecycle);
     }
@@ -189,7 +210,7 @@ class ProxyRequestPolicyTest extends BaseUnitTest {
 
         assertThat(policy.refusal(request(UsageSourceType.MENTOR_ATTEMPT)))
                 .isEqualTo(ProxyRefusal.TEAM_AI_NOT_PERMITTED);
-        verifyNoInteractions(reviews, routing, turns, teamRoutes);
+        verifyNoInteractions(reviews, routing, turns, models);
     }
 
     /**
@@ -202,11 +223,15 @@ class ProxyRequestPolicyTest extends BaseUnitTest {
         UUID team = UUID.randomUUID();
         when(mentorCalls.source(id, 0)).thenReturn(Optional.of(new MentorCallSources.Source.Team(1L, team, review)));
         when(teamAi.permits(1L, review)).thenReturn(true);
-        when(teamRoutes.routesTeam(new ReviewScope.Team(1L, team), model)).thenReturn(true, false);
+        var route = new ModelRoute(1L, 3L, UsageFundingSource.INSTANCE, DataHandlingTier.IN_HOUSE, model);
+        when(routing.route(1L, RunModelUse.PRACTICE_REVIEW, null)).thenReturn(Optional.of(route));
+        when(routing.isTeamModel(1L, model)).thenReturn(true, false);
+        when(models.pinIfAvailable(route)).thenReturn(Optional.of(mock(ModelPin.class)));
 
         assertThat(policy.refusal(request(UsageSourceType.MENTOR_ATTEMPT))).isNull();
         assertThat(policy.refusal(request(UsageSourceType.MENTOR_ATTEMPT))).isEqualTo(ProxyRefusal.AI_CHOICE);
-        verifyNoInteractions(reviews, routing, turns);
+        verify(routing, never()).allows(anyLong(), any(), any());
+        verifyNoInteractions(reviews, turns);
     }
 
     /** A person's review call is sent only while their own AI choice permits its model, read again for each call. */
@@ -271,7 +296,7 @@ class ProxyRequestPolicyTest extends BaseUnitTest {
 
         for (int call = 0; call < 4; call++)
             assertThat(policy.refusal(request(UsageSourceType.MENTOR_ATTEMPT))).isEqualTo(ProxyRefusal.AI_CHOICE);
-        verifyNoInteractions(routing, teamRoutes);
+        verifyNoInteractions(routing, models);
     }
 
     private ReviewJobRepository.ReviewJobCall reviewJob() {

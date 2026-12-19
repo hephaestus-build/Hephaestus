@@ -45,7 +45,6 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnProgress;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnRepository;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnService;
 import de.tum.cit.aet.hephaestus.mentor.conversation.spi.ConversationTurnAccess;
-import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -130,9 +129,6 @@ class ConversationTurnGatewayIntegrationTest extends AbstractWorkspaceIntegratio
     private ConversationService conversations;
 
     @Autowired
-    private ReviewJobRepository jobRepository;
-
-    @Autowired
     private AgentRuns agentRuns;
 
     @Autowired
@@ -214,7 +210,7 @@ class ConversationTurnGatewayIntegrationTest extends AbstractWorkspaceIntegratio
             factory.registerSingleton("tracer", beans.getBean(Tracer.class));
             factory.registerSingleton("agentRunAuthority", beans.getBean(AgentRunAuthority.class));
             factory.registerSingleton("agentGatewayErrors", AgentGatewayErrorFixtures.errors());
-            factory.registerSingleton("reviewJobRepository", jobRepository);
+            factory.registerSingleton("attemptCallOwners", SandboxModelProxy.owners(beans));
             factory.registerSingleton("agentRuns", agentRuns);
             factory.registerSingleton(
                     "llmProxyController",
