@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.operations.practices.research;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.accounts.core.auth.consent.ConsentService;
@@ -265,6 +266,23 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
         return id;
     }
 
+    private void respond(
+            long workspaceId,
+            UUID feedbackId,
+            @Nullable String resolution,
+            @Nullable String usefulness,
+            Instant answeredAt) {
+        jdbc.update(
+                "INSERT INTO feedback_response(id,workspace_id,feedback_id,resolution,usefulness,comment,created_at)"
+                        + " VALUES (?,?,?,?,?,'SENTINEL_RESPONSE_COMMENT',?)",
+                UUID.randomUUID(),
+                workspaceId,
+                feedbackId,
+                resolution,
+                usefulness,
+                Timestamp.from(answeredAt));
+    }
+
     @Test
     void shouldReleaseEveryConsentingRowOfOneWorkspaceIncludingLegacyHistoryAndNoText() {
         long participant = Objects.requireNonNull(course.account().getId());
@@ -275,12 +293,17 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
         legacy(migrated);
         Result current = data.result(course, ResultOutcome.NOT_MET, at);
         UUID piece = feedback(current, "SENTINEL_FEEDBACK_BODY https://sentinel.example");
+        // The developer marked the piece addressed, replaced that with a rating, then disagreed and kept the rating. The
+        // rows go in newest first, so only the read's order exports them as answered.
+        respond(workspace, piece, "DISAGREE", "UNHELPFUL", at.plusSeconds(20));
+        respond(workspace, piece, null, "UNHELPFUL", at.plusSeconds(10));
+        respond(workspace, piece, "ADDRESSED", null, at.plusSeconds(5));
+        // The disagreement holds later feedback back, as the delivery filter records it.
+        UUID held = feedback(current, "SENTINEL_FEEDBACK_BODY held back");
         jdbc.update(
-                "INSERT INTO feedback_response(id,workspace_id,feedback_id,resolution,usefulness,comment)"
-                        + " VALUES (?,?,?,'DISAGREE','UNHELPFUL','SENTINEL_RESPONSE_COMMENT')",
-                UUID.randomUUID(),
+                "UPDATE feedback SET state='WITHHELD', stop_reason='REACTED_DISAGREE' WHERE workspace_id=? AND id=?",
                 workspace,
-                piece);
+                held);
         jdbc.update(
                 "INSERT INTO feedback_decision(id,workspace_id,feedback_id,action,actor_account_id,note)"
                         + " VALUES (?,?,?,'WITHDRAW',?,'SENTINEL_DECISION_NOTE')",
@@ -308,7 +331,8 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
         String json = new String(released.bytes(), StandardCharsets.UTF_8);
 
         for (String sentinel : SENTINELS) assertThat(json).doesNotContain(sentinel);
-        for (Object raw : List.of(current.getId(), migrated.getId(), piece, participant, outsider.getId(), workspace)) {
+        for (Object raw :
+                List.of(current.getId(), migrated.getId(), piece, held, participant, outsider.getId(), workspace)) {
             assertThat(json).as("raw identifier %s", raw).doesNotContain("\"" + raw + "\"");
         }
         assertThat(json).doesNotContain(course.workspace().getWorkspaceSlug());
@@ -345,15 +369,25 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
                     }
                 });
         assertThat(dataset.participants()).hasSize(1);
-        assertThat(dataset.feedback()).singleElement().satisfies(f -> {
-            assertThat(f.basis()).hasSize(1);
-            assertThat(f.decisions())
-                    .extracting(ResearchDataset.Decision::action)
-                    .containsExactly("WITHDRAW");
-            assertThat(f.responses())
-                    .singleElement()
-                    .satisfies(r -> assertThat(r.resolution()).isEqualTo("DISAGREE"));
-        });
+        assertThat(dataset.feedback()).hasSize(2);
+        assertThat(dataset.feedback())
+                .filteredOn(f -> f.state().equals("READY"))
+                .singleElement()
+                .satisfies(f -> {
+                    assertThat(f.basis()).hasSize(1);
+                    assertThat(f.decisions())
+                            .extracting(ResearchDataset.Decision::action)
+                            .containsExactly("WITHDRAW");
+                    assertThat(f.responses())
+                            .as("the same history without the Disagree, in the order the developer answered")
+                            .extracting(ResearchDataset.Response::resolution, ResearchDataset.Response::usefulness)
+                            .containsExactly(tuple("ADDRESSED", null), tuple(null, "UNHELPFUL"));
+                });
+        assertThat(dataset.feedback())
+                .filteredOn(f -> f.state().equals("WITHHELD"))
+                .singleElement()
+                .satisfies(f -> assertThat(f.stopReason()).isEqualTo("NOT_SENT_AGAIN"));
+        assertThat(json).doesNotContain("\"DISAGREE\"", "REACTED_DISAGREE");
 
         var header = disclosures.findById(released.disclosure().getId()).orElseThrow();
         assertThat(header.getContentSha256()).isEqualTo(ResearchDisclosureService.sha256(released.bytes()));
