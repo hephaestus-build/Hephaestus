@@ -56,6 +56,8 @@ import java.util.concurrent.TimeUnit;
 import org.assertj.core.api.InstanceOfAssertFactories;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpStatus;
@@ -733,12 +735,23 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
                 .containsExactlyInAnyOrder(tuple("ALL → SELECTED", actor), tuple("SELECTED → ALL", actor));
     }
 
-    @Test
+    @ParameterizedTest
+    @EnumSource(names = {"GITHUB", "GITLAB"})
     @WithMentorUser
-    void shouldAnswerAMemberWithoutTheSetupOfTheConnections() {
+    void shouldAnswerAMemberWithoutTheSetupOfTheConnections(IdentityProviderType source) {
         User mentor = persistUser("mentor");
-        Workspace joined = seedActiveGitLabWorkspace("answer-member", 7404L);
+        Workspace joined = createWorkspace(
+                "answer-member", "Answer member", "answer-member", AccountType.ORG, persistUser("answer-member-owner"));
         ensureMembership(joined, mentor, Membership.WorkspaceRole.MEMBER);
+        connectActivitySource(
+                joined, source == IdentityProviderType.GITHUB ? ensureGitHubProvider() : ensureGitLabProvider());
+        Connection slack = new Connection(
+                joined,
+                IntegrationKind.SLACK,
+                "T-answer",
+                new ConnectionConfig.SlackConfig("T-answer", "Engineering", null, Set.of()));
+        ConnectionFixtures.reachState(slack, IntegrationState.ACTIVE);
+        connectionRepository.save(slack);
 
         Map<String, Object> answer = webTestClient
                 .get()

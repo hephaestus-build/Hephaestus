@@ -3592,7 +3592,7 @@ export type IntegrationAttentionChangedEventProblem =
  */
 export type IntegrationCatalogEntry = {
 	/**
-	 * Whether the connection is an installation of the GitHub App, which GitHub manages. False without a connection
+	 * Whether the connection that this entry names is an installation of the GitHub App, which GitHub manages
 	 */
 	appInstallation: boolean;
 	/**
@@ -3616,7 +3616,7 @@ export type IntegrationCatalogEntry = {
 	 */
 	connectionState?: IntegrationState;
 	/**
-	 * Whether a credential is stored for the connection. An installation of the GitHub App needs none
+	 * Whether a credential is stored for the connection that this entry names. An installation of the GitHub App has none
 	 */
 	credentialsStored: boolean;
 	/**

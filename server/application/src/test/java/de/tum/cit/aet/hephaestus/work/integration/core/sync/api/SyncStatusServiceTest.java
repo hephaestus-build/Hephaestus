@@ -18,9 +18,9 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.connections.integration.core.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionFixtures;
-import de.tum.cit.aet.hephaestus.connections.integration.core.connection.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.integration.core.connection.api.ConnectionAdminService;
-import de.tum.cit.aet.hephaestus.connections.integration.core.spi.ApiCredentialProvider.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.integration.core.spi.ConnectionQueries;
+import de.tum.cit.aet.hephaestus.connections.integration.core.spi.ConnectionQueries.ConnectionSetup;
 import de.tum.cit.aet.hephaestus.connections.integration.core.spi.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.integration.core.framework.IntegrationManifestRegistry;
@@ -81,6 +81,9 @@ class SyncStatusServiceTest extends BaseUnitTest {
     private ConnectionAdminService connectionAdminService;
 
     @Mock
+    private ConnectionQueries connectionQueries;
+
+    @Mock
     private SyncJobService syncJobService;
 
     @Mock
@@ -135,6 +138,7 @@ class SyncStatusServiceTest extends BaseUnitTest {
 
         service = new SyncStatusService(
                 connectionAdminService,
+                connectionQueries,
                 syncJobService,
                 syncJobRepository,
                 connectionActivityRepository,
@@ -340,6 +344,7 @@ class SyncStatusServiceTest extends BaseUnitTest {
     void getStatus_noProviderRegistered_gracefullyDegradesToEmptyDetails() {
         SyncStatusService noProviders = new SyncStatusService(
                 connectionAdminService,
+                connectionQueries,
                 syncJobService,
                 syncJobRepository,
                 connectionActivityRepository,
@@ -399,6 +404,7 @@ class SyncStatusServiceTest extends BaseUnitTest {
     void getStatus_noRunnerRegisteredForKind_backfillSupportedIsFalse() {
         SyncStatusService noRunners = new SyncStatusService(
                 connectionAdminService,
+                connectionQueries,
                 syncJobService,
                 syncJobRepository,
                 connectionActivityRepository,
@@ -425,6 +431,7 @@ class SyncStatusServiceTest extends BaseUnitTest {
     void triggerSync_noRunnerForKind_throwsSyncNotSupported() {
         SyncStatusService noRunners = new SyncStatusService(
                 connectionAdminService,
+                connectionQueries,
                 syncJobService,
                 syncJobRepository,
                 connectionActivityRepository,
@@ -616,6 +623,8 @@ class SyncStatusServiceTest extends BaseUnitTest {
         when(manifests.registeredKinds()).thenReturn(Set.of(IntegrationKind.GITHUB, IntegrationKind.SLACK));
         when(manifests.manifestFor(any())).thenReturn(Optional.empty());
         when(connectionAdminService.listForWorkspace(WORKSPACE_ID)).thenReturn(List.of(connection));
+        when(connectionQueries.findSetups(WORKSPACE_ID))
+                .thenReturn(List.of(new ConnectionSetup(CONNECTION_ID, true, false)));
 
         List<IntegrationCatalogEntryDTO> catalog = service.catalog(WORKSPACE_ID);
 
@@ -640,21 +649,29 @@ class SyncStatusServiceTest extends BaseUnitTest {
     }
 
     @Test
-    void catalog_saysWhichConnectionHasAStoredCredential() {
-        var token = new Connection(
+    void catalog_describesTheSetupOfTheConnectionThatTheEntryNames() {
+        Connection former = new Connection(
                 connection.getWorkspace(),
                 IntegrationKind.GITHUB,
                 null,
                 new ConnectionConfig.GitHubPatConfig("acme", null, Set.of()));
-        token.setCredentials(new BearerToken("synthetic", null), new CredentialBundleConverter("x".repeat(32)));
+        setConnectionId(former, OTHER_CONNECTION_ID);
+        ConnectionFixtures.reachState(former, IntegrationState.UNINSTALLED);
         when(connectionAdminService.manifests()).thenReturn(manifests);
         when(manifests.registeredKinds()).thenReturn(Set.of(IntegrationKind.GITHUB));
         when(manifests.manifestFor(any())).thenReturn(Optional.empty());
-        when(connectionAdminService.listForWorkspace(WORKSPACE_ID)).thenReturn(List.of(token));
+        when(connectionAdminService.listForWorkspace(WORKSPACE_ID)).thenReturn(List.of(former, connection));
+        when(connectionQueries.findSetups(WORKSPACE_ID))
+                .thenReturn(List.of(
+                        new ConnectionSetup(OTHER_CONNECTION_ID, true, false),
+                        new ConnectionSetup(CONNECTION_ID, false, true)));
 
         assertThat(service.catalog(WORKSPACE_ID))
-                .extracting(IntegrationCatalogEntryDTO::appInstallation, IntegrationCatalogEntryDTO::credentialsStored)
-                .containsExactly(tuple(false, true));
+                .extracting(
+                        IntegrationCatalogEntryDTO::connectionId,
+                        IntegrationCatalogEntryDTO::appInstallation,
+                        IntegrationCatalogEntryDTO::credentialsStored)
+                .containsExactly(tuple(CONNECTION_ID, false, true));
     }
 
     @Test

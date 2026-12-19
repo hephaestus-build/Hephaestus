@@ -1,0 +1,2 @@
+# The integrations catalog, an answer for admins, says how a workspace's connections are set up. A browser tab of the previous release shows Slack and a GitHub App as not connected until it reloads; the extension and the plugins do not read this property.
+in API PATCH /workspaces/{workspaceSlug}/status removed the required property `hasSlackToken` from the response with the `200` status

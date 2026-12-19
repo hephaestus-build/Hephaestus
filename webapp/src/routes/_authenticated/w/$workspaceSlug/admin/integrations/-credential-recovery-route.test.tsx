@@ -1994,12 +1994,15 @@ describe("source-control sync receipt", () => {
 	});
 });
 
-function mockSlackConnection(credentialsUnreadableSince?: string) {
+function mockSlackConnection(
+	credentialsUnreadableSince?: string,
+	setup?: Partial<IntegrationCatalogEntry>,
+) {
 	const { entry } = mockConnection("GITHUB");
 	server.use(
 		http.get("*/workspaces/:workspaceSlug/connections/catalog", () =>
 			HttpResponse.json([
-				{ ...entry, kind: "SLACK", displayName: "Slack", credentialsUnreadableSince },
+				{ ...entry, kind: "SLACK", displayName: "Slack", credentialsUnreadableSince, ...setup },
 			]),
 		),
 		http.get("*/workspaces/:workspaceSlug/slack/channels", () => HttpResponse.json([])),
@@ -2011,6 +2014,14 @@ function mockSlackConnection(credentialsUnreadableSince?: string) {
 }
 
 describe("Slack credential recovery", () => {
+	it("offers to connect Slack when the active connection has no stored credential", async () => {
+		mockSlackConnection(undefined, { credentialsStored: false });
+		renderRouteAt("/w/acme/admin/integrations/slack");
+
+		await screen.findByRole("button", { name: "Connect Slack workspace" }, ROUTE_RENDER_WAIT);
+		expect(screen.queryByRole("button", { name: "Add channel" })).toBeNull();
+	});
+
 	it("shows an unreadable bot token as unavailable, not as connected", async () => {
 		mockSlackConnection("2026-09-20T08:00:00Z");
 		renderRouteAt("/w/acme/admin/integrations/slack");

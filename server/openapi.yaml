@@ -27435,8 +27435,8 @@ components:
       properties:
         appInstallation:
           type: boolean
-          description: "Whether the connection is an installation of the GitHub App,\
-            \ which GitHub manages. False without a connection"
+          description: "Whether the connection that this entry names is an installation\
+            \ of the GitHub App, which GitHub manages"
         attentionProblem:
           $ref: "#/components/schemas/IntegrationAttentionChangedEventProblem"
           description: A problem with the connection that an admin should act on;
@@ -27458,8 +27458,8 @@ components:
           description: "Connection state, if connected"
         credentialsStored:
           type: boolean
-          description: Whether a credential is stored for the connection. An installation
-            of the GitHub App needs none
+          description: Whether a credential is stored for the connection that this
+            entry names. An installation of the GitHub App has none
         credentialsUnreadableSince:
           type: string
           format: date-time
@@ -40734,8 +40734,8 @@ components:
       - ISSUE
     Workspace:
       type: object
-      description: A workspace as each of its members sees it. Its integrations
-        catalog describes how its connections are set up
+      description: A workspace as each of its members sees it. Its integrations catalog
+        describes how its connections are set up
       properties:
         accountLogin:
           type: string
