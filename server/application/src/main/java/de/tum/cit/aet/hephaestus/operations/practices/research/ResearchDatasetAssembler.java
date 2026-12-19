@@ -33,7 +33,7 @@ import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Turns one snapshot into the schema-1 file. It has no I/O: everything it needs is passed in, so it
+ * Turns one snapshot into the research dataset file. It has no I/O: everything it needs is passed in, so it
  * can be tested on fixtures alone.
  *
  * <p>Only allow-listed columns are read from the snapshot. Each record kind gets keys from its own

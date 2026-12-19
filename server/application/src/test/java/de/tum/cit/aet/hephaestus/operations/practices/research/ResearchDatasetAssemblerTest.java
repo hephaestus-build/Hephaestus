@@ -153,8 +153,8 @@ class ResearchDatasetAssemblerTest extends BaseUnitTest {
     }
 
     /**
-     * ADR 0125 decision 14: the file lists participants and rows, and carries no total. Any new top-level field fails
-     * this test, so whoever adds one decides whether it is a figure under that rule.
+     * ADR 0125 decision 14: the file lists participants and rows, and carries no total for the whole dataset. Any new
+     * top-level field fails this test, so whoever adds one decides whether it is a figure under that rule.
      */
     @Test
     void shouldCarryNoTotalsInTheFile() {
@@ -181,7 +181,7 @@ class ResearchDatasetAssemblerTest extends BaseUnitTest {
                         "problems",
                         "feedback");
         assertThat(assemble(key(1)).dataset().limitations())
-                .contains("NO_TOTALS", "FEEDBACK_WITHOUT_WHOLE_SUPPORT_OMITTED");
+                .contains("NO_DATASET_TOTALS", "FEEDBACK_WITHOUT_WHOLE_SUPPORT_OMITTED");
         assertThat(assemble(key(1)).dataset().minimumParticipants())
                 .as("the configured minimum, not a count of this dataset")
                 .isEqualTo(MINIMUM);
@@ -435,8 +435,12 @@ class ResearchDatasetAssemblerTest extends BaseUnitTest {
 
     @Test
     void shouldExportFeedbackOnlyWithItsWholeSupport() {
-        var dataset = assemble(key(1)).dataset();
+        var assembled = assemble(key(1));
+        var dataset = assembled.dataset();
 
+        assertThat(assembled.receiptCounts().feedbackExcluded())
+                .as("the participant's piece with partial support, not the outsider's")
+                .isOne();
         assertThat(dataset.feedback())
                 .as("partial support and the outsider's piece are absent, not trimmed")
                 .hasSize(2);
@@ -782,6 +786,22 @@ class ResearchDatasetAssemblerTest extends BaseUnitTest {
             assertThat(r.subjectParticipants()).isEmpty();
             assertThat(r.usage().state()).isEqualTo("UNAVAILABLE");
         });
+    }
+
+    /** Both labels say that each developer named for the review had a grant, so the release must re-check B's. */
+    @ParameterizedTest
+    @CsvSource({"0, 0, ASSIGNMENTS_NOT_RECORDED", "2, 1, ATTRIBUTION_UNKNOWN"})
+    void shouldRelyOnTheGrantOfADeveloperWhoOnlySupportsAScopeLabel(
+            int assignments, int unattributed, ReviewSubjectScope scope) {
+        var assembled = sharedReview(
+                Map.of(PARTICIPANT, 77_001L, SECOND, 77_003L),
+                new ReviewSubjectRow(review, assignments, unattributed, 0, Set.of(PARTICIPANT, SECOND)));
+
+        assertThat(assembled.dataset().reviews())
+                .singleElement()
+                .satisfies(r -> assertThat(r.subjectScope()).isEqualTo(scope.name()));
+        assertThat(assembled.participantKeys()).containsOnlyKeys(PARTICIPANT);
+        assertThat(assembled.labelledBy()).containsExactly(SECOND);
     }
 
     @Test

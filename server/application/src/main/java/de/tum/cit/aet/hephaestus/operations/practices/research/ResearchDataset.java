@@ -17,10 +17,11 @@ import org.jspecify.annotations.Nullable;
  * There is no participant-authored or model-written text, code, quote, citation, path, URL, commit
  * or source hash of a person's work, provider or database identifier, name, login or email.
  *
- * <p>The file carries no totals. The participants and the rows are listed, and a total would be a figure under ADR
- * 0125 decision 14, which a dataset of this kind cannot meet: a total of one person's rows describes that person, and
- * two exports of overlapping windows could be subtracted. {@code minimumParticipants} is no count of this dataset: it is
- * the configured minimum ({@link ResearchProperties#minPeople()}) that the release met.
+ * <p>The file carries no totals for the whole dataset. The participants and the rows are listed, and a total would be
+ * a figure under ADR 0125 decision 14, which a dataset of this kind cannot meet: a total of one person's rows describes
+ * that person, and two exports of overlapping windows could be subtracted. {@code minimumParticipants} is no count of
+ * this dataset: it is the configured minimum ({@link ResearchProperties#minPeople()}) that the release met. The
+ * assignment, item and usage counts of one {@link Review} stay (#6211).
  *
  * <p>A null is an honest "not recorded" or "withheld" and is always written out. It is never replaced
  * by a zero or an invented default.
@@ -77,8 +78,8 @@ record ResearchDataset(
             "KEYS_PER_EXPORT_NOT_ANONYMOUS",
             // A piece of feedback whose support lies partly outside the export is left out whole, and not counted.
             "FEEDBACK_WITHOUT_WHOLE_SUPPORT_OMITTED",
-            // The file carries no totals (ADR 0125 decision 14); count its rows.
-            "NO_TOTALS");
+            // The file carries no totals for the whole dataset (ADR 0125 decision 14); count its rows.
+            "NO_DATASET_TOTALS");
 
     @JsonInclude(JsonInclude.Include.ALWAYS)
     record Research(String organization, String noticeVersion) {}

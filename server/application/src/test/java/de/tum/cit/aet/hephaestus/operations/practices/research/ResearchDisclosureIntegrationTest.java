@@ -645,7 +645,7 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
 
     /**
      * ADR 0125 decision 14 (#6211): one participant's only result and one left-out piece of feedback would be figures
-     * about one person. The file carries no totals, only the consented rows.
+     * about one person. The file carries no totals for the whole dataset, only the consented rows.
      */
     @Test
     void shouldReleaseNoTotalThatAFigureBelowFivePeopleCouldHide() {

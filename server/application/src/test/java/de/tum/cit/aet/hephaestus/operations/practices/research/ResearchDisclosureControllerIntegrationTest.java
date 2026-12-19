@@ -102,7 +102,6 @@ class ResearchDisclosureControllerIntegrationTest extends RealAuthIntegrationTes
     private Account admin;
     private LocalDate day;
     private UUID existingDataset;
-    private byte[] existingContent = new byte[0];
     private String participantKey;
     private final List<Account> members = new ArrayList<>();
 
@@ -133,7 +132,6 @@ class ResearchDisclosureControllerIntegrationTest extends RealAuthIntegrationTes
         // This is domain fixture setup, not an HTTP allowed-path assurance stand-in.
         var released = service.release(workspaceId(), day, day, useUntil(), adminId());
         existingDataset = released.datasetId();
-        existingContent = released.content();
         participantKey = subjects.findForDisclosure(workspaceId(), existingDataset).stream()
                 .filter(subject ->
                         Objects.equals(subject.getAccountId(), course.account().getId()))
@@ -210,24 +208,32 @@ class ResearchDisclosureControllerIntegrationTest extends RealAuthIntegrationTes
     }
 
     /**
-     * ADR 0125 decision 14: no exact figure leaves a release (#6211). The file carries no totals; the instance admin
-     * reads it from the file. The audit says only which minimum held, and no route returns the counts of the receipt row.
+     * ADR 0125 decision 14: the file carries no totals for the whole dataset. The file and the audit entry name the
+     * configured minimum. The dataset here has one participant more, so that its size cannot pass for the minimum.
      */
     @Test
-    void shouldKeepExactCountsOutOfTheFileAndTheAudit() {
-        assertThat(mapper.readTree(existingContent).has("counts")).isFalse();
-        assertThat(mapper.readTree(existingContent).path("schemaVersion").asInt())
-                .isEqualTo(2);
-        assertThat(mapper.readTree(existingContent).path("minimumParticipants").asInt())
-                .as("the configured minimum, not the number of participants")
-                .isEqualTo(FLOOR);
+    void shouldKeepDatasetTotalsOutOfTheFileAndTheAudit() {
+        Account oneMore = data.member(workspaceId());
+        grant(oneMore, true);
+        data.result(
+                forPractice(oneMore),
+                ResultOutcome.NOT_MET,
+                day.atStartOfDay(ZoneOffset.UTC).toInstant().plusSeconds(60));
+
+        var released = service.release(workspaceId(), day, day, useUntil(), adminId());
+
+        var file = mapper.readTree(released.content());
+        assertThat(file.path("participants").size()).isEqualTo(FLOOR + 1);
+        assertThat(file.has("counts")).isFalse();
+        assertThat(file.path("schemaVersion").asInt()).isEqualTo(2);
+        assertThat(file.path("minimumParticipants").asInt()).isEqualTo(FLOOR);
         var details =
                 mapper.readTree(jdbc.queryForObject("""
                 SELECT details FROM auth_event WHERE workspace_id=? AND event_type='RESEARCH_DATASET_RELEASED'
                  AND CAST(details AS jsonb)->>'disclosureId'=?
-                """, String.class, workspaceId(), existingDataset.toString()));
-        assertThat(details.has("participants") || details.has("results") || details.has("feedback"))
-                .isFalse();
+                """, String.class, workspaceId(), released.datasetId().toString()));
+        assertThat(details.propertyNames())
+                .containsExactlyInAnyOrder("disclosureId", "schemaVersion", "minimumParticipants");
         assertThat(details.path("minimumParticipants").asInt()).isEqualTo(FLOOR);
     }
 
