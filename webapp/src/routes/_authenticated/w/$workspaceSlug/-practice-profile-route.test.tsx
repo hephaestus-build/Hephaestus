@@ -2584,7 +2584,7 @@ describe("a profile without feedback", () => {
 	it("says what starts a first review, from the server's events", async () => {
 		server.use(dayOneOverview(READY_REVIEW_READINESS));
 		await renderProfile();
-		await screen.findByText("No review of your work yet", undefined, ROUTE_RENDER_WAIT);
+		await screen.findByText("No review recorded for your work yet", undefined, ROUTE_RENDER_WAIT);
 		screen.getByText(/ready for review$/u);
 	});
 
@@ -2599,7 +2599,7 @@ describe("a profile without feedback", () => {
 		const href = new URL(String(link.getAttribute("href")), "https://app.invalid");
 		expect(href.pathname).toBe("/w/acme/onboarding");
 		expect(href.searchParams.get("returnTo")).toBe("/w/acme/practice-profile");
-		expect(screen.queryByText("No review of your work yet")).toBeNull();
+		expect(screen.queryByText("No review recorded for your work yet")).toBeNull();
 	});
 
 	it("shows a workspace admin the way to the setup summary, from their own membership", async () => {

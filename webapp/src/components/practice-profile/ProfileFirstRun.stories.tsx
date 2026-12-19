@@ -68,7 +68,7 @@ const meta = preview.meta({
  */
 export const Default = meta.story({
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("No review of your work yet")).toBeVisible();
+		await expect(canvas.getByText("No review recorded for your work yet")).toBeVisible();
 		await expect(canvas.getByText("A review of your work can start when:")).toBeVisible();
 		await expect(canvas.getByText(/ready for review$/u)).toBeVisible();
 		await expect(canvas.getByText(/also depends on the repository/u)).toBeVisible();
