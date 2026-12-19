@@ -1,10 +1,15 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect } from "react";
 
-import { getAllTeamsOptions } from "@/api/@tanstack/react-query.gen";
-import { queryLoadState } from "@/components/common/panel-state";
+import {
+	getAllTeamsOptions,
+	getWorkspaceOptions,
+	listMyTeamProjectsOptions,
+} from "@/api/@tanstack/react-query.gen";
+import { panelState, queryLoadState } from "@/components/common/panel-state";
 import { queryErrorIsRetryable } from "@/components/common/QueryErrorAlert";
+import { YourTeamProjects } from "@/components/team-projects/YourTeamProjects";
 import { TeamsPage, type TeamsPageProps } from "@/components/teams/TeamsPage";
 import { useActiveWorkspaceSlug } from "@/hooks/use-active-workspace";
 import { pageHead } from "@/lib/page-title";
@@ -65,5 +70,33 @@ function TeamsContainer() {
 				}
 			: queryLoadState(teamsQuery);
 
-	return <TeamsPage teams={teamsQuery.data ?? []} state={state} />;
+	return (
+		<TeamsPage
+			yourTeamProjects={<OwnTeamProjects workspaceSlug={workspaceSlug} />}
+			teams={teamsQuery.data ?? []}
+			state={state}
+		/>
+	);
+}
+
+/** Reads nothing while the team mentor is off, because the workspace then has no team projects to open. */
+function OwnTeamProjects({ workspaceSlug }: { workspaceSlug: string }) {
+	const path = { workspaceSlug };
+	const workspace = useQuery(getWorkspaceOptions({ path }));
+	const mentorOn = workspace.data?.teamMentorEnabled === true;
+	const own = useQuery({ ...listMyTeamProjectsOptions({ path }), enabled: mentorOn });
+	if (!mentorOn) {
+		return null;
+	}
+	return (
+		<YourTeamProjects
+			state={panelState(own, (teams) => ({ status: "ready" as const, teams }))}
+			teamLink={(team) => (
+				<Link
+					to="/w/$workspaceSlug/team-projects/$teamProjectId"
+					params={{ workspaceSlug, teamProjectId: team.id }}
+				/>
+			)}
+		/>
+	);
 }

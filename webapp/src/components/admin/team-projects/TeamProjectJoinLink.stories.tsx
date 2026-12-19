@@ -1,0 +1,113 @@
+import { expect, fn } from "storybook/test";
+import preview from "#.storybook/preview";
+
+import { expectNoPageOverflow } from "@/stories/reflow";
+
+import { TeamProjectJoinLink } from "./TeamProjectJoinLink";
+
+const URL = "https://hephaestus.example.org/join/acme#made-up-token-for-the-story-0123456789abcdef";
+
+const meta = preview.meta({
+	component: TeamProjectJoinLink,
+	parameters: { layout: "padded" },
+	tags: ["autodocs"],
+	args: {
+		teamName: "Wayfinding",
+		state: {
+			status: "ready",
+			url: URL,
+			expiresAt: new Date(2027, 0, 18, 12),
+			onlyCurrentMembersCanJoin: false,
+		},
+		onCreate: fn(),
+		onCopy: fn(),
+		onRevoke: fn(),
+	},
+});
+
+/** The link to send, when it ends and who it lets in. Revoke only asks the parent to confirm. */
+export const Default = meta.story({
+	play: async ({ args, canvas, userEvent }) => {
+		const link = canvas.getByRole("textbox", { name: "Join link" });
+		await expect(link).toHaveValue(URL);
+		await expect(link).toHaveAccessibleDescription(
+			"Stops working on 18 January 2027. A person who joins with it also becomes a member of this workspace.",
+		);
+		await userEvent.click(canvas.getByRole("button", { name: "Copy link of Team Wayfinding" }));
+		await expect(args.onCopy).toHaveBeenCalledWith(URL);
+		await userEvent.click(canvas.getByRole("button", { name: "Revoke link of Team Wayfinding" }));
+		await expect(args.onRevoke).toHaveBeenCalledOnce();
+	},
+});
+
+/** GitHub or GitLab supplies the members, so the link lets in no one who is not a member already. */
+export const CurrentMembersOnly = meta.story({
+	args: {
+		state: {
+			status: "ready",
+			url: URL,
+			expiresAt: new Date(2027, 0, 18, 12),
+			onlyCurrentMembersCanJoin: true,
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(
+			canvas.getByText(/Only current members of this workspace can join with it/u),
+		).toBeVisible();
+	},
+});
+
+/** The team has no working link: none was made, or it ended or was revoked. */
+export const Empty = meta.story({
+	args: { state: { status: "none" } },
+	play: async ({ args, canvas, userEvent }) => {
+		await userEvent.click(
+			canvas.getByRole("button", { name: "Create join link for Team Wayfinding" }),
+		);
+		await expect(args.onCreate).toHaveBeenCalledOnce();
+	},
+});
+
+export const Creating = meta.story({
+	args: { state: { status: "none" }, pending: true },
+	play: async ({ args, canvas, userEvent }) => {
+		await userEvent.click(
+			canvas.getByRole("button", { name: "Create join link for Team Wayfinding" }),
+		);
+		await expect(args.onCreate).not.toHaveBeenCalled();
+	},
+});
+
+export const Loading = meta.story({
+	args: { state: { status: "loading" } },
+	play: async ({ canvas }) => {
+		await expect(canvas.queryByRole("textbox")).toBeNull();
+		await expect(canvas.queryByRole("button")).toBeNull();
+	},
+});
+
+const retry = fn();
+
+export const LoadError = meta.story({
+	args: {
+		state: {
+			status: "error",
+			error: new globalThis.Error("Network error"),
+			pending: false,
+			onRetry: retry,
+		},
+	},
+	play: async ({ canvas, userEvent }) => {
+		await expect(canvas.getByText("The join link could not load")).toBeVisible();
+		await userEvent.click(canvas.getByRole("button", { name: "Retry" }));
+		await expect(retry).toHaveBeenCalledOnce();
+	},
+});
+
+/** At 320 px the buttons wrap under the link, and the page does not scroll sideways. */
+export const Reflow = meta.story({
+	globals: { viewport: { value: "reflow" } },
+	play: async () => {
+		await expectNoPageOverflow();
+	},
+});

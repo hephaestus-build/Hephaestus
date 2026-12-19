@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -37,6 +37,8 @@ export interface TeamProjectCardProps {
 	onOfferSetup: (team: TeamProjectRow) => void;
 	/** Asks before the setup is withdrawn; see `WithdrawReviewSetupDialog`. */
 	onWithdrawSetup: (team: TeamProjectRow) => void;
+	/** The team's join link; see `TeamProjectJoinLink`. */
+	joinLink?: ReactNode;
 	/** A change to this team is in flight. */
 	pending?: boolean;
 	/** The last change to this team was not saved. */
@@ -44,8 +46,8 @@ export interface TeamProjectCardProps {
 }
 
 /**
- * One team project on the staff screen: its members, adding or removing a member, its review setup, and removing
- * the team. A change that was not saved says so here, on the team it concerns.
+ * One team project on the staff screen: its members, adding or removing a member, its join link, its review setup,
+ * and removing the team. A change that was not saved says so here, on the team it concerns.
  */
 export function TeamProjectCard({
 	team,
@@ -56,6 +58,7 @@ export function TeamProjectCard({
 	practices,
 	onOfferSetup,
 	onWithdrawSetup,
+	joinLink,
 	pending = false,
 	writeError = false,
 }: TeamProjectCardProps) {
@@ -145,6 +148,7 @@ export function TeamProjectCard({
 					</Button>
 				</div>
 			)}
+			{joinLink}
 			<TeamReviewSetup
 				teamName={team.name}
 				setup={team.reviewSetup}

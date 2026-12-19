@@ -162,6 +162,9 @@ describe("team project join page", () => {
 
 		const open = await screen.findByRole("link", { name: "Open the workspace" });
 		expect(open.getAttribute("href")).toBe("/w/acme");
+		expect(screen.getByRole("link", { name: "Open your team" }).getAttribute("href")).toBe(
+			`/w/acme/team-projects/${team.teamId}`,
+		);
 		// The workspace gate reads this same list, so it finds the new member's workspace and stays on it.
 		fireEvent.click(open);
 		await waitFor(() => expect(router.state.location.pathname).toContain("/w/acme"));

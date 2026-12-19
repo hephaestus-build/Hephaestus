@@ -1,5 +1,5 @@
 import { UsersIcon } from "lucide-react";
-import { type SubmitEvent, useState } from "react";
+import { type ReactNode, type SubmitEvent, useState } from "react";
 
 import { EmptyState } from "@/components/common/EmptyState";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
@@ -44,6 +44,8 @@ export interface TeamProjectsPageProps extends Pick<
 	state: TeamProjectsState;
 	/** Absent while the workspace's setting is not known yet. */
 	mentor?: TeamMentorSetting;
+	/** The join link of one team; see `TeamProjectJoinLink`. */
+	joinLink?: (team: TeamProjectRow) => ReactNode;
 	onCreate: (name: string) => void;
 	creating?: boolean;
 	/** The teams whose change is in flight. */
@@ -124,6 +126,7 @@ export function TeamProjectsPage({
 	onRemoveTeam,
 	onOfferSetup,
 	onWithdrawSetup,
+	joinLink,
 	pendingTeamIds,
 	failedTeamIds,
 }: TeamProjectsPageProps) {
@@ -150,6 +153,7 @@ export function TeamProjectsPage({
 				onRemoveTeam={onRemoveTeam}
 				onOfferSetup={onOfferSetup}
 				onWithdrawSetup={onWithdrawSetup}
+				joinLink={joinLink}
 				pendingTeamIds={pendingTeamIds}
 				failedTeamIds={failedTeamIds}
 			/>
@@ -164,6 +168,7 @@ function TeamProjectsBody({
 	onRemoveTeam,
 	onOfferSetup,
 	onWithdrawSetup,
+	joinLink,
 	pendingTeamIds,
 	failedTeamIds,
 }: Omit<TeamProjectsPageProps, "onCreate" | "creating">) {
@@ -227,6 +232,7 @@ function TeamProjectsBody({
 									practices={state.practices}
 									onOfferSetup={onOfferSetup}
 									onWithdrawSetup={onWithdrawSetup}
+									joinLink={joinLink?.(team)}
 									pending={pendingTeamIds?.has(team.id) === true}
 									writeError={failedTeamIds?.has(team.id) === true}
 								/>

@@ -9,6 +9,7 @@ import {
 } from "./TeamProjectJoinPage";
 
 const team: TeamProjectJoinView = {
+	teamId: "c1000000-0000-4000-8000-000000000001",
 	name: "Team Lighthouse",
 	workspace: { name: "Practice Lab", slug: "practice-lab" },
 	disclosures: [
@@ -134,6 +135,10 @@ export const Joined = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("heading", { name: "You joined the team" })).toBeVisible();
 		await expect(canvas.getByText("Practice Lab")).toBeVisible();
+		await expect(canvas.getByRole("link", { name: "Open your team" })).toHaveAttribute(
+			"href",
+			"/w/practice-lab/team-projects/c1000000-0000-4000-8000-000000000001",
+		);
 		await expect(canvas.getByRole("link", { name: "Open the workspace" })).toHaveAttribute(
 			"href",
 			"/w/practice-lab",

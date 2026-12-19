@@ -10,6 +10,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 
 /** The team project that a join link leads to, as the server answers its preview or the join. */
 export interface TeamProjectJoinView {
+	teamId: string;
 	name: string;
 	workspace: TeamProjectJoinWorkspace;
 	disclosures: TeamProjectDisclosure[];
@@ -143,13 +144,32 @@ function Body({ state }: TeamProjectJoinPageProps) {
 					<TeamName team={state.team} />
 					<p>You are a member of this team now.</p>
 					<Facts team={state.team} />
-					<Button
-						render={
-							<Link to="/w/$workspaceSlug" params={{ workspaceSlug: state.team.workspace.slug }} />
-						}
-					>
-						Open the workspace
-					</Button>
+					<div className="flex flex-wrap gap-2">
+						<Button
+							render={
+								<Link
+									to="/w/$workspaceSlug/team-projects/$teamProjectId"
+									params={{
+										workspaceSlug: state.team.workspace.slug,
+										teamProjectId: state.team.teamId,
+									}}
+								/>
+							}
+						>
+							Open your team
+						</Button>
+						<Button
+							variant="outline"
+							render={
+								<Link
+									to="/w/$workspaceSlug"
+									params={{ workspaceSlug: state.team.workspace.slug }}
+								/>
+							}
+						>
+							Open the workspace
+						</Button>
+					</div>
 				</div>
 			);
 		}

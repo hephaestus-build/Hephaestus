@@ -14,6 +14,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { visibleTeamTree } from "./visible-team-tree";
 
 export interface TeamsPageProps {
+	/** The team projects that the reader is in; see `YourTeamProjects`. They are not the provider's teams below. */
+	yourTeamProjects?: ReactNode;
 	teams: TeamInfo[];
 	/**
 	 * The team list's read. A failed read is never shown as a workspace with no teams; a refresh that
@@ -62,7 +64,7 @@ function sortMembers(team: TeamInfo) {
 	return [...team.members].sort((a, b) => a.name.localeCompare(b.name));
 }
 
-export function TeamsPage({ teams, state }: TeamsPageProps) {
+export function TeamsPage({ yourTeamProjects, teams, state }: TeamsPageProps) {
 	const headingId = useId();
 	const retryRef = useFocusOnLeave(headingId);
 	const visibleTeams = teams.filter((t) => !t.hidden);
@@ -259,6 +261,7 @@ export function TeamsPage({ teams, state }: TeamsPageProps) {
 					pending={state.refresh.pending}
 				/>
 			)}
+			{yourTeamProjects}
 			{body}
 		</PageLayout>
 	);
