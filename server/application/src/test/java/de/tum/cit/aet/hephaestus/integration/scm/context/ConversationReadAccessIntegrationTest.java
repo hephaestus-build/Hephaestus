@@ -338,7 +338,7 @@ class ConversationReadAccessIntegrationTest extends AbstractWorkspaceIntegration
         else listed(ended, Duration.ZERO, teammate, Permission.WRITE);
         Repository unlisted = monitored("team/unlisted", Repository.Visibility.PRIVATE);
         listed(unlisted, Duration.ZERO, developer, Permission.WRITE);
-        jdbc.update("UPDATE repository SET readers_listed_at = NULL WHERE id = ?", unlisted.getId());
+        WorkspaceTestFixtures.stoppedListing(jdbc, unlisted.getId());
         Repository expired = monitored("team/expired", Repository.Visibility.PRIVATE);
         listed(expired, EXPIRED, teammate, Permission.WRITE);
         return Stream.of(open, listed, ended, unlisted, expired)

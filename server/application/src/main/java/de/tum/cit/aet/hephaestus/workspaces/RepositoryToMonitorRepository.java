@@ -237,6 +237,8 @@ public interface RepositoryToMonitorRepository extends JpaRepository<RepositoryT
             @Param("visibilityMaxAgeSeconds") double visibilityMaxAgeSeconds);
 
     interface AvailableMonitorRow {
+        long getId();
+
         long getNativeId();
 
         boolean getConfirmedPublic();
@@ -244,8 +246,8 @@ public interface RepositoryToMonitorRepository extends JpaRepository<RepositoryT
 
     /** The workspace's available monitors, with whether each confirmed its repository public recently. */
     @Query(
-            value = "SELECT m.native_id AS \"nativeId\", coalesce((" + PublicRepositoryVisibility.MONITOR
-                    + "), false) AS \"confirmedPublic\" FROM repository_to_monitor m"
+            value = "SELECT m.id AS \"id\", m.native_id AS \"nativeId\", coalesce(("
+                    + PublicRepositoryVisibility.MONITOR + "), false) AS \"confirmedPublic\" FROM repository_to_monitor m"
                     + " WHERE m.workspace_id = :workspaceId AND m.unavailable_since IS NULL",
             nativeQuery = true)
     List<AvailableMonitorRow> findAvailable(

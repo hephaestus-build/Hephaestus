@@ -41,12 +41,16 @@ import de.tum.cit.aet.hephaestus.integration.scm.gitlab.workspace.GitLabWorkspac
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
 import de.tum.cit.aet.hephaestus.work.integration.core.spi.SyncResult;
+import de.tum.cit.aet.hephaestus.workspaces.integration.core.spi.ProofReason;
+import de.tum.cit.aet.hephaestus.workspaces.integration.core.spi.RepositoryReadersProvider.ReaderListing;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -54,6 +58,9 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
+import org.springframework.graphql.client.ClientGraphQlRequest;
+import org.springframework.graphql.client.ClientGraphQlResponse;
+import org.springframework.graphql.client.GraphQlClientInterceptor;
 import org.springframework.graphql.client.HttpGraphQlClient;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -288,6 +295,86 @@ class GitLabCollaboratorSyncServiceTest extends BaseUnitTest {
         verify(observations, never()).readersListed(anyLong(), any(), anyLong());
     }
 
+    /**
+     * The people of an invited group read the project, but they are neither collaborators nor team members: the listing
+     * of readers names them by GitLab's id and resolves nobody to a mirrored profile. Guest (10) and Planner (15) do not
+     * read code.
+     */
+    @Test
+    void shouldNameEveryReaderByIdAndStoreNobody() throws InterruptedException {
+        GitLabUserService users = mock(GitLabUserService.class);
+        List<Map<String, Object>> asked = new ArrayList<>();
+        when(graphQlClientProvider.forScope(2L))
+                .thenReturn(productionCodecClient(
+                        page(STUDENT, member(22, 10), member(23, 15), member(24, 20)), asked));
+
+        assertThat(service(users).listReaders(2L, "course/project", 11L))
+                .isEqualTo(new ReaderListing.Listed(Set.of(21L, 24L)));
+
+        assertThat(asked)
+                .singleElement()
+                .extracting(variables -> variables.get("relations"))
+                .isEqualTo(List.of("DIRECT", "INHERITED", "INVITED_GROUPS", "SHARED_INTO_ANCESTORS"));
+        verifyNoInteractions(users, collaboratorRepository, observations);
+    }
+
+    @Test
+    void shouldStopTheListingOfReadersWhenAMemberIsUnreadableOrThePathNamesAnotherProject()
+            throws InterruptedException {
+        var service = service(mock(GitLabUserService.class));
+        when(graphQlClientProvider.forScope(2L))
+                .thenReturn(productionCodecClient(
+                        page(STUDENT, "{\"accessLevel\":{\"stringValue\":\"DEVELOPER\",\"integerValue\":30}}")))
+                .thenReturn(productionCodecClient(page(STUDENT)));
+
+        assertThat(service.listReaders(2L, "course/project", 11L))
+                .as("a member that names nobody")
+                .isEqualTo(new ReaderListing.Stopped(ProofReason.LISTING_INCOMPLETE));
+        assertThat(service.listReaders(2L, "course/project", 12L))
+                .as("the path names project 11 now")
+                .isEqualTo(new ReaderListing.Stopped(ProofReason.LISTING_INCOMPLETE));
+    }
+
+    /**
+     * GitLab gives one answer for a project that does not exist and for one that the token may not see, and it ends
+     * what an earlier listing proved. An error that says nothing about access only stops the listing.
+     */
+    @ParameterizedTest
+    @CsvSource(
+            delimiter = '|',
+            quoteCharacter = '`',
+            value = {
+                "200 | {\"data\":{\"project\":null}} | true",
+                "200 | {\"data\":{\"project\":{\"id\":\"gid://gitlab/Project/11\",\"projectMembers\":null}}} | true",
+                "200 | {\"data\":{\"project\":null},\"errors\":[{\"message\":\"The resource that you are attempting to"
+                        + " access does not exist or you don't have permission to perform this action\"}]} | true",
+                "200 | {\"data\":null,\"errors\":[{\"message\":\"Denied\",\"extensions\":{\"code\":\"FORBIDDEN\"}}]}"
+                        + " | true",
+                "401 | {} | true",
+                "403 | {} | true",
+                "200 | {\"data\":{\"project\":null},\"errors\":[{\"message\":\"Internal server error\"}]} | false",
+                "200 | {\"data\":null,\"errors\":[{\"message\":\"Timeout on validation of query\"}]} | false",
+                "200 | {\"data\":{}} | false",
+                "200 | {\"data\":null} | false",
+                "500 | {} | false",
+            })
+    void shouldTellARefusalFromAListingThatStopped(int status, String body, boolean refused)
+            throws InterruptedException {
+        when(graphQlClientProvider.forScope(2L))
+                .thenReturn(productionCodecClient(HttpStatus.valueOf(status), body, new ArrayList<>()));
+
+        assertThat(service(mock(GitLabUserService.class)).listReaders(2L, "course/project", 11L))
+                .isEqualTo(
+                        refused
+                                ? new ReaderListing.NotListable()
+                                : new ReaderListing.Stopped(ProofReason.LISTING_INCOMPLETE));
+    }
+
+    private static String member(long id, int accessLevel) {
+        return STUDENT.replace("User/21", "User/" + id)
+                .replace("\"integerValue\":30", "\"integerValue\":" + accessLevel);
+    }
+
     private GitLabCollaboratorSyncService service(GitLabUserService users) {
         PlatformTransactionManager transactions = mock(PlatformTransactionManager.class);
         lenient().when(transactions.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
@@ -365,6 +452,16 @@ class GitLabCollaboratorSyncServiceTest extends BaseUnitTest {
      * leaves the test.
      */
     private static HttpGraphQlClient productionCodecClient(String body) {
+        return productionCodecClient(body, new ArrayList<>());
+    }
+
+    /** @param asked receives the variables of each request */
+    private static HttpGraphQlClient productionCodecClient(String body, List<Map<String, Object>> asked) {
+        return productionCodecClient(HttpStatus.OK, body, asked);
+    }
+
+    private static HttpGraphQlClient productionCodecClient(
+            HttpStatus status, String body, List<Map<String, Object>> asked) {
         JsonMapper omittingNulls = JsonMapper.builder()
                 .changeDefaultPropertyInclusion(inclusion -> inclusion
                         .withValueInclusion(JsonInclude.Include.NON_NULL)
@@ -386,7 +483,14 @@ class GitLabCollaboratorSyncServiceTest extends BaseUnitTest {
                                 new SilentModeGraphQlInterceptor(mock(OutboundEgressGuard.class))))
                 .mutate()
                 .url("https://gitlab.example.test/api/graphql")
-                .webClient(builder -> builder.filter((request, next) -> Mono.just(ClientResponse.create(HttpStatus.OK)
+                .interceptor(new GraphQlClientInterceptor() {
+                    @Override
+                    public Mono<ClientGraphQlResponse> intercept(ClientGraphQlRequest request, Chain chain) {
+                        asked.add(request.getVariables());
+                        return chain.next(request);
+                    }
+                })
+                .webClient(builder -> builder.filter((request, next) -> Mono.just(ClientResponse.create(status)
                         .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
                         .body(body)
                         .build())))

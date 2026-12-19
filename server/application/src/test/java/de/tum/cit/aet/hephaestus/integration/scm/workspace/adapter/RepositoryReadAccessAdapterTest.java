@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.AccountIdentityQuery.IdentityView;
 import de.tum.cit.aet.hephaestus.connections.integration.core.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.Repository.Visibility;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.collaborator.RepositoryCollaborator.Permission;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.collaborator.RepositoryCollaboratorRepository;
@@ -60,8 +61,13 @@ class RepositoryReadAccessAdapterTest extends BaseUnitTest {
     private record Row(
             long id,
             long providerId,
-            boolean isPublic,
-            @Nullable Instant readersListedAt) {}
+            Visibility visibility,
+            @Nullable Instant readersListedAt) {
+
+        boolean isPublic() {
+            return visibility == Visibility.PUBLIC;
+        }
+    }
 
     @BeforeEach
     void setUp() {
@@ -84,7 +90,7 @@ class RepositoryReadAccessAdapterTest extends BaseUnitTest {
                         .toList());
         when(confirmations.availableMonitors(WORKSPACE))
                 .thenReturn(Arrays.stream(rows)
-                        .map(row -> new AvailableMonitor(row.id() * 100, row.isPublic()))
+                        .map(row -> new AvailableMonitor(row.id() * 10, row.id() * 100, row.isPublic()))
                         .toList());
     }
 
@@ -93,20 +99,27 @@ class RepositoryReadAccessAdapterTest extends BaseUnitTest {
             long getNativeId,
             long getProviderId,
             boolean getPublicOnProvider,
+            boolean getPrivateOnProvider,
             @Nullable Instant getReadersListedAt)
             implements RepositoryRepository.MonitoredRepositoryRow {}
 
     private static RepositoryRepository.MonitoredRepositoryRow stored(Row row) {
-        return new Stored(row.id(), row.id() * 100, row.providerId(), row.isPublic(), row.readersListedAt());
+        return new Stored(
+                row.id(),
+                row.id() * 100,
+                row.providerId(),
+                row.isPublic(),
+                row.visibility() == Visibility.PRIVATE,
+                row.readersListedAt());
     }
 
     @Test
     void shouldConfirmOnlyTheRepositoriesThatEveryAccountReadsWhenEachHasALinkToTheirProvider() {
         monitored(
-                new Row(5L, 7L, false, NOW),
-                new Row(6L, 7L, false, NOW),
-                new Row(8L, 8L, false, NOW),
-                new Row(9L, 7L, false, NOW));
+                new Row(5L, 7L, Visibility.INTERNAL, NOW),
+                new Row(6L, 7L, Visibility.INTERNAL, NOW),
+                new Row(8L, 8L, Visibility.INTERNAL, NOW),
+                new Row(9L, 7L, Visibility.INTERNAL, NOW));
         when(identities.activeLinksForAccounts(Set.of(1L, 2L)))
                 .thenReturn(Map.of(
                         1L, List.of(link(7L, "101"), new IdentityView(90L, 9L, "U1", "T1")),
@@ -129,7 +142,7 @@ class RepositoryReadAccessAdapterTest extends BaseUnitTest {
 
     @Test
     void shouldReadNoAccountWhenTheRepositoriesArePublic() {
-        monitored(new Row(5L, 7L, true, null), new Row(6L, 7L, false, null));
+        monitored(new Row(5L, 7L, Visibility.PUBLIC, null), new Row(6L, 7L, Visibility.INTERNAL, null));
 
         assertThat(access.confirmedForAll(WORKSPACE, List.of(5L, 6L), () -> {
                     throw new AssertionError("No listing needs the accounts");
@@ -139,8 +152,8 @@ class RepositoryReadAccessAdapterTest extends BaseUnitTest {
 
     @Test
     void shouldProveNothingWithAnExpiredListingOrAMonitorThatCannotReachTheRepository() {
-        monitored(new Row(5L, 7L, false, NOW.minus(Duration.ofDays(2))), new Row(6L, 7L, false, NOW));
-        when(confirmations.availableMonitors(WORKSPACE)).thenReturn(List.of(new AvailableMonitor(500, false)));
+        monitored(new Row(5L, 7L, Visibility.INTERNAL, NOW.minus(Duration.ofDays(2))), new Row(6L, 7L, Visibility.INTERNAL, NOW));
+        when(confirmations.availableMonitors(WORKSPACE)).thenReturn(List.of(new AvailableMonitor(50, 500, false)));
 
         assertThat(access.confirmedFor(WORKSPACE, 1L)).isEmpty();
         verify(collaborators, never()).findReadByAll(any(), anyLong(), any(), any(), anyLong());
@@ -149,7 +162,7 @@ class RepositoryReadAccessAdapterTest extends BaseUnitTest {
     /** An account without a link to the provider names no user there, so a listing proves nothing about it. */
     @Test
     void shouldKnowNothingAboutAnAccountWithoutALinkToTheProvider() {
-        monitored(new Row(5L, 7L, false, NOW));
+        monitored(new Row(5L, 7L, Visibility.INTERNAL, NOW));
         when(identities.activeLinksForAccounts(Set.of(1L))).thenReturn(Map.of());
 
         assertThat(access.confirmedFor(WORKSPACE, 1L)).isEmpty();
@@ -158,7 +171,7 @@ class RepositoryReadAccessAdapterTest extends BaseUnitTest {
     /** A role that the sync could not read proves neither that the account reads the repository nor that it does not. */
     @Test
     void shouldKnowNothingWhenTheListingNamesTheAccountWithAnUnknownRole() {
-        monitored(new Row(5L, 7L, false, NOW));
+        monitored(new Row(5L, 7L, Visibility.INTERNAL, NOW));
         when(identities.activeLinksForAccounts(Set.of(1L))).thenReturn(Map.of(1L, List.of(link(7L, "101"))));
         when(providers.findById(7L))
                 .thenReturn(Optional.of(
@@ -168,6 +181,30 @@ class RepositoryReadAccessAdapterTest extends BaseUnitTest {
                         call.<Set<Permission>>getArgument(3).contains(Permission.UNKNOWN) ? List.of(5L) : List.of());
 
         assertThat(access.confirmedFor(WORKSPACE, 1L)).isEmpty();
+    }
+
+    /**
+     * A private repository has one source: the workspace's listing of its readers. Its collaborator list, however
+     * recent, decides nothing, and neither does the provider's answer for a repository of another provider.
+     */
+    @Test
+    void shouldAskTheListingOfReadersForAPrivateRepositoryAndTheCollaboratorsForAnInternalOne() {
+        monitored(
+                new Row(5L, 7L, Visibility.PRIVATE, null),
+                new Row(6L, 7L, Visibility.PRIVATE, NOW),
+                new Row(8L, 7L, Visibility.INTERNAL, NOW),
+                new Row(9L, 8L, Visibility.PRIVATE, NOW));
+        when(identities.activeLinksForAccounts(Set.of(1L))).thenReturn(Map.of(1L, List.of(link(7L, "101"))));
+        when(providers.findById(7L))
+                .thenReturn(Optional.of(
+                        new IdentityProviderLookup.Provider(7L, IdentityProviderType.GITHUB, "https://github.com")));
+        when(confirmations.listingEveryReader(WORKSPACE, 7L, Set.of(50L, 60L), Set.of(101L)))
+                .thenReturn(Set.of(50L));
+        when(collaborators.findReadByAll(
+                        List.of(8L), 7L, Set.of(101L), Permission.readingWork(IdentityProviderType.GITHUB), 1L))
+                .thenReturn(List.of(8L));
+
+        assertThat(access.confirmedFor(WORKSPACE, 1L)).containsExactlyInAnyOrder(5L, 8L);
     }
 
     private static IdentityView link(long providerId, String providerUserKey) {

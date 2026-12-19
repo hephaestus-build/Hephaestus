@@ -68,6 +68,9 @@ public class GitLabRepositorySync {
 
     private static final Logger log = LoggerFactory.getLogger(GitLabRepositorySync.class);
 
+    /** Longer than a proof of readers counts, so any proof that this bound calls current still has to age out. */
+    private static final Duration PROOF_AGES_OUT_WITHIN = Duration.ofDays(30);
+
     private final ActivityLedgerRepair activityLedgerRepair;
     private final SyncTargetProvider syncTargetProvider;
     private final RepositoryRepository repositoryRepository;
@@ -346,12 +349,14 @@ public class GitLabRepositorySync {
                 }
                 repo = refreshed.get();
                 syncTargetProvider.reconcileSyncTargetIdentity(rtmId, repo.getNativeId(), repo.getNameWithOwner());
-                // A project's visibility does not cover its repository, issues and merge requests, and Hephaestus does
-                // not list GitLab members yet, so no GitLab proof waits for a sync that cannot end it.
-                admission.runWrite(
-                        read,
-                        () -> syncTargetProvider.recordRepositoryReaders(
-                                metadataRead, new ReaderListing.NotListable()));
+                // A project's visibility does not cover its repository, issues and merge requests, and an internal
+                // project has readers that no listing names, so only a private project's proof waits for a listing.
+                if (!repo.isPrivateOnProvider()) {
+                    admission.runWrite(
+                            read,
+                            () -> syncTargetProvider.recordRepositoryReaders(
+                                    metadataRead, new ReaderListing.NotListable()));
+                }
                 availableRepos.add(repo);
                 availableTargetIds.put(repo.getId(), rtmId);
             } catch (StaleRepositoryMetadataException e) {
@@ -603,6 +608,12 @@ public class GitLabRepositorySync {
                 }
             }
 
+            // After the collaborators: a removal in the mirror moves every monitor's proof generation on.
+            if (repo.isPrivateOnProvider()) {
+                listReaders(session.scopeId(), rtmId, repo, read);
+                if (!admission.current(read)) continue;
+            }
+
             // Commits — the JGit backfill provides diff stats and file changes; the REST sync
             // runs only when no backfill bean exists.
             if (commitBackfill != null) {
@@ -804,6 +815,37 @@ public class GitLabRepositorySync {
                 totalCollaborators,
                 totalCommits);
         return availableRepos;
+    }
+
+    /**
+     * Lists who reads a private project and records the answer as the monitor's proof. A listing that stops ends no
+     * proof that stands: that proof ages out unless a later sync renews it. A refusal ends it at once. The rest of
+     * the project's sync goes on.
+     */
+    private void listReaders(
+            Long scopeId, Long monitorId, Repository project, GitLabProjectAdmission.ProjectRead read) {
+        if (collaboratorSync == null) return;
+        try {
+            var readersRead = syncTargetProvider.beginReadersProof(
+                    scopeId, monitorId, read.nativeId(), read.connection().providerId());
+            ReaderListing listing =
+                    collaboratorSync.listReaders(scopeId, project.getNameWithOwner(), read.nativeId());
+            if (listing instanceof ReaderListing.Stopped stopped
+                    && !syncTargetProvider.readersListingDue(
+                            scopeId, monitorId, Instant.now(), PROOF_AGES_OUT_WITHIN)) {
+                log.warn(
+                        "Kept the last reader listing: reason={}, scopeId={}, repo={}",
+                        stopped.reason(),
+                        scopeId,
+                        project.getNameWithOwner());
+                return;
+            }
+            admission.runWrite(read, () -> syncTargetProvider.recordRepositoryReaders(readersRead, listing));
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        } catch (Exception e) {
+            log.warn("Failed reader listing: scopeId={}, repo={}", scopeId, project.getNameWithOwner(), e);
+        }
     }
 
     void syncPostRepo(

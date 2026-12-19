@@ -5,6 +5,7 @@ import static de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabSync
 import static de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabSyncConstants.adaptPageSize;
 import static de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabSyncConstants.extractNumericId;
 
+import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.integration.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.RepositoryObservationStore;
@@ -22,6 +23,8 @@ import de.tum.cit.aet.hephaestus.integration.scm.gitlab.workspace.GitLabProjectA
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.workspace.GitLabWorkspaceLinkService;
 import de.tum.cit.aet.hephaestus.work.integration.core.spi.ProviderReply;
 import de.tum.cit.aet.hephaestus.work.integration.core.spi.SyncResult;
+import de.tum.cit.aet.hephaestus.workspaces.integration.core.spi.ProofReason;
+import de.tum.cit.aet.hephaestus.workspaces.integration.core.spi.RepositoryReadersProvider.ReaderListing;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.HashSet;
@@ -31,6 +34,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -57,6 +61,15 @@ public class GitLabCollaboratorSyncService {
 
     /** Everyone with access to the project, its own members and those it inherits: GitLab's default relations. */
     private static final List<String> EFFECTIVE_RELATIONS = List.of("DIRECT", "INHERITED");
+
+    /** {@link #EFFECTIVE_RELATIONS} and the members of every group invited to the project or to a group above it. */
+    private static final List<String> READER_RELATIONS =
+            List.of("DIRECT", "INHERITED", "INVITED_GROUPS", "SHARED_INTO_ANCESTORS");
+
+    /** GitLab's message for a field that the credential may not read, which comes without an error code. */
+    private static final String RESOURCE_ACCESS_ERROR =
+            "The resource that you are attempting to access does not exist or you don't have permission to perform this"
+                    + " action";
 
     private final RepositoryCollaboratorRepository collaboratorRepository;
     private final RepositoryObservationStore observations;
@@ -204,6 +217,35 @@ public class GitLabCollaboratorSyncService {
     }
 
     /**
+     * Who reads the work of a private project, also through an invited group, as the scope's own credential sees it. It
+     * names people by GitLab's user id only: an invited group's member is no collaborator, and so joins no team, and
+     * gets no mirrored profile. A refusal is an answer, not a listing that stopped, so it ends what an earlier listing
+     * proved. Only reads.
+     *
+     * @throws InterruptedException when the read was interrupted while waiting for the rate limit
+     */
+    public ReaderListing listReaders(Long scopeId, String projectPath, long projectNativeId)
+            throws InterruptedException {
+        var readingWork = RepositoryCollaborator.Permission.readingWork(IdentityProviderType.GITLAB);
+        try {
+            return switch (readProjectMembers(scopeId, projectPath, READER_RELATIONS)) {
+                // A project now at this path is another project: its readers prove nothing about this one.
+                case MemberListing.Complete(var listing) when Objects.equals(
+                        listing.projectNativeId(), projectNativeId) ->
+                    new ReaderListing.Listed(listing.members().stream()
+                            .filter(member -> readingWork.contains(member.permission()))
+                            .map(member -> extractNumericId(member.globalId()))
+                            .collect(Collectors.toSet()));
+                case MemberListing.Complete _, MemberListing.Incomplete _ ->
+                    new ReaderListing.Stopped(ProofReason.LISTING_INCOMPLETE);
+                case MemberListing.Refused _ -> new ReaderListing.NotListable();
+            };
+        } catch (ProviderReply.ThrottleException throttle) {
+            return new ReaderListing.Stopped(ProofReason.RATE_LIMITED);
+        }
+    }
+
+    /**
      * The members GitLab lists for the project at {@code projectPath} through {@code relations}, read with the scope's
      * own credential. Every page is read, outside a transaction; empty unless the listing is complete, its pages whole
      * and error-free, every entry names a user and an access level, and every page names the same project. A pending
@@ -212,6 +254,24 @@ public class GitLabCollaboratorSyncService {
      * @throws InterruptedException when the read was interrupted while waiting for the rate limit
      */
     public Optional<ProjectMembers> listProjectMembers(Long scopeId, String projectPath, List<String> relations)
+            throws InterruptedException {
+        return readProjectMembers(scopeId, projectPath, relations) instanceof MemberListing.Complete complete
+                ? Optional.of(complete.members())
+                : Optional.empty();
+    }
+
+    /** How one listing of a project's members ended. */
+    private sealed interface MemberListing {
+        record Complete(ProjectMembers members) implements MemberListing {}
+
+        /** The listing broke off, such as on a timeout or an unreadable page. Its answer says nothing about access. */
+        record Incomplete() implements MemberListing {}
+
+        /** GitLab answered, and it shows the credential no such project or no members of it. */
+        record Refused() implements MemberListing {}
+    }
+
+    private MemberListing readProjectMembers(Long scopeId, String projectPath, List<String> relations)
             throws InterruptedException {
         String safeProjectPath = Objects.requireNonNullElse(sanitizeForLog(projectPath), "<unknown>");
         Map<String, ListedCollaborator> listedByGlobalId = new LinkedHashMap<>();
@@ -245,16 +305,22 @@ public class GitLabCollaboratorSyncService {
                 if (handleResult.action() == GitLabGraphQlResponseHandler.HandleResult.Action.ABORT) {
                     graphQlClientProvider.recordFailure(
                             new GitLabSyncException("Invalid response for project members"));
-                    return Optional.empty();
+                    return response != null && refused(response)
+                            ? new MemberListing.Refused()
+                            : new MemberListing.Incomplete();
                 }
                 graphQlClientProvider.recordSuccess();
+                if (refused(Objects.requireNonNull(response))) {
+                    log.warn("Stopped collaborator sync: reason=refused, projectPath={}", safeProjectPath);
+                    return new MemberListing.Refused();
+                }
                 if (!Objects.requireNonNull(response).getErrors().isEmpty()) {
                     log.warn("Stopped collaborator sync: reason=fieldErrors, projectPath={}", safeProjectPath);
-                    return Optional.empty();
+                    return new MemberListing.Incomplete();
                 }
                 if (!responseHandler.isWholePage(response, "project.projectMembers")) {
                     log.warn("Stopped collaborator sync: reason=pageNotWhole, projectPath={}", safeProjectPath);
-                    return Optional.empty();
+                    return new MemberListing.Incomplete();
                 }
                 // A later page that names another project, or none after one that did, is no page of this listing.
                 Long pageProjectId =
@@ -264,14 +330,14 @@ public class GitLabCollaboratorSyncService {
                     firstPage = false;
                 } else if (!Objects.equals(projectNativeId, pageProjectId)) {
                     log.warn("Stopped collaborator sync: reason=projectChanged, projectPath={}", safeProjectPath);
-                    return Optional.empty();
+                    return new MemberListing.Incomplete();
                 }
 
                 // The nodes as GitLab sent them: decoding them into maps again would drop a pending invitation's
                 // "user": null.
                 if (!(response.field("project.projectMembers.nodes").getValue() instanceof List<?> nodes)) {
                     log.warn("Stopped collaborator sync: reason=pageNotWhole, projectPath={}", safeProjectPath);
-                    return Optional.empty();
+                    return new MemberListing.Incomplete();
                 }
                 for (Object node : nodes) {
                     // A pending e-mail invitation is listed with no user and grants nobody access
@@ -282,7 +348,7 @@ public class GitLabCollaboratorSyncService {
                     ListedCollaborator listed = ListedCollaborator.of(node);
                     if (listed == null) {
                         log.warn("Stopped collaborator sync: reason=unreadableMember, projectPath={}", safeProjectPath);
-                        return Optional.empty();
+                        return new MemberListing.Incomplete();
                     }
                     listedByGlobalId.merge(listed.globalId(), listed, ListedCollaborator::higher);
                 }
@@ -290,13 +356,14 @@ public class GitLabCollaboratorSyncService {
                 GitLabPageInfo pageInfo = Objects.requireNonNull(
                         response.field("project.projectMembers.pageInfo").toEntity(GitLabPageInfo.class));
                 if (!pageInfo.hasNextPage()) {
-                    return Optional.of(new ProjectMembers(projectNativeId, List.copyOf(listedByGlobalId.values())));
+                    return new MemberListing.Complete(
+                            new ProjectMembers(projectNativeId, List.copyOf(listedByGlobalId.values())));
                 }
                 cursor = pageInfo.endCursor();
                 if (cursor == null
                         || responseHandler.isPaginationLoop(
                                 cursor, previousCursor, "collaborators for " + safeProjectPath, log)) {
-                    return Optional.empty();
+                    return new MemberListing.Incomplete();
                 }
                 previousCursor = cursor;
                 page++;
@@ -305,8 +372,38 @@ public class GitLabCollaboratorSyncService {
             throw e;
         } catch (Exception e) {
             log.warn("Collaborator sync failed: projectPath={}", safeProjectPath, e);
+            var refusal = ProviderReply.refusalOf(e);
+            if (refusal != null && refuses(ProviderReply.signalOf(refusal))) return new MemberListing.Refused();
         }
-        return Optional.empty();
+        return new MemberListing.Incomplete();
+    }
+
+    /**
+     * Whether GitLab refused the project or its members to the credential. GitLab has one answer for a project that
+     * does not exist and for one that the credential may not see: null, without an error or with an error that names no
+     * code. Any other error beside a null leaves open what GitLab would have answered.
+     */
+    private static boolean refused(ClientGraphQlResponse response) {
+        return (answeredNull(response)
+                        && response.getErrors().stream()
+                                .allMatch(error -> RESOURCE_ACCESS_ERROR.equals(error.getMessage())))
+                || (!hasMembers(response) && refuses(ProviderReply.graphQlSignal(response, null, error -> false)));
+    }
+
+    private static boolean hasMembers(ClientGraphQlResponse response) {
+        return response.isValid() && response.field("project.projectMembers").getValue() != null;
+    }
+
+    /** A reply that leaves the field out, such as an empty one, is no answer. */
+    private static boolean answeredNull(ClientGraphQlResponse response) {
+        if (!(response.toMap().get("data") instanceof Map<?, ?> data) || !data.containsKey("project")) return false;
+        return !(data.get("project") instanceof Map<?, ?> project)
+                || (project.containsKey("projectMembers") && project.get("projectMembers") == null);
+    }
+
+    private static boolean refuses(ProviderReply.Signal signal) {
+        ProviderReply reply = ProviderReply.classify(signal, Instant.now());
+        return reply instanceof ProviderReply.NotFound || reply instanceof ProviderReply.AuthLost;
     }
 
     /** The numeric project id of a GitLab project GID, or null when GitLab named none or not a readable one. */

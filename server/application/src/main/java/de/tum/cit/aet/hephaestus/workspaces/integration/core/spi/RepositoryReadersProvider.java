@@ -84,7 +84,7 @@ public interface RepositoryReadersProvider {
             }
         }
 
-        /** The provider cannot list every reader, such as for a GitHub internal repository or a GitLab project. */
+        /** The provider cannot list every reader, such as of an internal repository, or refuses them to the credential. */
         record NotListable() implements ReaderListing {}
     }
 
