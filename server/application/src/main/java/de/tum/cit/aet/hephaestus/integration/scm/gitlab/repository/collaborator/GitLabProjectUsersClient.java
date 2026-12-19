@@ -81,14 +81,12 @@ public class GitLabProjectUsersClient {
                             page)
                     .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenService.getAccessToken(scopeId))
                     .attribute(GitLabGraphQlClientProvider.SCOPE_ID_ATTRIBUTE, scopeId)
-                    .exchangeToMono(response -> {
-                        rateLimit.updateRateLimit(scopeId, response.headers().asHttpHeaders());
-                        return response.statusCode().isError()
-                                ? response.createError()
-                                : response.toEntity(new ParameterizedTypeReference<List<ProjectUser>>() {});
-                    })
+                    .retrieve()
+                    .toEntity(new ParameterizedTypeReference<List<ProjectUser>>() {})
+                    .doOnNext(answer -> rateLimit.updateRateLimit(scopeId, answer.getHeaders()))
                     .block(REQUEST_TIMEOUT);
         } catch (WebClientResponseException refusal) {
+            rateLimit.updateRateLimit(scopeId, refusal.getHeaders());
             if (ProviderReply.classify(ProviderReply.signalOf(refusal), Instant.now())
                     instanceof ProviderReply.Throttled(Instant until)) {
                 throw new ProviderReply.ThrottleException(until);
