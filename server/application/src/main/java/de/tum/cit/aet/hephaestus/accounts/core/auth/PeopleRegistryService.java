@@ -205,6 +205,8 @@ public class PeopleRegistryService implements PeopleRegistry {
         }
         accounts.save(target);
         accounts.delete(source);
+        // The claim that follows reads the target again, which drops a change that is not in the database yet.
+        accounts.flush();
     }
 
     private Account lockedOwner(Identity identity) {
