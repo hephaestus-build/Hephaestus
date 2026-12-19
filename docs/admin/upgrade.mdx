@@ -1176,6 +1176,8 @@ Use the steps below only if the log of the last attempt ends with one of these m
 - `still wait for the archive`: the archive did not take all WAL files before PostgreSQL 18 stopped.
   Step 4 below starts the cluster with the earlier release, which archives them.
   [Repair the archive](./production-operations-runbook#alert-response) before you repeat the window.
+  If you turned the archive off on purpose, there is nothing to repair. PostgreSQL 18 removes these files when it stops.
+  They stay only if you set `wal_keep_size` or use a replication slot. Remove that setting or slot first.
 
 If the log says that the PostgreSQL 18 cluster `is not complete`, a restore did not end.
 Go to [If PostgreSQL refuses the volume](#if-postgresql-refuses-the-volume).
