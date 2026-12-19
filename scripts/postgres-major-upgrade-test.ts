@@ -18,7 +18,7 @@
  * Each part runs on its own copy of the seeded cluster, so a part that fails does not hide the result of another.
  *
  * It also stops the upgrade on each side of the rename that commits it, and measures the space that a link and a copy
- * take on the volume beside the cluster.
+ * take on the volume beside the cluster, with one database and with eight.
  */
 import { spawnSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
@@ -723,8 +723,11 @@ function volumeKib(): number {
 	return Number(onVolume(`du -sk ${DATA} | cut -f1`));
 }
 
-/** The upgrade, with the volume's peak usage sampled while it runs. It fails above the space that the upgrade reserved. */
-async function measuredUpgrade(mode: "copy" | "link"): Promise<void> {
+/**
+ * The upgrade, with the volume's peak usage sampled while it runs. It fails above the space that the upgrade reserved.
+ * Returns the KiB that the upgrade took at its peak.
+ */
+async function measuredUpgrade(mode: "copy" | "link"): Promise<number> {
 	const baseline = volumeKib();
 	const sampler = `${runId}-sampler`;
 	docker(
@@ -775,6 +778,7 @@ async function measuredUpgrade(mode: "copy" | "link"): Promise<void> {
 			`The ${mode} upgrade took ${peak - baseline} KiB, and upgrade-cluster.sh reserved ${reserved} KiB`,
 		);
 	}
+	return peak - baseline;
 }
 
 try {
@@ -856,6 +860,36 @@ try {
 		// Without a value, the image keeps running the upgraded cluster.
 		await startPostgres(candidatePostgres);
 		assertMajor("19", "the volume's record after the upgrade");
+		stopPostgres();
+	});
+
+	await part("A link upgrade of eight databases stays within its reserve", async () => {
+		// One reserve for the whole cluster, as for one database, is too small for this many.
+		const copies = Array.from({ length: 7 }, (_, index) => `major_upgrade_copy_${index + 1}`);
+		const probe =
+			"SELECT string_agg(id || ':' || written_on, ',' ORDER BY id) FROM major_upgrade_probe";
+		await startPostgres(oldPostgres, "18");
+		for (const copy of copies) {
+			sql(`CREATE DATABASE ${copy} TEMPLATE hephaestus`, "postgres");
+		}
+		if (!/-2\.00 GiB {2}link upgrade \(databases: 8\)/u.test(checkSpace(window.dump.length))) {
+			throw new Error("The space check did not reserve the space of eight databases");
+		}
+		stopPostgres();
+		const taken = await measuredUpgrade("link");
+		if (taken <= 256 * 1024) {
+			throw new Error(
+				`Eight databases took ${taken} KiB, so this part does not show that they need more than one reserve`,
+			);
+		}
+		await startPostgres(candidatePostgres, "19");
+		assertContents(before, "The link upgrade of eight databases");
+		const expected = sql(probe);
+		for (const copy of copies) {
+			if (sql(probe, copy) !== expected) {
+				throw new Error(`The link upgrade of eight databases changed ${copy}`);
+			}
+		}
 		stopPostgres();
 	});
 
