@@ -944,7 +944,8 @@ public class GitLabTeamSyncService {
         if (responseHandler.handle(response, context, log).action()
                         != GitLabGraphQlResponseHandler.HandleResult.Action.CONTINUE
                 || !Objects.requireNonNull(response).getErrors().isEmpty()) {
-            GitLabSyncException failure = new GitLabSyncException("GitLab did not answer for " + context);
+            GitLabSyncException failure =
+                    GitLabSyncException.unanswered("GitLab did not answer for " + context, response);
             graphQlClientProvider.recordFailure(failure);
             throw failure;
         }
