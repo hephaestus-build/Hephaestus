@@ -30,9 +30,19 @@
             <columnExists tableName="review_batch" columnName="cursor_item_id"/>
             <columnExists tableName="review_batch_target" columnName="workspace_id"/>
             <columnExists tableName="review_batch_target" columnName="item_id"/>
+            <columnExists tableName="agent_action" columnName="id"/>
+            <columnExists tableName="mentor_effect" columnName="action_id"/>
+            <columnExists tableName="llm_usage_event" columnName="action_id"/>
+            <columnExists tableName="item" columnName="id"/>
+            <columnExists tableName="workspace_practice_repository" columnName="repository_item_id"/>
+            <columnExists tableName="project_team_repository" columnName="repository_item_id"/>
             <sqlCheck expectedResult="0"><![CDATA[
 SELECT count(*) FROM workspace w WHERE w.status = 'PURGED' AND (
     EXISTS (SELECT FROM config_audit_event a JOIN mcp_client_grant g ON g.id = a.mcp_client_grant_id WHERE g.workspace_id = w.id)
+ OR EXISTS (SELECT FROM mentor_effect e JOIN agent_action a ON a.id = e.action_id WHERE a.workspace_id = w.id)
+ OR EXISTS (SELECT FROM llm_usage_event u JOIN agent_action a ON a.id = u.action_id WHERE a.workspace_id = w.id)
+ OR EXISTS (SELECT FROM workspace_practice_repository r JOIN item i ON i.id = r.repository_item_id WHERE i.workspace_id = w.id)
+ OR EXISTS (SELECT FROM project_team_repository r JOIN item i ON i.id = r.repository_item_id WHERE i.workspace_id = w.id)
  OR EXISTS (SELECT FROM growth_point WHERE workspace_id = w.id AND work_ref IS NOT NULL)
  OR EXISTS (SELECT FROM feedback WHERE workspace_id = w.id AND item_id IS NOT NULL)
  OR EXISTS (SELECT FROM result WHERE workspace_id = w.id AND item_id IS NOT NULL)

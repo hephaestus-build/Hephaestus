@@ -63,6 +63,22 @@ class PurgedWorkspaceHistoryMigrationTest {
     }
 
     @Test
+    void shouldRefuseBeforeClearingAGrowthPointReference() throws Exception {
+        var owner = beforeUpgrade();
+        PracticeMigrationFixture.execute(owner, """
+                INSERT INTO membership(workspace_id, account_id, role) VALUES (11, 14, 'MEMBER');
+                INSERT INTO growth_point(id, portable_id, revision, workspace_id, account_id, made_by,
+                    identity_key, comparability_class, canonical_item_key, outcome, occurred_week, state, work_ref)
+                VALUES (gen_random_uuid(), gen_random_uuid(), 1, 11, 14, 'REVIEW',
+                    'team/practice', 'class', repeat('a',64), 'MET', DATE '2026-11-23', 'ACTIVE', 11)
+                """);
+        assertRefused(owner);
+        assertThat(PracticeMigrationFixture.column(
+                        owner, "SELECT work_ref::text FROM growth_point WHERE workspace_id = 11"))
+                .containsExactly("11");
+    }
+
+    @Test
     void shouldRefuseWhenAReviewStillNeedsAnItem() throws Exception {
         var owner = beforeUpgrade();
         NativePracticeFixture.seedResultParent(owner);
@@ -116,8 +132,10 @@ class PurgedWorkspaceHistoryMigrationTest {
                     (12, 'active-space', 'Active', 'active-space', 'ORG', 'ACTIVE'),
                     (13, 'paused-space', 'Paused', 'paused-space', 'ORG', 'SUSPENDED');
                 INSERT INTO account(id, display_name, status) VALUES (14, 'Developer', 'ACTIVE');
-                INSERT INTO connection(id, workspace_id, kind, state)
-                    SELECT id, id, 'GITLAB', 'UNINSTALLED' FROM workspace WHERE id IN (11,12,13);
+                INSERT INTO connection(id, workspace_id, kind, instance_key, state, config)
+                    SELECT id, id, 'GITLAB', id::text, 'UNINSTALLED',
+                        jsonb_build_object('type', 'GITLAB', 'serverUrl', 'https://gitlab.com', 'gitlabGroupId', id)
+                    FROM workspace WHERE id IN (11,12,13);
                 INSERT INTO connection_audit(connection_id, workspace_id, event_type, actor_kind)
                     SELECT id, workspace_id, 'DISCONNECTED', 'SYSTEM' FROM connection WHERE id IN (11,12,13);
                 INSERT INTO connection_activity(connection_id, workspace_id)
