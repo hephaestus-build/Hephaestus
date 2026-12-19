@@ -107,7 +107,7 @@ void test("one pinned Helm installer verifies the official archive before it ext
 		JSON.parse(await readFile(".github/ci-tools/helm.json", "utf8")),
 		"Helm pins",
 	);
-	assert.equal(helm.version, "4.3.1");
+	assert.equal(helm.version, "4.3.3");
 	assert.equal(helm.url, "https://get.helm.sh/");
 	const assets = asRecord(helm.assets, "Helm assets");
 	for (const [platform, [name, format, checksum]] of HELM_ARCHIVES) {
@@ -118,7 +118,7 @@ void test("one pinned Helm installer verifies the official archive before it ext
 			.replace("/X64", "-x64")
 			.replace("/ARM64", "-arm64");
 		const asset = asRecord(assets[key], "Helm asset");
-		assert.equal(asset.name, `helm-v4.3.1-${name}.${format}`);
+		assert.equal(asset.name, `helm-v4.3.3-${name}.${format}`);
 		assert.equal(asset.sha256, checksum);
 	}
 	assert.match(
