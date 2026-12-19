@@ -12,6 +12,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.modulith.NamedInterface;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -37,6 +38,7 @@ public interface IssueRepository extends JpaRepository<Issue, Long> {
     void deleteAll();
 
     /** The row that holds a provider's issue or pull request id, with the repository it is stored under. */
+    @NamedInterface("spi")
     interface Holding {
         long getId();
 
@@ -53,11 +55,6 @@ public interface IssueRepository extends JpaRepository<Issue, Long> {
             @Param("providerId") long providerId,
             @Param("nativeId") long nativeId,
             @Param("issueType") String issueType);
-
-    /** A note can create a stub only if no row already holds the native ID for this type. */
-    default boolean holdsNativeId(long providerId, long nativeId, String issueType) {
-        return findHolding(providerId, nativeId, issueType).isPresent();
-    }
 
     /** Whether any workspace registered an item of {@code kind} for this row. An item's parent never changes. */
     @WorkspaceAgnostic(

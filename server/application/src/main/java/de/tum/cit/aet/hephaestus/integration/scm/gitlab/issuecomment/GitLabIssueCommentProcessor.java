@@ -131,7 +131,9 @@ public class GitLabIssueCommentProcessor extends BaseGitLabProcessor {
                 return null;
             // Another address can already hold this native ID. A concurrent insert instead rolls the delivery
             // back for inbox retry, which checks the winning row from the start.
-            if (issueRepository.holdsNativeId(providerId, nativeId, mr != null ? "PULL_REQUEST" : "ISSUE")) {
+            if (issueRepository
+                    .findHolding(providerId, nativeId, mr != null ? "PULL_REQUEST" : "ISSUE")
+                    .isPresent()) {
                 log.warn(
                         "Skipped GitLab note: reason=parentAtAnotherAddress, repositoryId={}, iid={}",
                         repositoryId,

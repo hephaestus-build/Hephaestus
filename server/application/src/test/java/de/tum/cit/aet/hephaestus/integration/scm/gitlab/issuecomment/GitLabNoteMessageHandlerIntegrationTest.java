@@ -823,6 +823,30 @@ class GitLabNoteMessageHandlerIntegrationTest extends BaseIntegrationTest {
 
         @ParameterizedTest
         @ValueSource(strings = {"issue", "merge_request"})
+        void shouldNotCreateAStubWhenAnotherNumberHoldsTheNativeId(String type) throws IOException {
+            boolean issue = type.equals("issue");
+            var payload = payload(issue ? "note.issue.create" : "note.mergerequest.create");
+            int number = issue ? ISSUE_IID : MR_IID;
+            int otherNumber = number + 100;
+            ((ObjectNode) payload.get(type)).put("iid", otherNumber);
+
+            deliver(payload);
+
+            long id = issue ? savedIssue.getId() : savedPr.getId();
+            assertThat(issueRepository.findById(id).orElseThrow().getNumber()).isEqualTo(number);
+            var stub = issue
+                    ? issueRepository.findByRepositoryIdAndNumber(savedRepo.getId(), otherNumber)
+                    : pullRequestRepository.findByRepositoryIdAndNumber(savedRepo.getId(), otherNumber);
+            assertThat(stub).isEmpty();
+            assertThat(commentRepository.findByNativeIdAndProviderId(
+                            issue ? NATIVE_NOTE_ID : NATIVE_MR_NOTE_ID, providerId()))
+                    .isEmpty();
+            assertThat(eventListener.inRepository(ScmDomainEvent.CommentEvent.class, savedRepo.getId()))
+                    .isEmpty();
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"issue", "merge_request"})
         void shouldIgnoreRepeatedNotesForAnotherItemAtTheNumber(String type) throws IOException {
             boolean issue = type.equals("issue");
             var payload = payload(issue ? "note.issue.create" : "note.mergerequest.create");
