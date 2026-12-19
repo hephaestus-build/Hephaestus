@@ -556,53 +556,6 @@ de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewAttemptMeasurements -> de.tum.
 de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobTerminal -> de.tum.cit.aet.hephaestus.agentruns.run.StaleRunException x1
 de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewSandboxRuns -> de.tum.cit.aet.hephaestus.agentruns.run.StaleRunException x2
 
-# Agent Runs is open and has no interface with agentruns.run.model.AdmittedRunModel yet.
-de.tum.cit.aet.hephaestus.aimodels.agent.config.RunModelAdmissionAdapter -> de.tum.cit.aet.hephaestus.agentruns.run.model.AdmittedRunModel x2
-
-# Agent Runs is open and has no interface with agentruns.run.model.FrozenRunModel yet.
-de.tum.cit.aet.hephaestus.aimodels.agent.config.RunModelAdmissionAdapter -> de.tum.cit.aet.hephaestus.agentruns.run.model.FrozenRunModel x6
-de.tum.cit.aet.hephaestus.mentor.agent.composer.CompositionSessions -> de.tum.cit.aet.hephaestus.agentruns.run.model.FrozenRunModel x6
-
-# Agent Runs is open and has no interface with agentruns.run.model.ModelPin yet.
-de.tum.cit.aet.hephaestus.aimodels.agent.config.RunModelAdmissionAdapter -> de.tum.cit.aet.hephaestus.agentruns.run.model.ModelPin x4
-
-# Agent Runs is open and has no interface with agentruns.run.model.ModelRoute yet.
-de.tum.cit.aet.hephaestus.aimodels.agent.config.RunModelAdmissionAdapter -> de.tum.cit.aet.hephaestus.agentruns.run.model.ModelRoute x9
-de.tum.cit.aet.hephaestus.aimodels.agent.config.RunModelRoutesAdapter -> de.tum.cit.aet.hephaestus.agentruns.run.model.ModelRoute x4
-de.tum.cit.aet.hephaestus.mentor.agent.conversation.turn.TeamEvidenceModelAdapter -> de.tum.cit.aet.hephaestus.agentruns.run.model.ModelRoute x1
-
-# Agent Runs is open and has no interface with agentruns.run.model.ModelTarget yet.
-de.tum.cit.aet.hephaestus.aimodels.agent.config.RunModelAdmissionAdapter -> de.tum.cit.aet.hephaestus.agentruns.run.model.ModelTarget x3
-de.tum.cit.aet.hephaestus.aimodels.agent.config.RunModelRoutesAdapter -> de.tum.cit.aet.hephaestus.agentruns.run.model.ModelTarget x9
-de.tum.cit.aet.hephaestus.mentor.agent.conversation.host.TurnSituation -> de.tum.cit.aet.hephaestus.agentruns.run.model.ModelTarget x1
-
-# Agent Runs is open and has no interface with agentruns.run.model.RunModelAdmission yet.
-de.tum.cit.aet.hephaestus.aimodels.agent.config.RunModelAdmissionAdapter -> de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelAdmission x1
-de.tum.cit.aet.hephaestus.mentor.agent.composer.CompositionSessions -> de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelAdmission x4
-
-# Agent Runs is open and has no interface with agentruns.run.model.RunModelBudgets yet.
-de.tum.cit.aet.hephaestus.aimodels.agent.usage.LlmBudgetService -> de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelBudgets x1
-de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewBudgetAdapter -> de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelBudgets x3
-de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobClaimService -> de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelBudgets x3
-de.tum.cit.aet.hephaestus.reviews.agent.scan.ScanBudget -> de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelBudgets x3
-
-# Agent Runs is open and has no interface with agentruns.run.model.RunModelRoutes yet.
-de.tum.cit.aet.hephaestus.aimodels.agent.config.RunModelRoutesAdapter -> de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelRoutes x1
-de.tum.cit.aet.hephaestus.mentor.agent.conversation.host.TurnSituation -> de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelRoutes x3
-de.tum.cit.aet.hephaestus.mentor.agent.conversation.turn.TeamEvidenceModelAdapter -> de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelRoutes x4
-
-# Agent Runs is open and has no interface with agentruns.run.model.RunModelStarts yet.
-de.tum.cit.aet.hephaestus.aimodels.agent.config.RunModelAdmissionAdapter -> de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelStarts x1
-de.tum.cit.aet.hephaestus.mentor.agent.conversation.host.ConversationTurnContexts -> de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelStarts x3
-
-# Agent Runs is open and has no interface with agentruns.run.model.RunModelUsage yet.
-de.tum.cit.aet.hephaestus.aimodels.agent.usage.RunModelUsageAdapter -> de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUsage x1
-
-# Agent Runs is open and has no interface with agentruns.run.model.RunModelUse yet.
-de.tum.cit.aet.hephaestus.aimodels.agent.config.RunModelRoutesAdapter -> de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUse x5
-de.tum.cit.aet.hephaestus.aimodels.agent.config.RunModelRoutesAdapter$1 -> de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUse x5
-de.tum.cit.aet.hephaestus.mentor.agent.conversation.turn.TeamEvidenceModelAdapter -> de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUse x1
-
 # Agent Runs is open and has no interface with agentruns.runtime.AgentImageProperties yet.
 de.tum.cit.aet.hephaestus.reviews.agent.practice.PracticePiAdapter -> de.tum.cit.aet.hephaestus.agentruns.runtime.AgentImageProperties x3
 
@@ -808,7 +761,6 @@ de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewPoolAdmission -> de.tum.cit.ae
 de.tum.cit.aet.hephaestus.mentor.agent.conversation.turn.ConversationTurnStarter -> de.tum.cit.aet.hephaestus.aimodels.agent.catalog.LlmConnectionHealth x3
 
 # AI Models is open and has no interface with aimodels.agent.catalog.LlmModelResolver yet.
-de.tum.cit.aet.hephaestus.agentruns.adapter.DefaultConversationReadinessQuery -> de.tum.cit.aet.hephaestus.aimodels.agent.catalog.LlmModelResolver x3
 de.tum.cit.aet.hephaestus.reviews.agent.adapter.ReviewJobService -> de.tum.cit.aet.hephaestus.aimodels.agent.catalog.LlmModelResolver x2
 de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewMethodVerifier -> de.tum.cit.aet.hephaestus.aimodels.agent.catalog.LlmModelResolver x5
 
@@ -849,19 +801,14 @@ de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewMemberAiPolicy -> de.tum.cit.a
 de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewModelBindingsAdapter -> de.tum.cit.aet.hephaestus.aimodels.agent.config.MemberAiRoutingAdapter x4
 
 # AI Models is open and has no interface with aimodels.agent.config.ModelPurpose yet.
-de.tum.cit.aet.hephaestus.agentruns.adapter.DefaultConversationReadinessQuery -> de.tum.cit.aet.hephaestus.aimodels.agent.config.ModelPurpose x1
 de.tum.cit.aet.hephaestus.mentor.agent.conversation.turn.ConversationAdmission -> de.tum.cit.aet.hephaestus.aimodels.agent.config.ModelPurpose x2
 de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewMemberAiPolicy -> de.tum.cit.aet.hephaestus.aimodels.agent.config.ModelPurpose x4
 de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewModelBindingsAdapter -> de.tum.cit.aet.hephaestus.aimodels.agent.config.ModelPurpose x2
 
 # AI Models is open and has no interface with aimodels.agent.config.WorkspaceModelAssignment yet.
-de.tum.cit.aet.hephaestus.agentruns.adapter.DefaultConversationReadinessQuery -> de.tum.cit.aet.hephaestus.aimodels.agent.config.WorkspaceModelAssignment x3
 de.tum.cit.aet.hephaestus.mentor.agent.conversation.turn.ConversationAdmission -> de.tum.cit.aet.hephaestus.aimodels.agent.config.WorkspaceModelAssignment x1
 de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobClaimService -> de.tum.cit.aet.hephaestus.aimodels.agent.config.WorkspaceModelAssignment x3
 de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewMemberAiPolicy -> de.tum.cit.aet.hephaestus.aimodels.agent.config.WorkspaceModelAssignment x3
-
-# AI Models is open and has no interface with aimodels.agent.config.WorkspaceModelAssignmentRepository yet.
-de.tum.cit.aet.hephaestus.agentruns.adapter.DefaultConversationReadinessQuery -> de.tum.cit.aet.hephaestus.aimodels.agent.config.WorkspaceModelAssignmentRepository x3
 
 # AI Models is open and has no interface with aimodels.agent.proxy.LlmCallPools yet.
 de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewPoolAdmission -> de.tum.cit.aet.hephaestus.aimodels.agent.proxy.LlmCallPools x8
@@ -913,7 +860,6 @@ de.tum.cit.aet.hephaestus.mentor.agent.conversation.host.ConversationTurnControl
 de.tum.cit.aet.hephaestus.reviews.agent.job.ProviderOutages -> de.tum.cit.aet.hephaestus.aimodels.agent.usage.LlmUsageRecorder x3
 
 # AI Models is open and has no interface with aimodels.agent.usage.UsageSourceType yet.
-de.tum.cit.aet.hephaestus.agentruns.adapter.AgentPersonDataCatalog -> de.tum.cit.aet.hephaestus.aimodels.agent.usage.UsageSourceType x2
 de.tum.cit.aet.hephaestus.mentor.agent.conversation.turn.ConversationTurnCompletion -> de.tum.cit.aet.hephaestus.aimodels.agent.usage.UsageSourceType x2
 
 # Reviews is open and has no interface with reviews.agent.adapter.EvidenceReceipts$CopyUnavailableException yet.

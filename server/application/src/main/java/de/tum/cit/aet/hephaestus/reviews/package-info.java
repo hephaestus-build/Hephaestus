@@ -16,6 +16,7 @@
             "accounts::auth-types",
             "agentruns",
             "agentruns::integration-core-spi",
+            "agentruns::run-model",
             "agentruns::spi",
             "aimodels",
             "core",

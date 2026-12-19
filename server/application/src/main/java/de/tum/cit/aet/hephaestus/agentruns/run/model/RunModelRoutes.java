@@ -6,7 +6,10 @@ import org.jspecify.annotations.Nullable;
 
 /** Which model serves whom: a person's AI choice and the workspace's assignments, decided by AI Models. */
 public interface RunModelRoutes {
-    /** The route of a run for one developer, or for nobody when {@code developerId} is null. */
+    /**
+     * The route of a run for one developer, or for nobody when {@code developerId} is null. For nobody, it is the ready
+     * assignment with the strictest data handling: In-house, then Cloud, then Undeclared.
+     */
     Optional<ModelRoute> route(long workspaceId, RunModelUse use, @Nullable Long developerId);
 
     /**

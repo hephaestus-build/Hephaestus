@@ -2,9 +2,6 @@
 # Repositories that another module uses since the ten-owner move (ADR 0188).
 # No change can add an entry, with or without a reason. Remove a line when the use goes away.
 
-# AI Models has no port for the rows behind aimodels.agent.config.WorkspaceModelAssignmentRepository yet.
-de.tum.cit.aet.hephaestus.agentruns.adapter.DefaultConversationReadinessQuery -> de.tum.cit.aet.hephaestus.aimodels.agent.config.WorkspaceModelAssignmentRepository x3
-
 # AI Models has no port for the rows behind aimodels.agent.usage.LlmUsageEventRepository yet.
 de.tum.cit.aet.hephaestus.mentor.agent.conversation.turn.ConversationTurnCompletion -> de.tum.cit.aet.hephaestus.aimodels.agent.usage.LlmUsageEventRepository x4
 de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewAttemptOutputs -> de.tum.cit.aet.hephaestus.aimodels.agent.usage.LlmUsageEventRepository x4
