@@ -29,6 +29,9 @@ export function inspectNode(node: CapabilityNode): NodeInspection {
 	};
 }
 
+/** The node types that carry the relaunch button after a review (PLUGIN-DESIGN § 1). */
+export const TAGGABLE: ReadonlySet<string> = new Set(["SECTION", "FRAME", "TABLE"]);
+
 /** The one relaunch command that the plugin gives a node. Its button is named in `manifest.json`. */
 export const RELAUNCH_COMMAND = "review";
 

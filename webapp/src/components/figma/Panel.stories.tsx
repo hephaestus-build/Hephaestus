@@ -2,6 +2,8 @@ import { expect, waitFor } from "storybook/test";
 import preview from "#.storybook/preview";
 import mark from "@/brand/hephaestus-mark.svg?inline";
 
+// oxlint-disable-next-line import/no-relative-parent-imports -- The plugin owns the panel's words.
+import { WHOLE_TABLE_NOTE } from "../../../../figma-plugin/src/preview";
 import {
 	byId,
 	type ReportShow,
@@ -20,6 +22,7 @@ type State =
 	| "ready"
 	| "versions"
 	| "relaunch"
+	| "cell"
 	| "empty"
 	| "waiting"
 	| "error"
@@ -106,10 +109,20 @@ function panel(state: State, dark = false) {
 	}
 	if (state === "ready" || state === "versions" || state === "relaunch") {
 		byId("preview", HTMLElement, root).hidden = false;
-		byId("preview-heading", HTMLElement, root).textContent = "Bike share · 6 columns · 3 notes";
+		byId("preview-heading", HTMLElement, root).textContent =
+			"Bike share · Table, 4 rows × 7 columns · 3 notes";
 		byId("preview-status", HTMLElement, root).textContent = "32 items included.";
 		showSamples(root, ["Find a bike", "Ride to work", "Report a fault"]);
 		showHeaders(root, [{ included: true, headers: { row: true, column: true } }]);
+	}
+	if (state === "cell") {
+		byId("preview", HTMLElement, root).hidden = false;
+		byId("preview-heading", HTMLElement, root).textContent = "Table, 3 rows × 3 columns";
+		byId("preview-status", HTMLElement, root).textContent = "13 items included.";
+		const note = root.createElement("li");
+		note.textContent = WHOLE_TABLE_NOTE;
+		byId("preview-notes", HTMLUListElement, root).append(note);
+		showHeaders(root, [{ included: true, headers: { row: true, column: false } }]);
 	}
 	if (state === "empty") {
 		byId("selection", HTMLElement, root).textContent = "Select the work you want feedback on.";
@@ -137,6 +150,7 @@ function drawReview(
 		ready: "",
 		versions: "",
 		relaunch: "",
+		cell: "",
 		feedback: "",
 		badges: "",
 		running: "",
@@ -161,7 +175,7 @@ function drawReview(
 		target: "new",
 		destination:
 			"Get feedback sends this preview to Team Wheelie. Only current members of the team can see it.",
-		canSubmit: state === "ready" || state === "versions" || state === "relaunch",
+		canSubmit: ["ready", "versions", "relaunch", "cell"].includes(state),
 		locked: false,
 		message: messages[state],
 		retry: false,
@@ -277,6 +291,25 @@ export const RemoveReviewButton = meta.story({
 		await expect(control).toBeVisible();
 		await expect(control).toHaveAccessibleName("Remove the review button from the selected work");
 		await expect(control.ownerDocument.getElementById("relaunch-status")).toHaveTextContent("");
+	},
+});
+/** One selected table cell: Hephaestus reads the whole table and says so in the preview. */
+export const TableCellSelected = meta.story({
+	render: () => panel("cell"),
+	play: async ({ canvas }) => {
+		const frame = canvas.getByTitle("FigJam panel");
+		if (!(frame instanceof HTMLIFrameElement)) {
+			throw new TypeError("Expected the panel frame");
+		}
+		const notes = await waitFor(() => {
+			const element = frame.contentDocument?.getElementById("preview-notes");
+			if (!element) {
+				throw new Error("Waiting for the preview");
+			}
+			return element;
+		});
+		await expect(notes).toBeVisible();
+		await expect(notes).toHaveTextContent(WHOLE_TABLE_NOTE);
 	},
 });
 export const Feedback = meta.story({ render: () => panel("feedback") });

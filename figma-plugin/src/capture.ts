@@ -135,6 +135,28 @@ export interface CaptureChoices {
 /** Nodes that hold other nodes. A section is an element; a group or a frame only gathers its children. */
 const GATHERING: ReadonlySet<string> = new Set(["SECTION", "GROUP", "FRAME"]);
 
+/** The nodes that `leafElement` turns into one element each. Every other leaf is left out and counted. */
+const LEAVES: ReadonlySet<string> = new Set(["CONNECTOR", "STICKY", "SHAPE_WITH_TEXT", "TEXT"]);
+
+/**
+ * How the capture reads a node, so that the selection summary counts what the capture sends: `gathers` reads the
+ * children (a section is also an element of its own), `table` is the table and its cells, `element` is one element,
+ * and `left-out` yields none and is not read below. A table without `cellAt` gives no cell text, so it is left out
+ * and counted, not sent with empty cells.
+ */
+export function readAs(node: {
+	readonly type: string;
+	readonly cellAt?: unknown;
+}): "gathers" | "table" | "element" | "left-out" {
+	if (GATHERING.has(node.type)) {
+		return "gathers";
+	}
+	if (node.type === "TABLE") {
+		return typeof node.cellAt === "function" ? "table" : "left-out";
+	}
+	return LEAVES.has(node.type) ? "element" : "left-out";
+}
+
 const TEXT_KINDS = { STICKY: "sticky", SHAPE_WITH_TEXT: "shape", TEXT: "text" } as const;
 
 /** One cell's id: a table cell has no node id of its own (PLUGIN-DESIGN § 3). */
@@ -413,6 +435,17 @@ export function captureSelection(
 			omit(counts, "NOT_CAPTURED", node.type);
 		}
 	};
+	const readTable = (node: CaptureNode, parent: string | null) => {
+		const table = tableElements(node, parent, choices);
+		const grid = gridOf(node);
+		elements.push(...table.elements);
+		for (let cell = 0; cell < table.excluded; cell += 1) {
+			omit(counts, "EXCLUDED", "TABLE_CELL");
+		}
+		if (grid !== null) {
+			grids.push(grid);
+		}
+	};
 	const read = (node: CaptureNode, parent: string | null) => {
 		if (node.visible === false) {
 			omit(counts, "HIDDEN", node.type);
@@ -422,7 +455,8 @@ export function captureSelection(
 			omit(counts, "EXCLUDED", node.type);
 			return;
 		}
-		if (GATHERING.has(node.type)) {
+		const how = readAs(node);
+		if (how === "gathers") {
 			// A group or a frame only gathers nodes: it adds no element, and its children keep its parent.
 			const childParent = node.type === "SECTION" ? node.id : parent;
 			if (node.type === "SECTION") {
@@ -444,19 +478,11 @@ export function captureSelection(
 			}
 			return;
 		}
-		if (node.type === "TABLE") {
-			const table = tableElements(node, parent, choices);
-			const grid = gridOf(node);
-			elements.push(...table.elements);
-			for (let cell = 0; cell < table.excluded; cell += 1) {
-				omit(counts, "EXCLUDED", "TABLE_CELL");
-			}
-			if (grid !== null) {
-				grids.push(grid);
-			}
+		if (how === "table") {
+			readTable(node, parent);
 			return;
 		}
-		const element = leafElement(node, parent);
+		const element = how === "element" ? leafElement(node, parent) : undefined;
 		if (element === undefined) {
 			// Images, media, embeds, stamps, widgets and drawings yield no element, and nothing below them is read.
 			omit(counts, leftOutAs(node), node.type);
