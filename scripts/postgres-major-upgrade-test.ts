@@ -149,7 +149,11 @@ function reportIndexCheck(): void {
 }
 
 /** Starts PostgreSQL on the volume, as the chart's StatefulSet does, and waits for the final server. */
-async function startPostgres(image: string, major?: "18" | "19"): Promise<void> {
+async function startPostgres(
+	image: string,
+	major?: "18" | "19",
+	user: "999:999" | "0:0" = "999:999",
+): Promise<void> {
 	docker(
 		"run",
 		"--detach",
@@ -159,9 +163,9 @@ async function startPostgres(image: string, major?: "18" | "19"): Promise<void> 
 		network,
 		"--network-alias",
 		"postgres",
-		// The chart runs the Pod as this user, so each directory on the volume is its own.
+		// The chart runs the Pod as 999, so each directory on the volume is its own.
 		"--user",
-		"999:999",
+		user,
 		"--volume",
 		`${volume}:${DATA}`,
 		// The image sizes its memory settings from this limit.
@@ -1014,6 +1018,40 @@ try {
 		) {
 			throw new Error("The return did not refuse an 18 cluster whose pg_control came back");
 		}
+	});
+
+	await part("Started as root, the image upgrades and runs as the postgres user", async () => {
+		// The image's own entrypoint and user, as Docker runs it without the chart.
+		const output = docker(
+			"run",
+			"--rm",
+			"--name",
+			`${runId}-upgrade`,
+			"--volume",
+			`${volume}:${DATA}`,
+			"--env",
+			"POSTGRES_USER=root",
+			"--env",
+			"HEPHAESTUS_POSTGRES_MAJOR=19",
+			"--env",
+			"HEPHAESTUS_POSTGRES_UPGRADE_MODE=link",
+			candidatePostgres,
+			"sh",
+			"-c",
+			'echo "The upgrade starts as uid $(id -u)"; exec upgrade-cluster.sh',
+		);
+		console.log(output);
+		if (!/starts as uid 0$/mu.test(output)) {
+			throw new Error("The image did not start as root");
+		}
+		const ownedByPostgres = `test -z "$(find ${DATA}/19 ${DATA}/hephaestus-major ! -user postgres)"`;
+		onVolume(ownedByPostgres);
+		await startPostgres(candidatePostgres, undefined, "0:0");
+		assertMajor("19", "the upgrade that root started");
+		assertContents(before, "The upgrade that root started");
+		stopPostgres();
+		onVolume(ownedByPostgres);
+		console.log("Root started the upgrade and the server, and the postgres user owns every file.");
 	});
 
 	step("Results");
