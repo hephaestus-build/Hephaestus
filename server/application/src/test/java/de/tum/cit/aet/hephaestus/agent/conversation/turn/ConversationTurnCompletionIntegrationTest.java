@@ -502,7 +502,7 @@ class ConversationTurnCompletionIntegrationTest extends AbstractWorkspaceIntegra
                 turn.getId(),
                 turn.getAttempt(),
                 Objects.requireNonNull(turn.getRunId()),
-                ConversationTurnAdmission.of(ADMITTED, Objects.requireNonNull(ADMITTED.priceSnapshot()))
+                ConversationTurnStarter.admission(ADMITTED, Objects.requireNonNull(ADMITTED.priceSnapshot()))
                         .toJson()));
     }
 

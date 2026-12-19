@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.agent.run.AgentRunRef;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agent.run.StaleRunException;
 import de.tum.cit.aet.hephaestus.agent.sandbox.claim.ConversationSandboxRevocations;
+import de.tum.cit.aet.hephaestus.agent.usage.LlmPriceJson;
 import de.tum.cit.aet.hephaestus.agent.usage.UsageSourceType;
 import de.tum.cit.aet.hephaestus.conversation.ConversationScopeFence;
 import de.tum.cit.aet.hephaestus.conversation.spi.ConversationTurnAccess;
@@ -276,7 +277,7 @@ class ProxyRoutingService {
                         caller.workspaceId(), caller.id(), caller.epoch(), caller.runId()))
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.CONFLICT, "This turn attempt no longer holds its lease"));
-        var admitted = ConversationTurnAdmission.read(turn.admission())
+        var admitted = ConversationTurnAdmission.read(turn.admission(), LlmPriceJson::isPrice)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "This turn attempt has no model"));
         var route = admitted.route();
         return new ProxyRouting(

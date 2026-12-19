@@ -12,8 +12,8 @@ import de.tum.cit.aet.hephaestus.agent.attempt.AttemptTokenVerifier;
 import de.tum.cit.aet.hephaestus.agent.catalog.LlmConnectionRepository;
 import de.tum.cit.aet.hephaestus.agent.catalog.LlmModelRepository;
 import de.tum.cit.aet.hephaestus.agent.conversation.ConversationLlmConfig;
-import de.tum.cit.aet.hephaestus.agent.conversation.turn.ConversationTurnAdmission;
 import de.tum.cit.aet.hephaestus.agent.conversation.turn.ConversationTurnCompletion;
+import de.tum.cit.aet.hephaestus.agent.conversation.turn.ConversationTurnStarter;
 import de.tum.cit.aet.hephaestus.agent.conversation.turn.ConversationTurnStarts;
 import de.tum.cit.aet.hephaestus.agent.conversation.turn.TurnRunsAdapter;
 import de.tum.cit.aet.hephaestus.agent.gateway.AgentGatewayErrorFixtures;
@@ -516,7 +516,7 @@ class ConversationTurnGatewayIntegrationTest extends AbstractWorkspaceIntegratio
                         turn.getId(),
                         turn.getAttempt(),
                         turn.getRunId(),
-                        ConversationTurnAdmission.of(llm, price).toJson());
+                        ConversationTurnStarter.admission(llm, price).toJson());
     }
 
     /** Each host endpoint, the body the host sends ({@code null} for none), and the status the gateway answers. */

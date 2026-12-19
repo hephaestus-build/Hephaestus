@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.agent.conversation.sandbox.TurnAttempt;
 import de.tum.cit.aet.hephaestus.agent.conversation.sandbox.TurnContextLoads;
 import de.tum.cit.aet.hephaestus.agent.conversation.turn.ConversationTurnAdmission;
 import de.tum.cit.aet.hephaestus.agent.conversation.turn.ConversationTurnEvidence;
+import de.tum.cit.aet.hephaestus.agent.run.model.RunModelStarts;
 import de.tum.cit.aet.hephaestus.agent.runtime.FeedbackWritingGuide;
 import de.tum.cit.aet.hephaestus.agent.runtime.PiRuntimeFactory;
 import de.tum.cit.aet.hephaestus.conversation.BasisSourceEdge;
@@ -61,10 +62,10 @@ public class ConversationTurnContexts {
     private final WorkspaceContextBuilder contextBuilder;
     private final AssessmentPort assessments;
     private final ConversationClaims feedback;
-    private final AccountDirectory accounts;
     private final ObjectMapper mapper;
     private final Clock clock;
     private final TurnContextLoads folder;
+    private final RunModelStarts models;
 
     public ConversationTurnContexts(
             ConversationContextPathBuilder paths,
@@ -75,10 +76,10 @@ public class ConversationTurnContexts {
             WorkspaceContextBuilder contextBuilder,
             AssessmentPort assessments,
             ConversationClaims feedback,
-            AccountDirectory accounts,
             ObjectMapper mapper,
             Clock clock,
-            TurnContextLoads folder) {
+            TurnContextLoads folder,
+            RunModelStarts models) {
         this.paths = paths;
         this.situations = situations;
         this.turns = turns;
@@ -87,10 +88,10 @@ public class ConversationTurnContexts {
         this.contextBuilder = contextBuilder;
         this.assessments = assessments;
         this.feedback = feedback;
-        this.accounts = accounts;
         this.mapper = mapper;
         this.clock = clock;
         this.folder = folder;
+        this.models = models;
     }
 
     /** The model a loop runs a turn with: the one the turn was admitted with. */
@@ -141,12 +142,12 @@ public class ConversationTurnContexts {
     Prepared context(TurnAttempt turn) {
         requireNoTransaction();
         ConversationTurnAdmission admitted = ConversationTurnAdmission.read(
-                        turns.admission(turn.workspaceId(), turn.turnId()))
+                        turns.admission(turn.workspaceId(), turn.turnId()), models::isPrice)
                 .orElseThrow(() ->
                         new IllegalStateException("Conversation turn " + turn.turnId() + " has no admitted model"));
         Access access = access(turn);
         boolean full = access == Access.FULL;
-        ZoneId zone = full ? zone(turn) : AccountDirectory.DEFAULT_TIME_ZONE;
+        ZoneId zone = full ? situations.zone(turn) : AccountDirectory.DEFAULT_TIME_ZONE;
         ConversationContextPathBuilder.TurnContext path = paths.forTurn(turn.workspaceId(), turn.turnId(), zone);
         var sources = new ArrayList<ConversationBasis.Source>();
         Map<String, byte[]> built = build(turn, path.questionEntryId(), zone, access, sources);
@@ -249,7 +250,8 @@ public class ConversationTurnContexts {
                 .map(item -> new Fetched(
                         mapper.writerWithDefaultPrettyPrinter()
                                 .writeValueAsString(ContextTimes.local(
-                                        item, everySurface ? zone(turn) : AccountDirectory.DEFAULT_TIME_ZONE)),
+                                        item,
+                                        everySurface ? situations.zone(turn) : AccountDirectory.DEFAULT_TIME_ZONE)),
                         Set.copyOf(repositories)));
     }
 
@@ -325,7 +327,7 @@ public class ConversationTurnContexts {
     public List<SearchHit> search(TurnAttempt turn, ConversationEntryService.SearchQuery query) {
         UUID main =
                 conversations.require(turn.workspaceId(), turn.conversationId()).rootId();
-        ZoneId zone = hasFullAccess(turn) ? zone(turn) : AccountDirectory.DEFAULT_TIME_ZONE;
+        ZoneId zone = hasFullAccess(turn) ? situations.zone(turn) : AccountDirectory.DEFAULT_TIME_ZONE;
         return entries.searchForTurn(turn.workspaceId(), turn.turnId(), query).stream()
                 .map(hit -> new SearchHit(
                         hit.entryId(),
@@ -337,10 +339,6 @@ public class ConversationTurnContexts {
                         hit.kind().name(),
                         hit.excerpt()))
                 .toList();
-    }
-
-    private ZoneId zone(TurnAttempt turn) {
-        return accounts.timeZone(turn.accountId()).orElse(AccountDirectory.DEFAULT_TIME_ZONE);
     }
 
     /** The turn's context documents, each time in them in the developer's zone ({@link ContextTimes}). */

@@ -55,6 +55,14 @@ public class TurnSituation {
     private final ConversationAnchors attachments;
     private final MemberAiRoutingAdapter routing;
 
+    /**
+     * The developer's time zone, which every time in a turn's context is in. Only a turn with full access may read it:
+     * a restricted turn uses {@link AccountDirectory#DEFAULT_TIME_ZONE}.
+     */
+    ZoneId zone(TurnAttempt turn) {
+        return accounts.timeZone(turn.accountId()).orElse(AccountDirectory.DEFAULT_TIME_ZONE);
+    }
+
     /** Neither workspace documents nor the grant categories require account identities or attachments. */
     String restricted(TurnAttempt turn, ZoneId zone) {
         String situation = situations.render(turn.workspaceId(), turn.turnId(), zone);

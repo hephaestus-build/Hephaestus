@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.agent.run.model.ModelRoute;
 import de.tum.cit.aet.hephaestus.agent.run.model.ModelTarget;
 import de.tum.cit.aet.hephaestus.agent.usage.AdmittedLlmModel;
 import de.tum.cit.aet.hephaestus.agent.usage.LlmAdmissionService;
+import de.tum.cit.aet.hephaestus.agent.usage.LlmPriceJson;
 import de.tum.cit.aet.hephaestus.agent.usage.LlmPriceSnapshot;
 import de.tum.cit.aet.hephaestus.agent.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.integration.core.spi.UsagePricingState;
@@ -120,6 +121,62 @@ class RunModelAdmissionAdapterTest extends BaseUnitTest {
         assertThat(frozen.protocol()).isEqualTo("openai-responses");
         assertThat(frozen.tier()).isEqualTo(DataHandlingTier.IN_HOUSE);
         assertThat(frozen.timeoutSeconds()).isEqualTo(600);
+    }
+
+    @Test
+    void shouldAdmitTheRoutesModelForATurnWithTheRatesItsAdmissionFroze() {
+        when(assignments.findByWorkspaceIdAndId(WORKSPACE_ID, ASSIGNMENT_ID)).thenReturn(Optional.of(assignment));
+        when(assignment.getTimeoutSeconds()).thenReturn(600);
+        when(admission.admit(assignment)).thenReturn(new AdmittedLlmModel(RESOLVED, REF, PRICE));
+
+        var admitted = models.admit(ROUTE);
+
+        assertThat(admitted.protocol()).isEqualTo("openai-responses");
+        assertThat(admitted.baseUrl()).isEqualTo("https://models.example/v1");
+        assertThat(admitted.upstreamModelId()).isEqualTo("model-1");
+        assertThat(admitted.contextWindow()).isEqualTo(16000);
+        assertThat(admitted.maxOutputTokens()).isEqualTo(1000);
+        assertThat(admitted.reasoningEffort()).isEqualTo(ReasoningEffort.HIGH);
+        assertThat(admitted.target()).isEqualTo(new ModelTarget(UsageFundingSource.WORKSPACE, 3L, 11L, WORKSPACE_ID));
+        assertThat(admitted.funding()).isEqualTo(UsageFundingSource.WORKSPACE);
+        assertThat(admitted.timeoutSeconds()).isEqualTo(600);
+        assertThat(admitted.price()).isEqualTo(LlmPriceJson.write(PRICE));
+        assertThat(models.isPrice(admitted.price())).isTrue();
+    }
+
+    @Test
+    void shouldChargeAnInstanceModelsAdmissionToTheInstancePurse() {
+        var instance = new LlmModelResolver.ConnectionRef(UsageFundingSource.INSTANCE, 4L, 9L, WORKSPACE_ID);
+        var instancePrice = new LlmPriceSnapshot(
+                UsageFundingSource.INSTANCE, UsagePricingState.NO_CHARGE, 2L, null, null, null, null, null);
+        when(assignments.findByWorkspaceIdAndId(WORKSPACE_ID, ASSIGNMENT_ID)).thenReturn(Optional.of(assignment));
+        when(admission.admit(assignment)).thenReturn(new AdmittedLlmModel(RESOLVED, instance, instancePrice));
+
+        var admitted = models.admit(ROUTE);
+
+        assertThat(admitted.funding()).isEqualTo(UsageFundingSource.INSTANCE);
+        assertThat(admitted.target().scope()).isEqualTo(UsageFundingSource.INSTANCE);
+    }
+
+    @Test
+    void shouldCostTokensAtTheRatesAnAdmissionFroze() {
+        assertThat(models.cost(LlmPriceJson.write(PRICE), 1_000_000, 100_000))
+                .hasValueSatisfying(cost -> assertThat(cost).isEqualByComparingTo("3.5"));
+        assertThat(models.cost(LlmPriceJson.write(LlmPriceSnapshot.unpricedInstance()), 1, 1))
+                .isEmpty();
+        assertThat(models.cost(mapper.createObjectNode().put("pricingState", "NOT_A_STATE"), 1, 1))
+                .isEmpty();
+        assertThat(models.cost(mapper.createObjectNode().put("fundingSource", "WORKSPACE"), 1, 1))
+                .as("a price that names no pricing state is not free")
+                .isEmpty();
+    }
+
+    @Test
+    void shouldRefuseToAdmitAnAssignmentOutsideTheRoutesWorkspace() {
+        when(assignments.findByWorkspaceIdAndId(WORKSPACE_ID, ASSIGNMENT_ID)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> models.admit(ROUTE)).isInstanceOf(LlmModelUnavailableException.class);
+        verify(admission, never()).admit(assignment);
     }
 
     @Test
