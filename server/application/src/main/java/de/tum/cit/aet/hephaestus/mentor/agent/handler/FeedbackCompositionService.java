@@ -16,7 +16,6 @@ import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackCompositionContext
 import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackDraft;
 import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackHistoryQuery;
 import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackRepair;
-import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackStore;
 import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackStore.PageAnswerWindow;
 import de.tum.cit.aet.hephaestus.mentor.practices.spi.PracticePageDecision;
@@ -30,6 +29,7 @@ import de.tum.cit.aet.hephaestus.reviews.agent.handler.AdmissionConflictExceptio
 import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.practices.review.ProductReferenceQuery;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.AdmittedResultSnapshot;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ResultHistoryEntry;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ResultHistoryQuery;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ResultOutcome;

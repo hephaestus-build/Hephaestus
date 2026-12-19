@@ -14,12 +14,12 @@ import de.tum.cit.aet.hephaestus.mentor.practices.feedback.text.ComposedFeedback
 import de.tum.cit.aet.hephaestus.mentor.practices.spi.ConversationDecision;
 import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackBasisInput;
 import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackDraft;
-import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackStore.PageAnswerWindow;
 import de.tum.cit.aet.hephaestus.practices.PracticeVersionRepository;
 import de.tum.cit.aet.hephaestus.reviews.practices.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.practices.result.ResultRepository;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewSnapshotQuery;
 import de.tum.cit.aet.hephaestus.work.integration.core.spi.CopyCapability;

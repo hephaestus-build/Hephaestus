@@ -2,11 +2,11 @@ package de.tum.cit.aet.hephaestus.reviews.practices.result;
 
 import de.tum.cit.aet.hephaestus.delivery.practices.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.mentor.practices.feedback.FeedbackDisplayEvidence;
-import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackResolution;
-import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackState;
-import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackUsefulness;
 import de.tum.cit.aet.hephaestus.reviews.practices.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.practices.review.TeamAudience;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.FeedbackResolution;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.FeedbackState;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.FeedbackUsefulness;
 import de.tum.cit.aet.hephaestus.workspaces.practices.spi.FeedbackDestination;
 import java.time.Instant;
 import java.util.Collection;

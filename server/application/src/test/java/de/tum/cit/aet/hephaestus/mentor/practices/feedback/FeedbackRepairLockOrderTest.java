@@ -10,9 +10,9 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackBasisInput;
 import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackDraft;
-import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.practices.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.practices.review.ReviewRepository;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.workspaces.practices.spi.FeedbackDestination;
 import java.util.List;
 import java.util.Map;

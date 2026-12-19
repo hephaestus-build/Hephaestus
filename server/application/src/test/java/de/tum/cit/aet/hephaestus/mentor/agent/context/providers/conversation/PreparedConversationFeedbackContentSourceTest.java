@@ -11,7 +11,7 @@ import de.tum.cit.aet.hephaestus.agentruns.context.HistoryCopy;
 import de.tum.cit.aet.hephaestus.agentruns.practices.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackHistoryEntry;
 import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackHistoryQuery;
-import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackState;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.ConversationContextRequest;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.ConversationContextRequest.Access;

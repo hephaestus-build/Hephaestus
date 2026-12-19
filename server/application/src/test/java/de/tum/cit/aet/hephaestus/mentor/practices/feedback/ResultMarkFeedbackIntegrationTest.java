@@ -3,9 +3,9 @@ package de.tum.cit.aet.hephaestus.mentor.practices.feedback;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.delivery.practices.spi.FeedbackCopyState;
-import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.reviews.practices.result.ResultMarkService;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ResultMarkChanged;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ResultMarkKind;
 import de.tum.cit.aet.hephaestus.workspaces.practices.spi.FeedbackDestination;

@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.mentor.practices.feedback;
 
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.practices.feedback.dto.ReviewFeedbackCountsDTO;
 import de.tum.cit.aet.hephaestus.reviews.practices.review.ReviewFeedbackCounts;
 import de.tum.cit.aet.hephaestus.reviews.practices.review.TeamContent;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.FeedbackState;
 import java.util.Collection;
 import java.util.EnumMap;
 import java.util.HashMap;

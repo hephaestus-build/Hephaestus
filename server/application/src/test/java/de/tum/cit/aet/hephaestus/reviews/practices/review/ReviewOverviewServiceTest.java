@@ -9,7 +9,6 @@ import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.withSettings;
 
 import de.tum.cit.aet.hephaestus.core.time.TimeRange;
-import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.practices.PracticeRepository;
 import de.tum.cit.aet.hephaestus.practices.model.Practice;
 import de.tum.cit.aet.hephaestus.practices.model.PracticeVersion;
@@ -19,6 +18,7 @@ import de.tum.cit.aet.hephaestus.reviews.practices.review.ReviewOverviewReposito
 import de.tum.cit.aet.hephaestus.reviews.practices.review.ReviewOverviewRepository.OutcomeCount;
 import de.tum.cit.aet.hephaestus.reviews.practices.review.ReviewOverviewRepository.StatusCount;
 import de.tum.cit.aet.hephaestus.reviews.practices.review.dto.ReviewPracticeCountsDTO;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;

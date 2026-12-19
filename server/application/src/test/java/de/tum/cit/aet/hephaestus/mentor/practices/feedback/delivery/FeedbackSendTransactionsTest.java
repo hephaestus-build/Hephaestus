@@ -40,9 +40,9 @@ import de.tum.cit.aet.hephaestus.mentor.practices.feedback.delivery.CopyCorrecti
 import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackCheck;
 import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackCheckFacts;
 import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackCheckStage;
-import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.reviews.practices.review.ReviewRepository;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.work.integration.core.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.integration.core.spi.LiveHead;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;

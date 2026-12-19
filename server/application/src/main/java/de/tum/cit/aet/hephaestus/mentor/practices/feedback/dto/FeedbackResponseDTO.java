@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.mentor.practices.feedback.dto;
 
 import de.tum.cit.aet.hephaestus.mentor.practices.feedback.response.FeedbackResponse;
-import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackResolution;
-import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackUsefulness;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.FeedbackResolution;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.FeedbackUsefulness;
 import java.time.Instant;
 import org.jspecify.annotations.Nullable;
 

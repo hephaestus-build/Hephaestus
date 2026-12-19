@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.practices.feedback.dto;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
-import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackState;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.workspaces.practices.spi.FeedbackDestination;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;

@@ -23,10 +23,10 @@ import de.tum.cit.aet.hephaestus.mentor.practices.feedback.dto.OwnFeedbackCopyRe
 import de.tum.cit.aet.hephaestus.mentor.practices.feedback.page.PracticePageFeedbackService;
 import de.tum.cit.aet.hephaestus.mentor.practices.feedback.page.PracticePageWords;
 import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackCheckStage;
-import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.reviews.practices.review.ProductReferenceQuery;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.CurrentDeveloperLookup;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.work.integration.core.api.ItemRefDTO;
 import de.tum.cit.aet.hephaestus.workspaces.practices.spi.FeedbackDestination;
 import java.nio.charset.StandardCharsets;
