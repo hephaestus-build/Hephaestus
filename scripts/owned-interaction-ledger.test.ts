@@ -18,13 +18,14 @@ void test("sums each kind and the files per directory, with a total row", () => 
 			"src/routes/__root.tsx": { keydown: 2 },
 			"src/components/ui/button.tsx": { keydown: 2, aria: 1 },
 			"src/components/ui/breadcrumb.tsx": { aria: 1, role: 1 },
+			"src/components/ui/tree.tsx": { part: 1 },
 		}),
 		[
-			"| Directory | keydown | focus | aria | role | files |",
-			"| --- | ---: | ---: | ---: | ---: | ---: |",
-			"| `components/ui` | 2 | 0 | 2 | 1 | 2 |",
-			"| `routes` | 2 | 0 | 0 | 0 | 1 |",
-			"| **Total** | 4 | 0 | 2 | 1 | 3 |",
+			"| Directory | keydown | focus | aria | role | part | files |",
+			"| --- | ---: | ---: | ---: | ---: | ---: | ---: |",
+			"| `components/ui` | 2 | 0 | 2 | 1 | 1 | 3 |",
+			"| `routes` | 2 | 0 | 0 | 0 | 0 | 1 |",
+			"| **Total** | 4 | 0 | 2 | 1 | 1 | 4 |",
 		].join("\n"),
 	);
 });

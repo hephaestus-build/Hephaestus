@@ -51,8 +51,44 @@ ruleTester.run("owned-interaction", ownedInteraction, {
 		}),
 		// Another file's entry does not apply here.
 		at("const g = 1;", { "src/components/other/Other.tsx": { focus: 1 } }),
+		// A name passed to a UI SDK part replaces its own (`@ui-sdk/react` docs, parts-and-composition.md).
+		at(
+			'import { Tabs } from "@ui-sdk/react/tabs";\nconst h = <Tabs.List aria-label="Sections" aria-labelledby={id} aria-description="Practice areas" className="flex" />;',
+		),
+		// Our own elements and components keep their `data-slot`, roles and ARIA names.
+		at(
+			'import { Button } from "@/components/ui/button";\nconst i = <><div data-slot="card" role="region" aria-hidden /><Button data-slot="action" aria-describedby={hint} /></>;',
+		),
+		// Another UI SDK package is not a part.
+		at(
+			'import { shortcut } from "@ui-sdk/core/shortcuts";\nconst j = <shortcut.Hint aria-hidden />;',
+		),
+		// Usage that a UI SDK docs page writes itself (scroll-area.md), also under another local name.
+		at(
+			'import { ScrollAreaViewport as Viewport } from "@ui-sdk/react/scroll-area";\nconst m = <Viewport role="region" aria-label="Messages" />;',
+		),
+		// State through the part's props, not its attributes.
+		at('import { Toggle } from "@ui-sdk/react/toggle";\nconst k = <Toggle pressed={on} />;'),
+		// The baseline allows the part attributes the file has.
+		at(
+			'import { Tree } from "@ui-sdk/react/tree";\nconst l = <Tree.Item aria-describedby={id} />;',
+			{
+				"src/components/example/Example.tsx": { part: 1 },
+			},
+		),
 	],
 	invalid: [
+		{
+			// The allowlist names one part and one value: another value, another part or a runtime role still counts.
+			...at(
+				'import { ScrollArea, ScrollAreaViewport } from "@ui-sdk/react/scroll-area";\nconst a = <><ScrollAreaViewport role="list" /><ScrollArea role="region" /><ScrollAreaViewport role={role} /></>;',
+			),
+			errors: [
+				{ messageId: "part", line: 2, column: 33 },
+				{ messageId: "part", line: 2, column: 59 },
+				{ messageId: "part", line: 2, column: 95 },
+			],
+		},
 		{
 			...at("const a = <div onKeyDown={handle} onKeyUpCapture={handle} />;"),
 			errors: [
@@ -108,6 +144,50 @@ ruleTester.run("owned-interaction", ownedInteraction, {
 			errors: [
 				{ messageId: "role", line: 1, column: 16 },
 				{ messageId: "role", line: 2, column: 15 },
+			],
+		},
+		{
+			...at(
+				'import { PaginationList as List } from "@ui-sdk/react/pagination";\nconst a = <List data-slot="pagination-list" role="list" aria-hidden="true" aria-describedby={id} />;',
+			),
+			errors: [
+				{ messageId: "part", line: 2, column: 17 },
+				{ messageId: "part", line: 2, column: 45 },
+				{ messageId: "part", line: 2, column: 57 },
+				{ messageId: "part", line: 2, column: 76 },
+			],
+		},
+		{
+			// A namespace import and a member element: `Tabs.Tab` is a part of `@ui-sdk/react/tabs`.
+			...at(
+				'import * as Tabs from "@ui-sdk/react/tabs";\nconst a = <Tabs.Tab aria-selected={on} role="tab" />;',
+			),
+			errors: [
+				{ messageId: "part", line: 2, column: 21 },
+				{ messageId: "part", line: 2, column: 40 },
+			],
+		},
+		{
+			// The package root counts too, and an import after its use still marks the part.
+			...at(
+				'const a = <ScrollArea role="region" aria-label="Messages" />;\nimport { ScrollArea } from "@ui-sdk/react";',
+			),
+			errors: [{ messageId: "part", line: 1, column: 23 }],
+		},
+		{
+			// State ARIA on a part counts once, as `part`, and not again as `aria`.
+			...at(
+				'import { Button } from "@ui-sdk/react/button";\nconst a = <Button aria-pressed={on} />;',
+				{ "src/components/example/Example.tsx": { aria: 1 } },
+			),
+			errors: [
+				{
+					messageId: "stale",
+					data: { allowed: "1", kind: "aria", found: "0" },
+					line: 1,
+					column: 1,
+				},
+				{ messageId: "part", line: 2, column: 19 },
 			],
 		},
 		{

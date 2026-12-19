@@ -32,7 +32,6 @@ function Pagination({
 	return (
 		<PaginationPrimitive
 			aria-label={ariaLabel}
-			data-slot="pagination"
 			className={cn("mx-auto flex w-full justify-center", className)}
 			{...props}
 		/>
@@ -45,7 +44,6 @@ function PaginationList({
 }: Omit<ComponentProps<typeof PaginationListPrimitive>, "className"> & { className?: string }) {
 	return (
 		<PaginationListPrimitive
-			data-slot="pagination-list"
 			className={cn("flex flex-wrap items-center justify-center gap-x-0.5 gap-y-1", className)}
 			{...props}
 		/>
@@ -106,14 +104,13 @@ function PaginationNext({
 	);
 }
 
-/** UI SDK gives the ellipsis no `data-slot`, and hides it from screen readers. */
+/** UI SDK hides the ellipsis from screen readers. */
 function PaginationEllipsis({
 	className,
 	...props
 }: Styled<ComponentProps<typeof PaginationEllipsisPrimitive>>) {
 	return (
 		<PaginationEllipsisPrimitive
-			data-slot="pagination-ellipsis"
 			className={cn(
 				"flex size-8 items-center justify-center [&_svg:not([class*='size-'])]:size-4",
 				className,
