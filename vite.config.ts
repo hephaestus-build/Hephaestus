@@ -33,8 +33,11 @@ const run = (
 	command: string | string[],
 	{ cwd, dependsOn = [] }: { cwd?: string; dependsOn?: string[] } = {},
 ) => ({ command, cwd, dependsOn, cache: false as const });
-type CacheableCommand<Command extends string> =
-	Command extends `${string}vp ${"run" | "exec"}${string}` ? never : Command;
+type CacheableCommand<Command extends string> = Command extends
+	| `${string}vp ${"run" | "exec"}${string}`
+	| `${string}tsc${"" | ` ${string}`}`
+	? never
+	: Command;
 // pnpm rewrites node_modules/.modules.yaml on every install; no verdict reads it.
 const cached = <Command extends string>(command: CacheableCommand<Command>) => ({
 	command,
@@ -48,11 +51,19 @@ const cachedOn = <Command extends string>(
 	input: string[],
 	{ env = [], dependsOn = [] }: { env?: string[]; dependsOn?: string[] } = {},
 ) => ({ command, cache: { input, output: [], env }, dependsOn });
-// A rejection nothing exercises stops rejecting: these two calls must not compile.
+// A rejection nothing exercises stops rejecting: these four calls must not compile.
 // @ts-expect-error `vp run <task>` resolves to another node, which the runner never caches
 void cached("vp run check");
 // @ts-expect-error `vp exec` runs a bundled binary the runner does not fingerprint, wherever it sits
 void cachedOn("node scripts/x.ts && vp exec oxlint .", ["package.json"]);
+// @ts-expect-error TypeScript 7 compiles in a native program. On macOS the tracker does not see
+// what it reads, so a cached verdict replays after an edit. A list of inputs goes stale at the next
+// import across trees.
+void cached("tsc -p tsconfig.json --noEmit");
+// @ts-expect-error a bare `tsc` is the same compiler
+void cached("tsc");
+// Each `tsc` type check runs every time.
+const tsc = (project: string) => run(`tsc -p ${project} --noEmit`);
 // No command of its own: runs its dependencies in parallel and fails when any of them fails.
 const group = (dependsOn: readonly string[]) => ({
 	command: [],
@@ -355,7 +366,7 @@ export default defineConfig({
 			// `vp check` is format plus lint; the format half is `gate:webapp-format`, so one failure
 			// stays one verdict.
 			"gate:webapp": cached("vp -C webapp check --no-fmt"),
-			"gate:webapp-api-typecheck": cached("tsc -p webapp/tsconfig.api.json --noEmit"),
+			"gate:webapp-api-typecheck": tsc("webapp/tsconfig.api.json"),
 			"gate:webapp-format": cached(`vp fmt --check ${webappSources}`),
 			"gate:components": run([
 				"node scripts/check-presentational-components.ts",
@@ -382,7 +393,7 @@ export default defineConfig({
 
 			// Chrome extension
 			"gate:extension": cached("vp -C extension check --no-fmt"),
-			"gate:extension-api-typecheck": cached("tsc -p extension/tsconfig.api.json --noEmit"),
+			"gate:extension-api-typecheck": tsc("extension/tsconfig.api.json"),
 			"gate:extension-format": cached(`vp fmt --check ${extensionSources}`),
 			"verification:extension-tests": run([
 				"vp run test:extension",
@@ -406,9 +417,9 @@ export default defineConfig({
 			"gate:agents-format": cached(`vp fmt --check ${agentSources}`),
 			"gate:config-format": cached(configFormatCommand("--check")),
 			"gate:agents-lint": run(`vp exec oxlint ${oxlintFormat}${oxlintTargets}`),
-			"gate:agents-typecheck": cached("tsc -p tsconfig.node.json --noEmit"),
-			"gate:scripts-typecheck": cached("tsc -p scripts/tsconfig.json --noEmit"),
-			"gate:figma-plugin-typecheck": cached("tsc -p figma-plugin/tsconfig.json --noEmit"),
+			"gate:agents-typecheck": tsc("tsconfig.node.json"),
+			"gate:scripts-typecheck": tsc("scripts/tsconfig.json"),
+			"gate:figma-plugin-typecheck": tsc("figma-plugin/tsconfig.json"),
 			// Figma's own rules for the plugin (`figma-plugin/eslint.config.ts`). ESLint is the plugin's dependency, so it runs there.
 			"gate:figma-plugin-lint": run("vp run --filter figma-plugin lint"),
 			"gate:owned-code": run("node scripts/owned-source-sbom.ts"),
