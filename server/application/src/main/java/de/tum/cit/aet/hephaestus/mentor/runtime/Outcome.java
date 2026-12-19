@@ -1,15 +1,38 @@
 package de.tum.cit.aet.hephaestus.mentor.runtime;
 
 import de.tum.cit.aet.hephaestus.conversation.spi.TeamPost;
+import de.tum.cit.aet.hephaestus.core.StorableText;
 import de.tum.cit.aet.hephaestus.mentor.spi.BasisRef;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDraft;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
 
-/** What the holder of a lease reports when it ends the attempt (R2 § 3). R2 stores no answer text. */
+/**
+ * What the holder of a lease reports when it ends the attempt (R2 § 3). The outcome log keeps no answer text.
+ * The commit stores the text in the person's place with the answer effect.
+ */
 public sealed interface Outcome {
-    /** A question was answered from {@code basis}. */
-    record Answered(@Nullable BasisRef basis) implements Outcome {}
+    /**
+     * A question was answered from {@code basis}. The text is checked here, before the commit, because PostgreSQL
+     * refuses a NUL character: an insert that throws would roll the commit back and spend the request's attempts.
+     */
+    record Answered(@Nullable BasisRef basis, String text) implements Outcome {
+        /** The most code points that one answer stores. */
+        public static final int MAX_TEXT = 4_000;
+
+        public Answered {
+            if (text.isBlank()) throw new IllegalArgumentException("An answer has text");
+            if (text.codePointCount(0, text.length()) > MAX_TEXT)
+                throw new IllegalArgumentException("An answer has at most " + MAX_TEXT + " code points");
+            if (!StorableText.isStorable(text)) throw new IllegalArgumentException("An answer has storable text");
+        }
+
+        /** A rejected commit can name the outcome in an exception. */
+        @Override
+        public String toString() {
+            return "Answered[basis=" + basis + "]";
+        }
+    }
 
     /**
      * A member's question in a team review's discussion was answered with {@code post}, which rests on everything that

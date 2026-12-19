@@ -193,7 +193,6 @@ import type {
 	ReadSupportShareResponse,
 	RecheckFeedbackDeliveryResponse,
 	RecordTeamDecisionResponse,
-	RedeemHostPairingResponse,
 	RefreshClientSessionResponse,
 	RefreshHostSessionResponse,
 	RefusedCardCommand,
@@ -836,19 +835,6 @@ export const createHostPairingResponseTransformer = async (
 	data: any,
 ): Promise<CreateHostPairingResponse> => {
 	data = hostPairingSchemaResponseTransformer(data);
-	return data;
-};
-
-const hostSessionSchemaResponseTransformer = (data: any) => {
-	data.accessTokenExpiresAt = new Date(data.accessTokenExpiresAt);
-	data.sessionExpiresAt = new Date(data.sessionExpiresAt);
-	return data;
-};
-
-export const redeemHostPairingResponseTransformer = async (
-	data: any,
-): Promise<RedeemHostPairingResponse> => {
-	data = hostSessionSchemaResponseTransformer(data);
 	return data;
 };
 
@@ -2819,15 +2805,56 @@ const feedbackCardSchemaResponseTransformer = (data: any) => {
 			}
 			if (value) {
 				if (value.pendingCommand) {
-					if (value.pendingCommand.confirmedAt) {
-						value.pendingCommand.confirmedAt = new Date(value.pendingCommand.confirmedAt);
+					if (value.pendingCommand.state === "PENDING") {
+						if (value.pendingCommand) {
+							if (value.pendingCommand.confirmedAt) {
+								value.pendingCommand.confirmedAt = new Date(value.pendingCommand.confirmedAt);
+							}
+						}
 					}
 				}
 			}
 			if (value) {
 				if (value.pendingCommand) {
-					if (value.pendingCommand.settledAt) {
-						value.pendingCommand.settledAt = new Date(value.pendingCommand.settledAt);
+					if (value.pendingCommand.state === "DONE") {
+						if (value.pendingCommand) {
+							if (value.pendingCommand.confirmedAt) {
+								value.pendingCommand.confirmedAt = new Date(value.pendingCommand.confirmedAt);
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.pendingCommand) {
+					if (value.pendingCommand.state === "DONE") {
+						if (value.pendingCommand) {
+							if (value.pendingCommand.settledAt) {
+								value.pendingCommand.settledAt = new Date(value.pendingCommand.settledAt);
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.pendingCommand) {
+					if (value.pendingCommand.state === "REFUSED") {
+						if (value.pendingCommand) {
+							if (value.pendingCommand.confirmedAt) {
+								value.pendingCommand.confirmedAt = new Date(value.pendingCommand.confirmedAt);
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.pendingCommand) {
+					if (value.pendingCommand.state === "REFUSED") {
+						if (value.pendingCommand) {
+							if (value.pendingCommand.settledAt) {
+								value.pendingCommand.settledAt = new Date(value.pendingCommand.settledAt);
+							}
+						}
 					}
 				}
 			}
@@ -2847,15 +2874,56 @@ const feedbackCardSchemaResponseTransformer = (data: any) => {
 			}
 			if (value) {
 				if (value.pendingCommand) {
-					if (value.pendingCommand.confirmedAt) {
-						value.pendingCommand.confirmedAt = new Date(value.pendingCommand.confirmedAt);
+					if (value.pendingCommand.state === "PENDING") {
+						if (value.pendingCommand) {
+							if (value.pendingCommand.confirmedAt) {
+								value.pendingCommand.confirmedAt = new Date(value.pendingCommand.confirmedAt);
+							}
+						}
 					}
 				}
 			}
 			if (value) {
 				if (value.pendingCommand) {
-					if (value.pendingCommand.settledAt) {
-						value.pendingCommand.settledAt = new Date(value.pendingCommand.settledAt);
+					if (value.pendingCommand.state === "DONE") {
+						if (value.pendingCommand) {
+							if (value.pendingCommand.confirmedAt) {
+								value.pendingCommand.confirmedAt = new Date(value.pendingCommand.confirmedAt);
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.pendingCommand) {
+					if (value.pendingCommand.state === "DONE") {
+						if (value.pendingCommand) {
+							if (value.pendingCommand.settledAt) {
+								value.pendingCommand.settledAt = new Date(value.pendingCommand.settledAt);
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.pendingCommand) {
+					if (value.pendingCommand.state === "REFUSED") {
+						if (value.pendingCommand) {
+							if (value.pendingCommand.confirmedAt) {
+								value.pendingCommand.confirmedAt = new Date(value.pendingCommand.confirmedAt);
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.pendingCommand) {
+					if (value.pendingCommand.state === "REFUSED") {
+						if (value.pendingCommand) {
+							if (value.pendingCommand.settledAt) {
+								value.pendingCommand.settledAt = new Date(value.pendingCommand.settledAt);
+							}
+						}
 					}
 				}
 			}
@@ -2870,15 +2938,56 @@ const feedbackCardSchemaResponseTransformer = (data: any) => {
 			}
 			if (value) {
 				if (value.pendingCommand) {
-					if (value.pendingCommand.confirmedAt) {
-						value.pendingCommand.confirmedAt = new Date(value.pendingCommand.confirmedAt);
+					if (value.pendingCommand.state === "PENDING") {
+						if (value.pendingCommand) {
+							if (value.pendingCommand.confirmedAt) {
+								value.pendingCommand.confirmedAt = new Date(value.pendingCommand.confirmedAt);
+							}
+						}
 					}
 				}
 			}
 			if (value) {
 				if (value.pendingCommand) {
-					if (value.pendingCommand.settledAt) {
-						value.pendingCommand.settledAt = new Date(value.pendingCommand.settledAt);
+					if (value.pendingCommand.state === "DONE") {
+						if (value.pendingCommand) {
+							if (value.pendingCommand.confirmedAt) {
+								value.pendingCommand.confirmedAt = new Date(value.pendingCommand.confirmedAt);
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.pendingCommand) {
+					if (value.pendingCommand.state === "DONE") {
+						if (value.pendingCommand) {
+							if (value.pendingCommand.settledAt) {
+								value.pendingCommand.settledAt = new Date(value.pendingCommand.settledAt);
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.pendingCommand) {
+					if (value.pendingCommand.state === "REFUSED") {
+						if (value.pendingCommand) {
+							if (value.pendingCommand.confirmedAt) {
+								value.pendingCommand.confirmedAt = new Date(value.pendingCommand.confirmedAt);
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.pendingCommand) {
+					if (value.pendingCommand.state === "REFUSED") {
+						if (value.pendingCommand) {
+							if (value.pendingCommand.settledAt) {
+								value.pendingCommand.settledAt = new Date(value.pendingCommand.settledAt);
+							}
+						}
 					}
 				}
 			}
@@ -2898,15 +3007,56 @@ const feedbackCardSchemaResponseTransformer = (data: any) => {
 			}
 			if (value) {
 				if (value.pendingCommand) {
-					if (value.pendingCommand.confirmedAt) {
-						value.pendingCommand.confirmedAt = new Date(value.pendingCommand.confirmedAt);
+					if (value.pendingCommand.state === "PENDING") {
+						if (value.pendingCommand) {
+							if (value.pendingCommand.confirmedAt) {
+								value.pendingCommand.confirmedAt = new Date(value.pendingCommand.confirmedAt);
+							}
+						}
 					}
 				}
 			}
 			if (value) {
 				if (value.pendingCommand) {
-					if (value.pendingCommand.settledAt) {
-						value.pendingCommand.settledAt = new Date(value.pendingCommand.settledAt);
+					if (value.pendingCommand.state === "DONE") {
+						if (value.pendingCommand) {
+							if (value.pendingCommand.confirmedAt) {
+								value.pendingCommand.confirmedAt = new Date(value.pendingCommand.confirmedAt);
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.pendingCommand) {
+					if (value.pendingCommand.state === "DONE") {
+						if (value.pendingCommand) {
+							if (value.pendingCommand.settledAt) {
+								value.pendingCommand.settledAt = new Date(value.pendingCommand.settledAt);
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.pendingCommand) {
+					if (value.pendingCommand.state === "REFUSED") {
+						if (value.pendingCommand) {
+							if (value.pendingCommand.confirmedAt) {
+								value.pendingCommand.confirmedAt = new Date(value.pendingCommand.confirmedAt);
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.pendingCommand) {
+					if (value.pendingCommand.state === "REFUSED") {
+						if (value.pendingCommand) {
+							if (value.pendingCommand.settledAt) {
+								value.pendingCommand.settledAt = new Date(value.pendingCommand.settledAt);
+							}
+						}
 					}
 				}
 			}
@@ -2937,15 +3087,56 @@ const feedbackCardSchemaResponseTransformer = (data: any) => {
 			}
 			if (value) {
 				if (value.pendingCommand) {
-					if (value.pendingCommand.confirmedAt) {
-						value.pendingCommand.confirmedAt = new Date(value.pendingCommand.confirmedAt);
+					if (value.pendingCommand.state === "PENDING") {
+						if (value.pendingCommand) {
+							if (value.pendingCommand.confirmedAt) {
+								value.pendingCommand.confirmedAt = new Date(value.pendingCommand.confirmedAt);
+							}
+						}
 					}
 				}
 			}
 			if (value) {
 				if (value.pendingCommand) {
-					if (value.pendingCommand.settledAt) {
-						value.pendingCommand.settledAt = new Date(value.pendingCommand.settledAt);
+					if (value.pendingCommand.state === "DONE") {
+						if (value.pendingCommand) {
+							if (value.pendingCommand.confirmedAt) {
+								value.pendingCommand.confirmedAt = new Date(value.pendingCommand.confirmedAt);
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.pendingCommand) {
+					if (value.pendingCommand.state === "DONE") {
+						if (value.pendingCommand) {
+							if (value.pendingCommand.settledAt) {
+								value.pendingCommand.settledAt = new Date(value.pendingCommand.settledAt);
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.pendingCommand) {
+					if (value.pendingCommand.state === "REFUSED") {
+						if (value.pendingCommand) {
+							if (value.pendingCommand.confirmedAt) {
+								value.pendingCommand.confirmedAt = new Date(value.pendingCommand.confirmedAt);
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.pendingCommand) {
+					if (value.pendingCommand.state === "REFUSED") {
+						if (value.pendingCommand) {
+							if (value.pendingCommand.settledAt) {
+								value.pendingCommand.settledAt = new Date(value.pendingCommand.settledAt);
+							}
+						}
 					}
 				}
 			}
@@ -2965,15 +3156,56 @@ const feedbackCardSchemaResponseTransformer = (data: any) => {
 			}
 			if (value) {
 				if (value.pendingCommand) {
-					if (value.pendingCommand.confirmedAt) {
-						value.pendingCommand.confirmedAt = new Date(value.pendingCommand.confirmedAt);
+					if (value.pendingCommand.state === "PENDING") {
+						if (value.pendingCommand) {
+							if (value.pendingCommand.confirmedAt) {
+								value.pendingCommand.confirmedAt = new Date(value.pendingCommand.confirmedAt);
+							}
+						}
 					}
 				}
 			}
 			if (value) {
 				if (value.pendingCommand) {
-					if (value.pendingCommand.settledAt) {
-						value.pendingCommand.settledAt = new Date(value.pendingCommand.settledAt);
+					if (value.pendingCommand.state === "DONE") {
+						if (value.pendingCommand) {
+							if (value.pendingCommand.confirmedAt) {
+								value.pendingCommand.confirmedAt = new Date(value.pendingCommand.confirmedAt);
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.pendingCommand) {
+					if (value.pendingCommand.state === "DONE") {
+						if (value.pendingCommand) {
+							if (value.pendingCommand.settledAt) {
+								value.pendingCommand.settledAt = new Date(value.pendingCommand.settledAt);
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.pendingCommand) {
+					if (value.pendingCommand.state === "REFUSED") {
+						if (value.pendingCommand) {
+							if (value.pendingCommand.confirmedAt) {
+								value.pendingCommand.confirmedAt = new Date(value.pendingCommand.confirmedAt);
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.pendingCommand) {
+					if (value.pendingCommand.state === "REFUSED") {
+						if (value.pendingCommand) {
+							if (value.pendingCommand.settledAt) {
+								value.pendingCommand.settledAt = new Date(value.pendingCommand.settledAt);
+							}
+						}
 					}
 				}
 			}
@@ -2993,15 +3225,56 @@ const feedbackCardSchemaResponseTransformer = (data: any) => {
 			}
 			if (value) {
 				if (value.pendingCommand) {
-					if (value.pendingCommand.confirmedAt) {
-						value.pendingCommand.confirmedAt = new Date(value.pendingCommand.confirmedAt);
+					if (value.pendingCommand.state === "PENDING") {
+						if (value.pendingCommand) {
+							if (value.pendingCommand.confirmedAt) {
+								value.pendingCommand.confirmedAt = new Date(value.pendingCommand.confirmedAt);
+							}
+						}
 					}
 				}
 			}
 			if (value) {
 				if (value.pendingCommand) {
-					if (value.pendingCommand.settledAt) {
-						value.pendingCommand.settledAt = new Date(value.pendingCommand.settledAt);
+					if (value.pendingCommand.state === "DONE") {
+						if (value.pendingCommand) {
+							if (value.pendingCommand.confirmedAt) {
+								value.pendingCommand.confirmedAt = new Date(value.pendingCommand.confirmedAt);
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.pendingCommand) {
+					if (value.pendingCommand.state === "DONE") {
+						if (value.pendingCommand) {
+							if (value.pendingCommand.settledAt) {
+								value.pendingCommand.settledAt = new Date(value.pendingCommand.settledAt);
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.pendingCommand) {
+					if (value.pendingCommand.state === "REFUSED") {
+						if (value.pendingCommand) {
+							if (value.pendingCommand.confirmedAt) {
+								value.pendingCommand.confirmedAt = new Date(value.pendingCommand.confirmedAt);
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.pendingCommand) {
+					if (value.pendingCommand.state === "REFUSED") {
+						if (value.pendingCommand) {
+							if (value.pendingCommand.settledAt) {
+								value.pendingCommand.settledAt = new Date(value.pendingCommand.settledAt);
+							}
+						}
 					}
 				}
 			}
@@ -3016,15 +3289,56 @@ const feedbackCardSchemaResponseTransformer = (data: any) => {
 			}
 			if (value) {
 				if (value.pendingCommand) {
-					if (value.pendingCommand.confirmedAt) {
-						value.pendingCommand.confirmedAt = new Date(value.pendingCommand.confirmedAt);
+					if (value.pendingCommand.state === "PENDING") {
+						if (value.pendingCommand) {
+							if (value.pendingCommand.confirmedAt) {
+								value.pendingCommand.confirmedAt = new Date(value.pendingCommand.confirmedAt);
+							}
+						}
 					}
 				}
 			}
 			if (value) {
 				if (value.pendingCommand) {
-					if (value.pendingCommand.settledAt) {
-						value.pendingCommand.settledAt = new Date(value.pendingCommand.settledAt);
+					if (value.pendingCommand.state === "DONE") {
+						if (value.pendingCommand) {
+							if (value.pendingCommand.confirmedAt) {
+								value.pendingCommand.confirmedAt = new Date(value.pendingCommand.confirmedAt);
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.pendingCommand) {
+					if (value.pendingCommand.state === "DONE") {
+						if (value.pendingCommand) {
+							if (value.pendingCommand.settledAt) {
+								value.pendingCommand.settledAt = new Date(value.pendingCommand.settledAt);
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.pendingCommand) {
+					if (value.pendingCommand.state === "REFUSED") {
+						if (value.pendingCommand) {
+							if (value.pendingCommand.confirmedAt) {
+								value.pendingCommand.confirmedAt = new Date(value.pendingCommand.confirmedAt);
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.pendingCommand) {
+					if (value.pendingCommand.state === "REFUSED") {
+						if (value.pendingCommand) {
+							if (value.pendingCommand.settledAt) {
+								value.pendingCommand.settledAt = new Date(value.pendingCommand.settledAt);
+							}
+						}
 					}
 				}
 			}
@@ -3039,15 +3353,56 @@ const feedbackCardSchemaResponseTransformer = (data: any) => {
 			}
 			if (value) {
 				if (value.pendingCommand) {
-					if (value.pendingCommand.confirmedAt) {
-						value.pendingCommand.confirmedAt = new Date(value.pendingCommand.confirmedAt);
+					if (value.pendingCommand.state === "PENDING") {
+						if (value.pendingCommand) {
+							if (value.pendingCommand.confirmedAt) {
+								value.pendingCommand.confirmedAt = new Date(value.pendingCommand.confirmedAt);
+							}
+						}
 					}
 				}
 			}
 			if (value) {
 				if (value.pendingCommand) {
-					if (value.pendingCommand.settledAt) {
-						value.pendingCommand.settledAt = new Date(value.pendingCommand.settledAt);
+					if (value.pendingCommand.state === "DONE") {
+						if (value.pendingCommand) {
+							if (value.pendingCommand.confirmedAt) {
+								value.pendingCommand.confirmedAt = new Date(value.pendingCommand.confirmedAt);
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.pendingCommand) {
+					if (value.pendingCommand.state === "DONE") {
+						if (value.pendingCommand) {
+							if (value.pendingCommand.settledAt) {
+								value.pendingCommand.settledAt = new Date(value.pendingCommand.settledAt);
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.pendingCommand) {
+					if (value.pendingCommand.state === "REFUSED") {
+						if (value.pendingCommand) {
+							if (value.pendingCommand.confirmedAt) {
+								value.pendingCommand.confirmedAt = new Date(value.pendingCommand.confirmedAt);
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.pendingCommand) {
+					if (value.pendingCommand.state === "REFUSED") {
+						if (value.pendingCommand) {
+							if (value.pendingCommand.settledAt) {
+								value.pendingCommand.settledAt = new Date(value.pendingCommand.settledAt);
+							}
+						}
 					}
 				}
 			}

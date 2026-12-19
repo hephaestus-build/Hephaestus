@@ -45,8 +45,6 @@ public record ReplyShape(Path path, Rule rule) {
         CHOICE_PROBLEM("choice.problem", Part.CHOICE),
         CHOICE_OPTIONS("choice.options", Part.CHOICE),
         CHOICE_OPTION("choice.options[]", Part.CHOICE),
-        CHOICE_OPTION_ID("choice.options[].id", Part.CHOICE),
-        CHOICE_OPTION_TEXT("choice.options[].text", Part.CHOICE),
         CHOICE_CITATIONS("choice.citations", Part.CHOICE),
         REVISITS("revisits", Part.REVISITS),
         REVISIT("revisits[]", Part.REVISITS),
@@ -95,8 +93,8 @@ public record ReplyShape(Path path, Rule rule) {
         /** The value is not of the schema's type, such as a string where a list belongs. */
         WRONG_TYPE,
         /**
-         * The value is not in its form: an id that is not a canonical UUID in lower case, whatever its JSON type, an
-         * option id outside its pattern, or text that is blank or cannot be stored.
+         * The value is not in its form: an id that is not a canonical UUID in lower case, whatever its JSON type, or
+         * text that is blank or cannot be stored.
          */
         WRONG_FORM,
         /** A value that must be one of a fixed set is not one that the check knows. */

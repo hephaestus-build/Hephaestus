@@ -34,6 +34,10 @@ Shared code and resources keep their paths.
 
 Review the inventory on the **old** tree. It includes consumers outside the selected owners.
 
+- Before you rename an event type or listener ID, commit a [migration fragment](../../.migration/README.md)
+  on the move branch. Start its heading with `#### 🔴 Stop every role` and name `event_publication` in the body.
+  An old server can write obsolete names after the migration runs. One fragment covers every move in the release.
+  The plan, move and proof check the input commit. A feature rebase can still replay earlier commits.
 - Review the pairs in `publications.tsv`. The move adds one changelog under `db/changelog/next/` if a publication name changes.
   It updates exact event types and whole class names in listener IDs, including parameter types and nested classes.
   It preserves explicit IDs. The update covers completed rows too. The rollback reverses the mapping.

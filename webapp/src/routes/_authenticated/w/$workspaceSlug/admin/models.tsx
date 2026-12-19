@@ -4,7 +4,7 @@ import { useState } from "react";
 import { z } from "zod";
 import { QueryErrorAlert, queryErrorIsRetryable } from "@/components/common/QueryErrorAlert";
 import { definitionFor } from "@/components/common/status-def";
-import { toolChoiceTestState } from "@/lib/llm-tool-choice-test";
+import { toolChoiceTestState, warnUntestedToolChoice } from "@/lib/llm-tool-choice-test";
 import { toast } from "@/lib/toast";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
@@ -450,9 +450,10 @@ function WorkspaceProviders({
 
 	const createModel = useMutation({
 		...filedUnder(modelCreateKey, workspaceCreateLlmModelMutation()),
-		onSuccess: () => {
+		onSuccess: (created) => {
 			void invalidateProviders();
 			toast.success("Model added");
+			warnUntestedToolChoice(created.toolChoiceTestError);
 		},
 		onError: (error) => {
 			if (problemStatusOf(error) === 403) {
@@ -463,9 +464,10 @@ function WorkspaceProviders({
 	});
 	const updateModel = useMutation({
 		...filedUnder(modelWriteKey, workspaceUpdateLlmModelMutation()),
-		onSuccess: () => {
+		onSuccess: (updated) => {
 			void invalidateProviders();
 			toast.success("Model updated");
+			warnUntestedToolChoice(updated.toolChoiceTestError);
 		},
 		onError: (error) =>
 			toast.error("We could not update the model", { description: problemDetailOf(error) }),

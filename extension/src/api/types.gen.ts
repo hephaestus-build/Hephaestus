@@ -3182,6 +3182,13 @@ export type HostPairingApprovalRequest = {
 };
 
 /**
+ * A pairing request that the member has not approved yet. Waiting is no error
+ */
+export type HostPairingPending = {
+	status: "PENDING";
+};
+
+/**
  * The account that the approval page showed
  */
 export type HostPairingRefusalRequest = {
@@ -4078,6 +4085,10 @@ export type LlmModel = {
 	 */
 	slug: string;
 	/**
+	 * Why the tool-choice test that this save ran did not finish; null when it finished or none ran
+	 */
+	toolChoiceTestError?: ToolChoiceTestError;
+	/**
 	 * Last update timestamp
 	 */
 	updatedAt?: string;
@@ -4095,6 +4106,10 @@ export type LlmModel = {
  * A synthetic probe result, not a claim about the quality of the model's answers.
  */
 export type LlmModelCapabilities = {
+	/**
+	 * Why the test did not finish; null when it finished
+	 */
+	error?: ToolChoiceTestError;
 	/**
 	 * forced_tool_choice; null when the probe could not establish support
 	 */
@@ -9674,6 +9689,11 @@ export type TeamWorkRetention = {
 export type TimeBucketSize = "DAY" | "WEEK" | "MONTH";
 
 /**
+ * Extensible enum: a client accepts a value that the examples do not name.
+ */
+export type ToolChoiceTestError = string;
+
+/**
  * How many rows match
  */
 export type TotalCount = {
@@ -11118,6 +11138,10 @@ export type WorkspaceLlmModel = {
 	 * Unique slug within the workspace
 	 */
 	slug: string;
+	/**
+	 * Why the tool-choice test that this save ran did not finish; null when it finished or none ran
+	 */
+	toolChoiceTestError?: ToolChoiceTestError;
 	/**
 	 * Last update timestamp
 	 */
@@ -15318,7 +15342,7 @@ export type RedeemHostPairingErrors = {
 	 */
 	404: ProblemDetail;
 	/**
-	 * Approval is pending (pairing-pending) or the account is changing (concurrent-modification)
+	 * The account is changing (concurrent-modification)
 	 */
 	409: ProblemDetail;
 	/**
@@ -15342,6 +15366,10 @@ export type RedeemHostPairingResponses = {
 	 * The pairing was redeemed for a session
 	 */
 	200: HostSession;
+	/**
+	 * The member has not approved the pairing yet. Ask again after 5 seconds.
+	 */
+	202: HostPairingPending;
 };
 
 export type RedeemHostPairingResponse =

@@ -10,12 +10,10 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.core.auth.clientsession.InstalledClientKind;
-import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.integration.core.spi.TeamReviewObservations;
-import de.tum.cit.aet.hephaestus.integration.core.spi.TeamSubmissionRefusedException;
-import de.tum.cit.aet.hephaestus.integration.core.spi.TeamSubmissions;
+import de.tum.cit.aet.hephaestus.core.exception.RefusalProblem;
 import de.tum.cit.aet.hephaestus.project.HostSessionPrincipal.HostTeamScope;
 import de.tum.cit.aet.hephaestus.project.dto.HostTeamDetailDTO;
+import de.tum.cit.aet.hephaestus.project.spi.TeamWorkReads;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspace.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspace.context.WorkspaceContext;
@@ -26,51 +24,53 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.LongStream;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.ErrorResponseException;
 
 class WorkspaceHostTeamControllerTest extends BaseUnitTest {
 
     // The host chain checked the team; it can still go away before the handler reads it.
     @Test
     void shouldAnswerAnUnknownTeamWhenTheTeamWentAwayAfterTheCheck() {
-        var controller = new WorkspaceHostTeamController(
-                mock(ProjectTeamRepository.class), mock(TeamSubmissions.class), mock(TeamReviewObservations.class));
+        var controller = new WorkspaceHostTeamController(mock(ProjectTeamRepository.class), mock(TeamWorkReads.class));
         UUID teamId = UUID.randomUUID();
         var session = new HostSessionPrincipal(
                 UUID.randomUUID(), 1L, InstalledClientKind.FIGMA_PLUGIN, new HostTeamScope(2L, teamId));
         var workspace = new WorkspaceContext(2L, "course", "Course", null, null, Set.of(WorkspaceRole.MEMBER));
 
         assertThatThrownBy(() -> controller.read(session, workspace, teamId))
-                .isInstanceOf(TeamSubmissionRefusedException.class);
+                .isInstanceOfSatisfying(ErrorResponseException.class, refused -> {
+                    assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+                    assertThat(refused.getBody()).isEqualTo(RefusalProblem.UNKNOWN_TEAM.create());
+                });
     }
 
     // Each latest review costs a guarded read, so a team with many items looks up only the newest of them.
     @Test
     void shouldLookUpTheLatestReviewOfTheNewestItemsOnly() {
         var teams = mock(ProjectTeamRepository.class);
-        var submissions = mock(TeamSubmissions.class);
-        var reviews = mock(TeamReviewObservations.class);
+        var work = mock(TeamWorkReads.class);
         UUID teamId = UUID.randomUUID();
         var session = new HostSessionPrincipal(
                 UUID.randomUUID(), 1L, InstalledClientKind.FIGMA_PLUGIN, new HostTeamScope(2L, teamId));
         var workspace = new WorkspaceContext(2L, "course", "Course", null, null, Set.of(WorkspaceRole.MEMBER));
         var items = LongStream.rangeClosed(1, HostTeamDetailDTO.REVIEWED_ITEMS + 1L)
-                .mapToObj(id -> new TeamSubmissions.Item(
-                        id, new ItemKind("team.board"), null, UUID.randomUUID(), 1, Instant.EPOCH))
+                .mapToObj(id -> new TeamWorkReads.TeamItem(id, "team.board", null, UUID.randomUUID(), 1, Instant.EPOCH))
                 .toList();
         when(teams.findStandingName(2L, teamId)).thenReturn(Optional.of("Cups"));
-        when(submissions.items(any())).thenReturn(items);
-        when(reviews.latest(anyLong(), any(), anyLong(), anyCollection())).thenReturn(Map.of());
+        when(work.items(2L, teamId, 1L)).thenReturn(items);
+        when(work.latestReviews(anyLong(), any(), anyLong(), anyCollection())).thenReturn(Map.of());
 
-        var read = new WorkspaceHostTeamController(teams, submissions, reviews).read(session, workspace, teamId);
+        var read = new WorkspaceHostTeamController(teams, work).read(session, workspace, teamId);
 
         assertThat(read.items()).hasSize(HostTeamDetailDTO.REVIEWED_ITEMS + 1);
-        verify(reviews)
-                .latest(
+        verify(work)
+                .latestReviews(
                         2L,
                         teamId,
                         1L,
                         items.subList(0, HostTeamDetailDTO.REVIEWED_ITEMS).stream()
-                                .map(TeamSubmissions.Item::itemId)
+                                .map(TeamWorkReads.TeamItem::itemId)
                                 .toList());
     }
 }

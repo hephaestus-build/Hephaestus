@@ -338,7 +338,7 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
                     capacity,
                     new ConversationCallProperties(Duration.ofMinutes(5), Duration.ofMinutes(2)),
                     policy);
-            var gateway = new LlmModelProbeGateway(proxy, objectMapper);
+            var gateway = new LlmModelProbeGateway(proxy, objectMapper, policy, new ProxyBudgetGate(liveBudgetService));
             UUID probe = UUID.randomUUID();
             var body = objectMapper.createObjectNode().put("model", "stale-probe-alias");
             body.putArray("messages").addObject().put("role", "user").put("content", "Call probe.");
@@ -494,15 +494,18 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     private LlmModelProbeGateway probeGateway(LlmConnectionHealth health) {
+        var policy = probePolicy();
         return new LlmModelProbeGateway(
                 proxyService(
                         guardedClient(),
                         liveBudgetService,
                         admittingPermits(),
                         new ConversationCallProperties(Duration.ofMinutes(5), Duration.ofMinutes(2)),
-                        probePolicy(),
+                        policy,
                         health),
-                objectMapper);
+                objectMapper,
+                policy,
+                new ProxyBudgetGate(liveBudgetService));
     }
 
     private ObjectNode probeBody() {

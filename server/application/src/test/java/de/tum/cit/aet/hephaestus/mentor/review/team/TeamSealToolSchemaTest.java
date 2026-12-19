@@ -48,7 +48,7 @@ import tools.jackson.databind.node.ObjectNode;
  * shape against the check in both directions.
  *
  * <p>Some rules stay in the check alone, because JSON Schema cannot state them exactly: text that is blank, that holds a
- * NUL or an unpaired surrogate, two options with the same id, one decision revisited twice, and parts on a revisit that
+ * NUL or an unpaired surrogate, one decision revisited twice, and parts on a revisit that
  * does not conclude {@code FULLY_EVIDENCED}. The schema accepts such a reply, and the check drops or refuses it. A list
  * of ids that names one id twice passes both: the check reads it once.
  */
@@ -135,12 +135,28 @@ class TeamSealToolSchemaTest {
         var options = properties.get("options");
         assertThat(options.get("minItems").asInt()).isEqualTo(TeamSealLoop.MIN_OPTIONS);
         assertThat(options.get("maxItems").asInt()).isEqualTo(TeamSealLoop.MAX_OPTIONS);
+        // An option is its text alone: the check numbers the options, so the model names no id.
         var option = options.get("items");
-        assertObject(option, TeamSealLoop.OPTION_FIELDS);
-        assertThat(option.get("properties").get("id").get("pattern").asString())
-                .isEqualTo("^" + TeamSealLoop.OPTION_ID.pattern() + "$");
-        assertThat(option.get("properties").get("text").get("maxLength").asInt())
-                .isEqualTo(TeamSealLoop.MAX_OPTION);
+        assertThat(option.propertyNames()).containsExactlyInAnyOrder("type", "maxLength");
+        assertThat(option.get("type").asString()).isEqualTo("string");
+        assertThat(option.get("maxLength").asInt()).isEqualTo(TeamSealLoop.MAX_OPTION);
+    }
+
+    /** The check numbers the options by their position, from 1, and keeps each text as the model wrote it. */
+    @Test
+    void shouldNumberTheOptionsInTheOrderThatTheReplyWritesThem() {
+        var reply = full();
+        choiceOf(reply).withArray("options").add("Drop the route");
+
+        assertThat(check(reply))
+                .isInstanceOfSatisfying(
+                        Accepted.class,
+                        accepted -> assertThat(Objects.requireNonNull(accepted.choice())
+                                        .options())
+                                .containsExactly(
+                                        new TeamPost.Option("1", "Verify the current route"),
+                                        new TeamPost.Option("2", "Compare another route"),
+                                        new TeamPost.Option("3", "Drop the route")));
     }
 
     @Test
@@ -196,13 +212,8 @@ class TeamSealToolSchemaTest {
     void shouldLeaveToTheCheckWhatTheSchemaCannotState() {
         var sample = full();
         List<Named<Consumer<ObjectNode>>> checkOnly = List.of(
-                Named.of("blank option text", reply -> option(reply).put("text", "   ")),
-                Named.of("option text with a NUL", reply -> option(reply).put("text", "Plan\0 a route")),
-                Named.of("two options with one id", reply -> {
-                    var options = choiceOf(reply).withArray("options");
-                    ((ObjectNode) options.get(1))
-                            .put("id", options.get(0).get("id").asString());
-                }),
+                Named.of("blank option text", reply -> option(reply, "   ")),
+                Named.of("option text with a NUL", reply -> option(reply, "Plan\0 a route")),
                 Named.of("blank statement", reply -> revisitOf(reply).put("statement", "   ")),
                 Named.of(
                         "one decision revisited twice",
@@ -235,7 +246,7 @@ class TeamSealToolSchemaTest {
             var text = emoji.repeat(max);
             switch (field) {
                 case "body" -> reply.put("body", text);
-                case "option" -> option(reply).put("text", text);
+                case "option" -> option(reply, text);
                 default -> revisitOf(reply).put("statement", text);
             }
         };
@@ -248,7 +259,7 @@ class TeamSealToolSchemaTest {
         var past = atLimit.deepCopy();
         switch (field) {
             case "body" -> past.put("body", emoji.repeat(max + 1));
-            case "option" -> option(past).put("text", emoji.repeat(max + 1));
+            case "option" -> option(past, emoji.repeat(max + 1));
             default -> revisitOf(past).put("statement", emoji.repeat(max + 1));
         }
         assertThat(accepts(schema, past)).isFalse();
@@ -406,28 +417,21 @@ class TeamSealToolSchemaTest {
                 Named.of(
                         "one option",
                         reply -> choiceOf(reply).withArray("options").remove(1)),
-                Named.of("four options", reply -> {
-                    var options = choiceOf(reply).withArray("options");
-                    options.addObject().put("id", "third").put("text", "A third way");
-                    options.addObject().put("id", "fourth").put("text", "A fourth way");
-                }),
                 Named.of(
-                        "options are text items",
+                        "four options",
                         reply -> choiceOf(reply)
-                                .putArray("options")
-                                .add("verify")
-                                .add("compare")),
-                Named.of("an option has an extra key", reply -> option(reply).put("note", "x")),
-                Named.of("an option has no id", reply -> option(reply).remove("id")),
-                Named.of("an option has no text", reply -> option(reply).remove("text")),
-                Named.of("option id is a number", reply -> option(reply).put("id", 7)),
-                Named.of("option id in capitals", reply -> option(reply).put("id", "Verify")),
-                Named.of("option id is empty", reply -> option(reply).put("id", "")),
-                Named.of("option id past 16 characters", reply -> option(reply).put("id", "a".repeat(17))),
-                Named.of("option text is a number", reply -> option(reply).put("text", 7)),
+                                .withArray("options")
+                                .add("A third way")
+                                .add("A fourth way")),
                 Named.of(
-                        "option text past its bound",
-                        reply -> option(reply).put("text", "a".repeat(TeamSealLoop.MAX_OPTION + 1))),
+                        "option is a number",
+                        reply -> choiceOf(reply).withArray("options").set(0, 7)),
+                Named.of("option is an object with an id", reply -> {
+                    var options = choiceOf(reply).putArray("options");
+                    options.addObject().put("id", "verify").put("text", "Verify the current route");
+                    options.add("Compare another route");
+                }),
+                Named.of("option text past its bound", reply -> option(reply, "a".repeat(TeamSealLoop.MAX_OPTION + 1))),
                 Named.of("choice citations are text", reply -> choiceOf(reply).put("citations", id)),
                 Named.of("choice cites nothing", reply -> choiceOf(reply).putArray("citations")),
                 Named.of(
@@ -492,8 +496,9 @@ class TeamSealToolSchemaTest {
         return reply.withObject("choice");
     }
 
-    private static ObjectNode option(ObjectNode reply) {
-        return (ObjectNode) choiceOf(reply).withArray("options").get(0);
+    /** Writes {@code text} as the choice's first option. */
+    private static void option(ObjectNode reply, String text) {
+        choiceOf(reply).withArray("options").set(0, text);
     }
 
     private static ObjectNode revisitOf(ObjectNode reply) {
@@ -513,8 +518,7 @@ class TeamSealToolSchemaTest {
         var choice = reply.putObject("choice")
                 .put("problem", candidates.getFirst().problemId().toString());
         var options = choice.putArray("options");
-        options.addObject().put("id", "verify").put("text", "Verify the current route");
-        options.addObject().put("id", "compare").put("text", "Compare another route");
+        options.add("Verify the current route").add("Compare another route");
         choice.putArray("citations").add(routes.toString());
         var revisit = reply.putArray("revisits")
                 .addObject()

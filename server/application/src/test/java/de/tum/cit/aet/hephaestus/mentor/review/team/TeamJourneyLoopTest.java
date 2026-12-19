@@ -116,7 +116,7 @@ class TeamJourneyLoopTest {
                     // The stored practice and identity come from the sealed rows, never from the model (V50a).
                     assertThat(choice.candidate().practiceId()).isEqualTo(JOURNEY);
                     assertThat(choice.candidate().problemIdentity()).isEqualTo("key:return-route");
-                    assertThat(choice.options()).extracting(TeamPost.Option::id).containsExactly("verify", "compare");
+                    assertThat(choice.options()).extracting(TeamPost.Option::id).containsExactly("1", "2");
                     assertThat(choice.citations()).containsExactly(v1Result);
                 });
     }
@@ -157,11 +157,11 @@ class TeamJourneyLoopTest {
     void shouldPostTheBodyAloneWhenItsChoiceIsDropped() {
         var packet = packet(onV1, List.of());
         var reply = reply(packet, choice(route, v1Result), revisits());
-        option(reply, 0).put("id", "Verify");
+        choiceOf(reply).withArray("options").set(1, 7);
         var checked = check(packet, reply);
         assertThat(dropped(checked))
                 .isEqualTo(new TeamSealLoop.ChoiceDropped(
-                        Reason.MALFORMED, new ReplyShape(Path.CHOICE_OPTION_ID, Rule.WRONG_FORM)));
+                        Reason.MALFORMED, new ReplyShape(Path.CHOICE_OPTION, Rule.WRONG_TYPE)));
         var accepted = (Accepted) checked;
 
         var post = TeamSealPost.of(
@@ -170,7 +170,7 @@ class TeamJourneyLoopTest {
         assertThat(post.content()).isInstanceOfSatisfying(TeamPost.Composed.class, composed -> {
             assertThat(composed.choice()).isNull();
             assertThat(composed.body()).isEqualTo(BODY);
-            assertThat(composed.toString()).doesNotContain("Verify", "Compare another return point");
+            assertThat(composed.toString()).doesNotContain("Verify the current route");
         });
     }
 
@@ -205,12 +205,11 @@ class TeamJourneyLoopTest {
                         Reason.MEMBER_NAME,
                         Named.<Consumer<ObjectNode>>of(
                                 "an option names a member",
-                                reply -> option(reply, 0).put("text", "Ask Alex Morgan to verify the route"))),
+                                reply -> option(reply, 0, "Ask Alex Morgan to verify the route"))),
                 Arguments.of(
                         Reason.GRADE_WORD,
                         Named.<Consumer<ObjectNode>>of(
-                                "an option grades the work",
-                                reply -> option(reply, 0).put("text", "Score the current route"))));
+                                "an option grades the work", reply -> option(reply, 0, "Score the current route"))));
     }
 
     /** v2: the route change is shown, and the entrance stays uncertain in the same revisit. */
@@ -347,59 +346,35 @@ class TeamJourneyLoopTest {
                         Rule.OUT_OF_RANGE,
                         "one option",
                         reply -> choiceOf(reply).withArray("options").remove(1)),
-                shape(Path.CHOICE_OPTIONS, Rule.OUT_OF_RANGE, "four options", reply -> {
-                    var options = choiceOf(reply).withArray("options");
-                    options.addObject().put("id", "third").put("text", "A third way");
-                    options.addObject().put("id", "fourth").put("text", "A fourth way");
-                }),
                 shape(
-                        Path.CHOICE_OPTION,
-                        Rule.WRONG_TYPE,
-                        "options are text",
+                        Path.CHOICE_OPTIONS,
+                        Rule.OUT_OF_RANGE,
+                        "four options",
                         reply -> choiceOf(reply)
-                                .putArray("options")
-                                .add("verify")
-                                .add("compare")),
+                                .withArray("options")
+                                .add("A third way")
+                                .add("A fourth way")),
                 shape(
                         Path.CHOICE_OPTION,
-                        Rule.UNKNOWN_KEY,
-                        "an extra key",
-                        reply -> option(reply, 0).put("note", "x")),
+                        Rule.WRONG_TYPE,
+                        "an option is a number",
+                        reply -> choiceOf(reply).withArray("options").set(0, 7)),
+                shape(Path.CHOICE_OPTION, Rule.WRONG_TYPE, "an option is an object with an id", reply -> {
+                    var options = choiceOf(reply).putArray("options");
+                    options.addObject().put("id", "verify").put("text", "Verify the current route");
+                    options.add("Compare another return point");
+                }),
+                shape(Path.CHOICE_OPTION, Rule.WRONG_FORM, "blank text", reply -> option(reply, 0, "   ")),
                 shape(
                         Path.CHOICE_OPTION,
-                        Rule.MISSING_KEY,
-                        "no text",
-                        reply -> option(reply, 0).remove("text")),
-                shape(
-                        Path.CHOICE_OPTION_ID,
-                        Rule.WRONG_TYPE,
-                        "id is a number",
-                        reply -> option(reply, 0).put("id", 7)),
-                shape(
-                        Path.CHOICE_OPTION_ID,
                         Rule.WRONG_FORM,
-                        "id in capitals",
-                        reply -> option(reply, 0).put("id", "Verify")),
+                        "text with a NUL",
+                        reply -> option(reply, 0, "Plan\0 a route")),
                 shape(
-                        Path.CHOICE_OPTION_ID,
-                        Rule.DUPLICATE,
-                        "the same id twice",
-                        reply -> option(reply, 1).put("id", "verify")),
-                shape(
-                        Path.CHOICE_OPTION_TEXT,
-                        Rule.WRONG_TYPE,
-                        "text is a number",
-                        reply -> option(reply, 0).put("text", 7)),
-                shape(
-                        Path.CHOICE_OPTION_TEXT,
-                        Rule.WRONG_FORM,
-                        "blank text",
-                        reply -> option(reply, 0).put("text", "   ")),
-                shape(
-                        Path.CHOICE_OPTION_TEXT,
+                        Path.CHOICE_OPTION,
                         Rule.OUT_OF_RANGE,
                         "text past its bound",
-                        reply -> option(reply, 0).put("text", "a".repeat(TeamSealLoop.MAX_OPTION + 1))),
+                        reply -> option(reply, 0, "a".repeat(TeamSealLoop.MAX_OPTION + 1))),
                 shape(
                         Path.CHOICE_CITATIONS,
                         Rule.WRONG_TYPE,
@@ -554,8 +529,9 @@ class TeamJourneyLoopTest {
         return reply.withObject("choice");
     }
 
-    private static ObjectNode option(ObjectNode reply, int index) {
-        return (ObjectNode) choiceOf(reply).withArray("options").get(index);
+    /** Writes {@code text} as the choice's option at {@code index}. */
+    private static void option(ObjectNode reply, int index, String text) {
+        choiceOf(reply).withArray("options").set(index, text);
     }
 
     private static ObjectNode revisitOf(ObjectNode reply) {
@@ -652,8 +628,7 @@ class TeamJourneyLoopTest {
     private ObjectNode choice(UUID problem, UUID citation) {
         var choice = mapper.createObjectNode().put("problem", problem.toString());
         var options = choice.putArray("options");
-        options.addObject().put("id", "verify").put("text", "Verify the current route to the return point");
-        options.addObject().put("id", "compare").put("text", "Compare another return point");
+        options.add("Verify the current route to the return point").add("Compare another return point");
         choice.putArray("citations").add(citation.toString());
         return choice;
     }

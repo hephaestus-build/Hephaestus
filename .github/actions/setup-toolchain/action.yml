@@ -1,5 +1,5 @@
 name: "Setup toolchain"
-description: "The Node.js version package.json pins and, for a frozen install, its pnpm pin with the executable, package store and native lockfile-verification verdict cached, then the lockfile's Vite+ on PATH; install is none or frozen."
+description: "The Node.js version package.json pins, cached, and, for a frozen install, its pnpm pin with the executable, package store and native lockfile-verification verdict cached, then the lockfile's Vite+ on PATH; install is none or frozen."
 inputs:
   install:
     description: "none: the Node.js runtime alone, for dependency-free Node scripts or shell; frozen: pnpm as well, then pnpm install --frozen-lockfile --ignore-scripts --no-trust-lockfile and the installed Vite+ on PATH. No lifecycle script runs in CI, so pnpm-workspace.yaml#allowBuilds is exercised only by a contributor's install."
@@ -95,11 +95,35 @@ runs:
           ~/setup-pnpm/pnpm
           ~/setup-pnpm/pnpm.exe
         key: pnpm-bin-v2-${{ runner.os }}-${{ runner.arch }}-${{ steps.pnpm.outputs.version }}
+    # The runner image drops a Node version soon after a newer one, and setup-node then downloads the
+    # pinned one from GitHub releases. After a timed-out download it installs Node from the retry but
+    # does not exit while the first connection stays open, so the job waits until its time limit. A
+    # version in the tool cache needs no download.
+    - id: node
+      shell: bash
+      run: echo "version=$(jq -r '.devEngines.runtime.version' package.json)" >> "$GITHUB_OUTPUT"
+    - name: Restore Node.js
+      id: node-cache
+      env:
+        SEGMENT_DOWNLOAD_TIMEOUT_MINS: "1"
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ runner.tool_cache }}/node/${{ steps.node.outputs.version }}
+        key: node-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.node.outputs.version }}
     # Both modes end here: pnpm/setup installs a Node runtime of its own, so the pinned one is
     # selected last to win on PATH.
     - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
       with:
         node-version-file: package.json
+    - name: Save Node.js
+      if: >-
+        steps.node-cache.outputs.cache-hit != 'true' &&
+        github.event_name == 'push' &&
+        github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ runner.tool_cache }}/node/${{ steps.node.outputs.version }}
+        key: node-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.node.outputs.version }}
     # setup-node's own pnpm cache saves on every miss, so each merge-queue ref published a store
     # that no other ref can read. The store is restored everywhere and saved only by a main push.
     - name: Locate pnpm store

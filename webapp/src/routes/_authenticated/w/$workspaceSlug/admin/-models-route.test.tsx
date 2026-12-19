@@ -10,6 +10,7 @@ import {
 	workspaceListLlmConnectionsQueryKey,
 	workspaceListLlmModelsQueryKey,
 } from "@/api/@tanstack/react-query.gen";
+import { toast } from "@/lib/toast";
 import { deferred } from "@/test/async";
 
 import type {
@@ -1383,3 +1384,39 @@ it.each([
 		}
 	},
 );
+
+it("warns when the tool-choice test of a new model does not finish, and marks the model not tested", async () => {
+	const user = userEvent.setup();
+	const models: Wire<WorkspaceLlmModel>[] = [
+		{ ...ownModel(10, "Tested model"), forcedToolChoice: true },
+	];
+	mockOwnProviders(() => models);
+	server.use(
+		http.post("*/workspaces/acme/llm/connections/7/models", () => {
+			const created = { ...ownModel(30, "Added model"), enabled: false, readiness: "OFF" as const };
+			models.push(created);
+			return HttpResponse.json({ ...created, toolChoiceTestError: "AUTH" });
+		}),
+	);
+	renderRouteAt("/w/acme/admin/models");
+	try {
+		await user.click(
+			await screen.findByRole("button", { name: "Add model to Own OpenAI" }, ROUTE_RENDER_WAIT),
+		);
+		const dialog = within(await screen.findByRole("dialog", { name: "Add model" }));
+		await user.type(dialog.getByLabelText("Display name"), "Added model");
+		await user.type(dialog.getByLabelText("Upstream model ID"), "added-model");
+		await user.click(dialog.getByRole("button", { name: "Add inactive model" }));
+
+		await screen.findByText("Tool choice not tested");
+		screen.getByText(
+			"The provider did not accept the key. The model is saved and stays not tested.",
+		);
+		const added = await screen.findByRole("row", { name: /Added model/u });
+		within(added).getByText("Not tested");
+		const tested = screen.getByRole("row", { name: /Tested model/u });
+		expect(within(tested).queryByText("Not tested")).toBeNull();
+	} finally {
+		toast.dismiss();
+	}
+});

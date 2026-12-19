@@ -259,6 +259,19 @@
 			"rules": { "hephaestus/no-raw-docs-url": "error" }
 		},
 		{
+			// Interaction behavior belongs to UI SDK parts (DESIGN.md § Layers). Tests and stories drive
+			// the page and are not product code; `src/api` and the route tree are ignored above.
+			"files": ["src/**/*.{ts,tsx}"],
+			"excludeFiles": [
+				"**/*.test.ts",
+				"**/*.test.tsx",
+				"**/*.stories.tsx",
+				"src/test/**",
+				"src/stories/**"
+			],
+			"rules": { "hephaestus/owned-interaction": "error" }
+		},
+		{
 			// A focus ring is a box-shadow, which forced colors drops; the outline is what it draws instead.
 			"files": ["src/**"],
 			"rules": { "hephaestus/focus-outline-in-forced-colors": "error" }
@@ -323,6 +336,10 @@
 								"message": "React Compiler memoises at build time; `ref` is a plain prop in React 19."
 							},
 							{
+								"name": "@storybook/react",
+								"message": "Import story types from the framework package `@storybook/react-vite`, not the renderer `@storybook/react`."
+							},
+							{
 								"name": "@ui-sdk/react/toast",
 								"allowTypeImports": true,
 								"message": "Send messages through `@/lib/toast` so errors and warnings stay until dismissed."
@@ -375,6 +392,10 @@
 								"importNames": ["useMemo", "useCallback", "memo", "forwardRef"],
 								"allowTypeImports": true,
 								"message": "React Compiler memoises at build time; `ref` is a plain prop in React 19."
+							},
+							{
+								"name": "@storybook/react",
+								"message": "Import story types from the framework package `@storybook/react-vite`, not the renderer `@storybook/react`."
 							},
 							{
 								"name": "@ui-sdk/react/toast",
@@ -437,6 +458,10 @@
 								"message": "React Compiler memoises at build time; `ref` is a plain prop in React 19."
 							},
 							{
+								"name": "@storybook/react",
+								"message": "Import story types from the framework package `@storybook/react-vite`, not the renderer `@storybook/react`."
+							},
+							{
 								"name": "@ui-sdk/react/toast",
 								"allowTypeImports": true,
 								"message": "Send messages through `@/lib/toast` so errors and warnings stay until dismissed."
@@ -491,6 +516,10 @@
 								"importNames": ["useMemo", "useCallback", "memo", "forwardRef"],
 								"allowTypeImports": true,
 								"message": "React Compiler memoises at build time; `ref` is a plain prop in React 19."
+							},
+							{
+								"name": "@storybook/react",
+								"message": "Import story types from the framework package `@storybook/react-vite`, not the renderer `@storybook/react`."
 							},
 							{
 								"name": "@ui-sdk/react/toast",
@@ -553,6 +582,10 @@
 								"message": "React Compiler memoises at build time; `ref` is a plain prop in React 19."
 							},
 							{
+								"name": "@storybook/react",
+								"message": "Import story types from the framework package `@storybook/react-vite`, not the renderer `@storybook/react`."
+							},
+							{
 								"name": "@ui-sdk/react/toast",
 								"allowTypeImports": true,
 								"message": "Send messages through `@/lib/toast` so errors and warnings stay until dismissed."
@@ -587,62 +620,6 @@
 							{
 								"group": ["@ui-sdk/react/*", "!@ui-sdk/react/primitive"],
 								"message": "A product component renders UI SDK through `@/components/ui/`, so a fix there reaches it. Add a missing part to `ui/` first. `@ui-sdk/react/primitive` and `@ui-sdk/core` stay open for `definePrimitive` (DESIGN.md § Layers)."
-							},
-							{
-								"group": ["@/routes/**"],
-								"message": "A component cannot import a route; routes compose components."
-							}
-						]
-					}
-				]
-			}
-		},
-		{
-			// The product parts that `ui/` cannot render yet, each named in DESIGN.md § Layers. Shrink-only:
-			// a file leaves this list when its part lands in `ui/`.
-			"files": ["src/components/product-feedback/ProductFeedbackDialog.tsx"],
-			"rules": {
-				"no-restricted-imports": [
-					"error",
-					{
-						"paths": [
-							{
-								"name": "react",
-								"importNames": ["useMemo", "useCallback", "memo", "forwardRef"],
-								"allowTypeImports": true,
-								"message": "React Compiler memoises at build time; `ref` is a plain prop in React 19."
-							},
-							{
-								"name": "@ui-sdk/react/toast",
-								"allowTypeImports": true,
-								"message": "Send messages through `@/lib/toast` so errors and warnings stay until dismissed."
-							}
-						],
-						"patterns": [
-							{
-								"group": ["@ui-sdk/*/agent"],
-								"message": "Only `src/lib/page-tools/` creates the agent bridge, with the one `allow` (ADR 0170 decision 1). Import from there."
-							},
-							{
-								"group": ["@ui-sdk/web", "@ui-sdk/web/**", "@ui-sdk/core/web.css"],
-								"message": "web.css loads once, from src/styles.css after Tailwind; from a script, Tailwind's base resets it. The web components have no JSX types. DESIGN.md § Behavior layer."
-							},
-							{
-								"group": [
-									"@base-ui/**",
-									"@base-ui-components/**",
-									"@radix-ui/**",
-									"radix-ui",
-									"cmdk",
-									"vaul",
-									"sonner",
-									"react-aria",
-									"react-aria-components",
-									"@react-aria/**",
-									"@react-stately/**",
-									"@headlessui/**"
-								],
-								"message": "UI SDK is the only source of primitives (ADR 0171). Use the part in `@/components/ui/`, or build a missing one with `definePrimitive` (DESIGN.md § Behavior layer)."
 							},
 							{
 								"group": ["@/routes/**"],

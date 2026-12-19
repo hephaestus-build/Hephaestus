@@ -38,7 +38,6 @@ import tools.jackson.databind.node.JsonNodeFactory;
 public class CompositionPlans {
     private static final JsonNodeFactory JSON = JsonNodeFactory.instance;
 
-    private final ResultAdmissionService admission;
     private final CompositionAdmissions compositionAdmissions;
     private final ReviewCompositionContinuation continuation;
     private final ReviewJobAssignments assignments;
@@ -49,7 +48,6 @@ public class CompositionPlans {
     private final Timer inputReads;
 
     public CompositionPlans(
-            ResultAdmissionService admission,
             CompositionAdmissions compositionAdmissions,
             ReviewCompositionContinuation continuation,
             ReviewJobAssignments assignments,
@@ -58,7 +56,6 @@ public class CompositionPlans {
             CompositionToolTrace toolTrace,
             ReviewAttemptCustody custody,
             MeterRegistry meters) {
-        this.admission = admission;
         this.compositionAdmissions = compositionAdmissions;
         this.continuation = continuation;
         this.assignments = assignments;
@@ -186,7 +183,7 @@ public class CompositionPlans {
     /** The admitted results with what each destination's prepared pieces decide, without the results in {@code own}. */
     private Admission admitted(ReviewJob job, Map<String, Set<String>> own, boolean beforeAnswers) {
         var decided = new LinkedHashMap<String, Set<String>>();
-        admission.privateProgress(job).decidedByDestination().forEach((destination, results) -> {
+        compositionAdmissions.privateProgress(job).decidedByDestination().forEach((destination, results) -> {
             var ids = new LinkedHashSet<String>();
             results.forEach(id -> ids.add(id.toString()));
             ids.removeAll(own.getOrDefault(destination.name(), Set.of()));

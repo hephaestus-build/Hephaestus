@@ -268,3 +268,8 @@ than demote it.
 Score only the dimensions the diff touches. Report `dimension: grade — the one sentence that would move it
 up a band`. A PR is **A overall** only if no touched dimension is below B and at least one is A. Any D is a
 blocking finding. Do not average.
+
+This rubric grades the component API and the stories.
+It does not grade React correctness.
+For a file that imports `@ui-sdk`, `/ui-sdk-expert-review` does that with the review checklist in
+`.claude/skills/ui-sdk-expert-review/references/react-knowledge.md`.

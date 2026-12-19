@@ -41,7 +41,7 @@ class ReviewSettingsChanges {
         String etag = McpTools.requiredString(arguments, "etag");
         // get_review_settings returns the bare validator; the If-Match header carries it quoted.
         String ifMatch = etag.startsWith("\"") || etag.startsWith("W/") ? etag : EntityTagPrecondition.format(etag);
-        return McpTools.result(McpProjections.ReviewSettings.of(settings.updatePracticeReview(
+        return McpTools.result(ReviewSettingsProjection.of(settings.updatePracticeReview(
                 WorkspaceContextHolder.getContext(), input, EntityTagPrecondition.parse(ifMatch))));
     }
 }

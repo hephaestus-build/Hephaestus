@@ -1,4 +1,4 @@
-import type { StoryContext } from "@storybook/react";
+import type { StoryContext } from "@storybook/react-vite";
 import { expect, fn, screen, userEvent, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
@@ -16,6 +16,7 @@ const base = {
 	connectionDisplayName: "My OpenAI account",
 	enabled: true,
 	readiness: "READY",
+	forcedToolChoice: true,
 	reasoningEffort: "MEDIUM",
 	pricingMode: "PRICED",
 	per1mInputUsd: 0.25,
@@ -69,6 +70,7 @@ const meta = preview.meta({
 	tags: ["autodocs"],
 	args: {
 		providerName: "My OpenAI account",
+		apiProtocol: "openai-completions",
 		models: mockModels,
 		mutatingIds: new Set<number>(),
 		onEdit: fn(),
@@ -144,5 +146,29 @@ export const DeleteConfirm = meta.story({
 	play: async ({ canvas }) => {
 		const dialog = await openDeleteConfirm(canvas, /delete gpt-5 mini/iu);
 		within(dialog).getByText(/stop using this model/iu);
+	},
+});
+
+/** Only a model that reviews cannot require to call its tool gets a badge beside its readiness. */
+export const ToolChoice = meta.story({
+	args: {
+		models: mockModels.map((model, index) => ({
+			...model,
+			forcedToolChoice: [undefined, false, true][index],
+		})),
+	},
+	play: async ({ canvas }) => {
+		await expectStatuses(canvas, ["OffNot tested", "ReadyThe model decides", "Ready"]);
+	},
+});
+
+/** Reviews on the Messages API always let the model decide, so no row is marked as not tested. */
+export const ToolChoiceOnMessagesApi = meta.story({
+	args: {
+		apiProtocol: "anthropic-messages",
+		models: mockModels.map((model) => ({ ...model, forcedToolChoice: undefined })),
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.queryByText("Not tested")).toBeNull();
 	},
 });

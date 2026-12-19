@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.agent.proxy;
 import de.tum.cit.aet.hephaestus.agent.catalog.LlmApiProtocol;
 import de.tum.cit.aet.hephaestus.agent.composer.ComposerStreamAnswer;
 import de.tum.cit.aet.hephaestus.agent.composer.ComposerTranscript;
+import de.tum.cit.aet.hephaestus.agent.gateway.SandboxRoute;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnAgentRuntime;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -33,6 +34,7 @@ import tools.jackson.databind.ObjectMapper;
  * ({@link ComposerStreamAnswer}), records it, and only then writes it as the stream's last event, which the composer
  * reads as the answer.
  */
+@SandboxRoute
 @RestController
 @RequestMapping("/internal/llm")
 @ConditionalOnAgentRuntime

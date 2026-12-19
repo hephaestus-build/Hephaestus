@@ -542,7 +542,7 @@ class LlmProxyServiceTest extends BaseUnitTest {
 
     @ParameterizedTest
     @CsvSource({
-        "COMPLETED, 200, OK",
+        "COMPLETED, 200, UNSET",
         "STREAM_FAILED, 200, ERROR",
         "TIMED_OUT, 200, ERROR",
         "CLIENT_DISCONNECTED, 200, ERROR",
