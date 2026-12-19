@@ -312,7 +312,7 @@ class ConversationEntryViews {
             for (var outcome : entries.findToolOutcomes(workspaceId, conversation.getId(), calls.keySet())) {
                 outcomes.computeIfAbsent(outcome.getTurnId(), turn -> new ArrayList<>())
                         .add(new ConversationAnswerUses.Outcome(
-                                outcome.getCallId(), outcome.getTool(), outcome.getError()));
+                                outcome.getCallId(), outcome.getTool(), outcome.getError(), outcome.getErased()));
             }
         }
         var answered = turns.findAllById(anchors.keySet()).stream()
@@ -364,10 +364,12 @@ class ConversationEntryViews {
         return ConversationSlackReplies.delivery(replies.get(ConversationSlackReplies.replyKey(row.getId())));
     }
 
-    /** The link tool calls in a Hephaestus message, in order. */
+    /** The link tool calls with words in a Hephaestus message, in order. The app shows no link without words. */
     private static List<ConversationPiEntries.Link> links(ConversationEntry entry) {
         return entry.getKind() == ConversationEntry.Kind.ANSWER
-                ? ConversationPiEntries.links(entry.getPayload())
+                ? ConversationPiEntries.links(entry.getPayload()).stream()
+                        .filter(ConversationPiEntries.Link::hasWords)
+                        .toList()
                 : List.of();
     }
 }
