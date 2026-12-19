@@ -20,6 +20,7 @@
     <a href="https://scorecard.dev/viewer/?uri=github.com/hephaestus-build/Hephaestus"><img alt="Hephaestus OpenSSF Scorecard report" height="20" src="https://img.shields.io/ossf-scorecard/github.com/hephaestus-build/Hephaestus?label=OpenSSF%20Scorecard&amp;style=flat"></a>
     <a href="./LICENSE"><img alt="MIT license" height="20" src="https://img.shields.io/github/license/hephaestus-build/Hephaestus?style=flat"></a>
   </p>
+  <p><a href="./FOUNDATIONS.md"><strong>Foundations</strong></a>: the purpose of Hephaestus and the principles behind it.</p>
 </div>
 
 A pull request fixes how a web shop rounds discounts, but adds no test that would catch the bug again.
