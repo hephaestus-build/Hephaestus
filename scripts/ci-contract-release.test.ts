@@ -809,6 +809,7 @@ void describe("ci-contract: release", () => {
 			const jobs = workflow.get("jobs");
 			assert.ok(isMap(jobs));
 			let downloads = 0;
+			let grypeSetups = 0;
 			for (const { key, value } of jobs.items) {
 				const steps = isMap(value) ? value.get("steps") : undefined;
 				for (const each of isSeq(steps) ? steps.items : []) {
@@ -816,10 +817,27 @@ void describe("ci-contract: release", () => {
 						downloads += 1;
 						assert.equal(each.getIn(["with", "database"]), undefined, `${file} ${String(key)}`);
 					}
+					if (
+						isMap(each) &&
+						each.get("uses") === "./.github/actions/setup-release-security-tools"
+					) {
+						grypeSetups += 1;
+						assert.equal(
+							each.getIn(["with", "grype-database"]),
+							undefined,
+							`${file} ${String(key)}`,
+						);
+					}
 				}
 			}
 			assert.ok(downloads > 0, `${file} downloads the database`);
+			assert.ok(grypeSetups > 0, `${file} installs Grype`);
+			assert.doesNotMatch(String(workflow), /GRYPE_DB_/u, `${file} keeps the 48-hour bound`);
 		}
+		const tools = parseDocument(
+			await readFile(".github/actions/setup-release-security-tools/action.yml", "utf8"),
+		);
+		assert.equal(tools.getIn(["inputs", "grype-database", "default"]), "newest");
 		const download = parseDocument(
 			await readFile(".github/actions/download-trivy-db/action.yml", "utf8"),
 		);

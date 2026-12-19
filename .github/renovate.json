@@ -331,13 +331,14 @@
 		{
 			"description": "A new advisory snapshot is its own pull request, with no release-age wait, and carries the fix or exception for each finding it adds (ADR 0190)",
 			"matchFileNames": ["security/advisory-database.json"],
+			"groupName": "advisory snapshot",
 			"minimumReleaseAge": "0 days",
 			"prBodyNotes": [
 				"This snapshot judges the whole tree and every image again. Add a fix or an exception for each finding that it reports to this pull request: [Advisory snapshot](https://docs.hephaestus.build/contributor/vulnerability-remediation#advisory-snapshot)."
 			]
 		},
 		{
-			"description": "The snapshot tag is Trivy's database schema, which moves with the Trivy version in .github/ci-tools/trivy.json",
+			"description": "The version of each database is its schema, which moves with the tool version in .github/ci-tools",
 			"matchFileNames": ["security/advisory-database.json"],
 			"matchUpdateTypes": ["major", "minor", "patch"],
 			"enabled": false
@@ -348,6 +349,15 @@
 			"dependencyDashboardApproval": false
 		}
 	],
+	"customDatasources": {
+		"grype-database": {
+			"description": ["Anchore lists only the newest database. Version 6 is the schema"],
+			"defaultRegistryUrlTemplate": "https://grype.anchore.io/databases/v6/latest.json",
+			"transformTemplates": [
+				"{\"releases\": [{\"version\": \"6\", \"digest\": \"https://grype.anchore.io/databases/v6/\" & path & \"?checksum=\" & checksum}]}"
+			]
+		}
+	},
 	"customManagers": [
 		{
 			"description": "Track Dockerfile ARG version pins",
@@ -429,6 +439,17 @@
 				"\"repository\": \"(?<depName>[^\"]+)\",\\s+\"tag\": \"(?<currentValue>[^\"]+)\",\\s+\"digest\": \"(?<currentDigest>sha256:[a-f0-9]{64})\""
 			],
 			"datasourceTemplate": "docker"
+		},
+		{
+			"description": "Track the Grype database of the advisory snapshot, whose digest is its URL with the checksum",
+			"customType": "regex",
+			"managerFilePatterns": ["/^security/advisory-database\\.json$/"],
+			"matchStrings": [
+				"\"grype\": \"(?<currentDigest>https://grype\\.anchore\\.io/databases/v6/[^\"]+)\""
+			],
+			"depNameTemplate": "grype-database",
+			"currentValueTemplate": "6",
+			"datasourceTemplate": "custom.grype-database"
 		},
 		{
 			"description": "Track the advisory snapshot that pull requests and merge groups scan against",

@@ -11,6 +11,10 @@ on:
         description: "Immutable advisory database artifact ID selected by this CI run"
         type: string
         required: true
+      advisory-database:
+        description: "newest, or pinned for the Grype database in security/advisory-database.json (ADR 0190)"
+        type: string
+        default: "newest"
       scan-images:
         description: "Scan published images here unless the caller requires complete release evidence instead."
         type: boolean
@@ -373,6 +377,7 @@ jobs:
         with:
           install-syft: "true"
           cache: "false"
+          grype-database: ${{ inputs.advisory-database }}
 
       # A blocking gate inherits Trivy's database availability as a hard dependency, so the
       # retries and the mirror fallback live in one action rather than in each caller.
