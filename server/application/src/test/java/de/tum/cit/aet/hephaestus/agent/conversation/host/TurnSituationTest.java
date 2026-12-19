@@ -9,10 +9,10 @@ import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.GitProviderRegistry;
-import de.tum.cit.aet.hephaestus.agent.catalog.LlmModelResolver;
-import de.tum.cit.aet.hephaestus.agent.config.MemberAiRoutingAdapter;
 import de.tum.cit.aet.hephaestus.agent.conversation.sandbox.TurnAttempt;
 import de.tum.cit.aet.hephaestus.agent.conversation.turn.ConversationTurnAdmission;
+import de.tum.cit.aet.hephaestus.agent.run.model.ModelTarget;
+import de.tum.cit.aet.hephaestus.agent.run.model.RunModelRoutes;
 import de.tum.cit.aet.hephaestus.agent.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.conversation.ConversationAnchors;
 import de.tum.cit.aet.hephaestus.conversation.ConversationSituation;
@@ -38,8 +38,7 @@ class TurnSituationTest extends BaseUnitTest {
     private static final ZoneId BERLIN = ZoneId.of("Europe/Berlin");
     private static final ConversationTurnAdmission.Route MODEL = new ConversationTurnAdmission.Route(
             "openai-completions", "https://llm.example", UsageFundingSource.INSTANCE, 3L, 4L);
-    private static final LlmModelResolver.ConnectionRef REF =
-            new LlmModelResolver.ConnectionRef(UsageFundingSource.INSTANCE, 3L, 4L, 1L);
+    private static final ModelTarget TARGET = new ModelTarget(UsageFundingSource.INSTANCE, 3L, 4L, 1L);
 
     @Mock
     ConversationSituation situations;
@@ -63,14 +62,14 @@ class TurnSituationTest extends BaseUnitTest {
     ConversationAnchors attachments;
 
     @Mock
-    MemberAiRoutingAdapter routing;
+    RunModelRoutes routes;
 
     @Test
     void shouldNameTheDevelopersAccountsAndTheCalendarDaysInTheirZoneInsideTheSituation() {
         // Wednesday 23:30 UTC is already Thursday in Berlin.
         Clock clock = Clock.fixed(Instant.parse("2026-10-07T23:30:00Z"), ZoneOffset.UTC);
         TurnSituation situation = new TurnSituation(
-                situations, accounts, identities, profiles, providers, manifests, clock, attachments, routing);
+                situations, accounts, identities, profiles, providers, manifests, clock, attachments, routes);
         TurnAttempt turn = turn();
         when(situations.render(1L, turn.turnId(), BERLIN)).thenReturn("<situation>\nWorkspace facts.\n</situation>");
         IdentityProviderLookup.Provider gitLab = provider(10L, IdentityProviderType.GITLAB);
@@ -104,7 +103,7 @@ class TurnSituationTest extends BaseUnitTest {
     void shouldDescribeTheSlackFolderWithoutReadingTheDevelopersIdentityOrAttachments() {
         Clock clock = Clock.fixed(Instant.parse("2026-10-12T08:00:00Z"), ZoneOffset.UTC);
         TurnSituation situation = new TurnSituation(
-                situations, accounts, identities, profiles, providers, manifests, clock, attachments, routing);
+                situations, accounts, identities, profiles, providers, manifests, clock, attachments, routes);
         TurnAttempt turn = turn();
         when(situations.render(1L, turn.turnId(), BERLIN)).thenReturn("<situation>\n</situation>");
 
@@ -113,14 +112,14 @@ class TurnSituationTest extends BaseUnitTest {
                 .contains("today is Mon 2026-10-12")
                 .doesNotContain("Personal context is")
                 .endsWith("</situation>");
-        verifyNoInteractions(accounts, identities, profiles, providers, manifests, attachments, routing);
+        verifyNoInteractions(accounts, identities, profiles, providers, manifests, attachments, routes);
     }
 
     @Test
     void shouldStillGiveTheCalendarWhenTheDeveloperIsUnknown() {
         Clock clock = Clock.fixed(Instant.parse("2026-10-12T08:00:00Z"), ZoneOffset.UTC);
         TurnSituation situation = new TurnSituation(
-                situations, accounts, identities, profiles, providers, manifests, clock, attachments, routing);
+                situations, accounts, identities, profiles, providers, manifests, clock, attachments, routes);
         TurnAttempt turn = turn();
         when(situations.render(1L, turn.turnId(), BERLIN)).thenReturn("<situation>\n</situation>");
         when(accounts.find(5L)).thenReturn(Optional.empty());
@@ -134,11 +133,11 @@ class TurnSituationTest extends BaseUnitTest {
     void shouldPutTheAttachmentsCheckedAtThisBuildInsideTheSituation() {
         Clock clock = Clock.fixed(Instant.parse("2026-10-12T08:00:00Z"), ZoneOffset.UTC);
         TurnSituation situation = new TurnSituation(
-                situations, accounts, identities, profiles, providers, manifests, clock, attachments, routing);
+                situations, accounts, identities, profiles, providers, manifests, clock, attachments, routes);
         TurnAttempt turn = turn();
         when(situations.render(1L, turn.turnId(), BERLIN)).thenReturn("<situation>\n</situation>");
         when(accounts.find(5L)).thenReturn(Optional.empty());
-        when(routing.isTeamModel(1L, REF)).thenReturn(true);
+        when(routes.isTeamModel(1L, TARGET)).thenReturn(true);
         when(attachments.situation(1L, turn.turnId(), 5L, true)).thenReturn(Optional.of("<attached>[]</attached>\n"));
 
         String rendered = situation.render(turn, BERLIN, MODEL);
@@ -151,11 +150,11 @@ class TurnSituationTest extends BaseUnitTest {
     void shouldCheckTheAttachmentsAgainstTheModelTheAttemptWasAdmittedWith() {
         Clock clock = Clock.fixed(Instant.parse("2026-10-12T08:00:00Z"), ZoneOffset.UTC);
         TurnSituation situation = new TurnSituation(
-                situations, accounts, identities, profiles, providers, manifests, clock, attachments, routing);
+                situations, accounts, identities, profiles, providers, manifests, clock, attachments, routes);
         TurnAttempt turn = turn();
         when(situations.render(1L, turn.turnId(), BERLIN)).thenReturn("<situation>\n</situation>");
         when(accounts.find(5L)).thenReturn(Optional.empty());
-        when(routing.isTeamModel(1L, REF)).thenReturn(false);
+        when(routes.isTeamModel(1L, TARGET)).thenReturn(false);
         when(attachments.situation(1L, turn.turnId(), 5L, false))
                 .thenReturn(Optional.of("<attached>[{\"available\":false}]</attached>\n"));
 
