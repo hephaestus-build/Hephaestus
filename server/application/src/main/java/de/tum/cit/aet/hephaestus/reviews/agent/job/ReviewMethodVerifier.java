@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.reviews.agent.job;
 
-import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.LlmModelResolver;
-import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.ModelBindingSource;
-import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.ResolvedLlmModel;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelPin;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelRoute;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelAdmission;
 import de.tum.cit.aet.hephaestus.reviews.practices.review.PracticeReviewProperties;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.FrozenModel;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewMethod;
@@ -17,21 +17,20 @@ import tools.jackson.databind.node.JsonNodeFactory;
 @Component
 @RequiredArgsConstructor
 public class ReviewMethodVerifier {
-    private final LlmModelResolver models;
+    private final RunModelAdmission models;
     private final PracticeReviewProperties properties;
 
-    public FrozenModel freeze(ModelBindingSource binding) {
-        return freeze(binding, models.resolve(binding));
+    public FrozenModel freeze(ModelRoute route) {
+        return freeze(route, models.pin(route));
     }
 
     @Nullable
-    FrozenModel freezeIfAvailable(ModelBindingSource binding) {
-        var model = models.resolveIfAvailable(binding);
-        return model == null ? null : freeze(binding, model);
+    FrozenModel freezeIfAvailable(ModelRoute route) {
+        return models.pinIfAvailable(route).map(model -> freeze(route, model)).orElse(null);
     }
 
-    private FrozenModel freeze(ModelBindingSource binding, ResolvedLlmModel model) {
-        var ref = models.connectionRef(binding);
+    private FrozenModel freeze(ModelRoute route, ModelPin model) {
+        var ref = route.target();
         if (ref.scope() == null || ref.modelId() == null)
             throw new IllegalStateException("The selected model has no durable identity");
         var nodes = JsonNodeFactory.instance;
@@ -44,7 +43,7 @@ public class ReviewMethodVerifier {
         options.put("practiceOutputTokens", nodes.numberNode(properties.practiceOutputTokens()));
         return new FrozenModel(
                 ref.scope().name().toLowerCase(Locale.ROOT) + ":" + ref.modelId(),
-                model.apiProtocol(),
+                model.protocol(),
                 model.upstreamModelId(),
                 model.reasoningEffort() == null
                         ? null
@@ -52,13 +51,13 @@ public class ReviewMethodVerifier {
                 options);
     }
 
-    public void require(ReviewMethod method, String slot, ModelBindingSource binding) {
+    public void require(ReviewMethod method, String slot, ModelRoute route) {
         var expected = method.models().stream()
                 .filter(model -> model.slot().equals(slot))
                 .findFirst()
                 .orElseThrow(() ->
                         new ReviewJobStateConflictException("The pinned method is missing a required model slot"));
-        if (!freeze(binding).equals(expected.model()))
+        if (!freeze(route).equals(expected.model()))
             throw new ReviewJobStateConflictException(
                     "The configured model or judgment options changed after the review was pinned");
     }

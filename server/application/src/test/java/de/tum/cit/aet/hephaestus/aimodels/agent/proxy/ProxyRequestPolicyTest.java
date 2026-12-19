@@ -8,6 +8,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelTarget;
 import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.EgressPolicy;
 import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.LlmModelResolver;
@@ -121,7 +122,8 @@ class ProxyRequestPolicyTest extends BaseUnitTest {
         var job = RuntimeJobTestData.call(entity);
         when(jobs.findCall(id, 1L)).thenReturn(Optional.of(job));
         when(teamAi.permits(1L, job.reviewId())).thenReturn(true);
-        when(reviews.allows(job, model)).thenReturn(true, false);
+        when(reviews.allows(job, new ModelTarget(UsageFundingSource.INSTANCE, 7L, 8L, 1L)))
+                .thenReturn(true, false);
         assertThat(policy.refusal(request(UsageSourceType.REVIEW_JOB))).isNull();
         assertThat(policy.refusal(request(UsageSourceType.REVIEW_JOB))).isEqualTo(ProxyRefusal.AI_CHOICE);
     }

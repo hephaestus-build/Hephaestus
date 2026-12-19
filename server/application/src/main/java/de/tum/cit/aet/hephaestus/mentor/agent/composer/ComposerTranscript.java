@@ -93,8 +93,8 @@ public class ComposerTranscript {
     /** Whether the run composes, so that its claim's model calls must be the composer's. */
     @Transactional(readOnly = true)
     public boolean composes(long workspaceId, UUID runId) {
-        return runs.find(new AgentRunRef(runId, workspaceId))
-                .filter(run -> run.getKind() == AgentRunKind.REVIEW_COMPOSE)
+        return runs.facts(new AgentRunRef(runId, workspaceId))
+                .filter(run -> run.kind() == AgentRunKind.REVIEW_COMPOSE)
                 .isPresent();
     }
 

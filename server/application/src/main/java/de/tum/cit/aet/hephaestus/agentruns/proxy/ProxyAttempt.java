@@ -23,6 +23,11 @@ public record ProxyAttempt(
         UUID runId,
         @Nullable Instant workDeadline,
         @Nullable Integer draftGeneration) {
+    /**
+     * The body of the {@code 409} for an attempt that no longer runs. No provider sends it, so a runner that reads it
+     * knows its attempt ended rather than that a provider refused a call; {@code pi-model-failure.ts} holds the same.
+     */
+    public static final String ATTEMPT_ENDED = "This attempt no longer holds its lease.";
 
     public ProxyAttempt(
             Caller caller, UUID id, long workspaceId, int epoch, UUID runId, @Nullable Instant workDeadline) {

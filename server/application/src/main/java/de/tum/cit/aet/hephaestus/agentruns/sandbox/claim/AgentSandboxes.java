@@ -33,6 +33,7 @@ import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
+import org.springframework.modulith.NamedInterface;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -42,6 +43,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * network call holds a database connection), so a claim never exists without its row. A row whose claim was never
  * created is taken back by the reaper when the start limit passes.
  */
+@NamedInterface(name = "sandbox", propagate = false)
 public class AgentSandboxes {
 
     private static final Logger log = LoggerFactory.getLogger(AgentSandboxes.class);
@@ -127,6 +129,7 @@ public class AgentSandboxes {
     }
 
     /** A live sandbox: the caller of a gateway route, or the sandbox that serves a subject now. */
+    @NamedInterface(name = "sandbox", propagate = false)
     public record LiveSandbox(UUID id, long workspaceId, String subjectKey, AgentSandboxKind kind) {
         /** The name of its claim, Sandbox and Pod, as its log records and the cluster name it. */
         public String claimName() {
@@ -252,6 +255,7 @@ public class AgentSandboxes {
     }
 
     /** The result of checking a verified token against the live sandbox and its address. */
+    @NamedInterface(name = "sandbox", propagate = false)
     public record Authentication(Optional<LiveSandbox> sandbox, boolean foreignAddress) {}
 
     /**
@@ -289,6 +293,7 @@ public class AgentSandboxes {
     }
 
     /** The run's first start, and whether its current physical sandbox served a claim before this one. */
+    @NamedInterface(name = "sandbox", propagate = false)
     public record RunStart(Instant startedAt, boolean cold) {}
 
     public Optional<RunStart> start(LiveSandbox sandbox, AgentRunFence run) {

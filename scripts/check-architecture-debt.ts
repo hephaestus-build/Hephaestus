@@ -167,6 +167,20 @@ export function projectedBaselines(cwd: string, revision: string) {
 	return projectStores(files, moved, (file) => readFileSync(path.join(cwd, file), "utf8"));
 }
 
+/**
+ * `moved-cycle-modules.txt` on the base, with each module that this change removes from `open-modules.txt`. A closed
+ * module can still be in a longer cycle, and closing it enforces its interfaces, so its name may change lists. Nothing
+ * else may enter, and the two lists together never grow.
+ */
+function withClosedModules(cycle: string, openBefore: string, openNow: string): string {
+	const open = entries("open-modules.txt", openNow);
+	const listed = entries("moved-cycle-modules.txt", cycle);
+	const closed = [...entries("open-modules.txt", openBefore).keys()].filter(
+		(module) => !open.has(module) && !listed.has(module),
+	);
+	return [cycle, ...closed].join("\n");
+}
+
 export function measure(cwd: string, revision: string | undefined): DebtCount[] {
 	const projected = revision === undefined ? undefined : projectedBaselines(cwd, revision);
 	const listed =
@@ -177,23 +191,25 @@ export function measure(cwd: string, revision: string | undefined): DebtCount[] 
 						.split("\n")
 						.filter((name) => name !== ""),
 				);
+	const before = (name: string) =>
+		revision !== undefined && listed.has(name)
+			? git(["show", `${revision}:${BASELINE_DIRECTORY}/${name}`], cwd)
+			: undefined;
+	const now = (name: string) => readFileSync(path.join(cwd, BASELINE_DIRECTORY, name), "utf8");
+	const afterClosing = (name: string, list: string | undefined) => {
+		const openBefore = name === "moved-cycle-modules.txt" ? before("open-modules.txt") : undefined;
+		return list === undefined || openBefore === undefined
+			? list
+			: withClosedModules(list, openBefore, now("open-modules.txt"));
+	};
 	return readdirSync(path.join(cwd, BASELINE_DIRECTORY))
 		.filter((name) => name.endsWith(".txt"))
 		.toSorted()
 		.flatMap((name) => {
-			const source = readFileSync(path.join(cwd, BASELINE_DIRECTORY, name), "utf8");
-			let base: string | undefined;
-			if (revision === undefined) {
-				base = source;
-			} else if (listed.has(name)) {
-				base = git(["show", `${revision}:${BASELINE_DIRECTORY}/${name}`], cwd);
-			}
-			const counts = baselineCount(
-				name,
-				source,
-				base,
-				projected?.get(`${BASELINE_DIRECTORY}/${name}`),
-			);
+			const source = now(name);
+			const base = afterClosing(name, revision === undefined ? source : before(name));
+			const moved = afterClosing(name, projected?.get(`${BASELINE_DIRECTORY}/${name}`));
+			const counts = baselineCount(name, source, base, moved);
 			const count = counts[0];
 			if (
 				base !== undefined &&
@@ -201,11 +217,11 @@ export function measure(cwd: string, revision: string | undefined): DebtCount[] 
 				count !== undefined &&
 				count.problems.length === 0
 			) {
-				const before = baselineCount(name, base, base)[0]?.total ?? 0;
+				const allowed = baselineCount(name, base, base)[0]?.total ?? 0;
 				// A package move exposes keys that were inside one module. Each still needs a reason.
 				const exposed = name === "split-foreign-keys.txt" && (projected?.size ?? 0) > 0;
-				if (count.total > before && !exposed && !acceptsNewReasons(name, before)) {
-					throw new Error(`${name} grew from ${String(before)} to ${String(count.total)}`);
+				if (count.total > allowed && !exposed && !acceptsNewReasons(name, allowed)) {
+					throw new Error(`${name} grew from ${String(allowed)} to ${String(count.total)}`);
 				}
 			}
 			return counts;

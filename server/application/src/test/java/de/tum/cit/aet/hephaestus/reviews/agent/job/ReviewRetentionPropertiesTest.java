@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.agentruns.job;
+package de.tum.cit.aet.hephaestus.reviews.agent.job;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
@@ -15,15 +15,15 @@ import org.junit.jupiter.params.provider.MethodSource;
 
 /**
  * <p>Exercised through direct construction because {@code @Validated}'s method-level validation only
- * fires through a Spring-managed proxy, not plain {@code new AgentProperties(...)}.
+ * fires through a Spring-managed proxy, not plain {@code new ReviewRetentionProperties(...)}.
  */
-class AgentPropertiesTest extends BaseUnitTest {
+class ReviewRetentionPropertiesTest extends BaseUnitTest {
 
     private static final Duration VALID_PAYLOAD_RETENTION = Duration.ofDays(14);
     private static final Duration VALID_ROW_RETENTION = Duration.ofDays(90);
 
-    private static AgentProperties props(Duration payloadRetention, Duration rowRetention) {
-        return new AgentProperties(false, Duration.ZERO, payloadRetention, rowRetention);
+    private static ReviewRetentionProperties props(Duration payloadRetention, Duration rowRetention) {
+        return new ReviewRetentionProperties(payloadRetention, rowRetention);
     }
 
     static Stream<Arguments> invalidConfigurations() {
@@ -59,7 +59,7 @@ class AgentPropertiesTest extends BaseUnitTest {
     @Test
     @DisplayName("the constructor preserves what it was given")
     void preservesConfiguredValues() {
-        AgentProperties properties = props(VALID_PAYLOAD_RETENTION, VALID_ROW_RETENTION);
+        ReviewRetentionProperties properties = props(VALID_PAYLOAD_RETENTION, VALID_ROW_RETENTION);
 
         assertThat(properties.payloadRetention()).isEqualTo(VALID_PAYLOAD_RETENTION);
         assertThat(properties.rowRetention()).isEqualTo(VALID_ROW_RETENTION);

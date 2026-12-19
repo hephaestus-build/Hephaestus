@@ -1,8 +1,5 @@
 package de.tum.cit.aet.hephaestus.reviews.agent.adapter;
 
-import de.tum.cit.aet.hephaestus.agentruns.adapter.EvidenceErasureNotifications;
-import de.tum.cit.aet.hephaestus.agentruns.adapter.EvidenceFolderLease;
-import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxGatewaySessions;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxes;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.JdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonCopyIdentity;
@@ -11,9 +8,12 @@ import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataStores;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonEvidenceErasure;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.reviews.agent.context.EvidenceErasureNotifications;
+import de.tum.cit.aet.hephaestus.reviews.agent.context.EvidenceFolderLease;
 import de.tum.cit.aet.hephaestus.reviews.agent.context.ReviewAttemptCustody;
 import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobLifecycleService;
 import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobStateConflictException;
+import de.tum.cit.aet.hephaestus.reviews.agent.job.SandboxGatewaySessions;
 import de.tum.cit.aet.hephaestus.work.integration.core.fabric.FabricLayout;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspacePurgeContributor;
 import java.io.IOException;

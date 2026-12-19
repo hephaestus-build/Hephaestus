@@ -17,9 +17,8 @@ import de.tum.cit.aet.hephaestus.agentruns.context.JobFolderIndexBuilder;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.AgentConcurrentWriteAdvice;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.AgentGatewayErrorFixtures;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.AgentRunController;
-import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxGatewayConfiguration;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxGatewayConnector;
-import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxGatewaySessions;
+import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxGatewayTestConfiguration;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRun;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRunArgumentResolver;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRunKind;
@@ -29,10 +28,11 @@ import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunAuthority;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelAdmission;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUsage;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.AgentResult;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.SandboxTestLimits;
-import de.tum.cit.aet.hephaestus.agentruns.sandbox.SandboxWorkspaceManager;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxKind;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxes;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.SandboxOwnerFixtures;
@@ -40,7 +40,6 @@ import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.SourceCarrierSandboxes;
 import de.tum.cit.aet.hephaestus.aimodels.agent.config.ConfigSnapshot;
 import de.tum.cit.aet.hephaestus.aimodels.agent.config.FrozenModel;
 import de.tum.cit.aet.hephaestus.aimodels.agent.proxy.ProxyAccounting;
-import de.tum.cit.aet.hephaestus.aimodels.agent.usage.LlmUsageEventRepository;
 import de.tum.cit.aet.hephaestus.core.exception.GlobalControllerAdvice;
 import de.tum.cit.aet.hephaestus.core.lock.ClusterLock;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCopyFence;
@@ -146,7 +145,7 @@ import tools.jackson.databind.json.JsonMapper;
 class ReviewGatewayReplicasIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
-    private LlmUsageEventRepository usageEvents;
+    private RunModelUsage modelUsage;
 
     private static final AttemptSigningKey KEY = AttemptSigningKey.generate();
     private static final byte[] CAPTURED = "the frozen captured input".getBytes(StandardCharsets.UTF_8);
@@ -534,12 +533,13 @@ class ReviewGatewayReplicasIntegrationTest extends BaseIntegrationTest {
                 admission,
                 adapter,
                 issuer,
-                SandboxTestLimits.PROPERTIES,
+                SandboxTestLimits.REVIEW,
                 publicationTransactions(publication),
                 mapper,
                 telemetry,
                 files,
-                beans.getBean(AgentRunAuthority.class));
+                beans.getBean(AgentRunAuthority.class),
+                beans.getBean(RunModelAdmission.class));
         var terminal = SandboxReviewClaims.terminal(beans);
         var results = new ReviewAttemptResults(
                 jobs,
@@ -557,7 +557,7 @@ class ReviewGatewayReplicasIntegrationTest extends BaseIntegrationTest {
                         transactions,
                         mapper,
                         meters,
-                        usageEvents),
+                        modelUsage),
                 transactions,
                 mapper,
                 meters,
@@ -589,12 +589,13 @@ class ReviewGatewayReplicasIntegrationTest extends BaseIntegrationTest {
                         files,
                         localSessions,
                         transactions,
-                        mapper,
+                        beans.getBean(RunModelAdmission.class),
                         results,
                         runKinds,
                         runs,
                         beans.getBean(ClusterLock.class)),
-                beans.getBean(AgentRunAuthority.class));
+                beans.getBean(AgentRunAuthority.class),
+                beans.getBean(RunModelAdmission.class));
         return new Replica(gateway(kind, localSessions), kind, custody, layout, job.getId(), preparation);
     }
 
@@ -737,7 +738,7 @@ class ReviewGatewayReplicasIntegrationTest extends BaseIntegrationTest {
         SecurityAutoConfiguration.class, ServletWebSecurityAutoConfiguration.class,
                 SecurityFilterAutoConfiguration.class
     })
-    @Import(SandboxGatewayConfiguration.class)
+    @Import(SandboxGatewayTestConfiguration.class)
     static class GatewayApplication implements WebMvcConfigurer {
         private final AgentRuns runs;
         private final AgentRunAuthority authority;

@@ -8,22 +8,20 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptTokenIssuer;
 import de.tum.cit.aet.hephaestus.agentruns.catalog.LlmApiProtocol;
-import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxGatewaySessions;
-import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxResultListener;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRun;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunAuthority;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.run.StaleRunException;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelAdmission;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUsage;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.AgentResult;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.SandboxTestLimits;
-import de.tum.cit.aet.hephaestus.agentruns.sandbox.SandboxWorkspaceManager;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxKind;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxes;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.spi.SandboxResult;
 import de.tum.cit.aet.hephaestus.aimodels.agent.config.ConfigSnapshot;
 import de.tum.cit.aet.hephaestus.aimodels.agent.config.FrozenModel;
-import de.tum.cit.aet.hephaestus.aimodels.agent.usage.LlmUsageEventRepository;
 import de.tum.cit.aet.hephaestus.core.lock.ClusterLock;
 import de.tum.cit.aet.hephaestus.reviews.agent.adapter.EvidenceCaptures;
 import de.tum.cit.aet.hephaestus.reviews.agent.adapter.EvidenceFolderPersonDataCatalog;
@@ -78,7 +76,7 @@ import tools.jackson.databind.json.JsonMapper;
 class ReviewPreparationRecoveryIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
-    private LlmUsageEventRepository usageEvents;
+    private RunModelUsage modelUsage;
 
     @Autowired
     private SqlStatementCounter statements;
@@ -214,7 +212,8 @@ class ReviewPreparationRecoveryIntegrationTest extends BaseIntegrationTest {
         assertThat(attempt.sql()).isNotEmpty().noneMatch(sql -> sql.matches("(?s).*\\bcapture\\b.*"));
         assertThat(attempt.value().orElseThrow().workDeadline())
                 .isEqualTo(ReviewAttemptPreparation.workDeadline(
-                        Objects.requireNonNull(job.getExecutionStartedAt()), snapshot()));
+                        Objects.requireNonNull(job.getExecutionStartedAt()),
+                        context.getBean(RunModelAdmission.class).read(snapshot().toJson(new JsonMapper()))));
 
         replacement.measured(run, new SandboxResult(1, Map.of(), "", false, Duration.ZERO), Instant.now());
 
@@ -304,7 +303,7 @@ class ReviewPreparationRecoveryIntegrationTest extends BaseIntegrationTest {
         String digest = "sha-256=:"
                 + Base64.getEncoder()
                         .encodeToString(MessageDigest.getInstance("SHA-256").digest(body)) + ":";
-        sessions.receiveAttempt(job, "agent:test", new ByteArrayInputStream(body), digest);
+        sessions.receiveAttempt(job.getId(), job.getAttempt(), "agent:test", new ByteArrayInputStream(body), digest);
         Path jobRoot = layout.jobsRoot()
                 .resolve(Long.toString(job.getWorkspaceId()))
                 .resolve(job.getId().toString());
@@ -392,12 +391,13 @@ class ReviewPreparationRecoveryIntegrationTest extends BaseIntegrationTest {
                 admission,
                 agent,
                 mock(AttemptTokenIssuer.class),
-                SandboxTestLimits.PROPERTIES,
+                SandboxTestLimits.REVIEW,
                 transactions,
                 mapper,
                 telemetry,
                 files,
-                context.getBean(AgentRunAuthority.class));
+                context.getBean(AgentRunAuthority.class),
+                context.getBean(RunModelAdmission.class));
         var reviewRuns = context.getBean(ReviewRunKind.class);
         var terminal = new ReviewJobTerminal(jobs, runs, mock(KeptCompositionInputs.class), context);
         var meters = new SimpleMeterRegistry();
@@ -417,7 +417,7 @@ class ReviewPreparationRecoveryIntegrationTest extends BaseIntegrationTest {
                         transactions,
                         mapper,
                         meters,
-                        usageEvents),
+                        modelUsage),
                 transactions,
                 mapper,
                 meters,
@@ -442,12 +442,13 @@ class ReviewPreparationRecoveryIntegrationTest extends BaseIntegrationTest {
                         files,
                         gatewaySessions,
                         transactions,
-                        mapper,
+                        context.getBean(RunModelAdmission.class),
                         results,
                         reviewRuns,
                         runs,
                         context.getBean(ClusterLock.class)),
-                context.getBean(AgentRunAuthority.class));
+                context.getBean(AgentRunAuthority.class),
+                context.getBean(RunModelAdmission.class));
     }
 
     private static ConfigSnapshot snapshot() {

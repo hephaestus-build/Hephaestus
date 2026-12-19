@@ -11,6 +11,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunHold;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUsage;
 import de.tum.cit.aet.hephaestus.reviews.agent.handler.RuntimeReviewTestData;
 import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobCancellationReason;
@@ -76,6 +77,9 @@ class ScanReviewIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ReviewRuntimeRepository runtimeRows;
+
+    @Autowired
+    private RunModelUsage modelUsage;
 
     @Autowired
     private ReviewService reviews;
@@ -389,7 +393,7 @@ class ScanReviewIntegrationTest extends BaseIntegrationTest {
                                 false)));
         when(facts.facts(workspace.getId(), List.of(first.getReviewId(), retained), from, to))
                 .thenReturn(new ReviewTimingFacts(0, Set.of(), 0, Set.of(), Set.of(), Set.of(), 0, 0));
-        var adapter = new ReviewRuntimeQueryAdapter(jobs, runtimeRows, facts);
+        var adapter = new ReviewRuntimeQueryAdapter(jobs, runtimeRows, modelUsage, facts);
         var timing = adapter.timing(workspace.getId(), from, to, at.plusSeconds(10));
         assertThat(Objects.requireNonNull(timing.stages().get("ASKED")).count()).isEqualTo(2);
         assertThat(timing.waitingLong()).isZero();

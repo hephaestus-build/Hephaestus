@@ -75,8 +75,8 @@ class DraftReportSandboxRun implements SandboxRunKind, ProductFeedbackDrafts.Que
     @Override
     public Optional<ProxyAttempt> attempt(SandboxRun run) {
         var subject = subject(run);
-        return runs.find(run.fence().run())
-                .flatMap(found -> Optional.ofNullable(found.getDeadline()))
+        return runs.facts(run.fence().run())
+                .flatMap(found -> Optional.ofNullable(found.deadline()))
                 .map(deadline -> new ProxyAttempt(
                         ProxyAttempt.Caller.DRAFT_REPORT,
                         subject.feedbackId(),
@@ -115,9 +115,9 @@ class DraftReportSandboxRun implements SandboxRunKind, ProductFeedbackDrafts.Que
 
     @Override
     public boolean end(SandboxRun run, Outcome outcome, @Nullable String cause, @Nullable String answer) {
-        if (runs.find(run.fence().run())
-                .filter(found -> found.getState() == AgentRunState.ENDED
-                        && found.getLeaseEpoch() == run.fence().epoch())
+        if (runs.facts(run.fence().run())
+                .filter(found -> found.state() == AgentRunState.ENDED
+                        && found.leaseEpoch() == run.fence().epoch())
                 .isPresent()) return true;
         var subject = subject(run);
         boolean waiting = calls.waits(subject.feedbackId(), subject.generation());

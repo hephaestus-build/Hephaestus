@@ -1,6 +1,9 @@
 package de.tum.cit.aet.hephaestus.agentruns.run;
 
+import org.springframework.modulith.NamedInterface;
+
 /** Why a run ended. The domain row records its detailed outcome. */
+@NamedInterface(name = "runs", propagate = false)
 public enum AgentRunStopReason {
     /** Its holder completed its work. */
     COMPLETED,

@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.reviews.agent.job;
 
-import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.LlmModelResolver;
-import de.tum.cit.aet.hephaestus.aimodels.agent.config.ConfigSnapshot;
-import de.tum.cit.aet.hephaestus.aimodels.agent.config.MemberAiRoutingAdapter;
-import de.tum.cit.aet.hephaestus.aimodels.agent.config.ModelPurpose;
-import de.tum.cit.aet.hephaestus.aimodels.agent.config.WorkspaceModelAssignment;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelRoute;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelTarget;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelAdmission;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelRoutes;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUse;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.SourceSuppressionCause;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.agent.handler.spi.JobPreparationException;
@@ -23,11 +23,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.core.JacksonException;
-import tools.jackson.databind.ObjectMapper;
 
 /**
  * No account whose work enters an invocation may be erased or have chosen No AI, and the frozen route must be one that
- * {@link MemberAiRoutingAdapter#allowsInReview} permits for each of them.
+ * {@link RunModelRoutes#allowsInReview} permits for each of them.
  */
 @Service
 @ConditionalOnServerRole
@@ -39,33 +38,31 @@ import tools.jackson.databind.ObjectMapper;
         readOnly = true,
         noRollbackFor = {JobPreparationException.class, ReviewMemberAiPolicy.SourceAttributionUnknown.class})
 public class ReviewMemberAiPolicy {
-    private final MemberAiRoutingAdapter routing;
-    private final ObjectMapper objectMapper;
+    private final RunModelRoutes routing;
+    private final RunModelAdmission models;
     private final MemberAiPreferences preferences;
     private final SourceSuppressionCause suppression;
     private final ReviewJobAssignments assignments;
     private final TeamAiReviewCheck teamAi;
 
     /** The model route of the job; none for a review that its members or the team AI rule keep from every model. */
-    public Optional<WorkspaceModelAssignment> binding(ReviewJob job) {
+    public Optional<ModelRoute> route(ReviewJob job) {
         if (!permitsReview(job) || !permitsTeamWork(job.getWorkspaceId(), job.getReviewId())) return Optional.empty();
-        return routing.bindingForPeople(
-                job.getWorkspaceId(), ModelPurpose.PRACTICE_REVIEW, people(assignments.load(job)));
+        return routing.routeForPeople(job.getWorkspaceId(), RunModelUse.PRACTICE_REVIEW, people(assignments.load(job)));
     }
 
-    public Optional<WorkspaceModelAssignment> binding(ReviewJob job, List<ReviewAssignmentSnapshot> assigned) {
+    public Optional<ModelRoute> route(ReviewJob job, List<ReviewAssignmentSnapshot> assigned) {
         if (!permitsReview(job, assigned) || !permitsTeamWork(job.getWorkspaceId(), job.getReviewId()))
             return Optional.empty();
-        return routing.bindingForPeople(job.getWorkspaceId(), ModelPurpose.PRACTICE_REVIEW, people(assigned));
+        return routing.routeForPeople(job.getWorkspaceId(), RunModelUse.PRACTICE_REVIEW, people(assigned));
     }
 
     /**
-     * As {@link #binding(ReviewJob)}, for the assignments that a scan selects next. It throws
+     * As {@link #route(ReviewJob)}, for the assignments that a scan selects next. It throws
      * {@link SourceAttributionUnknown} when no owner attributes the kind of a selected source, so that the scan records
      * that cause and not an unavailable model.
      */
-    public Optional<WorkspaceModelAssignment> binding(
-            long workspaceId, UUID reviewId, List<ReviewAssignmentId> selected) {
+    public Optional<ModelRoute> route(long workspaceId, UUID reviewId, List<ReviewAssignmentId> selected) {
         if (!permitsTeamWork(workspaceId, reviewId)) return Optional.empty();
         var pinned = assignments.load(
                 workspaceId, reviewId, new ReviewJobInput(selected.getFirst().itemId(), selected));
@@ -78,17 +75,17 @@ public class ReviewMemberAiPolicy {
         if (people.stream()
                 .anyMatch(person ->
                         person != null && !preferences.forDeveloper(person).permitsAi())) return Optional.empty();
-        return routing.bindingForPeople(workspaceId, ModelPurpose.PRACTICE_REVIEW, people);
+        return routing.routeForPeople(workspaceId, RunModelUse.PRACTICE_REVIEW, people);
     }
 
     /**
      * Whether the workspace has a ready review model, and the AI choice of a person of the job keeps every one from it.
-     * An empty {@link #binding(ReviewJob, List)} that this does not explain has no ready model behind it, or a person
+     * An empty {@link #route(ReviewJob, List)} that this does not explain has no ready model behind it, or a person
      * under erasure. A team AI rule that refuses the work is no cause here: the claim checks that rule earlier.
      */
     public boolean choiceExcludesEveryReadyModel(ReviewJob job, List<ReviewAssignmentSnapshot> assigned) {
         return routing.choiceExcludesEveryReadyModel(
-                job.getWorkspaceId(), ModelPurpose.PRACTICE_REVIEW, people(assigned));
+                job.getWorkspaceId(), RunModelUse.PRACTICE_REVIEW, people(assigned));
     }
 
     /**
@@ -156,7 +153,7 @@ public class ReviewMemberAiPolicy {
     }
 
     /** Whether a model call of the job may use {@code model}; it reads the job's call fields, never its capture. */
-    public boolean allows(ReviewJobRepository.ReviewJobCall job, LlmModelResolver.ConnectionRef model) {
+    public boolean allows(ReviewJobRepository.ReviewJobCall job, ModelTarget model) {
         if (suppression.isReviewJobSuppressed(job.id())) return false;
         var loaded = assignments.load(job.workspaceId(), job.reviewId(), job.input());
         var people = people(loaded);
@@ -209,15 +206,10 @@ public class ReviewMemberAiPolicy {
         if (accountId != null && suppression.isAccountSuppressed(accountId)) return false;
         if (accountId != null && !preferences.forDeveloper(accountId).permitsAi()) return false;
         try {
-            var snapshot = ConfigSnapshot.fromJson(job.getConfigSnapshot(), objectMapper);
             return routing.allowsInReview(
                     job.getWorkspaceId(),
                     accountId,
-                    new LlmModelResolver.ConnectionRef(
-                            snapshot.model().connectionScope(),
-                            snapshot.model().connectionId(),
-                            snapshot.model().modelId(),
-                            snapshot.model().workspaceId()));
+                    models.read(job.getConfigSnapshot()).target());
         } catch (IllegalArgumentException | IllegalStateException | JacksonException invalid) {
             return false;
         }

@@ -8,10 +8,10 @@ import com.github.dockerjava.api.exception.NotFoundException;
 import com.github.dockerjava.api.model.Capability;
 import de.tum.cit.aet.hephaestus.agentruns.practice.PracticeAgentRequest;
 import de.tum.cit.aet.hephaestus.agentruns.practice.PracticeSandboxSpec;
-import de.tum.cit.aet.hephaestus.agentruns.runtime.AgentImageProperties;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.PiRuntimeFactory;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.ProvenanceDigest;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
+import de.tum.cit.aet.hephaestus.agentruns.sandbox.ReviewSandboxDefaults;
 import de.tum.cit.aet.hephaestus.agentruns.task.Task;
 import de.tum.cit.aet.hephaestus.agentruns.task.TaskEnvelope;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.item.ScmVersion;
@@ -106,7 +106,7 @@ final class LiveRunnerWorkspace {
         return new PracticePiAdapter(
                 new PiRuntimeFactory(MAPPER),
                 new PiResultParser(MAPPER, new SimpleMeterRegistry()),
-                new AgentImageProperties(image()),
+                new ReviewSandboxDefaults(image(), 1),
                 // The shipped defaults: a live run must get the budget that a review gets.
                 new Binder(List.of()).bindOrCreate("hephaestus.practice-review", PracticeReviewProperties.class));
     }

@@ -29,6 +29,7 @@ import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -38,6 +39,7 @@ import org.springframework.transaction.annotation.Transactional;
  * transaction, so the domain row and its run move together or not at all.
  */
 @Service
+@NamedInterface(name = "runs", propagate = false)
 public class AgentRuns {
 
     private static final Logger log = LoggerFactory.getLogger(AgentRuns.class);
@@ -426,6 +428,7 @@ public class AgentRuns {
     }
 
     /** A queued run that its sandbox claims next. */
+    @NamedInterface(name = "runs", propagate = false)
     public record DueRun(AgentRunRef run, AgentRunKind kind, String concurrencyKey) {}
 
     /**
@@ -473,6 +476,12 @@ public class AgentRuns {
     @Transactional(readOnly = true)
     public Optional<AgentRun> find(AgentRunRef run) {
         return runs.findByRef(run.id(), run.workspaceId());
+    }
+
+    /** What the run's row says, for a caller outside Agent Runs; locks nothing. */
+    @Transactional(readOnly = true)
+    public Optional<AgentRunFacts> facts(AgentRunRef run) {
+        return runs.findByRef(run.id(), run.workspaceId()).map(AgentRunFacts::of);
     }
 
     /** Whether the run waits on a hold now, as its row says. */
@@ -530,6 +539,7 @@ public class AgentRuns {
     }
 
     /** Why a claim could not start its run now. */
+    @NamedInterface(name = "runs", propagate = false)
     public enum Deferral {
         /** A lifecycle write holds the run's domain row. */
         LOCKED,
@@ -611,6 +621,7 @@ public class AgentRuns {
     }
 
     /** How a holder's end came out. */
+    @NamedInterface(name = "runs", propagate = false)
     public enum EndOutcome {
         /** This call ended the run. */
         ENDED,
@@ -797,6 +808,7 @@ public class AgentRuns {
     }
 
     /** Whether a requeue spends one of the kind's attempts. */
+    @NamedInterface(name = "runs", propagate = false)
     public enum Charge {
         SPEND,
         FREE

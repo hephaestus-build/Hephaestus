@@ -26,6 +26,7 @@ import de.tum.cit.aet.hephaestus.agentruns.sandbox.SandboxTestLimits;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.spi.SandboxSpec;
 import de.tum.cit.aet.hephaestus.aimodels.agent.config.ConfigSnapshot;
 import de.tum.cit.aet.hephaestus.aimodels.agent.config.FrozenModel;
+import de.tum.cit.aet.hephaestus.aimodels.agent.config.RunModelPortFixtures;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.workdir.GitRepositoryLockManager;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.workdir.GitRepositoryManager;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.workdir.GitRepositoryProperties;
@@ -84,7 +85,6 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
-import tools.jackson.databind.node.ObjectNode;
 
 class ReviewPublishedPreparationTest extends BaseUnitTest {
     private static final RepositoryKey KEY = new RepositoryKey(100L, 1L);
@@ -252,24 +252,30 @@ class ReviewPublishedPreparationTest extends BaseUnitTest {
                 admission,
                 adapter,
                 issuer,
-                SandboxTestLimits.PROPERTIES,
+                SandboxTestLimits.REVIEW,
                 transactions,
                 mapper,
                 mock(ReviewJobTelemetry.class, Answers.RETURNS_DEEP_STUBS),
                 files,
-                mock(AgentRunAuthority.class));
+                mock(AgentRunAuthority.class),
+                RunModelPortFixtures.frozenModels(mapper));
     }
 
     private ReviewAttemptPreparation.PreparedSandbox prepare(JobEvidenceFiles files) {
         return preparation(files)
-                .prepare(job.getId(), job, fence, snapshot(), new AtomicReference<>(PreparationFailure.Stage.INPUTS));
+                .prepare(
+                        job.getId(),
+                        job,
+                        fence,
+                        RunModelPortFixtures.frozenModels(mapper)
+                                .read(snapshot().toJson(mapper)),
+                        new AtomicReference<>(PreparationFailure.Stage.INPUTS));
     }
 
     @Test
     void shouldPassTheClaimedSessionLimitToTheRunner() {
-        ObjectNode config = mapper.valueToTree(snapshot());
-        config.put(ReviewPoolAdmission.SESSION_LIMIT, 3);
-        job.setConfigSnapshot(config);
+        job.setConfigSnapshot(RunModelPortFixtures.frozenModels(mapper)
+                .withSessionLimit(snapshot().toJson(mapper), 3));
         job.setCallPoolId(1L);
 
         var prepared = prepare(first);

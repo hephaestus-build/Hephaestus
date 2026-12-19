@@ -1,9 +1,11 @@
 package de.tum.cit.aet.hephaestus.mentor.practices.spi;
 
+import de.tum.cit.aet.hephaestus.agentruns.practices.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.RawObservationAccess;
 import de.tum.cit.aet.hephaestus.workspaces.practices.spi.FeedbackDestination;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -55,5 +57,22 @@ public record FeedbackHistoryEntry(
     @RawObservationAccess
     public @Nullable JsonNode publicHistory() {
         return publicHistory == null ? null : publicHistory.deepCopy();
+    }
+
+    /** What a copy of this piece's words must record before they cross a runtime boundary. */
+    public HistoryCustody custody() {
+        return new HistoryCustody(copyAuthorityComplete, false, copiedIdentities, repositoryIds, sourceJobIds);
+    }
+
+    /**
+     * Everyone whose words these pieces can hold. Null when that is not known: a piece without its own copy record can
+     * hold words of people whom its results do not name, and a piece whose results may not be read names nobody.
+     */
+    public static @Nullable List<PersonCopyIdentity> people(Collection<FeedbackHistoryEntry> entries) {
+        if (!entries.stream().allMatch(entry -> entry.copiesRecorded() && entry.copyAuthorityComplete())) return null;
+        return entries.stream()
+                .flatMap(entry -> entry.copiedIdentities().stream())
+                .distinct()
+                .toList();
     }
 }

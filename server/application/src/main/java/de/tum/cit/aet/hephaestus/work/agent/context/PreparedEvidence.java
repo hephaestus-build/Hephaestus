@@ -11,10 +11,12 @@ import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.modulith.NamedInterface;
 
 /**
  * @param manifest null for inputs captured without a source contract
  */
+@NamedInterface(name = "evidence-capture", propagate = false)
 public record PreparedEvidence(
         Map<String, byte[]> files,
         Map<String, Path> filesOnDisk,

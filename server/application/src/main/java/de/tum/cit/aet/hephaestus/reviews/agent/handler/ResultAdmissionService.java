@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.agent.handler;
 
 import de.tum.cit.aet.hephaestus.agentruns.context.AttemptFolderBusyException;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRun;
+import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFacts;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunRef;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
@@ -333,8 +333,8 @@ public class ResultAdmissionService {
         var identity =
                 new AdmissionIdentity(jobId, fence.workspaceId(), ReviewRunKind.attempt(fence.epoch()), fence.runId());
         var job = Objects.requireNonNull(transactions.execute(status -> ownedJob(identity)));
-        var deadline = runs.find(new AgentRunRef(fence.runId(), fence.workspaceId()))
-                .map(AgentRun::getDeadline)
+        var deadline = runs.facts(new AgentRunRef(fence.runId(), fence.workspaceId()))
+                .map(AgentRunFacts::deadline)
                 .orElse(null);
         return new Composing(job, identity, deadline);
     }

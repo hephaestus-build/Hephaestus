@@ -1,10 +1,8 @@
-package de.tum.cit.aet.hephaestus.aimodels.agent.config;
+package de.tum.cit.aet.hephaestus.reviews.agent.job;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.agentruns.job.AgentProperties;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import java.time.Duration;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.health.contributor.Status;
 
@@ -24,10 +22,6 @@ class PracticeReviewHealthIndicatorTest extends BaseUnitTest {
     }
 
     private static PracticeReviewHealthIndicator indicator(boolean agentEnabled, boolean gitEnabled) {
-        return new PracticeReviewHealthIndicator(agent(agentEnabled), gitEnabled);
-    }
-
-    private static AgentProperties agent(boolean enabled) {
-        return new AgentProperties(enabled, Duration.ZERO, Duration.ofDays(14), Duration.ofDays(90));
+        return new PracticeReviewHealthIndicator(agentEnabled, gitEnabled);
     }
 }

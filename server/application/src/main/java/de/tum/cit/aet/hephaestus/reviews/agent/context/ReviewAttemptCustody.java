@@ -95,9 +95,9 @@ public class ReviewAttemptCustody {
      */
     public void releaseEnded() {
         for (AdmissionIdentity attempt : held.keySet()) {
-            boolean live = runs.find(new AgentRunRef(attempt.runId(), attempt.workspaceId()))
-                    .filter(run -> run.getState() == AgentRunState.LEASED)
-                    .filter(run -> run.getLeaseEpoch() == ReviewRunKind.epoch(attempt.attempt()))
+            boolean live = runs.facts(new AgentRunRef(attempt.runId(), attempt.workspaceId()))
+                    .filter(run -> run.state() == AgentRunState.LEASED)
+                    .filter(run -> run.leaseEpoch() == ReviewRunKind.epoch(attempt.attempt()))
                     .isPresent();
             if (!live) close(attempt);
         }

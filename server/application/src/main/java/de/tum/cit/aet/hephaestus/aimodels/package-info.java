@@ -1,7 +1,7 @@
 /**
  * Permission and metering of model calls.
  *
- * <p>Open while it shares a cycle with Agent Runs, Mentor and Reviews (ADR 0188).
+ * <p>Open while it shares a cycle with Mentor and Reviews (ADR 0188).
  *
  * <p>The target map of ADR 0188 has no dependency on Mentor and Reviews. Remove these grants with their last callers.
  */
@@ -13,7 +13,12 @@
             "accounts::auth-spi",
             "accounts::auth-types",
             "agentruns",
+            "agentruns::catalog",
+            "agentruns::gateway",
+            "agentruns::runs",
+            "agentruns::sandbox",
             "agentruns::integration-core-spi",
+            "agentruns::proxy",
             "agentruns::run-model",
             "agentruns::spi",
             "core",

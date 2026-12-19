@@ -27,10 +27,12 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.ObjectMapper;
 
 @Component
+@NamedInterface(name = "sandbox", propagate = false)
 public class JobFolderIndexBuilder {
     private final ClasspathSourceCatalogRegistry catalogs;
     private final ObjectMapper mapper;

@@ -3,9 +3,9 @@ package de.tum.cit.aet.hephaestus.agentruns.sandbox.claim;
 import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptKeyFixtures;
 import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptSigningKey;
 import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptTokenIssuer;
+import de.tum.cit.aet.hephaestus.agentruns.practices.spi.ConversationContextShare;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.mentor.agent.adapter.ConversationSandboxCopiesAdapter;
-import de.tum.cit.aet.hephaestus.mentor.conversation.spi.ConversationAccess;
 import de.tum.cit.aet.hephaestus.mentor.conversation.spi.ConversationSandboxCopies;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -57,7 +57,7 @@ public final class SandboxOwnerFixtures {
     public static ConversationSandboxCopies revocations(ApplicationContext beans, @Nullable AgentSandboxes owner) {
         return new ConversationSandboxCopiesAdapter(new ConversationSandboxRevocations(
                 beans.getBean(AgentSandboxRepository.class),
-                beans.getBean(ConversationAccess.class),
+                beans.getBean(ConversationContextShare.class),
                 beans.getBean(PlatformTransactionManager.class),
                 owner));
     }

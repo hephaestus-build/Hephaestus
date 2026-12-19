@@ -10,8 +10,9 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.AiChoice;
-import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.LlmModelResolver;
-import de.tum.cit.aet.hephaestus.aimodels.agent.config.MemberAiRoutingAdapter;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelTarget;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelAdmission;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelRoutes;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.SourceSuppression;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.SourceSuppressionCause;
 import de.tum.cit.aet.hephaestus.reviews.agent.handler.RuntimeReviewTestData;
@@ -19,7 +20,6 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.spi.MemberAiPreferences;
 import java.util.List;
 import org.junit.jupiter.api.Test;
-import tools.jackson.databind.json.JsonMapper;
 
 class ReviewMemberAiPolicyTest extends BaseUnitTest {
     @Test
@@ -31,8 +31,8 @@ class ReviewMemberAiPolicyTest extends BaseUnitTest {
         when(assignments.load(job)).thenReturn(List.of(RuntimeReviewTestData.assignment(5L, null)));
         when(preferences.forDeveloper(5L)).thenReturn(new MemberAiPreferences.Decision(AiChoice.IN_HOUSE_ONLY));
         var policy = new ReviewMemberAiPolicy(
-                mock(MemberAiRoutingAdapter.class),
-                new JsonMapper(),
+                mock(RunModelRoutes.class),
+                mock(RunModelAdmission.class),
                 preferences,
                 suppression,
                 assignments,
@@ -50,8 +50,8 @@ class ReviewMemberAiPolicyTest extends BaseUnitTest {
         when(assignments.load(job)).thenReturn(List.of(RuntimeReviewTestData.assignment(null, null)));
         when(suppression.sourceSuppression(1, "docs.document", 20)).thenReturn(SourceSuppression.PERSON_RESTRICTED);
         var policy = new ReviewMemberAiPolicy(
-                mock(MemberAiRoutingAdapter.class),
-                new JsonMapper(),
+                mock(RunModelRoutes.class),
+                mock(RunModelAdmission.class),
                 mock(MemberAiPreferences.class),
                 suppression,
                 assignments,
@@ -69,8 +69,8 @@ class ReviewMemberAiPolicyTest extends BaseUnitTest {
         var job = RuntimeReviewTestData.job();
         var assigned = List.of(RuntimeReviewTestData.assignment(null, null));
         var policy = new ReviewMemberAiPolicy(
-                mock(MemberAiRoutingAdapter.class),
-                new JsonMapper(),
+                mock(RunModelRoutes.class),
+                mock(RunModelAdmission.class),
                 mock(MemberAiPreferences.class),
                 suppression,
                 mock(ReviewJobAssignments.class),
@@ -99,8 +99,8 @@ class ReviewMemberAiPolicyTest extends BaseUnitTest {
         when(suppression.sourceSuppression(1, "docs.document", 20)).thenReturn(SourceSuppression.ATTRIBUTION_UNKNOWN);
         when(suppression.isAccountSuppressed(5L)).thenReturn(true);
         var policy = new ReviewMemberAiPolicy(
-                mock(MemberAiRoutingAdapter.class),
-                new JsonMapper(),
+                mock(RunModelRoutes.class),
+                mock(RunModelAdmission.class),
                 mock(MemberAiPreferences.class),
                 suppression,
                 mock(ReviewJobAssignments.class),
@@ -118,7 +118,7 @@ class ReviewMemberAiPolicyTest extends BaseUnitTest {
      */
     @Test
     void shouldNameAnUnattributedSourceOfTheNextScanFile() {
-        var routing = mock(MemberAiRoutingAdapter.class);
+        var routing = mock(RunModelRoutes.class);
         var assignments = mock(ReviewJobAssignments.class);
         var suppression = noSuppression();
         var job = RuntimeReviewTestData.job();
@@ -127,17 +127,17 @@ class ReviewMemberAiPolicyTest extends BaseUnitTest {
                 .thenReturn(List.of(RuntimeReviewTestData.assignment(null, null)));
         var policy = new ReviewMemberAiPolicy(
                 routing,
-                new JsonMapper(),
+                mock(RunModelAdmission.class),
                 mock(MemberAiPreferences.class),
                 suppression,
                 assignments,
                 (workspaceId, reviewId) -> true);
 
         when(suppression.sourceSuppression(1, "docs.document", 20)).thenReturn(SourceSuppression.ATTRIBUTION_UNKNOWN);
-        assertThatThrownBy(() -> policy.binding(1, job.getReviewId(), selected))
+        assertThatThrownBy(() -> policy.route(1, job.getReviewId(), selected))
                 .isInstanceOf(ReviewMemberAiPolicy.SourceAttributionUnknown.class);
         when(suppression.sourceSuppression(1, "docs.document", 20)).thenReturn(SourceSuppression.PERSON_RESTRICTED);
-        assertThat(policy.binding(1, job.getReviewId(), selected)).isEmpty();
+        assertThat(policy.route(1, job.getReviewId(), selected)).isEmpty();
         verifyNoInteractions(routing);
     }
 
@@ -148,8 +148,8 @@ class ReviewMemberAiPolicyTest extends BaseUnitTest {
         var job = RuntimeReviewTestData.job();
         when(suppression.isReviewJobSuppressed(job.getId())).thenReturn(true);
         var policy = new ReviewMemberAiPolicy(
-                mock(MemberAiRoutingAdapter.class),
-                new JsonMapper(),
+                mock(RunModelRoutes.class),
+                mock(RunModelAdmission.class),
                 mock(MemberAiPreferences.class),
                 suppression,
                 assignments,
@@ -157,7 +157,7 @@ class ReviewMemberAiPolicyTest extends BaseUnitTest {
 
         assertThat(policy.isJobSuppressed(job)).isTrue();
         assertThat(policy.permitsReview(job)).isFalse();
-        assertThat(policy.allows(RuntimeJobTestData.call(job), LlmModelResolver.ConnectionRef.NONE))
+        assertThat(policy.allows(RuntimeJobTestData.call(job), ModelTarget.NONE))
                 .isFalse();
         // Erasure can remove the job's review before the job itself, and then its assignments cannot be read.
         verifyNoInteractions(assignments);
@@ -166,20 +166,20 @@ class ReviewMemberAiPolicyTest extends BaseUnitTest {
     /** #5527 row 3: no binding, at a claim or for a scan's next file, serves team work that no team AI rule permits. */
     @Test
     void shouldBindNoModelForTeamWorkThatNoTeamAiRulePermits() {
-        var routing = mock(MemberAiRoutingAdapter.class);
+        var routing = mock(RunModelRoutes.class);
         var assignments = mock(ReviewJobAssignments.class);
         var job = RuntimeReviewTestData.job();
         when(assignments.load(job)).thenReturn(List.of(RuntimeReviewTestData.assignment(null, null)));
         var policy = new ReviewMemberAiPolicy(
                 routing,
-                new JsonMapper(),
+                mock(RunModelAdmission.class),
                 mock(MemberAiPreferences.class),
                 noSuppression(),
                 assignments,
                 (workspaceId, reviewId) -> false);
 
-        assertThat(policy.binding(job)).isEmpty();
-        assertThat(policy.binding(
+        assertThat(policy.route(job)).isEmpty();
+        assertThat(policy.route(
                         job.getWorkspaceId(), job.getReviewId(), job.getInput().assignments()))
                 .isEmpty();
         verifyNoInteractions(routing);
@@ -200,8 +200,8 @@ class ReviewMemberAiPolicyTest extends BaseUnitTest {
         var own = RuntimeReviewTestData.job();
         when(assignments.load(own)).thenReturn(List.of(RuntimeReviewTestData.assignment(5L, null)));
         var policy = new ReviewMemberAiPolicy(
-                mock(MemberAiRoutingAdapter.class),
-                new JsonMapper(),
+                mock(RunModelRoutes.class),
+                mock(RunModelAdmission.class),
                 preferences,
                 noSuppression(),
                 assignments,
@@ -218,8 +218,8 @@ class ReviewMemberAiPolicyTest extends BaseUnitTest {
     void shouldNameARuleThatCannotBeReadInsideABinding() {
         var job = RuntimeReviewTestData.job();
         var policy = new ReviewMemberAiPolicy(
-                mock(MemberAiRoutingAdapter.class),
-                new JsonMapper(),
+                mock(RunModelRoutes.class),
+                mock(RunModelAdmission.class),
                 mock(MemberAiPreferences.class),
                 noSuppression(),
                 mock(ReviewJobAssignments.class),
@@ -227,7 +227,7 @@ class ReviewMemberAiPolicyTest extends BaseUnitTest {
                     throw new IllegalStateException("read failed");
                 });
 
-        assertThatThrownBy(() -> policy.binding(
+        assertThatThrownBy(() -> policy.route(
                         job.getWorkspaceId(), job.getReviewId(), job.getInput().assignments()))
                 .isInstanceOf(ReviewMemberAiPolicy.TeamAiRuleUnreadable.class)
                 .hasCauseInstanceOf(IllegalStateException.class);

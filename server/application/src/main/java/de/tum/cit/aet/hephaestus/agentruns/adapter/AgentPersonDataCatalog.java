@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.agentruns.adapter;
 
+import de.tum.cit.aet.hephaestus.agentruns.practices.spi.ReviewJobCancellation;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.JdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.LiveJdbcPersonDataStore;
@@ -10,8 +11,6 @@ import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataStores;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonEvidenceErasure;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobLifecycleService;
-import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewJobStatus;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -65,7 +64,7 @@ public class AgentPersonDataCatalog implements PersonDataCatalog {
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper mapper;
     private final List<PersonEvidenceErasure> evidenceCopies;
-    private final ReviewJobLifecycleService lifecycle;
+    private final ReviewJobCancellation cancellation;
     private final AgentRuns agentRuns;
 
     @Override
@@ -124,7 +123,7 @@ public class AgentPersonDataCatalog implements PersonDataCatalog {
                         400));
     }
 
-    private record JobRow(UUID id, long workspaceId, ReviewJobStatus status, boolean evidence) {}
+    private record JobRow(UUID id, long workspaceId, boolean active, boolean evidence) {}
 
     /** One job exactly as the frozen selection names it: its id together with its own workspace. */
     private record JobKey(UUID id, long workspaceId) {}
@@ -202,8 +201,8 @@ public class AgentPersonDataCatalog implements PersonDataCatalog {
                     .map(row -> UUID.fromString(row.columns().get("id")))
                     .toArray();
             return jdbc.query(
-                    "SELECT id,workspace_id,status,capture IS NOT NULL AS evidence FROM review_job WHERE id=ANY(:ids)"
-                            + " AND workspace_id=ANY(:workspaces)",
+                    "SELECT id,workspace_id,status IN ('QUEUED','RUNNING') AS active,capture IS NOT NULL AS evidence"
+                            + " FROM review_job WHERE id=ANY(:ids) AND workspace_id=ANY(:workspaces)",
                     Map.of(
                             "ids",
                             new SqlArrayValue("uuid", ids),
@@ -212,7 +211,7 @@ public class AgentPersonDataCatalog implements PersonDataCatalog {
                     (row, number) -> new JobRow(
                             Objects.requireNonNull(row.getObject("id", UUID.class)),
                             row.getLong("workspace_id"),
-                            ReviewJobStatus.valueOf(Objects.requireNonNull(row.getString("status"))),
+                            row.getBoolean("active"),
                             row.getBoolean("evidence")));
         }
 
@@ -238,8 +237,7 @@ public class AgentPersonDataCatalog implements PersonDataCatalog {
             Set<JobKey> frozen = keys(selection);
             for (var row : jobs(selection)) {
                 if (!frozen.contains(new JobKey(row.id(), row.workspaceId()))) continue;
-                if (row.status() == ReviewJobStatus.QUEUED || row.status() == ReviewJobStatus.RUNNING)
-                    lifecycle.cancel(row.workspaceId(), row.id());
+                if (row.active()) cancellation.cancel(row.workspaceId(), row.id());
             }
             for (var key : frozen) detachLedger(key);
             eraseEvidence(selection);

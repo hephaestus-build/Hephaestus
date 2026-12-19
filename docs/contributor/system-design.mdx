@@ -192,7 +192,7 @@ It also hosts its own runs: `mentor.agent` holds its run kinds, gateway routes a
 
 Operations and the provider adapters may depend on the Mentor.
 An adapter calls a port such as `mentor::spi`. The `integration.core` module supplies neutral interfaces.
-Agent Runs, AI Models and Reviews still depend on it. `mentor-callers.txt` lists each of their uses, and the list can only shrink.
+AI Models and Reviews still depend on it. `mentor-callers.txt` lists each of their uses, and the list can only shrink.
 
 No other module may depend on the Mentor, so `practices` never does.
 The Mentor never depends on Operations or on a provider adapter.
@@ -400,7 +400,7 @@ The Delivery module uses `ProductFeedbackNotificationQuery` to check the report 
 | Module | Responsibility | Relationship | Decision |
 | --- | --- | --- | --- |
 | `accounts` | Sign-in, linked identities, profile, account erasure and export | Customer/Supplier: Core supplies audit and privacy contracts. Connections implements the provider lookup for sign-in. | [ADR 0099](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0099-aggregates-own-their-lifecycle-and-module-boundaries.md) |
-| `agentruns` | Agent runs, their attempts and their sandboxes | Customer/Supplier: it runs the work that Reviews and the Mentor request. The module is open. | [ADR 0188](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md) |
+| `agentruns` | Agent runs, their attempts and their sandboxes | Customer/Supplier: it runs the work that Reviews and the Mentor request. The module is closed. | [ADR 0188](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md) |
 | `aimodels` | Permission and metering of model calls | Customer/Supplier: Agent Runs, Reviews and the Mentor call models through it. The module is open. | [ADR 0188](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md) |
 | `calibration` | The comparison of candidates and its report | Customer/Supplier: practice definitions and review results | [ADR 0188](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md) |
 | `config` | Shared Spring properties and executor names | Shared Kernel: technical configuration | [ADR 0099](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0099-aggregates-own-their-lifecycle-and-module-boundaries.md) |

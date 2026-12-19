@@ -6,6 +6,8 @@ import de.tum.cit.aet.hephaestus.agentruns.AgentCapacityProperties;
 import de.tum.cit.aet.hephaestus.agentruns.catalog.LlmApiProtocol;
 import de.tum.cit.aet.hephaestus.agentruns.integration.core.spi.UsagePricingState;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunReaper;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.ReviewSpend;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUsage;
 import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.LlmConnection;
 import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.LlmConnectionRepository;
@@ -16,6 +18,7 @@ import de.tum.cit.aet.hephaestus.aimodels.agent.config.FrozenModel;
 import de.tum.cit.aet.hephaestus.aimodels.agent.usage.LlmPriceSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewCancellationRequested;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewJobStatus;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewRuntimeQuery;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
@@ -73,6 +76,12 @@ class ReviewJobPersistenceIntegrationTest extends BaseIntegrationTest {
     private ReviewRuntimeRepository runtime;
 
     @Autowired
+    private ReviewRuntimeQuery runtimeQuery;
+
+    @Autowired
+    private RunModelUsage modelUsage;
+
+    @Autowired
     private WorkspaceRepository workspaceRepository;
 
     @Autowired
@@ -114,8 +123,8 @@ class ReviewJobPersistenceIntegrationTest extends BaseIntegrationTest {
                 });
         assertThat(runtime.timingJobs(other.getId(), List.of(job.getReviewId())))
                 .isEmpty();
-        assertThat(runtime.spent(workspace.getId(), job.getReviewId()))
-                .isEqualTo(new ReviewRuntimeRepository.Spend(BigDecimal.ZERO, true));
+        assertThat(modelUsage.reviewSpend(workspace.getId(), job.getReviewId()))
+                .isEqualTo(new ReviewSpend(BigDecimal.ZERO, true));
         UUID call = openCall(id, epochOf(id));
         jdbc.update(
                 "UPDATE llm_usage_event SET call_state='ENDED', input_tokens=900, output_tokens=400,"
@@ -125,7 +134,7 @@ class ReviewJobPersistenceIntegrationTest extends BaseIntegrationTest {
         assertThat(runtime.unsettledJobIds(workspace.getId(), job.getReviewId()))
                 .containsExactly(id);
         assertThat(runtime.unsettledJobIds(other.getId(), job.getReviewId())).isEmpty();
-        assertThat(runtime.usage(workspace.getId(), job.getReviewId()))
+        assertThat(runtimeQuery.usage(workspace.getId(), job.getReviewId()).attempts())
                 .singleElement()
                 .satisfies(usage -> {
                     assertThat(usage.jobId()).isEqualTo(id);
@@ -135,7 +144,8 @@ class ReviewJobPersistenceIntegrationTest extends BaseIntegrationTest {
                     assertThat(usage.costUsd()).isEqualByComparingTo(BigDecimal.ZERO);
                     assertThat(usage.pricingState()).isEqualTo(UsagePricingState.NO_CHARGE);
                 });
-        assertThat(runtime.usage(other.getId(), job.getReviewId())).isEmpty();
+        assertThat(runtimeQuery.usage(other.getId(), job.getReviewId()).attempts())
+                .isEmpty();
     }
 
     @Test

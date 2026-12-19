@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
@@ -17,6 +18,7 @@ import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.Account;
@@ -27,7 +29,6 @@ import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptKeyFixtures;
 import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptSigningKey;
 import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptTokenIssuer;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxDispatcher;
-import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxGatewaySessions;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRun;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRunKind;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.WorkspaceBudgetExceededException;
@@ -40,7 +41,12 @@ import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunRef;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunStopReason;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelRoute;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelTarget;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelAdmission;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelBudgets;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelRoutes;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUsage;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.AgentResult;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxKind;
@@ -65,14 +71,13 @@ import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.PricingMode;
 import de.tum.cit.aet.hephaestus.aimodels.agent.config.ConfigSnapshot;
 import de.tum.cit.aet.hephaestus.aimodels.agent.config.MemberAiRoutingAdapter;
 import de.tum.cit.aet.hephaestus.aimodels.agent.config.ModelPurpose;
+import de.tum.cit.aet.hephaestus.aimodels.agent.config.RunModelPortFixtures;
 import de.tum.cit.aet.hephaestus.aimodels.agent.config.WorkspaceModelAssignment;
 import de.tum.cit.aet.hephaestus.aimodels.agent.config.WorkspaceModelAssignmentRepository;
 import de.tum.cit.aet.hephaestus.aimodels.agent.proxy.LlmCallPermitsTestFixtures;
 import de.tum.cit.aet.hephaestus.aimodels.agent.proxy.LlmCallPools;
 import de.tum.cit.aet.hephaestus.aimodels.agent.usage.LlmAdmissionService;
 import de.tum.cit.aet.hephaestus.aimodels.agent.usage.LlmBudgetDecision;
-import de.tum.cit.aet.hephaestus.aimodels.agent.usage.LlmUsageEventRepository;
-import de.tum.cit.aet.hephaestus.aimodels.agent.usage.LlmUsageRecorder;
 import de.tum.cit.aet.hephaestus.core.privacy.PersonDataRequest;
 import de.tum.cit.aet.hephaestus.core.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonProcessingSuppression;
@@ -156,7 +161,7 @@ import tools.jackson.databind.ObjectMapper;
 class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
-    private LlmUsageEventRepository usageEvents;
+    private RunModelUsage modelUsage;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -201,6 +206,9 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
     private LlmAdmissionService admission;
 
     @Autowired
+    private RunModelAdmission runModels;
+
+    @Autowired
     private TransactionTemplate transactions;
 
     @Autowired
@@ -224,13 +232,14 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         databaseTestUtils.cleanDatabase();
         workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("tier-" + UUID.randomUUID()));
         doReturn(true).when(policy).permitsReview(any(), any());
-        when(policy.binding(any(), any())).thenAnswer(invocation -> {
+        when(policy.route(any(), any())).thenAnswer(invocation -> {
             ReviewJob selected = invocation.getArgument(0);
             var snapshot = ConfigSnapshot.fromJson(selected.getConfigSnapshot(), mapper);
             return bindings.findByWorkspaceIdAndPurposeAndDataHandlingTier(
-                    selected.getWorkspaceId(),
-                    ModelPurpose.PRACTICE_REVIEW,
-                    Objects.requireNonNull(snapshot.model().dataHandlingTier()));
+                            selected.getWorkspaceId(),
+                            ModelPurpose.PRACTICE_REVIEW,
+                            Objects.requireNonNull(snapshot.model().dataHandlingTier()))
+                    .map(this::route);
         });
     }
 
@@ -274,7 +283,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         // The text is the one that a team's review request refuses with: it lives beside the rule.
         assertThat(cancelled.getErrorMessage()).isEqualTo(TeamAiPermission.NOT_PERMITTED);
         assertThat(RuntimeJobTestData.runState(jdbc, cancelled)).isEqualTo("ENDED");
-        verify(policy, never()).binding(any(), any());
+        verify(policy, never()).route(any(), any());
     }
 
     /** #5527 rows 8 and 15: a permitted team job is claimed as any other; a refused one never runs again by itself. */
@@ -1037,7 +1046,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
     }
 
     private ProviderOutages outages(SimpleMeterRegistry metrics, @Nullable ModelCallFailure latestFailure) {
-        var usage = mock(LlmUsageRecorder.class);
+        var usage = mock(RunModelUsage.class, CALLS_REAL_METHODS);
         when(usage.latestFailure(anyLong(), any(), anyInt())).thenReturn(latestFailure);
         return new ProviderOutages(reviewRuns, usage, runs(), metrics);
     }
@@ -1163,8 +1172,8 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         var job = queuedOf(binding, "scm.pull_request", false);
         withThirtyTwoPractices(job);
         var assignments = spy(frozenAssignments);
-        var routing = mock(MemberAiRoutingAdapter.class);
-        when(routing.bindingForPeople(anyLong(), any(), any())).thenReturn(Optional.of(binding));
+        var routing = mock(RunModelRoutes.class);
+        when(routing.routeForPeople(anyLong(), any(), any())).thenReturn(Optional.of(route(binding)));
         var preferences = mock(MemberAiPreferences.class);
         when(preferences.forDeveloper(1L)).thenReturn(new MemberAiPreferences.Decision(AiChoice.IN_HOUSE_ONLY));
         var suppression = mock(SourceSuppressionCause.class);
@@ -1174,7 +1183,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                         ? SourceSuppression.PERSON_RESTRICTED
                         : SourceSuppression.NONE);
         var realPolicy = new ReviewMemberAiPolicy(
-                routing, mapper, preferences, suppression, assignments, (workspaceId, reviewId) -> true);
+                routing, runModels, preferences, suppression, assignments, (workspaceId, reviewId) -> true);
         var budgets = mock(RunModelBudgets.class);
         when(budgets.verdict(anyLong(), any())).thenReturn(LlmBudgetBlockReason.NONE);
         var claims = new ReviewJobClaimService(
@@ -1185,7 +1194,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                 mapper,
                 context.getBean(ReviewStart.class),
                 budgets,
-                admission,
+                runModels,
                 new ReviewJobTelemetry(new SimpleMeterRegistry(), Tracer.NOOP),
                 SandboxReviewClaims.poolAdmission(context, idleCalls()),
                 agentRuns,
@@ -1209,7 +1218,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
 
         verify(assignments, times(1)).load(any(ReviewJob.class));
         assertThat(sourceReads.get()).isEqualTo(suppressAtBinding ? 97 : 128);
-        verify(routing, times(suppressAtBinding ? 1 : 2)).bindingForPeople(anyLong(), any(), any());
+        verify(routing, times(suppressAtBinding ? 1 : 2)).routeForPeople(anyLong(), any(), any());
         if (suppressAtBinding) {
             var cancelled = jobs.findById(job.getId()).orElseThrow();
             assertThat(cancelled.getStatus()).isEqualTo(ReviewJobStatus.CANCELLED);
@@ -1428,7 +1437,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                         transactions,
                         mapper,
                         metrics,
-                        usageEvents),
+                        modelUsage),
                 transactions,
                 mapper,
                 metrics,
@@ -1449,7 +1458,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                 mapper,
                 context.getBean(ReviewStart.class),
                 budgets,
-                admission,
+                runModels,
                 new ReviewJobTelemetry(metrics, Tracer.NOOP),
                 SandboxReviewClaims.poolAdmission(context, idleCalls()),
                 agentRuns,
@@ -1471,7 +1480,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                 mapper,
                 context.getBean(ReviewStart.class),
                 budgets,
-                admission,
+                runModels,
                 new ReviewJobTelemetry(new SimpleMeterRegistry(), Tracer.NOOP),
                 SandboxReviewClaims.poolAdmission(context, idleCalls()),
                 agentRuns,
@@ -1571,7 +1580,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                 mapper,
                 context.getBean(ReviewStart.class),
                 budgets,
-                admission,
+                runModels,
                 new ReviewJobTelemetry(new SimpleMeterRegistry(), Tracer.NOOP),
                 SandboxReviewClaims.poolAdmission(context, pools),
                 agentRuns,
@@ -1908,7 +1917,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                 agentRuns,
                 List.of(reviewSandboxRuns(pool.claims())),
                 Map.of(AgentSandboxKind.REVIEW, 2),
-                new ReviewAttemptCustody(agentRuns),
+                new ReviewAttemptCustody(agentRuns)::releaseEnded,
                 SandboxReviewClaims.poolAdmission(context, pool.pools()),
                 new SimpleMeterRegistry());
         try {
@@ -2400,7 +2409,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         when(snapshots.hasStaged(any())).thenReturn(true);
         var metrics = new SimpleMeterRegistry();
         var pools = mock(LlmCallPools.class);
-        var modelAdmission = mock(LlmAdmissionService.class);
+        var modelAdmission = mock(RunModelAdmission.class);
         var claims = new ReviewJobClaimService(
                 jobs,
                 policy,
@@ -2433,7 +2442,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         when(snapshots.load(any())).thenReturn(List.of(RuntimeReviewTestData.assignment(null, null)));
         var metrics = new SimpleMeterRegistry();
         var pools = mock(LlmCallPools.class);
-        var modelAdmission = mock(LlmAdmissionService.class);
+        var modelAdmission = mock(RunModelAdmission.class);
         var claims = new ReviewJobClaimService(
                 jobs,
                 policy,
@@ -2451,7 +2460,10 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
             assertThat(claimed.withholdOnly()).isEqualTo(CompositionStop.RETRIES_EXHAUSTED);
             assertThat(claimed.job().getStatus()).isEqualTo(ReviewJobStatus.RUNNING);
         });
-        verifyNoInteractions(budgets, modelAdmission, pools);
+        verifyNoInteractions(budgets, pools);
+        // The claim reads the model that the job froze, and admits none.
+        verify(modelAdmission).read(any());
+        verifyNoMoreInteractions(modelAdmission);
     }
 
     @Test
@@ -2470,7 +2482,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                 mapper,
                 context.getBean(ReviewStart.class),
                 budgets,
-                admission,
+                runModels,
                 new ReviewJobTelemetry(metrics, Tracer.NOOP),
                 SandboxReviewClaims.poolAdmission(context, idleCalls()),
                 agentRuns,
@@ -2498,7 +2510,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         var inHouse = binding(DataHandlingTier.IN_HOUSE);
         var job = queued(inHouse);
         var routedElsewhere = binding(DataHandlingTier.CLOUD);
-        doReturn(Optional.of(routedElsewhere)).when(policy).binding(any(ReviewJob.class), any());
+        doReturn(Optional.of(route(routedElsewhere))).when(policy).route(any(ReviewJob.class), any());
 
         assertThat(claimLeased(job)).isEmpty();
         assertThat(jobs.findById(job.getId()))
@@ -2525,7 +2537,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldCancelAQueuedJobWhoseAiChoiceKeepsEveryReadyModelFromItWithTheChoiceReason() {
         var job = queued(binding(DataHandlingTier.IN_HOUSE));
-        doReturn(Optional.empty()).when(policy).binding(any(ReviewJob.class), any());
+        doReturn(Optional.empty()).when(policy).route(any(ReviewJob.class), any());
         doReturn(true).when(policy).choiceExcludesEveryReadyModel(any(ReviewJob.class), any());
 
         assertThat(claimLeased(job)).isEmpty();
@@ -2540,7 +2552,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldStillCancelAQueuedJobAsAModelOutageWhenNoChoiceExplainsTheEmptyBinding() {
         var job = queued(binding(DataHandlingTier.IN_HOUSE));
-        doReturn(Optional.empty()).when(policy).binding(any(ReviewJob.class), any());
+        doReturn(Optional.empty()).when(policy).route(any(ReviewJob.class), any());
         doReturn(false).when(policy).choiceExcludesEveryReadyModel(any(ReviewJob.class), any());
 
         assertThat(claimLeased(job)).isEmpty();
@@ -2564,7 +2576,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         assertThat(composition)
                 .as("the measured review hands on to its composition")
                 .isPresent();
-        doReturn(Optional.empty()).when(policy).binding(any(ReviewJob.class), any());
+        doReturn(Optional.empty()).when(policy).route(any(ReviewJob.class), any());
         doReturn(true).when(policy).choiceExcludesEveryReadyModel(any(ReviewJob.class), any());
 
         var claimed = claimLeased(jobs.findById(job.getId()).orElseThrow(), teamClaims(false))
@@ -2576,12 +2588,28 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldWithholdAJobWithStagedResultsWhoseAiChoiceKeepsEveryReadyModelFromItWithNoAi() {
         var job = queued(binding(DataHandlingTier.IN_HOUSE));
-        doReturn(Optional.empty()).when(policy).binding(any(ReviewJob.class), any());
+        doReturn(Optional.empty()).when(policy).route(any(ReviewJob.class), any());
         doReturn(true).when(policy).choiceExcludesEveryReadyModel(any(ReviewJob.class), any());
 
         var claimed = claimLeased(job, teamClaims(true)).orElseThrow();
 
         assertThat(claimed.withholdOnly()).isEqualTo(CompositionStop.NO_AI);
+    }
+
+    @Test
+    void shouldCancelAQueuedJobAsModelUnavailableWhenItsPinnedMethodNoLongerMatchesItsModel() {
+        var job = queued(binding(DataHandlingTier.IN_HOUSE));
+        doThrow(new ReviewJobStateConflictException(
+                        "The configured model or judgment options changed after the review was pinned"))
+                .when(methods)
+                .require(any(), eq("review"), any());
+
+        assertThat(claimLeased(job)).isEmpty();
+
+        assertThat(jobs.findById(job.getId()))
+                .get()
+                .extracting(ReviewJob::getStatus, ReviewJob::getCancellationReason)
+                .containsExactly(ReviewJobStatus.CANCELLED, ReviewJobCancellationReason.MODEL_UNAVAILABLE);
     }
 
     @Test
@@ -2709,7 +2737,8 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                 agentRuns,
                 mock(AttemptCopyReceipts.class),
                 mock(ReviewAttemptMeasurements.class),
-                context.getBean(AgentRunAuthority.class));
+                context.getBean(AgentRunAuthority.class),
+                runModels);
     }
 
     /** Leases the job's review run as its review sandbox's pull does; false when the sandbox has nothing to measure. */
@@ -2752,7 +2781,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                 mapper,
                 context.getBean(ReviewStart.class),
                 budgets,
-                admission,
+                runModels,
                 new ReviewJobTelemetry(metrics, Tracer.NOOP),
                 SandboxReviewClaims.poolAdmission(context, idleCalls()),
                 agentRuns,
@@ -2798,8 +2827,8 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         var suppression = mock(SourceSuppressionCause.class);
         when(suppression.sourceSuppression(anyLong(), any(), anyLong())).thenReturn(cause);
         var realPolicy = new ReviewMemberAiPolicy(
-                mock(MemberAiRoutingAdapter.class),
-                mapper,
+                mock(RunModelRoutes.class),
+                runModels,
                 mock(MemberAiPreferences.class),
                 suppression,
                 assignments,
@@ -2812,7 +2841,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                 mapper,
                 context.getBean(ReviewStart.class),
                 mock(RunModelBudgets.class),
-                admission,
+                runModels,
                 new ReviewJobTelemetry(new SimpleMeterRegistry(), Tracer.NOOP),
                 SandboxReviewClaims.poolAdmission(context, idleCalls()),
                 agentRuns,
@@ -2839,7 +2868,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                 mapper,
                 context.getBean(ReviewStart.class),
                 mock(RunModelBudgets.class),
-                admission,
+                runModels,
                 new ReviewJobTelemetry(metrics, Tracer.NOOP),
                 SandboxReviewClaims.poolAdmission(context, idleCalls()),
                 agentRuns,
@@ -2907,7 +2936,12 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         var routing = new MemberAiRoutingAdapter(
                 bindings, preferences, resolver, WorkspacePortFixtures.queries(workspaces), suppression);
         var realPolicy = new ReviewMemberAiPolicy(
-                routing, mapper, preferences, suppression, assignments, (workspaceId, reviewId) -> true);
+                RunModelPortFixtures.routes(routing, resolver),
+                runModels,
+                preferences,
+                suppression,
+                assignments,
+                (workspaceId, reviewId) -> true);
         var budgets = mock(RunModelBudgets.class);
         when(budgets.verdict(anyLong(), any())).thenReturn(LlmBudgetBlockReason.NONE);
         var claims = new ReviewJobClaimService(
@@ -2918,7 +2952,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                 mapper,
                 context.getBean(ReviewStart.class),
                 budgets,
-                admission,
+                runModels,
                 new ReviewJobTelemetry(new SimpleMeterRegistry(), Tracer.NOOP),
                 SandboxReviewClaims.poolAdmission(context, idleCalls()),
                 agentRuns,
@@ -2940,10 +2974,14 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         assertThat(model.modelId())
                 .isEqualTo(Objects.requireNonNull(cloud.getInstanceModel()).getId());
         // The model proxy and the result admission ask the same question again, and get the same answer.
-        var frozen = new LlmModelResolver.ConnectionRef(
-                model.connectionScope(), model.connectionId(), model.modelId(), model.workspaceId());
+        var frozen =
+                new ModelTarget(model.connectionScope(), model.connectionId(), model.modelId(), model.workspaceId());
         assertThat(realPolicy.allows(RuntimeJobTestData.call(stored), frozen)).isTrue();
         assertThat(realPolicy.allowsPerson(stored, authorId)).isTrue();
+    }
+
+    private ModelRoute route(WorkspaceModelAssignment binding) {
+        return RunModelPortFixtures.route(Objects.requireNonNull(workspace.getId()), binding, resolver);
     }
 
     private WorkspaceModelAssignment binding(DataHandlingTier tier) {

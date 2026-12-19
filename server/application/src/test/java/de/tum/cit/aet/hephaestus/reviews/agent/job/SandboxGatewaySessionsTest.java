@@ -1,11 +1,11 @@
-package de.tum.cit.aet.hephaestus.agentruns.gateway;
+package de.tum.cit.aet.hephaestus.reviews.agent.job;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import de.tum.cit.aet.hephaestus.agentruns.sandbox.SandboxWorkspaceManager.InputArchive;
+import de.tum.cit.aet.hephaestus.agentruns.gateway.WorkspaceBudgetExceededException;
 import de.tum.cit.aet.hephaestus.core.ControlledClock;
-import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJob;
+import de.tum.cit.aet.hephaestus.reviews.agent.job.SandboxWorkspaceManager.InputArchive;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -38,11 +38,10 @@ class SandboxGatewaySessionsTest {
 
     @Test
     void shouldReceiveAColdReplicasResultWithoutAnInputArchive() throws Exception {
-        var job = new ReviewJob();
-        job.setId(UUID.randomUUID());
+        var job = UUID.randomUUID();
         byte[] result = resultTar();
         var upload =
-                sessions.receiveAttempt(job, "agent:test", new ByteArrayInputStream(result), contentDigest(result));
+                sessions.receiveAttempt(job, 0, "agent:test", new ByteArrayInputStream(result), contentDigest(result));
         assertThat(upload.files()).containsOnlyKeys("observations.json");
         assertThat(upload.etag()).isEqualTo(etag(result));
         assertThat(sessions.jobIds()).isEmpty();
@@ -60,18 +59,17 @@ class SandboxGatewaySessionsTest {
                     clock.set(receivedAt.plusSeconds(20));
                 }),
                 clock);
-        var job = new ReviewJob();
-        job.setId(UUID.randomUUID());
+        var job = UUID.randomUUID();
         byte[] result = resultTar();
         String wrongDigest = contentDigest(new byte[0]);
-        assertThatThrownBy(
-                        () -> receiver.receiveAttempt(job, "agent:test", new ByteArrayInputStream(result), wrongDigest))
+        assertThatThrownBy(() ->
+                        receiver.receiveAttempt(job, 0, "agent:test", new ByteArrayInputStream(result), wrongDigest))
                 .isInstanceOfSatisfying(
                         ResponseStatusException.class,
                         refused -> assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST));
         assertThat(told).isEmpty();
         var uploaded =
-                receiver.receiveAttempt(job, "agent:test", new ByteArrayInputStream(result), contentDigest(result));
+                receiver.receiveAttempt(job, 0, "agent:test", new ByteArrayInputStream(result), contentDigest(result));
         assertThat(told).singleElement().satisfies(files -> assertThat(files).containsOnlyKeys("observations.json"));
         assertThat(uploaded.receivedAt()).isEqualTo(receivedAt);
     }
@@ -130,25 +128,24 @@ class SandboxGatewaySessionsTest {
                             return told::add;
                         }),
                 Clock.systemUTC());
-        var job = new ReviewJob();
-        job.setId(UUID.randomUUID());
+        var job = UUID.randomUUID();
         byte[] result = resultTar();
         var received =
-                receiver.receiveAttempt(job, "agent:test", new ByteArrayInputStream(result), contentDigest(result));
+                receiver.receiveAttempt(job, 3, "agent:test", new ByteArrayInputStream(result), contentDigest(result));
         assertThat(received.files()).containsOnlyKeys("observations.json");
-        assertThat(bound).containsExactly(job.getId() + "#0@agent:test");
+        assertThat(bound).containsExactly(job + "#3@agent:test");
         assertThat(told).hasSize(1);
     }
 
     @Test
     void shouldRejectAnInvalidArchiveBeforeReceivingACompleteResult() throws Exception {
-        var job = new ReviewJob();
-        job.setId(UUID.randomUUID());
+        var job = UUID.randomUUID();
         assertThatThrownBy(() -> sessions.receiveAttempt(
-                        job, "agent:test", new ByteArrayInputStream(new byte[0]), contentDigest(new byte[0])))
+                        job, 0, "agent:test", new ByteArrayInputStream(new byte[0]), contentDigest(new byte[0])))
                 .isInstanceOf(IOException.class);
         byte[] result = resultTar();
-        assertThat(sessions.receiveAttempt(job, "agent:test", new ByteArrayInputStream(result), contentDigest(result))
+        assertThat(sessions.receiveAttempt(
+                                job, 0, "agent:test", new ByteArrayInputStream(result), contentDigest(result))
                         .files())
                 .containsOnlyKeys("observations.json");
     }

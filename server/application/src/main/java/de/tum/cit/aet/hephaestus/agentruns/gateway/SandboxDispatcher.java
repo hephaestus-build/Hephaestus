@@ -1,13 +1,13 @@
 package de.tum.cit.aet.hephaestus.agentruns.gateway;
 
 import de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics;
+import de.tum.cit.aet.hephaestus.agentruns.practices.spi.EndedRunInputs;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxKind;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxes;
 import de.tum.cit.aet.hephaestus.core.exception.MaintenanceInProgressException;
 import de.tum.cit.aet.hephaestus.observability.StructuredLogKeys;
-import de.tum.cit.aet.hephaestus.reviews.agent.context.ReviewAttemptCustody;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -40,7 +40,7 @@ public class SandboxDispatcher implements DisposableBean {
 
     private final AgentSandboxes sandboxes;
     private final AgentRuns runs;
-    private final ReviewAttemptCustody custody;
+    private final EndedRunInputs inputs;
     private final RunAdmission admission;
     private final MeterRegistry meters;
     private final Map<AgentSandboxKind, Set<AgentRunKind>> driven = new EnumMap<>(AgentSandboxKind.class);
@@ -57,12 +57,12 @@ public class SandboxDispatcher implements DisposableBean {
             AgentRuns runs,
             List<SandboxRunKind> kinds,
             Map<AgentSandboxKind, Integer> limits,
-            ReviewAttemptCustody custody,
+            EndedRunInputs inputs,
             RunAdmission admission,
             MeterRegistry meters) {
         this.sandboxes = sandboxes;
         this.runs = runs;
-        this.custody = custody;
+        this.inputs = inputs;
         this.admission = admission;
         this.meters = meters;
         this.limits = Map.copyOf(limits);
@@ -85,7 +85,7 @@ public class SandboxDispatcher implements DisposableBean {
     /** One pass: releases the inputs of ended attempts, then requests the sandboxes that due runs need. */
     public void dispatch() {
         try {
-            custody.releaseEnded();
+            inputs.releaseEnded();
             // A person waits on a conversation, so its sandboxes come before a pass over a long queue of reviews.
             var order = new ArrayList<>(driven.entrySet());
             order.sort(Map.Entry.comparingByKey(
