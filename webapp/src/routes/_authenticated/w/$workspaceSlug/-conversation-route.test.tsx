@@ -1865,7 +1865,7 @@ it("keeps every loaded reply when a reconnect rereads a thread after older repli
 	renderRouteAtWithRouter(`/w/acme/conversation?thread=${parent.id}`);
 	const panel = await screen.findByRole("complementary", { name: "Thread" }, ROUTE_RENDER_WAIT);
 	await within(panel).findByText("They waited for review.");
-	await userEvent.click(within(panel).getByRole("button", { name: "Show earlier messages" }));
+	// The view starts at the start of the list in jsdom, so the older page is read at once.
 	await within(panel).findByText("Share blockers earlier next time.");
 	const stream = await liveStream();
 	act(() => {
