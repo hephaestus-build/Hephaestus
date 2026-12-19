@@ -12,7 +12,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.agentruns.catalog.LlmApiProtocol;
-import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxGatewayProperties;
+import de.tum.cit.aet.hephaestus.agentruns.gateway.GatewayLimits;
 import de.tum.cit.aet.hephaestus.agentruns.integration.core.spi.UsagePricingState;
 import de.tum.cit.aet.hephaestus.agentruns.practices.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunRef;
@@ -92,7 +92,7 @@ class ScanCallGuardTest extends BaseUnitTest {
             runs,
             reviews,
             budget,
-            new SandboxGatewayProperties(8081, 10000, 120, 1000, 4096),
+            new GatewayLimits(10000, 120, 1000),
             mapper,
             PRACTICE_REVIEW,
             usage,

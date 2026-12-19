@@ -11,7 +11,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.agentruns.catalog.LlmApiProtocol;
-import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxGatewayProperties;
+import de.tum.cit.aet.hephaestus.agentruns.gateway.GatewayLimits;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.AdmittedRunModel;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelRoute;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelTarget;
@@ -52,7 +52,7 @@ class ScanBudgetTest extends BaseUnitTest {
     private final ReviewMethodVerifier methods = mock(ReviewMethodVerifier.class);
     private final ScanBudget budget = new ScanBudget(
             methods,
-            new SandboxGatewayProperties(8081, 4194304, 120, 1000, 4096),
+            new GatewayLimits(4194304, 120, 1000),
             modelUsage,
             policy,
             admission,

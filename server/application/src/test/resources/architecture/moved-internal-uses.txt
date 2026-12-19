@@ -5,26 +5,8 @@
 # Agent Runs is open and has no interface with agentruns.context.JobFolderIndexBuilder yet.
 de.tum.cit.aet.hephaestus.mentor.agent.context.WorkspaceContextBuilder -> de.tum.cit.aet.hephaestus.agentruns.context.JobFolderIndexBuilder x3
 
-# Agent Runs is open and has no interface with agentruns.gateway.SandboxGatewayProperties yet.
-de.tum.cit.aet.hephaestus.aimodels.agent.proxy.LlmProxySecurityConfig -> de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxGatewayProperties x7
-de.tum.cit.aet.hephaestus.aimodels.agent.proxy.ScanCallGuard -> de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxGatewayProperties x3
-de.tum.cit.aet.hephaestus.reviews.agent.scan.ScanBudget -> de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxGatewayProperties x3
-
-# Agent Runs is open and has no interface with agentruns.job.AgentProperties yet.
-de.tum.cit.aet.hephaestus.aimodels.agent.config.PracticeReviewHealthIndicator -> de.tum.cit.aet.hephaestus.agentruns.job.AgentProperties x3
-de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobRetentionService -> de.tum.cit.aet.hephaestus.agentruns.job.AgentProperties x4
-
 # Agent Runs is open and has no interface with agentruns.run.AgentRun yet.
 de.tum.cit.aet.hephaestus.aimodels.agent.proxy.JobTokenAuthenticationFilter -> de.tum.cit.aet.hephaestus.agentruns.run.AgentRun x1
-
-# Agent Runs is open and has no interface with agentruns.runtime.AgentImageProperties yet.
-de.tum.cit.aet.hephaestus.reviews.agent.practice.PracticePiAdapter -> de.tum.cit.aet.hephaestus.agentruns.runtime.AgentImageProperties x3
-
-# Agent Runs is open and has no interface with agentruns.sandbox.SandboxProperties yet.
-de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewAttemptPreparation -> de.tum.cit.aet.hephaestus.agentruns.sandbox.SandboxProperties x2
-
-# Agent Runs is open and has no interface with agentruns.sandbox.SandboxProperties$DefaultResourceLimits yet.
-de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewAttemptPreparation -> de.tum.cit.aet.hephaestus.agentruns.sandbox.SandboxProperties$DefaultResourceLimits x2
 
 # AI Models is open and has no interface with aimodels.agent.catalog.LlmCallLimit yet.
 de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewPoolAdmission -> de.tum.cit.aet.hephaestus.aimodels.agent.catalog.LlmCallLimit x2

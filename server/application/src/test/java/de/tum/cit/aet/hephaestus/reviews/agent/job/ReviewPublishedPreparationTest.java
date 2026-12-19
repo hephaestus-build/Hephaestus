@@ -252,7 +252,7 @@ class ReviewPublishedPreparationTest extends BaseUnitTest {
                 admission,
                 adapter,
                 issuer,
-                SandboxTestLimits.PROPERTIES,
+                SandboxTestLimits.REVIEW,
                 transactions,
                 mapper,
                 mock(ReviewJobTelemetry.class, Answers.RETURNS_DEEP_STUBS),

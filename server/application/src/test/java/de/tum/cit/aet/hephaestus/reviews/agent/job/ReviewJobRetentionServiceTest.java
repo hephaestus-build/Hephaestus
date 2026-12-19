@@ -11,7 +11,6 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.agentruns.job.AgentProperties;
 import de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.reviews.agent.adapter.EvidenceFolderPersonDataCatalog;
@@ -53,8 +52,8 @@ class ReviewJobRetentionServiceTest extends BaseUnitTest {
     private SimpleMeterRegistry meterRegistry;
     private ReviewJobRetentionService service;
 
-    private static final AgentProperties AGENT_PROPS =
-            new AgentProperties(true, Duration.ZERO, Duration.ofDays(14), Duration.ofDays(90));
+    private static final ReviewRetentionProperties AGENT_PROPS =
+            new ReviewRetentionProperties(Duration.ofDays(14), Duration.ofDays(90));
 
     @BeforeEach
     void setUp() {

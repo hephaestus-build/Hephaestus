@@ -1284,7 +1284,7 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
                         mock(ResultAdmissionService.class),
                         agent,
                         mock(AttemptTokenIssuer.class),
-                        SandboxTestLimits.PROPERTIES,
+                        SandboxTestLimits.REVIEW,
                         transactionTemplate,
                         objectMapper,
                         telemetry,

@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.agent.scan;
 
 import de.tum.cit.aet.hephaestus.agentruns.catalog.LlmModelUnavailableException;
-import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxGatewayProperties;
+import de.tum.cit.aet.hephaestus.agentruns.gateway.GatewayLimits;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.ReviewSpend;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelBudgets;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelStarts;
@@ -26,7 +26,7 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class ScanBudget {
     private final ReviewMethodVerifier methods;
-    private final SandboxGatewayProperties gateway;
+    private final GatewayLimits gatewayLimits;
     private final RunModelUsage modelUsage;
     private final ReviewMemberAiPolicy policy;
     private final RunModelStarts admission;
@@ -74,7 +74,7 @@ public class ScanBudget {
         BigDecimal estimate = admission
                 .cost(
                         review.price(),
-                        Math.multiplyExact(calls, Math.min(input, gateway.maxRequestBytes())),
+                        Math.multiplyExact(calls, Math.min(input, gatewayLimits.maxRequestBytes())),
                         Math.multiplyExact(calls, output))
                 .orElseThrow(() -> new ScanModelUnavailableException("A scan cannot reserve an unpriced model"))
                 .add(BigDecimal.valueOf(calls).movePointLeft(6));

@@ -533,7 +533,7 @@ class ReviewGatewayReplicasIntegrationTest extends BaseIntegrationTest {
                 admission,
                 adapter,
                 issuer,
-                SandboxTestLimits.PROPERTIES,
+                SandboxTestLimits.REVIEW,
                 publicationTransactions(publication),
                 mapper,
                 telemetry,

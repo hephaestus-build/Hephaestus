@@ -10,7 +10,7 @@ import de.tum.cit.aet.hephaestus.agentruns.run.model.FrozenRunModel;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelAdmission;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.ProvenanceDigest;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
-import de.tum.cit.aet.hephaestus.agentruns.sandbox.SandboxProperties;
+import de.tum.cit.aet.hephaestus.agentruns.sandbox.ReviewSandboxDefaults;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.spi.ResourceLimits;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.spi.SandboxSpec;
 import de.tum.cit.aet.hephaestus.core.authority.AuthorityBoundary;
@@ -71,7 +71,7 @@ public class ReviewAttemptPreparation {
     private final ResultAdmissionService admission;
     private final PracticePiAdapter practiceAgent;
     private final AttemptTokenIssuer attemptTokenIssuer;
-    private final SandboxProperties.DefaultResourceLimits reviewLimits;
+    private final ReviewSandboxDefaults sandboxDefaults;
     private final TransactionTemplate transactionTemplate;
     private final ObjectMapper objectMapper;
     private final ReviewJobTelemetry jobTelemetry;
@@ -85,7 +85,7 @@ public class ReviewAttemptPreparation {
             ResultAdmissionService admission,
             PracticePiAdapter practiceAgent,
             AttemptTokenIssuer attemptTokenIssuer,
-            SandboxProperties sandboxProperties,
+            ReviewSandboxDefaults sandboxDefaults,
             TransactionTemplate transactionTemplate,
             ObjectMapper objectMapper,
             ReviewJobTelemetry jobTelemetry,
@@ -97,7 +97,7 @@ public class ReviewAttemptPreparation {
         this.admission = admission;
         this.practiceAgent = practiceAgent;
         this.attemptTokenIssuer = attemptTokenIssuer;
-        this.reviewLimits = sandboxProperties.defaultResourceLimits();
+        this.sandboxDefaults = sandboxDefaults;
         this.transactionTemplate = transactionTemplate;
         this.objectMapper = objectMapper;
         this.jobTelemetry = jobTelemetry;
@@ -427,7 +427,7 @@ public class ReviewAttemptPreparation {
             FrozenRunModel model,
             Instant workDeadline,
             int attempt) {
-        ResourceLimits limits = reviewLimits.forAttempt(Duration.ofSeconds(model.timeoutSeconds()));
+        ResourceLimits limits = sandboxDefaults.forAttempt(Duration.ofSeconds(model.timeoutSeconds()));
 
         return new SandboxSpec(
                 jobId,

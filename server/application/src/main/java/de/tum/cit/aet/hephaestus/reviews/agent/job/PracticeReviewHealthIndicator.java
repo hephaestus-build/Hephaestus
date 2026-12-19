@@ -1,6 +1,6 @@
-package de.tum.cit.aet.hephaestus.aimodels.agent.config;
+package de.tum.cit.aet.hephaestus.reviews.agent.job;
 
-import de.tum.cit.aet.hephaestus.agentruns.job.AgentProperties;
+import de.tum.cit.aet.hephaestus.core.runtime.RuntimeRole;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.health.contributor.Health;
 import org.springframework.boot.health.contributor.HealthIndicator;
@@ -9,18 +9,19 @@ import org.springframework.stereotype.Component;
 @Component
 public class PracticeReviewHealthIndicator implements HealthIndicator {
 
-    private final AgentProperties agentProperties;
+    private final boolean reviewsEnabled;
     private final boolean gitEnabled;
 
     public PracticeReviewHealthIndicator(
-            AgentProperties agentProperties, @Value("${hephaestus.git.enabled:false}") boolean gitEnabled) {
-        this.agentProperties = agentProperties;
+            @Value("${" + RuntimeRole.AGENT_ENABLED_PROPERTY + ":false}") boolean reviewsEnabled,
+            @Value("${hephaestus.git.enabled:false}") boolean gitEnabled) {
+        this.reviewsEnabled = reviewsEnabled;
         this.gitEnabled = gitEnabled;
     }
 
     @Override
     public Health health() {
-        if (!agentProperties.enabled()) {
+        if (!reviewsEnabled) {
             return Health.up().withDetail("reviewsEnabled", false).build();
         }
         if (!gitEnabled) {

@@ -391,7 +391,7 @@ class ReviewPreparationRecoveryIntegrationTest extends BaseIntegrationTest {
                 admission,
                 agent,
                 mock(AttemptTokenIssuer.class),
-                SandboxTestLimits.PROPERTIES,
+                SandboxTestLimits.REVIEW,
                 transactions,
                 mapper,
                 telemetry,

@@ -7,8 +7,8 @@ import de.tum.cit.aet.hephaestus.accounts.core.auth.ratelimit.BucketResolver;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.ratelimit.RateLimitResponse;
 import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptTokenIssuer;
 import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptTokenVerifier;
+import de.tum.cit.aet.hephaestus.agentruns.gateway.GatewayLimits;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxGatewayConnector;
-import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxGatewayProperties;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRunKind;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxOutputArchive;
@@ -92,7 +92,7 @@ class LlmProxySecurityConfig {
     @Order(Ordered.HIGHEST_PRECEDENCE)
     SecurityFilterChain llmProxyFilterChain(
             HttpSecurity http,
-            SandboxGatewayProperties gatewayProperties,
+            GatewayLimits gatewayLimits,
             SandboxGatewayConnector gateway,
             ReviewJobRepository agentJobRepository,
             AgentRuns agentRuns,
@@ -121,9 +121,9 @@ class LlmProxySecurityConfig {
         RequestMatcher resultUpload = paths.matcher(HttpMethod.POST, "/internal/llm/runtime/{id}/result");
         RequestMatcher bodies = modelCalls;
         RequestMatcher capabilities = new OrRequestMatcher(modelCalls, runtimeReads, resultUpload);
-        var limit = new AuthRateLimitProperties.Limit(gatewayProperties.requestsPerMinute(), Duration.ofMinutes(1));
+        var limit = new AuthRateLimitProperties.Limit(gatewayLimits.requestsPerMinute(), Duration.ofMinutes(1));
         var sourceLimit =
-                new AuthRateLimitProperties.Limit(gatewayProperties.sourceRequestsPerMinute(), Duration.ofMinutes(1));
+                new AuthRateLimitProperties.Limit(gatewayLimits.sourceRequestsPerMinute(), Duration.ofMinutes(1));
 
         http.securityMatcher(new AndRequestMatcher(onGatewayConnector(gateway), capabilities))
                 .csrf(csrf -> csrf.disable())
@@ -159,7 +159,7 @@ class LlmProxySecurityConfig {
                         new SandboxGatewaySourceLimitFilter(sourceLimit, objectMapper, accounting),
                         JobTokenAuthenticationFilter.class)
                 .addFilterBefore(
-                        bounded(gatewayProperties.maxRequestBytes(), bodies, bodyBudget, objectMapper, accounting),
+                        bounded(gatewayLimits.maxRequestBytes(), bodies, bodyBudget, objectMapper, accounting),
                         JobTokenAuthenticationFilter.class)
                 .addFilterBefore(
                         bounded(
@@ -186,7 +186,7 @@ class LlmProxySecurityConfig {
     @Order(Ordered.HIGHEST_PRECEDENCE)
     SecurityFilterChain agentGatewayFilterChain(
             HttpSecurity http,
-            SandboxGatewayProperties gatewayProperties,
+            GatewayLimits gatewayLimits,
             SandboxGatewayConnector gateway,
             AttemptTokenVerifier jwtVerifier,
             ObjectProvider<AgentSandboxes> sandboxes,
@@ -204,7 +204,7 @@ class LlmProxySecurityConfig {
                         .matcher(HttpMethod.POST, "/internal/agent/runs/{runId}/turn/**"),
                 new NegatedRequestMatcher(turnPartial));
         var sourceLimit =
-                new AuthRateLimitProperties.Limit(gatewayProperties.sourceRequestsPerMinute(), Duration.ofMinutes(1));
+                new AuthRateLimitProperties.Limit(gatewayLimits.sourceRequestsPerMinute(), Duration.ofMinutes(1));
         var authentication = new SandboxTokenAuthenticationFilter(jwtVerifier, sandboxes.getIfAvailable(), accounting);
         http.securityMatcher(new AndRequestMatcher(onGatewayConnector(gateway), AGENT_ROUTES))
                 .csrf(csrf -> csrf.disable())
@@ -229,7 +229,7 @@ class LlmProxySecurityConfig {
                                 accounting),
                         SandboxTokenAuthenticationFilter.class)
                 .addFilterBefore(
-                        bounded(gatewayProperties.maxRequestBytes(), turnBodies, bodyBudget, objectMapper, accounting),
+                        bounded(gatewayLimits.maxRequestBytes(), turnBodies, bodyBudget, objectMapper, accounting),
                         SandboxTokenAuthenticationFilter.class)
                 .addFilterBefore(
                         bounded(
