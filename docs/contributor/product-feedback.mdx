@@ -60,6 +60,10 @@ Each write checks the generation before it changes the row.
 The GitHub adapter (`integration.scm.github.app.productfeedback`) implements `integration.scm.spi.ProductFeedbackIssues` for repository lookup, snapshots, filing and reconciliation.
 It implements `integration.scm.spi.ProductFeedbackIssueUpdates` for transfers, edits, comments, permissions and follow-up.
 It files as the instance's GitHub App, so it carries an `EgressExempt(PRODUCT_FEEDBACK)` declaration and consults Silent Mode before each write.
+
+A write that Silent Mode holds throws `ProductFeedbackIssues.Held`, and its action waits without spending an attempt.
+While Silent Mode is on, `FilingService` hands no report over to GitHub. `heldBySilentMode` tells the reporter and the admins.
+
 Each issue operation uses the numeric repository and installation IDs frozen during routing.
 GitLab, Slack, and Outline do not implement product feedback destinations.
 

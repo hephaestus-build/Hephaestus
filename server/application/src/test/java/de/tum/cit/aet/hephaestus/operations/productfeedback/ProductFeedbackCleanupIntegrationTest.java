@@ -436,6 +436,29 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
     }
 
     @Test
+    void shouldFinishAMoveThatSilentModeHeldOnceItEnds() {
+        Account reporter = account(Account.AppRole.USER);
+        UUID report = makePrivateSetUp(reporter);
+        when(updates.transfer(any(), eq(PRIVATE_REPOSITORY)))
+                .thenThrow(new ProductFeedbackIssues.Held("Silent Mode holds product feedback writes."))
+                .thenReturn(new ProductFeedbackIssues.Issue(
+                        88, "I_88", "https://github.com/acme/feedback-private/issues/88"));
+        try {
+            assertThatThrownBy(() -> myReports.makePrivate(Objects.requireNonNull(reporter.getId()), report))
+                    .isInstanceOfSatisfying(
+                            ResponseStatusException.class,
+                            held -> assertThat(held.getReason()).contains("Silent mode is on"));
+            assertThat(filings.findById(report).orElseThrow().getRoute()).isEqualTo(FilingRoute.PUBLIC);
+
+            ActionTestSupport.drain(executor, jdbc);
+
+            assertThat(filings.findById(report).orElseThrow().getRoute()).isEqualTo(FilingRoute.PRIVATE);
+        } finally {
+            privateRepository(null);
+        }
+    }
+
+    @Test
     void shouldFindAPublishedReportsMovedIssueByItsPromotionMarkerNotItsClosedPrivateOne() {
         Account reporter = account(Account.AppRole.USER);
         UUID report = makePrivateSetUp(reporter);
