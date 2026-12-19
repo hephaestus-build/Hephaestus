@@ -11,15 +11,20 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import de.tum.cit.aet.hephaestus.accounts.auth.metrics.AuthMetrics;
+import de.tum.cit.aet.hephaestus.platform.web.ApiPath;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import io.github.bucket4j.Bucket;
 import io.github.bucket4j.BucketConfiguration;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import jakarta.servlet.FilterChain;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import org.junit.jupiter.api.AfterEach;
@@ -38,6 +43,7 @@ import org.springframework.security.authentication.AbstractAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
+import org.yaml.snakeyaml.Yaml;
 import tools.jackson.databind.ObjectMapper;
 
 /**
@@ -68,6 +74,92 @@ class AuthRateLimitFilterTest extends BaseUnitTest {
 
     private AuthRateLimitFilter filter(AuthRateLimitProperties props) {
         return new AuthRateLimitFilter(props, resolver, objectMapper, metrics);
+    }
+
+    /**
+     * The generated API supplies the method and path, so a route change exercises the new address.
+     * Keep the expected budgets independent of the filter. An operation that disappears, loses its
+     * limit or starts sharing another operation's budget must change this contract explicitly.
+     */
+    @Test
+    void shouldChargeExactlyThePublishedOperationsToTheirExpectedBuckets() throws Exception {
+        Object yaml = new Yaml().load(Files.readString(Path.of("..", "openapi.yaml")));
+        var paths = objectMapper.valueToTree(yaml).path("paths");
+        var limited = filter(props());
+        Map<String, String> charged = new HashMap<>();
+        for (var path : paths.properties()) {
+            String address = ApiPath.of(path.getKey().replaceAll("\\{[^}]+}", "probe"));
+            for (var operation : path.getValue().properties()) {
+                var id = operation.getValue().path("operationId");
+                if (!id.isString()) continue;
+                String method = operation.getKey().toUpperCase(Locale.ROOT);
+                capturedConfigs.clear();
+                var request = new MockHttpServletRequest(method, address);
+                limited.doFilter(request, new MockHttpServletResponse(), (req, res) -> {});
+                for (String key : capturedConfigs.keySet()) {
+                    String bucket = key.substring(0, key.indexOf(':'));
+                    assertThat(charged.put(id.asString(), bucket))
+                            .as("%s %s", method, address)
+                            .isNull();
+                }
+            }
+        }
+
+        assertThat(charged)
+                .containsExactlyInAnyOrderEntriesOf(Map.ofEntries(
+                        Map.entry("registerPasskey", "passkey"),
+                        Map.entry("updatePasskeyProtection", "passkey"),
+                        Map.entry("recoverPasskeys", "passkey"),
+                        Map.entry("createPasskeyRecoveryCodes", "passkey"),
+                        Map.entry("getPasskeyRegistrationOptions", "passkey"),
+                        Map.entry("verifyPasskey", "passkey"),
+                        Map.entry("getPasskeyVerificationOptions", "passkey"),
+                        Map.entry("removePasskey", "passkey"),
+                        Map.entry("authorizeMcpClient", "oauth-authz"),
+                        Map.entry("refuseMcpConsentRequest", "oauth-authz"),
+                        Map.entry("approveMcpConsentRequest", "oauth-authz"),
+                        Map.entry("exchangeMcpToken", "client-session"),
+                        Map.entry("exchangeClientSignIn", "client-session"),
+                        Map.entry("logoutClientSession", "client-session"),
+                        Map.entry("refreshClientSession", "client-session"),
+                        Map.entry("refresh", "refresh"),
+                        Map.entry("deleteCurrentUser", "delete-user"),
+                        Map.entry("requestDataExport", "export"),
+                        Map.entry("downloadPersonDataDelivery", "export"),
+                        Map.entry("submitConversationTurn", "conversation-turns"),
+                        Map.entry("requestReview", "review-request"),
+                        Map.entry("requestHostReview", "review-request"),
+                        Map.entry("triggerSyncJob", "sync-trigger"),
+                        Map.entry("listGitLabGroups", "gitlab-preflight"),
+                        Map.entry("gitLabPreflight", "gitlab-preflight"),
+                        Map.entry("listGitLabProjects", "gitlab-preflight"),
+                        Map.entry("getPublicUsage", "public-usage"),
+                        Map.entry("getPublicUsagePeriod", "public-usage"),
+                        Map.entry("getPublicActivity", "public-activity"),
+                        Map.entry("getPublicActivityPerson", "public-activity"),
+                        Map.entry("getPublicActivityPersonWork", "public-activity"),
+                        Map.entry("reportWebVitals", "browser-reports"),
+                        Map.entry("reportBrowserFaults", "browser-reports"),
+                        Map.entry("createHostPairing", "host-pairing"),
+                        Map.entry("getHostPairing", "host-code-entry"),
+                        Map.entry("approveHostPairing", "host-code-entry"),
+                        Map.entry("refuseHostPairing", "host-code-entry"),
+                        Map.entry("redeemHostPairing", "host-session"),
+                        Map.entry("logoutHostSession", "host-session"),
+                        Map.entry("refreshHostSession", "host-session"),
+                        Map.entry("previewHostSubmission", "host-submission"),
+                        Map.entry("submitHostVersion", "host-submission"),
+                        Map.entry("getHostTeam", "host-review-read"),
+                        Map.entry("getHostReview", "host-review-read")));
+    }
+
+    // Spring Security and the MCP transport register these routes outside the generated API.
+    @ParameterizedTest
+    @CsvSource({"GET, /api/oauth2/authorization/github, oauth-authz", "POST, /api/workspaces/demo/mcp, mcp-call"})
+    void shouldLimitProtocolRequests(String method, String path, String bucket) throws Exception {
+        var request = new MockHttpServletRequest(method, path);
+        filter(props()).doFilter(request, new MockHttpServletResponse(), (req, res) -> {});
+        assertThat(capturedConfigs.keySet()).containsExactly(bucket + ":ip:" + request.getRemoteAddr());
     }
 
     @Test
