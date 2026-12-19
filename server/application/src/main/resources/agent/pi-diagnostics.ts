@@ -4,7 +4,8 @@
  * model, a provider or reviewed code wrote has no field to go in, and neither has a label, a slug, a
  * path or an id: such text can hold reviewed code, a credential or a person's words. A practice and
  * a turn are named by their positions. A `codes` field holds reason codes that the server sent, each
- * in upper or lower snake case: the server's list of them is open, so the runtime cannot close it.
+ * in upper or lower snake case. The form does not prove that a word is a code: only text that the server sent as one
+ * may go into this field.
  */
 
 import vocabulary from "./pi-diagnostics.json" with { type: "json" };

@@ -273,13 +273,17 @@ public class ResultAdmissionService {
     }
 
     /**
-     * Logs each practice that a seal withheld, by its slug and reason code, once the seal commits: a seal that rolls
-     * back withheld nothing. The record holds no result text, which can quote the reviewed work.
+     * Logs each practice that a seal ended without an admitted result, by its id and reason code, once the seal
+     * commits: a seal that rolls back ended nothing. The reason can also be a stop of the runtime, such as its budget.
+     * The record holds neither result text, which can quote the reviewed work, nor the slug, which an admin words.
      */
-    private static void logWithheld(ReviewJob sealed) {
+    private void logWithheld(ReviewJob sealed) {
         JsonNode capture = sealed.getCapture();
-        if (capture == null) return;
+        if (capture == null || capture.path("withheld").isEmpty()) return;
         JsonNode withheld = capture.path("withheld");
+        var practices = assignments.load(sealed).stream()
+                .collect(Collectors.toMap(
+                        value -> value.practiceSlug(), value -> value.id().practiceId(), (a, b) -> a));
         UUID reviewId = sealed.getReviewId();
         UUID jobId = sealed.getId();
         int attempt = sealed.getAttempt();
@@ -288,9 +292,10 @@ public class ResultAdmissionService {
                 .addKeyValue("review.id", reviewId)
                 .addKeyValue("job.id", jobId)
                 .addKeyValue("job.attempt", attempt)
-                .addKeyValue("practice.slug", entry.path("practiceSlug").asString())
+                .addKeyValue(
+                        "practice.id", practices.get(entry.path("practiceSlug").asString()))
                 .addKeyValue("review.withheld.reason", entry.path("reason").asString())
-                .log("Admission withheld a practice result")));
+                .log("A practice ended without an admitted result")));
     }
 
     /**

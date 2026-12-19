@@ -131,6 +131,8 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.SimpleTransactionStatus;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
@@ -938,7 +940,7 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldLogEachWithheldPracticeByItsSlugAndReasonCodeAndNoResultText() {
+    void shouldLogEachWithheldPracticeByItsIdAndReasonCodeOnlyOnceTheSealCommits() {
         sealable();
         when(output.seal(job, List.of()))
                 .thenReturn(new AdmissionReceipt(List.of(), List.of(new WithheldItem(31, 2, "quote_unverified"))));
@@ -946,9 +948,15 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
         ListAppender<ILoggingEvent> appender = new ListAppender<>();
         appender.start();
         logger.addAppender(appender);
+        TransactionSynchronizationManager.initSynchronization();
         try {
             service.seal(identity(), sealRequest());
+            assertThat(appender.list)
+                    .noneMatch(event -> "practice_review.result.withheld"
+                            .equals(keyValues(event).get("event.name")));
+            TransactionSynchronizationManager.getSynchronizations().forEach(TransactionSynchronization::afterCommit);
         } finally {
+            TransactionSynchronizationManager.clearSynchronization();
             logger.detachAppender(appender);
         }
 
@@ -959,14 +967,14 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
                 .toList();
         assertThat(withheld).singleElement().satisfies(event -> {
             assertThat(event.getKey().getLevel()).isEqualTo(Level.INFO);
-            assertThat(event.getKey().getFormattedMessage()).isEqualTo("Admission withheld a practice result");
+            assertThat(event.getKey().getFormattedMessage()).isEqualTo("A practice ended without an admitted result");
             assertThat(event.getValue())
                     .containsOnly(
                             Map.entry("event.name", "practice_review.result.withheld"),
                             Map.entry("review.id", job.getReviewId()),
                             Map.entry("job.id", job.getId()),
                             Map.entry("job.attempt", 0),
-                            Map.entry("practice.slug", "clear-names"),
+                            Map.entry("practice.id", 31L),
                             Map.entry("review.withheld.reason", "quote_unverified"));
         });
     }
