@@ -46,7 +46,7 @@ class ConversationMessageRecoveryAdapter implements RestoredMessageDeletions {
         var restored = entries.find(workspaceId, entryId);
         if (restored.isEmpty()) return;
         var entry = restored.get();
-        if (!entry.isSlackQuestion())
+        if (!ConversationEntryService.isSlackQuestion(entry))
             throw new ConversationRejectedException(ConversationRejectedException.Reason.NOT_EDITABLE);
         if (entry.isRedacted() || entry.getRevision() >= beforeRevision) return;
         // The restore can predate an account merge. The restored owner holds the copies and the export.

@@ -225,10 +225,6 @@ public class ConversationEntry implements Persistable<UUID> {
         return redactedAt != null;
     }
 
-    public boolean isSlackQuestion() {
-        return kind == Kind.USER && surface == Surface.SLACK;
-    }
-
     @Override
     public boolean isNew() {
         return fresh;
