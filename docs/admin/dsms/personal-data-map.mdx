@@ -635,6 +635,13 @@ least one not confirmed gone (`externalCopiesUnconfirmed`). The erasure dialog a
 record one of the two, never both. The privacy journal keeps the value. A self-service account deletion stops
 until an administrator resolves the copies.
 
+The erasure of a Slack channel does not delete the Slack replies that Hephaestus already posted, and does not name
+them. Only a reply from before the upgrade to 1.0.0-rc.30 can repeat the channel. Since then, a Slack answer reads no
+channel message (`SlackTurnDocumentsIntegrationTest`) and no answer from before the upgrade. Hephaestus did not record
+which channel an answer used. The administrator can list those replies, as
+[Find older Slack replies after a channel erasure](../remove-feedback-from-a-provider.mdx#find-older-slack-replies-after-a-channel-erasure)
+describes. They stay in Slack until someone deletes them there, or until Slack's own retention ends them.
+
 `ConversationSlackReplyLocators` names the reply from the turn and the Slack DM that the reply went to. It
 also reads the stored `slack_ts` and the question's entry ID, which the reply carries as Slack metadata. It
 never reads the outbox row.
