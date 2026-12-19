@@ -662,7 +662,10 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
 
         scheduler.syncAllNow();
 
-        assertThat(documentById(DOC_ONE).getBodyMarkdown()).isEqualTo("# Alpha");
+        OutlineDocument first = documentById(DOC_ONE);
+        assertThat(first.getBodyMarkdown()).isEqualTo("# Alpha");
+        assertThat(first.getCreatedBySubject()).isEqualTo("user-1");
+        assertThat(first.getCreatedByName()).isEqualTo("Ada Lovelace");
         assertThat(documentById(DOC_TWO).getBodyMarkdown()).isEqualTo("# Beta");
         assertThat(onlyCollection().getSyncStatus()).isEqualTo(SyncStatus.COMPLETE);
         assertThat(eventJdbc.queryForList(
