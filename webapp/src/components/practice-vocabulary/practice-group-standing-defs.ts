@@ -78,12 +78,14 @@ export const PRACTICE_GROUP_STANDING_DEFS: Record<
 		predicate: { one: "has no standing yet", many: "have no standing yet" },
 		practicesTitle: "Practices with no standing yet",
 	},
+	// It says what the developer has, not what reviews did: a review can be older than the window, or its
+	// result can be one that the developer may no longer read.
 	NOT_OBSERVED: {
 		shortLabel: "No standing yet",
 		label: "No standing yet",
 		icon: CircleDashedIcon,
 		badgeVariant: "outline",
-		description: "No review has looked at a practice in this group in your work yet.",
+		description: "No practice in this group has a standing from your work in the last 90 days.",
 		predicate: { one: "has no standing yet", many: "have no standing yet" },
 		practicesTitle: "Practices with no standing yet",
 	},
@@ -103,7 +105,7 @@ export const PRACTICE_STANDING_DEFS: Record<PracticeGroupStandingValue, Practice
 		},
 		NOT_OBSERVED: {
 			...PRACTICE_GROUP_STANDING_DEFS.NOT_OBSERVED,
-			description: "No review has looked at this practice in your work yet.",
+			description: "This practice has no standing from your work in the last 90 days.",
 		},
 	};
 

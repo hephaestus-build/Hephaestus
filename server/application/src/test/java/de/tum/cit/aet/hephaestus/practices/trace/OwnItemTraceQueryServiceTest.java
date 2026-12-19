@@ -4,7 +4,9 @@ import static de.tum.cit.aet.hephaestus.practices.result.ResultTestFixtures.fact
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -114,14 +116,19 @@ class OwnItemTraceQueryServiceTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldRefuseAnEventReviewWhenItsOwnEvidenceIsNotPermitted() {
+    void shouldKeepAnOwnEventReviewReadableWithoutItsResultsAndEventsWhenItsEvidenceIsNotPermitted() {
         var own = result(DEVELOPER, ITEM);
-        givenReview("scm.pull_request", ReviewOrigin.EVENT, DEVELOPER, List.of(own));
+        var review = givenReview("scm.pull_request", ReviewOrigin.EVENT, DEVELOPER, List.of(own));
         when(authorization.permitsAll(WORKSPACE, facts(List.of(own)), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
                 .thenReturn(Set.of());
+        givenProjection(review, List.of(), Set.of());
 
-        assertThatThrownBy(() -> service.own(WORKSPACE, ITEM, reviewId)).isInstanceOf(EntityNotFoundException.class);
-        verifyNoInteractions(views, presentation);
+        var response = new JsonMapper().valueToTree(service.own(WORKSPACE, ITEM, reviewId));
+
+        assertThat(response.path("review").path("origin").asString()).isEqualTo("EVENT");
+        assertThat(response.path("events").size()).isZero();
+        assertThat(response.path("results").size()).isZero();
+        verify(query, never()).events(anyLong(), anyLong(), any());
     }
 
     @Test

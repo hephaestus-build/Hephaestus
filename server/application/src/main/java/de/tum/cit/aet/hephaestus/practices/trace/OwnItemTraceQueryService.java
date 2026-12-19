@@ -53,7 +53,8 @@ public class OwnItemTraceQueryService {
                 && review.getOrigin() == ReviewOrigin.REQUEST
                 && Objects.equals(review.getRequestedById(), account)
                 && review.getItemId() == itemId;
-        if (visible.isEmpty() && !requested) throw new EntityNotFoundException("Review", reviewId.toString());
+        // The list of the developer's reviews shows a review with a hidden result, so it opens here too, without words.
+        if (found.isEmpty() && !requested) throw new EntityNotFoundException("Review", reviewId.toString());
         return new OwnItemTraceDTO(
                 item,
                 reviewQuery.ref(review),
