@@ -1300,6 +1300,7 @@ jobs:
       - uses: ./.github/actions/setup-release-security-tools
         with:
           install-syft: "true"
+          grype-database: ${{ needs.detect-changes.outputs.advisory-database }}
 
       # A blocking gate inherits Trivy's database availability as a hard dependency, so the
       # retries and the mirror fallback live in one action rather than in each caller.
@@ -1586,6 +1587,7 @@ jobs:
       artifact-metadata: write
     with:
       database-artifact: ${{ needs.vulnerability-database.outputs.artifact-id }}
+      advisory-database: ${{ needs.detect-changes.outputs.advisory-database }}
       should_skip: ${{ needs.detect-changes.outputs.should_skip }}
       publish: ${{ needs.detect-changes.outputs.publishable == 'true' }}
       platforms: ${{ needs.detect-changes.outputs.platforms }}
@@ -1763,6 +1765,8 @@ jobs:
         run: node scripts/check-nightly-kubernetes.ts
 
       - uses: ./.github/actions/setup-release-security-tools
+        with:
+          grype-database: ${{ needs.detect-changes.outputs.advisory-database }}
 
       # The same freshness bound the release applies: a stale mirror must not be read as a clean scan.
       # A pinned snapshot has no such bound; only a run that reads the newest database applies it.
