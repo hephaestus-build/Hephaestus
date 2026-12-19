@@ -30,6 +30,13 @@ public record HostReviewDTO(
         int sequence,
 
         @NonNull String statusText,
+
+        @Schema(
+                requiredMode = RequiredMode.REQUIRED,
+                description = "True once the review has closed. A closed review does not reopen, so a host stops"
+                        + " reading it again.")
+        boolean closed,
+
         @NonNull String audienceText,
 
         @Schema(
@@ -43,6 +50,14 @@ public record HostReviewDTO(
         @Nullable
         String evidenceText,
 
+        @Schema(
+                description = "What a host shows in place of the observations when the review shows none while its"
+                        + " evidence is available: why it has none, by its status. It never says that the work was"
+                        + " checked and nothing was found. Absent when the review shows observations, or when"
+                        + " evidenceText applies.")
+        @Nullable
+        String observationsText,
+
         @NonNull List<HostReviewObservationDTO> observations) {
 
     /** @param labels the index label of each cited element, as the reviewed version stored it */
@@ -53,9 +68,13 @@ public record HostReviewDTO(
                 page.versionId(),
                 page.sequence(),
                 text("status", page.status()),
+                TeamReviewObservations.CLOSED_STATUSES.contains(page.status()),
                 MentoringCopy.text("host.review.audience"),
                 page.evidenceAvailable(),
                 page.evidenceAvailable() ? null : MentoringCopy.text("host.review.evidence-unavailable"),
+                page.evidenceAvailable() && page.observations().isEmpty()
+                        ? text("no-observations", page.status())
+                        : null,
                 page.observations().stream()
                         .map(observation -> HostReviewObservationDTO.from(observation, labels))
                         .toList());
@@ -86,7 +105,10 @@ public record HostReviewDTO(
         }
     }
 
-    /** The catalog text for one name of the status, outcome or severity sets of {@link TeamReviewObservations}. */
+    /**
+     * The catalog text for one name of the status, outcome or severity sets of {@link TeamReviewObservations}, or, as
+     * {@code no-observations}, why a review of that status shows no observation.
+     */
     public static String text(String group, String name) {
         return MentoringCopy.text(
                 "host.review." + group + "." + name.toLowerCase(Locale.ROOT).replace('_', '-'));

@@ -38,13 +38,9 @@ public final class TeamSealLoop {
 
     static final Set<String> CHOICE_FIELDS = Set.of("problem", "options", "citations");
 
-    static final Set<String> OPTION_FIELDS = Set.of("id", "text");
-
     static final Set<String> REVISIT_FIELDS = Set.of("decision", "conclusion", "statement", "citations", "parts");
 
     static final Set<String> PART_FIELDS = Set.of("text", "citation");
-
-    static final Pattern OPTION_ID = Pattern.compile("[a-z0-9-]{1,16}");
 
     /**
      * A claim that the decision's matter is settled, which only a fully evidenced revisit may make (V52). Every form of
@@ -152,27 +148,16 @@ public final class TeamSealLoop {
         if (optionNodes.size() < MIN_OPTIONS || optionNodes.size() > MAX_OPTIONS) {
             return ChoiceDropped.malformed(Path.CHOICE_OPTIONS, Rule.OUT_OF_RANGE);
         }
+        // The model writes only the texts. The server numbers them by position, so no id the model makes up can fail
+        // its form: the numbers are stored with the post and stay stable for it.
         var options = new ArrayList<TeamPost.Option>();
-        var ids = new HashSet<String>();
         for (var option : optionNodes) {
-            if (!option.isObject()) return ChoiceDropped.malformed(Path.CHOICE_OPTION, Rule.WRONG_TYPE);
-            var optionKeys = Set.copyOf(option.propertyNames());
-            if (!OPTION_FIELDS.equals(optionKeys)) {
-                return ChoiceDropped.malformed(Path.CHOICE_OPTION, TeamSealReply.keysRule(optionKeys, OPTION_FIELDS));
-            }
-            var id = option.get("id");
-            var text = option.get("text");
-            if (!id.isString()) return ChoiceDropped.malformed(Path.CHOICE_OPTION_ID, Rule.WRONG_TYPE);
-            if (!OPTION_ID.matcher(id.asString()).matches()) {
-                return ChoiceDropped.malformed(Path.CHOICE_OPTION_ID, Rule.WRONG_FORM);
-            }
-            if (!ids.add(id.asString())) return ChoiceDropped.malformed(Path.CHOICE_OPTION_ID, Rule.DUPLICATE);
-            if (!text.isString()) return ChoiceDropped.malformed(Path.CHOICE_OPTION_TEXT, Rule.WRONG_TYPE);
-            var textRule = TeamSealReply.textRule(text.asString(), MAX_OPTION);
-            if (textRule != null) return ChoiceDropped.malformed(Path.CHOICE_OPTION_TEXT, textRule);
-            var refused = TeamSealReply.wording(text.asString(), names);
+            if (!option.isString()) return ChoiceDropped.malformed(Path.CHOICE_OPTION, Rule.WRONG_TYPE);
+            var textRule = TeamSealReply.textRule(option.asString(), MAX_OPTION);
+            if (textRule != null) return ChoiceDropped.malformed(Path.CHOICE_OPTION, textRule);
+            var refused = TeamSealReply.wording(option.asString(), names);
             if (refused != null) return new ChoiceDropped(refused);
-            options.add(new TeamPost.Option(id.asString(), text.asString()));
+            options.add(new TeamPost.Option(String.valueOf(options.size() + 1), option.asString()));
         }
         var citations = TeamSealReply.ids(node.get("citations"));
         if (citations == null) {

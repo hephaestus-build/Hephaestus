@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.integration.core.sync.push;
 
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.integration.core.events.ConnectionLifecycleEvent;
+import de.tum.cit.aet.hephaestus.integration.core.events.ConnectionResourcesChangedEvent;
 import de.tum.cit.aet.hephaestus.integration.core.metrics.IntegrationCoreMetrics;
 import de.tum.cit.aet.hephaestus.integration.core.sync.SyncJobRepository;
 import de.tum.cit.aet.hephaestus.integration.core.sync.SyncStateChangedEvent;
@@ -106,6 +107,12 @@ public class SyncPushService {
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void onConnectionDeactivated(ConnectionLifecycleEvent.Deactivated event) {
         publish(new Notification(event.workspaceId(), event.connectionId(), SyncStateChangedEvent.Scope.CONNECTION));
+    }
+
+    @Async
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    public void onConnectionResourcesChanged(ConnectionResourcesChangedEvent event) {
+        publish(new Notification(event.workspaceId(), event.connectionId(), SyncStateChangedEvent.Scope.RESOURCES));
     }
 
     private void publish(Notification notification) {

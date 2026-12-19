@@ -53,8 +53,8 @@ export async function expectPendingRetry(
 	} else {
 		start();
 	}
-	await waitFor(() => expect(readCount()).toBe(expectedReads));
-	await waitFor(() => expect(retry.getAttribute("aria-disabled")).toBe("true"));
+	await waitFor(() => expect(readCount()).toBe(expectedReads), ROUTE_RENDER_WAIT);
+	await waitFor(() => expect(retry.getAttribute("aria-disabled")).toBe("true"), ROUTE_RENDER_WAIT);
 	expect(screen.getAllByRole("button", { name: pendingName })).toContain(retry);
 	expect(document.activeElement).toBe(retry);
 
@@ -115,10 +115,10 @@ export function testReadRetry(fixture: ReadRetryFixture) {
 			const { retry, finish, readCount } = await startRetry(success);
 			finish();
 
-			await screen.findByRole(loaded.role, { name: loaded.name });
+			await screen.findByRole(loaded.role, { name: loaded.name }, ROUTE_RENDER_WAIT);
 			expect(retry.isConnected).toBe(false);
 			const destination = screen.getByRole("heading", { name: heading });
-			await waitFor(() => expect(document.activeElement).toBe(destination));
+			await waitFor(() => expect(document.activeElement).toBe(destination), ROUTE_RENDER_WAIT);
 			expect(readCount()).toBe(attempts + 1);
 		});
 
@@ -126,10 +126,10 @@ export function testReadRetry(fixture: ReadRetryFixture) {
 			const { retry, finish, readCount } = await startRetry(success, true);
 			finish();
 
-			await screen.findByRole(loaded.role, { name: loaded.name });
+			await screen.findByRole(loaded.role, { name: loaded.name }, ROUTE_RENDER_WAIT);
 			expect(retry.isConnected).toBe(false);
 			const destination = screen.getByRole("heading", { name: heading });
-			await waitFor(() => expect(document.activeElement).toBe(destination));
+			await waitFor(() => expect(document.activeElement).toBe(destination), ROUTE_RENDER_WAIT);
 			expect(readCount()).toBe(attempts + 1);
 		});
 
@@ -138,7 +138,9 @@ export function testReadRetry(fixture: ReadRetryFixture) {
 			const { retry, finish, readCount } = await startRetry(() => unavailable(nextReason));
 			finish();
 
-			await screen.findByText(new RegExp(nextReason, "u"));
+			// Retry starts a read that the client retries, as it retried the first: one render waits for
+			// every attempt.
+			await screen.findByText(new RegExp(nextReason, "u"), undefined, ROUTE_RENDER_WAIT);
 			expect(screen.getByRole("button", { name: "Retry" })).toBe(retry);
 			expect(retry.hasAttribute("aria-disabled")).toBe(false);
 			expect(document.activeElement).toBe(retry);
@@ -156,9 +158,9 @@ export function testReadRetry(fixture: ReadRetryFixture) {
 			expect(otherControl).not.toBe(retry);
 			expect(otherControl).not.toBe(document.body);
 
-			await screen.findByRole(loaded.role, { name: loaded.name });
+			await screen.findByRole(loaded.role, { name: loaded.name }, ROUTE_RENDER_WAIT);
 			expect(retry.isConnected).toBe(false);
-			await waitFor(() => expect(document.activeElement).toBe(otherControl));
+			await waitFor(() => expect(document.activeElement).toBe(otherControl), ROUTE_RENDER_WAIT);
 			expect(readCount()).toBe(attempts + 1);
 		});
 

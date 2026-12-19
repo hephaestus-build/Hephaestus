@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.core.EntityTagPrecondition;
 import de.tum.cit.aet.hephaestus.core.auth.audit.AuthEvent;
 import de.tum.cit.aet.hephaestus.core.auth.audit.AuthEventLogger;
 import de.tum.cit.aet.hephaestus.core.auth.audit.AuthEventWriter;
+import de.tum.cit.aet.hephaestus.integration.core.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
@@ -53,6 +54,17 @@ class InstanceSettingsServiceTest extends BaseUnitTest {
         assertThat(service.isSilentModeEngaged()).isTrue();
         when(repository.readSilentModeEngaged()).thenReturn(false);
         assertThat(service.isSilentModeEngaged()).isFalse();
+    }
+
+    @Test
+    void shouldReadSilentModeAgainForMaintenanceWhileRestoreHoldsDelivery() {
+        when(repository.readSilentModeEngaged()).thenReturn(false, false, true, false);
+        var guard = new OutboundEgressGuard(service, () -> true);
+
+        assertThat(guard.deliveryAllowed("send")).isFalse();
+        assertThat(guard.maintenanceAllowed("rotate")).isTrue();
+        assertThat(guard.maintenanceAllowed("rotate")).isFalse();
+        assertThat(guard.maintenanceAllowed("rotate")).isTrue();
     }
 
     @Test

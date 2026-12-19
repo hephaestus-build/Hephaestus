@@ -79,4 +79,12 @@ public interface LlmModelRepository extends JpaRepository<LlmModel, Long> {
 
     @Query("SELECT m.upstreamModelId FROM LlmModel m WHERE m.connection.id = :connectionId")
     List<String> findUpstreamModelIdsByConnectionId(@Param("connectionId") Long connectionId);
+
+    @Query("SELECT m.id FROM LlmModel m WHERE m.connection.id = :connectionId ORDER BY m.id")
+    List<Long> findIdsByConnectionId(@Param("connectionId") Long connectionId);
+
+    /** Enabled models on enabled connections that no finished tool-choice test has decided. */
+    @Query("SELECT m.id FROM LlmModel m JOIN m.connection c"
+            + " WHERE m.enabled = true AND c.enabled = true AND m.forcedToolChoice IS NULL ORDER BY m.id")
+    List<Long> findUntestedEnabledIds();
 }

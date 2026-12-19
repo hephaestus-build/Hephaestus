@@ -20,6 +20,7 @@ export default defineMain({
 		getAbsolutePath("@storybook/addon-vitest"),
 		getAbsolutePath("@storybook/addon-themes"),
 	],
+	core: { disableTelemetry: true },
 	framework: { name: getAbsolutePath("@storybook/react-vite"), options: {} },
 	// Docgen reads props with the TypeScript compiler API, which the workspace's TypeScript 7.0 lacks.
 	typescript: { docgenSpecifier: "@typescript/typescript6" },

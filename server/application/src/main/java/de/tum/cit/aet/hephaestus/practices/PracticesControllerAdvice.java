@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.practices;
 
 import de.tum.cit.aet.hephaestus.core.LoggingUtils;
 import de.tum.cit.aet.hephaestus.practices.catalog.CatalogConflictException;
-import de.tum.cit.aet.hephaestus.practices.review.InvalidReviewScopeException;
 import de.tum.cit.aet.hephaestus.practices.review.PracticeReviewPreconditionRequiredException;
 import de.tum.cit.aet.hephaestus.practices.review.StalePracticeReviewSettingsException;
 import java.util.Objects;
@@ -66,14 +65,6 @@ public class PracticesControllerAdvice {
         return problem(
                 HttpStatus.PRECONDITION_REQUIRED,
                 "Practice review settings version required",
-                Objects.toString(exception.getMessage(), "Request failed"));
-    }
-
-    @ExceptionHandler(InvalidReviewScopeException.class)
-    ProblemDetail handleInvalidReviewScope(InvalidReviewScopeException exception) {
-        return problem(
-                HttpStatus.BAD_REQUEST,
-                "We could not save the review scope",
                 Objects.toString(exception.getMessage(), "Request failed"));
     }
 

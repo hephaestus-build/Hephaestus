@@ -5,6 +5,7 @@ import { Alert, AlertDescription, AlertRegion, AlertTitle } from "@/components/u
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
+import { DateInput } from "@/components/ui/date-input";
 import {
 	Field,
 	FieldContent,
@@ -13,7 +14,6 @@ import {
 	FieldGroup,
 	FieldLabel,
 } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
 import {
 	Select,
 	SelectContent,
@@ -376,13 +376,12 @@ function ReleaseForm({
 					<FieldContent>
 						<FieldLabel>First day (UTC)</FieldLabel>
 					</FieldContent>
-					<Input
-						type="date"
+					<DateInput
 						required
 						disabled={release.pending}
 						className="w-full @md/field-group:w-56"
-						value={draft.firstDay}
-						onChange={(event) => setDraft({ ...draft, firstDay: event.target.value })}
+						value={draft.firstDay || null}
+						onValueChange={(value) => setDraft({ ...draft, firstDay: value ?? "" })}
 					/>
 				</Field>
 				<Field orientation="responsive" invalid={reversed}>
@@ -393,14 +392,13 @@ function ReleaseForm({
 							<FieldError match>The last day cannot come before the first day.</FieldError>
 						)}
 					</FieldContent>
-					<Input
+					<DateInput
 						id={`${id}-last`}
-						type="date"
 						required
 						disabled={release.pending}
 						className="w-full @md/field-group:w-56"
-						value={draft.lastDay}
-						onChange={(event) => setDraft({ ...draft, lastDay: event.target.value })}
+						value={draft.lastDay || null}
+						onValueChange={(value) => setDraft({ ...draft, lastDay: value ?? "" })}
 					/>
 				</Field>
 				<Field orientation="responsive">
@@ -410,13 +408,12 @@ function ReleaseForm({
 							From the study protocol. After this day the dataset must be deleted or anonymized.
 						</FieldDescription>
 					</FieldContent>
-					<Input
-						type="date"
+					<DateInput
 						required
 						disabled={release.pending}
 						className="w-full @md/field-group:w-56"
-						value={draft.usePermittedThrough}
-						onChange={(event) => setDraft({ ...draft, usePermittedThrough: event.target.value })}
+						value={draft.usePermittedThrough || null}
+						onValueChange={(value) => setDraft({ ...draft, usePermittedThrough: value ?? "" })}
 					/>
 				</Field>
 				<Field orientation="horizontal" invalid={missingAcknowledgement}>

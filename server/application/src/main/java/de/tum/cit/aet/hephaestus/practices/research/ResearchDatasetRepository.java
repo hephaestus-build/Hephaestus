@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.practices.research;
 
 import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
-import de.tum.cit.aet.hephaestus.practices.model.Result;
 import de.tum.cit.aet.hephaestus.practices.review.TeamAudience;
 import java.time.Instant;
 import java.util.List;
@@ -11,7 +10,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 
 /** Workspace-qualified metadata projections for one repeatable-read research snapshot. */
-interface ResearchDatasetRepository extends Repository<Result, UUID> {
+interface ResearchDatasetRepository extends Repository<ResearchDisclosure, UUID> {
     String RESULTS =
             "SELECT r.id FROM result r WHERE r.workspace_id = :workspaceId AND r.person_account_id = ANY(CAST(:accounts AS bigint[])) AND r.recorded_at >= :from AND r.recorded_at < :to AND "
                     + TeamAudience.RESULT;

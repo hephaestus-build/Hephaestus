@@ -110,7 +110,9 @@ class MessageKindRules implements MentorRequestKindRules {
     /** An answer needs the basis it was written from, proven for this attempt at its lease epoch. */
     @Override
     public boolean basisCurrent(MentorRequest request, MentorAttempt attempt, Outcome outcome) {
-        if (!(outcome instanceof Outcome.Answered(@Nullable BasisRef basis)) || basis == null) return false;
+        if (!(outcome instanceof Outcome.Answered answered)) return false;
+        @Nullable BasisRef basis = answered.basis();
+        if (basis == null) return false;
         @Nullable MentorEvidenceBasis port = bases.getIfAvailable();
         return port != null
                 && port.isCurrentForAttempt(
@@ -129,19 +131,10 @@ class MessageKindRules implements MentorRequestKindRules {
                 Objects.requireNonNull(attempt.getRouteMaxOutputTokens()));
     }
 
-    /**
-     * A settled question gets its one terminal effect. The answer's words stay out of it: it holds the basis only, and
-     * only an answer has one. An answer that the commit turned into a failure, such as after a stale basis, does not.
-     */
+    /** An answer that the commit turned into a failure leaves neither its words nor its basis. */
     @Override
     public void committed(MentorRequest request, MentorAttempt attempt, Outcome outcome, MentorRequest.State state) {
-        @Nullable
-        UUID basis = state == MentorRequest.State.ANSWERED
-                        && outcome instanceof Outcome.Answered(@Nullable BasisRef ref)
-                        && ref != null
-                ? ref.id()
-                : null;
-        effects.settled(request, state, basis);
+        effects.settled(request, state, outcome instanceof Outcome.Answered answer ? answer : null);
     }
 
     /** A question that timed out, ran out of claims or was refused at prepare gets its fixed failure too. */

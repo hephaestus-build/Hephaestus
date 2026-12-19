@@ -9,8 +9,6 @@ import org.jspecify.annotations.Nullable;
 public interface ConnectionQueries {
     List<WebhookRoute> findActiveOutlineRoutes();
 
-    boolean hasActiveSourceInstance(long workspaceId, IntegrationKind kind, String origin);
-
     List<ConnectionView> findByWorkspaceId(long workspaceId);
 
     List<Long> findWorkspaceIdsByKindAndState(IntegrationKind kind, IntegrationState state);

@@ -20,6 +20,7 @@ const base = {
 	connectionDisplayName: "OpenAI production",
 	enabled: true,
 	readiness: "READY",
+	forcedToolChoice: true,
 	reasoningEffort: "MEDIUM",
 	visibility: "PUBLIC",
 	grantedWorkspaceIds: [],
@@ -179,5 +180,30 @@ export const DeleteConfirm = meta.story({
 		await userEvent.click(canvas.getByRole("button", { name: /^delete gpt-5$/iu }));
 		const dialog = await screen.findByRole("alertdialog");
 		within(dialog).getByText(/the delete fails/iu);
+	},
+});
+
+/**
+ * Only a model that reviews cannot require to call its tool gets a badge beside its readiness. The
+ * workspace table shows the same badges.
+ */
+export const ToolChoice = meta.story({
+	args: {
+		models: mockModels.map((model, index) => ({
+			...model,
+			forcedToolChoice: [undefined, false, true, true][index],
+		})),
+	},
+	play: async ({ canvas }) => {
+		const rows = canvas.getAllByRole("row").slice(1);
+		const status = rows.map((row) => within(row).getAllByRole("cell")[4]?.textContent);
+		await expect(status).toStrictEqual([
+			"ReadyNot tested",
+			"ReadyThe model decides",
+			"Price missing",
+			"Limits missing",
+		]);
+		const untested = canvas.getByText("Not tested").closest("[data-slot=badge]");
+		await expect(untested?.querySelector("svg")).not.toBeNull();
 	},
 });

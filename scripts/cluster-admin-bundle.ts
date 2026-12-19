@@ -7,7 +7,7 @@
  *   scan-platform-images.ts checks against the upstream release.
  * - The three PriorityClasses that profiles/cluster.yaml names, at the values of templates/priority.yaml.
  * - One read-only ClusterRole for the controller that runs in the release namespace, and its binding.
- *   The controller has no namespace option, so its caches list and watch in all namespaces.
+ *   The chart does not set the controller's --namespace option, so its caches list and watch in all namespaces.
  *   Each write right is in a Role of the chart (templates/agent-sandbox-controller.yaml).
  *
  * The binding names the ServiceAccount of the release `hephaestus` in the namespace `hephaestus`.

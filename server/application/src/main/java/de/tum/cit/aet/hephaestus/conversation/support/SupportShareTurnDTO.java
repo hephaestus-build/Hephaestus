@@ -1,6 +1,9 @@
 package de.tum.cit.aet.hephaestus.conversation.support;
 
-import de.tum.cit.aet.hephaestus.conversation.ConversationTurn;
+import de.tum.cit.aet.hephaestus.conversation.ConversationSupportQuery;
+import de.tum.cit.aet.hephaestus.conversation.ConversationTurn.FailureReason;
+import de.tum.cit.aet.hephaestus.conversation.ConversationTurn.Status;
+import de.tum.cit.aet.hephaestus.conversation.ConversationTurn.Surface;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.media.Schema.RequiredMode;
 import java.time.Instant;
@@ -20,12 +23,12 @@ public record SupportShareTurnDTO(
         UUID runId,
 
         @NonNull String workspaceSlug,
-        ConversationTurn.@NonNull Surface surface,
-        ConversationTurn.@NonNull Status status,
+        @NonNull Surface surface,
+        @NonNull Status status,
         @Schema(requiredMode = RequiredMode.REQUIRED) int attempt,
 
-        @Schema(description = "Why the turn failed, as a closed kind. Absent unless the turn failed.")
-        ConversationTurn.@Nullable FailureReason failureReason,
+        @Schema(description = "Why the turn failed, as a closed kind. Absent unless the turn failed.") @Nullable
+        FailureReason failureReason,
 
         @Schema(description = "The kind of the last model call that failed, as the LLM proxy names it") @Nullable
         String failedCall,
@@ -37,21 +40,19 @@ public record SupportShareTurnDTO(
         @Nullable Instant startedAt,
         @Nullable Instant finishedAt) {
 
-    static SupportShareTurnDTO of(ConversationTurn turn, String workspaceSlug) {
+    static SupportShareTurnDTO of(ConversationSupportQuery.Diagnostics turn, String workspaceSlug) {
         return new SupportShareTurnDTO(
-                turn.getId(),
-                turn.getRunId(),
+                turn.turnId(),
+                turn.runId(),
                 workspaceSlug,
-                turn.getSurface(),
-                turn.getStatus(),
-                turn.getAttempt(),
-                turn.getStatus() == ConversationTurn.Status.FAILED
-                        ? ConversationTurn.FailureReason.of(turn.getFailureCause())
-                        : null,
-                turn.getFailedCall(),
-                turn.getFailedCallStatus(),
-                turn.getQueuedAt(),
-                turn.getStartedAt(),
-                turn.getFinishedAt());
+                turn.surface(),
+                turn.status(),
+                turn.attempt(),
+                turn.failureReason(),
+                turn.failedCall(),
+                turn.failedCallStatus(),
+                turn.queuedAt(),
+                turn.startedAt(),
+                turn.finishedAt());
     }
 }

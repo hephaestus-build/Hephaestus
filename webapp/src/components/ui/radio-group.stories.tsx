@@ -4,7 +4,7 @@ import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { Label } from "@/components/ui/label";
-import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { RadioGroup, RadioGroupCard, RadioGroupItem } from "@/components/ui/radio-group";
 import { expectNoPageOverflow } from "@/stories/reflow";
 
 function Choice({ label, ...props }: ComponentProps<typeof RadioGroupItem> & { label: string }) {
@@ -19,7 +19,7 @@ function Choice({ label, ...props }: ComponentProps<typeof RadioGroupItem> & { l
 
 const meta = preview.meta({
 	component: RadioGroup,
-	subcomponents: { RadioGroupItem },
+	subcomponents: { RadioGroupCard, RadioGroupItem },
 	tags: ["autodocs"],
 	args: { "aria-label": "Review scope", onValueChange: fn() },
 	render: (args) => (
@@ -113,6 +113,83 @@ export const Invalid = meta.story({
 		const group = canvas.getByRole("radiogroup", { name: "Review scope" });
 		await expect(group).toBeInvalid();
 		await expect(group).toHaveAccessibleDescription("Choose which files to review.");
+	},
+});
+
+function Card({
+	title,
+	text,
+	...props
+}: ComponentProps<typeof RadioGroupCard> & { title: string; text: string }) {
+	return (
+		<RadioGroupCard {...props}>
+			<span className="pe-7 font-semibold">{title}</span>
+			<span className="text-muted-foreground">{text}</span>
+		</RadioGroupCard>
+	);
+}
+
+/** A card is one radio: arrow keys move and select, and the checked state follows. */
+export const CardKeyboard = meta.story({
+	args: { defaultValue: "small" },
+	render: (args) => (
+		<RadioGroup {...args} className="md:grid-cols-3">
+			<Card value="small" title="Small" text="Fits one team." />
+			<Card value="medium" title="Medium" text="Fits one department." />
+			<Card value="large" title="Large" text="Fits the whole company." />
+		</RadioGroup>
+	),
+	play: async ({ canvas, userEvent, args }) => {
+		await userEvent.tab();
+		await expect(canvas.getByRole("radio", { name: /^Small/u })).toHaveFocus();
+		await userEvent.keyboard("{ArrowRight}");
+		const medium = canvas.getByRole("radio", { name: /^Medium/u });
+		await expect(medium).toHaveFocus();
+		await expect(medium).toHaveAttribute("aria-checked", "true");
+		await expect(canvas.getByRole("radio", { name: /^Small/u })).toHaveAttribute(
+			"aria-checked",
+			"false",
+		);
+		await expect(args.onValueChange).toHaveBeenCalledWith(
+			"medium",
+			expect.objectContaining({ reason: "list-navigation" }),
+		);
+	},
+});
+
+/** A disabled card keeps its answer and is skipped by the arrow keys. */
+export const CardDisabled = meta.story({
+	args: { defaultValue: "small" },
+	render: (args) => (
+		<RadioGroup {...args} className="md:grid-cols-3">
+			<Card value="small" title="Small" text="Fits one team." />
+			<Card value="medium" disabled title="Medium" text="Fits one department." />
+			<Card value="large" title="Large" text="Fits the whole company." />
+		</RadioGroup>
+	),
+	play: async ({ canvas, userEvent }) => {
+		await expect(canvas.getByRole("radio", { name: /^Medium/u })).toHaveAttribute("data-disabled");
+		await userEvent.tab();
+		await userEvent.keyboard("{ArrowRight}");
+		await expect(canvas.getByRole("radio", { name: /^Large/u })).toHaveAttribute(
+			"aria-checked",
+			"true",
+		);
+	},
+});
+
+/** An invalid group marks the group, not each card. */
+export const CardInvalid = meta.story({
+	args: { "aria-invalid": true, required: true },
+	render: (args) => (
+		<RadioGroup {...args} className="md:grid-cols-3">
+			<Card value="small" title="Small" text="Fits one team." />
+			<Card value="large" title="Large" text="Fits the whole company." />
+		</RadioGroup>
+	),
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("radiogroup", { name: "Review scope" })).toBeInvalid();
+		await expect(canvas.queryByRole("radio", { checked: true })).toBeNull();
 	},
 });
 

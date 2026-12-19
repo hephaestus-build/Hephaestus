@@ -1,11 +1,17 @@
 package de.tum.cit.aet.hephaestus.core.auth.domain;
 
 import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.core.audit.AuditAccounts;
+import de.tum.cit.aet.hephaestus.core.audit.spi.ConfigAuditActorRefDTO;
 import jakarta.persistence.LockModeType;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -19,7 +25,18 @@ import org.springframework.stereotype.Repository;
 @Repository
 @WorkspaceAgnostic(
         "Account is the Hephaestus-native principal; it spans workspaces (membership lives on" + " Membership)")
-public interface AccountRepository extends JpaRepository<Account, Long> {
+public interface AccountRepository extends JpaRepository<Account, Long>, AuditAccounts {
+    @Override
+    default Map<Long, ConfigAuditActorRefDTO> auditIdentities(Set<Long> ids) {
+        if (ids.isEmpty()) return Map.of();
+        return findAllById(ids).stream()
+                .collect(Collectors.toMap(
+                        a -> Objects.requireNonNull(a.getId()),
+                        a -> new ConfigAuditActorRefDTO(
+                                Objects.requireNonNull(a.getId()), a.getDisplayName(), a.getPrimaryEmail()),
+                        (a, b) -> a));
+    }
+
     Optional<Account> findByPasskeyUserHandle(String handle);
 
     boolean existsByAppRole(Account.AppRole appRole);

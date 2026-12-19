@@ -39,6 +39,14 @@ groups:
         annotations:
           summary: A provider removal or authorization has remained unresolved for an hour
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      - alert: HephaestusReviewModelsUntested
+        expr: max by (scope) (llm_review_models_unforced_tool_choice{job="hephaestus",state="unknown"}) > 0
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          summary: Enabled review models have had no finished tool-choice test for an hour
+          runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - alert: HephaestusProductFeedbackStuck
         expr: max(product_feedback_oldest_waiting_seconds{job="hephaestus"}) > 1800
         for: 5m
@@ -519,7 +527,7 @@ groups:
         labels:
           severity: warning
         annotations:
-          summary: The mentor refused an answer post because its committed answer text was missing
+          summary: The mentor refused to post an answer. Missing answer text indicates a defect.
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - alert: HephaestusMentorTeamPostsSilent
         expr: sum(increase(mentor_review_team_post_total{job="hephaestus",outcome="ANSWER_INVALID"}[1h])) >= 2

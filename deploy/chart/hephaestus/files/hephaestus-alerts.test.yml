@@ -77,6 +77,34 @@ tests:
         alertname: HephaestusProviderRemovalNeedsConfirmation
         exp_alerts: []
 
+  - name: an untested review model fires per scope after an hour, a model that rejects the tool stays silent
+    interval: 1m
+    input_series:
+      - series: 'llm_review_models_unforced_tool_choice{job="hephaestus",scope="instance",state="unknown",instance="server-a:9090"}'
+        values: "1x70 0x20"
+      - series: 'llm_review_models_unforced_tool_choice{job="hephaestus",scope="instance",state="unknown",instance="server-b:9090"}'
+        values: "1x70 0x20"
+      - series: 'llm_review_models_unforced_tool_choice{job="hephaestus",scope="workspace",state="unknown",instance="server-a:9090"}'
+        values: "2x29 0x61"
+      - series: 'llm_review_models_unforced_tool_choice{job="hephaestus",scope="workspace",state="unsupported",instance="server-a:9090"}'
+        values: "3x90"
+    alert_rule_test:
+      - eval_time: 59m
+        alertname: HephaestusReviewModelsUntested
+        exp_alerts: []
+      - eval_time: 61m
+        alertname: HephaestusReviewModelsUntested
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              scope: instance
+            exp_annotations:
+              summary: Enabled review models have had no finished tool-choice test for an hour
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      - eval_time: 75m
+        alertname: HephaestusReviewModelsUntested
+        exp_alerts: []
+
   - name: a stopped erasure fires, automatic recovery without a stopped erasure stays silent
     interval: 1m
     input_series:
@@ -3718,7 +3746,7 @@ tests:
           - exp_labels:
               severity: warning
             exp_annotations:
-              summary: The mentor refused an answer post because its committed answer text was missing
+              summary: The mentor refused to post an answer. Missing answer text indicates a defect.
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
 
   - name: two silent team posts in one hour fire, one does not

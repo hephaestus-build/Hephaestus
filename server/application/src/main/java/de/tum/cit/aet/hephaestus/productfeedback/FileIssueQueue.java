@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.productfeedback;
 
+import de.tum.cit.aet.hephaestus.agent.productfeedback.drafting.ProductFeedbackDrafts;
 import de.tum.cit.aet.hephaestus.core.action.AgentActions;
-import de.tum.cit.aet.hephaestus.productfeedback.drafting.ProductFeedbackDrafts;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;

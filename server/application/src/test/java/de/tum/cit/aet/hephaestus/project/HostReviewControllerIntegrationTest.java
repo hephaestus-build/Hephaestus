@@ -302,7 +302,7 @@ class HostReviewControllerIntegrationTest extends RealAuthIntegrationTest {
     }
 
     @Test
-    void shouldReadTheQueuedReviewOfTheTeamWithNoObservationAndNoEvidenceText() {
+    void shouldReadTheQueuedReviewOfTheTeamAndSayWhyItHasNoObservationYet() {
         offer();
         var version = submit();
         var started = started(version.versionId());
@@ -322,9 +322,12 @@ class HostReviewControllerIntegrationTest extends RealAuthIntegrationTest {
                         version.versionId(),
                         version.sequence(),
                         "Review queued",
+                        false,
                         "Only current members of your team can see this review’s observations.",
                         true,
                         null,
+                        "Hephaestus is waiting to review this version."
+                                + " Its observations appear here once it records them.",
                         List.of()));
     }
 
@@ -345,9 +348,11 @@ class HostReviewControllerIntegrationTest extends RealAuthIntegrationTest {
                         version.versionId(),
                         version.sequence(),
                         "Review queued",
+                        false,
                         "Only current members of your team can see this review’s observations.",
                         false,
                         "Evidence no longer available",
+                        null,
                         List.of()));
     }
 
@@ -468,8 +473,10 @@ class HostReviewControllerIntegrationTest extends RealAuthIntegrationTest {
                         version,
                         1,
                         "Review complete",
+                        true,
                         "Only current members of your team can see this review’s observations.",
                         true,
+                        null,
                         null,
                         List.of(new HostReviewObservationDTO(
                                 result,

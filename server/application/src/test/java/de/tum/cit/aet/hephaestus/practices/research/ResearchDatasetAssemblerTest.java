@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.core.auth.spi.ResearchParticipationQuery.ResearchQuestion;
 import de.tum.cit.aet.hephaestus.integration.core.spi.UsagePricingState;
+import de.tum.cit.aet.hephaestus.practices.BundledStandards;
 import de.tum.cit.aet.hephaestus.practices.research.ResearchDatasetAssembler.ReviewDisclosure;
 import de.tum.cit.aet.hephaestus.practices.research.ResearchDatasetAssembler.ReviewEvent;
 import de.tum.cit.aet.hephaestus.practices.research.ResearchPseudonyms.Kind;
@@ -354,9 +355,7 @@ class ResearchDatasetAssemblerTest extends BaseUnitTest {
                 FROM,
                 TO,
                 Instant.parse("2036-10-01T00:00:00Z"),
-                Map.of(
-                        "small-pull-requests",
-                        new ResearchDatasetAssembler.BundledStandard(BUNDLED_DIGEST, PUBLIC_CRITERIA)),
+                Map.of("small-pull-requests", new BundledStandards.Standard(BUNDLED_DIGEST, PUBLIC_CRITERIA)),
                 SOURCE,
                 keys);
     }
@@ -605,9 +604,7 @@ class ResearchDatasetAssemblerTest extends BaseUnitTest {
                 FROM,
                 TO,
                 Instant.parse("2036-10-01T00:00:00Z"),
-                Map.of(
-                        "small-pull-requests",
-                        new ResearchDatasetAssembler.BundledStandard("v6:" + "d".repeat(64), PUBLIC_CRITERIA)),
+                Map.of("small-pull-requests", new BundledStandards.Standard("v6:" + "d".repeat(64), PUBLIC_CRITERIA)),
                 SOURCE,
                 key(1));
         assertThat(drifted.dataset().standards()).isEmpty();

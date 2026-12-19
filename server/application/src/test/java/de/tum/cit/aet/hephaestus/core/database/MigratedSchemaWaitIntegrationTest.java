@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.Application;
 import de.tum.cit.aet.hephaestus.agent.handler.AgentHandlerTestDoubles;
-import de.tum.cit.aet.hephaestus.core.privacy.spi.RowSweepAdmission;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer.TestDatabase;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
@@ -38,7 +37,7 @@ class MigratedSchemaWaitIntegrationTest {
         var database = PostgreSQLTestContainer.createApplicationDatabase("hephaestus_wait_sweep_key");
         var jdbc = new JdbcTemplate(
                 new DriverManagerDataSource(database.jdbcUrl(), database.username(), database.password()));
-        assertThat(jdbc.update("DELETE FROM system_secret WHERE name = ?", RowSweepAdmission.KEY_NAME))
+        assertThat(jdbc.update("DELETE FROM system_secret WHERE name = ?", RowSweepAdmissionKey.NAME))
                 .isEqualTo(1);
 
         assertThatThrownBy(() -> start(database).close())

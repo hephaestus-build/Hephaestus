@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.core.database;
 
-import de.tum.cit.aet.hephaestus.core.privacy.spi.RowSweepAdmission;
 import de.tum.cit.aet.hephaestus.core.security.EncryptionException;
 import de.tum.cit.aet.hephaestus.core.security.SecretBinding;
 import de.tum.cit.aet.hephaestus.core.security.SecurityProperties;
@@ -12,15 +11,17 @@ import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.SingleConnectionDataSource;
+import org.springframework.modulith.NamedInterface;
 
-final class RowSweepAdmissionKey {
+@NamedInterface("row-sweep-key")
+public final class RowSweepAdmissionKey {
+    public static final String NAME = "owner-sweep-admission";
 
     private static final int KEY_BYTES = 32;
     private static final byte INNER = 0x36;
     private static final byte OUTER = 0x5c;
     private static final SecureRandom RANDOM = new SecureRandom();
-    private static final SecretBinding BINDING =
-            SecretBinding.of("system_secret.sealed_value", RowSweepAdmission.KEY_NAME);
+    private static final SecretBinding BINDING = SecretBinding.of("system_secret.sealed_value", NAME);
 
     private RowSweepAdmissionKey() {}
 
@@ -40,9 +41,7 @@ final class RowSweepAdmissionKey {
                 .orElse(null);
         if (existingPad != null
                 && Boolean.TRUE.equals(jdbc.queryForObject(
-                        "SELECT EXISTS (SELECT FROM public.system_secret WHERE name = ?)",
-                        Boolean.class,
-                        RowSweepAdmission.KEY_NAME))) {
+                        "SELECT EXISTS (SELECT FROM public.system_secret WHERE name = ?)", Boolean.class, NAME))) {
             // The running server rotates stored values, including this sealed copy.
             return;
         }
@@ -57,7 +56,7 @@ final class RowSweepAdmissionKey {
                 )
                 INSERT INTO public.system_secret (name, sealed_value, created_at)
                 VALUES (?, ?, now()) ON CONFLICT (name) DO UPDATE SET sealed_value = EXCLUDED.sealed_value
-                """, pad(key, INNER), pad(key, OUTER), RowSweepAdmission.KEY_NAME, secrets.seal(key, BINDING));
+                """, pad(key, INNER), pad(key, OUTER), NAME, secrets.seal(key, BINDING));
     }
 
     private static void verifyExistingSealing(JdbcTemplate jdbc, SystemSecrets secrets) {
@@ -70,7 +69,7 @@ final class RowSweepAdmissionKey {
                                 SecretBinding.of(
                                         "system_secret.sealed_value", Objects.requireNonNull(rs.getString(1))));
                     },
-                    RowSweepAdmission.KEY_NAME);
+                    NAME);
             jdbc.query("SELECT kid, private_key_pem FROM public.jwt_signing_key WHERE active", rs -> {
                 secrets.open(
                         Objects.requireNonNull(rs.getBytes(2)),

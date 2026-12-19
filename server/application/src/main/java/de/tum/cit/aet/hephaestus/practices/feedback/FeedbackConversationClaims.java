@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackStopReason;
 import java.sql.SQLException;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -44,6 +45,12 @@ class FeedbackConversationClaims implements ConversationClaims {
     private final FeedbackVisibilityService visibility;
     private final PersonDataWriteFence privacy;
     private final OwnerScope owners;
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void shareForReply(long workspaceId, Collection<UUID> feedbackIds) {
+        if (!feedbackIds.isEmpty()) feedback.shareByIds(workspaceId, feedbackIds);
+    }
 
     @Override
     public Optional<CopyWriteFence> claimConversationCopy(

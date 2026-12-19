@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.agent.sandbox;
 
 import de.tum.cit.aet.hephaestus.agent.runtime.AgentImageProperties;
-import de.tum.cit.aet.hephaestus.core.release.ImageReference;
+import de.tum.cit.aet.hephaestus.core.image.ImageReference;
 import java.util.Set;
 import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;

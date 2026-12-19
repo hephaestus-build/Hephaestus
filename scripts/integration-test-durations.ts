@@ -180,7 +180,7 @@ async function summary(shard: string, directory: string): Promise<void> {
 
 /**
  * Records the integration reports of one CI/CD run, such as a recent merge group's, into the
- * committed file. A pull request carries the new partition, and its run tests every shard with it.
+ * committed file. A pull request carries the new partition, and its merge group tests every shard with it.
  */
 async function refresh(runId: string): Promise<void> {
 	if (!/^\d+$/u.test(runId)) {

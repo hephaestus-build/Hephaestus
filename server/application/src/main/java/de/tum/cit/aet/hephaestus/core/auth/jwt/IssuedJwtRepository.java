@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.core.auth.jwt;
 
 import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.core.privacy.ErasureTokens;
 import jakarta.persistence.LockModeType;
 import java.time.Instant;
 import java.util.Collection;
@@ -16,7 +17,12 @@ import org.springframework.stereotype.Repository;
 
 @Repository
 @WorkspaceAgnostic("JWT revocation list is account-scoped, not workspace-scoped")
-public interface IssuedJwtRepository extends JpaRepository<IssuedJwt, UUID> {
+public interface IssuedJwtRepository extends JpaRepository<IssuedJwt, UUID>, ErasureTokens {
+    @Override
+    default void revokeForErasure(long accountId) {
+        revokeAllForAccount(accountId, Instant.now(), IssuedJwt.RevokedReason.ACCOUNT_DELETED);
+    }
+
     /**
      * Used by {@code RevocationAwareJwtDecoder} on every authenticated request via a Caffeine cache.
      * Returns {@link Optional#empty()} for tokens never issued, revoked, or expired — all three are

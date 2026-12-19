@@ -1,13 +1,18 @@
 package de.tum.cit.aet.hephaestus.agent.catalog;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.reset;
+import static org.mockito.Mockito.timeout;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.agent.config.ModelPurpose;
+import de.tum.cit.aet.hephaestus.agent.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
@@ -17,13 +22,19 @@ import de.tum.cit.aet.hephaestus.workspace.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspace.AccountType;
 import de.tum.cit.aet.hephaestus.workspace.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspace.Workspace;
+import de.tum.cit.aet.hephaestus.workspace.context.WorkspaceContext;
+import de.tum.cit.aet.hephaestus.workspace.context.WorkspaceContextHolder;
 import de.tum.cit.aet.hephaestus.workspace.spi.AiModelBrand;
 import de.tum.cit.aet.hephaestus.workspace.spi.DataHandlingTier;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -44,6 +55,9 @@ class WorkspaceLlmModelControllerIntegrationTest extends AbstractWorkspaceIntegr
 
     @Autowired
     private LlmModelCapabilityProbe capabilityProbe;
+
+    @Autowired
+    private LlmModelToolChoiceTests toolChoiceTests;
 
     @Autowired
     private LlmConnectionRepository llmConnectionRepository;
@@ -163,7 +177,7 @@ class WorkspaceLlmModelControllerIntegrationTest extends AbstractWorkspaceIntegr
         Workspace owner = setupWorkspace("cap-owner");
         var connection = createWorkspaceConnection(owner, "cap-connection", LlmApiProtocol.ANTHROPIC_MESSAGES);
         var model = createWorkspaceModel(owner, connection.id(), "cap-model");
-        when(capabilityProbe.probe(any(), any(), anyString())).thenReturn(new LlmModelCapabilitiesDTO(true));
+        when(capabilityProbe.probe(any(), any(), anyString())).thenReturn(LlmModelCapabilitiesDTO.finished(true));
         webTestClient
                 .put()
                 .uri("/workspaces/{slug}/llm/models/{id}/capabilities", owner.getWorkspaceSlug(), model.id())
@@ -193,6 +207,202 @@ class WorkspaceLlmModelControllerIntegrationTest extends AbstractWorkspaceIntegr
                         .orElseThrow()
                         .getForcedToolChoice())
                 .isTrue();
+    }
+
+    private @Nullable Boolean storedToolChoice(Workspace workspace, Long modelId) {
+        return workspaceLlmModelRepository
+                .findByIdAndWorkspaceId(modelId, workspace.getId())
+                .orElseThrow()
+                .getForcedToolChoice();
+    }
+
+    private WorkspaceLlmModelDTO setEnabled(Workspace workspace, Long modelId, boolean enabled) {
+        return Objects.requireNonNull(webTestClient
+                .patch()
+                .uri("/workspaces/{slug}/llm/models/{id}", workspace.getWorkspaceSlug(), modelId)
+                .headers(TestAuthUtils.withCurrentUser())
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(new UpdateWorkspaceLlmModelRequestDTO(
+                        null, null, null, null, null, null, null, enabled, null, null, null, null, null, null, null,
+                        null, null, null, null))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(WorkspaceLlmModelDTO.class)
+                .returnResult()
+                .getResponseBody());
+    }
+
+    @Test
+    @WithAdminUser
+    void shouldTestAWorkspaceModelOnCreateWithItsOwnConnectionAndStoreTheResult() {
+        Workspace owner = setupWorkspace("save-test-owner");
+        var connection = createWorkspaceConnection(owner, "save-test-connection");
+        when(capabilityProbe.probe(any(), any(), anyString())).thenReturn(LlmModelCapabilitiesDTO.finished(true));
+
+        var model = createWorkspaceModel(owner, connection.id(), "save-test-model");
+
+        assertThat(model.forcedToolChoice()).isTrue();
+        assertThat(storedToolChoice(owner, model.id())).isTrue();
+        verify(capabilityProbe)
+                .probe(
+                        argThat(ref -> ref != null
+                                && ref.scope() == UsageFundingSource.WORKSPACE
+                                && owner.getId().equals(ref.workspaceId())
+                                && connection.id().equals(ref.connectionId())),
+                        any(),
+                        anyString());
+    }
+
+    @Test
+    @WithAdminUser
+    void shouldSaveAWorkspaceModelUntestedWhenItsTestDoesNotFinish() {
+        Workspace owner = setupWorkspace("save-timeout-owner");
+        var connection = createWorkspaceConnection(owner, "save-timeout-connection");
+        when(capabilityProbe.probe(any(), any(), anyString()))
+                .thenReturn(LlmModelCapabilitiesDTO.notFinished(ToolChoiceTestError.TIMEOUT));
+
+        var model = createWorkspaceModel(owner, connection.id(), "save-timeout-model");
+
+        assertThat(model.toolChoiceTestError()).isEqualTo(ToolChoiceTestError.TIMEOUT);
+        assertThat(storedToolChoice(owner, model.id())).isNull();
+    }
+
+    @Test
+    @WithAdminUser
+    void shouldTestAnUntestedModelWhenItGoesLiveButNotATestedOne() {
+        Workspace owner = setupWorkspace("enable-test-owner");
+        var connection = createWorkspaceConnection(owner, "enable-test-connection");
+        var model = createWorkspaceModel(owner, connection.id(), "enable-test-model");
+        assertThat(storedToolChoice(owner, model.id())).isNull();
+        setEnabled(owner, model.id(), false);
+
+        when(capabilityProbe.probe(any(), any(), anyString())).thenReturn(LlmModelCapabilitiesDTO.finished(true));
+        assertThat(setEnabled(owner, model.id(), true).forcedToolChoice()).isTrue();
+        assertThat(storedToolChoice(owner, model.id())).isTrue();
+
+        setEnabled(owner, model.id(), false);
+        reset(capabilityProbe);
+        setEnabled(owner, model.id(), true);
+        verifyNoInteractions(capabilityProbe);
+    }
+
+    @Test
+    @WithAdminUser
+    void shouldKeepTheEarlierResultWhenTheTestAfterAKeyChangeDoesNotFinish() {
+        Workspace owner = setupWorkspace("key-timeout");
+        var connection = createWorkspaceConnection(owner, "key-timeout-connection");
+        when(capabilityProbe.probe(any(), any(), anyString())).thenReturn(LlmModelCapabilitiesDTO.finished(true));
+        var model = createWorkspaceModel(owner, connection.id(), "key-timeout-model");
+        assertThat(storedToolChoice(owner, model.id())).isTrue();
+        reset(capabilityProbe);
+        when(capabilityProbe.probe(argThat(ref -> ref != null && model.id().equals(ref.modelId())), any(), anyString()))
+                .thenReturn(LlmModelCapabilitiesDTO.notFinished(ToolChoiceTestError.TIMEOUT));
+
+        webTestClient
+                .patch()
+                .uri("/workspaces/{slug}/llm/connections/{id}", owner.getWorkspaceSlug(), connection.id())
+                .headers(TestAuthUtils.withCurrentUser())
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(new UpdateWorkspaceLlmConnectionRequestDTO(null, "sk-timeout-key", null, null, null, null))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(Void.class);
+
+        // The save commits before the re-test starts, so once the probe ran, any change by the save would show.
+        verify(capabilityProbe, timeout(10_000))
+                .probe(argThat(ref -> ref != null && model.id().equals(ref.modelId())), any(), anyString());
+        assertThat(storedToolChoice(owner, model.id())).isTrue();
+    }
+
+    /** Answers only a test of the model sent with the key, and records the workspace of the thread's context. */
+    private AtomicReference<@Nullable Long> answerWithKey(Long modelId, String key) {
+        AtomicReference<@Nullable Long> contextWorkspace = new AtomicReference<>();
+        when(capabilityProbe.probe(
+                        argThat(ref -> ref != null && modelId.equals(ref.modelId())),
+                        argThat(target -> target != null && key.equals(target.apiKey())),
+                        anyString()))
+                .thenAnswer(call -> {
+                    var context = WorkspaceContextHolder.getContext();
+                    contextWorkspace.set(context == null ? null : context.id());
+                    return LlmModelCapabilitiesDTO.finished(false);
+                });
+        return contextWorkspace;
+    }
+
+    @Test
+    @WithAdminUser
+    void shouldTestTheConnectionsModelsAgainWithTheNewKeyUnderItsWorkspaceAfterItsKeyChanges() {
+        Workspace owner = setupWorkspace("retest-owner");
+        var connection = createWorkspaceConnection(owner, "retest-connection");
+        when(capabilityProbe.probe(any(), any(), anyString())).thenReturn(LlmModelCapabilitiesDTO.finished(true));
+        var model = createWorkspaceModel(owner, connection.id(), "retest-model");
+        assertThat(storedToolChoice(owner, model.id())).isTrue();
+        reset(capabilityProbe);
+        var contextWorkspace = answerWithKey(model.id(), "sk-retest-key");
+
+        webTestClient
+                .patch()
+                .uri("/workspaces/{slug}/llm/connections/{id}", owner.getWorkspaceSlug(), connection.id())
+                .headers(TestAuthUtils.withCurrentUser())
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(new UpdateWorkspaceLlmConnectionRequestDTO(null, "sk-retest-key", null, null, null, null))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(Void.class);
+
+        await().atMost(Duration.ofSeconds(10))
+                .untilAsserted(
+                        () -> assertThat(storedToolChoice(owner, model.id())).isFalse());
+        assertThat(contextWorkspace.get()).isEqualTo(owner.getId());
+    }
+
+    @Test
+    @WithAdminUser
+    void shouldRetestUnderTheGivenWorkspaceWhenTheCallingThreadHoldsNoContext() {
+        Workspace owner = setupWorkspace("retest-context");
+        var connection = createWorkspaceConnection(owner, "retest-context-connection");
+        var model = createWorkspaceModel(owner, connection.id(), "retest-context-model");
+        var contextWorkspace = answerWithKey(model.id(), "sk-workspace-secret");
+        // The test thread holds no workspace context, so only the context that the re-test sets itself shows.
+        assertThat(WorkspaceContextHolder.getContext()).isNull();
+
+        toolChoiceTests.retestWorkspaceConnection(
+                WorkspaceContext.fromWorkspace(owner, Set.of(), null), connection.id());
+
+        await().atMost(Duration.ofSeconds(10))
+                .untilAsserted(() -> assertThat(contextWorkspace.get()).isEqualTo(owner.getId()));
+        await().atMost(Duration.ofSeconds(10))
+                .untilAsserted(
+                        () -> assertThat(storedToolChoice(owner, model.id())).isFalse());
+    }
+
+    @Test
+    @WithAdminUser
+    void shouldNeitherClearNorTestTheModelsOfAnotherWorkspacesConnectionWhenItsKeyIsSentThroughThisWorkspace() {
+        Workspace owner = setupWorkspace("foreign-key-owner");
+        Workspace other = setupWorkspace("foreign-key-other");
+        var otherConnection = createWorkspaceConnection(other, "foreign-key-other-connection");
+        when(capabilityProbe.probe(any(), any(), anyString())).thenReturn(LlmModelCapabilitiesDTO.finished(true));
+        var otherModel = createWorkspaceModel(other, otherConnection.id(), "foreign-key-other-model");
+        assertThat(storedToolChoice(other, otherModel.id())).isTrue();
+        reset(capabilityProbe);
+
+        webTestClient
+                .patch()
+                .uri("/workspaces/{slug}/llm/connections/{id}", owner.getWorkspaceSlug(), otherConnection.id())
+                .headers(TestAuthUtils.withCurrentUser())
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(new UpdateWorkspaceLlmConnectionRequestDTO(null, "sk-foreign-key", null, null, null, null))
+                .exchange()
+                .expectStatus()
+                .isNotFound()
+                .expectBody(Void.class);
+
+        assertThat(storedToolChoice(other, otherModel.id())).isTrue();
+        verifyNoInteractions(capabilityProbe);
     }
 
     @Test

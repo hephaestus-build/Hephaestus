@@ -1,8 +1,11 @@
 package de.tum.cit.aet.hephaestus.testconfig;
 
+import static org.mockito.Mockito.RETURNS_DEFAULTS;
 import static org.mockito.Mockito.mock;
 
+import de.tum.cit.aet.hephaestus.agent.catalog.LlmModelCapabilitiesDTO;
 import de.tum.cit.aet.hephaestus.agent.catalog.LlmModelCapabilityProbe;
+import de.tum.cit.aet.hephaestus.agent.catalog.ToolChoiceTestError;
 import de.tum.cit.aet.hephaestus.integration.outline.client.OutlineContentClient;
 import de.tum.cit.aet.hephaestus.integration.outline.client.OutlineTokenClient;
 import de.tum.cit.aet.hephaestus.integration.outline.client.OutlineWebhookClient;
@@ -22,10 +25,18 @@ import org.springframework.transaction.PlatformTransactionManager;
 
 @TestConfiguration(proxyBeanMethods = false)
 public class SharedTestDoubles {
+    /**
+     * Every save tests the model it saved, so an unstubbed probe answers as one without an agent runtime: the test does
+     * not finish and stores nothing. A reset keeps this answer, so a test stubs only the result it needs.
+     */
     @Bean
     @Primary
     LlmModelCapabilityProbe modelCapabilityProbe() {
-        return mock(LlmModelCapabilityProbe.class);
+        return mock(
+                LlmModelCapabilityProbe.class,
+                invocation -> invocation.getMethod().getReturnType() == LlmModelCapabilitiesDTO.class
+                        ? LlmModelCapabilitiesDTO.notFinished(ToolChoiceTestError.PROBE_UNAVAILABLE)
+                        : RETURNS_DEFAULTS.answer(invocation));
     }
 
     @Bean

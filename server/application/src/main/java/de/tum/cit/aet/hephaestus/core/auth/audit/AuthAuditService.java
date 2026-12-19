@@ -1,16 +1,15 @@
 package de.tum.cit.aet.hephaestus.core.auth.audit;
 
 import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
-import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.core.audit.AuditAccounts;
+import de.tum.cit.aet.hephaestus.core.audit.spi.ConfigAuditActorRefDTO;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.core.web.TimeIdCursor;
 import java.time.Instant;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
-import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
@@ -31,11 +30,11 @@ import org.springframework.transaction.annotation.Transactional;
 public class AuthAuditService {
 
     private final AuthEventRepository authEventRepository;
-    private final AccountRepository accountRepository;
+    private final AuditAccounts accounts;
 
-    public AuthAuditService(AuthEventRepository authEventRepository, AccountRepository accountRepository) {
+    public AuthAuditService(AuthEventRepository authEventRepository, AuditAccounts accounts) {
         this.authEventRepository = authEventRepository;
-        this.accountRepository = accountRepository;
+        this.accounts = accounts;
     }
 
     /** Audit-viewer filters; every field null = unfiltered. */
@@ -60,12 +59,8 @@ public class AuthAuditService {
         }
     }
 
-    /** A human-readable account identity for an audit row. {@code displayName}/{@code email} may be null. */
-    public record AccountRef(
-            long id, @Nullable String displayName, @Nullable String email) {}
-
     /** A page of audit events plus the resolved identities for the accounts referenced on that page. */
-    public record AuditPage(List<AuthEvent> events, Map<Long, AccountRef> identities) {}
+    public record AuditPage(List<AuthEvent> events, Map<Long, ConfigAuditActorRefDTO> identities) {}
 
     /** Up to {@code limit} auth events newest-first after {@code after}, with their account identities resolved. */
     @Transactional(readOnly = true)
@@ -89,15 +84,7 @@ public class AuthAuditService {
                 ids.add(e.getActingAccountId());
             }
         }
-        Map<Long, AccountRef> identities = ids.isEmpty()
-                ? Map.of()
-                : accountRepository.findAllById(ids).stream()
-                        .collect(Collectors.toMap(
-                                a -> Objects.requireNonNull(a.getId()),
-                                a -> new AccountRef(
-                                        Objects.requireNonNull(a.getId()), a.getDisplayName(), a.getPrimaryEmail()),
-                                (a, b) -> a));
-        return new AuditPage(events, identities);
+        return new AuditPage(events, accounts.auditIdentities(ids));
     }
 
     /** How many auth events the filter matches. */
@@ -113,7 +100,8 @@ public class AuthAuditService {
     }
 
     /** Resolve an id (subject or actor) to its identity; null id or unknown account → null. */
-    public static @Nullable AccountRef refOf(@Nullable Long id, Map<Long, AccountRef> identities) {
+    public static @Nullable ConfigAuditActorRefDTO refOf(
+            @Nullable Long id, Map<Long, ConfigAuditActorRefDTO> identities) {
         return id == null ? null : identities.get(id);
     }
 }

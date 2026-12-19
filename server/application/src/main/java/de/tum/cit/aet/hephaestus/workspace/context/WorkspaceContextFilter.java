@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.core.auth.spi.AdminPasskeyAccess;
 import de.tum.cit.aet.hephaestus.core.auth.spi.GitProviderRegistry.ActorProfile;
 import de.tum.cit.aet.hephaestus.core.auth.spi.WorkspaceElevationAudit;
 import de.tum.cit.aet.hephaestus.core.auth.web.AccountPrincipal;
+import de.tum.cit.aet.hephaestus.core.exception.RefusalProblem;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.core.security.CurrentScmIdentityHolder;
 import de.tum.cit.aet.hephaestus.core.security.SecurityUtils;
@@ -11,7 +12,6 @@ import de.tum.cit.aet.hephaestus.core.security.WorkspaceElevationContext;
 import de.tum.cit.aet.hephaestus.core.web.ApiPath;
 import de.tum.cit.aet.hephaestus.core.web.ProblemResponse;
 import de.tum.cit.aet.hephaestus.core.web.RequestReference;
-import de.tum.cit.aet.hephaestus.integration.core.spi.TeamSubmissionRefusedException;
 import de.tum.cit.aet.hephaestus.workspace.CurrentAccountUsers;
 import de.tum.cit.aet.hephaestus.workspace.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspace.MembershipRepository;
@@ -370,9 +370,7 @@ public class WorkspaceContextFilter implements Filter {
      */
     private void sendNotFound(HttpServletResponse response, String slug, boolean host) throws IOException {
         if (host) {
-            ProblemResponse.write(
-                    response,
-                    new TeamSubmissionRefusedException(TeamSubmissionRefusedException.Reason.UNAVAILABLE).getBody());
+            ProblemResponse.write(response, RefusalProblem.UNKNOWN_TEAM.create());
             return;
         }
         sendWorkspaceNotFoundError(response, slug);

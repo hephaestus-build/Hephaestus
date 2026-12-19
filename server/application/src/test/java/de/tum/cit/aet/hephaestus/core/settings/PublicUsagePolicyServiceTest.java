@@ -5,11 +5,11 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
-import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.core.auth.spi.AccountIssuanceHolds;
 import de.tum.cit.aet.hephaestus.core.settings.spi.PublicUsageState;
 import de.tum.cit.aet.hephaestus.core.settings.spi.UsageFigure;
 import de.tum.cit.aet.hephaestus.core.settings.spi.UsagePeriod;
@@ -32,7 +32,7 @@ class PublicUsagePolicyServiceTest extends BaseUnitTest {
     private InstanceSettingsRepository settings;
 
     @Mock
-    private AccountRepository accounts;
+    private AccountIssuanceHolds accounts;
 
     private static final UsagePeriod SUMMER = new UsagePeriod(LocalDate.of(2026, 4, 1));
     private static final UsagePeriod WINTER = new UsagePeriod(LocalDate.of(2025, 10, 1));
@@ -72,10 +72,11 @@ class PublicUsagePolicyServiceTest extends BaseUnitTest {
         try {
             var policy = new PublicUsagePolicyService(settings, accounts, Optional.empty(), false);
             // The admin's account was erased while the request was on its way.
-            when(accounts.lockStatusForShare(42L)).thenReturn(Optional.of(Account.Status.DELETED.name()));
+            when(accounts.holdActiveAccount(42L)).thenReturn(false);
 
             assertThatThrownBy(() -> policy.update(false)).isInstanceOf(AccessDeniedException.class);
             assertThatThrownBy(() -> policy.withdraw(SUMMER, null)).isInstanceOf(AccessDeniedException.class);
+            verify(accounts, times(2)).holdActiveAccount(42L);
             verify(settings, never()).lockById(anyLong());
             verify(settings, never()).saveAndFlush(any());
         } finally {

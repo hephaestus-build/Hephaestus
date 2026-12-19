@@ -27,8 +27,9 @@ const startCase = (input: string): string =>
 		.map((word) => SPELLINGS[word.toLowerCase()] ?? word.charAt(0).toUpperCase() + word.slice(1))
 		.join(" ");
 
+const label = ({ name, type }: { name: string; type: string }): string =>
+	type === "story" ? name : startCase(name);
+
 addons.setConfig({
-	sidebar: {
-		renderLabel: ({ name, type }) => (type === "story" ? name : startCase(name)),
-	},
+	sidebar: { renderLabel: label, renderAriaLabel: label },
 });

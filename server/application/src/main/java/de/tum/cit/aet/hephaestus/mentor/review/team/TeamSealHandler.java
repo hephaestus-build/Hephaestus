@@ -122,7 +122,8 @@ public class TeamSealHandler implements TeamReviewWork {
      * that the output limit cut makes the next call lean: a reasoning model that spent the limit on its reasoning would
      * spend it again on the same prompt. When the last call is cut too, the post stays silent as {@code OUTPUT_LIMIT}.
      * A guidance entry that the check left out, or a choice that it dropped, gets no other call: the post goes without
-     * it, counted by its reason, and a dropped choice also warns. Each malformed reply, choice, revisit and guidance
+     * it, counted by its reason, and a dropped choice also warns. A reply that offers no choice although the packet named
+     * candidates is counted as declined, without a warning. Each malformed reply, choice, revisit and guidance
      * entry is also counted by its {@link ReplyShape}.
      */
     private CommitResult post(TeamAttemptLease lease, FrozenRoute route, TeamSealRead.Packet packet) {
@@ -200,6 +201,9 @@ public class TeamSealHandler implements TeamReviewWork {
                 var shape = dropped.shape();
                 if (shape != null) counts.replyShape(shape);
                 warnChoiceDropped(lease, packet.review(), dropped);
+            } else if (best.choice() == null && !packet.candidates().isEmpty()) {
+                // The model judged that no candidate leaves a real choice. That is its call, not a failure: no warning.
+                counts.increment(MentorCount.TEAM_CHOICE_DECLINED);
             }
             for (var refused : best.refusedRevisits()) {
                 counts.increment(refusedRevisit(refused.reason()));

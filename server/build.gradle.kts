@@ -43,9 +43,11 @@ val bootVersion = libs.versions.spring.boot.get()
 val managedOverrides =
     mapOf(
         // Every graphql-java release shades Guava 32.1.2-jre. The vulnerability policy's reviewed
-        // CVE-2026-102554 disposition names the 25.0 jar. Boot's 25.1 is a new jar, same Guava.
+        // CVE-2026-102554 disposition names the 25.0 jar. Boot's 26.2 is a new jar, same Guava.
         "graphql-java.version" to libs.versions.graphql.java.get(),
-        // Boot 4.1.3 manages 1.62.0, which GHSA-ccrj-gw8r-854m affects (tracestate parsing).
+        // Boot 4.1 manages 1.62.0, which GHSA-ccrj-gw8r-854m affects (tracestate parsing). Boot 4.2
+        // manages
+        // 1.68.0, so this pin only keeps a later fix from waiting for the BOM.
         "opentelemetry.version" to libs.versions.opentelemetry.get(),
         "spring-modulith.version" to libs.versions.spring.modulith.get(),
         "liquibase.version" to libs.versions.liquibase.asProvider().get(),

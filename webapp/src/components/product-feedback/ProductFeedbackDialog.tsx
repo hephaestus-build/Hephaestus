@@ -1,17 +1,17 @@
-import {
-	Dialog,
-	DialogClose,
-	DialogContent,
-	DialogDescription,
-	DialogTitle,
-} from "@ui-sdk/react/dialog";
 import { MessageSquarePlus, Minus, XIcon } from "lucide-react";
 import { type ReactNode, type RefObject, useEffect, useId, useRef, useState } from "react";
 
 import type { FeedbackRequest } from "@/api/types.gen";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { DialogForm } from "@/components/ui/dialog";
+import {
+	Dialog,
+	DialogClose,
+	DialogContent,
+	DialogDescription,
+	DialogForm,
+	DialogTitle,
+} from "@/components/ui/dialog";
 import {
 	Field,
 	FieldContent,
@@ -209,7 +209,8 @@ export function ProductFeedbackDialog({
 					finalFocus={() =>
 						leavingTo.current === "minimized" ? draftButton.current : returnFocus?.current
 					}
-					className="fixed right-4 bottom-4 z-50 flex max-h-[calc(100svh-2rem)] w-[min(28rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-xl bg-background text-sm shadow-xl ring-1 ring-foreground/10 transition-[opacity,translate] duration-280 ease-enter focus-visible:outline-hidden data-ending-style:translate-y-2 data-ending-style:opacity-0 data-ending-style:duration-200 data-ending-style:ease-exit data-starting-style:translate-y-2 data-starting-style:opacity-0 motion-reduce:data-ending-style:translate-y-0 motion-reduce:data-starting-style:translate-y-0"
+					placement="docked"
+					showCloseButton={false}
 				>
 					<DialogForm
 						aria-busy={pending}
@@ -264,7 +265,7 @@ export function ProductFeedbackDialog({
 							</Tooltip>
 						</div>
 						<div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain p-4">
-							<DialogDescription className="text-muted-foreground">
+							<DialogDescription>
 								{ADMINS_READ} {destinationCopy(sharing)}
 							</DialogDescription>
 							<FieldSet disabled={pending} className="gap-6">

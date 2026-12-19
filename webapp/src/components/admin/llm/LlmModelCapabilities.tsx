@@ -1,6 +1,9 @@
+import { definitionFor } from "@/components/common/status-def";
 import { Button } from "@/components/ui/button";
 import { FieldDescription, FieldLegend, FieldSet } from "@/components/ui/field";
 import type { ToolChoiceTestState } from "@/lib/llm-tool-choice-test";
+
+import { TOOL_CHOICE_DEFS, toolChoiceStateOf } from "./tool-choice-defs";
 
 export interface LlmModelCapabilitiesProps {
 	supported?: boolean;
@@ -11,14 +14,8 @@ export interface LlmModelCapabilitiesProps {
 /** The same saved capability and immediate test serve both catalogs. */
 export function LlmModelCapabilities({ supported, test, onProbe }: LlmModelCapabilitiesProps) {
 	const isPending = test.status === "testing";
-	let label = "Not tested. Reviews let the model decide when to call tools.";
-	if (isPending) {
-		label = "Testing tool choice…";
-	} else if (supported === true) {
-		label = "Supported. Reviews can require the model to submit its result through a tool.";
-	} else if (supported === false) {
-		label = "Not supported. Reviews let the model decide when to call tools.";
-	}
+	const state = definitionFor(TOOL_CHOICE_DEFS, toolChoiceStateOf(supported));
+	const label = isPending ? "Testing tool choice…" : `${state.label}. ${state.description}`;
 	return (
 		<FieldSet>
 			<FieldLegend variant="label">Tool choice</FieldLegend>
@@ -31,8 +28,9 @@ export function LlmModelCapabilities({ supported, test, onProbe }: LlmModelCapab
 				</div>
 			)}
 			<FieldDescription>
-				Tests whether reviews can require a tool call. Sends two short requests that your provider
-				can charge for. The result is saved right away.
+				Tests whether reviews can require a tool call. Hephaestus also tests a model when you add
+				it, turn it on or change its key. Each test sends two short requests that your provider can
+				charge for.
 			</FieldDescription>
 			<div>
 				<Button pending={isPending} type="button" variant="outline" size="sm" onClick={onProbe}>

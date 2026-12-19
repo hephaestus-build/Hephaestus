@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.integration.scm.gitlab.feedback;
 
 import de.tum.cit.aet.hephaestus.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CopyForm;
+import de.tum.cit.aet.hephaestus.integration.core.spi.CopyNotSentReason;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CopyReceipt;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CopyUpdateKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CopyUpdateReceipt;
@@ -55,7 +56,8 @@ final class GitLabDiscussionNotes {
                 || discussionId == null
                 || !discussionId.startsWith(DISCUSSION_GID)
                 || !SEGMENT.matcher(discussionId.substring(DISCUSSION_GID.length()))
-                        .matches()) throw new FeedbackDeliveryException("Incomplete command discussion");
+                        .matches())
+            throw new FeedbackDeliveryException(CopyNotSentReason.COMMAND_INVALID, "Incomplete command discussion");
         return new CommandDiscussion(discussionId, internal);
     }
 

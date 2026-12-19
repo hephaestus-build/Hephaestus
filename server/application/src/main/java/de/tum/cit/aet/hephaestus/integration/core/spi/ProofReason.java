@@ -16,6 +16,10 @@ public enum ProofReason {
     RATE_LIMITED(ProofState.PENDING),
     /** The listing of readers stopped before its end; the next sync lists them again. */
     LISTING_INCOMPLETE(ProofState.PENDING),
+    /** The provider refused the connection's credential, so repository syncs have stopped. */
+    CREDENTIAL_REVOKED(ProofState.FAILED),
+    /** GitHub suspended the installation that syncs the repository. */
+    PROVIDER_SUSPENDED(ProofState.FAILED),
     /** The provider no longer shows the resource to this workspace. */
     RESOURCE_UNAVAILABLE(ProofState.FAILED),
     /**

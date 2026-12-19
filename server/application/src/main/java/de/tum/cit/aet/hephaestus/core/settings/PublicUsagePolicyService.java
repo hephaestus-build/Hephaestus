@@ -3,9 +3,9 @@ package de.tum.cit.aet.hephaestus.core.settings;
 import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.core.auth.audit.AuthEvent;
 import de.tum.cit.aet.hephaestus.core.auth.audit.AuthEventLogger;
-import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
-import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.core.auth.spi.AccountIssuanceHolds;
 import de.tum.cit.aet.hephaestus.core.auth.web.CurrentAccount;
+import de.tum.cit.aet.hephaestus.core.instance.PublicUsageLink;
 import de.tum.cit.aet.hephaestus.core.settings.spi.PublicUsagePolicy;
 import de.tum.cit.aet.hephaestus.core.settings.spi.PublicUsageState;
 import de.tum.cit.aet.hephaestus.core.settings.spi.ReleaseGate;
@@ -32,11 +32,11 @@ import tools.jackson.databind.json.JsonMapper;
  */
 @Service
 @WorkspaceAgnostic("Instance publication policy applies to every workspace")
-class PublicUsagePolicyService implements PublicUsagePolicy {
+class PublicUsagePolicyService implements PublicUsagePolicy, PublicUsageLink {
     private static final Logger log = LoggerFactory.getLogger(PublicUsagePolicyService.class);
 
     private final InstanceSettingsRepository settings;
-    private final AccountRepository accounts;
+    private final AccountIssuanceHolds accounts;
     private final Optional<AuthEventLogger> audit;
     private final boolean configuredDefault;
 
@@ -44,7 +44,7 @@ class PublicUsagePolicyService implements PublicUsagePolicy {
 
     PublicUsagePolicyService(
             InstanceSettingsRepository settings,
-            AccountRepository accounts,
+            AccountIssuanceHolds accounts,
             Optional<AuthEventLogger> audit,
             @Value("${hephaestus.public-usage.enabled:false}") boolean configuredDefault) {
         this.settings = settings;
@@ -141,10 +141,7 @@ class PublicUsagePolicyService implements PublicUsagePolicy {
      * writes no audit event with the erased actor's address and agent.
      */
     private void lockActingAdmin() {
-        boolean active = accounts.lockStatusForShare(CurrentAccount.requireId())
-                .filter(Account.Status.ACTIVE.name()::equals)
-                .isPresent();
-        if (!active) {
+        if (!accounts.holdActiveAccount(CurrentAccount.requireId())) {
             throw new AccessDeniedException("The acting account is no longer active");
         }
     }

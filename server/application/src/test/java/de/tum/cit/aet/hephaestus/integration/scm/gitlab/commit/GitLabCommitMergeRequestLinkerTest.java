@@ -352,17 +352,21 @@ class GitLabCommitMergeRequestLinkerTest extends BaseUnitTest {
                 .thenReturn(2);
         User author = new User();
         author.setId(901L);
-        User erasedUser = new User();
-        erasedUser.setId(907L);
         when(userRepository.findByNativeIdAndProviderId(eq(1L), eq(2L))).thenReturn(Optional.of(author));
-        when(userRepository.findByNativeIdAndProviderId(eq(7L), eq(2L))).thenReturn(Optional.of(erasedUser));
         lenient().when(erased.erased(2L, 7L)).thenReturn(true);
 
         linker.linkCommits(SCOPE_ID, repository, UPDATED_AFTER);
 
         verify(userRepository, never()).findByLoginAndProviderId(anyString(), anyLong());
+        // The erased check runs before the lookup, so the erased author's row is never read.
+        verify(userRepository, never()).findByNativeIdAndProviderId(7L, 2L);
         verify(userRepository).backfillEmailIfNull(1L, 2L, "named@tum.de");
         verify(userRepository, never()).backfillEmailIfNull(eq(7L), anyLong(), anyString());
+        // The erased author is linked to no commit or contributor row again (#6189).
+        verify(commitContributorRepository, never()).backfillUserIdByEmail(anyString(), anyLong(), eq(907L));
+        verify(commitRepository, never()).bulkUpdateAuthorIdByEmail(anyString(), anyLong(), eq(907L));
+        verify(commitRepository, never()).bulkUpdateCommitterIdByEmail(anyString(), anyLong(), eq(907L));
+        verify(commitRepository).bulkUpdateAuthorIdByEmail("named@tum.de", REPO_ID, 901L);
     }
 
     @Test

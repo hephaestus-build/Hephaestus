@@ -15,8 +15,6 @@ import com.nimbusds.jose.JWSHeader;
 import com.nimbusds.jose.JWSObject;
 import com.nimbusds.jose.Payload;
 import com.nimbusds.jose.jwk.OctetKeyPair;
-import de.tum.cit.aet.hephaestus.core.release.ReleaseProperties;
-import de.tum.cit.aet.hephaestus.core.release.RunningRelease;
 import de.tum.cit.aet.hephaestus.core.security.SystemSecrets;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestSystemSecrets;
@@ -31,7 +29,6 @@ import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.mock.env.MockEnvironment;
 
 class ProvenanceSignerTest extends BaseUnitTest {
 
@@ -42,8 +39,6 @@ class ProvenanceSignerTest extends BaseUnitTest {
     private final SystemSecrets secrets = TestSystemSecrets.systemSecrets("test-encryption-key-32-bytes-aes");
     private final ProvenanceSigningKeyRepository repository = mock(ProvenanceSigningKeyRepository.class);
     private final ProvenanceKeys keys = new ProvenanceKeys(repository, secrets, Clock.fixed(AT, ZoneOffset.UTC));
-    private final RunningRelease release =
-            new RunningRelease("1.0.0", new ReleaseProperties("", "", true, "local", ""), new MockEnvironment());
     private ProvenanceSigningKey stored;
 
     @BeforeEach
@@ -178,14 +173,14 @@ class ProvenanceSignerTest extends BaseUnitTest {
         var rotated = new ProvenanceKeys(
                 repository, TestSystemSecrets.systemSecrets(rotatedKey), Clock.fixed(AT, ZoneOffset.UTC));
         rotated.verifyAllOpen();
-        var after = new ProvenanceSigner(rotated, release, ISSUER).sign(ProvenanceRecord.Kind.FEEDBACK, TEXT, null, AT);
+        var after = new ProvenanceSigner(rotated, "1.0.0", ISSUER).sign(ProvenanceRecord.Kind.FEEDBACK, TEXT, null, AT);
         var verifier = new ProvenanceVerifier(rotated, ISSUER);
         assertThat(verifier.verify(before.jws())).contains(before.record());
         assertThat(verifier.verify(after.jws())).contains(after.record());
     }
 
     private ProvenanceSigner signer() {
-        return new ProvenanceSigner(keys, release, ISSUER);
+        return new ProvenanceSigner(keys, "1.0.0", ISSUER);
     }
 
     private ProvenanceVerifier verifier() {

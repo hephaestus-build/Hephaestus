@@ -42,7 +42,6 @@ import org.springframework.web.server.ResponseStatusException;
 public class CompositionClosing {
     private static final Logger log = LoggerFactory.getLogger(CompositionClosing.class);
 
-    private final ResultAdmissionService admission;
     private final CompositionAdmissions compositionAdmissions;
     private final AgentCapacityProperties agentCapacity;
     private final MeterRegistry meters;
@@ -51,14 +50,12 @@ public class CompositionClosing {
     private final CompositionPlans plans;
 
     public CompositionClosing(
-            ResultAdmissionService admission,
             CompositionAdmissions compositionAdmissions,
             AgentCapacityProperties agentCapacity,
             MeterRegistry meters,
             FeedbackRepair repairs,
             CompositionToolTrace toolTrace,
             CompositionPlans plans) {
-        this.admission = admission;
         this.compositionAdmissions = compositionAdmissions;
         this.agentCapacity = agentCapacity;
         this.meters = meters;
@@ -312,7 +309,7 @@ public class CompositionClosing {
             CompositionPlans.Plan plan, FeedbackDestination destination, Stop stop, FeedbackPackage batch) {
         int pieces = batch.composition().size();
         try {
-            admission.publishPackage(plan.identity(), batch);
+            compositionAdmissions.publishPackage(plan.identity(), batch);
             if (stop.reason() != FeedbackStopReason.NOTHING_NEW) count(stop.cause(), "withheld", pieces);
             return Write.RECORDED;
         } catch (AdmissionConflictException | PublicationContextRefusedException refused) {

@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.agent.context.AttemptCopyReceipts;
 import de.tum.cit.aet.hephaestus.agent.context.HistoryCopies;
 import de.tum.cit.aet.hephaestus.agent.context.providers.ReviewHistoryContentSource;
 import de.tum.cit.aet.hephaestus.agent.handler.AdmittedResultProjectionService;
+import de.tum.cit.aet.hephaestus.agent.handler.CompositionAdmissions;
 import de.tum.cit.aet.hephaestus.agent.handler.FeedbackCompositionService;
 import de.tum.cit.aet.hephaestus.agent.handler.PracticeResultStaging;
 import de.tum.cit.aet.hephaestus.agent.handler.ResultAdmissionService;
@@ -27,6 +28,7 @@ import de.tum.cit.aet.hephaestus.core.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCopyRecorder;
 import de.tum.cit.aet.hephaestus.integration.core.framework.RegisteredItemLabels;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CopyDisposition;
+import de.tum.cit.aet.hephaestus.integration.core.spi.CopyNotSentReason;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CopyReceipt;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CopyUpdateReceipt;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CopyWriteFence;
@@ -419,7 +421,9 @@ class FeedbackPublicationContextIntegrationTest extends AbstractFeedbackDelivery
             afterStaging = null;
             if (hook != null) hook.run();
             if (!fence.beforeNotify())
-                return discard(publication.copyIds()) ? publication.notSent() : publication.attempted();
+                return discard(publication.copyIds())
+                        ? publication.notSent(CopyNotSentReason.DRAFTS_DISCARDED)
+                        : publication.attempted();
             submissions++;
             if (loseNotify) {
                 publication.copyIds().forEach(id -> inFlight.put(id, Objects.requireNonNull(drafts.remove(id))));
@@ -1376,11 +1380,11 @@ class FeedbackPublicationContextIntegrationTest extends AbstractFeedbackDelivery
      * The production service on the stored job, with its own history snapshot; only the review's assignments, the run's
      * lease and late-copy custody are stand-ins.
      */
-    private ResultAdmissionService admissionService(FeedbackHistoryQuery query) {
+    private CompositionAdmissions admissionService(FeedbackHistoryQuery query) {
         return admissionService(query, transactionManager);
     }
 
-    private ResultAdmissionService admissionService(FeedbackHistoryQuery query, PlatformTransactionManager manager) {
+    private CompositionAdmissions admissionService(FeedbackHistoryQuery query, PlatformTransactionManager manager) {
         var base = RuntimeReviewTestData.assignment(developerId, null);
         var item = new ItemRef(workspace.getId(), itemId, new ItemKind("scm.pull_request"), 42L, null, null);
         var assignment = new ReviewAssignmentSnapshot(
@@ -1412,19 +1416,29 @@ class FeedbackPublicationContextIntegrationTest extends AbstractFeedbackDelivery
                 mock(HistoryCustodyQuery.class),
                 mock(RegisteredItemLabels.class),
                 mapper);
-        return new ResultAdmissionService(
+        var runs = mock(AgentRuns.class);
+        var proof = mock(AdmittedResultQuery.class);
+        var admission = new ResultAdmissionService(
                 jobRows,
-                mock(AdmittedResultQuery.class),
+                proof,
+                assignments,
+                files,
+                mapper,
+                manager,
+                mock(ReviewWriteGuard.class),
+                mock(PracticeResultStaging.class),
+                runs);
+        return new CompositionAdmissions(
+                admission,
+                runs,
+                jobRows,
+                manager,
+                proof,
                 assignments,
                 mock(AdmittedResultProjectionService.class),
                 files,
                 source,
-                mapper,
-                manager,
-                mock(FeedbackCompositionService.class),
-                mock(ReviewWriteGuard.class),
-                mock(PracticeResultStaging.class),
-                mock(AgentRuns.class));
+                mock(FeedbackCompositionService.class));
     }
 
     private static void await(CountDownLatch latch) {

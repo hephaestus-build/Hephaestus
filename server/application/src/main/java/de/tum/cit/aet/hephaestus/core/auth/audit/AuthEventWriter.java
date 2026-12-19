@@ -1,7 +1,9 @@
 package de.tum.cit.aet.hephaestus.core.auth.audit;
 
-import de.tum.cit.aet.hephaestus.core.auth.metrics.AuthMetrics;
+import de.tum.cit.aet.hephaestus.core.metrics.CoreMetrics;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.servlet.http.HttpServletRequest;
 import java.time.Clock;
 import org.jspecify.annotations.Nullable;
@@ -26,14 +28,20 @@ public class AuthEventWriter {
 
     private final AuthEventRepository repository;
     private final AuthEventSequence sequence;
-    private final AuthMetrics metrics;
+    private final Counter auditWriteFailed;
     private final Clock clock;
 
     public AuthEventWriter(
-            AuthEventRepository repository, AuthEventSequence sequence, AuthMetrics metrics, Clock clock) {
+            AuthEventRepository repository, AuthEventSequence sequence, MeterRegistry registry, Clock clock) {
         this.repository = repository;
         this.sequence = sequence;
-        this.metrics = metrics;
+        this.auditWriteFailed = Counter.builder(CoreMetrics.AUTH_AUDIT_WRITE_FAILED)
+                .description(
+                        "Auth-audit persist failures in AuthEventWriter (the sequence value was already consumed → "
+                                + "a permanent gap in auth_event.id). An independent audit is swallowed so it never "
+                                + "breaks the request; a Settings sign-out whose audit fails is refused instead. A "
+                                + "nonzero rate means the trail is losing events or people cannot sign out sessions.")
+                .register(registry);
         this.clock = clock;
     }
 
@@ -72,7 +80,7 @@ public class AuthEventWriter {
             }
             return true;
         } catch (RuntimeException e) {
-            metrics.recordAuditWriteFailed();
+            auditWriteFailed.increment();
             log.warn("auth.audit: failed to persist {} event", data.type(), e);
             return false;
         }

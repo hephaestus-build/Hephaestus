@@ -14,9 +14,9 @@ import de.tum.cit.aet.hephaestus.notification.email.CapturingMailTestConfigurati
 import de.tum.cit.aet.hephaestus.notification.preferences.NotificationSubscriptionKind;
 import de.tum.cit.aet.hephaestus.notification.preferences.NotificationSubscriptionService;
 import de.tum.cit.aet.hephaestus.notification.preferences.UpdateNotificationPreferencesDTO;
+import de.tum.cit.aet.hephaestus.notification.reports.ProductFeedbackUpdatedEvent;
+import de.tum.cit.aet.hephaestus.notification.reports.ProductFeedbackUpdatedEvent.Kind;
 import de.tum.cit.aet.hephaestus.productfeedback.FeedbackDTOs.FeedbackRequestDTO;
-import de.tum.cit.aet.hephaestus.productfeedback.notification.ProductFeedbackUpdatedEvent;
-import de.tum.cit.aet.hephaestus.productfeedback.notification.ProductFeedbackUpdatedEvent.Kind;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import jakarta.mail.Message;
 import jakarta.mail.MessagingException;

@@ -1,0 +1,126 @@
+# Move server packages
+
+Use a clean worktree. Run `vp install --frozen-lockfile` at the repository root.
+For a move or a rebase, install Maven 3.9 and set `JAVA_HOME` to JDK 25.
+Check the JVM with `mvn -version`. Maven downloads the pinned OpenRewrite plugin on first use.
+
+## Check the input
+
+Run `vp run move:plan pilot`. To inspect a commit without checking it out, append its revision.
+Use `pilot` for accounts and operations together, `all` for all owners, or a single package name from
+[mapping.json](mapping.json). The same scopes apply to the move and the proof.
+
+Read the files under `.context/verticals/<scope>/`. Each run replaces these reports.
+
+| File               | Contents                                                                                                                               |
+| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `paths.tsv`        | One row per application file in the input commit. Columns are `source`, `destination` and `owner`. Paths start at the repository root. |
+| `rewrite.yml`      | The generated recipe for this scope and input tree.                                                                                    |
+| `inventory.txt`    | Source locations that use names outside Java references, including possible persisted names.                                           |
+| `publications.tsv` | Each changed event type and listener ID, with its old and new names.                                                                   |
+| `publications.xml` | Preview of the Liquibase change set and rollback. The file exists only if a publication name changes.                                  |
+| `blocked.txt`      | Names that need a decision before the move. A nonempty file stops the command.                                                         |
+
+The mapping assigns paths under the production and test Java roots, the resource roots and the application directory.
+The most specific literal prefix wins. An exact filename takes precedence over a wildcard.
+A wildcard matches within one path segment. Test rules take precedence over production rules.
+An unknown path, a tie or a destination collision stops the plan.
+The `targets` entries give each owner's package and intended dependencies.
+For a split named interface, the plan checks which types each production module uses.
+Review changes to the interface and its consumers in the proof.
+Shared code and resources keep their paths.
+
+## Resolve names before the move
+
+Review the inventory on the **old** tree. It includes consumers outside the selected owners.
+
+- Before you rename an event type or listener ID, commit a [migration fragment](../../.migration/README.md)
+  on the move branch. Start its heading with `#### 🔴 Stop every role` and name `event_publication` in the body.
+  An old server can write obsolete names after the migration runs. One fragment covers every move in the release.
+  The plan, move and proof check the input commit. A feature rebase can still replay earlier commits.
+- Review the pairs in `publications.tsv`. The move adds one changelog under `db/changelog/next/` if a publication name changes.
+  It updates exact event types and whole class names in listener IDs, including parameter types and nested classes.
+  It preserves explicit IDs. The update covers completed rows too. The rollback reverses the mapping.
+  The proof checks the generated file against the original sources. It names each affected plain after-commit listener
+  that the registry trigger in `application.yml` excludes. An ambiguous trigger or a missing pair stops the move.
+  The registry stores the runtime class. The check stops unless it can identify the exact listener parameter
+  as a record or final class. It checks each overload and the enclosing types of nested events.
+- Check Jackson type IDs, job classes and lock names, JSON writers, `jsonb` columns and literal class names in changelogs.
+  Jackson can store a class name even when the class literal is inside a nested call such as `Map.of(...)`.
+  Keep stored values readable. Never edit a released migration to change a reference.
+- Check class-derived metrics, logger keys in application and Helm YAML, Spring scans, AOT and reflection hints,
+  ArchUnit patterns, Modulith dependencies, query literals and GitHub source links in the docs.
+  The architecture checks also follow relative class names in Spring test assignments and sets,
+  and relative method names in the after-commit repair inventory.
+  Only the declaring type moves. Nested class names, method names and context keys stay fixed.
+  A split package can have more than one destination. Resolve its consumers before retrying.
+- Check the source paths and dotted names in tracked text, including files without an extension.
+  The plan projects code ownership, workflow filters, PMD types, service registrations and build selectors.
+  It keeps each JaCoCo floor on every destination of the original production package.
+  An empty coverage package, a missing mutation target or a source scan with no single destination stops the plan.
+  The proof checks the full contents of each changed file, including the counts and reasons in architecture lists.
+
+The inventory identifies historical examples in decisions and test fixtures separately.
+It updates live source links in decisions. A recorded test duration follows its test class if that class still exists.
+
+The check reads source files. It cannot inspect deployed rows, external configuration or arbitrary runtime data flow.
+If a name can persist, establish a stable contract and test old values before moving the class.
+There is no command-line override. Correct an ambiguous mapping or add a focused test and a narrow rule for a proved use.
+
+## Identify registry listeners
+
+The registry only records listeners that run after commit.
+The inventory lists plain Spring transaction listeners separately when the shipped
+`spring.modulith.events.registry-trigger-annotation` selects
+`org.springframework.modulith.events.ApplicationModuleListener`.
+If the setting is missing or ambiguous, the inventory checks those listeners as possible registry targets.
+
+## Run and prove the move
+
+1. Run `vp run move:vertical pilot`. After the pilot lands, run `vp run move:vertical all` on the next clean base.
+   The command plans all selected owners together. A completed scope has no paths left to move.
+2. Run `vp run move:proof pilot` or `vp run move:proof all` before committing.
+   For a committed move, append the exact pre-move commit to the proof command.
+   Keep the proof output with the review. Read every printed difference.
+3. Compile the server and run the applicable architecture and behavior tests in the normal verification environment.
+   Check the dependencies that still cross owners. Keep module policy and behavior changes separate from the mechanical move.
+
+The runner copies production and test sources into one temporary Maven project.
+It uses `ChangeType` for individual types and nonrecursive `ChangePackage` for the remaining packages.
+It preserves the original package declaration for siblings that stay and adds nullness metadata to new packages.
+File-specific text recipes update the names in the inventory.
+If the parser skips a declaration or leaves an import on the old class, a second OpenRewrite pass
+uses `MoveFile` and `FindAndReplace` on the affected files.
+The runner applies the result to the worktree only after the proof passes.
+The changes remain unstaged. The source-only parser lacks the server dependency classpath.
+Compilation must still check type resolution, imports and package-private access.
+
+The proof reads the original Git blobs and compares each destination independently of the recipe output.
+It checks declarations, projected imports and the newly explicit imports that a split permits.
+It prints changes to qualified references, literals, package metadata and external files.
+It rejects unexpected paths, headers, body changes and unrelated edits.
+If a check fails, correct the inputs and replay from a clean base.
+
+Run `vp run gate:architecture-debt` after the move.
+Its `check-moved-literals.ts` check scans only Java string literals in production and test code
+for old class names whose mapped destinations now exist.
+It reports the file, line and destination. Check the original listener IDs and request keys before you change a literal.
+The full inventory checks package names, slash paths and non-Java tracked files when you plan,
+apply, prove or replay a move.
+
+## Rebase a feature across a move
+
+Fetch the moved main branch. From a clean checkout that contains this tooling, run
+`vp run move:rebase <local-feature-branch>`. Append a target revision to use it in place of `origin/main`.
+
+The feature must have a linear history since the fork. The command detects a complete pilot or full move on the target.
+It replays and proves the same scope on the fork and each feature revision **before** Git rebases the feature.
+It creates signed commits on `<local-feature-branch>-over-move` and drops the temporary move commit during the rebase.
+It preserves the original branch and does not push. A content conflict aborts the rebase.
+Inspect any hook or signing failure on the new branch. Correct the cause and retry from the original history.
+Do not resolve package renames by hand.
+
+## Test the tooling
+
+Run `node --test scripts/ci-contract.test.ts scripts/*vertical*.test.ts scripts/check-moved-literals.test.ts` for the offline fixtures.
+Run `node scripts/move-vertical.test.ts --rewrite` with Maven and JDK 25 for the OpenRewrite fixtures.

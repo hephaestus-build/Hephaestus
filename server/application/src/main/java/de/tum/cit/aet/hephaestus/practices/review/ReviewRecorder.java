@@ -77,7 +77,7 @@ class ReviewRecorder {
                 .audience(
                         request.audience() != null
                                 ? request.audience()
-                                : ReviewAudience.withoutSetup(request.kind(), request.origin()))
+                                : NoSetupAudience.of(request.kind(), request.origin()))
                 .audienceTeamId(request.audienceTeamId())
                 .eventId(request.eventId())
                 .batchId(request.batchId())

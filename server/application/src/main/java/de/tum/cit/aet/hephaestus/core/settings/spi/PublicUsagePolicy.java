@@ -18,13 +18,6 @@ public interface PublicUsagePolicy {
     ReleaseGate lockForRelease();
 
     /**
-     * Whether the page was on at the last background read, at most 30 seconds ago, for the footer link of each page
-     * load. It never reads the database, so a page load never waits for it. Until the first read, and while the
-     * database cannot answer, it keeps the last value it knew, starting from off.
-     */
-    boolean lastKnownAllowed();
-
-    /**
      * Whether the page is on and the settings row is unchanged since the gate was read, read fresh under a share lock
      * on the settings row that the caller's transaction holds until it ends. A change that is in progress is waited
      * for, and a change that starts later waits for the caller's commit. So nothing that the caller stored before

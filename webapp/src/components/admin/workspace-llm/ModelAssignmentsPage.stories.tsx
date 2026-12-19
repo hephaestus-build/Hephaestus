@@ -518,7 +518,7 @@ export const AdvancedDisclosure = meta.story({
 		const conversations = row(await openPurpose(canvas, "Ask Hephaestus"), "In-house");
 		await openAdvanced(conversations);
 		await expect(conversations.queryByLabelText(/^Max concurrent reviews/u)).toBeNull();
-		await expect(conversations.getByLabelText(/^Timeout \(seconds\)/u)).toHaveValue(900);
+		await expect(conversations.getByLabelText(/^Timeout \(seconds\)/u)).toHaveValue("900");
 	},
 });
 

@@ -6,7 +6,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.core.auth.metrics.AuthMetrics;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Clock;
@@ -25,13 +24,12 @@ class AuthEventWriterTest extends BaseUnitTest {
     @Test
     void writeFailure_isSwallowedButMetered() {
         SimpleMeterRegistry registry = new SimpleMeterRegistry();
-        AuthMetrics metrics = new AuthMetrics(registry);
         AuthEventSequence sequence = mock(AuthEventSequence.class);
         when(sequence.next()).thenReturn(42L);
         AuthEventRepository repository = mock(AuthEventRepository.class);
         when(repository.save(any())).thenThrow(new DataIntegrityViolationException("boom"));
         AuthEventWriter writer = new AuthEventWriter(
-                repository, sequence, metrics, Clock.fixed(Instant.parse("2026-01-01T00:00:00Z"), ZoneOffset.UTC));
+                repository, sequence, registry, Clock.fixed(Instant.parse("2026-01-01T00:00:00Z"), ZoneOffset.UTC));
 
         AuthEventData data = new AuthEventData(
                 AuthEvent.EventType.LOGIN,
