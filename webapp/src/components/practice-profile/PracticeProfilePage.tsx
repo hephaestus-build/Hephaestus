@@ -241,49 +241,52 @@ export function PracticeProfilePage({
 						</PracticeTabsList>
 						<span className="pb-2 text-sm text-muted-foreground">Newest first</span>
 					</PracticeTabsRail>
-					<TabsContent value={feedbackTab}>
-						{/* Room between the cards, so each card's own edge is what parts them. */}
-						<div className="flex flex-col gap-6" aria-busy={isLoading}>
-							{isLoading &&
-								Array.from({ length: SKELETON_CARD_COUNT }, (_, index) => (
-									<PracticeFeedbackCardSkeleton key={index} />
-								))}
-							{!isLoading &&
-								cardsByTab[feedbackTab].length === 0 &&
-								(showFirstRun ? (
-									<ProfileFirstRun {...firstRun} reviewed={reviewed} />
-								) : (
-									<FeedbackEmpty {...EMPTY_TAB[feedbackTab]} />
-								))}
-							{!isLoading &&
-								cardsByTab[feedbackTab].map((card) =>
-									isCopyOnly(card) ? (
-										<PracticeFeedbackCard
-											key={card.feedbackId}
-											card={card}
-											copy={renderCopy?.(card.feedbackId, true)}
-											copyWhileClosed={renderCopyWhileClosed?.(card.feedbackId)}
-										/>
+					{FEEDBACK_TABS.map((tab) => (
+						<TabsContent key={tab} value={tab}>
+							{/* Room between the cards, so each card's own edge is what parts them. */}
+							<div className="flex flex-col gap-6" aria-busy={isLoading}>
+								{isLoading &&
+									Array.from({ length: SKELETON_CARD_COUNT }, (_, index) => (
+										<PracticeFeedbackCardSkeleton key={index} />
+									))}
+								{!isLoading &&
+									cardsByTab[tab].length === 0 &&
+									(showFirstRun ? (
+										<ProfileFirstRun {...firstRun} reviewed={reviewed} />
 									) : (
-										<PracticeFeedbackCard
-											key={card.feedbackId}
-											card={card}
-											{...ratingProps?.(card.feedbackId)}
-											copy={renderCopy?.(card.feedbackId)}
-											copyWhileClosed={renderCopyWhileClosed?.(card.feedbackId)}
-											onLearnMore={
-												onOpenPractice && (() => onOpenPractice(card.practiceSlug, "guide"))
-											}
-											onOpenPractice={onOpenPractice}
-											onOpenGroup={onOpenGroup && openGroupBySlug}
-											onOpenObservation={
-												onOpenObservation && ((work) => onOpenObservation(card.practiceSlug, work))
-											}
-										/>
-									),
-								)}
-						</div>
-					</TabsContent>
+										<FeedbackEmpty {...EMPTY_TAB[tab]} />
+									))}
+								{!isLoading &&
+									cardsByTab[tab].map((card) =>
+										isCopyOnly(card) ? (
+											<PracticeFeedbackCard
+												key={card.feedbackId}
+												card={card}
+												copy={renderCopy?.(card.feedbackId, true)}
+												copyWhileClosed={renderCopyWhileClosed?.(card.feedbackId)}
+											/>
+										) : (
+											<PracticeFeedbackCard
+												key={card.feedbackId}
+												card={card}
+												{...ratingProps?.(card.feedbackId)}
+												copy={renderCopy?.(card.feedbackId)}
+												copyWhileClosed={renderCopyWhileClosed?.(card.feedbackId)}
+												onLearnMore={
+													onOpenPractice && (() => onOpenPractice(card.practiceSlug, "guide"))
+												}
+												onOpenPractice={onOpenPractice}
+												onOpenGroup={onOpenGroup && openGroupBySlug}
+												onOpenObservation={
+													onOpenObservation &&
+													((work) => onOpenObservation(card.practiceSlug, work))
+												}
+											/>
+										),
+									)}
+							</div>
+						</TabsContent>
+					))}
 				</Tabs>
 			</Section>
 		</div>

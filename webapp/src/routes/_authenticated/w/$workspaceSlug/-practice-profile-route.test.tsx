@@ -29,6 +29,7 @@ import {
 import { reviewRangeStart } from "@/components/practice-profile/practice-profile-search";
 import { formatDayTime } from "@/lib/dates";
 import { isRecord } from "@/lib/is-record";
+import { pageBridge } from "@/lib/page-tools/bridge";
 import { currentUser } from "@/mocks/fixtures/auth";
 import { workspaceOnboarding } from "@/mocks/fixtures/onboarding";
 import { workspaceListItem } from "@/mocks/fixtures/workspaces";
@@ -923,6 +924,32 @@ describe("practice profile route", () => {
 		fireEvent.click(await screen.findByRole("tab", { name: /^Open/u, selected: false }));
 
 		await waitFor(() => expect(router.state.location.searchStr).toBe(""));
+	});
+
+	it("lets an agent pick a feedback tab, and keeps the reader's tab in the page behind it", async () => {
+		const router = await renderProfile();
+		await screen.findByRole("tab", { name: /^Resolved/u }, ROUTE_RENDER_WAIT);
+		const { agent } = await pageBridge();
+		const feedback = agent.snapshot().find((entry) => entry.label === "Feedback");
+		const resolved = feedback?.items?.find((item) => item.label.startsWith("Resolved"));
+		assert(resolved, "The Feedback tabs list Resolved and closed");
+
+		const result = await agent.act({
+			steps: [{ ref: "Feedback", action: "setValue", args: [resolved.value] }],
+		});
+
+		expect(result.ok, result.error?.message).toBe(true);
+		await waitFor(() => expect(router.state.location.search.feedback).toBe("resolved"));
+		expect(
+			screen.getByRole("tabpanel", { name: /^Resolved/u }).hidden,
+			"the chosen tab's own panel shows",
+		).toBe(false);
+		// Each tab has its own panel, so the one the reader was on stays mounted and hidden. A hidden
+		// panel has no accessible name, so the Open tab finds it.
+		const open = screen.getByRole("tab", { name: /^Open/u, selected: false });
+		const controls = open.getAttribute("aria-controls");
+		assert(controls !== null, "The Open tab names the panel it controls");
+		expect(document.getElementById(controls)?.hidden).toBe(true);
 	});
 
 	it("links to itself without the default view, as the sidebar does", async () => {
