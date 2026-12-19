@@ -152,7 +152,7 @@ class SecurityConfigSharedMatcherTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldExposeRetryAfterToTheSinglePageApp() {
+    void shouldExposeTheHeadersThatTheSinglePageAppReads() {
         var config = new SecurityConfig(
                 new CorsProperties(List.of("https://example.com")),
                 noClients(),
@@ -165,7 +165,8 @@ class SecurityConfigSharedMatcherTest extends BaseUnitTest {
         request.setServletPath("/user");
         var cors = config.corsConfigurationSource().getCorsConfiguration(request);
         assertThat(cors).isNotNull();
-        assertThat(cors.getExposedHeaders()).contains(HttpHeaders.RETRY_AFTER);
+        assertThat(cors.getExposedHeaders())
+                .containsExactlyInAnyOrder("X-Request-Id", "X-Conversation-Scope-Epoch", HttpHeaders.RETRY_AFTER);
     }
 
     @Test
