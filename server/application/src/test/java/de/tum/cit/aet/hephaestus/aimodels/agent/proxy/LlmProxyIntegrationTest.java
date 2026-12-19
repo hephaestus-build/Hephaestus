@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxGatewayConnector;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRunArgumentResolver;
 import de.tum.cit.aet.hephaestus.agentruns.integration.core.spi.UsagePricingState;
 import de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics;
+import de.tum.cit.aet.hephaestus.agentruns.proxy.ProxyAttempt;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunAuthority;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunBand;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
@@ -1547,7 +1548,7 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
             assertThat(refused.getStatusCode().value()).isEqualTo(409);
             assertThat(refused.getHeaders().getFirst(LlmProxyService.REFUSAL_HEADER))
                     .isEqualTo(ProxyRefusal.AUTHORITY_CHANGED.name());
-            assertThat(refused.getBody()).isEqualTo(JobTokenAuthenticationFilter.ATTEMPT_ENDED);
+            assertThat(refused.getBody()).isEqualTo(ProxyAttempt.ATTEMPT_ENDED);
             assertThat(upstream.getRequestCount()).isZero();
             assertThat(jdbc.queryForObject(
                             "SELECT state || '/' || stop_reason FROM agent_run WHERE id = ? AND workspace_id = ?",

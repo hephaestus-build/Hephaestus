@@ -31,6 +31,7 @@ import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxGatewayConnector;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRunArgumentResolver;
 import de.tum.cit.aet.hephaestus.agentruns.integration.core.spi.UsagePricingState;
 import de.tum.cit.aet.hephaestus.agentruns.practices.spi.ModelKind;
+import de.tum.cit.aet.hephaestus.agentruns.proxy.ProxyAttempt;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunAuthority;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxKind;
@@ -39,7 +40,6 @@ import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.SandboxOwnerFixtures;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.SourceCarrierSandboxes;
 import de.tum.cit.aet.hephaestus.agentruns.usage.ModelCallFailure;
 import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
-import de.tum.cit.aet.hephaestus.aimodels.agent.proxy.JobTokenAuthenticationFilter;
 import de.tum.cit.aet.hephaestus.aimodels.agent.proxy.SandboxGatewayFixtures;
 import de.tum.cit.aet.hephaestus.aimodels.agent.usage.LlmPriceSnapshot;
 import de.tum.cit.aet.hephaestus.aimodels.agent.usage.LlmUsageRecorder;
@@ -990,7 +990,7 @@ class ConversationTurnControllerIntegrationTest extends AbstractWorkspaceIntegra
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
                 .andExpect(jsonPath("$.status").value(409))
                 .andExpect(jsonPath("$.title").value("Lease lost"))
-                .andExpect(jsonPath("$.detail").value(JobTokenAuthenticationFilter.ATTEMPT_ENDED))
+                .andExpect(jsonPath("$.detail").value(ProxyAttempt.ATTEMPT_ENDED))
                 .andExpect(result -> {
                     var problem = mapper.readValue(result.getResponse().getContentAsString(), ProblemDetail.class);
                     assertThat(Optional.ofNullable(problem.getType()).orElse(URI.create("about:blank")))

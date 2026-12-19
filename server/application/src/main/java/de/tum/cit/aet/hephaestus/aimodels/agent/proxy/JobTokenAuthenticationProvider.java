@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptTokenVerifier;
 import de.tum.cit.aet.hephaestus.agentruns.attempt.SandboxJwt;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRunArgumentResolver;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRunKind;
+import de.tum.cit.aet.hephaestus.agentruns.proxy.ProxyAttempt;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunRef;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
@@ -109,7 +110,7 @@ final class JobTokenAuthenticationProvider implements AuthenticationProvider {
     }
 
     /**
-     * Answered {@code 409} with {@link JobTokenAuthenticationFilter#ATTEMPT_ENDED}: the credential is valid, but the
+     * Answered {@code 409} with {@link ProxyAttempt#ATTEMPT_ENDED}: the credential is valid, but the
      * attempt ended, or another server or a later attempt now owns the work.
      */
     static final class AttemptLeaseConflict extends BadCredentialsException {

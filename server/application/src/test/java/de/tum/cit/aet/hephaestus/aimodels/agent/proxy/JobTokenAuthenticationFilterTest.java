@@ -194,7 +194,7 @@ class JobTokenAuthenticationFilterTest extends BaseUnitTest {
             throw new AssertionError("Lost attempt served");
         });
         assertThat(response.getStatus()).isEqualTo(409);
-        assertThat(response.getContentAsString()).isEqualTo(JobTokenAuthenticationFilter.ATTEMPT_ENDED);
+        assertThat(response.getContentAsString()).isEqualTo(ProxyAttempt.ATTEMPT_ENDED);
         assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
     }
 
