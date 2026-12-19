@@ -2,12 +2,16 @@ package de.tum.cit.aet.hephaestus.core.privacy;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.core.privacy.spi.AdministratorWorkspaceHold;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCopyFence;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonEvidenceErasure;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentity;
@@ -15,23 +19,34 @@ import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.testconfig.LoggedEvents;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Timestamp;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentMatchers;
 import org.mockito.Mock;
 import org.mockito.Mockito;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.RowMapper;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.json.JsonMapper;
 
 class PersonDataServiceTest extends BaseUnitTest {
+    @Mock
+    private JdbcTemplate jdbc;
+
     @Mock
     private PersonIdentityResolver resolver;
 
@@ -65,7 +80,7 @@ class PersonDataServiceTest extends BaseUnitTest {
                 mock(AccountDeletion.class),
                 mock(PlatformTransactionManager.class),
                 mapper,
-                mock(JdbcTemplate.class),
+                jdbc,
                 new SimpleMeterRegistry(),
                 mock(PrivacyJournal.class),
                 mock(PrivacyJournalShipping.class),
@@ -95,6 +110,51 @@ class PersonDataServiceTest extends BaseUnitTest {
                 .isInstanceOf(ResponseStatusException.class)
                 .hasMessageContaining("409");
         Mockito.verifyNoInteractions(registry, requests, suppression);
+    }
+
+    @Test
+    void shouldCheckForSelfDeletionOnlyWhenThePersonHasAnAccountAndTheAdministratorIsAbsent() throws Exception {
+        var self = withoutAdministrator(new PersonScope(1L, List.of(), List.of()));
+        when(jdbc.queryForObject(anyString(), eq(String.class), eq(1L))).thenReturn("ACTIVE");
+
+        var failure = LoggedEvents.during(
+                PersonDataService.class, "person_data.erasure.failed", () -> service.run(self.getId()));
+
+        assertThat(self.getState()).isEqualTo(PersonDataRequest.State.FAILED);
+        assertThat(failure)
+                .singleElement()
+                .satisfies(event -> assertThat(event)
+                        .containsEntry("error.type", IllegalStateException.class.getName())
+                        .doesNotContainKey("person_data.store"));
+        Mockito.verifyNoInteractions(registry);
+
+        var identity = new PersonIdentity(7L, "42", null);
+        var approved = withoutAdministrator(new PersonScope(null, List.of(identity), List.of()));
+        var store = mock(PersonDataContributor.class);
+        when(store.store()).thenReturn("profile");
+        when(registry.stores()).thenReturn(List.of(store));
+        when(jdbc.queryForObject(anyString(), eq(Timestamp.class))).thenReturn(Timestamp.from(Instant.EPOCH));
+
+        service.run(approved.getId());
+
+        assertThat(approved.getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
+    }
+
+    private PersonDataRequest withoutAdministrator(PersonScope scope) throws SQLException {
+        var request = new PersonDataRequest();
+        request.startErasure(null);
+        request.setScopeJson(mapper.writeValueAsString(scope));
+        request.setSelectionsJson(mapper.writeValueAsString(Map.of("profile", new PersonDataSelection(List.of()))));
+        var row = mock(ResultSet.class);
+        when(row.getString(2)).thenReturn(request.getScopeJson());
+        when(jdbc.query(anyString(), ArgumentMatchers.<RowMapper<Object>>any(), eq(request.getId())))
+                .thenAnswer(call -> {
+                    if (!call.<String>getArgument(0).contains("scope_json")) return List.of();
+                    RowMapper<Object> read = call.getArgument(1);
+                    return List.of(Objects.requireNonNull(read.mapRow(row, 0)));
+                });
+        when(requests.lock(request.getId())).thenReturn(Optional.of(request));
+        return request;
     }
 
     @Test

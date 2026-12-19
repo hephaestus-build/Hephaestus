@@ -189,18 +189,12 @@ class PersonDataJobResumptionIntegrationTest extends BaseIntegrationTest {
         assertThat(profileName(other.getId())).isEqualTo("Other profile");
 
         jdbc.update("UPDATE account SET app_role='USER' WHERE id=?", adminId);
-        jdbc.update("UPDATE person_data_request SET state='ERASING' WHERE id=?", requestId);
-        var admissionFailure = LoggedEvents.during(
-                PersonDataService.class, "person_data.erasure.failed", () -> service.run(requestId));
-        assertThat(admissionFailure)
-                .as("a failure outside every store's call names no store")
-                .singleElement()
-                .satisfies(event -> assertThat(event).doesNotContainKey("person_data.store"));
-        assertThat(preparationCalls.get()).isEqualTo(1);
-        assertThat(requests.findById(requestId).orElseThrow().getState()).isEqualTo(PersonDataRequest.State.FAILED);
         assertThatThrownBy(() ->
                         tx.executeWithoutResult(status -> service.requestErasure(requestId, adminId, true, false)))
-                .isInstanceOf(ResponseStatusException.class);
+                .isInstanceOf(ResponseStatusException.class)
+                .hasMessageContaining("403");
+        assertThat(requests.findById(requestId).orElseThrow().getState()).isEqualTo(PersonDataRequest.State.FAILED);
+        assertThat(preparationCalls.get()).isEqualTo(1);
         assertThat(secondCalls.get()).isEqualTo(1);
         var resumingAdministrator = new Account("Resuming administrator");
         resumingAdministrator.setAppRole(Account.AppRole.APP_ADMIN);
