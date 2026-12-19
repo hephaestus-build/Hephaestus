@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1797720860277-1" author="hephaestus">
+        <preConditions onFail="HALT" onError="HALT" onFailMessage="Check the schema and each retained reference to a purged workspace before cleanup.">
+            <columnExists tableName="workspace" columnName="id"/>
+            <columnExists tableName="workspace" columnName="status"/>
+            <columnExists tableName="connection_audit" columnName="workspace_id"/>
+            <columnExists tableName="connection_activity" columnName="workspace_id"/>
+            <columnExists tableName="sync_job" columnName="workspace_id"/>
+            <columnExists tableName="slack_channel_consent_event" columnName="workspace_id"/>
+            <columnExists tableName="work_copy_generation" columnName="workspace_id"/>
+            <columnExists tableName="mcp_client_grant" columnName="workspace_id"/>
+            <columnExists tableName="mcp_client_grant" columnName="id"/>
+            <columnExists tableName="agent_action" columnName="workspace_id"/>
+            <columnExists tableName="item_event" columnName="workspace_id"/>
+            <columnExists tableName="item" columnName="workspace_id"/>
+            <columnExists tableName="config_audit_event" columnName="mcp_client_grant_id"/>
+            <columnExists tableName="growth_point" columnName="workspace_id"/>
+            <columnExists tableName="growth_point" columnName="work_ref"/>
+            <columnExists tableName="feedback" columnName="workspace_id"/>
+            <columnExists tableName="feedback" columnName="item_id"/>
+            <columnExists tableName="result" columnName="workspace_id"/>
+            <columnExists tableName="result" columnName="item_id"/>
+            <columnExists tableName="review" columnName="workspace_id"/>
+            <columnExists tableName="review" columnName="item_id"/>
+            <columnExists tableName="review" columnName="event_id"/>
+            <columnExists tableName="review_item" columnName="workspace_id"/>
+            <columnExists tableName="review_item" columnName="item_id"/>
+            <columnExists tableName="review_batch" columnName="workspace_id"/>
+            <columnExists tableName="review_batch" columnName="cursor_item_id"/>
+            <columnExists tableName="review_batch_target" columnName="workspace_id"/>
+            <columnExists tableName="review_batch_target" columnName="item_id"/>
+            <sqlCheck expectedResult="0"><![CDATA[
+SELECT count(*) FROM workspace w WHERE w.status = 'PURGED' AND (
+    EXISTS (SELECT FROM config_audit_event a JOIN mcp_client_grant g ON g.id = a.mcp_client_grant_id WHERE g.workspace_id = w.id)
+ OR EXISTS (SELECT FROM growth_point WHERE workspace_id = w.id AND work_ref IS NOT NULL)
+ OR EXISTS (SELECT FROM feedback WHERE workspace_id = w.id AND item_id IS NOT NULL)
+ OR EXISTS (SELECT FROM result WHERE workspace_id = w.id AND item_id IS NOT NULL)
+ OR EXISTS (SELECT FROM review WHERE workspace_id = w.id AND (item_id IS NOT NULL OR event_id IS NOT NULL))
+ OR EXISTS (SELECT FROM review_item WHERE workspace_id = w.id AND item_id IS NOT NULL)
+ OR EXISTS (SELECT FROM review_batch WHERE workspace_id = w.id AND cursor_item_id IS NOT NULL)
+ OR EXISTS (SELECT FROM review_batch_target WHERE workspace_id = w.id AND item_id IS NOT NULL)
+)
+            ]]></sqlCheck>
+        </preConditions>
+        <comment>Earlier workspace removals left connection and sync history, consent events, copy counters, grants, actions and work items with their events. A purged workspace never runs cleanup again. Stop before changing a reference in a record that must stay, even if its foreign key would allow the deletion.</comment>
+        <sql><![CDATA[
+DELETE FROM connection_audit WHERE workspace_id IN (SELECT id FROM workspace WHERE status = 'PURGED');
+DELETE FROM connection_activity WHERE workspace_id IN (SELECT id FROM workspace WHERE status = 'PURGED');
+DELETE FROM sync_job WHERE workspace_id IN (SELECT id FROM workspace WHERE status = 'PURGED');
+DELETE FROM slack_channel_consent_event WHERE workspace_id IN (SELECT id FROM workspace WHERE status = 'PURGED');
+DELETE FROM work_copy_generation WHERE workspace_id IN (SELECT id FROM workspace WHERE status = 'PURGED');
+DELETE FROM mcp_client_grant WHERE workspace_id IN (SELECT id FROM workspace WHERE status = 'PURGED');
+DELETE FROM agent_action WHERE workspace_id IN (SELECT id FROM workspace WHERE status = 'PURGED');
+DELETE FROM item_event WHERE workspace_id IN (SELECT id FROM workspace WHERE status = 'PURGED');
+DELETE FROM item WHERE workspace_id IN (SELECT id FROM workspace WHERE status = 'PURGED');
+        ]]></sql>
+        <rollback><stop>Removed workspace history cannot be recovered. Restore the verified pre-upgrade database backup.</stop></rollback>
+    </changeSet>
+</databaseChangeLog>
