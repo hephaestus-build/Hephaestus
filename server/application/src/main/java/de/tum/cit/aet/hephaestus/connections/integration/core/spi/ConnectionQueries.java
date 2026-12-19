@@ -19,6 +19,9 @@ public interface ConnectionQueries {
 
     List<Long> findWorkspaceIdsByKindAndState(IntegrationKind kind, IntegrationState state);
 
+    /** Holds the active row until the caller commits its activity write. */
+    boolean holdForActivity(long workspaceId, long connectionId);
+
     Optional<ConnectionSnapshot> findActive(long workspaceId, IntegrationKind kind);
 
     Optional<ConnectionConfig> findActiveOrSuspendedConfig(long workspaceId, IntegrationKind kind);

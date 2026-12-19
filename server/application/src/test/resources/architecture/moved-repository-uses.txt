@@ -5,7 +5,6 @@
 # Connections has no port for the rows behind connections.integration.core.connection.ConnectionRepository yet.
 de.tum.cit.aet.hephaestus.integration.core.webhook.ProviderEventReceiver -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionRepository x5
 de.tum.cit.aet.hephaestus.work.integration.core.sync.SyncJobService -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionRepository x5
-de.tum.cit.aet.hephaestus.work.integration.core.sync.activity.ConnectionActivityRecorder -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionRepository x3
 
 # Practices has no port for the rows behind practices.PracticeGroupRepository yet.
 de.tum.cit.aet.hephaestus.reviews.practices.profile.ProfileChangeQuery -> de.tum.cit.aet.hephaestus.practices.PracticeGroupRepository x3

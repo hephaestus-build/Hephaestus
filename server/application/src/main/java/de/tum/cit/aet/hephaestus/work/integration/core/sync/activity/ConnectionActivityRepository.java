@@ -14,15 +14,11 @@ public interface ConnectionActivityRepository extends JpaRepository<ConnectionAc
      * {@code ON CONFLICT} has no JPQL equivalent) so the throttled recorder can write without a
      * SELECT-then-decide round trip. {@code workspace_id} is set only on insert (a connection never
      * moves workspace), {@code last_event_at}/{@code last_event_type} are overwritten every call.
-     * A recorder can still have the connection ID cached during a purge. Hold the active connection
-     * until the write commits, so a disconnect either waits for the write or prevents it.
      */
     @Modifying
     @Query(value = """
         INSERT INTO connection_activity (connection_id, workspace_id, last_event_at, last_event_type)
-        SELECT id, workspace_id, :lastEventAt, :lastEventType FROM connection
-        WHERE id = :connectionId AND workspace_id = :workspaceId AND state = 'ACTIVE'
-        FOR SHARE
+        VALUES (:connectionId, :workspaceId, :lastEventAt, :lastEventType)
         ON CONFLICT (connection_id)
         DO UPDATE SET last_event_at = EXCLUDED.last_event_at, last_event_type = EXCLUDED.last_event_type
         """, nativeQuery = true)

@@ -8,8 +8,10 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doReturn;
 
 import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.mcp.McpClientGrantRepository;
 import de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProvider;
+import de.tum.cit.aet.hephaestus.connections.integration.core.spi.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.delivery.practices.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.delivery.practices.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
@@ -168,6 +170,12 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private ConnectionActivityRepository connectionActivity;
 
     @Autowired
+    private ConnectionQueries connectionQueries;
+
+    @Autowired
+    private McpClientGrantRepository grants;
+
+    @Autowired
     private JdbcTemplate jdbcTemplate;
 
     @Autowired
@@ -243,6 +251,17 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
         seedHistory(kept, accountId);
         UUID instanceAction = queueEmail(null, accountId);
         long ws = removed.getId();
+        UUID session = UUID.randomUUID();
+        jdbcTemplate.update("""
+                INSERT INTO client_session(id, account_id, client_kind, client_id, created_at, auth_time, session_expires_at)
+                VALUES (?, ?, 'MCP_CLIENT', 'https://client.example/c.json', now(), now(), now() + interval '1 day')
+                """, session, accountId);
+        jdbcTemplate.update("UPDATE mcp_client_grant SET client_session_id = ? WHERE workspace_id = ?", session, ws);
+        assertThat(grants.findActiveBySession(session)).isPresent();
+        jdbcTemplate.update("""
+                INSERT INTO auth_event(workspace_id, account_id, event_type, result)
+                VALUES (?, ?, 'MCP_CLIENT_APPROVED', 'SUCCESS')
+                """, ws, accountId);
         UUID share = UUID.randomUUID();
         UUID usage = UUID.randomUUID();
         jdbcTemplate.update("""
@@ -265,6 +284,8 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         workspaceLifecycleService.purgeWorkspace(removed.getWorkspaceSlug());
 
+        // Both the MCP request guard and a session refresh require this lookup to succeed.
+        assertThat(grants.findActiveBySession(session)).isEmpty();
         // The owner can also see tables that the application can only read through a function.
         // The personal-data map gives the retention reason for each exception.
         var owner = PostgreSQLTestContainer.ownerJdbc();
@@ -276,6 +297,7 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .isSubsetOf(
                         "connection",
                         "connection_provider_repair",
+                        "auth_event",
                         "config_audit_event",
                         "llm_usage_event",
                         "support_share");
@@ -298,7 +320,9 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         instanceAction))
                 .containsExactly(instanceAction);
         // A webhook already in flight can still have this connection in its cache.
-        recordActivity(removed.getId(), connectionId);
+        Boolean writable = new TransactionTemplate(transactionManager)
+                .execute(status -> connectionQueries.holdForActivity(ws, connectionId));
+        assertThat(writable).isFalse();
         assertThat(connectionActivity.existsById(connectionId)).isFalse();
     }
 
@@ -331,6 +355,11 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 """, UUID.randomUUID(), ws, accountId);
         queueEmail(ws, accountId);
         var work = modelFixtures.work(workspace, "history-" + ws, "chat.thread", 1L);
+        // The item foreign key must permit removal of a child and its parent in the same statement.
+        jdbcTemplate.update("""
+                INSERT INTO item(workspace_id, kind, parent_id, path)
+                VALUES (?, 'chat.message', ?, 'reply')
+                """, ws, work.item().getId());
         var result = modelFixtures.resultWithProblem(work, accountId, "Review", "Problem");
         modelFixtures.feedback(result, FeedbackDestination.CONVERSATION, FeedbackState.READY, "Guidance");
         UUID event = UUID.randomUUID();

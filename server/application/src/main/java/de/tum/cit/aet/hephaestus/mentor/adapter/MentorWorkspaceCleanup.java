@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.adapter;
 
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.mentor.practices.feedback.WorkCopyGenerationRepository;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorPlaceRepository;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorSourceRepository;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorWorkspaceErasure;
@@ -29,7 +28,6 @@ import org.springframework.transaction.annotation.Transactional;
 public class MentorWorkspaceCleanup implements MentorWorkspaceErasure, WorkspacePurgeContributor {
     private final MentorSourceRepository sources;
     private final MentorPlaceRepository places;
-    private final WorkCopyGenerationRepository generations;
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
@@ -43,7 +41,6 @@ public class MentorWorkspaceCleanup implements MentorWorkspaceErasure, Workspace
     public void deleteWorkspaceData(Long workspaceId) {
         sources.eraseWorkspace(workspaceId);
         places.erase(workspaceId, false);
-        generations.deleteAllByWorkspaceId(workspaceId);
     }
 
     /**
