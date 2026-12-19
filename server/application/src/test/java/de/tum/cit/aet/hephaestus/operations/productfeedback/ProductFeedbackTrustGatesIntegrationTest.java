@@ -813,6 +813,29 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
     }
 
     @Test
+    void shouldFileAReportOnceAfterSilentModeEndsHoweverLongItWaited() {
+        UUID id = privateReportDue();
+        setSilentMode(true);
+        when(issues.create(any(), anyString(), anyString(), any()))
+                .thenThrow(new ProductFeedbackIssues.Unknown("Silent Mode holds product feedback writes.", null));
+
+        for (int round = 0; round <= FilingService.MAX_ATTEMPTS; round++) {
+            fileDueAndDrain();
+            ActionTestSupport.due(jdbc, "file_issue:" + id);
+        }
+
+        assertThat(filings.findById(id).orElseThrow().getState()).isNotEqualTo(FilingState.STOPPED);
+        setSilentMode(false);
+        doReturn(new ProductFeedbackIssues.Issue(92, "I_92", "https://github.com/acme/feedback-private/issues/92"))
+                .when(issues)
+                .create(any(), anyString(), anyString(), any());
+        fileDueAndDrain();
+
+        assertThat(filings.findById(id).orElseThrow().getState()).isEqualTo(FilingState.FILED);
+        verify(issues, times(1)).create(any(), anyString(), anyString(), any());
+    }
+
+    @Test
     void shouldFindTheIssueByItsMarkerInsteadOfFilingItAgainWhenGitHubsAnswerWasLost() {
         UUID id = privateReportDue();
         when(issues.create(any(), anyString(), anyString(), any()))
