@@ -121,7 +121,7 @@ async function pickFacet(
 	facet: string,
 	option: RegExp,
 ) {
-	const trigger = canvas.getByRole("button", { name: facet });
+	const trigger = canvas.getByRole("combobox", { name: facet });
 	await userEvent.click(trigger);
 	const listbox = await screen.findByRole("listbox", { name: `${facet} options` });
 	await userEvent.click(await within(listbox).findByRole("option", { name: option }));
@@ -132,7 +132,7 @@ export const Default = meta.story({
 	play: async ({ canvas }) => {
 		await canvas.findByText("16 observations.");
 		for (const name of ["Group", "Practice", "Outcome", "Severity"]) {
-			canvas.getByRole("button", { name });
+			canvas.getByRole("combobox", { name });
 		}
 		await expect(canvas.queryByRole("button", { name: /More filters/u })).toBeNull();
 		canvas.getByRole("button", { name: "Recorded" });
@@ -280,7 +280,7 @@ export const PickADateRange = meta.story({
 export const SeverityFacetOpen = meta.story({
 	parameters: { chromatic: { viewports: [1440] } },
 	play: async ({ canvas, userEvent }) => {
-		await userEvent.click(canvas.getByRole("button", { name: "Severity" }));
+		await userEvent.click(canvas.getByRole("combobox", { name: "Severity" }));
 		const listbox = await screen.findByRole("listbox");
 		await within(listbox).findByRole("option", { name: /Critical/u });
 		within(listbox).getByRole("option", { name: /Trivial/u });

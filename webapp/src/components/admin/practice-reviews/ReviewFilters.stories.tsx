@@ -81,7 +81,7 @@ export const CountNotInYet = meta.story({
 
 export const ChoosingStatuses = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
-		const trigger = canvas.getByRole("button", { name: /^Status/u });
+		const trigger = canvas.getByRole("combobox", { name: "Status" });
 		await userEvent.click(trigger);
 		const listbox = await screen.findByRole("listbox", { name: "Status options" });
 		await userEvent.click(within(listbox).getByRole("option", { name: /Failed/u }));
@@ -186,7 +186,10 @@ export const ScopeCarriedFromAnotherTab = meta.story({
 function controlsOf(group: HTMLElement) {
 	return Array.from(
 		group.querySelectorAll("button"),
-		(control) => control.getAttribute("aria-label") ?? control.textContent.trim(),
+		// A switch has no text of its own: its label names it.
+		(control) =>
+			control.getAttribute("aria-label") ??
+			(control.role === "switch" ? control.labels[0]?.textContent : control.textContent)?.trim(),
 	);
 }
 
@@ -200,6 +203,8 @@ export const SharedOrder = meta.story({
 			"Practice",
 			"Created",
 			expect.stringMatching(/^Newest first/u),
+			// Its count grows when the practices arrive, so no control follows it.
+			expect.stringMatching(/^Show turned-off practices/u),
 		]);
 		await expect(controlsOf(filters)).toStrictEqual(["Status"]);
 		await expect(precedes(scope, filters)).toBe(true);

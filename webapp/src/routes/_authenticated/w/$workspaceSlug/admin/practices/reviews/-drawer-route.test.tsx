@@ -653,17 +653,19 @@ describe("practices turned off today", () => {
 	/** The Practice facet of a list leaves the practice out the same way. */
 	it("leaves a turned-off practice out of the Practice facet until it is asked for", async () => {
 		renderRouteAtWithRouter(`${REVIEWS}/results`);
-		await userEvent.click(
-			await screen.findByRole("button", { name: "Practice" }, ROUTE_RENDER_WAIT),
-		);
-		const options = await screen.findByRole("listbox", { name: "Practice options" });
-		await within(options).findByRole("option", { name: /Errors carry their context/u });
-		expect(within(options).queryByRole("option", { name: /Thin controllers/u })).toBeNull();
+		const practice = await screen.findByRole("combobox", { name: "Practice" }, ROUTE_RENDER_WAIT);
+		await userEvent.click(practice);
+		const hiding = await screen.findByRole("listbox", { name: "Practice options" });
+		await within(hiding).findByRole("option", { name: /Errors carry their context/u });
+		expect(within(hiding).queryByRole("option", { name: /Thin controllers/u })).toBeNull();
+		await userEvent.keyboard("{Escape}");
 
 		await userEvent.click(
 			await screen.findByRole("switch", { name: /^Show turned-off practices/u }),
 		);
-		await within(options).findByRole("option", { name: /Thin controllers/u });
+		await userEvent.click(practice);
+		const showing = await screen.findByRole("listbox", { name: "Practice options" });
+		await within(showing).findByRole("option", { name: /Thin controllers/u });
 	});
 });
 

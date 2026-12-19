@@ -107,11 +107,11 @@ const meta = preview.meta({
 	),
 });
 
-/** The facets among a group's buttons, in order. A searchable facet's name is its title. */
+/** The facets in a group, in order. A facet is a combobox named by its title. */
 function facets(group: HTMLElement, titles: readonly string[]) {
 	return within(group)
-		.getAllByRole("button")
-		.map((button) => button.textContent.trim())
+		.getAllByRole("combobox")
+		.map((facet) => facet.getAttribute("aria-label") ?? "")
 		.filter((name) => titles.includes(name));
 }
 
@@ -186,7 +186,7 @@ export const FilterToOneDestination = meta.story({
 	parameters: { chromatic: { viewports: [1440] } },
 	play: async ({ canvas, userEvent }) => {
 		await canvas.findByText("18 pieces of feedback.");
-		const trigger = canvas.getByRole("button", { name: "Destination" });
+		const trigger = canvas.getByRole("combobox", { name: "Destination" });
 		await userEvent.click(trigger);
 		const listbox = await screen.findByRole("listbox", { name: "Destination options" });
 		const options = within(listbox);
@@ -209,7 +209,7 @@ export const FilterToOneDestination = meta.story({
 export const WhyWithheldFacetOpen = meta.story({
 	parameters: { chromatic: { viewports: [1440] } },
 	play: async ({ canvas, userEvent }) => {
-		await userEvent.click(canvas.getByRole("button", { name: "Why withheld" }));
+		await userEvent.click(canvas.getByRole("combobox", { name: "Why withheld" }));
 		const listbox = await screen.findByRole("listbox");
 		await within(listbox).findByRole("option", { name: /The work moved on/u });
 		within(listbox).getByRole("option", { name: /Reason not shown/u });
@@ -221,7 +221,7 @@ export const FilterToOneWithholdingFamily = meta.story({
 	parameters: { chromatic: { viewports: [1440] } },
 	play: async ({ canvas, userEvent }) => {
 		await canvas.findByText("18 pieces of feedback.");
-		const trigger = canvas.getByRole("button", { name: "Why withheld" });
+		const trigger = canvas.getByRole("combobox", { name: "Why withheld" });
 		await userEvent.click(trigger);
 		const listbox = await screen.findByRole("listbox", { name: "Why withheld options" });
 		await userEvent.click(
@@ -235,7 +235,7 @@ export const FilterToOneWithholdingFamily = meta.story({
 			canvas.getAllByTitle("Not sent. Hephaestus does not show the reason here."),
 		).toHaveLength(2);
 
-		await userEvent.click(canvas.getByRole("button", { name: "Destination" }));
+		await userEvent.click(canvas.getByRole("combobox", { name: "Destination" }));
 		const destinations = await screen.findByRole("listbox", { name: "Destination options" });
 		await userEvent.click(
 			await within(destinations).findByRole("option", { name: /On the practice page/u }),

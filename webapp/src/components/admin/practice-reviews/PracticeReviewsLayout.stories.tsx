@@ -99,7 +99,7 @@ export const ScopeAboveTheTabs = meta.story({
 		await expect(precedes(sections, filters)).toBe(true);
 		canvas.getByText("Applies to every tab");
 		for (const name of ["Group", "Practice"]) {
-			within(scope).getByRole("button", { name });
+			within(scope).getByRole("combobox", { name });
 		}
 		within(scope).getByRole("button", { name: "Recorded" });
 		// The time order follows the date it orders by, so it holds for every tab.
@@ -107,8 +107,8 @@ export const ScopeAboveTheTabs = meta.story({
 			"Newest first",
 		);
 		await expect(within(filters).queryByRole("combobox", { name: /Sort/u })).toBeNull();
-		within(filters).getByRole("button", { name: "Outcome" });
-		within(filters).getByRole("button", { name: "Severity" });
+		within(filters).getByRole("combobox", { name: "Outcome" });
+		within(filters).getByRole("combobox", { name: "Severity" });
 		within(filters).getByText("7 observations.");
 		// No scope is set, so there is nothing to clear.
 		await expect(

@@ -1591,7 +1591,7 @@ describe("Workspace activity", () => {
 				"Core",
 				"Core / Backend",
 			]);
-			screen.getByRole("button", { name: "Repository" });
+			screen.getByRole("combobox", { name: "Repository" });
 			const reread = async () => {
 				await act(async () => {
 					await queryClient.invalidateQueries({ queryKey: facetsKey, exact: true });
@@ -1602,7 +1602,7 @@ describe("Workspace activity", () => {
 			await screen.findByText("Ask a workspace admin or instance admin for access.");
 			expect(served).toStrictEqual([200, 403]);
 			await expect(teamOptions(user)).resolves.toStrictEqual(["Everyone"]);
-			expect(screen.queryByRole("button", { name: "Repository" })).toBeNull();
+			expect(screen.queryByRole("combobox", { name: "Repository" })).toBeNull();
 			// The chosen team stays as the address names it, so the filter can still be cleared.
 			screen.getByRole("button", { name: "Team: backend" });
 			expect(screen.queryByRole("button", { name: /^Retry/u })).toBeNull();
@@ -1611,10 +1611,10 @@ describe("Workspace activity", () => {
 			await screen.findByRole("button", { name: /^Retry$/u });
 			expect(served).toStrictEqual([200, 403, 503]);
 			await expect(teamOptions(user)).resolves.toStrictEqual(["Everyone"]);
-			expect(screen.queryByRole("button", { name: "Repository" })).toBeNull();
+			expect(screen.queryByRole("combobox", { name: "Repository" })).toBeNull();
 
 			await user.click(screen.getByRole("button", { name: /^Retry$/u }));
-			await screen.findByRole("button", { name: "Repository" });
+			await screen.findByRole("combobox", { name: "Repository" });
 			expect(served).toStrictEqual([200, 403, 503, 200]);
 			await expect(teamOptions(user)).resolves.toStrictEqual(["Everyone", "Platform"]);
 			expect(screen.queryByText("We could not load activity filters")).toBeNull();
@@ -1645,7 +1645,7 @@ describe("Workspace activity", () => {
 				"Core",
 				"Core / Backend",
 			]);
-			screen.getByRole("button", { name: "Repository" });
+			screen.getByRole("combobox", { name: "Repository" });
 
 			const response = deferred<Response>();
 			server.use(
@@ -1683,7 +1683,7 @@ describe("Workspace activity", () => {
 			await expect(teamOptions(user)).resolves.toStrictEqual(["Everyone"]);
 			expect(screen.queryByRole("button", { name: /^Retry/u })).toBeNull();
 			// The chosen repository is only the address's own key, and can still be cleared.
-			expect(screen.queryByRole("button", { name: /^Repository/u })).toBeNull();
+			expect(screen.queryByRole("combobox", { name: "Repository" })).toBeNull();
 			screen.getByRole("button", { name: "Reset" });
 			expect(readsOf("/activity/people")).toHaveLength(0);
 		});
@@ -1757,7 +1757,9 @@ describe("Workspace activity", () => {
 		const user = userEvent.setup();
 		const { router } = renderRouteAtWithRouter("/w/acme/workspace-activity");
 
-		await user.click(await screen.findByRole("button", { name: "Repository" }, ROUTE_RENDER_WAIT));
+		await user.click(
+			await screen.findByRole("combobox", { name: "Repository" }, ROUTE_RENDER_WAIT),
+		);
 		await user.click(await screen.findByRole("option", { name: "acme/api" }));
 		await user.click(await screen.findByRole("option", { name: "acme/web" }));
 
@@ -1835,7 +1837,7 @@ describe("Workspace activity", () => {
 		);
 
 		screen.getByRole("button", { name: "Team: Core" });
-		await user.click(screen.getByRole("button", { name: "Repository" }));
+		await user.click(screen.getByRole("combobox", { name: "Repository" }));
 		const options = await screen.findAllByRole("option");
 		expect(options.map((option) => option.textContent)).toStrictEqual(["acme/api", "acme/web"]);
 		held.resolve();
