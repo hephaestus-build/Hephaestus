@@ -10,4 +10,3 @@ de.tum.cit.aet.hephaestus.mentor.spi.MentorReviewIntake | This port records the 
 de.tum.cit.aet.hephaestus.mentor.spi.TeamReviewIntake | Team reviews use a separate audience in the seal transaction.
 de.tum.cit.aet.hephaestus.reviews.practices.review.schedule.ReviewBatchDriver | The driver advances running batches independently of review creation.
 de.tum.cit.aet.hephaestus.reviews.practices.review.schedule.ReviewScheduler | This scheduler owns the existing review cadence.
-de.tum.cit.aet.hephaestus.reviews.practices.review.setup.SetupReviewScheduler | Review setups have an independent cadence and enable switch.

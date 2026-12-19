@@ -416,7 +416,7 @@ abstract class ScanEndToEndFixtures extends AbstractWorkspaceIntegrationTest {
         return id;
     }
 
-    /** Starts a review through {@link SetupReviewRequests}, as the setup's request route and scheduler will. */
+    /** Starts a review through {@link SetupReviewRequests}, as a request through the setup does. */
     protected Scan review(SetupReviewRequest request) {
         return new Scan(request.workspaceId(), setupReviews.request(request));
     }

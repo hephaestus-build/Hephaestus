@@ -9,15 +9,10 @@ import de.tum.cit.aet.hephaestus.reviews.practices.review.ReviewSandboxStub.Judg
 import de.tum.cit.aet.hephaestus.reviews.practices.review.ReviewSandboxStub.Judgement;
 import de.tum.cit.aet.hephaestus.reviews.practices.review.dto.ReviewCoverageDTO;
 import de.tum.cit.aet.hephaestus.reviews.practices.review.dto.ReviewItemCountsDTO;
-import de.tum.cit.aet.hephaestus.reviews.practices.review.schedule.ReviewScheduleBatchOpener;
-import de.tum.cit.aet.hephaestus.reviews.practices.review.schedule.ReviewScheduler;
-import de.tum.cit.aet.hephaestus.reviews.practices.review.setup.SetupReviewScheduler;
-import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewedItem;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.SetupReviewRequest;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import java.math.BigDecimal;
-import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -25,7 +20,6 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.context.ApplicationContext;
 import org.springframework.http.HttpStatus;
 
 /**
@@ -39,21 +33,10 @@ class SetupReviewRequestsIntegrationTest extends ScanEndToEndFixtures {
     private static final BigDecimal BUDGET = new BigDecimal("7.5");
 
     @Autowired
-    private ApplicationContext context;
-
-    @Autowired
     private ReviewSummaryQueryService summaries;
 
     @Autowired
     private ReviewRepository reviewRows;
-
-    /** A fresh install or an upgrade keeps today's dispatch: the setup scheduler is off unless an operator turns it on. */
-    @Test
-    void shouldLeaveTodaysRecurringCheckTheOnlyDispatcherOfScheduledScansByDefault() {
-        assertThat(context.getBeanNamesForType(SetupReviewScheduler.class)).isEmpty();
-        assertThat(context.getBeanNamesForType(ReviewScheduler.class)).hasSize(1);
-        assertThat(context.getBeanNamesForType(ReviewScheduleBatchOpener.class)).hasSize(1);
-    }
 
     @Test
     void shouldRecordTheSetupOnARequestedReviewWhenItClosesWithItsReport() throws Exception {
@@ -64,7 +47,7 @@ class SetupReviewRequestsIntegrationTest extends ScanEndToEndFixtures {
         sandbox.judgeFiles((slug, path) ->
                 path.equals("src/Util.java") ? Judgement.notMet("Name what the helper is for") : Judgement.met());
 
-        var scan = review(request(upstream, setup, ReviewOrigin.REQUEST, UUID.randomUUID(), null));
+        var scan = review(request(upstream, setup, UUID.randomUUID(), null));
 
         assertThat(awaitClosed(scan)).as("%s", sandbox.calls).containsEntry("status", "COMPLETE");
         assertThat(jdbc.queryForMap(
@@ -111,7 +94,7 @@ class SetupReviewRequestsIntegrationTest extends ScanEndToEndFixtures {
         UUID setup = setup(upstream.workspace(), REPOSITORY, "OPERATIONAL", BUDGET, files, merge);
         sandbox.judgeFiles((slug, path) -> Judgement.met());
 
-        var scan = review(request(upstream, setup, ReviewOrigin.REQUEST, UUID.randomUUID(), null));
+        var scan = review(request(upstream, setup, UUID.randomUUID(), null));
 
         assertThat(awaitClosed(scan)).as("%s", sandbox.calls).containsEntry("status", "COMPLETE");
         assertThat(levels(scan)).containsExactlyInAnyOrder(files.getId() + " MEMBER", merge.getId() + " ITEM");
@@ -138,7 +121,7 @@ class SetupReviewRequestsIntegrationTest extends ScanEndToEndFixtures {
                         new ReviewCoverageDTO(PracticeLevel.MEMBER, new ReviewItemCountsDTO(2, 2, 0, 0, 0)));
 
         sandbox.judgeFiles((slug, path) -> Judgement.met());
-        var again = review(request(upstream, setup, ReviewOrigin.REQUEST, UUID.randomUUID(), null));
+        var again = review(request(upstream, setup, UUID.randomUUID(), null));
 
         assertThat(awaitClosed(again)).as("%s", sandbox.calls).containsEntry("status", "COMPLETE");
         assertThat(pairs(again, merge))
@@ -173,7 +156,7 @@ class SetupReviewRequestsIntegrationTest extends ScanEndToEndFixtures {
         sandbox.judgeFiles((slug, path) -> Judgement.met());
         sandbox.judgeRepository(slug -> Judgement.couldNotDetermine("Which checks must pass before a merge?"));
 
-        var undetermined = review(request(open, openSetup, ReviewOrigin.REQUEST, UUID.randomUUID(), null));
+        var undetermined = review(request(open, openSetup, UUID.randomUUID(), null));
 
         assertThat(awaitClosed(undetermined)).as("%s", sandbox.calls).containsEntry("status", "COMPLETE");
         assertThat(pairs(undetermined, openMerge))
@@ -190,7 +173,7 @@ class SetupReviewRequestsIntegrationTest extends ScanEndToEndFixtures {
         sandbox.judgeRepository(
                 slug -> Judgement.notMetCiting("A change merges without its checks", "scm.repository.merge-rule"));
 
-        var withheld = review(request(refused, refusedSetup, ReviewOrigin.REQUEST, UUID.randomUUID(), null));
+        var withheld = review(request(refused, refusedSetup, UUID.randomUUID(), null));
 
         assertThat(awaitClosed(withheld)).as("%s", sandbox.calls).containsEntry("status", "PARTIAL");
         assertThat(pairs(withheld, refusedMerge))
@@ -232,7 +215,7 @@ class SetupReviewRequestsIntegrationTest extends ScanEndToEndFixtures {
                 setup(upstream.workspace(), REPOSITORY, "OPERATIONAL", oneFileBudget(), filePractice(upstream), merge);
         sandbox.judgeFiles((slug, path) -> Judgement.met());
 
-        var scan = review(request(upstream, setup, ReviewOrigin.REQUEST, UUID.randomUUID(), null));
+        var scan = review(request(upstream, setup, UUID.randomUUID(), null));
 
         assertThat(awaitClosed(scan)).as("%s", sandbox.calls).containsEntry("status", "PARTIAL");
         assertThat(pairs(scan, merge))
@@ -264,7 +247,7 @@ class SetupReviewRequestsIntegrationTest extends ScanEndToEndFixtures {
                 repositoryPractice(upstream.workspace(), "merge-rule"));
 
         assertRefused(
-                () -> review(request(upstream, setup, ReviewOrigin.REQUEST, UUID.randomUUID(), null)),
+                () -> review(request(upstream, setup, UUID.randomUUID(), null)),
                 ReviewRequestRejected.Reason.ITEM_INELIGIBLE);
         assertThat(reviews(upstream.workspace(), setup)).isEmpty();
     }
@@ -295,12 +278,11 @@ class SetupReviewRequestsIntegrationTest extends ScanEndToEndFixtures {
         sandbox.judgeFiles((slug, path) -> Judgement.met());
         UUID key = UUID.randomUUID();
 
-        var scan = review(request(upstream, setup, ReviewOrigin.REQUEST, key, null));
+        var scan = review(request(upstream, setup, key, null));
 
-        assertThat(review(request(upstream, setup, ReviewOrigin.REQUEST, key, null)))
-                .isEqualTo(scan);
+        assertThat(review(request(upstream, setup, key, null))).isEqualTo(scan);
         assertRefused(
-                () -> review(request(upstream, setup, ReviewOrigin.REQUEST, key, upstream.commit())),
+                () -> review(request(upstream, setup, key, upstream.commit())),
                 ReviewRequestRejected.Reason.REQUEST_CONFLICT);
         assertThat(awaitClosed(scan)).as("%s", sandbox.calls).containsEntry("status", "COMPLETE");
         assertThat(reviews(upstream.workspace(), setup)).containsExactly(scan.id());
@@ -313,43 +295,17 @@ class SetupReviewRequestsIntegrationTest extends ScanEndToEndFixtures {
         UUID setup = setup(upstream.workspace(), REPOSITORY, "OPERATIONAL", BUDGET, filePractice(upstream));
 
         assertRefused(
-                () -> review(request(upstream, setup, ReviewOrigin.REQUEST, UUID.randomUUID(), upstream.commit())),
+                () -> review(request(upstream, setup, UUID.randomUUID(), upstream.commit())),
                 ReviewRequestRejected.Reason.VERSION_CHANGED);
         assertRefused(
                 () -> review(new SetupReviewRequest(
                         upstream.workspace().getId(),
                         setup,
                         new ReviewedItem.RepositoryCommit(upstream.repository().itemId(), "develop", null),
-                        ReviewOrigin.REQUEST,
                         UUID.randomUUID(),
                         accountId(upstream.admin()))),
                 ReviewRequestRejected.Reason.REF_UNSUPPORTED);
         assertThat(reviews(upstream.workspace(), setup)).isEmpty();
-    }
-
-    @Test
-    void shouldRecordNoRequesterWhenTheSetupSchedulesTheReview() throws Exception {
-        var upstream = upstream(Map.of("src/Main.java", "class Main {}\n"));
-        UUID setup = setup(upstream.workspace(), REPOSITORY, "OPERATIONAL", BUDGET, filePractice(upstream));
-        sandbox.judgeFiles((slug, path) -> Judgement.met());
-        UUID key = SetupReviewRequest.scheduleKey(setup, Instant.parse("2026-12-07T06:00:00Z"));
-
-        var scan = review(request(upstream, setup, ReviewOrigin.SCHEDULE, key, null));
-
-        assertThat(review(request(upstream, setup, ReviewOrigin.SCHEDULE, key, null)))
-                .as("a second writer of the same due time")
-                .isEqualTo(scan);
-        assertThat(awaitClosed(scan)).as("%s", sandbox.calls).containsEntry("status", "COMPLETE");
-        assertThat(jdbc.queryForMap(
-                        "SELECT setup_id, origin, requested_by_id, batch_id, request_key FROM review"
-                                + " WHERE id = ? AND workspace_id = ?",
-                        scan.id(),
-                        scan.workspaceId()))
-                .containsEntry("setup_id", setup)
-                .containsEntry("origin", "SCHEDULE")
-                .containsEntry("requested_by_id", null)
-                .containsEntry("batch_id", null)
-                .containsEntry("request_key", key);
     }
 
     @Test
@@ -364,7 +320,7 @@ class SetupReviewRequestsIntegrationTest extends ScanEndToEndFixtures {
         UUID otherWorkspace = setup(elsewhere.workspace(), REPOSITORY, "OPERATIONAL", BUDGET, filePractice(elsewhere));
 
         for (UUID setup : List.of(UUID.randomUUID(), otherWorkspace, removed, turnedOff)) {
-            assertThatThrownBy(() -> review(request(upstream, setup, ReviewOrigin.REQUEST, UUID.randomUUID(), null)))
+            assertThatThrownBy(() -> review(request(upstream, setup, UUID.randomUUID(), null)))
                     .isInstanceOfSatisfying(ReviewRequestRejected.class, refusal -> {
                         assertThat(refusal.reason()).isEqualTo(ReviewRequestRejected.Reason.SETUP_UNAVAILABLE);
                         assertThat(refusal.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
@@ -393,8 +349,7 @@ class SetupReviewRequestsIntegrationTest extends ScanEndToEndFixtures {
                 ReviewRequestRejected.Reason.SETUP_UNSUPPORTED);
 
         refusals.forEach((setup, reason) -> {
-            assertRefused(
-                    () -> review(request(upstream, setup, ReviewOrigin.REQUEST, UUID.randomUUID(), null)), reason);
+            assertRefused(() -> review(request(upstream, setup, UUID.randomUUID(), null)), reason);
             assertThat(reviews(workspace, setup)).isEmpty();
         });
     }
@@ -409,7 +364,6 @@ class SetupReviewRequestsIntegrationTest extends ScanEndToEndFixtures {
                         upstream.workspace().getId(),
                         setup,
                         new ReviewedItem.SubmittedVersion(UUID.randomUUID()),
-                        ReviewOrigin.REQUEST,
                         UUID.randomUUID(),
                         accountId(upstream.admin()))),
                 ReviewRequestRejected.Reason.SETUP_UNSUPPORTED);
@@ -447,15 +401,13 @@ class SetupReviewRequestsIntegrationTest extends ScanEndToEndFixtures {
         return practice(upstream.workspace(), "clear-files", List.of("src/**"), List.of());
     }
 
-    private SetupReviewRequest request(
-            Upstream upstream, UUID setup, ReviewOrigin origin, UUID key, @Nullable String commit) {
+    private SetupReviewRequest request(Upstream upstream, UUID setup, UUID key, @Nullable String commit) {
         return new SetupReviewRequest(
                 upstream.workspace().getId(),
                 setup,
                 new ReviewedItem.RepositoryCommit(upstream.repository().itemId(), null, commit),
-                origin,
                 key,
-                origin == ReviewOrigin.REQUEST ? accountId(upstream.admin()) : null);
+                accountId(upstream.admin()));
     }
 
     private List<@Nullable UUID> reviews(Workspace workspace, UUID setup) {

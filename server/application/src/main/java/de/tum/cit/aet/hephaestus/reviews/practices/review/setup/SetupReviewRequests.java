@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.reviews.practices.review.ReviewRequestRejected;
 import de.tum.cit.aet.hephaestus.reviews.practices.review.ReviewRequestTransactions;
 import de.tum.cit.aet.hephaestus.reviews.practices.review.report.ProblemComparison;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewKind;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewService;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewedItem;
@@ -22,14 +23,12 @@ import de.tum.cit.aet.hephaestus.work.integration.core.spi.TeamItems;
 import de.tum.cit.aet.hephaestus.workspaces.practices.review.setup.ReviewSetupRepository;
 import de.tum.cit.aet.hephaestus.workspaces.practices.review.setup.ReviewSetupRepository.SetupForRequest;
 import de.tum.cit.aet.hephaestus.workspaces.practices.spi.ReviewAudience;
-import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
-import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -101,14 +100,6 @@ public class SetupReviewRequests {
      * @return the new review, or the review that the request key already started
      */
     public UUID request(SetupReviewRequest request) {
-        return request(request, null);
-    }
-
-    /**
-     * As {@link #request(SetupReviewRequest)}, with at most {@code budgetCapUsd} of the setup's budget: what a schedule
-     * has left of the budget that its reviews of one due time share.
-     */
-    public UUID request(SetupReviewRequest request, @Nullable BigDecimal budgetCapUsd) {
         var read = transactions
                 .read(() -> setups.findForRequest(request.workspaceId(), request.setupId())
                         .filter(setup -> setup.enabled() && setup.removedAt() == null)
@@ -131,8 +122,7 @@ public class SetupReviewRequests {
             throw refusal;
         }
         return switch (request.item()) {
-            case ReviewedItem.RepositoryCommit item ->
-                reviews.request(repositoryCommit(request, read, item, budgetCapUsd));
+            case ReviewedItem.RepositoryCommit item -> reviews.request(repositoryCommit(request, read, item));
             case ReviewedItem.SubmittedVersion item -> reviews.request(submittedVersion(request, read, item));
         };
     }
@@ -161,7 +151,7 @@ public class SetupReviewRequests {
                 .itemId(reviewed.itemId())
                 .kind(ReviewKind.ITEM)
                 .version(new ItemVersion(item.versionId().toString(), null))
-                .origin(request.origin())
+                .origin(ReviewOrigin.REQUEST)
                 .requestedById(request.requestedBy())
                 .requestKey(request.requestKey())
                 .requestDigest(digest(request.setupId(), item))
@@ -173,11 +163,7 @@ public class SetupReviewRequests {
                 .build();
     }
 
-    private ReviewRequest repositoryCommit(
-            SetupReviewRequest request,
-            Setup read,
-            ReviewedItem.RepositoryCommit item,
-            @Nullable BigDecimal budgetCapUsd) {
+    private ReviewRequest repositoryCommit(SetupReviewRequest request, Setup read, ReviewedItem.RepositoryCommit item) {
         var setup = read.setup();
         if (!scanScopes.contains(setup.itemKind())) throw ineligible(ReviewRefusal.SETUP_NOT_REPOSITORY);
         switch (setup.audience()) {
@@ -188,15 +174,14 @@ public class SetupReviewRequests {
         }
         var setupBudget = setup.budgetUsd();
         if (setupBudget == null) throw unsupported(ReviewRefusal.SETUP_WITHOUT_BUDGET);
-        var budget = budgetCapUsd == null ? setupBudget : setupBudget.min(budgetCapUsd);
         // A request with no commit pins the head; with a commit, the planner refuses one that is not the head.
         return ReviewRequest.builder()
                 .workspaceId(request.workspaceId())
                 .itemId(item.repositoryItemId())
                 .kind(ReviewKind.SCAN)
-                .origin(request.origin())
+                .origin(ReviewOrigin.REQUEST)
                 .requestedById(request.requestedBy())
-                .budgetUsd(budget)
+                .budgetUsd(setupBudget)
                 .requestKey(request.requestKey())
                 .requestDigest(digest(request.setupId(), item))
                 .practiceIds(read.practiceIds())

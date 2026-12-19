@@ -719,14 +719,10 @@ de.tum.cit.aet.hephaestus.reviews.practices.review.PracticeReviewSettingsService
 
 # Workspaces has no interface with workspaces.practices.review.setup.ReviewSetupRepository yet.
 de.tum.cit.aet.hephaestus.reviews.practices.review.setup.SetupReviewRequests -> de.tum.cit.aet.hephaestus.workspaces.practices.review.setup.ReviewSetupRepository x5
-de.tum.cit.aet.hephaestus.reviews.practices.review.setup.SetupReviewScheduler -> de.tum.cit.aet.hephaestus.workspaces.practices.review.setup.ReviewSetupRepository x3
 de.tum.cit.aet.hephaestus.reviews.practices.review.setup.TeamReviewRequestService -> de.tum.cit.aet.hephaestus.workspaces.practices.review.setup.ReviewSetupRepository x4
 
 # Workspaces has no interface with workspaces.practices.review.setup.ReviewSetupRepository$Offered yet.
 de.tum.cit.aet.hephaestus.reviews.practices.review.setup.TeamReviewRequestService -> de.tum.cit.aet.hephaestus.workspaces.practices.review.setup.ReviewSetupRepository$Offered x1
-
-# Workspaces has no interface with workspaces.practices.review.setup.ReviewSetupRepository$ScheduledSetup yet.
-de.tum.cit.aet.hephaestus.reviews.practices.review.setup.SetupReviewScheduler -> de.tum.cit.aet.hephaestus.workspaces.practices.review.setup.ReviewSetupRepository$ScheduledSetup x16
 
 # Workspaces has no interface with workspaces.practices.review.setup.ReviewSetupRepository$SetupForRequest yet.
 de.tum.cit.aet.hephaestus.reviews.practices.review.setup.SetupReviewRequests -> de.tum.cit.aet.hephaestus.workspaces.practices.review.setup.ReviewSetupRepository$SetupForRequest x8

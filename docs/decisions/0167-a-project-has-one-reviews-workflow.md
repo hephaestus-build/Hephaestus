@@ -8,6 +8,7 @@
 **Amends:** [ADR 0085](0085-an-observation-has-one-of-four-outcomes-and-standing-reads-the-newest-decision.md), [ADR 0125](0125-hephaestus-is-never-a-performance-instrument.md), [ADR 0160](0160-a-sealed-review-hands-off-to-the-mentor.md), [ADR 0164](0164-staff-see-no-private-content-and-support-starts-with-the-person.md), [ADR 0165](0165-a-team-reviews-immutable-submitted-versions-within-its-own-scope.md)
 
 **Amended by:** The [amendment of 2026-12-07](#amendment-of-2026-12-07-only-current-team-members-read-team-reviews) (accepted, Felix 2026-12-07, voice): only current team members read team reviews.
+The [amendment of 2026-12-19](#amendment-of-2026-12-19-the-recurring-check-is-the-one-scheduler) (accepted, the coordinator): the recurring check is the one scheduler, and a review setup is a team's choice of practices.
 
 **Builds on:** [ADR 0090](0090-a-review-cites-only-captured-bytes-and-admission-verifies-each-citation-once.md), [ADR 0127](0127-every-record-and-route-resolves-to-concrete-readers.md)
 
@@ -232,3 +233,37 @@ Nothing is deleted. When team mentoring is on again, each reader reads as before
 - A member's own conversation stays readable, as their export does.
 
 **Confirmation:** `TeamContentCanarySweepIntegrationTest` reads every GET route as five readers with team mentoring on, off and on again. While off, no route serves the team's content, except a member's own data. Each route answers a team member as it answers a reader of the same role outside the team. `TeamAudienceReadersArchTest` checks that only the withdrawal asks the audience of a person's own words.
+
+## Amendment of 2026-12-19: the recurring check is the one scheduler
+
+**Status of this amendment:** Accepted (the coordinator, 2026-12-19).
+
+No production code ever created a review setup for a repository outside a team, so the scheduler of setups had nothing to start.
+The recurring check already schedules pull requests, issues and repositories.
+A move of repositories to setups would keep two schedulers.
+It would also put their new observations in another setup lineage, and the last scan's problems would stay open beside the new ones.
+
+- **Decision 9: one scheduler.** The recurring check is the only writer of `SCHEDULE` reviews. No setup schedules a review.
+  The setup scheduler and its setting are deleted. No schedule moves, so no cutover and no rollback proof is necessary.
+- **Decision 1: a setup is a team's choice of practices.** A person starts each review of a setup, so `SetupReviewRequest` has no `origin`, and its requester is required.
+  An `OPERATIONAL` review of a repository needs no setup. An admin or the recurring check starts it with a `ReviewRequest`.
+  Its practices, its budget and its history are those of today's scans.
+- **Decision 4: the scan routes go.** The report of a repository review, its files, its problems and its SARIF are parts of the review that `ReviewDetailDTO` shows.
+  They move to the routes of reviews. `ScanSummaryDTO` and `ScanDetailDTO` are deleted.
+- **Decision 5: a practice of the repository needs no setup.** It runs in each review of a repository, beside the practices of the files.
+- **Decision 6: a comparison names two changes.** They are the version and the setup. Nothing pins evidence from outside the commit, so the evidence was always unknown.
+  The comparison can name it again when a source pins it.
+
+**What replaces what.** These clauses no longer apply:
+
+- In decision 1: the `SCHEDULE` origin of a setup's review, and the key that the scheduler derives from a setup and a due time.
+- In decision 4: "The schedule of a setup extends `ReviewScheduleDTO`", and the sentence that keeps the scan routes until the cutover.
+- In § Consequences: the line on a scheduled and a requested review of one setup, and the line on the proofs of the cutover.
+- In § Confirmation: the proof of the cutover, and "with other CI evidence" in the parity proof.
+
+**Order of the work.** The first change deletes the setup scheduler. Later changes of [#5464](https://github.com/hephaestus-build/Hephaestus/issues/5464) build decisions 4, 5 and 6 as this amendment states them.
+Until then, the scan routes answer, a practice of the repository waits for a setup, and the comparison shows the unknown evidence.
+
+**Confirmation of this amendment:** `RepositoryReviewHistoryIntegrationTest`.
+The recurring check and a request review one commit. Both judge it alike and share one history, also when the budget ends early.
+The same test reads a `TEAM` review of a repository as a member, as an admin outside the team and as a member of no team.
