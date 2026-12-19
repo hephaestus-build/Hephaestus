@@ -95,6 +95,7 @@ import {
 } from "./pi-provider.ts";
 import {
 	ANSWER_TOOL,
+	QUESTION_PROMPT,
 	answerOf,
 	answerToolSchema,
 	checkRefusal,
@@ -106,6 +107,7 @@ import {
 } from "./pi-question-review.ts";
 import {
 	CONVERSATION_THREAD,
+	CITE_THE_BRIEF,
 	citationCorrectionExample,
 	citesReviewedTurn,
 	normalizeSubmission,
@@ -402,11 +404,28 @@ const CORRECTION_ASKS: Readonly<Record<string, string>> = {
 		'The capture did not read the content that the refusal names. Keep the claim only for the text that was read: name that content as the limit in evidence.search.boundary of a search that consulted the source and in the summary or the problem\'s explanation, for example "among the text on the board (images were not read)". Or submit COULD_NOT_DETERMINE, with an open question that names that content as a limit of this review.',
 };
 
-function correctionText(refusals: ResultCheck["refusals"]): string {
+/** The asks that differ for a question session, which cannot search and gives an answer, not a result. */
+const QUESTION_CORRECTION_ASKS: Readonly<Record<string, string>> = {
+	...CORRECTION_ASKS,
+	met_on_incomplete_capture:
+		"The capture left part of the work out or is partial, so no answer can speak for all of it or say that something is absent from it. Either remove the words that speak for the whole (every, each, all, only, no, none) and claim only what the cited lines show; or answer open, and name the left-out content in nextStep.",
+	absence_not_searched:
+		"You cannot search the repository. Claim only what the brief shows, or answer open.",
+	absence_hits_unexplained:
+		"You cannot search the repository. Claim only what the brief shows, or answer open.",
+	absence_unbounded:
+		"The capture did not read the content that the refusal names, so do not say that the work lacks something which that content could hold. Claim only what the cited lines show; or answer open, and name that content in nextStep.",
+};
+
+function correctionText(refusals: ResultCheck["refusals"], briefOnly: boolean): string {
+	const askOf = briefOnly ? QUESTION_CORRECTION_ASKS : CORRECTION_ASKS;
 	const named = refusals.map((refusal) => `\`${refusal.reason}\`: ${refusal.message}`).join("; ");
-	const asks = [...new Set(refusals.map((refusal) => CORRECTION_ASKS[refusal.reason]))]
+	const asks = [...new Set(refusals.map((refusal) => askOf[refusal.reason]))]
 		.filter((ask) => ask !== undefined)
 		.join(" ");
+	if (briefOnly) {
+		return `admission would withhold the result of this answer — ${named}. ${asks}`;
+	}
 	return `admission would withhold this result — ${named}. ${asks} This is the one correction: submit the corrected result now. If admission refuses the result that this practice keeps, the practice is withheld.`;
 }
 
@@ -763,6 +782,11 @@ ${subject} Each captured record keeps the attribution it was captured with: its 
 `;
 }
 
+/** How a question session starts. It gets no task prompt: that one asks for a result through the governed tools. */
+function questionOpening(brief: string): string {
+	return `${brief}\n\n`;
+}
+
 // An error that the runner has no class for.
 const FATAL_EXIT = 2;
 
@@ -962,6 +986,13 @@ async function runReview(): Promise<void> {
 		const practice = practiceIndex.find((entry) => entry.slug === slug);
 		// A search that must be exhaustive over a source has to be able to read it.
 		return new Set([...(practice?.readsSources ?? []), ...(practice?.exhaustiveSources ?? [])]);
+	}
+
+	/** A scan has no questions: the server refuses them, and this keeps a scan's review its own. */
+	function questionsOf(slug: string): readonly PracticeQuestion[] | undefined {
+		return assignedInputs.get(slug)?.scope.kind === "SCAN"
+			? undefined
+			: practiceIndex.find((practice) => practice.slug === slug)?.questions;
 	}
 
 	function declaredSourcesOf(slug: string | null): DeclaredSources {
@@ -1238,7 +1269,7 @@ async function runReview(): Promise<void> {
 		return reviewState.size > 0;
 	}
 
-	function orchestratorWithPaths(text: string): string {
+	function promptWithPaths(text: string): string {
 		const {
 			contextRoot,
 			repositoryRoot,
@@ -1295,6 +1326,7 @@ async function runReview(): Promise<void> {
 			headRevision:
 				scan?.headRevision ?? checkoutCommit ?? readChange(INPUT_PATHS.contextRoot)?.head ?? null,
 			...(scan === null ? {} : { treeSourceFile: scan.treeSourceFile }),
+			...(questionsOf(slug) === undefined ? {} : { briefOnly: true }),
 		};
 	}
 
@@ -1401,6 +1433,8 @@ async function runReview(): Promise<void> {
 		signal: AbortSignal,
 	): Promise<Validated> {
 		const notes: string[] = [];
+		// A question session cannot read more, so no refusal of its result tells it to.
+		const briefOnly = questionsOf(slug) !== undefined;
 		const submission = normalizeSubmission(
 			raw,
 			notes,
@@ -1414,7 +1448,7 @@ async function runReview(): Promise<void> {
 			validateEvidenceSources(submission, availableSourceKinds, sourceFileSources);
 		} catch (error) {
 			throw new Error(
-				`${errorText(error)}. Correction example: read(${JSON.stringify({ path: taskEnvelope.paths.manifest })}), then cite a captured source listed there.`,
+				`${errorText(error)}. ${briefOnly ? CITE_THE_BRIEF : `Correction example: read(${JSON.stringify({ path: taskEnvelope.paths.manifest })}), then cite a captured source listed there.`}`,
 				{ cause: error },
 			);
 		}
@@ -1472,12 +1506,20 @@ async function runReview(): Promise<void> {
 				});
 		if (unread !== undefined) {
 			askedAboutCheckout.add(unread.kind === undefined ? slug : `${slug}:${unread.kind}`);
-			throw new UnreadEvidenceError(unread.text);
+			throw new UnreadEvidenceError(
+				briefOnly
+					? "the answer says that the repository lacks something beyond the cited lines, and you cannot search it. Claim only what the brief shows, or answer open."
+					: unread.text,
+			);
 		}
 		const parsed = parseCandidate({ ...submission, coverage });
 		if (!parsed.ok) {
 			if (parsed.reasonCode === "met_coverage_incomplete") {
-				throw new UnreadEvidenceError(incompleteCoverageText(coverage, reads, scan));
+				throw new UnreadEvidenceError(
+					briefOnly
+						? `the answer cites a file that the brief does not show whole. ${CITE_THE_BRIEF}`
+						: incompleteCoverageText(coverage, reads, scan),
+				);
 			}
 			throw new Error(`${parsed.reasonCode}: ${parsed.message}`);
 		}
@@ -1510,6 +1552,7 @@ async function runReview(): Promise<void> {
 		signal?: AbortSignal,
 	): Promise<void> {
 		const slug = sessionState().activeReview?.slug;
+		const briefOnly = slug !== undefined && questionsOf(slug) !== undefined;
 		const preparedInput = slug === undefined ? null : `${REVIEW_INPUT_ROOT}/${slug}.json`;
 		if (
 			preparedInput !== null &&
@@ -1535,11 +1578,14 @@ async function runReview(): Promise<void> {
 				commit === undefined
 					? -1
 					: (text?.split("\n").findIndex((textLine) => textLine.includes(commit)) ?? -1);
+			const readCommits = briefOnly
+				? CITE_THE_BRIEF
+				: `Read the captured commit record, for example read(${JSON.stringify({ path: recordPath ?? `${taskEnvelope.paths.contextRoot}/commits.json` })}), then quote its exact text.`;
 			const example =
 				recordPath !== undefined && commit !== undefined && line >= 0
 					? `Corrected citation example: ${JSON.stringify({ path: recordPath, startLine: line + 1, quote: commit })}. ` +
 						"Cite the captured commit record for commit facts. Reassess your claim against that record."
-					: `Read the captured commit record, for example read(${JSON.stringify({ path: recordPath ?? `${taskEnvelope.paths.contextRoot}/commits.json` })}), then quote its exact text.`;
+					: readCommits;
 			throw new RefusalError(
 				`A Git log is not the content of ${citation.path}. The captured HEAD identifies the tree. It is not a repository file that can quote Git history. ${example}`,
 			);
@@ -1554,7 +1600,7 @@ async function runReview(): Promise<void> {
 		if ("mismatch" in resolved) {
 			throw new RefusalError(
 				`citation does not match ${citation.path}:${citation.startLine}-${citation.endLine} ` +
-					`(${citation.side ?? "text"}) in '${citation.sourcePath}': ${resolved.mismatch}. ${citationCorrectionExample(citation, typeof content === "string" ? content : null)}`,
+					`(${citation.side ?? "text"}) in '${citation.sourcePath}': ${resolved.mismatch}. ${citationCorrectionExample(citation, typeof content === "string" ? content : null, briefOnly)}`,
 			);
 		}
 		const cited = `${citation.path}:${citation.startLine}-${citation.endLine}`;
@@ -2036,7 +2082,7 @@ async function runReview(): Promise<void> {
 		const undeclared = undeclaredCitedKinds(candidate, readable);
 		return undeclared.length === 0
 			? null
-			: `the result cites or consulted ${undeclared.map((kind) => `\`${kind}\``).join(", ")}, which ${slug} does not declare. Cite only: ${[...readable].toSorted().join(", ")}.`;
+			: `the result cites or consulted ${undeclared.map((kind) => `\`${kind}\``).join(", ")}, which ${slug} does not declare. ${questionsOf(slug) === undefined ? `Cite only: ${[...readable].toSorted().join(", ")}.` : CITE_THE_BRIEF}`;
 	}
 
 	async function record(raw: unknown): Promise<Recorded> {
@@ -2192,7 +2238,7 @@ async function runReview(): Promise<void> {
 		const codes = [...new Set(check.refusals.map((refused) => refused.reason))];
 		runnerDebug.corrections = { ...runnerDebug.corrections, [slug]: codes };
 		diagnose("practice.corrected_once", { practice: practiceAt(slug), refused: codes.length });
-		return correctionText(check.refusals);
+		return correctionText(check.refusals, questionsOf(slug) !== undefined);
 	}
 
 	function persistRecordedNotes(): void {
@@ -2468,13 +2514,14 @@ async function runReview(): Promise<void> {
 				.join(", ");
 			return `- ${questions[at]?.text ?? ""}\n  yes: ${answer.summary} (cites ${cited})`;
 		});
-		return `${openingIfNeeded(brief)}${heading}
+		// Each question has a fresh session, so every turn carries the opening.
+		return `${questionOpening(brief)}${heading}
 
 ${assignmentText(assignedInputs.get(slug))}${criteriaOf([slug])}
 
 ## Question ${index + 1} of ${questions.length}
 ${question.text}
-${answered.length === 0 ? "" : `\n### Answered before, and checked\n${answered.join("\n")}\n`}${correction === null ? "" : `\n### Correction\nThe host refused your last answer to this question: ${correction}\nAnswer it again. This is the only correction of this practice.\n`}
+${answered.length === 0 ? "" : `\n### Answered before, and checked\n${answered.join("\n")}\n`}${correction === null ? "" : `\n### Correction\nThe host refused your last answer to this question: ${correction}\nAnswer it again from the brief alone. This is the only correction of this practice.\n`}
 Answer only this question, with ${ANSWER_TOOL}, from the lines of the brief. Quote each line you cite exactly as the brief shows it, without its [L<n>] prefix. Answer yes only when the cited lines show it. Answer no when they show the opposite, and name the one change that would make it yes. Answer open when they do not settle it, and name the evidence that would. Answer inapplicable only for the first question, when the work lacks the subject that the criteria require, and quote those words of the criteria as the prerequisite. The host derives the result from your answers.`;
 	}
 
@@ -2858,9 +2905,13 @@ Answer only this question, with ${ANSWER_TOOL}, from the lines of the brief. Quo
 			.map((slug) => {
 				const criteria = criteriaFileOf(slug) ?? "(criteria file missing)";
 				const exhaustive = [...(practiceExhaustiveSources.get(slug) ?? [])];
+				const rule =
+					questionsOf(slug) === undefined
+						? "an absence claim must have searched all of them"
+						: "say that something is absent only when none of them shows it";
 				const scope =
 					exhaustive.length > 0
-						? `Exhaustive sources (an absence claim must have searched all of them): ${exhaustive.join(", ")}.\n\n`
+						? `Exhaustive sources (${rule}): ${exhaustive.join(", ")}.\n\n`
 						: "";
 				return `### Practice \`${slug}\`\n${scope}${criteria}`;
 			})
@@ -3005,7 +3056,8 @@ ${callBudgetText(PER_PRACTICE_WORK)}`;
 		).getSettings();
 		// Disable instruction discovery; load only the server-staged orchestrator (see pi-agent-sandbox.ts).
 		const orchestratorPath = `${AGENT_DIR}/AGENTS.md`;
-		const orchestrator = orchestratorWithPaths(readFileSync(orchestratorPath, "utf8"));
+		const orchestrator = promptWithPaths(readFileSync(orchestratorPath, "utf8"));
+		const questionPrompt = promptWithPaths(QUESTION_PROMPT);
 		const modelRuntime = await ModelRuntime.create({
 			authPath: `${AGENT_DIR}/auth.json`,
 			modelsPath: `${AGENT_DIR}/models.json`,
@@ -3218,11 +3270,12 @@ ${callBudgetText(PER_PRACTICE_WORK)}`;
 		const allSlugs = loadPracticeSlugs();
 		practiceCoverageLedger = new PracticeCoverageLedger(PRACTICE_COVERAGE_PATH, allSlugs);
 		persistRecordedNotes();
-		// One brief for each declared set: practices that declare the same sources share its bytes.
+		// One brief for each declared set and kind of session: practices that share both share its bytes.
 		const briefs = new Map<string, ReturnType<typeof buildBrief>>();
 		function briefOf(slug: string): ReturnType<typeof buildBrief> {
 			const declared = declaredOf(slug);
-			const key = JSON.stringify([...declared].toSorted());
+			const asksQuestions = questionsOf(slug) !== undefined;
+			const key = JSON.stringify([asksQuestions, ...[...declared].toSorted()]);
 			const known = briefs.get(key);
 			if (known !== undefined) {
 				return known;
@@ -3233,7 +3286,12 @@ ${callBudgetText(PER_PRACTICE_WORK)}`;
 					contextRoot: taskEnvelope.paths.contextRoot,
 					repositoryRoot: taskEnvelope.paths.repositoryRoot,
 				},
-				{ declared, fileKinds: sourceFileSources, available: availableSourceKinds },
+				{
+					declared,
+					fileKinds: sourceFileSources,
+					available: availableSourceKinds,
+					...(asksQuestions ? { briefOnly: { partialKinds: partialSourceKinds } } : {}),
+				},
 			);
 			briefs.set(key, built);
 			return built;
@@ -3256,19 +3314,32 @@ ${callBudgetText(PER_PRACTICE_WORK)}`;
 			process.exit(1);
 		}
 
+		/** What a practice's session is told before its turn: the system prompt, and the start of the first message. */
+		function openingOf(practice: string | null) {
+			if (practice === null) {
+				return { system: orchestrator, text: "", cacheBoundaries: [] };
+			}
+			const { text: brief, cacheBoundaries } = briefOf(practice);
+			const [system, text] =
+				questionsOf(practice) === undefined
+					? [orchestrator, assessmentOpening(brief)]
+					: [questionPrompt, questionOpening(brief)];
+			const briefStart = text.indexOf(brief);
+			return { system, text, cacheBoundaries: cacheBoundaries.map((end) => briefStart + end) };
+		}
+
 		const cacheConfig = providerConfig;
 		function assessmentExtensions() {
 			const scope = sessionState();
 			const practice = scope.activePractice;
+			const opening = openingOf(practice);
 			const cacheExtension = assessmentCacheExtension(
 				cacheConfig,
 				modelRuntime,
-				practice === null ? "" : assessmentOpening(briefOf(practice).text),
+				opening.text,
 				taskEnvelope.workspaceId,
 				taskEnvelope.jobId,
-				practice === null
-					? []
-					: briefOf(practice).cacheBoundaries.map((end) => prompt.length + 2 + end),
+				opening.cacheBoundaries,
 			);
 			const practiceId =
 				practice === null
@@ -3328,7 +3399,7 @@ ${callBudgetText(PER_PRACTICE_WORK)}`;
 					modelRuntime,
 					model,
 					thinkingLevel,
-					systemPrompt: orchestrator,
+					systemPrompt: openingOf(sessionState().activePractice).system,
 					tools,
 					customTools: sessionTools.map((tool) => ({
 						...tool,
@@ -3486,6 +3557,7 @@ ${callBudgetText(PER_PRACTICE_WORK)}`;
 				practiceAt,
 				programOf,
 				briefOf,
+				questionsOf,
 				sourcesForPractice,
 				requiredSourcesOf,
 				jobFiles,

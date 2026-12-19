@@ -101,7 +101,13 @@ export interface CitationSources {
 	repositoryRoot: string;
 	headRevision: string | null;
 	treeSourceFile?: string;
+	/** Set for a session without read tools: a refusal of its citation names no read. */
+	briefOnly?: true;
 }
+
+/** How a session without read tools repairs a citation. */
+export const CITE_THE_BRIEF =
+	"Cite a record by the path in its heading in the brief, or a changed file by its path in the diff, with the line numbers and the exact text shown there.";
 
 export interface CitationRepairs {
 	sources?: CitationSources;
@@ -496,6 +502,12 @@ export function normalizeCitation(
 		}
 		return normalizedCitationFields(fields, which, repairs);
 	} catch (error) {
+		if (repairs.sources?.briefOnly) {
+			throw new Error(
+				`${error instanceof Error ? error.message : String(error)}. ${CITE_THE_BRIEF}`,
+				{ cause: error },
+			);
+		}
 		const fields = isRecord(raw) ? raw : {};
 		let path = trimmedText(fields.path) || trimmedText(fields.sourcePath);
 		const line = citedLine(fields.startLine);
@@ -856,7 +868,11 @@ const MISMATCH_EXCERPT_CHARS = 160;
 const NO_QUOTE = "the citation has no quote; quote the cited text verbatim";
 
 /** An example uses captured bytes, never invented replacement evidence. */
-export function citationCorrectionExample(citation: Citation, content: string | null): string {
+export function citationCorrectionExample(
+	citation: Citation,
+	content: string | null,
+	briefOnly = false,
+): string {
 	let example: Citation | undefined;
 	if (content !== null && citation.sourceKind === DIFF_SOURCE) {
 		const lines = annotatedDiff(content);
@@ -894,6 +910,9 @@ export function citationCorrectionExample(citation: Citation, content: string | 
 	}
 	if (example !== undefined && example.quote.length <= CANDIDATE_LIMITS.quoteChars) {
 		return `Corrected citation example: ${JSON.stringify(example)}. Use this text only if it supports your claim.`;
+	}
+	if (briefOnly) {
+		return `${CITE_THE_BRIEF} Remove the claim if no text in the brief supports it.`;
 	}
 	const root =
 		citation.sourceKind === TREE_SOURCE
