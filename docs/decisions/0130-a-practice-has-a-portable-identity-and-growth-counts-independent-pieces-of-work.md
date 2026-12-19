@@ -54,6 +54,9 @@ Option 5.
    Version 7 includes both fields ([ADR 0085](0085-an-observation-has-one-of-four-outcomes-and-standing-reads-the-newest-decision.md), decision 3).
    The upgrade refreshes the stored digests. Existing versions and growth points keep their classes.
    New versions start version 7 classes, even for an unchanged bundled definition. No class spans this change.
+   **Amended 2026-12-19.** Version 8 also includes the questions, only for a definition that has them.
+   Existing versions and growth points keep their classes.
+   The next version of a practice with questions starts a version 8 class. A practice without questions stays in its version 7 class.
 4. **A local practice has no portable identity.** Its key is `local/<workspace>/<practice>`. It never travels.
 5. **A related practice never changes a count.** It is a link for the reader, not a shared total.
 6. **Growth points count pieces of work.**
