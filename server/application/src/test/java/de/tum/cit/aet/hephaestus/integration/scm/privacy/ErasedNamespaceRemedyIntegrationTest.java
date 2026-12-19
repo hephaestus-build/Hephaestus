@@ -181,6 +181,7 @@ class ErasedNamespaceRemedyIntegrationTest extends AbstractWorkspaceIntegrationT
     @Test
     void shouldKeepTheNamespaceOfAnOrganizationThatAnEarlierStepSelected() {
         var selected = mixedWorkspace("selected-organization", true, AccountType.ORG);
+        var live = mixedWorkspace("live-organization", false, AccountType.ORG);
         var pending = mixedWorkspace("pending-organization", true, AccountType.ORG);
         jdbc.update(
                 "INSERT INTO workspace_namespace_erasure_connection(connection_id,workspace_id,created_at)"
@@ -190,12 +191,20 @@ class ErasedNamespaceRemedyIntegrationTest extends AbstractWorkspaceIntegrationT
 
         Long erased = transactions.execute(status -> {
             namespaces.erasePending(pending.workspace());
-            return namespaces.eraseSelected(
-                    new TreeMap<>(Map.of(selected.workspace(), List.of(selected.named()))));
+            return namespaces.eraseSelected(new TreeMap<>(Map.of(
+                    selected.workspace(), List.of(selected.named()), live.workspace(), List.of(live.named()))));
         });
 
         assertThat(erased).isZero();
-        for (var organization : List.of(selected, pending)) {
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM workspace w WHERE w.id = ? AND (w.namespace_erasure_pending_at IS NOT NULL"
+                                + " OR EXISTS (SELECT 1 FROM workspace_namespace_erasure_connection p"
+                                + " WHERE p.workspace_id = w.id))",
+                        Long.class,
+                        live.workspace()))
+                .as("a live organization must not wait for an erasure at its purge")
+                .isZero();
+        for (var organization : List.of(selected, live, pending)) {
             assertThat(workspace(organization.workspace()))
                     .containsEntry("account_login", "legacy-login")
                     .containsEntry("erased", false);

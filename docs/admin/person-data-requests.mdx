@@ -338,7 +338,7 @@ The current release removes the login at the purge. It cannot find these older w
    ORDER BY w.id, c.id;
    ```
 
-   GitLab workspaces are not listed, because Hephaestus does not record whether a GitLab namespace is a person's or a group's ([#6184](https://github.com/hephaestus-build/Hephaestus/issues/6184)).
+   GitLab workspaces are not listed, because a GitLab workspace always belongs to a group.
    The query also lists workspaces that an older erasure renamed to `erased-<id>`. No login matches them, so leave them.
 2. List the GitHub identities that a completed erasure erased, with their host. This query changes nothing:
 

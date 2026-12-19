@@ -52,6 +52,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.mockito.Mock;
@@ -278,6 +280,32 @@ class PatWorkspaceServiceTest extends BaseUnitTest {
         ArgumentCaptor<NewWorkspace> created = ArgumentCaptor.forClass(NewWorkspace.class);
         verify(workspaceCreation).create(created.capture(), any(LongSupplier.class));
         assertThat(created.getValue().accountType()).isEqualTo(AccountType.ORG);
+    }
+
+    /** A person's workspace stored as an organization would keep the person's name after their erasure. */
+    @ParameterizedTest
+    @EnumSource(AccountType.class)
+    void shouldStoreTheRequestedTypeOfAGitHubWorkspace(AccountType type) {
+        when(transactionManager.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
+        Workspace workspace = TestEntities.workspace(14L, "github-type");
+        when(workspaceCreation.create(any(), any())).thenReturn(new Created(14L, workspace));
+
+        service.createWorkspace(
+                new CreateWorkspaceRequestDTO(
+                        "github-type",
+                        "github-type",
+                        "octocat",
+                        type,
+                        IntegrationKind.GITHUB,
+                        "ghp-test",
+                        null,
+                        null,
+                        null),
+                3L);
+
+        ArgumentCaptor<NewWorkspace> created = ArgumentCaptor.forClass(NewWorkspace.class);
+        verify(workspaceCreation).create(created.capture(), any(LongSupplier.class));
+        assertThat(created.getValue().accountType()).isEqualTo(type);
     }
 
     @Test
