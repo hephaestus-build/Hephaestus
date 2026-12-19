@@ -43,8 +43,13 @@ public final class ScriptedGitHub implements ExchangeFunction {
     private final Map<String, String> heads = new ConcurrentHashMap<>();
     private final Map<String, Long> restoreRepositories = new ConcurrentHashMap<>();
     private final Map<String, Long> personComments = new ConcurrentHashMap<>();
+    private final Map<String, String> lostAnswers = new ConcurrentHashMap<>();
 
     private record PendingReview(String parent, String id, String body, String commit, AtomicBoolean submitted) {
+        PendingReview withBody(String edited) {
+            return new PendingReview(parent, id, edited, commit, submitted);
+        }
+
         Map<String, Object> fields() {
             return Map.of(
                     "id",
@@ -86,6 +91,14 @@ public final class ScriptedGitHub implements ExchangeFunction {
         threads.publish(pullRequest(nameWithOwner, number), id, body);
     }
 
+    /**
+     * GitHub carries out the next {@code operation} on a review of this pull request, and its answer
+     * never arrives. Keyed by pull request, so tests that share a context never lose each other's.
+     */
+    public void loseNextAnswer(String operation, String nameWithOwner, int number) {
+        lostAnswers.put(pullRequest(nameWithOwner, number), operation);
+    }
+
     public void restoreRepository(String nameWithOwner, long repositoryId) {
         restoreRepositories.put(nameWithOwner, repositoryId);
     }
@@ -117,6 +130,9 @@ public final class ScriptedGitHub implements ExchangeFunction {
             var matcher = OPERATION.matcher(document.path("query").asString());
             String operation = matcher.find() ? matcher.group(1) : "";
             Object answer = answer(operation, document.path("variables"));
+            var review = reviews.get(document.path("variables").path("reviewId").asString(""));
+            if (review != null && lostAnswers.remove(review.parent(), operation))
+                throw new IllegalStateException("connection reset after GitHub carried out " + operation);
             return ClientResponse.create(HttpStatus.OK)
                     .header("Content-Type", MediaType.APPLICATION_JSON_VALUE)
                     .body(json.writeValueAsString(answer))
@@ -218,6 +234,14 @@ public final class ScriptedGitHub implements ExchangeFunction {
                 if (review.submitted().compareAndSet(false, true))
                     threads.publish(review.parent(), review.id(), review.body());
                 yield data(Map.of("submitPullRequestReview", Map.of("pullRequestReview", review.fields())));
+            }
+            case "UpdateFeedbackReview" -> {
+                var review = reviews.computeIfPresent(
+                        variables.path("id").asString(),
+                        (id, posted) -> posted.withBody(variables.path("body").asString()));
+                if (review == null) yield Map.of("errors", List.of(Map.of("message", "Could not resolve to a node")));
+                if (review.submitted().get()) threads.edit(review.parent(), review.id(), review.body());
+                yield data(Map.of("updatePullRequestReview", Map.of("pullRequestReview", review.fields())));
             }
             default -> Map.of("errors", List.of(Map.of("message", "Unscripted GitHub document " + operation)));
         };
