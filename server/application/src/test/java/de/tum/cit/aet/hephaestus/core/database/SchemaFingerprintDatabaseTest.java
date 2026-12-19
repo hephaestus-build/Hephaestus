@@ -71,6 +71,17 @@ class SchemaFingerprintDatabaseTest {
                     .as("rows, sequence positions, runtime partitions and Liquibase's own tables are not the schema")
                     .isEqualTo(base);
             connection.rollback();
+
+            // pg_upgrade gives functions new identifiers, which are unique only among functions.
+            execute(connection, """
+                    INSERT INTO pg_depend (classid, objid, objsubid, refclassid, refobjid, refobjsubid, deptype)
+                    SELECT 'pg_proc'::regclass, 'kinds'::regclass, 0, 'pg_extension'::regclass, oid, 0, 'e'
+                    FROM pg_extension WHERE extname = 'citext';
+                    """);
+            assertThat(SchemaFingerprint.of(connection))
+                    .as("a table stays when a function of an extension has its identifier")
+                    .isEqualTo(base);
+            connection.rollback();
         }
     }
 
