@@ -29,10 +29,12 @@ import java.time.Instant;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
+import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 import lombok.ToString;
+import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.DynamicUpdate;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
@@ -85,6 +87,15 @@ public class Issue extends BaseGitServiceEntity {
     private @Nullable String body;
 
     private @Nullable String htmlUrl;
+
+    /**
+     * Whether an erasure removed the row's authored text. Only the database writes it: it never clears, and the row
+     * keeps its erased text on every later write (#6208).
+     */
+    @Column(name = "authored_text_erased", nullable = false, insertable = false, updatable = false)
+    @ColumnDefault("false")
+    @Setter(AccessLevel.NONE)
+    private boolean authoredTextErased;
 
     private boolean isLocked;
 

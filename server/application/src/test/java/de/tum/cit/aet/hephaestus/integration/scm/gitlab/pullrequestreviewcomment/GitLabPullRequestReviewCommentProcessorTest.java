@@ -523,6 +523,53 @@ class GitLabPullRequestReviewCommentProcessorTest extends BaseUnitTest {
         verifyNoInteractions(gitLabUserService);
     }
 
+    /** A stored note with no merge request is another merge request's note: neither writer touches it. */
+    @Test
+    void shouldTreatAStoredNoteWithNoMergeRequestAsAnotherMergeRequestsNote() {
+        var row = new PullRequestReviewComment();
+        row.setId(40L);
+        when(commentRepository.findForUpdateByNativeIdAndProviderId(NOTE_NATIVE_ID, PROVIDER_ID))
+                .thenReturn(Optional.of(row));
+
+        assertThat(processor.findOrCreateComment(
+                        buildDiffNoteData("src/Foo.ts", null, null, 42, null, "head-sha", "base-sha", null),
+                        new GitLabPullRequestReviewCommentProcessor.CommentContext(
+                                thread, pr, null, provider, null, null, SCOPE_ID, true, 9_001L)))
+                .isNull();
+        assertThat(processor.withholdErasedNote(NOTE_NATIVE_ID, PROVIDER_ID, pr, SCOPE_ID))
+                .isNull();
+
+        verify(commentRepository, never()).withhold(anyLong());
+        verify(commentRepository, never()).save(any());
+        verifyNoInteractions(eventPublisher, entityManager, gitLabUserService);
+    }
+
+    /**
+     * The caller creates the note's COMMENTED review before the writer checks the author under the lock. When an
+     * erasure committed meanwhile, the writer stores no note and deletes that review, which no note names.
+     */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldDeleteTheReviewItsCallerCreatedWhenTheAuthorIsErasedBeforeTheSave(boolean stored) {
+        when(gitLabUserService.erased(PROVIDER_ID, 9_001L)).thenReturn(true);
+        if (stored) {
+            lockedNote();
+            when(commentRepository.withhold(40L)).thenReturn(1);
+        }
+        when(reviewRepository.deleteEmptyCommented(600L)).thenReturn(1);
+
+        processor.findOrCreateComment(
+                buildDiffNoteData("src/Foo.ts", null, null, 42, null, "head-sha", "base-sha", null),
+                new GitLabPullRequestReviewCommentProcessor.CommentContext(
+                        thread, pr, user(300L), provider, null, review(600L), SCOPE_ID, true, 9_001L));
+
+        verify(commentRepository, never()).save(any());
+        verify(reviewRepository).deleteEmptyCommented(600L);
+        verify(eventPublisher)
+                .publishEvent(argThat((Object event) ->
+                        event instanceof ScmDomainEvent.ReviewDeleted deleted && deleted.reviewId() == 600L));
+    }
+
     /** The hook-level withhold reaches only a note of the hook's merge request. */
     @Test
     void shouldWithholdOnlyANoteOfTheHooksMergeRequest() {

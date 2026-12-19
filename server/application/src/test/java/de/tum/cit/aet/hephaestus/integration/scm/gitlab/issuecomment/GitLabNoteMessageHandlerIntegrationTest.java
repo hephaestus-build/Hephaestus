@@ -4,6 +4,7 @@ import static de.tum.cit.aet.hephaestus.integration.scm.GraphQlResponseStubValid
 import static de.tum.cit.aet.hephaestus.integration.scm.GraphQlResponseStubValidator.assertVendorCouldReturn;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
@@ -70,6 +71,7 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
@@ -77,6 +79,9 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
@@ -371,6 +376,45 @@ class GitLabNoteMessageHandlerIntegrationTest extends BaseIntegrationTest {
         }
 
         /**
+         * A note on a parent that the mirror does not hold yet creates the parent from the note's payload. When the
+         * parent's author is erased and GitLab reports them no longer, the parent names their tombstone and keeps no
+         * words, while the live note keeps its author (#6208).
+         */
+        @ParameterizedTest
+        @ValueSource(strings = {"issue", "mergeRequest", "diff"})
+        void shouldStoreTheParentStubOfAnErasedAuthorWithoutItsWords(String path) throws Exception {
+            commentRepository.deleteAll();
+            issueRepository.deleteAll();
+            long providerId = Objects.requireNonNull(savedProvider.getId());
+            restrict(PARENT_AUTHOR_ID);
+            ObjectNode payload = payload(path, false);
+            ((ObjectNode) payload.get("issue".equals(path) ? "issue" : "merge_request"))
+                    .put("author_id", PARENT_AUTHOR_ID);
+
+            receive(payload);
+
+            int number = "issue".equals(path) ? ISSUE_IID : MR_IID;
+            assertThat(jdbcTemplate.queryForMap(
+                            "SELECT author_id,title,body,html_url,authored_text_erased FROM issue"
+                                    + " WHERE repository_id=? AND number=?",
+                            savedRepo.getId(),
+                            number))
+                    .as("the erased author's parent stub")
+                    .containsEntry("author_id", null)
+                    .containsEntry("title", "Erased work")
+                    .containsEntry("body", null)
+                    .containsEntry("html_url", null)
+                    .containsEntry("authored_text_erased", true);
+            assertThat(jdbcTemplate.queryForMap(
+                            "SELECT id,login FROM \"user\" WHERE native_id=? AND provider_id=?",
+                            PARENT_AUTHOR_ID,
+                            providerId))
+                    .as("the erased author's tombstone")
+                    .satisfies(row -> assertThat(row.get("login")).isEqualTo("erased:" + row.get("id")));
+            assertThat(storedNoteAuthor(path)).isEqualTo(FIXTURE_AUTHOR_LOGIN);
+        }
+
+        /**
          * An earlier release stored note A under its editor, with comment facts in two workspaces, and note B with words
          * but no author. Once GitLab's author of both is erased, the next delivery of each leaves the row with no author
          * and no words, and no workspace keeps a fact of either (#6206). A hook that names the id of note C, stored on
@@ -379,7 +423,6 @@ class GitLabNoteMessageHandlerIntegrationTest extends BaseIntegrationTest {
         @ParameterizedTest
         @ValueSource(strings = {"issue", "mergeRequest"})
         void shouldWithholdEveryStoredNoteOfAnErasedAuthorInEveryWorkspace(String path) throws Exception {
-            long providerId = Objects.requireNonNull(savedProvider.getId());
             long noteA = "issue".equals(path) ? NATIVE_NOTE_ID : NATIVE_MR_NOTE_ID;
             long noteB = noteA + 1_000;
             long noteC = noteA + 2_000;
@@ -403,12 +446,7 @@ class GitLabNoteMessageHandlerIntegrationTest extends BaseIntegrationTest {
             }
             long c = noteOfAnotherRepository(noteC, editor);
             fact(other, editor, c);
-            jdbcTemplate.update(
-                    "INSERT INTO identity_restriction(id,provider_id,provider_user_key,team_key,kind)"
-                            + " VALUES (?,?,?,'','ERASED')",
-                    UUID.randomUUID(),
-                    providerId,
-                    Long.toString(NATIVE_USER_ID));
+            restrict(NATIVE_USER_ID);
 
             for (long note : List.of(noteA, noteB, noteC)) {
                 ObjectNode edit = payload(path, true);
@@ -428,6 +466,17 @@ class GitLabNoteMessageHandlerIntegrationTest extends BaseIntegrationTest {
                             b))
                     .as("no workspace keeps a fact of a withheld note")
                     .isZero();
+            eventListener.clear();
+            ObjectNode again = payload(path, true);
+            ((ObjectNode) again.get("object_attributes")).put("id", noteA);
+            receive(again);
+            assertThat(jdbcTemplate.queryForMap("SELECT author_id, body FROM issue_comment WHERE id=?", a))
+                    .as("note A after a redelivery")
+                    .containsEntry("author_id", null)
+                    .containsEntry("body", null);
+            assertThat(eventListener.inRepository(ScmDomainEvent.CommentAuthorCorrected.class, savedRepo.getId()))
+                    .as("a redelivery publishes no second correction")
+                    .isEmpty();
             assertThat(jdbcTemplate.queryForMap("SELECT author_id, body FROM issue_comment WHERE id=?", c))
                     .as("the note of another repository")
                     .containsEntry("author_id", editor)
@@ -483,6 +532,193 @@ class GitLabNoteMessageHandlerIntegrationTest extends BaseIntegrationTest {
                                 "body", "Other words"));
             });
             return id;
+        }
+
+        /**
+         * A withheld note carries the erased-text mark. A later delivery that names another author, or none, cannot
+         * write the words back, as the erasure and the sweep no longer find a row without an author (#6208).
+         */
+        @ParameterizedTest
+        @CsvSource({
+            "issue, another",
+            "issue, none",
+            "mergeRequest, another",
+            "mergeRequest, none",
+            "diff, another",
+            "diff, none"
+        })
+        void shouldKeepAWithheldNoteBlankWhenALaterDeliveryNamesAnotherAuthorOrNone(String path, String nextAuthor)
+                throws Exception {
+            receive(payload(path, false));
+            restrict(NATIVE_USER_ID);
+            receive(payload(path, true));
+            ObjectNode next = payload(path, true);
+            ObjectNode attributes = (ObjectNode) next.get("object_attributes");
+            if ("none".equals(nextAuthor)) {
+                attributes.remove("author_id");
+            } else {
+                attributes.put("author_id", EDITOR_ID);
+                next.putObject("user")
+                        .put("id", EDITOR_ID)
+                        .put("username", "tutor")
+                        .put("name", "Tutor")
+                        .put("avatar_url", "");
+            }
+
+            receive(next);
+
+            String table = "diff".equals(path) ? "pull_request_review_comment" : "issue_comment";
+            long note = "issue".equals(path) ? NATIVE_NOTE_ID : NATIVE_MR_NOTE_ID;
+            assertThat(jdbcTemplate.queryForMap(
+                            "SELECT author_id, body, authored_text_erased FROM " + table + " WHERE native_id=?", note))
+                    .containsEntry("author_id", null)
+                    .containsEntry("body", null)
+                    .containsEntry("authored_text_erased", true);
+        }
+
+        /**
+         * A diff note of an erased author, stored with its COMMENTED review before the erasure, loses its author, words
+         * and review on the next delivery, and the emptied review goes. A redelivery changes nothing again (#6206).
+         */
+        @Test
+        void shouldWithholdAStoredDiffNoteOfAnErasedAuthorAndDropItsEmptyReview() throws Exception {
+            receive(payload("diff", false));
+            Long review = jdbcTemplate.queryForObject(
+                    "SELECT review_id FROM pull_request_review_comment WHERE native_id=?",
+                    Long.class,
+                    NATIVE_MR_NOTE_ID);
+            assertThat(review).as("the note's COMMENTED review").isNotNull();
+            restrict(NATIVE_USER_ID);
+            eventListener.clear();
+
+            receive(payload("diff", true));
+
+            assertThat(jdbcTemplate.queryForMap(
+                            "SELECT author_id, body, review_id FROM pull_request_review_comment WHERE native_id=?",
+                            NATIVE_MR_NOTE_ID))
+                    .containsEntry("author_id", null)
+                    .containsEntry("body", null)
+                    .containsEntry("review_id", null);
+            assertThat(jdbcTemplate.queryForObject(
+                            "SELECT count(*) FROM pull_request_review WHERE id=?", Long.class, review))
+                    .as("the emptied review")
+                    .isZero();
+            assertThat(eventListener.inRepository(ScmDomainEvent.ReviewCommentAuthorCorrected.class, savedRepo.getId()))
+                    .hasSize(1);
+
+            eventListener.clear();
+            receive(payload("diff", true));
+
+            assertThat(jdbcTemplate.queryForMap(
+                            "SELECT author_id, body FROM pull_request_review_comment WHERE native_id=?",
+                            NATIVE_MR_NOTE_ID))
+                    .as("after a redelivery")
+                    .containsEntry("author_id", null)
+                    .containsEntry("body", null);
+            assertThat(eventListener.inRepository(ScmDomainEvent.ReviewCommentAuthorCorrected.class, savedRepo.getId()))
+                    .as("a redelivery publishes no second correction")
+                    .isEmpty();
+        }
+
+        /**
+         * The writer locks the note before it reads the erasure, on the issue and diff-note webhooks and on the note sync.
+         * An erasure that holds the row when a write arrives makes the write wait, and the write then sees it: it writes
+         * no words and publishes nothing about the note (#6206).
+         */
+        @ParameterizedTest
+        @ValueSource(strings = {"issue", "diff", "sync"})
+        void shouldSeeAnErasureThatHoldsTheNoteWhileTheWriteWaits(String path) throws Exception {
+            boolean diff = "diff".equals(path);
+            receive(payload(diff ? "diff" : "issue", false));
+            String table = diff ? "pull_request_review_comment" : "issue_comment";
+            long row = Objects.requireNonNull(jdbcTemplate.queryForObject(
+                    "SELECT id FROM " + table + " WHERE native_id=?",
+                    Long.class,
+                    diff ? NATIVE_MR_NOTE_ID : NATIVE_NOTE_ID));
+            eventListener.clear();
+            CountDownLatch locked = new CountDownLatch(1);
+            CompletableFuture<@Nullable Boolean> erasure =
+                    CompletableFuture.supplyAsync(() -> transactionTemplate.execute(status -> {
+                        jdbcTemplate.queryForObject(
+                                "SELECT id FROM " + table + " WHERE id=? FOR UPDATE", Long.class, row);
+                        restrict(NATIVE_USER_ID);
+                        jdbcTemplate.update(
+                                "UPDATE " + table + " SET author_id=NULL, body=NULL" + (diff ? ", review_id=NULL" : "")
+                                        + " WHERE id=?",
+                                row);
+                        locked.countDown();
+                        return awaitLockWaiter();
+                    }));
+            assertThat(locked.await(10, TimeUnit.SECONDS)).isTrue();
+
+            switch (path) {
+                case "sync" -> syncNote();
+                case "diff" -> receive(payload("diff", true));
+                default -> receive(payload("issue", true));
+            }
+
+            assertThat(erasure.get(10, TimeUnit.SECONDS))
+                    .as("the write waited for the row lock")
+                    .isTrue();
+            assertThat(jdbcTemplate.queryForMap("SELECT author_id, body FROM " + table + " WHERE id=?", row))
+                    .containsEntry("author_id", null)
+                    .containsEntry("body", null);
+            Long repositoryId = savedRepo.getId();
+            assertThat(eventListener.inRepository(ScmDomainEvent.CommentUpdated.class, repositoryId))
+                    .isEmpty();
+            assertThat(eventListener.inRepository(ScmDomainEvent.CommentAuthorCorrected.class, repositoryId))
+                    .isEmpty();
+            assertThat(eventListener.inRepository(ScmDomainEvent.ReviewCommentEdited.class, repositoryId))
+                    .isEmpty();
+            assertThat(eventListener.inRepository(ScmDomainEvent.ReviewCommentAuthorCorrected.class, repositoryId))
+                    .isEmpty();
+        }
+
+        /** The issue note as a sync reads it, under its author, in the transaction a sync page runs in. */
+        private void syncNote() {
+            var note = new GitLabIssueCommentProcessor.SyncNoteData(
+                    NATIVE_NOTE_ID,
+                    "Words from the sync",
+                    FIXTURE_NOTE_URL,
+                    "gid://gitlab/User/" + NATIVE_USER_ID,
+                    FIXTURE_AUTHOR_LOGIN,
+                    "Author",
+                    null,
+                    null,
+                    false,
+                    "2026-01-31T18:27:14Z",
+                    "2026-02-02T10:00:00Z");
+            transactionTemplate.executeWithoutResult(status -> issueCommentProcessor.processFromSync(
+                    note,
+                    issueRepository.findById(savedIssue.getId()).orElseThrow(),
+                    Objects.requireNonNull(savedProvider.getId()),
+                    workspaceId));
+        }
+
+        /**
+         * Waits until another session waits for a lock that this transaction holds. A timeout rolls this transaction back
+         * and fails the test.
+         */
+        private boolean awaitLockWaiter() {
+            Integer holder = jdbcTemplate.queryForObject("SELECT pg_backend_pid()", Integer.class);
+            await().atMost(Duration.ofSeconds(10))
+                    .until(() -> Objects.requireNonNullElse(
+                                    jdbcTemplate.queryForObject(
+                                            "SELECT count(*) FROM pg_stat_activity WHERE ? = ANY(pg_blocking_pids(pid))",
+                                            Long.class,
+                                            holder),
+                                    0L)
+                            > 0);
+            return true;
+        }
+
+        private void restrict(long nativeId) {
+            jdbcTemplate.update(
+                    "INSERT INTO identity_restriction(id,provider_id,provider_user_key,team_key,kind)"
+                            + " VALUES (?,?,?,'','ERASED')",
+                    UUID.randomUUID(),
+                    savedProvider.getId(),
+                    Long.toString(nativeId));
         }
 
         private void fact(long workspace, long actor, long commentId) {

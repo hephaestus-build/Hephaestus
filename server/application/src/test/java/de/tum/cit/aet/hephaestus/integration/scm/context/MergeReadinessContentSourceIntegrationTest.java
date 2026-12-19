@@ -290,6 +290,52 @@ class MergeReadinessContentSourceIntegrationTest extends AbstractWorkspaceIntegr
         assertThat(entry.path("latestReviews")).isEmpty();
     }
 
+    /**
+     * An erasure leaves an erased person's comment without words on another developer's pull request. The read leaves
+     * the comment out and still gives every pull request (#6208).
+     */
+    @Test
+    void shouldGiveThePullRequestWithoutAnErasedGeneralComment() {
+        PullRequest mr = mergeRequest(course, 27, true, MergeStateStatus.CLEAN, CheckState.SUCCESS, HEAD);
+        erased("issue_comment", note(mr, tutor, "Erased words", at("10:00")).getId());
+        note(mr, tutor, "Please merge after the review.", at("10:01"));
+
+        JsonNode entry = inspect(mr);
+
+        assertThat(entry.path("generalNotes")
+                        .valueStream()
+                        .map(n -> n.path("body").asString()))
+                .containsExactly("Please merge after the review.");
+        assertThat(entry.path("generalNotesStatus").asString()).isEqualTo("COMPLETE");
+    }
+
+    /** The same for an inline comment. Its open thread stays listed, because it still waits for a resolution (#6208). */
+    @Test
+    void shouldGiveTheOpenThreadOfAnErasedInlineCommentWithoutTheComment() {
+        PullRequest mr = mergeRequest(course, 28, true, MergeStateStatus.CLEAN, CheckState.SUCCESS, HEAD);
+        PullRequestReviewThread answered = thread(mr, PullRequestReviewThread.State.UNRESOLVED);
+        erased(
+                "pull_request_review_comment",
+                reply(answered, tutor, "Erased words").getId());
+        reply(answered, student, "I will rename it.");
+        PullRequestReviewThread unanswered = thread(mr, PullRequestReviewThread.State.UNRESOLVED);
+        erased(
+                "pull_request_review_comment",
+                reply(unanswered, tutor, "Erased words").getId());
+
+        JsonNode entry = inspect(mr);
+
+        assertThat(entry.path("threads")
+                        .valueStream()
+                        .map(t -> t.path("state").asString() + " "
+                                + t.path("comments")
+                                        .valueStream()
+                                        .map(c -> c.path("body").asString())
+                                        .toList()))
+                .containsExactly("UNRESOLVED []", "UNRESOLVED [I will rename it.]");
+        assertThat(entry.path("threadsStatus").asString()).isEqualTo("COMPLETE");
+    }
+
     @Test
     void shouldReportAGreenMergeRequestWithNoReviewerNotes() {
         PullRequest mr = mergeRequest(course, 2, true, MergeStateStatus.CLEAN, CheckState.SUCCESS, HEAD);
@@ -1140,6 +1186,15 @@ class MergeReadinessContentSourceIntegrationTest extends AbstractWorkspaceIntegr
         comment.setHtmlUrl(mr.getHtmlUrl() + "#note_" + comment.getNativeId());
         comment.setCreatedAt(Instant.now());
         return reviewCommentRepository.save(comment);
+    }
+
+    /** Leaves the comment as its author's erasure does: no author, no words, and the mark. */
+    private void erased(String table, Long id) {
+        assertThat(jdbcTemplate.update(
+                        "UPDATE " + table
+                                + " SET author_id = NULL, body = NULL, authored_text_erased = TRUE WHERE id = ?",
+                        id))
+                .isEqualTo(1);
     }
 
     /** Records {@code mr} as merged, as a provider sync stores it. */

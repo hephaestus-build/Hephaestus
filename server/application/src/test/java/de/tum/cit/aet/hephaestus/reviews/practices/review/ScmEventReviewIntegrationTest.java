@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
@@ -107,8 +108,14 @@ import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.practices.ReviewOn;
 import de.tum.cit.aet.hephaestus.practices.spi.ReadNeed;
 import de.tum.cit.aet.hephaestus.reviews.agent.adapter.ReviewJobService;
+import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJob;
+import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobAssignments;
+import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobCancellationReason;
+import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobInput;
+import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewMemberAiPolicy;
 import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewMethodVerifier;
 import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewModelBindingsAdapter;
+import de.tum.cit.aet.hephaestus.reviews.agent.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.reviews.practices.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.practices.review.dto.ReviewRequestOutcomeDTO;
 import de.tum.cit.aet.hephaestus.reviews.practices.review.model.Review;
@@ -138,6 +145,7 @@ import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewStart;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewUsageSnapshot;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewWithholdings;
 import de.tum.cit.aet.hephaestus.testconfig.AdmittedReviewJobFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
@@ -319,6 +327,12 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
 
     @Autowired
     ReviewAssignmentQuery assignmentQuery;
+
+    @Autowired
+    ReviewMemberAiPolicy memberAi;
+
+    @Autowired
+    ReviewJobAssignments jobAssignments;
 
     @Autowired
     ReviewRepository reviews;
@@ -575,6 +589,60 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         assertThat(refusal.getBody().getProperties()).containsEntry("label", ReviewRefusal.OUT_OF_REVIEW_SCOPE.label());
         assertThat(jdbc.queryForObject("SELECT count(*) FROM review WHERE workspace_id=?", Long.class, workspace))
                 .isZero();
+    }
+
+    /**
+     * A pull request that arrives after its author's erasure names no author (#6208). A practice about its author has
+     * nobody to be about. A practice about another person still selects it, so the claim must cancel the job.
+     */
+    @ParameterizedTest
+    @CsvSource({"GITHUB,true", "GITLAB,true", "GITHUB,false", "GITLAB,false"})
+    void shouldRunNoReviewOfAPullRequestThatArrivesAfterItsAuthorsErasure(
+            IdentityProviderType provider, boolean authorErased) {
+        var prepared = prepare(provider, false);
+        long workspace = prepared.item().workspaceId();
+        practiceAbout(prepared, "about-its-assignee", AboutRole.ASSIGNEE);
+        var authorId = jdbc.queryForObject(
+                "SELECT author_id FROM issue WHERE id=?",
+                Long.class,
+                prepared.item().sourceId());
+        var author = users.findById(Objects.requireNonNull(authorId)).orElseThrow();
+        var assignee = users.saveAndFlush(TestUserFactory.createUser(
+                nativeId(),
+                "late-assignee-" + UUID.randomUUID(),
+                providers.findById(providerId(author)).orElseThrow()));
+        TestUserFactory.ensureAccountForUser(accounts, identities, assignee);
+        long requester = account(assignee);
+        jdbc.update(
+                "INSERT INTO membership(workspace_id,account_id,role,role_source,joined_at) VALUES (?,?,'MEMBER','PERSON',now())",
+                workspace,
+                requester);
+        if (authorErased) databaseTestUtils.erase(providerId(author), Long.toString(author.getNativeId()), "");
+
+        var late = anotherPullRequest(prepared, 4).item();
+        jdbc.update("INSERT INTO issue_assignee(issue_id,user_id) VALUES (?,?)", late.sourceId(), assignee.getId());
+        var id = service.request(ReviewRequest.builder()
+                .workspaceId(workspace)
+                .itemId(late.itemId())
+                .kind(ReviewKind.ITEM)
+                .version(source.pin(late, null).version())
+                .practiceIds(List.of())
+                .origin(ReviewOrigin.REQUEST)
+                .requestedById(requester)
+                .build());
+
+        assertThat(memberships.findByWorkspaceIdAndReviewIdOrderByPracticeIdAscItemIdAsc(workspace, id))
+                .extracting(ReviewItem::getState, ReviewItem::getReason)
+                .containsExactly(
+                        authorErased
+                                ? tuple(ReviewItemState.WITHHELD, ReviewWithholdings.ROLE_UNAVAILABLE)
+                                : tuple(ReviewItemState.LISTED, null),
+                        tuple(ReviewItemState.LISTED, null));
+        var job = new ReviewJob();
+        RuntimeJobTestData.initialize(job, workspace);
+        var selected = new ReviewJobInput(late.itemId(), assignmentQuery.executable(workspace, id, late.itemId()));
+        assertThat(memberAi.suppressedAssignment(job, jobAssignments.load(workspace, id, selected)))
+                .isEqualTo(authorErased ? ReviewJobCancellationReason.PERSON_DATA_ERASED : null);
     }
 
     private void practiceAbout(Prepared prepared, String slug, AboutRole role) {

@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.core.privacy;
 
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataSelection;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.StillMatchingErasure;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -20,14 +21,21 @@ public record PersonDataStoreReceipt(
      * What an erasure pass still erases with the store's step, or null when the step is done. A step that erases current
      * matches of the frozen scope on every pass erases its whole selection. A receipt covers every row of the selection:
      * also unerased rows, when a server of the previous release ran the step over the whole selection. Without a
-     * receipt, a step erases its unerased rows if a Resume left some, and otherwise its whole selection. The export reads
+     * receipt, a step erases its unerased rows if a Resume left some, and otherwise its whole selection. A step that
+     * re-applies its redaction on retry runs over its whole selection again, also with a receipt, and redacts the rows
+     * that still name the person (#6208). The export reads
      * what such a step will redact by the same rule (#5668).
      */
     static @Nullable PersonDataSelection stillErases(
             PersonDataContributor store, Map<String, PersonDataStoreReceipt> completed, PersonDataSelection selection) {
         if (!store.selectionMustStayUnchanged()) return selection;
-        if (completed.containsKey(store.store())) return null;
+        if (completed.containsKey(store.store())) return reappliesOnRetry(store) ? selection : null;
         return selection.unerased().isEmpty() ? selection : new PersonDataSelection(selection.unerased());
+    }
+
+    /** Whether the store's step runs again after its receipt ({@link StillMatchingErasure#reapplyOnRetry()}). */
+    static boolean reappliesOnRetry(PersonDataContributor store) {
+        return store instanceof StillMatchingErasure stillMatching && stillMatching.reapplyOnRetry();
     }
 
     public static Map<String, Long> counts(ObjectMapper mapper, String json) {

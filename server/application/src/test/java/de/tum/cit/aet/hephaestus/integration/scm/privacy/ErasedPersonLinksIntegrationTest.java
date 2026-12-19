@@ -185,8 +185,7 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
         transactions.executeWithoutResult(status -> {
             pullRequests.process(pullRequest(AFTER_ERASURE), context());
             // Read before the commit, which wakes the restricted-identity sweep, so the sweep did not clear a
-            // merger. The merger trigger clears the erased merger in the upsert's proposed row, and its DO UPDATE
-            // keeps the merger that the erasure cleared.
+            // merger. The DO UPDATE names the bound merger, and the merger trigger clears it there.
             assertThat(item(pullRequestId)).as("the refresh names no merger").containsEntry("merged_by_id", null);
         });
 
@@ -387,13 +386,17 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
             reviewers.put(users.findById(otherUser).orElseThrow(), null);
             pullRequest.replaceRequestedReviewers(reviewers, Instant.now());
             pullRequest.setTitle("A title the session changed");
+            pullRequest.setAdditions(7);
         });
 
         assertThat(assignees(pullRequestId)).containsExactly(otherUser);
         assertThat(reviewers(pullRequestId)).containsExactly(otherUser);
-        assertThat(item(pullRequestId))
+        assertThat(jdbc.queryForObject("SELECT additions FROM issue WHERE id = ?", Integer.class, pullRequestId))
                 .as("the rest of the transaction commits")
-                .containsEntry("title", "A title the session changed");
+                .isEqualTo(7);
+        assertThat(item(pullRequestId))
+                .as("the erased author's title stays erased (#6208)")
+                .containsEntry("title", "Erased work");
     }
 
     @Test
@@ -413,8 +416,8 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
                 .isZero();
         assertThat(count("issue", "merged_by_id", erased)).as("no merger").isZero();
         assertThat(count("issue", "author_id", erased))
-                .as("clearing the merger leaves the author of the item")
-                .isEqualTo(1L);
+                .as("the author trigger, not the merger trigger, clears the author and marks the item (#6208)")
+                .isZero();
         assertThat(count("pull_request_review_thread", "resolved_by_id", erased))
                 .as("no resolver")
                 .isZero();
@@ -471,7 +474,10 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
                     .isEqualTo(1L);
         }
         assertThat(count("issue", "author_id", erased))
-                .as("the sweep clears the merger only, not the author of the item (#6208)")
+                .as("the sweep also redacts the erased author's item (#6208)")
+                .isZero();
+        assertThat(count("issue", "author_id", other))
+                .as("the other person's item keeps its author")
                 .isEqualTo(1L);
         assertThat(sweep.repairAll())
                 .as("a second pass finds nothing to repair")

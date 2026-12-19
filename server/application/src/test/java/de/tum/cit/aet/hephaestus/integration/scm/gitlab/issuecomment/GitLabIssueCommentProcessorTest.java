@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -378,6 +379,61 @@ class GitLabIssueCommentProcessorTest extends BaseUnitTest {
         verifyNoInteractions(entityManager, eventPublisher);
     }
 
+    /** A stored note with no parent is another parent's note: an erased author's hook does not blank it. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldTreatAStoredNoteWithNoParentAsAnotherParentsNote(boolean mergeRequest) {
+        when(gitLabUserService.erased(PROVIDER_ID, AUTHOR_NATIVE_ID)).thenReturn(true);
+        storedParent(mergeRequest);
+        storedNote(null);
+
+        assertThat(process(mergeRequest, event(mergeRequest, EDITOR_NATIVE_ID, AUTHOR_NATIVE_ID, null)))
+                .isNull();
+
+        verify(commentRepository, never()).withhold(anyLong());
+        verifyNoInteractions(entityManager, eventPublisher);
+    }
+
+    /** A note that is withheld already changes nothing and publishes nothing again. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldPublishNothingForANoteThatIsWithheldAlready(boolean mergeRequest) {
+        when(gitLabUserService.erased(PROVIDER_ID, AUTHOR_NATIVE_ID)).thenReturn(true);
+        storedNote(storedParent(mergeRequest));
+        when(commentRepository.withhold(10L)).thenReturn(0);
+
+        assertThat(process(mergeRequest, event(mergeRequest, EDITOR_NATIVE_ID, AUTHOR_NATIVE_ID, null)))
+                .isNull();
+
+        verify(commentRepository).withhold(10L);
+        verifyNoInteractions(entityManager, eventPublisher);
+    }
+
+    /**
+     * A sync of one parent cannot change the note of another, whatever GitLab says of its author: the parent guard runs
+     * before the erased check and before any write.
+     */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldNotTouchASyncedNoteOfAnotherParent(boolean erasedAuthor) {
+        Issue parent = syncParent();
+        Issue other = new Issue();
+        other.setId(999L);
+        storedNote(other);
+        lenient()
+                .when(gitLabUserService.isErased(any(GitLabUserLookup.class), eq(PROVIDER_ID)))
+                .thenReturn(erasedAuthor);
+
+        assertThat(processor.processFromSync(
+                        syncNote("gid://gitlab/User/" + AUTHOR_NATIVE_ID), parent, PROVIDER_ID, SCOPE_ID))
+                .isNull();
+
+        verify(gitLabUserService, never()).isErased(any(GitLabUserLookup.class), anyLong());
+        verify(commentRepository, never()).withhold(anyLong());
+        verify(commentRepository, never()).save(any(IssueComment.class));
+        verifyNoInteractions(entityManager, eventPublisher);
+    }
+
     /** The sync locks the stored note, then checks the author, then withholds it, as the webhook does (#6206). */
     @Test
     void shouldWithholdAStoredNoteWhenASyncNamesAnErasedAuthor() {
@@ -392,6 +448,7 @@ class GitLabIssueCommentProcessorTest extends BaseUnitTest {
                 .isNull();
 
         var order = inOrder(commentRepository, gitLabUserService, entityManager);
+        order.verify(gitLabUserService).findOrCreateUser(any(GitLabUserLookup.class), eq(PROVIDER_ID));
         order.verify(commentRepository).findForUpdateByNativeIdAndProviderId(NOTE_ID, PROVIDER_ID);
         order.verify(gitLabUserService).isErased(any(GitLabUserLookup.class), eq(PROVIDER_ID));
         order.verify(commentRepository).withhold(10L);
@@ -599,7 +656,7 @@ class GitLabIssueCommentProcessorTest extends BaseUnitTest {
     }
 
     /** A stored note of the parent, which the processor locks. */
-    private IssueComment storedNote(Issue parent) {
+    private IssueComment storedNote(@Nullable Issue parent) {
         IssueComment stored = new IssueComment();
         stored.setId(10L);
         stored.setNativeId(NOTE_ID);

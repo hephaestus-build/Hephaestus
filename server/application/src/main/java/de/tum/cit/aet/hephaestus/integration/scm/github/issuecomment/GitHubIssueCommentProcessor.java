@@ -260,9 +260,10 @@ public class GitHubIssueCommentProcessor extends BaseGitHubProcessor {
         // Set issue relationship
         comment.setIssue(issue);
 
-        // Link author if present and not already set
-        if (dto.author() != null && comment.getAuthor() == null) {
-            User author = findOrCreateUser(dto.author(), providerId);
+        // Link author if present and not already set. A marked row takes none: the trigger discards it, so the
+        // event must not name it (#6208).
+        if (dto.author() != null && comment.getAuthor() == null && !comment.isAuthoredTextErased()) {
+            User author = findOrCreateAuthor(dto.author(), providerId);
             if (author != null) {
                 comment.setAuthor(author);
                 changedFields.add("author");
@@ -525,7 +526,7 @@ public class GitHubIssueCommentProcessor extends BaseGitHubProcessor {
 
         // Author
         if (dto.author() != null) {
-            User author = findOrCreateUser(dto.author(), Objects.requireNonNull(context.providerId()));
+            User author = findOrCreateAuthor(dto.author(), Objects.requireNonNull(context.providerId()));
             issue.setAuthor(author);
         }
 

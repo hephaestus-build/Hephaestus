@@ -223,6 +223,13 @@ public class GitHubPullRequestReviewProcessor extends BaseGitHubProcessor {
             return review;
         }
         boolean wasSubmitted = review.getSubmittedAt() != null && review.getState() != PullRequestReview.State.PENDING;
+        // A row with no author takes the payload's, before the words, so the item trigger sees an erased author in the
+        // same write and keeps no words (#6208). A marked row takes none: the trigger discards it, so the event must
+        // not name it.
+        if (review.getAuthor() == null && !review.isAuthoredTextErased() && dto.author() != null) {
+            User author = findOrCreateAuthor(dto.author(), Objects.requireNonNull(context.providerId()));
+            if (author != null) review.setAuthor(author);
+        }
         review.setBody(dto.body());
         if (dto.submittedAt() != null) review.setSubmittedAt(dto.submittedAt());
         if (dto.state() != null) {
@@ -288,7 +295,7 @@ public class GitHubPullRequestReviewProcessor extends BaseGitHubProcessor {
         review.setAuthorCanPushToRepository(dto.authorCanPushToRepository());
 
         if (dto.author() != null) {
-            User author = findOrCreateUser(dto.author(), Objects.requireNonNull(context.providerId()));
+            User author = findOrCreateAuthor(dto.author(), Objects.requireNonNull(context.providerId()));
             if (author != null) {
                 review.setAuthor(author);
             }
@@ -403,7 +410,7 @@ public class GitHubPullRequestReviewProcessor extends BaseGitHubProcessor {
 
         // Link author
         if (dto.author() != null) {
-            User author = findOrCreateUser(dto.author(), Objects.requireNonNull(context.providerId()));
+            User author = findOrCreateAuthor(dto.author(), Objects.requireNonNull(context.providerId()));
             pr.setAuthor(author);
         }
 
