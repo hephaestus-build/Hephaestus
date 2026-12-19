@@ -54,7 +54,8 @@ export function sendSelection() {
 	const [only] = selection;
 	send({
 		type: "selection",
-		summary: summarizeSelection(selection),
+		// The Design capture is a later unit (PLUGIN-DESIGN § 8, F3).
+		summary: figma.editorType === "figjam" ? summarizeSelection(selection) : { kind: "NOT_FIGJAM" },
 		relaunch:
 			withRelaunch && selection.length === 1 && only !== undefined && hasReviewRelaunch(only),
 	});
@@ -241,14 +242,7 @@ export async function openPanel({ relaunch }: { relaunch: boolean }): Promise<vo
 			return;
 		}
 		const read = readSelection();
-		// The Design capture is a later unit (PLUGIN-DESIGN § 8, F3).
-		send({
-			type: "preview",
-			result:
-				figma.editorType === "figjam"
-					? figjamPreview(read, preview(read.nodes, message))
-					: { kind: "NOT_FIGJAM" },
-		});
+		send({ type: "preview", result: figjamPreview(read, preview(read.nodes, message)) });
 	}
 
 	figma.on("selectionchange", sendSelection);

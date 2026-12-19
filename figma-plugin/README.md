@@ -1,6 +1,6 @@
 # Figma plugin
 
-The Hephaestus host for FigJam and Figma Design.
+The Hephaestus host for FigJam.
 After you connect, the panel previews your FigJam selection locally.
 The plugin sends the selection only when you choose **Get feedback**.
 It then reads your team's review of that work and shows it in the panel.
@@ -30,7 +30,8 @@ Use the Figma desktop app. The browser version of Figma cannot import a developm
 The manifest has the ID that Figma assigned to the plugin. The three builds share that ID, so import one folder at a time. Do not edit the built manifest: build again instead.
 After a new build into the same folder, Figma runs the new files the next time you open the plugin.
 
-The plugin works in FigJam and Figma Design. It does not support Figma Slides or Figma Buzz: it cannot capture their content for a review.
+The plugin captures work only in FigJam. It also opens in Figma Design, but there it only says to open a FigJam board.
+It does not open in Figma Slides or Figma Buzz.
 
 ## Put the launcher card on a FigJam board
 

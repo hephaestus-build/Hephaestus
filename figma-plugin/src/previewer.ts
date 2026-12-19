@@ -22,10 +22,9 @@ export function figjamPreview(
 		readonly widened: boolean;
 	},
 	documents: PreviewDocuments,
-): { kind: "DOCUMENT"; root?: string; widened?: boolean } & PreviewDocuments {
+): { root?: string; widened?: boolean } & PreviewDocuments {
 	const [only] = read.nodes;
 	return {
-		kind: "DOCUMENT",
 		...(read.nodes.length === 1 && only !== undefined && TAGGABLE.has(only.type)
 			? { root: only.id }
 			: {}),

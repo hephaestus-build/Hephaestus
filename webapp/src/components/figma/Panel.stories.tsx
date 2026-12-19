@@ -23,6 +23,7 @@ const meta = preview.meta({ parameters: { layout: "centered" } });
 
 type State =
 	| "connect"
+	| "design"
 	| "ready"
 	| "versions"
 	| "relaunch"
@@ -106,7 +107,8 @@ function panel(state: State, dark = false) {
 	}
 	const action = byId("session-action", HTMLButtonElement, root);
 	action.hidden = false;
-	if (state !== "connect") {
+	byId("editor-note", HTMLElement, root).hidden = state !== "design";
+	if (state !== "connect" && state !== "design") {
 		action.textContent = "Sign out";
 		byId("session-status", HTMLElement, root).textContent = "Connected to Hephaestus";
 	}
@@ -188,6 +190,7 @@ function drawReview(
 	};
 	const messages = {
 		connect: "",
+		design: "",
 		empty: "",
 		ready: "",
 		versions: "",
@@ -207,7 +210,7 @@ function drawReview(
 		root,
 		show,
 	)({
-		visible: state !== "connect",
+		visible: state !== "connect" && state !== "design",
 		teams: [{ value: "bike", label: "Team Wheelie (Studio)" }],
 		team: "bike",
 		targets: [
@@ -232,6 +235,25 @@ function drawReview(
 }
 
 export const Connect = meta.story({ render: () => panel("connect") });
+/** The plugin also opens in Figma Design, where it reads nothing: it says so before the member connects. */
+export const FigmaDesignFile = meta.story({
+	render: () => panel("design"),
+	play: async ({ canvas }) => {
+		const frame = canvas.getByTitle("FigJam panel");
+		const note = await waitFor(() => {
+			const element =
+				frame instanceof HTMLIFrameElement
+					? frame.contentDocument?.getElementById("editor-note")
+					: undefined;
+			if (!element) {
+				throw new Error("Waiting for the panel");
+			}
+			return element;
+		});
+		await expect(note).toBeVisible();
+		await expect(note).toHaveTextContent("Open a FigJam board to get feedback.");
+	},
+});
 export const Empty = meta.story({ render: () => panel("empty") });
 export const Loading = meta.story({ render: () => panel("waiting") });
 export const ErrorState = meta.story({ render: () => panel("error") });

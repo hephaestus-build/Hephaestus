@@ -53,6 +53,8 @@ export function withWholeTables<T extends { readonly id: string; readonly type: 
 export const ELEMENT_LIMIT = 5000;
 
 export type SelectionSummary =
+	/** The open file is not a FigJam board, the only kind that the capture reads. */
+	| { kind: "NOT_FIGJAM" }
 	| { kind: "EMPTY" }
 	| { kind: "ALL_HIDDEN"; hidden: number }
 	| { kind: "UNSUPPORTED"; notCaptured: number }
@@ -64,7 +66,9 @@ export type SelectionSummary =
  * counts itself and each cell, and a node the capture leaves out is counted once as not captured. Hidden nodes and
  * everything below them are counted and left out.
  */
-export function summarizeSelection(selection: readonly SummaryNode[]): SelectionSummary {
+export function summarizeSelection(
+	selection: readonly SummaryNode[],
+): Exclude<SelectionSummary, { kind: "NOT_FIGJAM" }> {
 	if (selection.length === 0) {
 		return { kind: "EMPTY" };
 	}

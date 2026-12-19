@@ -112,7 +112,6 @@ await test("figjamPreview: a selected cell is read as its table, and the preview
 	const cell: Node = { id: "5:1;0;0", type: "TABLE_CELL", parent: whole };
 	const parentOf = (node: Node) => node.parent;
 	assert.deepStrictEqual(figjamPreview(withWholeTables([cell], parentOf), DOCUMENTS), {
-		kind: "DOCUMENT",
 		root: "5:1",
 		...DOCUMENTS,
 		widened: true,

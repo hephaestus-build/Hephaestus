@@ -23,14 +23,11 @@ export type MainMessage =
 	| { type: "relaunched"; source: string }
 	| {
 			type: "preview";
-			result:
-				| ({
-						kind: "DOCUMENT";
-						root?: string;
-						/** A selected table cell was read as its whole table. */
-						widened?: boolean;
-				  } & PreviewDocuments)
-				| { kind: "NOT_FIGJAM" };
+			result: {
+				root?: string;
+				/** A selected table cell was read as its whole table. */
+				widened?: boolean;
+			} & PreviewDocuments;
 	  };
 
 export const DEFAULT_SIZE = { width: 400, height: 520 };

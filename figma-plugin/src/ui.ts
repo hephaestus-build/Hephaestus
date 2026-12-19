@@ -22,7 +22,7 @@ function count(value: number, one: string, many: string): string {
 }
 
 /** The selection step's words (PLUGIN-DESIGN § 2, screen 1). Each says what happens next. */
-function selectionText(summary: SelectionSummary): string {
+function selectionText(summary: Exclude<SelectionSummary, { kind: "NOT_FIGJAM" }>): string {
 	switch (summary.kind) {
 		case "EMPTY": {
 			return "Nothing is selected. Select the work you want feedback on.";
@@ -49,6 +49,7 @@ function selectionText(summary: SelectionSummary): string {
 	}
 }
 
+const editorNote = byId("editor-note", HTMLParagraphElement);
 const selection = byId("selection", HTMLParagraphElement);
 const preview = byId("preview", HTMLElement);
 const previewStatus = byId("preview-status", HTMLParagraphElement);
@@ -255,17 +256,6 @@ function showPreview(result: Extract<MainMessage, { type: "preview" }>["result"]
 	preview.hidden = false;
 	selection.hidden = true;
 	const heading = byId("preview-heading", HTMLHeadingElement);
-	if (result.kind === "NOT_FIGJAM") {
-		showHeaders(document, []);
-		showSamples(document, []);
-		heading.textContent = "Open a FigJam board";
-		flow.setPreview(undefined);
-		previewStatus.textContent =
-			"Hephaestus reads FigJam boards for now. Figma Design files come later.";
-		fill(previewNotes, []);
-		previewRows.replaceChildren();
-		return;
-	}
 	if (result.changed) {
 		excluded.clear();
 		headers.clear();
@@ -309,8 +299,11 @@ function showPreview(result: Extract<MainMessage, { type: "preview" }>["result"]
 function showSelection(message: Extract<MainMessage, { type: "selection" }>) {
 	ready = message.summary.kind === "READY";
 	showRelaunch(message.relaunch);
-	selection.hidden = false;
-	selection.textContent = selectionText(message.summary);
+	const { summary } = message;
+	const unread = summary.kind === "NOT_FIGJAM";
+	editorNote.hidden = !unread;
+	selection.hidden = unread;
+	selection.textContent = unread ? "" : selectionText(summary);
 	// A preview of the previous selection would read as one of this one.
 	preview.hidden = true;
 	flow.setPreview(undefined);

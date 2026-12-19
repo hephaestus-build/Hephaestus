@@ -240,3 +240,22 @@ await test("the remove control takes the button and the source key off the node,
 	figmaEvents.emit("close");
 	await panel;
 });
+
+await test("in a Figma Design file the panel hears at once that the plugin reads only FigJam, whatever is selected", async () => {
+	Object.assign(figma, { editorType: "figma" });
+	try {
+		for (const selection of [[], [{ type: "TEXT", id: "1:2", characters: "A name" }]]) {
+			page.selection = selection;
+			posted.length = 0;
+			void openPanel({ relaunch: true });
+			assert.deepEqual(posted, [
+				{ type: "selection", summary: { kind: "NOT_FIGJAM" }, relaunch: false },
+			]);
+			figmaEvents.emit("close");
+			await setImmediate();
+		}
+	} finally {
+		Object.assign(figma, { editorType: "figjam" });
+		page.selection = [];
+	}
+});
