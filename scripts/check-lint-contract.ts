@@ -289,11 +289,39 @@ const fixtures: Fixture[] = [
 	},
 	// `no-restricted-imports` options replace rather than merge, so every override that sets the rule
 	// restates the `react` entry; one fixture per override scope proves none has dropped it.
-	...["src/lib", "src/components/ui", "src/components", "src"].map((scope) => ({
+	...[
+		"src/lib",
+		"src/components/ui",
+		"src/components",
+		"src",
+		"src/areas/example/panel",
+		"src/areas/example/hooks",
+		"src/areas/example/lib",
+	].map((scope) => ({
 		path: `${scope}/lint-contract-memo.ts`,
 		code: "eslint(no-restricted-imports)",
 		source: 'export { useMemo } from "react";',
 	})),
+	{
+		path: "src/areas/example/panel/lint-contract-route.ts",
+		code: "eslint(no-restricted-imports)",
+		source: 'export { Route } from "@/routes/index";',
+	},
+	{
+		path: "src/areas/example/lib/lint-contract-view.ts",
+		code: "eslint(no-restricted-imports)",
+		source: 'export { Panel } from "@/areas/example/panel/Panel";',
+	},
+	{
+		path: "src/areas/example/lib/lint-contract-helper.ts",
+		code: null,
+		source: "export const helper = 1;",
+	},
+	{
+		path: "src/areas/example/lib/lint-contract-logic.ts",
+		code: null,
+		source: 'export { helper } from "@/areas/example/lib/lint-contract-helper";',
+	},
 ];
 
 function effectiveLintConfig(scope: string) {
