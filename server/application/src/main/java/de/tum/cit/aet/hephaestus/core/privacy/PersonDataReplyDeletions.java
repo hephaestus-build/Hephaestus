@@ -183,7 +183,8 @@ class PersonDataReplyDeletions {
      */
     @Transactional(readOnly = true)
     public boolean sending(@Nullable Long account) {
-        return account != null && Boolean.TRUE.equals(jdbc.queryForObject("""
+        return account != null
+                && Boolean.TRUE.equals(jdbc.queryForObject("""
                         SELECT EXISTS(SELECT 1 FROM agent_action WHERE subject_account_id=? AND kind='SLACK_POST'
                           AND state='EXECUTING' AND created_at+make_interval(secs=>?)>clock_timestamp())
                         """, Boolean.class, account, LIMIT.toSeconds()));
@@ -301,9 +302,7 @@ class PersonDataReplyDeletions {
                         Long.parseLong(Objects.requireNonNull(row.columns().get("workspace_id"))),
                         Objects.requireNonNull(row.columns().get("locator"))));
         var known = request == null ? Map.<String, Reply>of() : recorded(request);
-        var messages = replies.stream()
-                .map(PersonDataReplyDeletions::message)
-                .collect(Collectors.toUnmodifiableSet());
+        var messages = replies.stream().map(PersonDataReplyDeletions::message).collect(Collectors.toUnmodifiableSet());
         var copies = new ArrayList<ListedCopy>();
         for (var copy : deliveries)
             if (!messages.contains(message(copy)))
@@ -314,8 +313,7 @@ class PersonDataReplyDeletions {
             if (!SlackReplyDeletion.namesMessage(reply.locator())) handler = CopyHandler.ADMINISTRATOR;
             else if (recordedReply == null || recordedReply.outcome() == null || recordedReply.removed())
                 handler = CopyHandler.HEPHAESTUS;
-            else
-                handler = recordedReply.needsAdministrator() ? CopyHandler.DELETE_FAILED : CopyHandler.ADMINISTRATOR;
+            else handler = recordedReply.needsAdministrator() ? CopyHandler.DELETE_FAILED : CopyHandler.ADMINISTRATOR;
             copies.add(new ListedCopy(reply.workspaceId(), reply.locator(), handler));
         }
         return copies;

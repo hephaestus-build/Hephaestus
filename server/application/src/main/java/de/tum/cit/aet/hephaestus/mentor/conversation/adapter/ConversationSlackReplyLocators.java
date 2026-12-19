@@ -177,8 +177,7 @@ class ConversationSlackReplyLocators implements PersonConversationReplies {
             team = main.getSlackTeamId();
             channel = main.getSlackChannelId();
             if (team == null || channel == null)
-                return Optional.of(
-                        cleared(Objects.requireNonNull(main.getId()).toString()));
+                return Optional.of(cleared(Objects.requireNonNull(main.getId()).toString()));
         }
         String dm = dm(team, channel);
         // The reply carries the question's entry id as Slack metadata, the one match that holds whichever DM a fallback
@@ -191,8 +190,7 @@ class ConversationSlackReplyLocators implements PersonConversationReplies {
                 .filter(Objects::nonNull)
                 .findFirst();
         if (reply.isPresent())
-            return Optional.of(
-                    posted(dm, reply.get(), question.getId().toString(), recorded));
+            return Optional.of(posted(dm, reply.get(), question.getId().toString(), recorded));
         // No reply timestamp was saved: Slack did not confirm the post, or an erasure redacted the answer first. If
         // Slack has the reply, it follows the question, in the question's thread or at the DM's top level.
         UUID parent = conversation.getParentEntryId();

@@ -221,8 +221,7 @@ class PersonDataSelectionRebuildTest {
                 replies("slack:T1/D1?after=1.1&answers=1", "slack:T1/D2?after=3.1&answers=1"),
                 replies("slack:T1/D1?after=1.1&answers=2"));
 
-        assertThat(rebuilt)
-                .isEqualTo(replies("slack:T1/D2?after=3.1&answers=1", "slack:T1/D1?after=1.1&answers=2"));
+        assertThat(rebuilt).isEqualTo(replies("slack:T1/D2?after=3.1&answers=1", "slack:T1/D1?after=1.1&answers=2"));
     }
 
     /** After the step, a later step can have dropped the proof that Slack refused an answer, so no line is new. */

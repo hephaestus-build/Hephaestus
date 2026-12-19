@@ -1279,8 +1279,8 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
         assertThat(stopped.request().getState()).isEqualTo(PersonDataRequest.State.FAILED);
         assertThat(stopped.request().getFailureCode()).isEqualTo("EXTERNAL_COPIES_REQUIRE_REMOVAL");
         assertThat(stopped.copies())
-                .containsExactly(new ListedCopy(
-                        workspace.getId(), unconfirmedAnswers(onItsWay, 1), CopyHandler.ADMINISTRATOR));
+                .containsExactly(
+                        new ListedCopy(workspace.getId(), unconfirmedAnswers(onItsWay, 1), CopyHandler.ADMINISTRATOR));
         assertThatThrownBy(() -> personData.requestErasure(request, administrator, false, false))
                 .isInstanceOf(ResponseStatusException.class);
 
@@ -1309,8 +1309,8 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
 
         assertThat(personData.get(request).request().getState()).isEqualTo(PersonDataRequest.State.ERASING);
         assertThat(personData.get(request).copies())
-                .containsExactly(new ListedCopy(
-                        workspace.getId(), unconfirmedAnswers(earlier, 1), CopyHandler.ADMINISTRATOR));
+                .containsExactly(
+                        new ListedCopy(workspace.getId(), unconfirmedAnswers(earlier, 1), CopyHandler.ADMINISTRATOR));
 
         endPost(onItsWay, "UNCERTAIN", "WRITE_UNCONFIRMED");
         personData.run(request);
@@ -1319,8 +1319,8 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
         assertThat(stopped.request().getState()).isEqualTo(PersonDataRequest.State.FAILED);
         assertThat(stopped.request().getFailureCode()).isEqualTo("EXTERNAL_COPIES_REQUIRE_REMOVAL");
         assertThat(stopped.copies())
-                .containsExactly(new ListedCopy(
-                        workspace.getId(), unconfirmedAnswers(earlier, 2), CopyHandler.ADMINISTRATOR));
+                .containsExactly(
+                        new ListedCopy(workspace.getId(), unconfirmedAnswers(earlier, 2), CopyHandler.ADMINISTRATOR));
 
         personData.requestErasure(request, administrator, false, true);
         personData.run(request);
@@ -1393,8 +1393,8 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
         post(onItsWay, PersonDataReplyDeletions.LIMIT.plusMinutes(1));
         UUID request = previewId();
         assertThat(personData.get(request).copies())
-                .containsExactly(new ListedCopy(
-                        workspace.getId(), unconfirmedAnswers(onItsWay, 1), CopyHandler.ADMINISTRATOR));
+                .containsExactly(
+                        new ListedCopy(workspace.getId(), unconfirmedAnswers(onItsWay, 1), CopyHandler.ADMINISTRATOR));
 
         personData.requestErasure(request, administrator, false, true);
         personData.run(request);
@@ -1647,8 +1647,8 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
     private void settledReplies(UUID request) {
         jdbc.update(
                 "UPDATE person_data_request SET completed_json=? WHERE id=?",
-                mapper.writeValueAsString(Map.of(
-                        SlackReplyDeletion.STORE, new PersonDataStoreReceipt(0, Instant.now(), administrator))),
+                mapper.writeValueAsString(
+                        Map.of(SlackReplyDeletion.STORE, new PersonDataStoreReceipt(0, Instant.now(), administrator))),
                 request);
     }
 

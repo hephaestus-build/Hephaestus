@@ -53,8 +53,8 @@ class ConversationEntryPersonDataStore extends JdbcPersonDataStore {
     /** The reply deletion store takes over each one that names a message; the administrator gets the others. */
     @Override
     public List<ExternalDelivery> externalDeliveries(PersonDataSelection selection) {
-        var posted = querySelected(
-                ConversationEntryRepository.POSTED_ROW, ConversationEntryRepository.POSTED, selection);
+        var posted =
+                querySelected(ConversationEntryRepository.POSTED_ROW, ConversationEntryRepository.POSTED, selection);
         var unlinked = querySelected(
                 ConversationEntryRepository.UNLINKED_ROW, ConversationEntryRepository.UNLINKED, selection);
         return Stream.concat(

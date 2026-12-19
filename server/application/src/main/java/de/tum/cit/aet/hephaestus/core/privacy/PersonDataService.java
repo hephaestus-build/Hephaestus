@@ -486,7 +486,7 @@ public class PersonDataService implements AccountErasure {
                         }
                         PersonDataRequest r = lockAdmittedErasure(id);
                         if (r == null) return false;
-                        var completed = completed(r);
+                        var completed = PersonDataStoreReceipt.read(mapper, r.getCompletedJson());
                         if (!inventory.containsAll(completed.keySet()))
                             throw new IllegalStateException("Erasure contributor inventory changed");
                         boolean sending = false;
@@ -624,7 +624,9 @@ public class PersonDataService implements AccountErasure {
                 tx.executeWithoutResult(status -> {
                     PersonDataRequest r = requests.lock(id).orElseThrow(() -> notFound());
                     if (r.getState() != PersonDataRequest.State.ERASING) return;
-                    if (!completed(r).keySet().equals(inventory))
+                    if (!PersonDataStoreReceipt.read(mapper, r.getCompletedJson())
+                            .keySet()
+                            .equals(inventory))
                         throw new IllegalStateException("Erasure store receipts are incomplete");
                     hold.release(id);
                     replies.forget(id);
@@ -774,17 +776,12 @@ public class PersonDataService implements AccountErasure {
      * @return the added unconfirmed lines, which no page has shown
      */
     private List<PersonDataSelection.RowKey> addReplies(
-            PersonDataRequest r,
-            Map<String, PersonDataSelection> selected,
-            PersonScope person,
-            boolean unconfirmed) {
+            PersonDataRequest r, Map<String, PersonDataSelection> selected, PersonScope person, boolean unconfirmed) {
         var added = new ArrayList<PersonDataSelection.RowKey>();
         for (var store : registry.stores()) {
             if (!store.store().equals(SlackReplyDeletion.STORE)) continue;
             var frozen = Objects.requireNonNull(selected.get(store.store()));
-            var known = frozen.rows().stream()
-                    .map(SlackReplyRows::message)
-                    .collect(Collectors.toSet());
+            var known = frozen.rows().stream().map(SlackReplyRows::message).collect(Collectors.toSet());
             var fresh = new ArrayList<PersonDataSelection.RowKey>();
             for (var row : store.select(person).rows()) {
                 boolean names = SlackReplyDeletion.namesMessage(SlackReplyRows.locator(row));
@@ -876,10 +873,6 @@ public class PersonDataService implements AccountErasure {
 
     private record StepAdmission(
             @Nullable Long administratorAccountId, @Nullable String scopeJson) {}
-
-    private Map<String, PersonDataStoreReceipt> completed(PersonDataRequest r) {
-        return PersonDataStoreReceipt.read(mapper, r.getCompletedJson());
-    }
 
     private PersonDataRequest require(UUID id) {
         return requests.findById(id).orElseThrow(() -> notFound());
