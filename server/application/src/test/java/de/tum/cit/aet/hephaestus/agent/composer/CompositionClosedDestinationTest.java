@@ -220,12 +220,13 @@ class CompositionClosedDestinationTest {
                 .map(row -> row.resultId())
                 .toList();
         if (kind.published) {
-            server.admission.publishPackage(identity(server), FeedbackPackageFixtures.raised(ids.getFirst()));
+            server.compositionAdmissions.publishPackage(
+                    identity(server), FeedbackPackageFixtures.raised(ids.getFirst()));
             pendingRepair(server);
         }
         for (var destination : kind.privateRoutes)
             if (destination == FeedbackDestination.CONVERSATION)
-                server.admission.publishPackage(
+                server.compositionAdmissions.publishPackage(
                         identity(server), FeedbackPackageFixtures.quiet(destination, ids.getFirst()));
         var prepared = List.copyOf(server.accepted);
         var stops = new EnumMap<FeedbackDestination, CompositionStop>(FeedbackDestination.class);
@@ -376,7 +377,7 @@ class CompositionClosedDestinationTest {
         var destination = FeedbackDestination.CONVERSATION;
         var bound = new FeedbackStore.ChecksFull("Composition history exceeds the review checks limit.");
         doThrow(new ResponseStatusException(HttpStatus.CONFLICT, "Could not record the feedback.", bound))
-                .when(server.admission)
+                .when(server.compositionAdmissions)
                 .publishPackage(
                         any(), argThat(batch -> batch.composition().getFirst().destination() == destination));
 
@@ -562,7 +563,8 @@ class CompositionClosedDestinationTest {
         for (var destination : List.of(FeedbackDestination.PRACTICE_PAGE, FeedbackDestination.CONVERSATION))
             if (kind.privateRoutes.contains(destination)) pending.put(destination, List.of(answered.resultId()));
             else settled.put(destination, ids);
-        when(server.admission.privateProgress(server.job)).thenReturn(new PrivateFeedbackProgress(ids, 0, 0, settled));
+        when(server.compositionAdmissions.privateProgress(server.job))
+                .thenReturn(new PrivateFeedbackProgress(ids, 0, 0, settled));
         when(server.compositionAdmissions.compositionAdmission(server.job))
                 .thenReturn(new CompositionAdmissions.CompositionAdmission(read, exclude, pending));
         if (kind.published) pendingRepair(server);
@@ -573,7 +575,7 @@ class CompositionClosedDestinationTest {
                         HttpStatus.CONFLICT,
                         "Review checks limit",
                         new FeedbackStore.ChecksFull("Composition history exceeds the review checks limit."));
-        doThrow(refused).when(server.admission).checkPackage(eq(identity(server)), any());
+        doThrow(refused).when(server.compositionAdmissions).checkPackage(eq(identity(server)), any());
         int response = privateDestination == FeedbackDestination.PRACTICE_PAGE ? 0 : 2;
         var checked = server.sessions()
                 .tool(
@@ -587,7 +589,7 @@ class CompositionClosedDestinationTest {
                                 null,
                                 Instant.now().plusSeconds(60)));
         assertThat(checked.text()).contains("Package check refused");
-        verify(server.admission)
+        verify(server.compositionAdmissions)
                 .checkPackage(
                         eq(identity(server)),
                         argThat(batch -> batch.composition().size() == 2
@@ -644,7 +646,7 @@ class CompositionClosedDestinationTest {
         var settled = new EnumMap<FeedbackDestination, Set<UUID>>(FeedbackDestination.class);
         for (var destination : List.of(FeedbackDestination.PRACTICE_PAGE, FeedbackDestination.CONVERSATION))
             if (!kind.privateRoutes.contains(destination)) settled.put(destination, eligible);
-        when(server.admission.privateProgress(server.job))
+        when(server.compositionAdmissions.privateProgress(server.job))
                 .thenReturn(new PrivateFeedbackProgress(eligible, 0, 0, settled));
         if (path == ReportedPath.FINAL) RuntimeJobTestData.spent(server.job, server.capacity.reviewRetries());
         boolean inputsLost = path == ReportedPath.MISSING || path == ReportedPath.ERASED;
@@ -756,7 +758,7 @@ class CompositionClosedDestinationTest {
                 ? new FeedbackStore.ChecksFull("Composition history exceeds the review checks limit.")
                 : null;
         doThrow(new ResponseStatusException(HttpStatus.CONFLICT, "Could not record the feedback.", bound))
-                .when(server.admission)
+                .when(server.compositionAdmissions)
                 .publishPackage(any(), any());
     }
 
@@ -816,7 +818,7 @@ class CompositionClosedDestinationTest {
                 server.job,
                 identity,
                 new CompositionSessions.ToolCall(destination, "check", "check_package", arguments, null, deadline));
-        verify(server.admission)
+        verify(server.compositionAdmissions)
                 .checkPackage(
                         eq(identity),
                         argThat(batch -> batch.composition().size() == 2
@@ -905,7 +907,7 @@ class CompositionClosedDestinationTest {
                         replay.path("responses").path(2).path("arguments"),
                         null,
                         deadline));
-        verify(server.admission)
+        verify(server.compositionAdmissions)
                 .checkPackage(eq(identity), argThat(batch -> batch.composition().size() == 31));
         var id = new JsonMapper().readTree(checked.text()).path("draftId").asString();
         assertThat(sessions.tool(

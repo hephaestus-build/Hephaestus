@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.project;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.project.dto.TeamProjectRefDTO;
 import de.tum.cit.aet.hephaestus.project.dto.TeamProjectViewDTO;
 import de.tum.cit.aet.hephaestus.project.dto.TeamProjectViewMemberDTO;

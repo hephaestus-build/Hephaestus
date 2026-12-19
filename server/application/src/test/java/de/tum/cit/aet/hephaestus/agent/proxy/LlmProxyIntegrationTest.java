@@ -8,6 +8,8 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.sun.management.ThreadMXBean;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.agent.LlmProperties;
 import de.tum.cit.aet.hephaestus.agent.attempt.AttemptKeyFixtures;
 import de.tum.cit.aet.hephaestus.agent.attempt.AttemptSigningKey;
@@ -54,6 +56,8 @@ import de.tum.cit.aet.hephaestus.agent.job.ReviewRunKind;
 import de.tum.cit.aet.hephaestus.agent.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.agent.metrics.AgentMetrics;
 import de.tum.cit.aet.hephaestus.agent.productfeedback.DraftReportRunFixture;
+import de.tum.cit.aet.hephaestus.agent.productfeedback.drafting.ProductFeedbackDrafts;
+import de.tum.cit.aet.hephaestus.agent.proxy.drafting.ProductFeedbackDraftCalls;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRunAuthority;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRunBand;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRunKind;
@@ -74,8 +78,6 @@ import de.tum.cit.aet.hephaestus.agent.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.agent.usage.UsageSourceType;
 import de.tum.cit.aet.hephaestus.conversation.ConversationScopeFence;
 import de.tum.cit.aet.hephaestus.conversation.spi.ConversationTurnAccess;
-import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
-import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.core.security.SystemSecrets;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.UsagePricingState;
@@ -89,8 +91,6 @@ import de.tum.cit.aet.hephaestus.practices.spi.ReviewAssignmentId;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewSnapshotQuery;
 import de.tum.cit.aet.hephaestus.practices.spi.TeamAiReviewCheck;
-import de.tum.cit.aet.hephaestus.productfeedback.drafting.ProductFeedbackDraftCalls;
-import de.tum.cit.aet.hephaestus.productfeedback.drafting.ProductFeedbackDrafts;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.ReviewJobFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
@@ -338,7 +338,7 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
                     capacity,
                     new ConversationCallProperties(Duration.ofMinutes(5), Duration.ofMinutes(2)),
                     policy);
-            var gateway = new LlmModelProbeGateway(proxy, objectMapper);
+            var gateway = new LlmModelProbeGateway(proxy, objectMapper, policy, new ProxyBudgetGate(liveBudgetService));
             UUID probe = UUID.randomUUID();
             var body = objectMapper.createObjectNode().put("model", "stale-probe-alias");
             body.putArray("messages").addObject().put("role", "user").put("content", "Call probe.");
@@ -494,15 +494,18 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     private LlmModelProbeGateway probeGateway(LlmConnectionHealth health) {
+        var policy = probePolicy();
         return new LlmModelProbeGateway(
                 proxyService(
                         guardedClient(),
                         liveBudgetService,
                         admittingPermits(),
                         new ConversationCallProperties(Duration.ofMinutes(5), Duration.ofMinutes(2)),
-                        probePolicy(),
+                        policy,
                         health),
-                objectMapper);
+                objectMapper,
+                policy,
+                new ProxyBudgetGate(liveBudgetService));
     }
 
     private ObjectNode probeBody() {

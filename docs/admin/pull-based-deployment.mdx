@@ -254,19 +254,19 @@ If the verifier itself needs replacement, use this procedure with another review
    On one k3s host, install and check them with [Install only the platform](./k3s#install-only-the-platform).
 2. The namespaces, the Secrets and the values that [Kubernetes § Install](./kubernetes#install) describes.
 3. `kubectl` on `PATH`, with access to read Pods and Jobs in the release and sandbox namespaces.
-4. Helm 4.3.1.
+4. Helm 4.3.3.
    Install the pinned binary and verify its checksum.
    On `amd64`:
 
    ```bash
-   curl -fsSLO https://get.helm.sh/helm-v4.3.1-linux-amd64.tar.gz
-   echo "0403a88ae20913d11b10a2467b50087721fea7581736da6b9d3992f5357fe54b  helm-v4.3.1-linux-amd64.tar.gz" \
+   curl -fsSLO https://get.helm.sh/helm-v4.3.3-linux-amd64.tar.gz
+   echo "6cdf79e68da335e67f615c89c9ff090ff4733dbfef5ee8fd5f93ffbdd7460656  helm-v4.3.3-linux-amd64.tar.gz" \
      | sha256sum --check
-   tar -xzf helm-v4.3.1-linux-amd64.tar.gz linux-amd64/helm
+   tar -xzf helm-v4.3.3-linux-amd64.tar.gz linux-amd64/helm
    sudo install -m 755 linux-amd64/helm /usr/local/bin/helm
    ```
 
-   On `arm64`, use `linux-arm64` and the checksum `8cf8f66ecbc252ac8f7f06cca68aba88508ddfde3a6a34feb1678ad1694b4f88`.
+   On `arm64`, use `linux-arm64` and the checksum `4df87b2eb63600185b960efb3eb16524e4cc50a0165555943639fae4ca462637`.
 
 ### Settings for the chart
 
@@ -324,20 +324,44 @@ If the migration or a Pod fails, Helm returns the workloads to their previous re
 Helm does not roll back the database.
 The tick then fails, the metrics show the failure, and the applied record does not move.
 
+The apply omits `--rollback-on-failure` when the target adds a migration guide entry that starts with **Stop every role**.
+The previous workloads cannot use the database after such an entry.
+The journal then names each new entry.
+
+A host that follows commits does not wait for stopped writers, because it takes each entry when the change merges.
+After a failure, its next tick tries the upgrade again.
+After an interrupted upgrade, or if `main` reverts the entry, [recover the host](#recover-a-host-that-follows-commits).
+
 An upgrade that stops before it ends, for example at a reboot or at the unit's timeout, leaves the Helm release in a `pending-*` status.
 Helm then refuses every upgrade.
-For an upgrade within the same major version, the next tick finds that status.
-It rolls back to the newest revision whose status is `deployed` or `superseded`, then upgrades.
-To do it by hand, read `helm history <release> --namespace <namespace>` and run `helm rollback <release> <revision> --namespace <namespace> --wait`.
+The next tick finds that status and does one of two things:
+
+- It rolls back to the newest revision whose status is `deployed` or `superseded`, then upgrades.
+- It fails and waits for you. It does this for a [stopped upgrade](#stopped-upgrades).
+  It also does this if a **Stop every role** entry separates the target from what the host ran.
+
+To do that rollback by hand, only in the first case, read `helm history <release> --namespace <namespace>` and run `helm rollback <release> <revision> --namespace <namespace> --wait`.
 
 A release that Helm never finished, such as a first install that stopped, has no such revision.
 The tick then fails and names `helm uninstall <release> --namespace <namespace>`.
 The uninstall keeps the data volumes and Secrets ([Install on a Kubernetes cluster § Undo](./kubernetes#undo)).
 After you run it, the next tick installs the release again.
 
-### Stopped major upgrades
+### Stopped upgrades
 
-A change of major release is a [stopped upgrade](./upgrade#stopped-schema-upgrades).
+On a host that follows releases, two kinds of change are a [stopped upgrade](./upgrade#stopped-schema-upgrades):
+
+- A change of major release.
+- A release that adds a migration guide entry that starts with **Stop every role**. An entry of a release that you skip counts too.
+
+If the installed release has such an entry and the target does not, the reconciler refuses the target.
+This is true after a failed upgrade too. [Recover the stopped cutover](#recover-a-stopped-cutover) first.
+
+The installed tooling runs the upgrade, so the second rule needs tooling that has it.
+The tooling of `v1.0.0-rc.29` and earlier releases does not have it.
+On such a host, [install newer reconciler tooling](#install-newer-reconciler-tooling) before you promote the release.
+If you cannot, keep the timer stopped and do the upgrade by hand.
+
 Read the migration guide entry of the target release.
 Prepare the target site values before phase 2.
 Pause the timer before phase 1.
@@ -365,7 +389,7 @@ Restart the timer for phase 2 only after the channel names the target.
 A tick before that applies your edited file to the source release and starts the writers again.
 
 The reconciler checks both its applied record and the installed chart version.
-For a major transition, it requires `server.stopped: true` in the installed values and no remaining writer workloads.
+For a stopped upgrade, it requires `server.stopped: true` in the installed values and no remaining writer workloads.
 A candidate of the first stable release of a major is part of that release.
 A step from such a candidate to that stable release, or to a later one, is a major transition too.
 
@@ -435,6 +459,73 @@ Set `namespace` to its namespace.
    The public address stays limited until step 9 of that procedure reapplies the suspensions, revocations and withdrawals.
    Do steps 8 to 14 of [Recover the live installation](./backup-restore#recover-the-live-installation) with the verified chart of that release.
    Keep `/etc/hephaestus/chart.yaml` in step with the values of each step, because the next tick applies that file.
+
+### Recover a host that follows commits
+
+A plain failure needs no recovery: promote a fix, and the next tick applies it.
+Use these steps when the journal tells you to follow this section. It does so in two cases:
+
+- An upgrade with a new **Stop every role** entry was interrupted, and Helm reports a `pending-*` status.
+- The target does not have an entry that the installed revision has, for example because `main` reverted the change.
+
+:::caution[CAUTION: Do not return to an earlier revision]
+`helm rollback` to an earlier revision starts the previous release again.
+The interrupted upgrade can already have changed the database, and the previous release cannot use it then.
+This host has no revision with stopped servers to return to.
+The only safe target is the interrupted revision itself.
+:::
+
+Set `release` to the Helm release name.
+Set `namespace` to its namespace.
+Set `channel` to the `HEPHAESTUS_CHANNEL` of the host.
+
+1. Stop the timer, also for the next boot: `sudo systemctl disable --now hephaestus-reconcile.timer`.
+   Wait for the active reconciler service to finish.
+2. Read `helm history "$release" --namespace "$namespace"`.
+   Set `revision` to the number of the latest revision.
+3. Wait until the migration Job stops, and save the evidence:
+   - If PostgreSQL is ready, do steps 2 to 4 of [If migration fails](./upgrade#if-migration-fails).
+   - If PostgreSQL is not ready, an [index rebuild](./upgrade#index-rebuild) can still run. Wait until it finishes.
+   - If the index rebuild failed, the Job waits without an end. Do steps 1 and 2 of [If the index rebuild fails](./upgrade#if-the-index-rebuild-fails), and no other step of that procedure.
+4. If Helm reports a `pending-*` status, apply the interrupted revision again:
+
+   ```bash
+   helm rollback "$release" "$revision" --namespace "$namespace" --wait --timeout 30m
+   ```
+
+   Helm makes a new revision with the same release, so no earlier workload starts.
+   The status is then `deployed`, or `failed` if a workload does not become ready. Continue in both cases.
+   If the command is interrupted, run it again with the same `revision`.
+5. Choose how to continue:
+   - **Go forward.** Promote a commit that has the entry. If `main` reverted the change, merge it again first.
+     After a failed index rebuild, that commit must also repair the cause.
+   - **Return to the earlier commit.** This needs a backup from before the interrupted upgrade.
+     Restore it with [Recover the live installation](./backup-restore#recover-the-live-installation) and the chart of the earlier commit.
+     Then promote that commit with **allow-rollback** and **freeze**, and go to step 7.
+     Without **freeze**, the next successful build of `main` applies the change to the restored database again.
+     Clear **freeze** only when `main` has a repair or a revert.
+6. To go forward, show what the channel asks for, and set `target` to its `commit`:
+
+   ```bash
+   checkout=/var/lib/hephaestus/checkout
+   sudo git -C "$checkout" fetch --quiet origin \
+     +refs/heads/deploy-state:refs/remotes/origin/deploy-state +refs/heads/main:refs/remotes/origin/main
+   sudo git -C "$checkout" show "refs/remotes/origin/deploy-state:channels/$channel.json"
+   ```
+
+   Then list the entries of that commit:
+
+   ```bash
+   sudo git -C "$checkout" grep -h '^#### 🔴 Stop every role' "$target" -- MIGRATION.md .migration
+   ```
+
+   Continue only if the list has the entry that the journal names.
+7. Start the timer: `sudo systemctl enable --now hephaestus-reconcile.timer`.
+   To go forward, the next tick applies the target without automatic rollback.
+   After a failed index rebuild, delete the PostgreSQL Pod when that tick has changed its StatefulSet.
+   Kubernetes does not replace a [StatefulSet Pod that never became ready](https://kubernetes.io/docs/concepts/workloads/controllers/statefulset/#forced-rollback).
+
+### What a rollback request does not do
 
 A signed rollback request never restores the database.
 The reconciler refuses a channel with an older major release than the host runs.
@@ -626,7 +717,7 @@ Do not expose management endpoints to replace this check with the public version
 
 ## What it will not do
 
-**It does not restore a database.** A failed or stopped major upgrade can leave some workloads updated. Schema
+**It does not restore a database.** A failed or stopped upgrade can leave some workloads updated. Schema
 migrations are forward-only. Older images may be incompatible with the migrated database. Promote a
 fix, or follow [Rollback](./upgrade#rollback) if database recovery is needed.
 

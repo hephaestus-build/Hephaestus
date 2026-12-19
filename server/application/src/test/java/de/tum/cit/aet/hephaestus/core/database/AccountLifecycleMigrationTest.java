@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.core.database;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 
-import de.tum.cit.aet.hephaestus.core.auth.domain.Account.Status;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.Account.Status;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer.TestDatabase;
 import java.sql.DriverManager;

@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.conversation;
 
+import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.conversation.TeamDiscussionRepository.MessageRow;
 import de.tum.cit.aet.hephaestus.conversation.TeamDiscussionRepository.SourceRow;
 import de.tum.cit.aet.hephaestus.conversation.dto.TeamDiscussionDTO;
@@ -17,7 +18,6 @@ import de.tum.cit.aet.hephaestus.conversation.dto.TeamEntryDTO.TeamRevisitDTO;
 import de.tum.cit.aet.hephaestus.conversation.spi.TeamMessageKind;
 import de.tum.cit.aet.hephaestus.conversation.spi.TeamMessageSourceKind;
 import de.tum.cit.aet.hephaestus.conversation.spi.TeamQuestionAnswers;
-import de.tum.cit.aet.hephaestus.core.auth.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.core.web.CursorPageDTO;

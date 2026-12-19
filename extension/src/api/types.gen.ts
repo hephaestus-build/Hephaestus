@@ -3178,6 +3178,13 @@ export type HostPairingApprovalRequest = {
 };
 
 /**
+ * A pairing request that the member has not approved yet. Waiting is no error
+ */
+export type HostPairingPending = {
+	status: "PENDING";
+};
+
+/**
  * The account that the approval page showed
  */
 export type HostPairingRefusalRequest = {
@@ -3212,6 +3219,10 @@ export type HostPairingRequest = {
 export type HostReview = {
 	audienceText: string;
 	/**
+	 * True once the review has closed. A closed review does not reopen, so a host stops reading it again.
+	 */
+	closed: boolean;
+	/**
 	 * False once the reviewed version has ended: the review shows no observation.
 	 */
 	evidenceAvailable: boolean;
@@ -3224,6 +3235,10 @@ export type HostReview = {
 	 */
 	itemId: number;
 	observations: Array<HostReviewObservation>;
+	/**
+	 * What a host shows in place of the observations when the review shows none while its evidence is available: why it has none, by its status. It never says that the work was checked and nothing was found. Absent when the review shows observations, or when evidenceText applies.
+	 */
+	observationsText?: string;
 	reviewId: string;
 	/**
 	 * The number of the reviewed version in its item
@@ -4066,6 +4081,10 @@ export type LlmModel = {
 	 */
 	slug: string;
 	/**
+	 * Why the tool-choice test that this save ran did not finish; null when it finished or none ran
+	 */
+	toolChoiceTestError?: ToolChoiceTestError;
+	/**
 	 * Last update timestamp
 	 */
 	updatedAt?: string;
@@ -4083,6 +4102,10 @@ export type LlmModel = {
  * A synthetic probe result, not a claim about the quality of the model's answers.
  */
 export type LlmModelCapabilities = {
+	/**
+	 * Why the test did not finish; null when it finished
+	 */
+	error?: ToolChoiceTestError;
 	/**
 	 * forced_tool_choice; null when the probe could not establish support
 	 */
@@ -9662,6 +9685,11 @@ export type TeamWorkRetention = {
 export type TimeBucketSize = "DAY" | "WEEK" | "MONTH";
 
 /**
+ * Extensible enum: a client accepts a value that the examples do not name.
+ */
+export type ToolChoiceTestError = string;
+
+/**
  * How many rows match
  */
 export type TotalCount = {
@@ -11091,6 +11119,10 @@ export type WorkspaceLlmModel = {
 	 * Unique slug within the workspace
 	 */
 	slug: string;
+	/**
+	 * Why the tool-choice test that this save ran did not finish; null when it finished or none ran
+	 */
+	toolChoiceTestError?: ToolChoiceTestError;
 	/**
 	 * Last update timestamp
 	 */
@@ -15291,7 +15323,7 @@ export type RedeemHostPairingErrors = {
 	 */
 	404: ProblemDetail;
 	/**
-	 * Approval is pending (pairing-pending) or the account is changing (concurrent-modification)
+	 * The account is changing (concurrent-modification)
 	 */
 	409: ProblemDetail;
 	/**
@@ -15315,6 +15347,10 @@ export type RedeemHostPairingResponses = {
 	 * The pairing was redeemed for a session
 	 */
 	200: HostSession;
+	/**
+	 * The member has not approved the pairing yet. Ask again after 5 seconds.
+	 */
+	202: HostPairingPending;
 };
 
 export type RedeemHostPairingResponse =

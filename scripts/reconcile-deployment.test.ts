@@ -19,7 +19,11 @@ import { parse } from "yaml";
 
 import { environmentForGitFixture, GIT_REPOSITORY_VARIABLES } from "./lib/git-environment.ts";
 import { asArray, asRecord, at, parseJson } from "./lib/json.ts";
+import { STOP_EVERY_ROLE_HEADING } from "./lib/migration-guide.ts";
 import {
+	addedStops,
+	revertedStops,
+	STOP_EVERY_ROLE,
 	adoptTooling,
 	appliedCommit,
 	carriesToolingLink,
@@ -746,6 +750,44 @@ await test("a host on a release candidate stops for its major's stable release",
 	assert.equal(isMajorCutover("v1.1.0", "v1.1.0-rc.2", "1.1.0-rc.2"), false);
 });
 
+const stop = (words: string, file = "MIGRATION.md") => ({
+	file,
+	heading: `${STOP_EVERY_ROLE} ${words}`,
+});
+
+await test("an upgrade stops for each stop-every-role entry that the host has not passed", () => {
+	const first = stop("before the indexes are rebuilt");
+	const second = stop("before this release starts");
+	assert.deepEqual(addedStops([first, second], [second]), [first]);
+	assert.deepEqual(addedStops([first, second], [second, first]), []);
+	assert.deepEqual(addedStops([], [first]), []);
+	// A later release can use the words of an earlier one.
+	assert.deepEqual(addedStops([second, second], [second]), [second]);
+	// A release moves a fragment into the guide.
+	const fragment = stop("before the indexes are rebuilt", ".migration/rebuild.md");
+	assert.deepEqual(addedStops([first], [fragment]), []);
+	assert.equal(STOP_EVERY_ROLE, STOP_EVERY_ROLE_HEADING);
+});
+
+await test("a stop-every-role entry is reverted unless its fragment has other words for it", () => {
+	const rebuild = stop("while the indexes are rebuilt", ".migration/rebuild.md");
+	const reworded = stop("for the index rebuild", ".migration/rebuild.md");
+	const unrelated = stop("before the tables go", ".migration/tables.md");
+	assert.deepEqual(revertedStops([reworded], [rebuild]), []);
+	assert.deepEqual(revertedStops([], [rebuild]), [rebuild]);
+	assert.deepEqual(revertedStops([unrelated], [rebuild]), [rebuild]);
+	// One of two entries of a fragment.
+	assert.deepEqual(revertedStops([reworded], [rebuild, reworded]), [rebuild]);
+	// Two fragments with the same words, in each order: the one that is gone is the reverted one.
+	const twin = { ...rebuild, file: ".migration/search.md" };
+	assert.deepEqual(revertedStops([twin], [rebuild, twin]), [rebuild]);
+	assert.deepEqual(revertedStops([rebuild], [rebuild, twin]), [twin]);
+	// A release moves a fragment into the guide, and does not change the text of an earlier one.
+	const released = { ...rebuild, file: "MIGRATION.md" };
+	assert.deepEqual(revertedStops([released], [rebuild]), []);
+	assert.deepEqual(revertedStops([{ ...reworded, file: "MIGRATION.md" }], [released]), [released]);
+});
+
 await test("major cutovers order 9 and 10 numerically", () => {
 	assert.equal(isMajorCutover("v10.0.0", "v9.2.1", "9.2.1"), true);
 	assert.equal(isMajorCutover("v10.1.0", "v10.0.0", "10.0.0"), false);
@@ -1093,6 +1135,7 @@ async function reconcilerFixture(
 	// is CPU work that a loaded machine multiplies into the test's whole run time.
 	for (const [name, body] of Object.entries({
 		git: `if [ "$FAIL_WORKTREE_REMOVE" = 1 ] && [ "$1" = worktree ] && [ "$2" = remove ]; then exit 1; fi
+if [ "$FAIL_GREP" = 1 ] && [ "$1" = grep ]; then exit 128; fi
 exec "${realGit}" "$@"`,
 		cosign: 'if [ "$FAIL_VERIFICATION" = 1 ]; then exit 1; fi',
 		systemctl: `if [ "$1" = show ]; then echo yes; fi
@@ -1445,6 +1488,26 @@ exit 0
 	};
 }
 
+const serverValues = (stopped: boolean, source?: string) =>
+	JSON.stringify({
+		...(source === undefined ? {} : { release: { version: "fixture", commit: source } }),
+		server: { replicas: 1, stopped },
+		sandbox: { namespace: "sandboxes" },
+	});
+
+/** What Helm reports for the latest revision. Without a commit, only the chart's version names its source. */
+const helmRevision = (
+	status: string,
+	revision: { commit?: string; version?: string; stopped?: boolean },
+) => ({
+	HELM_STATUS: status,
+	HELM_RELEASES: JSON.stringify([
+		{ name: "hephaestus", app_version: revision.version ?? revision.commit ?? "", status },
+	]),
+	HELM_VALUES: serverValues(revision.stopped ?? false, revision.commit),
+	HELM_HISTORY: JSON.stringify([{ revision: 1, status: "deployed" }]),
+});
+
 await test(
 	"an unknown chart profile gives the operator a corrective action before Helm runs",
 	reconcilerSubprocess,
@@ -1608,7 +1671,7 @@ await test(
 				environment: {
 					HEPHAESTUS_HELM: helm,
 					HEPHAESTUS_SECRETS: directory,
-					HELM_STATUS: "pending-upgrade",
+					...helmRevision("pending-upgrade", { commit: fixture.releaseCommit }),
 					// Helm's own rollback default, the revision before the stuck one, failed.
 					HELM_HISTORY: JSON.stringify([
 						{ revision: 2, status: "superseded" },
@@ -1622,9 +1685,9 @@ await test(
 			const repaired = await log();
 			assert.deepEqual(
 				repaired.map((call) => call.split(" ")[0]),
-				["status", "history", "rollback", "upgrade"],
+				["list", "get", "status", "history", "rollback", "upgrade"],
 			);
-			assert.match(repaired[2] ?? "", /^rollback hephaestus 3 --namespace hephaestus --wait/u);
+			assert.match(repaired[4] ?? "", /^rollback hephaestus 3 --namespace hephaestus --wait/u);
 		} finally {
 			await rm(directory, { recursive: true, force: true });
 		}
@@ -1644,7 +1707,7 @@ await test(
 				environment: {
 					HEPHAESTUS_HELM: helm,
 					HEPHAESTUS_SECRETS: directory,
-					HELM_STATUS: "pending-install",
+					...helmRevision("pending-install", { commit: fixture.releaseCommit }),
 					HELM_HISTORY: JSON.stringify([{ revision: 1, status: "pending-install" }]),
 				},
 			});
@@ -1653,7 +1716,7 @@ await test(
 			const calls = await log();
 			assert.deepEqual(
 				calls.map((call) => call.split(" ")[0]),
-				["status", "history"],
+				["list", "get", "status", "history"],
 			);
 			assert.equal(await readApplied(path.join(directory, "applied.json")), undefined);
 		} finally {
@@ -1683,6 +1746,284 @@ await test(
 			assert.match(incomplete.stderr, /no webapp digest/u);
 			assert.deepEqual(await log(), []);
 			assert.equal(await readApplied(path.join(directory, "applied.json")), undefined);
+		} finally {
+			await rm(directory, { recursive: true, force: true });
+		}
+	},
+);
+
+type Fixture = Awaited<ReturnType<typeof reconcilerFixture>>;
+
+/** Commits these stop-every-role entries to `main`: a release has them in the guide, and a merge in a fragment. */
+async function commitEntries(
+	{ checkout }: Fixture,
+	{
+		guide = [],
+		fragment = [],
+		unrelated = [],
+		tag,
+	}: { guide?: string[]; fragment?: string[]; unrelated?: string[]; tag?: string },
+): Promise<string> {
+	await mkdir(path.join(checkout, ".migration"), { recursive: true });
+	for (const [file, entries] of [
+		["MIGRATION.md", guide],
+		[".migration/rebuild.md", fragment],
+		[".migration/tables.md", unrelated],
+	] as const) {
+		await writeFile(
+			path.join(checkout, file),
+			`${entries.map((words) => `${STOP_EVERY_ROLE} ${words}\n`).join("\n")}\n`,
+		);
+	}
+	gitIn(checkout, "add", ".migration", "MIGRATION.md");
+	gitIn(checkout, "commit", "--quiet", "--allow-empty", "-m", "change the migration entries");
+	if (tag !== undefined) {
+		gitIn(checkout, "tag", tag);
+		gitIn(checkout, "push", "--quiet", "origin", tag);
+	}
+	gitIn(checkout, "push", "--quiet", "origin", "main");
+	return gitIn(checkout, "rev-parse", "HEAD");
+}
+
+async function promoteTarget(
+	{ checkout }: Fixture,
+	target: string,
+	request: { allowRollback?: boolean; freeze?: boolean } = {},
+): Promise<void> {
+	gitIn(checkout, "checkout", "--quiet", "deploy-state");
+	const [file, channel] = target.startsWith("v")
+		? ["channels/test.json", { release: target }]
+		: ["channels/chart.json", { commit: target, images: chartChannelImages(), ...request }];
+	await writeFile(path.join(checkout, file), JSON.stringify(channel));
+	gitIn(checkout, "add", "channels");
+	gitIn(checkout, "commit", "--quiet", "--allow-empty", "-m", `promote ${target}`);
+	gitIn(checkout, "push", "--quiet", "origin", "deploy-state");
+	gitIn(checkout, "checkout", "--quiet", "main");
+}
+
+const upgradesWithoutRollback = ({ changes }: { changes: string[] }, scenario: string) => {
+	assert.equal(changes.length, 1, scenario);
+	assert.match(changes[0] ?? "", /^upgrade --install hephaestus /u, scenario);
+	assert.doesNotMatch(changes[0] ?? "", /--rollback-on-failure|server\.stopped/u, scenario);
+};
+
+const waitsForOperator = (
+	{ changes, status, stderr }: { changes: string[]; status: number | null; stderr: string },
+	reason: RegExp,
+	scenario: string,
+) => {
+	assert.notEqual(status, 0, scenario);
+	assert.deepEqual(changes, [], scenario);
+	assert.match(stderr, reason, scenario);
+	assert.match(stderr, /#recover-a-host-that-follows-commits/u, scenario);
+};
+
+await test(
+	"a commit host never rolls back across a stop-every-role entry",
+	reconcilerSubprocess,
+	async () => {
+		const directory = await mkdtemp(path.join(tmpdir(), "reconcile-stop-commit-"));
+		try {
+			const fixture = await reconcilerFixture(directory);
+			const appliedFile = path.join(directory, "applied.json");
+			const { helm, log } = await fakeHelm(directory);
+			/** One tick, and the Helm commands of it that change the cluster. */
+			const tick = async (environment: Record<string, string>) => {
+				const before = await log();
+				const result = fixture.run({
+					channel: "chart",
+					environment: { HEPHAESTUS_HELM: helm, ...environment },
+				});
+				const after = await log();
+				return {
+					...result,
+					changes: after
+						.slice(before.length)
+						.filter((call) => /^(?:upgrade|rollback) /u.test(call)),
+				};
+			};
+			const install = await tick({});
+			assert.equal(install.status, 0, install.stderr);
+			assert.match(install.changes.join("\n"), /--rollback-on-failure/u, "a first install");
+			const source = fixture.releaseCommit;
+			const recorded = await readFile(appliedFile, "utf8");
+			const target = await commitEntries(fixture, { fragment: ["while the indexes are rebuilt"] });
+			await promoteTarget(fixture, target);
+
+			const failed = await tick({
+				...helmRevision("deployed", { commit: source }),
+				FAIL_HELM: "1",
+			});
+			assert.notEqual(failed.status, 0, "a failed upgrade fails the tick");
+			assert.match(failed.stdout, /while the indexes are rebuilt/u);
+			upgradesWithoutRollback(failed, "the first try");
+			const pending = helmRevision("pending-upgrade", { commit: target });
+			waitsForOperator(await tick(pending), /cannot restore a migration/u, "a cut-off upgrade");
+
+			await rm(appliedFile);
+			waitsForOperator(
+				await tick(pending),
+				/cannot restore a migration/u,
+				"a cut-off upgrade, no record",
+			);
+			upgradesWithoutRollback(
+				await tick({ ...helmRevision("failed", { commit: target }), FAIL_HELM: "1" }),
+				"a failed upgrade, no record",
+			);
+			upgradesWithoutRollback(
+				await tick({ ...helmRevision("deployed", { commit: source }), FAIL_HELM: "1" }),
+				"the source release, no record",
+			);
+			const firstInstall = await tick({
+				...helmRevision("pending-install", { commit: target }),
+				HELM_HISTORY: "[]",
+			});
+			assert.match(firstInstall.stderr, /Run `helm uninstall hephaestus/u);
+			assert.deepEqual(firstInstall.changes, []);
+			await writeFile(appliedFile, recorded);
+
+			const reworded = await commitEntries(fixture, { fragment: ["for the index rebuild"] });
+			await promoteTarget(fixture, reworded);
+			upgradesWithoutRollback(
+				await tick({ ...helmRevision("deployed", { commit: target }), FAIL_HELM: "1" }),
+				"an entry with new words",
+			);
+
+			// `main` reverts the change. An entry of another change does not stand for it.
+			for (const unrelated of [[], ["before the unused tables go"]]) {
+				await promoteTarget(fixture, await commitEntries(fixture, { unrelated }));
+				for (const status of ["pending-upgrade", "failed", "deployed"]) {
+					waitsForOperator(
+						await tick(helmRevision(status, { commit: target })),
+						/does not have:[^]*while the indexes are rebuilt/u,
+						`a reverted entry after ${status}`,
+					);
+				}
+			}
+			assert.equal(await readFile(appliedFile, "utf8"), recorded);
+
+			// After a restore with the chart of the earlier commit, the operator promotes that commit and freezes it.
+			const restored = helmRevision("deployed", { commit: source });
+			const back = { allowRollback: true, freeze: true };
+			await promoteTarget(fixture, source, back);
+			const unchanged = await tick(restored);
+			assert.equal(unchanged.status, 0, unchanged.stderr);
+			assert.match(unchanged.stdout, /No change: already running/u);
+			assert.deepEqual(unchanged.changes, [], "a return while the record names the earlier commit");
+
+			// The recovery ends the pending status with a revision of the same commit, and `main` has the change again.
+			const merged = await commitEntries(fixture, { fragment: ["while the indexes are rebuilt"] });
+			await promoteTarget(fixture, merged);
+			const recovered = await tick(helmRevision("deployed", { commit: target }));
+			assert.equal(recovered.status, 0, recovered.stderr);
+			upgradesWithoutRollback(recovered, "after the recovery");
+			const record = await readApplied(appliedFile);
+			assert.equal(record?.release, merged);
+
+			await promoteTarget(fixture, source, back);
+			const returned = await tick(restored);
+			assert.equal(returned.status, 0, returned.stderr);
+			assert.equal(returned.changes.length, 1, "a return while the record names the later commit");
+			assert.match(returned.changes[0] ?? "", new RegExp(`^upgrade --install .*${source}`, "u"));
+			const restoredRecord = await readApplied(appliedFile);
+			assert.equal(restoredRecord?.release, source);
+		} finally {
+			await rm(directory, { recursive: true, force: true });
+		}
+	},
+);
+
+await test(
+	"a release host waits for stopped writers before a release with a new stop-every-role entry",
+	reconcilerSubprocess,
+	async () => {
+		const directory = await mkdtemp(path.join(tmpdir(), "reconcile-stop-release-"));
+		try {
+			const fixture = await reconcilerFixture(directory, "v1.0.0-rc.1");
+			const appliedFile = path.join(directory, "applied.json");
+			// Without a recorded commit, the tick keeps the installed tooling and finds the source by its tag.
+			await writeFile(appliedFile, JSON.stringify(fixture.record));
+			const source = fixture.releaseCommit;
+			const target = await commitEntries(fixture, {
+				guide: ["while the indexes are rebuilt"],
+				tag: "v1.0.0-rc.2",
+			});
+			await promoteTarget(fixture, "v1.0.0-rc.2");
+			const { helm, log } = await fakeHelm(directory);
+			const tick = (environment: Record<string, string>) =>
+				fixture.run({ environment: { HEPHAESTUS_HELM: helm, ...environment } });
+			const version = { version: "1.0.0-rc.1", commit: source };
+
+			const started = tick(helmRevision("deployed", version));
+			assert.match(started.stderr, /requires stopped writers/u);
+			const upgraded = { version: "1.0.0-rc.2", commit: target };
+			const pending = tick(helmRevision("pending-upgrade", upgraded));
+			assert.match(pending.stderr, /cannot restore a migration/u);
+			assert.match(pending.stderr, /#recover-a-stopped-cutover/u);
+
+			await promoteTarget(fixture, "v1.0.0-rc.1");
+			for (const status of ["failed", "pending-upgrade"]) {
+				const returned = tick(helmRevision(status, upgraded));
+				assert.match(returned.stderr, /a change that v1\.0\.0-rc\.1 does not have/u, status);
+			}
+			const refused = await log();
+			assert.ok(!refused.some((call) => /^(?:upgrade|rollback) /u.test(call)), refused.join("\n"));
+			assert.deepEqual(await readApplied(appliedFile), fixture.record);
+
+			await promoteTarget(fixture, "v1.0.0-rc.2");
+			const stopped = tick(helmRevision("deployed", { ...version, stopped: true }));
+			assert.equal(stopped.status, 0, stopped.stderr);
+			const applies = await log();
+			assert.match(applies.at(-1) ?? "", /^upgrade .* --set server\.stopped=false$/u);
+			assert.doesNotMatch(applies.at(-1) ?? "", /--rollback-on-failure/u);
+			const record = await readApplied(appliedFile);
+			assert.equal(record?.release, "v1.0.0-rc.2");
+		} finally {
+			await rm(directory, { recursive: true, force: true });
+		}
+	},
+);
+
+await test(
+	"a release host compares the entries with each release that it ran, and stops when it cannot read one",
+	reconcilerSubprocess,
+	async () => {
+		const directory = await mkdtemp(path.join(tmpdir(), "reconcile-stop-source-"));
+		try {
+			const fixture = await reconcilerFixture(directory, "v1.0.0-rc.1");
+			const appliedFile = path.join(directory, "applied.json");
+			const entry = "while the indexes are rebuilt";
+			await commitEntries(fixture, { fragment: [entry], tag: "v1.0.0-rc.2" });
+			await commitEntries(fixture, { guide: [entry], tag: "v1.0.0-rc.3" });
+			await promoteTarget(fixture, "v1.0.0-rc.3");
+			const { helm, log } = await fakeHelm(directory);
+			const tick = async (release: string, installed: string, environment = {}) => {
+				await writeFile(appliedFile, JSON.stringify({ ...fixture.record, release }));
+				return fixture.run({
+					environment: {
+						HEPHAESTUS_HELM: helm,
+						...helmRevision("deployed", { version: installed }),
+						...environment,
+					},
+				});
+			};
+
+			const returned = await tick("v1.0.0-rc.2", "1.0.0-rc.1");
+			assert.match(returned.stderr, /requires stopped writers/u, "Helm runs an older release");
+			const unknownRecord = await tick("v1.0.0-rc.0", "1.0.0-rc.2");
+			assert.match(unknownRecord.stderr, /requires stopped writers/u, "an unreadable record");
+			const unknownRevision = await tick("v1.0.0-rc.2", "0.0.0-source");
+			assert.match(unknownRevision.stderr, /requires stopped writers/u, "an unreadable revision");
+			const unreadable = await tick("v1.0.0-rc.2", "1.0.0-rc.2", { FAIL_GREP: "1" });
+			assert.notEqual(unreadable.status, 0, "Git cannot read the entries");
+			const refused = await log();
+			assert.ok(!refused.some((call) => /^(?:upgrade|rollback) /u.test(call)), refused.join("\n"));
+
+			// The release moved the fragment into the guide.
+			const moved = await tick("v1.0.0-rc.2", "1.0.0-rc.2");
+			assert.equal(moved.status, 0, moved.stderr);
+			const applies = await log();
+			assert.match(applies.at(-1) ?? "", /^upgrade .*--rollback-on-failure/u);
 		} finally {
 			await rm(directory, { recursive: true, force: true });
 		}

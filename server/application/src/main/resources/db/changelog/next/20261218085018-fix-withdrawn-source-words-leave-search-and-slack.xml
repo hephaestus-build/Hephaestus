@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1797583818000-2" author="hephaestus">
+        <preConditions onFail="HALT">
+            <columnExists tableName="conversation_entry" columnName="kind"/>
+            <columnExists tableName="conversation_entry" columnName="text"/>
+            <columnExists tableName="conversation_entry" columnName="search_text"/>
+        </preConditions>
+        <comment>Data correction. Only answers appended successful link quotes to search_text. Their text already holds only the message text blocks, and is empty for a link alone. No later sync rewrites an answer. Keep its payload for the live access check.</comment>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+UPDATE public.conversation_entry SET search_text = text
+WHERE kind = 'ANSWER' AND search_text IS DISTINCT FROM text;
+]]></sql>
+        <rollback><stop>Restore the verified pre-upgrade backup to recover the earlier search text with link quotes.</stop></rollback>
+    </changeSet>
+</databaseChangeLog>

@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.project.adapter;
 
-import de.tum.cit.aet.hephaestus.core.auth.spi.IdentityAttributes;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.IdentityAttributes;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.HoldsWorkspaceRows;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.JdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.LiveJdbcPersonDataStore;

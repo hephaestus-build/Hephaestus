@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.testconfig;
 
-import de.tum.cit.aet.hephaestus.core.auth.mcp.ClientMetadataSource;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.mcp.ClientMetadataSource;
 import java.net.URI;
 import java.util.Map;
 import java.util.Optional;

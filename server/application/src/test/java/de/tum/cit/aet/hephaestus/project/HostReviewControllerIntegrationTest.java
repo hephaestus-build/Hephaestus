@@ -5,15 +5,15 @@ import static de.tum.cit.aet.hephaestus.project.HostSessionClient.stable;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 
+import de.tum.cit.aet.hephaestus.accounts.core.auth.AuthProperties;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.clientsession.HostScope;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.jwt.HephaestusJwtIssuer;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.jwt.TokenConstraints;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.mcp.McpAuthorizationFlow;
 import de.tum.cit.aet.hephaestus.agent.catalog.LlmConnectionRepository;
 import de.tum.cit.aet.hephaestus.agent.catalog.LlmModelRepository;
 import de.tum.cit.aet.hephaestus.agent.catalog.LlmModelResolver;
 import de.tum.cit.aet.hephaestus.agent.config.WorkspaceModelAssignmentRepository;
-import de.tum.cit.aet.hephaestus.core.auth.AuthProperties;
-import de.tum.cit.aet.hephaestus.core.auth.clientsession.HostScope;
-import de.tum.cit.aet.hephaestus.core.auth.jwt.HephaestusJwtIssuer;
-import de.tum.cit.aet.hephaestus.core.auth.jwt.TokenConstraints;
-import de.tum.cit.aet.hephaestus.core.auth.mcp.McpAuthorizationFlow;
 import de.tum.cit.aet.hephaestus.core.exception.ProblemType;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
@@ -302,7 +302,7 @@ class HostReviewControllerIntegrationTest extends RealAuthIntegrationTest {
     }
 
     @Test
-    void shouldReadTheQueuedReviewOfTheTeamWithNoObservationAndNoEvidenceText() {
+    void shouldReadTheQueuedReviewOfTheTeamAndSayWhyItHasNoObservationYet() {
         offer();
         var version = submit();
         var started = started(version.versionId());
@@ -322,9 +322,12 @@ class HostReviewControllerIntegrationTest extends RealAuthIntegrationTest {
                         version.versionId(),
                         version.sequence(),
                         "Review queued",
+                        false,
                         "Only current members of your team can see this review’s observations.",
                         true,
                         null,
+                        "Hephaestus is waiting to review this version."
+                                + " Its observations appear here once it records them.",
                         List.of()));
     }
 
@@ -345,9 +348,11 @@ class HostReviewControllerIntegrationTest extends RealAuthIntegrationTest {
                         version.versionId(),
                         version.sequence(),
                         "Review queued",
+                        false,
                         "Only current members of your team can see this review’s observations.",
                         false,
                         "Evidence no longer available",
+                        null,
                         List.of()));
     }
 
@@ -468,8 +473,10 @@ class HostReviewControllerIntegrationTest extends RealAuthIntegrationTest {
                         version,
                         1,
                         "Review complete",
+                        true,
                         "Only current members of your team can see this review’s observations.",
                         true,
+                        null,
                         null,
                         List.of(new HostReviewObservationDTO(
                                 result,

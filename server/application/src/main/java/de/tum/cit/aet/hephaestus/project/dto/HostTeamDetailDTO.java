@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.project.dto;
 
-import de.tum.cit.aet.hephaestus.integration.core.spi.TeamReviewObservations.Latest;
-import de.tum.cit.aet.hephaestus.integration.core.spi.TeamSubmissions.Item;
+import de.tum.cit.aet.hephaestus.project.spi.TeamWorkReads.LatestReview;
+import de.tum.cit.aet.hephaestus.project.spi.TeamWorkReads.TeamItem;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.media.Schema.RequiredMode;
 import java.time.Instant;
@@ -43,10 +43,10 @@ public record HostTeamDetailDTO(
             HostReviewSummaryDTO latestReview) {
 
         /** @param review the latest review of the item that the member may read */
-        public static HostTeamItemDTO from(Item item, @Nullable Latest review) {
+        public static HostTeamItemDTO from(TeamItem item, @Nullable LatestReview review) {
             return new HostTeamItemDTO(
                     item.itemId(),
-                    item.kind().value(),
+                    item.kind(),
                     item.title(),
                     item.newestVersionId(),
                     item.newestSequence(),
@@ -74,7 +74,7 @@ public record HostTeamDetailDTO(
 
             @NonNull Instant requestedAt) {
 
-        static HostReviewSummaryDTO from(Latest review) {
+        static HostReviewSummaryDTO from(LatestReview review) {
             return new HostReviewSummaryDTO(
                     review.reviewId(),
                     review.versionId(),

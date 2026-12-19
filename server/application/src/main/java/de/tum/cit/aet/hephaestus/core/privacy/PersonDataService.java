@@ -1,8 +1,6 @@
 package de.tum.cit.aet.hephaestus.core.privacy;
 
 import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
-import de.tum.cit.aet.hephaestus.core.auth.jwt.IssuedJwt;
-import de.tum.cit.aet.hephaestus.core.auth.jwt.IssuedJwtRepository;
 import de.tum.cit.aet.hephaestus.core.exception.JournalPendingException;
 import de.tum.cit.aet.hephaestus.core.metrics.CoreMetrics;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.ExternalRemovals;
@@ -59,7 +57,7 @@ import tools.jackson.databind.ObjectMapper;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 @WorkspaceAgnostic("Verified instance-admin rights requests span all of a person's workspaces")
-public class PersonDataService {
+public class PersonDataService implements AccountErasure {
     private static final Logger log = LoggerFactory.getLogger(PersonDataService.class);
 
     /** A copy outside Hephaestus stops the erasure until an administrator settles it and resumes. */
@@ -69,7 +67,7 @@ public class PersonDataService {
     private final PersonDataRegistry registry;
     private final PersonDataRequestRepository requests;
     private final PersonDataErasureHold hold;
-    private final IssuedJwtRepository issuedTokens;
+    private final AccountDeletion accounts;
     private final PlatformTransactionManager transactions;
     private final ObjectMapper mapper;
     private final JdbcTemplate jdbc;
@@ -283,14 +281,7 @@ public class PersonDataService {
                         HttpStatus.CONFLICT, "An erasure request already owns this account. Resume that request.");
         }
         hold.suppress(person, id, externalCopiesRemoved, externalCopiesUnconfirmed);
-        if (person.accountId() != null) {
-            jdbc.update(
-                    "UPDATE account SET status='DELETING',deleted_at=CURRENT_TIMESTAMP,version=version+1"
-                            + " WHERE id=? AND status<>'DELETED'",
-                    person.accountId());
-            issuedTokens.revokeAllForAccount(
-                    person.accountId(), Instant.now(), IssuedJwt.RevokedReason.ACCOUNT_DELETED);
-        }
+        if (person.accountId() != null) accounts.startErasure(person.accountId());
         r.startErasure(administratorId);
         if (unresolved != null) {
             r.fail(WAITING_FOR_ADMINISTRATOR);
@@ -374,6 +365,7 @@ public class PersonDataService {
     }
 
     /** Resumes accepted deletion off the request thread. Older deletions may still need their first frozen request. */
+    @Override
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public void eraseForAccount(long accountId) {
         if (shipping.accountErasurePending(accountId)) throw new JournalPendingException();
@@ -381,15 +373,7 @@ public class PersonDataService {
         var request = tx.execute(status -> {
             var admitted = admitAccount(accountId);
             // A direct purge can admit an active account without going through the HTTP deletion admission.
-            if (admitted != null
-                    && jdbc.update(
-                                    "UPDATE account SET status='DELETING',"
-                                            + "deleted_at=COALESCE(deleted_at,CURRENT_TIMESTAMP),version=version+1"
-                                            + " WHERE id=? AND status NOT IN ('DELETING','DELETED')",
-                                    accountId)
-                            != 0) {
-                issuedTokens.revokeAllForAccount(accountId, Instant.now(), IssuedJwt.RevokedReason.ACCOUNT_DELETED);
-            }
+            if (admitted != null) accounts.startErasureOnce(accountId);
             return admitted;
         });
         if (request == null) return;

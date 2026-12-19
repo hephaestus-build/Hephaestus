@@ -146,7 +146,6 @@ class CompositionSessionsReadbackTest extends BaseUnitTest {
         private final CompositionSessions sessions;
 
         Fixture(FeedbackRepairStatus.State state) {
-            var admission = mock(ResultAdmissionService.class);
             var compositionAdmissions = mock(CompositionAdmissions.class);
             var assignments = mock(ReviewJobAssignments.class);
             when(assignments.review(job))
@@ -157,11 +156,11 @@ class CompositionSessionsReadbackTest extends BaseUnitTest {
             when(descriptor.copyCapabilities()).thenReturn(Set.of(CopyCapability.SUMMARY));
             var items = new ItemDescriptorRegistry(List.of(descriptor));
             var published = new AtomicBoolean();
-            when(admission.privateProgress(job)).thenReturn(PrivateFeedbackProgress.NONE);
+            when(compositionAdmissions.privateProgress(job)).thenReturn(PrivateFeedbackProgress.NONE);
             when(compositionAdmissions.compositionAdmission(job))
                     .thenAnswer(call -> new CompositionAdmissions.CompositionAdmission(
                             admitted(published.get()), Set.of(), Map.of()));
-            when(admission.publishPackage(any(), any())).thenAnswer(call -> {
+            when(compositionAdmissions.publishPackage(any(), any())).thenAnswer(call -> {
                 FeedbackPackage proposal = call.getArgument(1);
                 if (CLOSED.equals(proposal.editOf()))
                     throw new IllegalArgumentException(
@@ -191,14 +190,12 @@ class CompositionSessionsReadbackTest extends BaseUnitTest {
             when(repairs.statusWithRepeats(job.getWorkspaceId(), job.getReviewId()))
                     .thenReturn(new FeedbackRepairStatus(FEEDBACK, state, 0, copies));
             sessions = new CompositionSessions(
-                    admission,
                     compositionAdmissions,
                     new PracticeReviewProperties(false, 15, 5, null, 12, 16000, 342_000, Duration.ofMinutes(10)),
                     JSON,
                     repairs,
                     trace,
                     new CompositionPlans(
-                            admission,
                             compositionAdmissions,
                             mock(ReviewCompositionContinuation.class),
                             assignments,

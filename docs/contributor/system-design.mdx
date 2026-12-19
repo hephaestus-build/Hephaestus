@@ -102,7 +102,7 @@ Each interface carries the name of its Java type or route. "Provider SPI" is the
 
 | Part | What it owns | Code |
 | --- | --- | --- |
-| Web API | The `/api` endpoints in `server/openapi.yaml`, the live stream of server-sent events, and sign-in. Review requests and feedback approvals reach the review pipeline here. | each module's controllers, `core.auth`, `agent.conversation.web` |
+| Web API | The `/api` endpoints in `server/openapi.yaml`, the live stream of server-sent events, and sign-in. Review requests and feedback approvals reach the review pipeline here. | each module's controllers, `accounts.core.auth`, `agent.conversation.web` |
 | Provider events | The `/webhooks/**` endpoints, the `provider_event` inbox, and the event consumer that leases the oldest open event of each scope ([ADR 0080](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0080-provider-events-go-to-a-postgresql-inbox.md)). | `integration.core.webhook`, `integration.core.consumer` |
 | Integration adapters | One for each provider: GitHub, GitLab, Slack and Outline. Each owns sync and implements the provider SPI: the capture reads behind `ItemSource`, and the feedback writes behind `SummaryWriter` and `LineNoteWriter`. Slack posts its answers behind `ActionAdapter`. Sync records item events and publishes `ItemEventRecorded`. | `integration.scm`, `integration.slack`, `integration.outline` |
 | Review pipeline | Selection, capture, admission, composition and delivery ([Practice review pipeline](./practice-review-pipeline.mdx)). It captures each item through `ItemSource`. Its `FeedbackSendAdapter` delivers each copy for the outbox and reads it back. | `practices`, `agent.practice` |
@@ -361,18 +361,45 @@ The architecture tier generates the context map from the verified module model. 
 The artifact contains the overview and per-module C4 diagrams, module canvases and `all-docs.adoc`.
 
 Run `./gradlew :application:architectureTest --tests '*ContextMapCoverageTest'` from `server/` to write the same files under `application/build/spring-modulith-docs`.
+
+Accounts and Operations are closed modules. Import their published interfaces only.
+The sign-in lookup belongs to Accounts. The integration adapter resolves the provider and its host.
+
+Operations owns the report and its filing decision. The model adapter calls the report lifecycle through the draft contract.
+For a research export, Practices reads the bundled catalog. An instance override cannot change the shipped criteria.
+
 Do not keep a hand-drawn copy of the graph. The table below owns the relationships. Each module declaration owns its dependency list.
+
+For self-service deletion, `AccountDeletionAdmission` admits the request and calls `AccountDeletion.softDelete` in the same transaction.
+The account service marks the account for deletion and revokes sessions.
+The account purge calls `AccountErasure` to resume the request.
+
+Three privacy operations mark the account through `AccountDeletion` in the transaction that admits the erasure.
+The account service owns the `account` update and the token revocation. It writes no audit event, journal entry or deletion event for them.
+
+- `PersonDataService.startErasure` calls `startErasure`. It sets the deletion time to the transaction time unless the account is deleted. It always revokes the tokens.
+- `PersonDataService.eraseForAccount` calls `startErasureOnce` after a direct purge admits a request.
+- `RestoredPersonErasures.admitAccount` calls `startErasureOnce` after it locks the restored request.
+
+`startErasureOnce` skips a deleting or deleted account. It keeps an existing deletion time and revokes tokens only when the update changes the row.
+
+For a support share, `ConversationSupportQuery` reads the turn and its messages in the caller's transaction.
+It checks the workspace and account before it returns any content.
+The support service checks who can share the turn and when the share expires.
+
+For a report about Hephaestus, the agent module defines `ProductFeedbackDrafts` and `ProductFeedbackDraftCalls`.
+The report service owns the draft and decides whether to file it.
+The notification module uses `ProductFeedbackNotificationQuery` to check the report again before an email retry.
 
 | Module | Responsibility | Relationship | Decision |
 | --- | --- | --- | --- |
-| `account` | Account profile and sign-in views | Customer/Supplier: workspace and practice queries | [ADR 0099](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0099-aggregates-own-their-lifecycle-and-module-boundaries.md) |
+| `accounts` | Sign-in, linked identities, profile, account erasure and export | Customer/Supplier: Core supplies audit and privacy contracts. Connections implements the provider lookup for sign-in. | [ADR 0099](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0099-aggregates-own-their-lifecycle-and-module-boundaries.md) |
 | `activity` | Engineering activity and its public pages | Conformist: the provider-neutral SCM kernel | [ADR 0099](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0099-aggregates-own-their-lifecycle-and-module-boundaries.md) |
 | `agent` | Review and conversation execution and admission | Customer/Supplier: practices, conversation and integration ports | [ADR 0099](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0099-aggregates-own-their-lifecycle-and-module-boundaries.md) |
 | `config` | Shared Spring properties and executor names | Shared Kernel: technical configuration | [ADR 0099](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0099-aggregates-own-their-lifecycle-and-module-boundaries.md) |
 | `contributors` | Contributor information | Customer/Supplier: core services | [ADR 0099](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0099-aggregates-own-their-lifecycle-and-module-boundaries.md) |
-| `core` | Shared auth, privacy, logging, action and web contracts | Shared Kernel: platform contracts | [ADR 0099](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0099-aggregates-own-their-lifecycle-and-module-boundaries.md) |
+| `core` | Shared access checks, privacy, logging, action and web contracts | Shared Kernel: platform contracts | [ADR 0099](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0099-aggregates-own-their-lifecycle-and-module-boundaries.md) |
 | `evidence` | Captured-source and citation contracts | Shared Kernel: evidence contracts | [ADR 0039](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0039-git-and-postgresql-own-evidence.md) |
-| `feature` | Feature descriptors | Shared Kernel: feature names | [ADR 0099](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0099-aggregates-own-their-lifecycle-and-module-boundaries.md) |
 | `integration` | Provider identity linking | Anticorruption Layer: provider identities to accounts | [ADR 0095](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0095-one-adapter-for-each-provider-behind-a-vendor-neutral-spi.md) |
 | `integration.apollon` | Apollon adapter for submitted team models | Anticorruption Layer: Apollon class diagrams to stored elements through [the snapshot indexer](#apollon-snapshot-indexer) | [ADR 0165](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0165-a-team-reviews-immutable-submitted-versions-within-its-own-scope.md) |
 | `integration.chat` | Neutral conversation items | Published Language: chat item and evidence contracts | [ADR 0095](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0095-one-adapter-for-each-provider-behind-a-vendor-neutral-spi.md) |
@@ -392,7 +419,7 @@ Do not keep a hand-drawn copy of the graph. The table below owns the relationshi
 | `practices` | Definitions, reviews, results and feedback | Customer/Supplier: evidence providers and execution | [ADR 0099](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0099-aggregates-own-their-lifecycle-and-module-boundaries.md) |
 | `relationship` | A person's relationship with Hephaestus, its settings and its change feed | Customer/Supplier: `mentor` | [ADR 0138](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0138-domain-modules-own-rows-and-rules-and-agent-modules-host-runs.md) |
 | `project` | Team projects, their members and who receives a team's work | Customer/Supplier: capture will ask it through `project.spi` | [Proposed ADR 0165](https://github.com/hephaestus-build/Hephaestus/blob/c810d6246c72d6098f45f271051891ce161cd379/docs/decisions/0165-a-team-reviews-immutable-submitted-versions-within-its-own-scope.md) |
-| `productfeedback` | Feedback about Hephaestus and its issue filing | Customer/Supplier: the SCM ProductFeedbackIssues port | [ADR 0099](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0099-aggregates-own-their-lifecycle-and-module-boundaries.md) |
+| `operations` | Instance settings, release information, feature flags, research disclosures and product reports | Customer/Supplier: Practices supplies bundled criteria and review digests. The agent module runs report drafts. SCM files the issue. | [ADR 0099](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0099-aggregates-own-their-lifecycle-and-module-boundaries.md) |
 | `workspace` | Tenant lifecycle and workspace policies | Customer/Supplier: product modules and provider lifecycle | [ADR 0099](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0099-aggregates-own-their-lifecycle-and-module-boundaries.md) |
 
 [ADR 0095](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0095-one-adapter-for-each-provider-behind-a-vendor-neutral-spi.md) permits five integration modules to stay open. Their allowed dependencies still constrain their edges.

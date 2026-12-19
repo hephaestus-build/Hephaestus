@@ -9,7 +9,8 @@
             "config",
             "core",
             "core::action",
-            "core::auth-ratelimit",
+            "accounts::auth-ratelimit",
+            "accounts::auth-spi",
             "core::auth-spi",
             "core::current-account",
             "core::event",
@@ -21,7 +22,6 @@
             "integration.core",
             "integration.core::events",
             "integration.core::spi",
-            "productfeedback::notification",
         })
 @org.jspecify.annotations.NullMarked
 package de.tum.cit.aet.hephaestus.notification;

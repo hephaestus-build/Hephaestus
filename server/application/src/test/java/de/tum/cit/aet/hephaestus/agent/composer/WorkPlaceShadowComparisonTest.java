@@ -113,7 +113,7 @@ class WorkPlaceShadowComparisonTest {
                     .isTrue();
             return;
         }
-        JsonNode read = MAPPER.valueToTree(server.admission.publicFeedbackHistory(identity));
+        JsonNode read = MAPPER.valueToTree(server.compositionAdmissions.publicFeedbackHistory(identity));
         var handoff = handoff(basis);
         var shadow = WorkPlaceComposer.session(handoff, read);
         assertThat(shadow.system()).isEqualTo(legacy.system() + WorkPlaceComposer.WORK_CALL);
@@ -152,7 +152,7 @@ class WorkPlaceShadowComparisonTest {
         var server = new ComposerReplay.Server(basis);
         var identity = new ResultAdmissionService.AdmissionIdentity(
                 server.job.getId(), server.job.getWorkspaceId(), server.job.getAttempt(), ComposerReplay.RUN);
-        JsonNode read = MAPPER.valueToTree(server.admission.publicFeedbackHistory(identity));
+        JsonNode read = MAPPER.valueToTree(server.compositionAdmissions.publicFeedbackHistory(identity));
         var handoff = handoff(basis);
         var plans = plans(server);
         var plan = plans.found(server.job, identity);
@@ -207,7 +207,7 @@ class WorkPlaceShadowComparisonTest {
         var identity = new ResultAdmissionService.AdmissionIdentity(
                 server.job.getId(), server.job.getWorkspaceId(), server.job.getAttempt(), ComposerReplay.RUN);
         var session = WorkPlaceComposer.session(
-                handoff(shadowed), MAPPER.valueToTree(server.admission.publicFeedbackHistory(identity)));
+                handoff(shadowed), MAPPER.valueToTree(server.compositionAdmissions.publicFeedbackHistory(identity)));
         var draft = (ObjectNode) onWorkChecks(replay).getFirst();
         assertThat(WorkPlaceComposer.check(session, draft).draft()).isNotNull();
         for (String hostile : List.of(
@@ -296,7 +296,6 @@ class WorkPlaceShadowComparisonTest {
 
     private static CompositionPlans plans(ComposerReplay.Server server) {
         return new CompositionPlans(
-                server.admission,
                 server.compositionAdmissions,
                 server.continuation,
                 server.assignments,

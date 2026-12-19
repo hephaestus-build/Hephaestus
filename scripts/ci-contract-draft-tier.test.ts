@@ -94,6 +94,8 @@ interface PullRequest {
 	readonly liveDraft?: boolean;
 	/** The opt-in step failed before it wrote any output. */
 	readonly readFailed?: boolean;
+	/** The head branch lives in a fork. */
+	readonly fork?: boolean;
 }
 
 /** What the opt-in step wrote: the live labels, base and draft state, or nothing after a failed read. */
@@ -134,14 +136,20 @@ function github(pullRequest: PullRequest, event = "pull_request") {
 			pull_request: {
 				draft: pullRequest.draft,
 				number: 1,
-				head: { sha: "head", repo: { full_name: "hephaestus-build/Hephaestus" } },
+				head: {
+					sha: "head",
+					repo: {
+						full_name:
+							pullRequest.fork === true ? "contributor/Hephaestus" : "hephaestus-build/Hephaestus",
+					},
+				},
 				base: { sha: "base", ref: "main" },
 			},
 		},
 	};
 }
 
-/** Every `detect-changes` output for a same-repository pull request into the default branch. */
+/** Every `detect-changes` output for a pull request into the default branch. */
 function detect(
 	pullRequest: PullRequest,
 	change = CHANGE,
@@ -179,10 +187,25 @@ function detect(
 }
 
 /** A `detect-changes` output or step condition, with or without its `${{ }}`, for one event and its steps. */
-function evaluate(source: unknown, event: string, steps: Record<string, unknown>): string {
+function evaluate(
+	source: unknown,
+	event: string,
+	steps: Record<string, unknown>,
+	fork = false,
+): string {
 	const body = asString(source, "condition").replace(/^\$\{\{ (?<body>.+) \}\}$/su, "$<body>");
 	const parsed = new Parser(new Lexer(body).lex().tokens, ["github", "steps"], []).parse();
-	const context = dictionary({ github: { event_name: event, event: {} }, steps });
+	const head = {
+		repo: { full_name: fork ? "contributor/Hephaestus" : "hephaestus-build/Hephaestus" },
+	};
+	const context = dictionary({
+		github: {
+			event_name: event,
+			repository: "hephaestus-build/Hephaestus",
+			event: event === "pull_request" ? { pull_request: { head } } : {},
+		},
+		steps,
+	});
 	return new Evaluator(parsed, context).evaluate().coerceString();
 }
 
@@ -344,14 +367,22 @@ const DRAFT_TIER = [
 	"Visual-review",
 ].toSorted();
 
-/** What a ready pull request adds: the shared heavy suites that a draft leaves to its ready run. */
+/** What a ready pull request adds: the shared suites that a draft leaves to its ready run. */
 const READY_ONLY = [
-	"Build / Database migrations",
 	"Quality / Webapp stories / Check affected story renders",
 	"Quality / Webapp stories / Run story tests and generated-asset check",
 	"Quality / Webapp story plays",
 	"Quality / Windows",
 	"Server tests / Integration (review)",
+];
+
+/**
+ * What `full-integration` adds: the numbered shards and the database tests. The merge group runs them on
+ * the merged result, so a same-repository pull request leaves them to it. `ci:full`, a failed read and a
+ * ready fork pull request run them.
+ */
+const FULL_INTEGRATION = [
+	"Build / Database migrations",
 	...Array.from({ length: 8 }, (_, index) => `Server tests / Integration (${index + 1} of 8)`),
 ];
 
@@ -386,7 +417,7 @@ void describe("ci-contract: draft tier", () => {
 		}
 	});
 
-	void test("a draft runs exactly the draft tier, and a ready pull request adds the heavy suites", () => {
+	void test("a draft runs exactly the draft tier, and a ready pull request adds the ready suites", () => {
 		const draft = simulate({ draft: true, full: "false" });
 		assert.equal(draft.outputs["draft-tier"], "true");
 		assert.deepEqual(draft.legs, DRAFT_TIER);
@@ -394,6 +425,23 @@ void describe("ci-contract: draft tier", () => {
 		const ready = simulate({ draft: false, full: "false" });
 		assert.equal(ready.outputs["draft-tier"], "false");
 		assert.deepEqual(ready.legs, [...DRAFT_TIER, ...READY_ONLY].toSorted());
+	});
+
+	// A fork's author cannot add `ci:full`, so a ready fork pull request still runs the server suites
+	// before a maintainer queues it.
+	void test("a ready fork pull request runs the shards and the database tests, and a fork draft does not", () => {
+		const ready = simulate({ draft: false, full: "false", fork: true });
+		assert.equal(ready.outputs["full-integration"], "true");
+		assert.deepEqual(
+			FULL_INTEGRATION.filter((leg) => !ready.legs.includes(leg)),
+			[],
+		);
+		const draft = simulate({ draft: true, full: "false", fork: true });
+		assert.equal(draft.outputs["full-integration"], "false");
+		assert.deepEqual(
+			FULL_INTEGRATION.filter((leg) => draft.legs.includes(leg)),
+			[],
+		);
 	});
 
 	void test("a draft leaves the database tests and the drills of a migration to its ready run", () => {
@@ -420,7 +468,10 @@ void describe("ci-contract: draft tier", () => {
 	void test("`ci:full` on a draft runs the tests that it runs on a ready pull request", () => {
 		const draft = simulate({ draft: true, full: "true" });
 		assert.equal(draft.outputs["draft-tier"], "false");
-		assert.deepEqual(draft.legs, [...DRAFT_TIER, ...READY_ONLY, ...QUEUE_ONLY].toSorted());
+		assert.deepEqual(
+			draft.legs,
+			[...DRAFT_TIER, ...READY_ONLY, ...FULL_INTEGRATION, ...QUEUE_ONLY].toSorted(),
+		);
 		assert.deepEqual(draft.legs, simulate({ draft: false, full: "true" }).legs);
 	});
 
@@ -435,7 +486,9 @@ void describe("ci-contract: draft tier", () => {
 		const group = simulate({ draft: false, full: "false" }, CHANGE, "merge_group");
 		assert.equal(group.outputs["draft-tier"], "false");
 		assert.deepEqual(
-			[...READY_ONLY, ...QUEUE_ONLY].filter((leg) => !group.legs.includes(leg)),
+			[...READY_ONLY, ...FULL_INTEGRATION, ...QUEUE_ONLY].filter(
+				(leg) => !group.legs.includes(leg),
+			),
 			[],
 		);
 	});
@@ -444,7 +497,10 @@ void describe("ci-contract: draft tier", () => {
 		const unread = simulate({ draft: true, full: "false", readFailed: true });
 		assert.equal(unread.outputs["draft-tier"], "false");
 		assert.equal(unread.outputs["full-integration"], "true");
-		assert.deepEqual(unread.legs, [...DRAFT_TIER, ...READY_ONLY, ...QUEUE_ONLY].toSorted());
+		assert.deepEqual(
+			unread.legs,
+			[...DRAFT_TIER, ...READY_ONLY, ...FULL_INTEGRATION, ...QUEUE_ONLY].toSorted(),
+		);
 	});
 
 	// The other tests supply what the opt-in step wrote, so this one runs the step: without its `draft`
@@ -468,8 +524,9 @@ void describe("ci-contract: draft tier", () => {
 		},
 	);
 
-	// One draft decision: `draft-tier`, the shards' clause in `full-integration` and the record step that
-	// the latency report reads must agree on every read, because outputs cannot read each other.
+	// One draft decision: `draft-tier`, the fork clause in `full-integration` and the record step that the
+	// latency report reads must agree on every read, because outputs cannot read each other. A
+	// same-repository pull request runs the shards only for `ci:full`, a failed read or a release candidate.
 	void test("the draft decision has one shape in every place that reads it", () => {
 		const outputs = cicd.getIn(["jobs", "detect-changes", "outputs"]);
 		assert.ok(isMap(outputs));
@@ -502,8 +559,13 @@ void describe("ci-contract: draft tier", () => {
 						);
 						assert.equal(evaluate(record, event, steps), tier, `record: ${label}`);
 						assert.equal(
-							evaluate(outputs.get("full-integration"), event, steps),
+							evaluate(outputs.get("full-integration"), event, steps, true),
 							String(tier !== "true"),
+							`fork full integration: ${label}`,
+						);
+						assert.equal(
+							evaluate(outputs.get("full-integration"), event, steps),
+							String(event !== "pull_request" || full !== "false" || candidate === "true"),
 							`full integration: ${label}`,
 						);
 					}

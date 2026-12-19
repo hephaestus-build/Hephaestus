@@ -18,8 +18,8 @@ import de.tum.cit.aet.hephaestus.core.TransactionCallbacks;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.observability.StructuredLogKeys;
 import de.tum.cit.aet.hephaestus.practices.review.PracticeReviewProperties;
-import de.tum.cit.aet.hephaestus.practices.spi.FeedbackRepair;
 import de.tum.cit.aet.hephaestus.practices.spi.ProcessingStatus;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewFeedbackRepairs;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewStart;
@@ -71,7 +71,7 @@ public class ReviewRunKind implements AgentRunHandler {
     private final AttemptCopyReceipts receipts;
     private final ObjectMapper mapper;
     private final ReviewStart reviewStart;
-    private final FeedbackRepair repairs;
+    private final ReviewFeedbackRepairs repairs;
     private final MeterRegistry meters;
     private final ApplicationEventPublisher events;
     private final ReviewJobLifecycleService lifecycle;
@@ -85,7 +85,7 @@ public class ReviewRunKind implements AgentRunHandler {
             AttemptCopyReceipts receipts,
             ObjectMapper mapper,
             ReviewStart reviewStart,
-            FeedbackRepair repairs,
+            ReviewFeedbackRepairs repairs,
             MeterRegistry meters,
             ApplicationEventPublisher events,
             ReviewJobLifecycleService lifecycle) {

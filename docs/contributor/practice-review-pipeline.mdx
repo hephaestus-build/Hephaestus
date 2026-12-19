@@ -219,7 +219,8 @@ If the source refuses consent when the server pins a version, only the occasion 
 The next offer tries the newest occasion in the window.
 The recorded version must still match.
 When a Slack channel resumes, a new [history gap](./sync-lifecycle.mdx) can change a whole thread into an incomplete one.
-The old version then stays withheld with `OCCASION_EVIDENCE_UNAVAILABLE`.
+If the original occasion retries first, the server withholds it with `OCCASION_EVIDENCE_UNAVAILABLE`.
+The next Slack sweep can review the current version of an eligible thread with the gap recorded.
 
 If a review starts, it coalesces the older occasions that waited for consent.
 If it expires, the ledger keeps the consent reason.
@@ -875,6 +876,9 @@ Known model metadata still supplies its supported thinking mode.
 It combines cumulative stream usage without subtracting cache buckets from uncached input.
 
 The catalog stores the nullable `forced_tool_choice` capability from a synthetic probe.
+`LlmModelToolChoiceTests` runs the probe on a create, on an enable of an untested model, after a key change, and at server start.
+Only a finished probe stores a value. Any other outcome keeps NULL and returns a `ToolChoiceTestError` class.
+
 An unknown capability uses automatic tool choice.
 The frozen review configuration carries the capability to Pi and the script host.
 The script host passes it to custom programs through IPC.
@@ -1938,6 +1942,14 @@ Readback records found copies and proved absence without guessing.
 An admin can retry a proved absent copy after all current gates pass.
 Confirmed historical copies are never posted again.
 
+When a writer stops before it writes, each receipt carries the reason.
+The send records the code and its explanation in the copy's `last_error`.
+A planned copy keeps that detail when the send ends it as Failed.
+The writer logs one `feedback.package.not_sent` event for the package.
+A stop before a write proves nothing about an earlier attempt.
+
+When the writer confirms that it discarded the staged drafts, the receipt says `DRAFTS_DISCARDED`.
+Only that receipt says the provider proved that it did not create the copy.
 When the provider proves a started copy absent, the gate decides at that moment.
 If the gate refuses, the copy ends Withheld for that reason. Otherwise it ends Failed, and an admin can retry it.
 

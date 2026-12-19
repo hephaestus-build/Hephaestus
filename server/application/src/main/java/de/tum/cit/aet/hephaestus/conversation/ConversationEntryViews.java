@@ -133,7 +133,7 @@ class ConversationEntryViews {
      * calls. Each names its practice and the work it is about when the developer may still read them: a problem through
      * its result, and feedback by its own item and the practice of its results when it has one practice.
      */
-    private Map<UUID, List<ConversationLinkDTO>> links(
+    Map<UUID, List<ConversationLinkDTO>> links(
             Conversation conversation, List<ConversationEntry> rows, Set<ConversationPiEntries.ShownCall> shownCalls) {
         Map<UUID, List<ConversationLinkDTO>> shown = new HashMap<>();
         Map<UUID, Optional<AssessmentPort.Observation>> read = new HashMap<>();

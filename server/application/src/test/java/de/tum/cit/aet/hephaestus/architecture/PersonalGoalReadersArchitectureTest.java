@@ -4,11 +4,11 @@ import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.tngtech.archunit.core.domain.JavaClass;
-import de.tum.cit.aet.hephaestus.account.PersonalGoalController;
-import de.tum.cit.aet.hephaestus.account.PersonalGoals;
-import de.tum.cit.aet.hephaestus.core.auth.export.ErasableExportSources;
-import de.tum.cit.aet.hephaestus.core.auth.export.ExportGenerationWorker;
-import de.tum.cit.aet.hephaestus.core.auth.spi.AccountPersonalGoalExport;
+import de.tum.cit.aet.hephaestus.accounts.PersonalGoalController;
+import de.tum.cit.aet.hephaestus.accounts.PersonalGoals;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.export.ErasableExportSources;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.export.ExportGenerationWorker;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.AccountPersonalGoalExport;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
 import java.io.IOException;
@@ -25,7 +25,7 @@ import org.junit.jupiter.api.Test;
  * the entity with an {@code EntityManager}, not through a second mapping of the table, and not with SQL or JPQL.
  */
 class PersonalGoalReadersArchitectureTest extends HephaestusArchitectureTest {
-    private static final String ACCOUNT = "de.tum.cit.aet.hephaestus.account.";
+    private static final String ACCOUNT = "de.tum.cit.aet.hephaestus.accounts.";
     private static final Path PRODUCTION_SOURCES = Path.of("src/main/java");
 
     /**
@@ -141,7 +141,7 @@ class PersonalGoalReadersArchitectureTest extends HephaestusArchitectureTest {
         assertThat(Stream.of(
                         "\"SELECT g.words FROM (VALUES (1)) v(x), personal_goal g WHERE g.account_id = :id\"",
                         "\"SELECT g.words FROM Account a, PersonalGoal g WHERE g.accountId = a.id\"",
-                        "\"SELECT g.words FROM de.tum.cit.aet.hephaestus.account.PersonalGoal g\"",
+                        "\"SELECT g.words FROM de.tum.cit.aet.hephaestus.accounts.PersonalGoal g\"",
                         "\"DELETE FROM x USING \\\"personal_goal\\\" g\"",
                         "\"TABLE public.personal_goal\"",
                         "\"SELECT words FROM \" + \"personal_\" + \"goal\"",

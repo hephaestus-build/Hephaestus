@@ -126,8 +126,8 @@ The job's own limit cancels the run and can lose its log, so the list is the evi
 | Feedback eval gate | The deterministic checks of the [feedback eval gate](./feedback-quality-evals.mdx#feedback-eval-gate): valid fixtures and case lists, literal checks, practice occasions, practice-script snapshots and the call ceiling. Keeps the `feedback-eval-gate` artifact. The model panel and the prompt-safety subset run in `feedback-eval-panel.yml` | `node scripts/feedback-eval-gate.ts` |
 | PR → Validate PR                                                        | Conventional Commit title. Every commit’s primary author resolves to the PR author’s GitHub account (including bot accounts) or a listed review-policy maintainer. The title, body, and every commit message contain no `Claude-Session:` trailer, "Generated with" line, or session link (a `Co-authored-by:` trailer is allowed) | —                                                                        |
 
-The PostgreSQL drills and both E2E rows are the queue tier. A server pull request also runs `Build → Database migrations`
-and every integration shard. See [Two verification tiers](#two-verification-tiers) for migration PR exceptions.
+The PostgreSQL drills, both E2E rows, `Build → Database migrations` and the numbered integration shards are the queue tier.
+A migration pull request, a fork pull request and `ci:full` run some of them earlier ([Two verification tiers](#two-verification-tiers)).
 
 The browser jobs retain `webapp-e2e-results` and `extension-e2e-results`, each including
 `e2e-server.log`, for seven days on success as well as failure. Inspect server startup and shutdown output even when browser assertions
@@ -266,6 +266,12 @@ Otherwise, the gate warns below `v1.0.0` and fails from `v1.0.0`.
 
 `Build → Generated API` regenerates `server/openapi.yaml`, `webapp/src/api/`, `extension/src/api/` and `figma-plugin/src/api/` from the packaged JAR.
 If they differ from the commit, the job fails.
+
+The diff shows that the clients match the spec, not that they compile.
+The lint configurations ignore the generated clients, so `gate:webapp-api-typecheck` and `gate:extension-api-typecheck` type-check them with `tsc`.
+These gates run in the Webapp and Extension legs and in the pre-push hook.
+The Figma plugin's `tsc` gate already includes its client.
+
 The job keeps a Git patch and a record of the original generated paths in the `openapi-generated` artifact for seven days.
 
 1. From the repository root, download the artifact from the failed run to an empty scratch directory.
@@ -711,6 +717,8 @@ A run that a regroup cancelled has the verdict `cancelled`, and CI does not comm
 The merge-queue experiment did not exercise the reporter after a cancel. The first failed merge group on `main` confirms it.
 The gate does not publish the `All CI Passed` status after a cancel.
 No ruleset requires that status.
+A fork's token cannot write statuses, so a fork's run publishes no `All CI Passed` status.
+Its `CI Status Gate` job ends in the verdict instead.
 
 **The cheap legs run first.**
 The heavy legs start only after `Security / Dependencies, secrets and policy` succeeded or skipped, in every event.
@@ -882,6 +890,7 @@ The required checks are job names, so a display name does not change them.
 | `openapi-autocommit.yml`              | `autocommit-openapi` label                                                    | Regenerates the OpenAPI spec and client and commits them to the pull request                                                                                                                                                     |
 | `security-mutation.yml`               | PR touching the suite's inputs, manual                                        | Runs the security mutation suite                                                                                                                                                                                                 |
 | `practice-guidance-links.yml`         | PR touching practice guidance, weekly, manual                                 | Checks the web links in bundled practice guides                                                                                                                                                                                  |
+| `figma-rest-oracle.yml` | Manual, on main | Compares the Figma plugin's recorded captures with Figma's REST API for the fixture file. Without `FIGMA_TOKEN`, `FIGMA_FIXTURE_FILE_KEY` or a recording, it checks nothing and fails. The pull request that commits the first recordings adds a weekly schedule (`figma-plugin/test-fixtures/README.md`) |
 | `scorecard.yml`                       | Push to main, branch-protection change, weekly                                | Publishes the OpenSSF Scorecard                                                                                                                                                                                                  |
 | `semgrep.yml`                         | Pull request, push to main                                                    | Tests and scans the repository's own TLS rule pack                                                                                                                                                                               |
 | `kubernetes-nightly.yml`              | Nightly, manual                                                               | Runs every Kubernetes leg, the chart upgrade, the sandbox qualification and the sandbox footprint benchmark. They use the newest main build that passed CI, with its chart and images. Reports each failed job on its tracking issue |
@@ -925,7 +934,7 @@ credential is still `GITHUB_TOKEN`, so these commits start no further workflow r
 
 | Action                         | Contract                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `setup-toolchain`              | Installs the Node.js version pinned in `package.json`. With `install` set to `none`, it installs nothing else, so `node scripts/…` jobs reach no package registry. `frozen` adds pinned pnpm and restores its store cache. It caches the pnpm executable by platform and version, with two download retries on a miss. After the frozen install, it checks that the installed `vite-plus` is the version that `package.json` pins. Then it puts the lockfile's `vp` on `PATH`. With `directory`, a frozen install installs a second checkout of the same job from its own lockfile, and leaves the workspace's `vp` on `PATH`. Only the clean-install job installs the global launcher |
+| `setup-toolchain`              | Installs the Node.js version pinned in `package.json`, from a cache that `main` fills. With `install` set to `none`, it installs nothing else, so `node scripts/…` jobs reach no package registry. `frozen` adds pinned pnpm and restores its store cache. It caches the pnpm executable by platform and version, with two download retries on a miss. After the frozen install, it checks that the installed `vite-plus` is the version that `package.json` pins. Then it puts the lockfile's `vp` on `PATH`. With `directory`, a frozen install installs a second checkout of the same job from its own lockfile, and leaves the workspace's `vp` on `PATH`. Only the clean-install job installs the global launcher |
 | `setup-caches`                 | Sets up the JDK from `.java-version`, validates the wrapper and uses the official Gradle action for dependency and build caches. The trusted package job publishes caches. Consumers are read-only                                                                                                                                                                                                                                                     |
 | `restore-server-build`         | Downloads and validates the packaged JARs, compiled tests and resources. Outputs the executable JAR path without recompiling or installing local artifacts                                                                                                                                                                                                                                                                                             |
 | `postgres-image` | Makes the database image available under a local tag. It pulls the image published for the base commit, or builds `docker/postgres` when the run changed it or no image is published. `start` runs right after checkout, in the background, so the pull overlaps the setup steps. `wait` runs before the first database step and fails if the resolution failed |
@@ -1006,7 +1015,7 @@ The Gradle action prefers an older entry of the same job to a newer entry of ano
 ([restore order](https://github.com/gradle/actions/blob/v6.4.1/docs/setup-gradle.md#finding-a-matching-cache-entry)).
 Thus, a second writer would pin consumers to its stale snapshot, even if it writes only when reuse fails.
 
-The pnpm executable cache also saves only from `main`. The JDK is pinned once, in `.java-version`.
+The caches of the pnpm executable and of Node.js also save only from `main`. The JDK is pinned once, in `.java-version`.
 
 The package store and pnpm's lockfile-verification cache are separate. `setup-toolchain` also restores
 `lockfile-verified.jsonl` from the directory reported by `pnpm cache path`. Without it, a warm store
@@ -1053,14 +1062,14 @@ action does not persist configuration-cache entries across jobs.
 A pull request outside the [light tier](#light-tier-for-stacked-layers) and the [draft tier](#draft-tier) uses the **fast tier**.
 A merge group, a push and a dispatch also enable the **queue tier**.
 `detect-changes` publishes the decision once as `queue-tier`, and each queue-tier job adds it to its path condition.
-A server pull request also runs the numbered integration shards and the database tests, as the merge group does ([Server suites on pull requests](#server-suites-on-pull-requests)).
+A same-repository pull request leaves the numbered integration shards and the database tests to the merge group ([Server suites on pull requests](#server-suites-on-pull-requests)).
 
 The table lists eligible jobs. Path filters and event guards still select which jobs run.
 
 | Tier | Eligible jobs |
 | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Fast (pull request and queue) | Changes, Quality, Unit, Architecture ([migration exception](#migration-checks-on-prs)), `review`, the numbered integration shards, Database migrations, packaging, generated-artifact drift, [images](./ci-cd.mdx#the-preview-label), Security, Release notes, Workflow lint |
-| Queue (merge group, push, dispatch) | Webapp and Extension browser suites, PostgreSQL drills ([migration exception](#migration-checks-on-prs)) |
+| Fast (pull request and queue) | Changes, Quality, Unit, Architecture ([migration exception](#migration-checks-on-prs)), `review`, packaging, generated-artifact drift, [images](./ci-cd.mdx#the-preview-label), Security, Release notes, Workflow lint |
+| Queue (merge group, push, dispatch) | Webapp and Extension browser suites, the numbered integration shards and Database migrations ([server suites on pull requests](#server-suites-on-pull-requests)), PostgreSQL drills ([migration exception](#migration-checks-on-prs)) |
 
 [Path filters](#path-filters) and the main-push rules still select within each tier.
 For PRs and merge groups, the server or test-config filter must match for `server-tests` to select server suites.
@@ -1132,8 +1141,7 @@ Google's presubmit applies the same split. It runs only fast, reliable tests bef
 
 When both tiers ran on each pull request, a merged change paid for the queue tier twice.
 The queue tier is most of a run's runner time, and GitHub's runner concurrency limit is shared by the queue and every pull request.
-The server suites are the exception: a server pull request runs the shards and the database tests.
-Its merge group runs them again ([Server suites on pull requests](#server-suites-on-pull-requests)).
+The server suites follow the same rule ([Server suites on pull requests](#server-suites-on-pull-requests)).
 
 A queue-tier failure removes the entry from the queue, and the failure comment links the run.
 So does an image build or scan failure, because a pull request builds images only for the `ci:images` label, Kubernetes qualification or release evidence.
@@ -1149,14 +1157,17 @@ Release evidence selection stays separate. A Version PR does not select the full
 
 `Report full integration` publishes the `Full integration` commit status for the head of a same-repository pull request, and for a merge group.
 No rule requires it, so it changes no merge.
-`detect-changes` publishes `full-integration`, which selects the numbered integration shards. It is true for every event, and for every pull request outside the light tier and the draft tier.
+`detect-changes` publishes `full-integration`, which selects the numbered integration shards and the database tests.
+It is true for every event except a pull request.
+On a pull request outside the light tier, `ci:full`, a failed read and a release candidate make it true.
+A fork pull request outside the draft tier makes it true too.
 
 | Run | Status |
 | --- | --- |
 | Merge group | Success, because the merge group runs every shard under `CI Status Gate` |
 | Pull request without a server change | Success |
-| Server pull request outside the light tier and the draft tier | Success after the server tests pass, failure after they fail. A cancelled or skipped run publishes nothing |
-| Server pull request in the light tier or the draft tier | Nothing |
+| Server pull request for which `full-integration` is true | Success after the server tests pass, failure after they fail. A cancelled or skipped run publishes nothing |
+| Any other server pull request | Nothing |
 
 The job has another name than the status, because a ruleset also matches a required context against check runs.
 
@@ -1169,34 +1180,52 @@ It publishes only while an open pull request from that fork branch into the defa
 A fork author who changes the base while the run reads the changed paths can choose the diff that decides the verdict. The merge group still runs every check, as it does for `CI Status Gate`.
 
 Enabling auto-merge does not start a run.
-A server pull request runs the numbered shards on each push, and the merge group runs them again on the merged result.
+A fork server pull request runs the numbered shards on each push. The merge group runs them on the merged result.
 
 ### Server suites on pull requests
 
-A server pull request outside the light tier runs every numbered integration shard and the database tests, as the merge group does.
-A failing class then shows on the pull request first.
-In the merge group, the same failure removes the entry and resets every group behind it.
-The merge group still runs every check on the merged result.
-A layer of a stack and a [rename-only head](#rename-only-heads) keep their reduced runs.
+A same-repository server pull request runs Unit, Architecture and `review`.
+It leaves the numbered integration shards and the database tests to its merge group, which runs them on the merged result.
+A failing class removes the entry from the queue, and the failure comment links the run.
+Fix the failure and queue the pull request again.
 
+These pull requests run the shards and the database tests before the queue:
+
+- A pull request with `ci:full` ([Reproduce a queue-tier failure](#reproduce-a-queue-tier-failure)).
+- A release candidate.
+- A fork pull request outside the draft tier. Its author cannot add `ci:full`, so its run shows a failing class before a maintainer queues it.
+
+A migration pull request runs the database tests too ([Migration checks on PRs](#migration-checks-on-prs)).
+A layer of a stack and a [rename-only head](#rename-only-heads) keep their reduced runs.
 A draft runs none of these suites, and not `review` either ([Draft tier](#draft-tier)).
 
-Before this rule, the pull request ran only `review`.
-In the 7 days to 2026-11-24, 14 merge-group dequeues came from an integration or database test that the pull request had not run.
-A selection by module ran 92 % of the integration time for the mean pull request of that week.
-It selected the classes of the changed modules and of the modules that depend on them.
-Almost every module depends on `core`. Thus, the pull request runs every shard, and no selection runs.
+Before this rule, every server pull request outside the light tier ran the shards and the database tests, and its merge group ran them again.
+In the 78 hours to 2026-12-18, a merged pull request paid for 1.79 such pull-request runs: 224 job minutes.
+Its merge groups took 360 job minutes more.
+
+13 of 485 merge groups failed in a shard or the database tests.
+When the merge group finds a defect that only these suites find, it costs about 400 job minutes.
+That is the failed group and the groups behind it.
+6.7 % to 10.5 % of ready pull-request runs had such a defect.
+Thus, the merge group alone uses 26 % to 30 % fewer job minutes per merged pull request.
+The path to the queue is about 8 minutes shorter at the median.
+
+The rule was checked again in the 7 days to 2026-12-18.
+In 45 of 430 ready same-repository runs (10.5 %), only a shard or the database tests failed.
+The rest of the run passed, and that head never passed later.
+Without 2026-12-15, a day with one wide failure, the share was 21 of 313 (6.7 %).
+Without these suites, each such failure would remove a group from the queue. Thus, the pull request keeps them.
 
 ### Migration checks on PRs
 
 A PR outside the [light tier](#light-tier-for-stacked-layers) and the [draft tier](#draft-tier) that changes `db/**` runs database tests and PostgreSQL drills.
 The light tier defers these checks to the merge group, and the draft tier to the ready run.
 If it changes only `server/application/src/main/resources/db/**` and its release or schema notes,
-it runs `review` and the numbered shards without Unit or Architecture. The notes can be changesets, `.migration/*.md` files or generated ERD files.
+it runs `review` and the database tests without Unit or Architecture. The notes can be changesets, `.migration/*.md` files or generated ERD files.
 Generated-artifact drift, quality and security checks stay selected.
 A migration with a Java, build or configuration change keeps Unit and Architecture too.
 
-The migration-specific integration classes are in the numbered shards, which every server pull request outside the light tier and the draft tier runs.
+The migration-specific integration classes are in the numbered shards, which the merge group runs. Add `ci:full` to run them on the pull request.
 
 #### What the drills read
 
@@ -1252,8 +1281,8 @@ Such a push changes no content, so the pull request does not run its whole fast 
 
 `Changes` runs `scripts/detect-rename-only.ts` on each push to a same-repository pull request.
 The script finds the newest other head of the pull request whose CI/CD run succeeded.
-That run must also pass every numbered integration shard and the database tests.
-A green run of a draft or of a stack layer skipped those suites, so it is not a baseline.
+That run must also pass the database tests.
+A green run of a draft or of a stack layer skipped them, so it is not a baseline.
 It compares each head's own diff, from its merge base with the pull request's base, as paths and blob ids.
 The head is rename-only only if both of these are true:
 
@@ -1297,16 +1326,17 @@ Locally, these commands run the queue tier's suites:
 
 **Revert criterion.** [`report:ci-latency`](#full-verification-latency) reports the share of merge
 groups in the last 14 days in which a queue-tier job failed.
-These jobs are the browser suites and the drills, which a server pull request can skip.
+These jobs are the browser suites, the numbered integration shards, the database tests and the drills.
+A same-repository pull request can skip all of them.
 The report gives no share for fewer than 20 groups.
 
-A shard or database failure in a merge group counts with the fast tier.
-The pull request ran those suites, unless it was a stack layer in the light tier.
-So the cause is the merged result, a flaky test or such a layer.
+If the queue-tier share exceeds 20 %, the queue tier is catching too much that a pull request
+should have caught. Then run the queue tier on pull requests again: change `queue-tier` and
+`full-integration` in `detect-changes` to `true` for every event.
 
-If the queue-tier share exceeds 10 %, the queue tier is catching too much that a pull request
-should have caught. Then run the queue tier on pull requests again: change `queue-tier` in
-`detect-changes` to `true` for every event.
+The 20 % comes from the [cost of the server suites](#server-suites-on-pull-requests).
+The defects that only the shards find put the expected share at about 12 % to 16 %.
+The merge group alone stays cheaper up to about 33 %.
 That brings back the runner contention of the old CI shape, so revisit the [status check timeout](#merge-policy) with it.
 
 ### Light tier for stacked layers
@@ -1377,7 +1407,7 @@ Its step `Record that this run uses the draft tier` records the decision for the
 `scripts/ci-contract-draft-tier.test.ts` evaluates the workflow conditions for a draft, a ready pull request and a merge group, and checks the legs of each.
 
 Marking the pull request ready for review (`ready_for_review`) starts an ordinary pull-request run.
-That run includes the server suites and the images that such a run builds ([The `ci:images` label](./ci-cd.mdx#the-preview-label)).
+That run includes `review`, the database tests of a migration and the images that such a run builds ([The `ci:images` label](./ci-cd.mdx#the-preview-label)).
 `ci:full` on a draft leaves the draft tier and runs the queue tier's tests ([Reproduce a queue-tier failure](#reproduce-a-queue-tier-failure)).
 The image selection of that run still follows the draft state, so it builds no image without `ci:images`.
 A read of the pull request that fails also leaves the draft tier, and a release candidate never enters it.
@@ -1521,6 +1551,7 @@ CI then reads Docker Hub images in three ways:
 | `prom/prometheus` | Quality / Tooling and docs | Cache |
 | `postgres:18-bookworm` | Build / PostgreSQL drills, init drill | Cache |
 | `node` (trixie-slim) | Migrate a seeded database, provider recorder | Cache |
+| `bitnamilegacy/minio`, `axllent/mailpit` | Server tests / Integration | Cache. The fixtures that start them pin the same references |
 | `swift` | Quality / Client generators | Pull with backoff. At 1.2 GB the image is too large for the cache budget |
 | `swift` | Quality / Swift format | Job container on `mirror.gcr.io` |
 | `rancher/k3s` | The k3d legs and the chart upgrade | Cache. An arm64 leg pulls with backoff: the warm job runs on amd64 |
@@ -1544,6 +1575,9 @@ Every consumer resolves an image through its build commit.
 Pushes, dispatches, and merge groups use `github.sha`.
 A push that reuses its merge group's image publishes the same digest under that tag.
 Pull requests use their head SHA because `github.sha` is a merge commit with no image tag.
+
+The image is still built from that merge commit, and the head SHA only tags it.
+Thus, a job that runs a pull request's images checks out `github.sha`, so that its chart, scripts and CI files are the tree of the images.
 
 Within a run, the vulnerability scan ignores tags.
 It reads the digest that its own build job exported.
@@ -2050,7 +2084,7 @@ Lightweight changes and release-candidate groups, which also generate release ev
 satisfy this cohort.
 
 The report also selects the ten most recent successful first-attempt PR runs of the fast tier.
-Unit or `review` must have run. No browser suite can have run.
+Unit or `review` must have run. No browser suite and no numbered integration shard can have run.
 
 A run that verified the queue tier is left out: it carried `ci:full`, or its label read failed.
 Its `Changes` job records that tier in the step `Record that this run verifies the queue tier`, so labels changed later do not move a run.

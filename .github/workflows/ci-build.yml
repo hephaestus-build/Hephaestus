@@ -30,7 +30,7 @@ on:
         required: true
         type: string
       database_tier:
-        description: "Whether the run's server-tests filter matched outside a rename-only head, which selects the database tests (docs/contributor/ci-cd.mdx § Server suites on pull requests)"
+        description: "Whether the run selects the numbered shards (full-integration) and its server-tests filter matched outside a rename-only head, which selects the database tests (docs/contributor/ci-cd.mdx § Server suites on pull requests)"
         required: true
         type: string
 

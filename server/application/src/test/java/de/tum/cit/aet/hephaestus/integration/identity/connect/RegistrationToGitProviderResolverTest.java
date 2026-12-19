@@ -7,11 +7,10 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.ScmIdentityLookup;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.integration.core.connection.SourceProviderNamespaces;
-import de.tum.cit.aet.hephaestus.integration.core.spi.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IdentityProviderLookup;
-import de.tum.cit.aet.hephaestus.integration.scm.spi.ScmIdentityLookup;
+import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -23,14 +22,16 @@ class RegistrationToGitProviderResolverTest {
     private IdentityProviderLookup providers;
     private ScmIdentityLookup users;
     private RegistrationToGitProviderResolver resolver;
-    private SourceProviderNamespaces namespaces;
+    private IdentityProviderLookup.Registration namespaces;
+    private IdentityProviderLookup.WorkspaceSources connections;
 
     @BeforeEach
     void setup() {
         providers = mock(IdentityProviderLookup.class);
         users = mock(ScmIdentityLookup.class);
-        namespaces = mock(SourceProviderNamespaces.class);
-        resolver = new RegistrationToGitProviderResolver(providers, users, mock(ConnectionQueries.class), namespaces);
+        namespaces = mock(IdentityProviderLookup.Registration.class);
+        connections = mock(IdentityProviderLookup.WorkspaceSources.class);
+        resolver = new RegistrationToGitProviderResolver(providers, users, connections, namespaces);
     }
 
     @Test
@@ -45,6 +46,26 @@ class RegistrationToGitProviderResolverTest {
         assertThat(resolver.findProviderId("GITLAB", "https://outline.example.test"))
                 .isEmpty();
         verify(namespaces, never()).registerIdentityProvider(any(), any());
+    }
+
+    @Test
+    void shouldKeepIssuerPathsDistinctWhenRegisteringAnOidcProvider() {
+        String issuer = "https://id.example.test/realms/course";
+        stubRegistration(IdentityProviderType.OIDC, issuer, 9L);
+
+        assertThat(resolver.resolveProviderId("OIDC", issuer)).isEqualTo(9L);
+        verify(providers).findId(IdentityProviderType.OIDC, issuer);
+    }
+
+    @Test
+    void shouldCheckTheActiveSourceInTheRequestedWorkspaceAtTheCanonicalOrigin() {
+        when(providers.findById(4L))
+                .thenReturn(Optional.of(stamped(IdentityProviderType.GITLAB, "HTTPS://GitLab.Example.test:443/", 4L)));
+        when(connections.hasActiveSourceInstance(7L, IntegrationKind.GITLAB, "https://gitlab.example.test"))
+                .thenReturn(true);
+
+        assertThat(resolver.visibleInWorkspace(4L, 7L)).isTrue();
+        assertThat(resolver.visibleInWorkspace(4L, 8L)).isFalse();
     }
 
     private void stubRegistration(IdentityProviderType type, String origin, long id) {

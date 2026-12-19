@@ -1,11 +1,11 @@
 package de.tum.cit.aet.hephaestus.project;
 
-import de.tum.cit.aet.hephaestus.core.auth.clientsession.HostScope;
-import de.tum.cit.aet.hephaestus.core.auth.spi.AccountDirectory;
-import de.tum.cit.aet.hephaestus.core.auth.spi.HostSessions;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.clientsession.HostScope;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.AccountDirectory;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.HostSessions;
 import de.tum.cit.aet.hephaestus.core.exception.ProblemType;
+import de.tum.cit.aet.hephaestus.core.exception.RefusalProblem;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.integration.core.spi.TeamSubmissionRefusedException;
 import de.tum.cit.aet.hephaestus.project.HostSessionPrincipal.HostTeamScope;
 import de.tum.cit.aet.hephaestus.project.spi.ProjectTeams;
 import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceSummaryQuery;
@@ -92,7 +92,7 @@ public class HostSessionAuthenticator {
 
     /** A session whose account is no longer a member answers like a team that does not exist (rule 5). */
     public static ProblemDetail unknownTeam() {
-        return new TeamSubmissionRefusedException(TeamSubmissionRefusedException.Reason.UNAVAILABLE).getBody();
+        return RefusalProblem.UNKNOWN_TEAM.create();
     }
 
     /** A host request that carries the account session cookie (rule 7): refused before any credential is read. */

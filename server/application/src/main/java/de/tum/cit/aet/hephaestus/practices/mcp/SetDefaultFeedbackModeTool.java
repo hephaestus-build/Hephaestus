@@ -51,7 +51,7 @@ class SetDefaultFeedbackModeTool implements McpTool {
                                 + " default stores AUTOMATIC. Undo it with this tool and the earlier"
                                 + " defaultFeedbackModeOverride and workCopyEnabled from get_review_settings."),
                 INPUT_SCHEMA,
-                McpProjections.REVIEW_SETTINGS_SCHEMA,
+                ReviewSettingsProjection.SCHEMA,
                 McpTools.Effect.CHANGES);
     }
 

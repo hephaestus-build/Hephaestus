@@ -60,11 +60,22 @@ export type HostPairing = {
 };
 
 /**
+ * A pairing request that the member has not approved yet. Waiting is no error
+ */
+export type HostPairingPending = {
+	status: "PENDING";
+};
+
+/**
  * A team review as an editor host shows it. A host can use the outcome and severity codes to style the
  * server's text. It shows the text even when it does not recognize a code.
  */
 export type HostReview = {
 	audienceText: string;
+	/**
+	 * True once the review has closed. A closed review does not reopen, so a host stops reading it again.
+	 */
+	closed: boolean;
 	/**
 	 * False once the reviewed version has ended: the review shows no observation.
 	 */
@@ -78,6 +89,10 @@ export type HostReview = {
 	 */
 	itemId: number;
 	observations: Array<HostReviewObservation>;
+	/**
+	 * What a host shows in place of the observations when the review shows none while its evidence is available: why it has none, by its status. It never says that the work was checked and nothing was found. Absent when the review shows observations, or when evidenceText applies.
+	 */
+	observationsText?: string;
 	reviewId: string;
 	/**
 	 * The number of the reviewed version in its item
@@ -481,7 +496,7 @@ export type RedeemHostPairingErrors = {
 	 */
 	404: ProblemDetail;
 	/**
-	 * Approval is pending (pairing-pending) or the account is changing (concurrent-modification)
+	 * The account is changing (concurrent-modification)
 	 */
 	409: ProblemDetail;
 	/**
@@ -505,6 +520,10 @@ export type RedeemHostPairingResponses = {
 	 * The pairing was redeemed for a session
 	 */
 	200: HostSession;
+	/**
+	 * The member has not approved the pairing yet. Ask again after 5 seconds.
+	 */
+	202: HostPairingPending;
 };
 
 export type RedeemHostPairingResponse =

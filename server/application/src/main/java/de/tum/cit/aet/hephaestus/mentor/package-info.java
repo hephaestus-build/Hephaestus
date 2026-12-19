@@ -6,11 +6,11 @@
         displayName = "Mentor",
         allowedDependencies = {
             // The goal that a check-in follows up and that an answer read, by its id only.
-            "account::spi",
+            "accounts::spi",
             "core",
             "core::action",
-            "core::auth-spi",
-            "core::auth-types",
+            "accounts::auth-spi",
+            "accounts::auth-types",
             "core::authority-spi",
             // The check-in route's problems and their coded labels.
             "core::exception",
@@ -19,7 +19,7 @@
             "core::security",
             "core::web",
             // The contact decisions stop every notification while the instance is in silent mode.
-            "core::settings-spi",
+            "core::silent-mode",
             // The team seal takes the team redaction lock before the first guidance entry row it writes.
             "core::team-redaction",
             // A team review's ending posts its fixed line, and an answer's receipt reads its sources, through the

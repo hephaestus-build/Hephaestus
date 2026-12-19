@@ -10,7 +10,7 @@ Use this procedure to run the release against a PostgreSQL server that you opera
 
 ## Before you start
 
-- PostgreSQL 18, the version of the bundled PostgreSQL.
+- PostgreSQL 19 or 18. Hephaestus 1.0.0 requires PostgreSQL 19, so upgrade an 18 server before that release.
 - The extensions `pg_partman`, `citext` and `btree_gist` on the server. The migrations create them in the database.
   `citext` and `btree_gist` come with PostgreSQL. `pg_partman` is a separate package. On a managed service, check its list of extensions.
 - `wal_compression = lz4`, or `zstd`, on the server, as the bundled PostgreSQL sets it.

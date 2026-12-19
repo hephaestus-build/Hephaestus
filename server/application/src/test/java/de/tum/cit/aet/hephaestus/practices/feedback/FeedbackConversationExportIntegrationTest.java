@@ -3,8 +3,8 @@ package de.tum.cit.aet.hephaestus.practices.feedback;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
+import de.tum.cit.aet.hephaestus.accounts.core.auth.export.AccountExportService;
 import de.tum.cit.aet.hephaestus.conversation.ConversationRedaction;
-import de.tum.cit.aet.hephaestus.core.auth.export.AccountExportService;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonActFixture;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination;

@@ -7,7 +7,7 @@ import static de.tum.cit.aet.hephaestus.integration.core.spi.TeamSubmissionRefus
 import static de.tum.cit.aet.hephaestus.integration.core.spi.TeamSubmissionRefusedException.Reason.UNAVAILABLE;
 import static de.tum.cit.aet.hephaestus.integration.core.spi.TeamSubmissionRefusedException.Reason.UNSUPPORTED_KIND;
 
-import de.tum.cit.aet.hephaestus.core.auth.spi.AccountDirectory;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;

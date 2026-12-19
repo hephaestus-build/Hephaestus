@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.notification;
 
-import de.tum.cit.aet.hephaestus.core.auth.spi.AccountContactQuery;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.AccountContactQuery;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.notification.email.EmailDeliveryResult.Outcome;
 import de.tum.cit.aet.hephaestus.notification.email.EmailKind;
@@ -11,7 +11,7 @@ import de.tum.cit.aet.hephaestus.notification.email.EmailUnsubscribeLinks;
 import de.tum.cit.aet.hephaestus.notification.email.Emails;
 import de.tum.cit.aet.hephaestus.notification.preferences.NotificationSubscriptionKind;
 import de.tum.cit.aet.hephaestus.notification.preferences.NotificationSubscriptionService;
-import de.tum.cit.aet.hephaestus.productfeedback.notification.ProductFeedbackNotificationQuery;
+import de.tum.cit.aet.hephaestus.notification.reports.ProductFeedbackNotificationQuery;
 import java.time.Clock;
 import java.util.HashMap;
 import lombok.RequiredArgsConstructor;

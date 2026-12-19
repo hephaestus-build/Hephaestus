@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.project;
 
-import de.tum.cit.aet.hephaestus.core.auth.mcp.McpAuthorizationFlow;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.mcp.McpAuthorizationFlow;
 import de.tum.cit.aet.hephaestus.project.dto.HostPairingDTO;
 import de.tum.cit.aet.hephaestus.project.dto.HostSessionDTO;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;

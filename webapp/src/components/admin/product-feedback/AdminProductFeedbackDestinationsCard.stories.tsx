@@ -102,6 +102,21 @@ export const ChecksFailing = meta.story({
 	},
 });
 
+/** A limit above the maximum stays as typed and shows its error, so Save waits; it is never changed to 1000. */
+export const LimitAboveMaximum = meta.story({
+	play: async ({ canvas }) => {
+		const field = canvas.getByRole("textbox", { name: "Daily draft limit" });
+		await userEvent.clear(field);
+		await userEvent.type(field, "2000");
+		await userEvent.tab();
+		await expect(field).toHaveValue("2,000");
+		await expect(field).toHaveAttribute("inputmode", "numeric");
+		await expect(field).toHaveAttribute("aria-invalid", "true");
+		await expect(canvas.getByText("Enter a whole number from 0 to 1000.")).toBeVisible();
+		await expect(canvas.getByRole("button", { name: "Save destinations" })).toBeDisabled();
+	},
+});
+
 export const Saving = meta.story({
 	args: { state: { status: "ready", destinations: configured, models, pending: true, onSave } },
 	play: async ({ canvas }) => {

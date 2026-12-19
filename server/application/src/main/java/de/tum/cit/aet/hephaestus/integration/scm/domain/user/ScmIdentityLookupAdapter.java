@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.integration.scm.domain.user;
 
-import de.tum.cit.aet.hephaestus.core.auth.spi.GitProviderRegistry.ActorProfile;
-import de.tum.cit.aet.hephaestus.integration.scm.spi.ScmIdentityLookup;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.GitProviderRegistry.ActorProfile;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.ScmIdentityLookup;
 import java.util.Collection;
 import java.util.List;
 import java.util.Objects;

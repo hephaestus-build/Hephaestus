@@ -21,7 +21,6 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationRef;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationState;
-import de.tum.cit.aet.hephaestus.integration.core.sync.SyncJobService;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.CredentialReaders;
 import de.tum.cit.aet.hephaestus.testconfig.RecordingPrivacyJournal;
@@ -55,7 +54,7 @@ class ConnectionPurgeContributorTest extends BaseUnitTest {
     private ApplicationEventPublisher eventPublisher;
 
     @Mock
-    private SyncJobService syncJobService;
+    private ActiveSyncJobFence activeSyncJobs;
 
     @Mock
     private PlatformTransactionManager transactionManager;
@@ -78,7 +77,7 @@ class ConnectionPurgeContributorTest extends BaseUnitTest {
                 auditRepository,
                 credentialConverter,
                 eventPublisher,
-                syncJobService,
+                activeSyncJobs,
                 CredentialReaders.forTests(credentialConverter),
                 mock(SourceProviderNamespaces.class),
                 Clock.systemUTC(),
@@ -115,7 +114,7 @@ class ConnectionPurgeContributorTest extends BaseUnitTest {
         verify(connectionStrategy).eraseLocalDataForPurge(erasureRef(connection));
         assertThat(connection.getState()).isEqualTo(IntegrationState.UNINSTALLED);
         assertThat(connection.getCredentialsEncrypted()).isNull();
-        verify(syncJobService, never()).requestCancelForTeardown(anyLong());
+        verify(activeSyncJobs, never()).requestCancelForTeardown(anyLong());
         assertThat(journal.facts())
                 .containsExactly(new RecordingPrivacyJournal.Fact(
                         PrivacyJournalKind.CONNECTION_ERASED,

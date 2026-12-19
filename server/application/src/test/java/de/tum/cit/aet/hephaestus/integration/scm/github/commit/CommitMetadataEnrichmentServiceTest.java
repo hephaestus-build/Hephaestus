@@ -6,26 +6,35 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataWriteFence;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.commit.Commit;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.commit.CommitContributorRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.commit.CommitRepository;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.commit.ErasedCommitActors;
 import de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubExceptionClassifier;
 import de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubGraphQlSyncCoordinator;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.graphql.client.ClientGraphQlResponse;
@@ -53,6 +62,9 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
     @Mock
     private GitHubExceptionClassifier exceptionClassifier;
 
+    @Mock
+    private PersonDataWriteFence fence;
+
     private CommitMetadataEnrichmentService service;
 
     @BeforeEach
@@ -63,7 +75,8 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
                 graphQlClientProvider,
                 graphQlSyncCoordinator,
                 exceptionClassifier,
-                new TransactionTemplate(mock(PlatformTransactionManager.class)));
+                new TransactionTemplate(mock(PlatformTransactionManager.class)),
+                new ErasedCommitActors(commitRepository, fence));
     }
 
     @Nested
@@ -135,6 +148,488 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
 
         private static Map<String, Object> actor(String name, String email, long databaseId) {
             // GraphQL node ids are strings, so "id" must never stand in for the database id.
+            return Map.of("name", name, "email", email, "user", Map.of("id", "U_node", "databaseId", databaseId));
+        }
+    }
+
+    /** An erased person gets no contributor row, and their commit keeps the text the erasure cleared (#6189). */
+    @Nested
+    class ErasedPeople {
+        private static final String HEADLINE = "Pair on the erasure";
+        private static final String BODY = "Co-authored-by: Erased <3001+erased@users.noreply.github.com>";
+        private static final String SIGNER = "live-signer";
+
+        @Test
+        @SuppressWarnings("unchecked")
+        void shouldStoreNoRowForAnErasedAuthorAndKeepTheCommitTextAsTheErasureLeftIt() {
+            String sha = "d".repeat(40);
+            Long commitId = 45L;
+            Commit commit = commitNeedingEnrichment(sha, commitId);
+            when(commitRepository.nativeUserErased(commitId, 2001L)).thenReturn(true);
+            Map<String, Object> commitData = Map.of(
+                    "oid",
+                    sha,
+                    "messageHeadline",
+                    "The erased person's headline",
+                    "messageBody",
+                    "Co-authored-by: Erased <erased@example.com>",
+                    "authors",
+                    Map.of(
+                            "totalCount",
+                            1,
+                            "nodes",
+                            List.of(actor("Erased", "erased@example.com", 2001L)),
+                            "pageInfo",
+                            Map.of("hasNextPage", false)),
+                    "committer",
+                    actor("Committer", "committer@example.com", 2002L),
+                    "signature",
+                    Map.of("signer", Map.of("login", "erased-person")),
+                    "associatedPullRequests",
+                    Map.of("nodes", List.of()));
+            respond(Map.of("repository.commit0", commitData));
+
+            service.enrichCommitMetadata(1L, "owner/repo", 1L);
+
+            verify(contributorRepository, never())
+                    .upsertContributorByNativeUserId(anyLong(), eq(2001L), anyString(), any(), anyString(), anyInt());
+            verify(contributorRepository)
+                    .upsertContributorByNativeUserId(
+                            commitId, 2002L, "COMMITTER", "Committer", "committer@example.com", 0);
+            verify(commitRepository)
+                    .updateEnrichmentMetadata(
+                            eq(commit.getId()),
+                            any(),
+                            any(),
+                            any(),
+                            any(),
+                            any(),
+                            isNull(),
+                            isNull(),
+                            any(),
+                            any(),
+                            any(),
+                            any(),
+                            any(),
+                            any(),
+                            any(),
+                            isNull(),
+                            any(),
+                            any(),
+                            any());
+        }
+
+        @Test
+        void shouldWithholdTheTextOfACommitWhoseErasedCommitterHasNoEmail() {
+            String sha = "f".repeat(40);
+            Long commitId = 47L;
+            commitNeedingEnrichment(sha, commitId);
+            when(commitRepository.nativeUserErased(commitId, 2101L)).thenReturn(false);
+            when(commitRepository.nativeUserErased(commitId, 2102L)).thenReturn(true);
+            Map<String, Object> commitData = Map.of(
+                    "oid",
+                    sha,
+                    "messageHeadline",
+                    HEADLINE,
+                    "messageBody",
+                    BODY,
+                    "authors",
+                    Map.of(
+                            "totalCount",
+                            1,
+                            "nodes",
+                            List.of(actor("Author", "author@example.com", 2101L)),
+                            "pageInfo",
+                            Map.of("hasNextPage", false)),
+                    // GitHub can omit an actor's email; the account alone names the erased person.
+                    "committer",
+                    Map.of("name", "Erased", "user", Map.of("id", "U_node", "databaseId", 2102L)),
+                    "signature",
+                    Map.of("signer", Map.of("login", SIGNER)),
+                    "associatedPullRequests",
+                    Map.of("nodes", List.of()));
+            respond(Map.of("repository.commit0", commitData));
+
+            service.enrichCommitMetadata(1L, "owner/repo", 1L);
+
+            verify(contributorRepository)
+                    .upsertContributorByNativeUserId(commitId, 2101L, "AUTHOR", "Author", "author@example.com", 0);
+            verify(contributorRepository, never())
+                    .upsertContributorByNativeUserId(anyLong(), eq(2102L), anyString(), any(), any(), anyInt());
+            verifyTextWrites(commitId, 1, null, null, null);
+            verifyTextWrites(commitId, 0, HEADLINE, BODY, SIGNER);
+        }
+
+        /** GitHub can return a signature without its committer, who can be the erased signer. */
+        @Test
+        void shouldKeepTheStoredTextWhenGitHubReturnsNoCommitter() {
+            String sha = "7".repeat(40);
+            Long commitId = 54L;
+            commitNeedingEnrichment(sha, commitId);
+            respond(Map.of(
+                    "repository.commit0",
+                    Map.of(
+                            "oid",
+                            sha,
+                            "messageHeadline",
+                            HEADLINE,
+                            "authors",
+                            Map.of(
+                                    "totalCount",
+                                    1,
+                                    "nodes",
+                                    List.of(actor("Author", "author@example.com", 3002L)),
+                                    "pageInfo",
+                                    Map.of("hasNextPage", false)),
+                            "signature",
+                            Map.of("signer", Map.of("login", SIGNER)),
+                            "associatedPullRequests",
+                            Map.of("nodes", List.of()))));
+
+            service.enrichCommitMetadata(1L, "owner/repo", 1L);
+
+            verify(contributorRepository)
+                    .upsertContributorByNativeUserId(commitId, 3002L, "AUTHOR", "Author", "author@example.com", 0);
+            verifyTextWrites(commitId, 1, null, null, null);
+            verifyTextWrites(commitId, 0, HEADLINE, null, SIGNER);
+        }
+
+        @Test
+        void shouldNeverWriteTheTextWhenALaterPageNamesAnErasedCoAuthorWithoutAnAccount() {
+            Long commitId = 46L;
+            when(commitRepository.nativeUserErased(commitId, 3002L)).thenReturn(false);
+            when(commitRepository.nativeUserErased(commitId, 3004L)).thenReturn(false);
+            when(commitRepository.nativeUserErased(commitId, 3001L)).thenReturn(true);
+            // An actor without a GitHub account: only the noreply address names the erased person.
+            Map<String, Object> remainingAuthors = Map.of(
+                    "nodes",
+                    List.of(Map.of("name", "Erased", "email", "3001+erased@users.noreply.github.com")),
+                    "pageInfo",
+                    Map.of("hasNextPage", false));
+            respond(Map.of(
+                    "repository.commit0",
+                    overflowingCommit("e".repeat(40), commitId),
+                    "repository.object.authors",
+                    remainingAuthors));
+
+            service.enrichCommitMetadata(1L, "owner/repo", 1L);
+
+            verify(contributorRepository)
+                    .upsertContributorByNativeUserId(commitId, 3002L, "AUTHOR", "Author", "author@example.com", 0);
+            verify(contributorRepository, never())
+                    .upsertContributorByNativeUserId(
+                            anyLong(), any(), anyString(), any(), eq("3001+erased@users.noreply.github.com"), anyInt());
+            // No write names a signer, so the update keeps a live signer that the erasure left.
+            verifyTextWrites(commitId, 1, null, null, null);
+            verifyTextWrites(commitId, 0, HEADLINE, BODY, SIGNER);
+        }
+
+        @ParameterizedTest
+        @ValueSource(booleans = {true, false})
+        void shouldWriteTheTextOfAOnePageCommitOnlyWhileTheFenceHoldsItsLiveActors(boolean held) {
+            String sha = "c".repeat(40);
+            Long commitId = 49L;
+            commitNeedingEnrichment(sha, commitId);
+            when(commitRepository.providerIdOfCommit(commitId)).thenReturn(1L);
+            when(fence.holdForWrite(any())).thenReturn(held);
+            Map<String, Object> commitData = Map.of(
+                    "oid",
+                    sha,
+                    "messageHeadline",
+                    HEADLINE,
+                    "messageBody",
+                    BODY,
+                    "authors",
+                    Map.of(
+                            "totalCount",
+                            1,
+                            "nodes",
+                            List.of(actor("Author", "author@example.com", 2201L)),
+                            "pageInfo",
+                            Map.of("hasNextPage", false)),
+                    "committer",
+                    actor("Committer", "committer@example.com", 2202L),
+                    "signature",
+                    Map.of("signer", Map.of("login", SIGNER)),
+                    "associatedPullRequests",
+                    Map.of("nodes", List.of()));
+            respond(Map.of("repository.commit0", commitData));
+
+            service.enrichCommitMetadata(1L, "owner/repo", 1L);
+
+            verify(fence)
+                    .holdForWrite(List.of(new PersonIdentity(1L, "2201", null), new PersonIdentity(1L, "2202", null)));
+            // A refused hold means that an erasure restricted one of them after the check: the text stays as stored.
+            verifyTextWrites(commitId, held ? 1 : 0, HEADLINE, BODY, SIGNER);
+            verifyTextWrites(commitId, held ? 0 : 1, null, null, null);
+        }
+
+        @Test
+        void shouldWriteTheWithheldTextOnceTheLastAuthorPageNamesNoErasedPerson() {
+            Long commitId = 48L;
+            when(commitRepository.providerIdOfCommit(commitId)).thenReturn(1L);
+            when(fence.holdForWrite(any())).thenReturn(true);
+            Map<String, Object> remainingAuthors = Map.of(
+                    "nodes",
+                    List.of(actor("Co-author", "co-author@example.com", 3003L)),
+                    "pageInfo",
+                    Map.of("hasNextPage", false));
+            respond(Map.of(
+                    "repository.commit0",
+                    overflowingCommit("a".repeat(40), commitId),
+                    "repository.object.authors",
+                    remainingAuthors));
+
+            service.enrichCommitMetadata(1L, "owner/repo", 1L);
+
+            verify(contributorRepository)
+                    .upsertContributorByNativeUserId(
+                            commitId,
+                            3003L,
+                            "CO_AUTHOR",
+                            "Co-author",
+                            "co-author@example.com",
+                            CommitMetadataEnrichmentService.AUTHORS_PAGE_SIZE);
+            verifyTextWrites(commitId, 1, null, null, null);
+            verifyTextWrites(commitId, 1, HEADLINE, BODY, SIGNER);
+            // The hold covers the first-page author, the committer and the later co-author.
+            verify(fence)
+                    .holdForWrite(List.of(
+                            new PersonIdentity(1L, "3002", null),
+                            new PersonIdentity(1L, "3003", null),
+                            new PersonIdentity(1L, "3004", null)));
+        }
+
+        @Test
+        void shouldKeepTheStoredTextWhenTheRemainingAuthorPagesCannotBeFetched() {
+            Long commitId = 49L;
+            ClientGraphQlResponse response =
+                    respond(Map.of("repository.commit0", overflowingCommit("b".repeat(40), commitId)));
+            // The follow-up gets no authors connection: the remaining authors are unknown.
+            when(response.field("repository.object.authors")).thenReturn(mock(ClientResponseField.class));
+
+            service.enrichCommitMetadata(1L, "owner/repo", 1L);
+
+            verify(contributorRepository)
+                    .upsertContributorByNativeUserId(commitId, 3002L, "AUTHOR", "Author", "author@example.com", 0);
+            verifyTextWrites(commitId, 1, null, null, null);
+            verifyTextWrites(commitId, 0, HEADLINE, BODY, SIGNER);
+        }
+
+        /** An erasure committed while the remaining pages were fetched: the hold refuses, and the text stays. */
+        @Test
+        void shouldKeepTheStoredTextWhenAnActorIsErasedWhileTheRemainingPagesAreFetched() {
+            Long commitId = 50L;
+            when(commitRepository.providerIdOfCommit(commitId)).thenReturn(1L);
+            when(fence.holdForWrite(any())).thenReturn(false);
+            respond(Map.of(
+                    "repository.commit0",
+                    overflowingCommit("c".repeat(40), commitId),
+                    "repository.object.authors",
+                    Map.of(
+                            "nodes",
+                            List.of(actor("Co-author", "co-author@example.com", 3003L)),
+                            "pageInfo",
+                            Map.of("hasNextPage", false))));
+
+            service.enrichCommitMetadata(1L, "owner/repo", 1L);
+
+            verifyTextWrites(commitId, 1, null, null, null);
+            verifyTextWrites(commitId, 0, HEADLINE, BODY, SIGNER);
+        }
+
+        @Test
+        void shouldKeepTheStoredTextWhenMoreAuthorsExistButNoCursorReachesThem() {
+            String sha = "d".repeat(40);
+            Long commitId = 51L;
+            commitNeedingEnrichment(sha, commitId);
+            respond(Map.of(
+                    "repository.commit0",
+                    Map.of(
+                            "oid",
+                            sha,
+                            "messageHeadline",
+                            HEADLINE,
+                            "messageBody",
+                            BODY,
+                            "authors",
+                            Map.of(
+                                    "totalCount",
+                                    11,
+                                    "nodes",
+                                    List.of(actor("Author", "author@example.com", 3002L)),
+                                    "pageInfo",
+                                    Map.of("hasNextPage", true)),
+                            "associatedPullRequests",
+                            Map.of("nodes", List.of()))));
+
+            service.enrichCommitMetadata(1L, "owner/repo", 1L);
+
+            verify(contributorRepository)
+                    .upsertContributorByNativeUserId(commitId, 3002L, "AUTHOR", "Author", "author@example.com", 0);
+            verifyTextWrites(commitId, 1, null, null, null);
+            verifyTextWrites(commitId, 0, HEADLINE, BODY, null);
+        }
+
+        @Test
+        void shouldKeepTheStoredTextWhenTheLastPageHasAnAuthorGitHubCouldNotReturn() {
+            Long commitId = 52L;
+            respond(Map.of(
+                    "repository.commit0",
+                    overflowingCommit("9".repeat(40), commitId),
+                    "repository.object.authors",
+                    Map.of(
+                            "nodes",
+                            Arrays.<@Nullable Object>asList(actor("Co-author", "co-author@example.com", 3003L), null),
+                            "pageInfo",
+                            Map.of("hasNextPage", false))));
+
+            service.enrichCommitMetadata(1L, "owner/repo", 1L);
+
+            verify(contributorRepository)
+                    .upsertContributorByNativeUserId(
+                            commitId,
+                            3003L,
+                            "CO_AUTHOR",
+                            "Co-author",
+                            "co-author@example.com",
+                            CommitMetadataEnrichmentService.AUTHORS_PAGE_SIZE);
+            verifyTextWrites(commitId, 1, null, null, null);
+            verifyTextWrites(commitId, 0, HEADLINE, BODY, SIGNER);
+        }
+
+        /** A failed text write keeps the stored text and still lets the pull request follow-up link its pages. */
+        @Test
+        void shouldStillLinkTheRemainingPullRequestsWhenTheWithheldTextCannotBeWritten() {
+            String sha = "8".repeat(40);
+            Long commitId = 53L;
+            commitNeedingEnrichment(sha, commitId);
+            when(commitRepository.providerIdOfCommit(commitId)).thenReturn(1L);
+            when(fence.holdForWrite(any())).thenThrow(new IllegalStateException("hold failed"));
+            Map<String, Object> commitData = Map.of(
+                    "oid",
+                    sha,
+                    "messageHeadline",
+                    HEADLINE,
+                    "authors",
+                    Map.of(
+                            "totalCount",
+                            2,
+                            "nodes",
+                            List.of(actor("Author", "author@example.com", 3002L)),
+                            "pageInfo",
+                            Map.of("hasNextPage", true, "endCursor", "next")),
+                    "committer",
+                    actor("Committer", "committer@example.com", 3004L),
+                    "associatedPullRequests",
+                    Map.of(
+                            "totalCount",
+                            2,
+                            "nodes",
+                            List.of(Map.of("number", 6)),
+                            "pageInfo",
+                            Map.of("hasNextPage", true, "endCursor", "more")));
+            respond(Map.of(
+                    "repository.commit0",
+                    commitData,
+                    "repository.object.authors",
+                    Map.of(
+                            "nodes",
+                            List.of(actor("Co-author", "co-author@example.com", 3003L)),
+                            "pageInfo",
+                            Map.of("hasNextPage", false)),
+                    "repository.object.associatedPullRequests",
+                    Map.of("nodes", List.of(Map.of("number", 7)), "pageInfo", Map.of("hasNextPage", false))));
+
+            service.enrichCommitMetadata(1L, "owner/repo", 1L);
+
+            verifyTextWrites(commitId, 0, HEADLINE, null, null);
+            verify(commitRepository).linkCommitToPullRequests(commitId, 1L, List.of(7));
+        }
+
+        /** A commit whose live first author page has more authors to come, with text that names a later co-author. */
+        private Map<String, Object> overflowingCommit(String sha, Long commitId) {
+            commitNeedingEnrichment(sha, commitId);
+            return Map.of(
+                    "oid",
+                    sha,
+                    "messageHeadline",
+                    HEADLINE,
+                    "messageBody",
+                    BODY,
+                    "signature",
+                    Map.of("signer", Map.of("login", SIGNER)),
+                    "authors",
+                    Map.of(
+                            "totalCount",
+                            2,
+                            "nodes",
+                            List.of(actor("Author", "author@example.com", 3002L)),
+                            "pageInfo",
+                            Map.of("hasNextPage", true, "endCursor", "next")),
+                    "committer",
+                    actor("Committer", "committer@example.com", 3004L),
+                    "associatedPullRequests",
+                    Map.of("nodes", List.of()));
+        }
+
+        /** Verifies how often enrichment wrote the commit's metadata with this headline, body and signer. */
+        private void verifyTextWrites(
+                Long commitId, int writes, @Nullable String headline, @Nullable String body, @Nullable String signer) {
+            verify(commitRepository, times(writes))
+                    .updateEnrichmentMetadata(
+                            eq(commitId),
+                            any(),
+                            any(),
+                            any(),
+                            any(),
+                            any(),
+                            text(headline),
+                            text(body),
+                            any(),
+                            any(),
+                            any(),
+                            any(),
+                            any(),
+                            any(),
+                            any(),
+                            text(signer),
+                            any(),
+                            any(),
+                            any());
+        }
+
+        private static @Nullable String text(@Nullable String value) {
+            return value == null ? isNull() : eq(value);
+        }
+
+        private Commit commitNeedingEnrichment(String sha, Long commitId) {
+            when(commitRepository.findShasWithoutContributorsByRepositoryId(1L)).thenReturn(List.of(sha));
+            Commit commit = new Commit();
+            commit.setId(commitId);
+            when(commitRepository.findByShaAndRepositoryId(sha, 1L)).thenReturn(Optional.of(commit));
+            return commit;
+        }
+
+        @SuppressWarnings("unchecked")
+        private ClientGraphQlResponse respond(Map<String, Map<String, Object>> fields) {
+            ClientGraphQlResponse response = mock(ClientGraphQlResponse.class);
+            when(response.isValid()).thenReturn(true);
+            fields.forEach((path, value) -> {
+                ClientResponseField field = mock(ClientResponseField.class);
+                when(field.getValue()).thenReturn(value);
+                when(field.toEntity(any(ParameterizedTypeReference.class))).thenReturn(value);
+                when(response.field(path)).thenReturn(field);
+            });
+            HttpGraphQlClient client = mock(HttpGraphQlClient.class);
+            GraphQlClient.RequestSpec requestSpec = mock(GraphQlClient.RequestSpec.class);
+            when(client.document(anyString())).thenReturn(requestSpec);
+            when(requestSpec.execute()).thenReturn(Mono.just(response));
+            when(graphQlClientProvider.forScope(1L)).thenReturn(client);
+            return response;
+        }
+
+        private static Map<String, Object> actor(String name, String email, long databaseId) {
             return Map.of("name", name, "email", email, "user", Map.of("id", "U_node", "databaseId", databaseId));
         }
     }
@@ -253,7 +748,11 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
                     Map.entry("parents", Map.of("totalCount", 1)),
                     Map.entry(
                             "authors",
-                            Map.of("nodes", List.of(Map.of("name", "Test Author", "email", "test@example.com")))),
+                            Map.of(
+                                    "nodes",
+                                    List.of(Map.of("name", "Test Author", "email", "test@example.com")),
+                                    "pageInfo",
+                                    Map.of("hasNextPage", false))),
                     Map.entry("committer", Map.of("name", "Test Author", "email", "test@example.com")),
                     Map.entry("associatedPullRequests", Map.of("nodes", List.of())));
 
@@ -339,7 +838,12 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
             commitData.put("committedViaWeb", false);
             commitData.put("parents", Map.of("totalCount", 0));
             commitData.put(
-                    "authors", Map.of("nodes", List.of(Map.of("name", "Author", "email", "author@example.com"))));
+                    "authors",
+                    Map.of(
+                            "nodes",
+                            List.of(Map.of("name", "Author", "email", "author@example.com")),
+                            "pageInfo",
+                            Map.of("hasNextPage", false)));
             commitData.put("committer", Map.of("name", "Author", "email", "author@example.com"));
             commitData.put("associatedPullRequests", Map.of("nodes", List.of()));
 

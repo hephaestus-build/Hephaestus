@@ -402,6 +402,10 @@ The [outbox](./outbox.mdx) owns the post, its lease, retry, metadata readback an
 Slack receives no model text while a turn runs.
 The app's live hub keeps its existing partial-answer path.
 
+Before Slack receives a reply, the outbox checks that the reader can still read each source the reply quotes.
+If a check fails, the outbox discards that reply and reads the turn again.
+[Transactions and side effects](./transactions.mdx) gives the lock order.
+
 An unknown post is read back by its metadata before its outcome is recorded.
 It is never posted again on an unknown outcome.
 Unreadable history stays uncertain.
@@ -1052,13 +1056,15 @@ In the second case, the end of the turn erases each summary and search result th
 ### Search
 
 `search_conversation` finds entries with PostgreSQL full-text search (`simple` configuration).
-It searches the words that the app shows: the text of a message and the words of each link that Hephaestus showed.
-The server stores these words once, when it stores the message, in `conversation_entry.search_text`.
+It searches each message's own text.
+The server stores this text in `conversation_entry.search_text`.
 The GIN index `ix_conversation_entry_text_search` covers that column.
 An edit replaces the words, and an erasure clears them.
-The personal-data export reads the same column.
 
-It searches the main conversation, this thread, or the whole tree, on the surfaces that the turn can read.
+Quotes from links stay in the payload because the reader can lose access to a source.
+Both conversation exports read the message text from `conversation_entry.text`.
+
+The tool searches the main conversation, this thread, or the whole tree, on the surfaces that the turn can read.
 It returns questions, answers, and retired weekly digests only, never tool results, summaries, erased entries, or answers of unknown basis.
 Each hit is bound to the basis of the attempt that searched ([The basis](#the-basis)).
 It returns a bounded number of hits ([Limits](#limits)), each with an entry id that Hephaestus can cite.

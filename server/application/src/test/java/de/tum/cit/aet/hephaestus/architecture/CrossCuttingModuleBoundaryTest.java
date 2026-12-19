@@ -70,7 +70,8 @@ class CrossCuttingModuleBoundaryTest extends HephaestusArchitectureTest {
         void accountDoesNotDependOnFeatureModules() {
             ArchRule rule = noClasses()
                     .that()
-                    .resideInAPackage("..account..")
+                    .resideInAPackage(
+                            "[de.tum.cit.aet.hephaestus.accounts|de.tum.cit.aet.hephaestus.accounts.adapter..|de.tum.cit.aet.hephaestus.accounts.spi..]")
                     .should()
                     .dependOnClassesThat()
                     .resideInAnyPackage("..activity..", "..conversation..", "..notification..", "..contributors..")
@@ -87,7 +88,8 @@ class CrossCuttingModuleBoundaryTest extends HephaestusArchitectureTest {
         void accountDoesNotDependOnGitproviderSync() {
             ArchRule rule = noClasses()
                     .that()
-                    .resideInAPackage("..account..")
+                    .resideInAPackage(
+                            "[de.tum.cit.aet.hephaestus.accounts|de.tum.cit.aet.hephaestus.accounts.adapter..|de.tum.cit.aet.hephaestus.accounts.spi..]")
                     .should()
                     .dependOnClassesThat()
                     .resideInAPackage("..integration.scm.sync..")
@@ -111,7 +113,7 @@ class CrossCuttingModuleBoundaryTest extends HephaestusArchitectureTest {
             // which is undesired — we want the framework-foundation `core` only. Anchor to the FQN root.
             ArchRule rule = noClasses()
                     .that()
-                    .resideInAPackage("de.tum.cit.aet.hephaestus.core..")
+                    .resideInAPackage("de.tum.cit.aet.hephaestus.[accounts.core|core|operations.core]..")
                     .should()
                     .dependOnClassesThat()
                     .resideInAnyPackage(

@@ -10,7 +10,7 @@ The cluster's admins apply the cluster-scoped objects of the release, the admin 
 You install everything else with the Helm chart and the `cluster.yaml` profile.
 
 The release runs the agent-sandbox controller in its own namespace, and every write right of the controller is in a Role of the chart.
-The pinned controller cannot limit what it reads to one namespace.
+The chart does not limit what the controller reads to one namespace.
 Thus, the admin bundle grants it one ClusterRole that reads Pods, Services, NetworkPolicies and the four agent-sandbox kinds in all namespaces.
 The controller can read the specs of the Pods and Services of other namespaces, including their environment values.
 Each user with the built-in `admin` role in the release namespace can impersonate the controller and read them too.

@@ -86,7 +86,7 @@ class LlmModelAdminControllerIntegrationTest extends AbstractWorkspaceIntegratio
     void shouldPersistAProbedCapabilityOnlyForAnInstanceAdmin() {
         var connection = seedConnection();
         var model = createModel(connection.getId(), "cap-model");
-        when(capabilityProbe.probe(any(), any(), anyString())).thenReturn(new LlmModelCapabilitiesDTO(false));
+        when(capabilityProbe.probe(any(), any(), anyString())).thenReturn(LlmModelCapabilitiesDTO.finished(false));
         webTestClient
                 .put()
                 .uri("/admin/llm/models/{id}/capabilities", model.id())
@@ -99,6 +99,53 @@ class LlmModelAdminControllerIntegrationTest extends AbstractWorkspaceIntegratio
                 .isEqualTo(false);
         assertThat(llmModelRepository.findById(model.id()).orElseThrow().getForcedToolChoice())
                 .isFalse();
+    }
+
+    @Test
+    void shouldStoreTheResultOfTheTestThatCreatingAModelRuns() {
+        var connection = seedConnection();
+        when(capabilityProbe.probe(any(), any(), anyString())).thenReturn(LlmModelCapabilitiesDTO.finished(true));
+
+        var created = createModel(connection.getId(), "tested-on-create");
+
+        assertThat(created.forcedToolChoice()).isTrue();
+        assertThat(created.toolChoiceTestError()).isNull();
+        assertThat(llmModelRepository.findById(created.id()).orElseThrow().getForcedToolChoice())
+                .isTrue();
+    }
+
+    @Test
+    void shouldStoreUnsupportedOnlyWhenTheModelRejectsTheRequiredTool() {
+        var connection = seedConnection();
+        when(capabilityProbe.probe(any(), any(), anyString())).thenReturn(LlmModelCapabilitiesDTO.finished(false));
+        var rejected = createModel(connection.getId(), "rejects-the-tool");
+        assertThat(llmModelRepository.findById(rejected.id()).orElseThrow().getForcedToolChoice())
+                .isFalse();
+
+        when(capabilityProbe.probe(any(), any(), anyString()))
+                .thenReturn(LlmModelCapabilitiesDTO.notFinished(ToolChoiceTestError.NO_CALL));
+        // A second connection: a connection holds each upstream model once, and createModel always asks for gpt-5.
+        var answeredWithoutCall = createModel(seedConnection().getId(), "answers-without-the-call");
+        assertThat(answeredWithoutCall.toolChoiceTestError()).isEqualTo(ToolChoiceTestError.NO_CALL);
+        assertThat(llmModelRepository
+                        .findById(answeredWithoutCall.id())
+                        .orElseThrow()
+                        .getForcedToolChoice())
+                .isNull();
+    }
+
+    @Test
+    void shouldSaveTheModelUntestedWhenItsTestDoesNotFinish() {
+        var connection = seedConnection();
+        when(capabilityProbe.probe(any(), any(), anyString()))
+                .thenReturn(LlmModelCapabilitiesDTO.notFinished(ToolChoiceTestError.AUTH));
+
+        var created = createModel(connection.getId(), "untested-on-create");
+
+        assertThat(created.forcedToolChoice()).isNull();
+        assertThat(created.toolChoiceTestError()).isEqualTo(ToolChoiceTestError.AUTH);
+        assertThat(llmModelRepository.findById(created.id()).orElseThrow().getForcedToolChoice())
+                .isNull();
     }
 
     @Test

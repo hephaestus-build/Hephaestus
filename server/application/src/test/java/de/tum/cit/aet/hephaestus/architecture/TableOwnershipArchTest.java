@@ -11,6 +11,7 @@ import com.tngtech.archunit.lang.ArchCondition;
 import com.tngtech.archunit.lang.ArchRule;
 import com.tngtech.archunit.lang.ConditionEvents;
 import com.tngtech.archunit.lang.SimpleConditionEvent;
+import de.tum.cit.aet.hephaestus.core.database.SystemSecretSealingChange;
 import jakarta.persistence.EntityManager;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -19,14 +20,17 @@ import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import javax.sql.DataSource;
+import liquibase.change.custom.CustomChange;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
@@ -41,10 +45,19 @@ import org.springframework.jdbc.core.simple.JdbcClient;
  * every SQL string in the production source, whichever API runs it, and the compiled value of each query
  * annotation, its count query included. The tables of a module are the tables of its entities, its join
  * tables, and the tables without an entity that {@link TableOwners#NATIVE_TABLES} assigns. An edge that touches a
- * mentoring module has no exception. Main's earlier reads are listed one by one in {@code legacy-native-table-reads.txt}.
+ * mentoring module has no exception. Main's earlier reads are listed in {@code legacy-native-table-reads.txt}.
+ * Reads that first crossed a boundary when accounts and operations split out are in {@code split-native-table-reads.txt}.
  */
 class TableOwnershipArchTest extends HephaestusArchitectureTest {
     private static final Path SOURCES = Path.of("src/main/java");
+    /**
+     * Named exceptions for split reads only: a migration class and each table that it may read. Released Java
+     * migrations must operate on the whole schema as it stood at that point in time, and the split gave these tables to
+     * Accounts. Every other read stays in a baseline. Each class must stay a {@code CustomChange} that reads each
+     * table listed for it.
+     */
+    private static final Map<String, Set<String>> SPLIT_MIGRATION_READS =
+            Map.of(SystemSecretSealingChange.class.getName(), Set.of("jwt_signing_key", "login_provider"));
 
     private static final Pattern KEYWORD =
             Pattern.compile("\\b(?:from|join|into|update|using|table)\\s+", Pattern.CASE_INSENSITIVE);
@@ -61,12 +74,16 @@ class TableOwnershipArchTest extends HephaestusArchitectureTest {
         var owners = TableOwners.byTable(modules);
         // A query annotation built from constants is whole only in the compiled class.
         Map<String, List<String>> compiled = new TreeMap<>();
+        var migrations = new HashSet<String>();
         for (var module : modules) {
-            for (JavaClass type : module.getBasePackage().stream().toList())
+            for (JavaClass type : module.getBasePackage().stream().toList()) {
+                if (SPLIT_MIGRATION_READS.containsKey(type.getName()) && type.isAssignableTo(CustomChange.class))
+                    migrations.add(type.getName());
                 compiled.computeIfAbsent(type.getName().replaceAll("\\$.*", ""), outer -> new ArrayList<>())
                         .addAll(annotationSql(type));
+            }
         }
-        var reads = new ArrayList<String>();
+        var reads = new ArrayList<Read>();
         try (var paths = Files.walk(SOURCES)) {
             for (Path source :
                     paths.filter(path -> path.toString().endsWith(".java")).toList()) {
@@ -82,11 +99,52 @@ class TableOwnershipArchTest extends HephaestusArchitectureTest {
                         owners));
             }
         }
-        var counted = counted(reads);
-        assertThat(counted.stream().filter(read -> read.contains(" !mentoring")).toList())
+        assertThat(migrations).as("Each named class is a Java migration").isEqualTo(SPLIT_MIGRATION_READS.keySet());
+        assertThat(reads.stream().filter(Read::touchesMentoring).toList())
                 .as("Read a mentoring module's table only through its interface, and none of another from one")
                 .isEmpty();
-        LegacyBoundaryBaseline.assertMatches("legacy-native-table-reads", counted);
+        var split = new ArrayList<Read>();
+        var legacy = new ArrayList<Read>();
+        Map<String, Set<String>> exempted = new TreeMap<>();
+        for (Read read : reads) {
+            if (read.exposedBySplit()
+                    && SPLIT_MIGRATION_READS.getOrDefault(read.type(), Set.of()).contains(read.table()))
+                exempted.computeIfAbsent(read.type(), type -> new HashSet<>()).add(read.table());
+            else if (read.exposedBySplit()) split.add(read);
+            else legacy.add(read);
+        }
+        assertThat(exempted)
+                .as("Each named migration reads each table listed for it")
+                .isEqualTo(SPLIT_MIGRATION_READS);
+        LegacyBoundaryBaseline.assertMatches("split-native-table-reads", counted(split));
+        LegacyBoundaryBaseline.assertMatches("legacy-native-table-reads", counted(legacy));
+    }
+
+    private record Read(String module, String type, String table, String owner) {
+        boolean touchesMentoring() {
+            return MentoringModules.touches(module, owner);
+        }
+
+        boolean exposedBySplit() {
+            return LegacyBoundaryBaseline.exposedBySplit(module, owner);
+        }
+
+        String key() {
+            return module + " " + type + " reads " + table + " of " + owner + (touchesMentoring() ? " !mentoring" : "");
+        }
+    }
+
+    @Test
+    void shouldKeepEarlierCrossModuleReadsSeparateWhenTheSameReaderMoves() {
+        var reads = reads(
+                "operations",
+                "Reader",
+                List.of("SELECT * FROM result JOIN item ON true JOIN result ON true"),
+                Map.of("result", "practices", "item", "integration.core"));
+        assertThat(counted(reads.stream().filter(Read::exposedBySplit).toList()))
+                .containsExactly("operations Reader reads result of practices x2");
+        assertThat(counted(reads.stream().filter(read -> !read.exposedBySplit()).toList()))
+                .containsExactly("operations Reader reads item of integration.core x1");
     }
 
     @Test
@@ -94,24 +152,24 @@ class TableOwnershipArchTest extends HephaestusArchitectureTest {
         var owners =
                 Map.of("relationship", "relationship", "conversation_entry", "conversation", "result", "practices");
         String source = """
-                class Fixture {
-                    @Query(value = "SELECT * FROM relationship WHERE id IN (SELECT 1)", // an open ( in a comment
-                           nativeQuery = true)
-                    List<Long> annotated();
-                    // jdbc.update("DELETE FROM conversation_entry"): a comment runs no SQL.
-                    String escaped = \"""
-                            ends only here: \\\""" Use @Query(
-                            \""";
-                    String hint = "Use @Query(";
-                    void later() { jdbc.query("SELECT '--' AS separator, x.* FROM relationship x"); }
-                    void jdbc() { jdbc.update("DELETE FROM /* rows of a person */ " + "conversation_entry WHERE id = ?", 1); }
-                    String block = \"""
-                            SELECT 1 FROM result r, relationship x -- a comment
-                            JOIN conversation_entry e ON true
-                            \""";
-                    // Prose that names a table from relationship is no SQL.
-                }
-                """;
+            class Fixture {
+                @Query(value = "SELECT * FROM relationship WHERE id IN (SELECT 1)", // an open ( in a comment
+                       nativeQuery = true)
+                List<Long> annotated();
+                // jdbc.update("DELETE FROM conversation_entry"): a comment runs no SQL.
+                String escaped = \"""
+                        ends only here: \\\""" Use @Query(
+                        \""";
+                String hint = "Use @Query(";
+                void later() { jdbc.query("SELECT '--' AS separator, x.* FROM relationship x"); }
+                void jdbc() { jdbc.update("DELETE FROM /* rows of a person */ " + "conversation_entry WHERE id = ?", 1); }
+                String block = \"""
+                        SELECT 1 FROM result r, relationship x -- a comment
+                        JOIN conversation_entry e ON true
+                        \""";
+                // Prose that names a table from relationship is no SQL.
+            }
+            """;
         assertThat(counted(reads(
                         "practices",
                         "Fixture",
@@ -214,9 +272,9 @@ class TableOwnershipArchTest extends HephaestusArchitectureTest {
     }
 
     /** Each read and how often it occurs. */
-    private static List<String> counted(List<String> reads) {
+    private static List<String> counted(List<Read> reads) {
         Map<String, Integer> counts = new TreeMap<>();
-        for (String read : reads) counts.merge(read, 1, Integer::sum);
+        for (Read read : reads) counts.merge(read.key(), 1, Integer::sum);
         return counts.entrySet().stream()
                 .map(entry -> entry.getKey() + " x" + entry.getValue())
                 .toList();
@@ -312,8 +370,8 @@ class TableOwnershipArchTest extends HephaestusArchitectureTest {
     }
 
     /** The reads of other modules' tables in one source file, from its string literals and text blocks. */
-    private static List<String> reads(String module, String type, List<String> statements, Map<String, String> owners) {
-        var violations = new ArrayList<String>();
+    private static List<Read> reads(String module, String type, List<String> statements, Map<String, String> owners) {
+        var violations = new ArrayList<Read>();
         for (String sql : statements) {
             Matcher keywords = KEYWORD.matcher(sql);
             Matcher listed = LISTED_TABLE.matcher(sql);
@@ -323,9 +381,7 @@ class TableOwnershipArchTest extends HephaestusArchitectureTest {
                 while (more && listed.region(from, sql.length()).lookingAt()) {
                     String table = listed.group(1).toLowerCase(Locale.ROOT);
                     String owner = owners.get(table);
-                    if (owner != null && !owner.equals(module))
-                        violations.add(module + " " + type + " reads " + table + " of " + owner
-                                + (MentoringModules.touches(module, owner) ? " !mentoring" : ""));
+                    if (owner != null && !owner.equals(module)) violations.add(new Read(module, type, table, owner));
                     more = listed.group(2) != null;
                     from = listed.end();
                 }

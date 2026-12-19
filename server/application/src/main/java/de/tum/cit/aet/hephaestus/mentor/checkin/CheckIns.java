@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.checkin;
 
-import de.tum.cit.aet.hephaestus.account.spi.KeptGoals;
+import de.tum.cit.aet.hephaestus.accounts.spi.KeptGoals;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataWriteFence;

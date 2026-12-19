@@ -105,10 +105,10 @@ jobs:
             (cd "$RUNNER_TEMP/dependency-base" && scan "$RUNNER_TEMP/dependencies-base.json")
           fi
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: ./.github/actions/setup-toolchain
         if: steps.dependency-scan.outcome == 'success'
         with:
-          node-version-file: package.json
+          install: "none"
 
       - name: Enforce dependency vulnerability policy
         id: dependency-policy

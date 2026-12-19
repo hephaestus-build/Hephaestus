@@ -1,0 +1,26 @@
+package de.tum.cit.aet.hephaestus.agent.run.model;
+
+import java.util.List;
+import java.util.Optional;
+import org.jspecify.annotations.Nullable;
+
+/** Which model serves whom: a person's AI choice and the workspace's assignments, decided by AI Models. */
+public interface RunModelRoutes {
+    /** The route of a run for one developer, or for nobody when {@code developerId} is null. */
+    Optional<ModelRoute> route(long workspaceId, RunModelUse use, @Nullable Long developerId);
+
+    /**
+     * The route of a run whose work concerns all of {@code people}. A null entry is work of nobody in particular. The
+     * list is never empty: a review declares its subjects.
+     */
+    Optional<ModelRoute> routeForPeople(long workspaceId, RunModelUse use, List<@Nullable Long> people);
+
+    /** Whether a person's choice, not an outage, rules out every ready assignment for this use. */
+    boolean choiceExcludesEveryReadyModel(long workspaceId, RunModelUse use, List<@Nullable Long> people);
+
+    /** Whether a review's call for {@code developerId} may go to {@code model}. */
+    boolean allowsInReview(long workspaceId, @Nullable Long developerId, ModelTarget model);
+
+    /** Whether {@code model} is the workspace's model for team work. */
+    boolean isTeamModel(long workspaceId, ModelTarget model);
+}

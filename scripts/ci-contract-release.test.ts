@@ -503,6 +503,12 @@ void describe("ci-contract: release", () => {
 			job(await readFile(".github/workflows/cicd.yml", "utf8"), "upstream-images"),
 			/run: node scripts\/scan-platform-images\.ts --policy\n/u,
 		);
+		// Hosts still run the supported release, so the same job judges its archived reports under the
+		// changed policy, with a token for the release download (#4788).
+		assert.match(
+			job(await readFile(".github/workflows/cicd.yml", "utf8"), "upstream-images"),
+			/GH_TOKEN: \$\{\{ github\.token \}\}\n\s+run: node scripts\/check-policy-against-release\.ts security\/vulnerability-policy\.json\n/u,
+		);
 		assert.match(
 			job(await readFile(".github/workflows/rescan-images.yml", "utf8"), "main"),
 			/run: node scripts\/scan-upstream-images\.ts reports --report-only\n/u,
@@ -518,10 +524,18 @@ void describe("ci-contract: release", () => {
 			filter.includes("- 'security/syft.yaml'"),
 			"release-images must trigger on the Syft config",
 		);
+		assert.ok(
+			filter.includes("- 'security/release-identities.json'"),
+			"release-images must trigger on the release identities, data that the policy check reads",
+		);
 		// The trigger is derived, not trusted: a filter that lists the entry point but not the module
 		// it parses JSON with skips the gate on the pull request that breaks the parser. Re-walk the
 		// imports and require every file the gate actually loads to appear.
-		for (const entry of ["scripts/scan-upstream-images.ts", "scripts/scan-platform-images.ts"]) {
+		for (const entry of [
+			"scripts/scan-upstream-images.ts",
+			"scripts/scan-platform-images.ts",
+			"scripts/check-policy-against-release.ts",
+		]) {
 			for (const file of await importClosure(entry)) {
 				assert.ok(
 					filter.includes(`- '${file}'`),
