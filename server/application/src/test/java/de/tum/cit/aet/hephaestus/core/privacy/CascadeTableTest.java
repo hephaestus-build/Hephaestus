@@ -106,6 +106,9 @@ class CascadeTableTest extends BaseUnitTest {
     private static final String TEAM = "mentor.conversation.TeamMessageRedactionIntegrationTest#";
     private static final String GUIDANCE = "mentor.practices.advice.TeamAdvicePersonDataIntegrationTest#";
 
+    private static final String EXPORTS = "accounts.core.auth.export.AccountExportMessageErasureIntegrationTest#";
+    private static final String RESTORE = "core.privacy.ErasureRecoveryRestoreIntegrationTest#";
+
     private static final String DELETE_PROOF =
             ENTRIES + "shouldEraseEverySummaryAndSearchResultOfAMessageWhenTheDeveloperDeletesIt";
     private static final String DISCONNECT_PROOF =
@@ -182,7 +185,8 @@ class CascadeTableTest extends BaseUnitTest {
     /** What a ready export holds, and how long. */
     private static final String EXPORT = "A ready export holds the account's unredacted questions, answers and"
             + " digests as they were when it was built, without tool results. It keeps them until its download window"
-            + " ends, 48 hours after it was ready, also when the conversation redacts one later.";
+            + " ends, 48 hours after it was ready. When the conversation redacts or deletes one of them earlier, the"
+            + " export expires and loses its content in the same transaction.";
 
     private static final String POSTED = "Only a person's erasure deletes a message that Hephaestus posted in Slack."
             + " Otherwise the provider keeps its copy, and removal goes through the operator path (personal-data map,"
@@ -447,33 +451,37 @@ class CascadeTableTest extends BaseUnitTest {
                     CascadeCause.SOURCE_ERASURE,
                     CascadeDependent.BACKUP,
                     Action.KEEP,
-                    List.of(),
-                    "A backup keeps its copy until the backup expires. A restore reapplies the journaled disconnects,"
-                            + " collection removals and Slack channel erasures before it serves data. A disconnect"
-                            + " erases the SCM mirror again. Gap, owned by #4968: it reapplies no repository removal."),
+                    List.of(
+                            RESTORE + "shouldTakeAMonitoredRepositoryOffTheListAgain",
+                            RESTORE + "shouldRemoveAgainTheKeptWorkOfAnExcludedRepository"),
+                    "A backup keeps its copy until the backup expires. A restore reapplies the disconnects, collection"
+                            + " removals, Slack channel erasures and repository removals that its recovery manifest"
+                            + " names before it serves data. A disconnect erases the SCM mirror again."),
             new Cell(CascadeCause.ERASURE, CascadeDependent.BACKUP, Action.KEEP, List.of(), BACKUPS),
             new Cell(CascadeCause.NARROWING, CascadeDependent.BACKUP, Action.KEEP, List.of(), BACKUPS),
             // EXPORT
             new Cell(
                     CascadeCause.REMOVAL,
                     CascadeDependent.EXPORT,
-                    Action.KEEP,
-                    List.of(),
-                    EXPORT + " The account built it for itself before it removed the message."),
+                    Action.ERASE,
+                    List.of(
+                            EXPORTS + "shouldExpireOnlyTheReadyExportOfTheOwnerWhoseMessageIsErased",
+                            EXPORTS + "shouldLeaveNoMessageOfADeletedConversationInAnyExport"),
+                    ""),
             new Cell(
                     CascadeCause.SOURCE_ERASURE,
                     CascadeDependent.EXPORT,
                     Action.KEEP,
                     List.of(),
-                    EXPORT + " A Slack disconnect redacts the entries written in Slack in the conversation, not in a"
-                            + " ready export. An app reply that repeats an erased source stays in both."),
+                    EXPORT + " An app reply that repeats an erased source and that the erasure does not redact stays"
+                            + " in the conversation and in the export."),
             new Cell(
                     CascadeCause.ERASURE,
                     CascadeDependent.EXPORT,
-                    Action.KEEP,
-                    List.of(),
-                    "The erased person's own exports go with the account. " + EXPORT + " Gap, owned by #5090: another"
-                            + " account's ready export keeps a reply that the erasure redacts in its conversation."),
+                    Action.ERASE,
+                    List.of(PERSON_ERASURE
+                            + "shouldExpireTheReadyExportOfAConversationTheErasureRedactsAndKeepAnUnrelatedOne"),
+                    "The erased person's own exports go with the account."),
             new Cell(
                     CascadeCause.NARROWING,
                     CascadeDependent.EXPORT,
