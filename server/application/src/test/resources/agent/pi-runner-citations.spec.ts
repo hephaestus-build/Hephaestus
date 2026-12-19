@@ -810,6 +810,30 @@ void test("a citation that admission cannot anchor on one element is corrected o
 	]);
 });
 
+void test("a criteria quote that admission cannot find is corrected once, with the words to quote", async () => {
+	const ended = await runTeam(
+		DESIGN_SNAPSHOT,
+		labelled([teamCitation(8, 8, "Button"), teamCitation(9, 9, "Borrow")]),
+		true,
+		{
+			PI_HOST_CHECK_REFUSALS: JSON.stringify([
+				{
+					reason: "duty_quote_unverified",
+					message:
+						"problems.1.basis.criterionQuote is absent from the pinned criteria and questions",
+				},
+			]),
+			PI_HOST_SESSION_CORRECTION: JSON.stringify(BOUNDED),
+		},
+	);
+
+	assert.equal(ended.status, 0, ended.said);
+	assert.match(ended.said, /`duty_quote_unverified`: problems\.1\.basis\.criterionQuote/u);
+	assert.match(ended.said, /exact words of the practice's criteria/u);
+	assert.equal(ended.checks.length, 1, "a practice has one correction");
+	assert.deepEqual(ended.corrections, { "test-practice": ["duty_quote_unverified"] });
+});
+
 void test("a result that admission would admit is kept at once", async () => {
 	const ended = await runTeam(
 		DESIGN_SNAPSHOT,

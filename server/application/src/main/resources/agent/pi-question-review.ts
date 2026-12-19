@@ -225,6 +225,22 @@ export function prerequisiteQuoted(quote: string, criteria: string): boolean {
 	return false;
 }
 
+/**
+ * Whether a duty quotes the practice: the criteria hold the quote verbatim, or it is the whole text of one question.
+ * Admission applies the same rule again (`CandidateEvidenceVerifier.dutyQuoteVerified`). `duty-quote-cases.json` holds
+ * on both sides.
+ */
+export function dutyQuoted(
+	quote: string,
+	criteria: string,
+	questions: readonly PracticeQuestion[],
+): boolean {
+	return (
+		quote.search(WORD) !== -1 &&
+		(criteria.includes(quote) || questions.some((question) => question.text === quote))
+	);
+}
+
 function inapplicableHolds(answer: QuestionAnswer, index: number, criteria: string): boolean {
 	return (
 		answer.answer === "inapplicable" &&

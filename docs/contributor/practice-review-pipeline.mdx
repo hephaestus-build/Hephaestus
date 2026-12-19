@@ -930,6 +930,12 @@ It speaks for each source it cites.
 It also speaks for each of the work's own sources that the capture lists, if the practice reads that source.
 It always speaks for the record, which is part of every item.
 
+The runner checks the `criterionQuote` by the same rule first, at `submit_result` and at `upsert_problem`.
+It refuses the quote as `duty_quote_unverified` and names each problem, so that the session can quote the exact words.
+Such a refusal of a result counts toward the practice's limit of eight refusals.
+A quote that still does not match is withheld at admission.
+`duty-quote-cases.json` holds the cases that both sides must decide alike.
+
 Every session can read the diff and the repository tree through Git.
 For other sources, admission refuses a citation or a search if the practice does not declare the source.
 If the record is partial and the practice does not declare it, admission withholds the duty claim.
@@ -999,7 +1005,7 @@ A refusal from the verifier or from the absence search comes first, and staging 
 Before the runner keeps a practice's first result, it sends the result to `POST /internal/llm/check-result`.
 That check runs the same admission and stores nothing.
 It returns each refusal that a correction can answer, including one from the candidate parser.
-These are `citation_element_unresolved`, `quote_unverified`, `basis_citation_out_of_range`, `absence_not_searched`, `absence_hits_unexplained`, `absence_unbounded` and `met_on_incomplete_capture`.
+These are `citation_element_unresolved`, `quote_unverified`, `duty_quote_unverified`, `basis_citation_out_of_range`, `absence_not_searched`, `absence_hits_unexplained`, `absence_unbounded` and `met_on_incomplete_capture`.
 A team citation refusal names the elements that the cited range crosses, at most three, with their lines.
 
 When a check gets no answer, the runner sends it once more.

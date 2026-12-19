@@ -27,6 +27,15 @@ const problem = {
 	},
 };
 const negative = { ...SESSION_CANDIDATE, citations: [], problems: [problem], evidence: {} };
+/** Its quote says "must use" where the criteria say "use". */
+const inexact = {
+	...problem,
+	summary: "Second authentication call is insecure",
+	basis: {
+		...problem.basis,
+		criterionQuote: "Added authentication calls must use checked(), not insecure().",
+	},
+};
 const uncertain = {
 	outcome: "COULD_NOT_DETERMINE",
 	summary: "Authentication check remains unclear",
@@ -244,6 +253,12 @@ for (const [name, sent, corrected, error] of [
 		/state_basis_not_allowed/iu,
 	],
 	[
+		"a criteria quote that differs by one word",
+		{ ...negative, problems: [problem, inexact] },
+		{ ...negative, problems: [problem, { ...inexact, basis: problem.basis }] },
+		/duty_quote_unverified: problems\.1\.basis\.criterionQuote: .*exact words/iu,
+	],
+	[
 		"wrong record quote",
 		{
 			...negative,
@@ -328,4 +343,71 @@ void test("submit_result stores an introduced basis on a pull request on the fir
 	const replies = await replay(introduced, undefined, "scm.pull_request");
 	assert.equal(replies.length, 1);
 	assert.match(replies[0] ?? "", /stored/u);
+});
+
+void test("upsert_problem refuses a criteria quote that differs by one word and keeps no draft", async () => {
+	const cwd = mkdtempSync(nodePath.join(tmpdir(), "pi-duty-quote-draft-"));
+	stagePractices(cwd, [{ slug: "test-practice" }]);
+	try {
+		const exit = await runRunner(
+			cwd,
+			{},
+			{
+				PI_HOST_PROBLEM_DRAFTS: "true",
+				PI_HOST_SESSION_CANDIDATE: JSON.stringify({
+					...negative,
+					problems: [
+						{ ...problem, key: "exact" },
+						{ ...inexact, key: "inexact" },
+					],
+				}),
+			},
+		);
+		assert.equal(capturedLines(cwd, "problem-drafts").length, 1, exit.stderr);
+		const refused = capturedLines(cwd, "refused").map((entry) => JSON.stringify(entry));
+		assert.equal(refused.length, 1, exit.stderr);
+		assert.match(
+			refused[0] ?? "",
+			/duty_quote_unverified: problems\.0\.basis\.criterionQuote: .*exact words/iu,
+		);
+	} finally {
+		rmSync(cwd, { recursive: true, force: true });
+	}
+});
+
+const inexactAttempt = (number: number) => ({
+	...negative,
+	summary: `Attempt ${number} names an insecure call`,
+	problems: [inexact],
+});
+
+void test("inexact criteria quotes spend the practice's refusals, and the last result is not stored", async () => {
+	const cwd = mkdtempSync(nodePath.join(tmpdir(), "pi-duty-quote-limit-"));
+	stagePractices(cwd, [{ slug: "test-practice" }]);
+	try {
+		const exit = await runRunner(
+			cwd,
+			{},
+			{
+				PI_HOST_SESSION_CANDIDATE: JSON.stringify(inexactAttempt(1)),
+				// The ninth submission is correct, and comes after the limit of eight refusals.
+				PI_HOST_SESSION_CORRECTION: JSON.stringify([
+					...[2, 3, 4, 5, 6, 7, 8].map(inexactAttempt),
+					negative,
+				]),
+			},
+		);
+		const replies = capturedLines(cwd, "submitted").map((entry) =>
+			JSON.stringify(field(entry, "reply")),
+		);
+		assert.equal(replies.length, 9, exit.stderr);
+		for (const reply of replies.slice(0, 8)) {
+			assert.match(reply, /duty_quote_unverified/u);
+		}
+		assert.match(replies[7] ?? "", /No longer accepted \(refusal limit\)/u);
+		assert.match(replies[8] ?? "", /no more are accepted/u);
+		assert.deepEqual(capturedLines(cwd, "checked"), [], "no refused result reaches admission");
+	} finally {
+		rmSync(cwd, { recursive: true, force: true });
+	}
 });

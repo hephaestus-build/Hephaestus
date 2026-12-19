@@ -235,7 +235,8 @@ public class CandidateEvidenceVerifier {
                             duty.criterionQuote(), assignment.practice().definition())) {
                         throw new Unverified(
                                 CandidateRefusal.DUTY_QUOTE_UNVERIFIED,
-                                "The duty quote is absent from the pinned criteria and questions",
+                                "problems." + i
+                                        + ".basis.criterionQuote is absent from the pinned criteria and questions",
                                 null);
                     }
                 }
@@ -310,10 +311,12 @@ public class CandidateEvidenceVerifier {
 
     /**
      * A duty quote holds verbatim in the pinned criteria, or it is the exact text of one of the pinned questions: a
-     * guarded review names the question that was not answered yes as the duty.
+     * guarded review names the question that was not answered yes as the duty. The runtime applies the same rule before it
+     * keeps a result ({@code dutyQuoted} in {@code pi-question-review.ts}), and {@code duty-quote-cases.json} holds on
+     * both sides.
      */
     static boolean dutyQuoteVerified(String quote, PracticeDefinition definition) {
-        if (quote.isBlank()) return false;
+        if (!WORD.matcher(quote).find()) return false;
         if (definition.criteria().contains(quote)) return true;
         var questions = definition.questions();
         return questions != null

@@ -66,6 +66,7 @@ public class ReviewOutputService {
     static final Set<CandidateRefusal> CORRECTABLE = Set.of(
             CandidateRefusal.CITATION_ELEMENT_UNRESOLVED,
             CandidateRefusal.QUOTE_UNVERIFIED,
+            CandidateRefusal.DUTY_QUOTE_UNVERIFIED,
             CandidateRefusal.BASIS_CITATION_OUT_OF_RANGE,
             CandidateRefusal.ABSENCE_NOT_SEARCHED,
             CandidateRefusal.ABSENCE_HITS_UNEXPLAINED,
@@ -174,10 +175,10 @@ public class ReviewOutputService {
 
     /**
      * The refusals that staging would make of the one submitted result and that one correction can answer
-     * ({@link #CORRECTABLE}): a citation that names no one element or does not hold its quote, a basis that points past
-     * its citations, an absence that no search names or whose matches the result does not explain, and a Met that
-     * claims more than an incomplete capture shows. It reads as staging reads and writes nothing. A refusal that no
-     * correction answers is left for staging to record.
+     * ({@link #CORRECTABLE}): a citation that names no one element or does not hold its quote, a duty that does not
+     * quote the criteria, a basis that points past its citations, an absence that no search names or whose matches the
+     * result does not explain, and a Met that claims more than an incomplete capture shows. It reads as staging reads
+     * and writes nothing. A refusal that no correction answers is left for staging to record.
      */
     public List<Refused> check(
             ReviewEvidence files,
