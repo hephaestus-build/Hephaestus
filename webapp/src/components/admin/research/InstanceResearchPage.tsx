@@ -468,7 +468,7 @@ function ReleaseReceipt({ receipt }: { receipt: ResearchReleaseReceipt }) {
 				</dd>
 				{receipt.counts.feedbackExcludedIncompleteBasis > 0 && (
 					<>
-						<dt className="text-muted-foreground">Feedback left out</dt>
+						<dt className="text-muted-foreground">Participants’ feedback left out</dt>
 						<dd className="tabular-nums">
 							{receipt.counts.feedbackExcludedIncompleteBasis}, because their support fell outside
 							the export

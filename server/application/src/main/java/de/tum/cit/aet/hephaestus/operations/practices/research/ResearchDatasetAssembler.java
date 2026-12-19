@@ -54,8 +54,11 @@ final class ResearchDatasetAssembler {
     /**
      * @param participantKeys account id → the participant key printed in the file, for the participants
      *     that the file names; what the protected mapping stores
+     * @param labelledBy accounts outside the participants whose grants a released review's scope label relies on:
+     *     every developer of a review labelled {@code ATTRIBUTION_UNKNOWN} or {@code ASSIGNMENTS_NOT_RECORDED} had a
+     *     grant. The release re-checks them with the participants, but they get no key.
      */
-    record Assembled(ResearchDataset dataset, Map<Long, String> participantKeys) {}
+    record Assembled(ResearchDataset dataset, Map<Long, String> participantKeys, Set<Long> labelledBy) {}
 
     enum ReviewDisclosure {
         SAFE,
@@ -134,14 +137,14 @@ final class ResearchDatasetAssembler {
 
         // A piece of feedback is either exported with all of its support or not at all.
         List<FeedbackRow> keptFeedback = new ArrayList<>();
-        int excluded = 0;
+        List<Long> excludedFor = new ArrayList<>();
         for (FeedbackRow feedback : snapshot.feedback()) {
             if (!authorised.contains(feedback.developerId())) continue;
             boolean complete = basisByFeedback.getOrDefault(feedback.id(), List.of()).stream()
                     .allMatch(basis -> resultIds.contains(basis.resultId())
                             && (basis.problemId() == null || problemIds.contains(basis.problemId())));
             if (complete) keptFeedback.add(feedback);
-            else excluded++;
+            else excludedFor.add(feedback.developerId());
         }
         Set<UUID> feedbackIds = keptFeedback.stream().map(FeedbackRow::id).collect(Collectors.toSet());
 
@@ -184,17 +187,23 @@ final class ResearchDatasetAssembler {
         Map<UUID, ReviewSubjectRow> subjects =
                 snapshot.reviewSubjects().stream().collect(Collectors.toMap(ReviewSubjectRow::reviewId, row -> row));
         Map<UUID, ReviewSubjectScope> scopes = new HashMap<>();
+        Set<Long> labelledBy = new HashSet<>();
         for (UUID review : reviews) {
             ReviewSubjectRow row = subjects.get(review);
             ReviewSubjectScope scope = ReviewSubjectScope.of(row, authorised);
             scopes.put(review, scope);
             if (scope == ReviewSubjectScope.ALL_SUBJECTS_PARTICIPATING) {
                 participants.addAll(Objects.requireNonNull(row).developers());
+            } else if (row != null && scope != ReviewSubjectScope.INCLUDES_NON_PARTICIPANT) {
+                labelledBy.addAll(row.developers());
             }
         }
+        labelledBy.removeAll(participants);
 
         Map<Long, String> participantKeys = new TreeMap<>();
         for (Long account : participants) participantKeys.put(account, keys.key(Kind.PARTICIPANT, account));
+        // Participants only: see ResearchDataset.Counts.
+        int excluded = (int) excludedFor.stream().filter(participants::contains).count();
 
         // Practices and versions: a slug is named only if the exporting bundle carries it, and content
         // only where the version's review digest equals that bundle's.
@@ -364,7 +373,7 @@ final class ResearchDatasetAssembler {
                 sortedBy(resultRecords, ResearchDataset.Result::key),
                 sortedBy(problemRecords, ResearchDataset.Problem::key),
                 sortedBy(feedbackRecords, ResearchDataset.Feedback::key));
-        return new Assembled(dataset, Map.copyOf(participantKeys));
+        return new Assembled(dataset, Map.copyOf(participantKeys), Set.copyOf(labelledBy));
     }
 
     /** Derived from the identities actually recorded, not from the evidence-version number alone. */

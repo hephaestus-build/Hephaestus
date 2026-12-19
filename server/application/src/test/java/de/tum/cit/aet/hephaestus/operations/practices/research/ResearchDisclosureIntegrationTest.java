@@ -210,6 +210,7 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
                         assembled.dataset().counts()),
                 snapshot,
                 assembled.participantKeys(),
+                assembled.labelledBy(),
                 Objects.requireNonNull(course.account().getId()),
                 Instant.now()));
         return new Released(disclosure, bytes, assembled.participantKeys());

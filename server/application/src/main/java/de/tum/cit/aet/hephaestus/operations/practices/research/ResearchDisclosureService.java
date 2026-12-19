@@ -114,6 +114,7 @@ public class ResearchDisclosureService {
                         assembled.dataset().counts()),
                 snapshot,
                 assembled.participantKeys(),
+                assembled.labelledBy(),
                 adminId,
                 clock.instant());
         return new ReleasedDataset(datasetId, content);
