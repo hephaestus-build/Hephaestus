@@ -54,15 +54,11 @@ final class ResearchDatasetAssembler {
     /**
      * @param participantKeys account id → the participant key printed in the file, for the participants
      *     that the file names; what the protected mapping stores
-     * @param labelledBy accounts outside the participants whose grants a released review's scope label relies on:
-     *     every developer of a review labelled {@code ATTRIBUTION_UNKNOWN} or {@code ASSIGNMENTS_NOT_RECORDED} had a
-     *     grant. The release re-checks them with the participants, but they get no key.
      * @param receiptCounts exact counts for the receipt row only, never the file, the audit or the console
      */
     record Assembled(
             ResearchDataset dataset,
             Map<Long, String> participantKeys,
-            Set<Long> labelledBy,
             ReceiptCounts receiptCounts) {}
 
     /**
@@ -201,18 +197,14 @@ final class ResearchDatasetAssembler {
         Map<UUID, ReviewSubjectRow> subjects =
                 snapshot.reviewSubjects().stream().collect(Collectors.toMap(ReviewSubjectRow::reviewId, row -> row));
         Map<UUID, ReviewSubjectScope> scopes = new HashMap<>();
-        Set<Long> labelledBy = new HashSet<>();
         for (UUID review : reviews) {
             ReviewSubjectRow row = subjects.get(review);
             ReviewSubjectScope scope = ReviewSubjectScope.of(row, authorised);
             scopes.put(review, scope);
             if (scope == ReviewSubjectScope.ALL_SUBJECTS_PARTICIPATING) {
                 participants.addAll(Objects.requireNonNull(row).developers());
-            } else if (row != null && scope != ReviewSubjectScope.INCLUDES_NON_PARTICIPANT) {
-                labelledBy.addAll(row.developers());
             }
         }
-        labelledBy.removeAll(participants);
 
         Map<Long, String> participantKeys = new TreeMap<>();
         for (Long account : participants) participantKeys.put(account, keys.key(Kind.PARTICIPANT, account));
@@ -383,7 +375,7 @@ final class ResearchDatasetAssembler {
         var receiptCounts = new ReceiptCounts(
                 participantKeys.size(), resultRecords.size(), problemRecords.size(), feedbackRecords.size(), (int)
                         excludedFor.stream().filter(participants::contains).count());
-        return new Assembled(dataset, Map.copyOf(participantKeys), Set.copyOf(labelledBy), receiptCounts);
+        return new Assembled(dataset, Map.copyOf(participantKeys), receiptCounts);
     }
 
     /** Derived from the identities actually recorded, not from the evidence-version number alone. */

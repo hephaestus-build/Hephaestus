@@ -13,7 +13,6 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -70,8 +69,8 @@ class ResearchDisclosureRecorder {
      * The authorisation cut. The participants' account rows are share-locked first, as every consent
      * write and purge locks them, so a withdrawal either committed before this read and refuses the
      * release, or waits until the receipt has committed and becomes a downstream removal. Each
-     * participant's current grant must be the very decision the snapshot read, not merely another yes. The same holds
-     * for each account in {@code labelledBy}, whose grant a released review's scope label relies on.
+     * participant's current grant must be the very decision the snapshot read, not merely another yes. No other
+     * person's grant shapes the file: see {@link ReviewSubjectScope}.
      *
      * <p>The participants are then counted under the same locks, so the floor (ADR 0141 decision 2) holds for the
      * dataset that is released: a withdrawal that commits first refuses the release.
@@ -81,16 +80,13 @@ class ResearchDisclosureRecorder {
             Release release,
             ResearchSnapshot snapshot,
             Map<Long, String> participantKeys,
-            Set<Long> labelledBy,
             long adminId,
             Instant now) {
         if (!consent.currentQuestion().equals(Optional.of(snapshot.question()))) {
             throw changed();
         }
-        Set<Long> rechecked = new HashSet<>(participantKeys.keySet());
-        rechecked.addAll(labelledBy);
-        Map<Long, Long> current = consent.lockCurrentGrants(rechecked);
-        for (Long account : rechecked) {
+        Map<Long, Long> current = consent.lockCurrentGrants(participantKeys.keySet());
+        for (Long account : participantKeys.keySet()) {
             if (!Objects.equals(snapshot.grants().get(account), current.get(account))) {
                 throw changed();
             }

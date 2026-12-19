@@ -9,6 +9,10 @@ import org.jspecify.annotations.Nullable;
  * about one result — model usage, assignment counts and listing sizes — are exported only for
  * {@link #ALL_SUBJECTS_PARTICIPATING}. Any other value is the typed reason they are withheld. Usage
  * is never split or allocated to a person.
+ *
+ * <p>Consent decides only between the first two values. The other two follow from the recorded facts alone. A label
+ * that relied on the grant of a person who is no participant could become wrong when that person withdraws, and no
+ * removal would be owed for it.
  */
 enum ReviewSubjectScope {
     /**
@@ -27,17 +31,12 @@ enum ReviewSubjectScope {
     ASSIGNMENTS_NOT_RECORDED;
 
     static ReviewSubjectScope of(@Nullable ReviewSubjectRow row, Set<Long> participants) {
-        if (row == null || row.assignments() == 0) {
-            return row != null && !participants.containsAll(row.developers())
-                    ? INCLUDES_NON_PARTICIPANT
-                    : ASSIGNMENTS_NOT_RECORDED;
-        }
-        if (!participants.containsAll(row.developers())) return INCLUDES_NON_PARTICIPANT;
+        if (row == null || row.assignments() == 0) return ASSIGNMENTS_NOT_RECORDED;
         if (row.unattributedAssignments() > 0
                 || row.unattributedResults() > 0
                 || row.developers().isEmpty()) {
             return ATTRIBUTION_UNKNOWN;
         }
-        return ALL_SUBJECTS_PARTICIPATING;
+        return participants.containsAll(row.developers()) ? ALL_SUBJECTS_PARTICIPATING : INCLUDES_NON_PARTICIPANT;
     }
 }

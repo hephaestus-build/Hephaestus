@@ -324,12 +324,12 @@ class ResearchDatasetAssemblerTest extends BaseUnitTest {
                         // Two consenting subjects, every assignment judged: whole-review facts are shared, not
                         // allocated.
                         new ReviewSubjectRow(review, 2, 0, 0, Set.of(PARTICIPANT, SECOND)),
-                        new ReviewSubjectRow(mixedReview, 3, 1, 0, Set.of(PARTICIPANT, OUTSIDER)),
+                        new ReviewSubjectRow(mixedReview, 3, 0, 0, Set.of(PARTICIPANT, OUTSIDER)),
                         new ReviewSubjectRow(legacyReview, 0, 0, 0, Set.of(PARTICIPANT))),
                 List.of(
                         new ReviewPracticeRow(review, 11L, 31L, "DONE", null, 1, true, 2, 0, 2, 0, 0),
                         new ReviewPracticeRow(
-                                mixedReview, 12L, 32L, "WITHHELD", "free text, not a code", 3, true, 3, 1, 2, 0, 0),
+                                mixedReview, 12L, 32L, "WITHHELD", "free text, not a code", 3, true, 3, 0, 3, 0, 0),
                         new ReviewPracticeRow(
                                 legacyReview, 11L, 31L, "WITHHELD", "NO_RECORDED_RESULT", null, null, 0, 0, 0, 0, 0)),
                 usage,

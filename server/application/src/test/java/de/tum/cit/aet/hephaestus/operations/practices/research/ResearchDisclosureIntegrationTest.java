@@ -211,7 +211,6 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
                         assembled.receiptCounts()),
                 snapshot,
                 assembled.participantKeys(),
-                assembled.labelledBy(),
                 Objects.requireNonNull(course.account().getId()),
                 Instant.now()));
         return new Released(disclosure, bytes, assembled.participantKeys());
@@ -593,11 +592,11 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * A review labelled {@code ATTRIBUTION_UNKNOWN} says that every developer it names had a grant. Co-developer B has
-     * no row in the window and is not a participant, but the label relies on B's grant, so the release re-checks it.
+     * Co-developer B has no row in the window and is no participant, so B gets no key and no removal can be owed for B.
+     * The label {@code ATTRIBUTION_UNKNOWN} relies on no grant of B, so it stays true when B withdraws.
      */
     @Test
-    void shouldRefuseWhenACoDeveloperWhoseGrantAScopeLabelReliesOnWithdrawsAfterTheSnapshot() {
+    void shouldKeepTheScopeLabelWhenACoDeveloperWhoIsNoParticipantWithdraws() {
         long workspace = Objects.requireNonNull(course.workspace().getId());
         long a = Objects.requireNonNull(course.account().getId());
         var second = data.member(workspace);
@@ -635,12 +634,11 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
 
         decide(b, false, Instant.now());
 
-        assertThatThrownBy(() -> authorize(snapshot, Instant.now().plus(30, ChronoUnit.DAYS)))
-                .isInstanceOf(ResponseStatusException.class)
-                .hasMessageContaining("Nothing was released");
-        assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM research_disclosure WHERE workspace_id=?", Long.class, workspace))
-                .isZero();
+        assertThat(ReviewSubjectScope.of(
+                        row, snapshot(workspace).grants().keySet()))
+                .isEqualTo(ReviewSubjectScope.ATTRIBUTION_UNKNOWN);
+        Released released = authorize(snapshot, Instant.now().plus(30, ChronoUnit.DAYS));
+        assertThat(released.keys()).containsOnlyKeys(a);
     }
 
     /**

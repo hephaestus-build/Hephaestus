@@ -112,7 +112,6 @@ public class ResearchDisclosureService {
                         datasetId, workspaceId, from, to, useUntil, sha256(content), assembled.receiptCounts()),
                 snapshot,
                 assembled.participantKeys(),
-                assembled.labelledBy(),
                 adminId,
                 clock.instant());
         return new ReleasedDataset(datasetId, content);
