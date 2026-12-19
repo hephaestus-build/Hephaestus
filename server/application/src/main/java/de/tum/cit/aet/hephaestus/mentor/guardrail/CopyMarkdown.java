@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.reviews.practices.guardrail;
+package de.tum.cit.aet.hephaestus.mentor.guardrail;
 
 import de.tum.cit.aet.hephaestus.work.evidence.HiddenCharacters;
 import java.net.URI;

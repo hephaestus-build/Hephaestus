@@ -1,14 +1,14 @@
-package de.tum.cit.aet.hephaestus.reviews.practices.guardrail;
+package de.tum.cit.aet.hephaestus.mentor.guardrail;
 
-import static de.tum.cit.aet.hephaestus.reviews.practices.guardrail.GuardrailFixtures.copy;
-import static de.tum.cit.aet.hephaestus.reviews.practices.guardrail.GuardrailFixtures.facts;
-import static de.tum.cit.aet.hephaestus.reviews.practices.guardrail.GuardrailFixtures.problem;
-import static de.tum.cit.aet.hephaestus.reviews.practices.guardrail.GuardrailFixtures.refusal;
-import static de.tum.cit.aet.hephaestus.reviews.practices.guardrail.GuardrailFixtures.stating;
+import static de.tum.cit.aet.hephaestus.mentor.guardrail.GuardrailFixtures.copy;
+import static de.tum.cit.aet.hephaestus.mentor.guardrail.GuardrailFixtures.facts;
+import static de.tum.cit.aet.hephaestus.mentor.guardrail.GuardrailFixtures.problem;
+import static de.tum.cit.aet.hephaestus.mentor.guardrail.GuardrailFixtures.refusal;
+import static de.tum.cit.aet.hephaestus.mentor.guardrail.GuardrailFixtures.stating;
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.reviews.practices.guardrail.GuardrailRefusal.Reason;
-import de.tum.cit.aet.hephaestus.reviews.practices.metrics.PracticeMetrics;
+import de.tum.cit.aet.hephaestus.mentor.guardrail.GuardrailRefusal.Reason;
+import de.tum.cit.aet.hephaestus.mentor.metrics.MentorMetrics;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.Severity;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -47,13 +47,13 @@ class CopyGuardrailCheckTest extends BaseUnitTest {
 
     @Test
     void shouldRegisterEveryOutcomeAtStart() {
-        assertThat(meters.find(PracticeMetrics.COPY_GUARDRAIL_CHECKS).counters())
+        assertThat(meters.find(MentorMetrics.COPY_GUARDRAIL_CHECKS).counters())
                 .extracting(counter -> counter.getId().getTag("outcome"))
                 .containsExactlyInAnyOrder("passed", "destination", "reference", "required_problem", "markdown");
     }
 
     private double count(String outcome) {
-        return meters.get(PracticeMetrics.COPY_GUARDRAIL_CHECKS)
+        return meters.get(MentorMetrics.COPY_GUARDRAIL_CHECKS)
                 .tag("outcome", outcome)
                 .counter()
                 .count();

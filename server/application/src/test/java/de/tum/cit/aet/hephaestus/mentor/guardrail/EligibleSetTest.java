@@ -1,10 +1,10 @@
-package de.tum.cit.aet.hephaestus.reviews.practices.guardrail;
+package de.tum.cit.aet.hephaestus.mentor.guardrail;
 
-import static de.tum.cit.aet.hephaestus.reviews.practices.guardrail.GuardrailFixtures.excluded;
-import static de.tum.cit.aet.hephaestus.reviews.practices.guardrail.GuardrailFixtures.facts;
-import static de.tum.cit.aet.hephaestus.reviews.practices.guardrail.GuardrailFixtures.mode;
-import static de.tum.cit.aet.hephaestus.reviews.practices.guardrail.GuardrailFixtures.outcome;
-import static de.tum.cit.aet.hephaestus.reviews.practices.guardrail.GuardrailFixtures.problem;
+import static de.tum.cit.aet.hephaestus.mentor.guardrail.GuardrailFixtures.excluded;
+import static de.tum.cit.aet.hephaestus.mentor.guardrail.GuardrailFixtures.facts;
+import static de.tum.cit.aet.hephaestus.mentor.guardrail.GuardrailFixtures.mode;
+import static de.tum.cit.aet.hephaestus.mentor.guardrail.GuardrailFixtures.outcome;
+import static de.tum.cit.aet.hephaestus.mentor.guardrail.GuardrailFixtures.problem;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ResultOutcome;

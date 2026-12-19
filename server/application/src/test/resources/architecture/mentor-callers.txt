@@ -81,8 +81,6 @@ de.tum.cit.aet.hephaestus.reviews.practices.reviewoutput.ReviewLineageService ->
 
 # Callers of mentor.practices.spi.FeedbackStopReason. Cut them before their module closes.
 de.tum.cit.aet.hephaestus.reviews.agent.composer.CompositionStop -> de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackStopReason x20
-de.tum.cit.aet.hephaestus.reviews.practices.guardrail.Guardrails -> de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackStopReason x2
-de.tum.cit.aet.hephaestus.reviews.practices.guardrail.WorkCopyFacts -> de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackStopReason x5
 
 # Callers of mentor.practices.spi.FeedbackUsefulness. Cut them before their module closes.
 de.tum.cit.aet.hephaestus.reviews.practices.result.ResultCommunicationRepository$OwnFeedback -> de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackUsefulness x1
