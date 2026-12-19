@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.SlackReplyDeletion;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -24,7 +25,8 @@ import tools.jackson.databind.ObjectMapper;
  * request's selection also keeps its rows suppressed. A store whose step erased its rows and whose selection grew loses
  * its receipt, so a server of the previous release runs the step again over the whole selection. The selection names
  * the added rows as unerased and keeps the step's count, so this release erases only those rows and adds their count. A
- * merged selection describes no preview, so it carries no delivery revision.
+ * merged selection describes no preview, so it carries no delivery revision. The line of a DM's unconfirmed Slack
+ * answers is the one row that a newer one replaces: it names no stored row, only a count.
  */
 final class PersonDataSelectionRebuild {
     private PersonDataSelectionRebuild() {}
@@ -63,7 +65,9 @@ final class PersonDataSelectionRebuild {
                 merged.put(store.store(), now);
                 continue;
             }
-            var rows = union(before.rows(), now.rows());
+            var rows = store.store().equals(SlackReplyDeletion.STORE)
+                    ? replies(before.rows(), now.rows(), receipts.containsKey(store.store()))
+                    : union(before.rows(), now.rows());
             // A live store erases its current matches on every pass and has no unerased rows. A store whose step has
             // not run erases its whole selection. A receipt commits with its step's erasure, so it covers every row of
             // the selection. Without one, an earlier Resume left unerased rows, and the other rows are erased. Only the
@@ -115,6 +119,21 @@ final class PersonDataSelectionRebuild {
                 .mapToObj(start -> scopes.resolve(
                         accountId, identities.subList(start, Math.min(start + group, identities.size()))))
                 .toList();
+    }
+
+    /**
+     * The frozen replies and the current ones, with one line for the unconfirmed answers of each DM. Once the step has
+     * passed, no send is under way, and a later step can have dropped the proof that Slack refused an answer. So no
+     * unconfirmed line is new then, as in a pass.
+     */
+    private static List<PersonDataSelection.RowKey> replies(
+            List<PersonDataSelection.RowKey> frozen, List<PersonDataSelection.RowKey> current, boolean passed) {
+        var now = passed
+                ? current.stream()
+                        .filter(row -> SlackReplyRows.unconfirmedDm(row) == null)
+                        .toList()
+                : current;
+        return union(SlackReplyRows.withoutReplaced(frozen, now), now);
     }
 
     private static <T> List<T> union(List<PersonScope> scopes, Function<PersonScope, List<T>> ids) {

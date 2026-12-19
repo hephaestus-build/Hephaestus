@@ -1284,6 +1284,44 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
         assertThat(deleted).isEmpty();
     }
 
+    /**
+     * #5842: the administrator resolved an earlier unconfirmed answer of the DM at the admission. The one on its way
+     * then ends unconfirmed too, so the DM's one line counts both, and the administrator is asked again.
+     */
+    @Test
+    void shouldCountBothAnswersInOneLineWhenASecondOneEndsUnconfirmedInTheSameDm() {
+        Asked earlier = ended(main, CHANNEL);
+        post(earlier, Duration.ofHours(2));
+        endPost(earlier, "UNCERTAIN", "WRITE_UNCONFIRMED");
+        Asked onItsWay = ended(main, CHANNEL);
+        post(onItsWay, Duration.ZERO);
+        UUID request = previewId();
+        personData.requestErasure(request, administrator, false, true);
+
+        personData.run(request);
+
+        assertThat(personData.get(request).request().getState()).isEqualTo(PersonDataRequest.State.ERASING);
+        assertThat(personData.get(request).copies())
+                .containsExactly(new ListedCopy(
+                        workspace.getId(), unconfirmedAnswers(earlier, 1), CopyHandler.ADMINISTRATOR));
+
+        endPost(onItsWay, "UNCERTAIN", "WRITE_UNCONFIRMED");
+        personData.run(request);
+
+        var stopped = personData.get(request);
+        assertThat(stopped.request().getState()).isEqualTo(PersonDataRequest.State.FAILED);
+        assertThat(stopped.request().getFailureCode()).isEqualTo("EXTERNAL_COPIES_REQUIRE_REMOVAL");
+        assertThat(stopped.copies())
+                .containsExactly(new ListedCopy(
+                        workspace.getId(), unconfirmedAnswers(earlier, 2), CopyHandler.ADMINISTRATOR));
+
+        personData.requestErasure(request, administrator, false, true);
+        personData.run(request);
+
+        assertComplete(request);
+        assertThat(deleted).isEmpty();
+    }
+
     /** #5842: a send that ended badly before the admission, found between the preview and it, needs a new preview. */
     @Test
     void shouldAskForANewPreviewWhenAnAnswerEndsUnconfirmedAfterIt() {

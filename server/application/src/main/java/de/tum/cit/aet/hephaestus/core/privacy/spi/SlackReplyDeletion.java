@@ -32,7 +32,8 @@ public interface SlackReplyDeletion {
      * One line for all answers in a DM that Slack may hold without having confirmed them:
      * {@code slack:<team>/<channel>?after=<ts of the first question>&answers=<count>}.
      */
-    Pattern UNCONFIRMED = Pattern.compile("slack:[A-Z0-9]+/[A-Z0-9]+\\?after=[0-9]+\\.[0-9]+&answers=[0-9]+");
+    Pattern UNCONFIRMED = Pattern.compile(
+            "(?<dm>slack:[A-Z0-9]+/[A-Z0-9]+)\\?after=[0-9]+\\.[0-9]+&answers=[0-9]+");
 
     /** Whether {@code locator} names one message that a delete can reach. */
     static boolean namesMessage(String locator) {
@@ -42,6 +43,12 @@ public interface SlackReplyDeletion {
     /** Whether {@code locator} stands for the unconfirmed answers of one DM. No delete can reach them. */
     static boolean listsUnconfirmed(String locator) {
         return UNCONFIRMED.matcher(locator).matches();
+    }
+
+    /** The DM whose unconfirmed answers {@code locator} stands for, or null when it stands for none. */
+    static @Nullable String unconfirmedDm(String locator) {
+        var line = UNCONFIRMED.matcher(locator);
+        return line.matches() ? line.group("dm") : null;
     }
 
     /**

@@ -189,16 +189,28 @@ class PersonDataReplyDeletions {
                         """, Boolean.class, account, LIMIT.toSeconds()));
     }
 
-    /** Records unconfirmed answers that no page has shown yet, so that the gate stops for the administrator. */
+    /**
+     * Records unconfirmed answers that no page has shown yet, so that the gate stops for the administrator. The line
+     * takes the place of its DM's earlier one, also of one that an administrator resolved: it counts other answers.
+     */
     @Transactional(propagation = Propagation.MANDATORY)
     public void recordUnconfirmed(UUID request, PersonDataSelection.RowKey line) {
+        long workspace = Long.parseLong(Objects.requireNonNull(line.columns().get("workspace_id")));
+        String locator = SlackReplyRows.locator(line);
+        jdbc.update(
+                "DELETE FROM person_data_reply_deletion WHERE request_id=? AND workspace_id=? AND locator<>?"
+                        + " AND starts_with(locator,?)",
+                request,
+                workspace,
+                locator,
+                Objects.requireNonNull(SlackReplyDeletion.unconfirmedDm(locator)) + "?after=");
         jdbc.update(
                 "INSERT INTO person_data_reply_deletion(id,request_id,workspace_id,locator,outcome,created_at)"
                         + " VALUES (?,?,?,?,?,clock_timestamp()) ON CONFLICT (request_id,locator) DO NOTHING",
                 UUID.randomUUID(),
                 request,
-                Long.parseLong(Objects.requireNonNull(line.columns().get("workspace_id"))),
-                Objects.requireNonNull(line.columns().get("locator")),
+                workspace,
+                locator,
                 Outcome.NOT_CONFIRMED_GONE.name());
     }
 
