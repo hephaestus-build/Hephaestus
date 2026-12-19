@@ -1,6 +1,5 @@
-package de.tum.cit.aet.hephaestus.mentor.practices.spi;
+package de.tum.cit.aet.hephaestus.reviews.practices.spi;
 
-import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewKeyLock;
 import java.util.UUID;
 
 /**

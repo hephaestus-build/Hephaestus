@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.mentor.spi;
+package de.tum.cit.aet.hephaestus.reviews.practices.spi;
 
 import java.time.Instant;
 import java.util.List;
@@ -10,7 +10,7 @@ import java.util.UUID;
  * {@code REVIEW_SEALED} event for the team. Whether team work may reach a model is the workspace's course rule (ADR
  * 0165 § Update — 2026-11-27, open points), not a member's AI choice. It calls no provider.
  */
-public interface TeamReviewIntake {
+public interface SealedTeamReviewHandoff {
     /**
      * The accounts of the team's current members, held until the seal commits. The locks are taken in this order: the
      * workspace {@code FOR SHARE}, the team {@code FOR KEY SHARE}, the member rows, then the team {@code FOR SHARE}. An

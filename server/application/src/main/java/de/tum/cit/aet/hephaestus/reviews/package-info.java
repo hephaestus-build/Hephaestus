@@ -47,8 +47,6 @@
             "integration.core::review-metrics",
             "integration.core::spi",
             "mentor",
-            "mentor::practices-spi",
-            "mentor::spi",
             "observability",
             "practices",
             "practices::model",
