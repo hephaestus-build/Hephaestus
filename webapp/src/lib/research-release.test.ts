@@ -18,6 +18,7 @@ const header = {
 	purpose: "RESEARCH_PARTICIPATION",
 	window: { from: "2026-04-01", to: "2026-10-01" },
 	useUntil: "2027-09-30",
+	minimumParticipants: 50,
 	participants: [{ key: "p_aaaaaaaaaaaaaaaaaaaaaaaaaa" }],
 };
 
@@ -35,6 +36,7 @@ describe("readReleaseReceipt", () => {
 			classification: "PSEUDONYMOUS_PERSONAL_DATA",
 			window: header.window,
 			useUntil: "2027-09-30",
+			minimumParticipants: 50,
 		});
 	});
 

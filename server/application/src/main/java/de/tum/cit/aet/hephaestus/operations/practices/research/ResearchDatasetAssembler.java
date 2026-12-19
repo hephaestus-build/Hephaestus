@@ -123,6 +123,7 @@ final class ResearchDatasetAssembler {
     }
 
     /**
+     * @param minimumParticipants the configured minimum that the release must meet, as the file states it
      * @param bundled slug → the definition this release ships under that slug, from the bundled loader
      * @param standardSource where a reader resolves the bundled content and digests
      */
@@ -132,6 +133,7 @@ final class ResearchDatasetAssembler {
             Instant from,
             Instant to,
             Instant useUntil,
+            int minimumParticipants,
             Map<String, BundledStandards.Standard> bundled,
             ResearchDataset.StandardSource standardSource,
             ResearchPseudonyms keys) {
@@ -363,6 +365,7 @@ final class ResearchDatasetAssembler {
                 new ResearchDataset.Window(day(from), day(to)),
                 snapshot.cutoff().toString(),
                 day(useUntil),
+                minimumParticipants,
                 ResearchDataset.LIMITATIONS,
                 sortedBy(
                         participantKeys.values().stream()

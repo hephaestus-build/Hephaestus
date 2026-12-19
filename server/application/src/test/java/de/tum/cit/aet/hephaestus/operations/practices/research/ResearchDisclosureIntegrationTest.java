@@ -194,6 +194,7 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
                 at.minus(1, ChronoUnit.DAYS),
                 at.plus(1, ChronoUnit.DAYS),
                 useUntil,
+                20,
                 Map.<String, BundledStandards.Standard>of(),
                 new ResearchDataset.StandardSource(
                         ResearchDisclosureService.CATALOG_RESOURCE, "0.0.0-development", "DEVELOPMENT", null),

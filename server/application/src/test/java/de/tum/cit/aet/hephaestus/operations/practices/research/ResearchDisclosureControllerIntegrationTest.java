@@ -218,6 +218,9 @@ class ResearchDisclosureControllerIntegrationTest extends RealAuthIntegrationTes
         assertThat(mapper.readTree(existingContent).has("counts")).isFalse();
         assertThat(mapper.readTree(existingContent).path("schemaVersion").asInt())
                 .isEqualTo(2);
+        assertThat(mapper.readTree(existingContent).path("minimumParticipants").asInt())
+                .as("the configured minimum, not the number of participants")
+                .isEqualTo(FLOOR);
         var details =
                 mapper.readTree(jdbc.queryForObject("""
                 SELECT details FROM auth_event WHERE workspace_id=? AND event_type='RESEARCH_DATASET_RELEASED'

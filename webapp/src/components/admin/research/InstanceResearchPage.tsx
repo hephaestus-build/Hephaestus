@@ -461,7 +461,7 @@ function ReleaseReceipt({ receipt }: { receipt: ResearchReleaseReceipt }) {
 				<dt className="text-muted-foreground">Use allowed through</dt>
 				<dd>{lastDayBefore(receipt.useUntil)} (UTC)</dd>
 				<dt className="text-muted-foreground">Participants</dt>
-				<dd>20 or more</dd>
+				<dd>{receipt.minimumParticipants} or more</dd>
 			</dl>
 		</section>
 	);

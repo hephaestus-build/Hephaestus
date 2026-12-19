@@ -41,6 +41,7 @@ public class ResearchDisclosureService {
     private final ResearchDisclosureRecorder recorder;
     private final BundledStandards bundled;
     private final RunningRelease release;
+    private final ResearchProperties research;
     private final JsonMapper mapper;
     private final Clock clock;
     private final SecureRandom random = new SecureRandom();
@@ -50,12 +51,14 @@ public class ResearchDisclosureService {
             ResearchDisclosureRecorder recorder,
             BundledStandards bundled,
             RunningRelease release,
+            ResearchProperties research,
             JsonMapper mapper,
             Clock clock) {
         this.source = source;
         this.recorder = recorder;
         this.bundled = bundled;
         this.release = release;
+        this.research = research;
         this.mapper = mapper;
         this.clock = clock;
     }
@@ -99,6 +102,7 @@ public class ResearchDisclosureService {
                 from,
                 to,
                 useUntil,
+                research.minPeople(),
                 bundled.bySlug(),
                 standardSource(),
                 ResearchPseudonyms.fresh(random));

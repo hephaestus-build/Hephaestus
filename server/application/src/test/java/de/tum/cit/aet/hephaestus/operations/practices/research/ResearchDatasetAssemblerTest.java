@@ -44,6 +44,9 @@ import tools.jackson.databind.json.JsonMapper;
 
 class ResearchDatasetAssemblerTest extends BaseUnitTest {
 
+    /** A raised minimum, so that the default cannot pass for it. */
+    private static final int MINIMUM = 50;
+
     private static final long PARTICIPANT = 9_001L;
     private static final long SECOND = 9_003L;
     private static final long OUTSIDER = 9_002L;
@@ -166,6 +169,7 @@ class ResearchDatasetAssemblerTest extends BaseUnitTest {
                         "window",
                         "cutoff",
                         "useUntil",
+                        "minimumParticipants",
                         "limitations",
                         "participants",
                         "standards",
@@ -178,6 +182,9 @@ class ResearchDatasetAssemblerTest extends BaseUnitTest {
                         "feedback");
         assertThat(assemble(key(1)).dataset().limitations())
                 .contains("NO_TOTALS", "FEEDBACK_WITHOUT_WHOLE_SUPPORT_OMITTED");
+        assertThat(assemble(key(1)).dataset().minimumParticipants())
+                .as("the configured minimum, not a count of this dataset")
+                .isEqualTo(MINIMUM);
     }
 
     @Test
@@ -374,6 +381,7 @@ class ResearchDatasetAssemblerTest extends BaseUnitTest {
                 FROM,
                 TO,
                 Instant.parse("2036-10-01T00:00:00Z"),
+                MINIMUM,
                 Map.of("small-pull-requests", new BundledStandards.Standard(BUNDLED_DIGEST, PUBLIC_CRITERIA)),
                 SOURCE,
                 keys);
@@ -622,6 +630,7 @@ class ResearchDatasetAssemblerTest extends BaseUnitTest {
                 FROM,
                 TO,
                 Instant.parse("2036-10-01T00:00:00Z"),
+                MINIMUM,
                 Map.of("small-pull-requests", new BundledStandards.Standard("v6:" + "d".repeat(64), PUBLIC_CRITERIA)),
                 SOURCE,
                 key(1));
@@ -717,7 +726,15 @@ class ResearchDatasetAssemblerTest extends BaseUnitTest {
                 List.of(),
                 List.of());
         return ResearchDatasetAssembler.assemble(
-                snapshot, UUID.randomUUID(), FROM, TO, Instant.parse("2036-10-01T00:00:00Z"), Map.of(), SOURCE, key(1));
+                snapshot,
+                UUID.randomUUID(),
+                FROM,
+                TO,
+                Instant.parse("2036-10-01T00:00:00Z"),
+                MINIMUM,
+                Map.of(),
+                SOURCE,
+                key(1));
     }
 
     @Test

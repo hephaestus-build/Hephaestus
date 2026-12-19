@@ -106,6 +106,7 @@ export const Released = meta.story({
 					classification: "PSEUDONYMOUS_PERSONAL_DATA",
 					window: { from: "2026-04-01", to: "2026-10-01" },
 					useUntil: "2027-10-01",
+					minimumParticipants: 50,
 				},
 			},
 		},
@@ -113,7 +114,7 @@ export const Released = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("heading", { name: "Dataset exported" })).toBeVisible();
 		await expect(canvas.getByText(/you cannot download it again/u)).toBeVisible();
-		await expect(canvas.getByText("20 or more")).toBeVisible();
+		await expect(canvas.getByText("50 or more")).toBeVisible();
 	},
 });
 

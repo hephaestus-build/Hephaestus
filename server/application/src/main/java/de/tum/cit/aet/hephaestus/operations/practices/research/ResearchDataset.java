@@ -19,7 +19,8 @@ import org.jspecify.annotations.Nullable;
  *
  * <p>The file carries no totals. The participants and the rows are listed, and a total would be a figure under ADR
  * 0125 decision 14, which a dataset of this kind cannot meet: a total of one person's rows describes that person, and
- * two exports of overlapping windows could be subtracted.
+ * two exports of overlapping windows could be subtracted. {@code minimumParticipants} is no count of this dataset: it is
+ * the configured minimum ({@link ResearchProperties#minPeople()}) that the release met.
  *
  * <p>A null is an honest "not recorded" or "withheld" and is always written out. It is never replaced
  * by a zero or an invented default.
@@ -35,6 +36,7 @@ record ResearchDataset(
         Window window,
         String cutoff,
         String useUntil,
+        int minimumParticipants,
         List<String> limitations,
         List<Participant> participants,
         List<Standard> standards,
