@@ -775,8 +775,21 @@ export async function runScope(
 		let unresolvedRefusal = false;
 		opened.session.agent.finishTurn = async (turn, finishSignal) => {
 			const decision = await finishTurn?.(turn, finishSignal);
-			// A failed model call answered nothing, so its retry gets what that call had.
+			const laterCallCanSubmit = () =>
+				canReadBeforeSubmitting(
+					workOf(trace),
+					trace.budget,
+					reviewScope.turnDemand?.owed() ?? 1,
+					reviewScope.tokensPerProblem,
+					trace.lastPromptTokens,
+				);
+			// A failed model call answered nothing, so its retry gets what that call had. It still counts as a call, so a
+			// freed read can no longer be followed by a submission: then the retry must record.
 			if (turn.message.stopReason === "error" || turn.message.stopReason === "aborted") {
+				if (trace.askedToRecord && !laterCallCanSubmit()) {
+					review.recordOnly = true;
+					review.requireSubmission = true;
+				}
 				return decision ?? undefined;
 			}
 			let refused = false;
@@ -792,16 +805,7 @@ export async function runScope(
 			}
 			// A refusal can name something to read, so the response after it may read: no tool is required of it, and none
 			// is refused. Once the review must record, that is one response, and only when a later one can still submit.
-			const mayRead =
-				refused &&
-				(!trace.askedToRecord ||
-					canReadBeforeSubmitting(
-						workOf(trace),
-						trace.budget,
-						reviewScope.turnDemand?.owed() ?? 1,
-						reviewScope.tokensPerProblem,
-						trace.lastPromptTokens,
-					));
+			const mayRead = refused && (!trace.askedToRecord || laterCallCanSubmit());
 			review.recordOnly = trace.askedToRecord && !mayRead;
 			if (refused || trace.askedToRecord) {
 				review.requireSubmission = !mayRead;

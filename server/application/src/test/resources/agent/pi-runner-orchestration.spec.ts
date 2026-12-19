@@ -785,7 +785,9 @@ if (scenario !== undefined && scenario !== "") {
 							scenario === "scope-native-refused-twice" ||
 							scenario === "scope-native-read-between" ||
 							scenario === "scope-native-provider-error" ||
-							scenario === "scope-native-no-result"
+							scenario === "scope-native-provider-error-at-limit" ||
+							scenario === "scope-native-no-result" ||
+							scenario === "scope-native-unread-change"
 						) {
 							const payload = {
 								model: "test-model",
@@ -925,6 +927,25 @@ if (scenario !== undefined && scenario !== "") {
 										text: "Evidence remains unresolved; no result was submitted.",
 									});
 								}
+							} else if (scenario.startsWith("scope-native-problem-not-reached")) {
+								// After the request to record, the model ends without a result although it drafted a problem.
+								const batch = scenario.endsWith("-batch");
+								if (sessionNumber === 2) {
+									content.push(submitCall("healthy-sibling", candidate));
+								} else if (requests === 2) {
+									content.push(
+										batch
+											? modelToolCall("read", "read-record", { path: "evidence/metadata.json" })
+											: modelToolCall("upsert_problem", "draft", a),
+									);
+								} else if (requests === 3) {
+									if (batch) {
+										content.push(modelToolCall("upsert_problem", "draft", a));
+									}
+									content.push(submitCall("ended", { outcome: "NOT_REACHED" }));
+								} else if (requests > 3) {
+									content.push(submitCall("recorded", { ...result, problemKeys: [a.key] }));
+								}
 							} else if (requests === 1) {
 								if (sessionNumber === 2) {
 									await firstProblemSaved.promise;
@@ -1009,9 +1030,12 @@ if (scenario !== undefined && scenario !== "") {
 						} else if (
 							scenario === "scope-native-refused-twice" ||
 							scenario === "scope-native-provider-error" ||
+							scenario === "scope-native-provider-error-at-limit" ||
 							scenario === "scope-native-no-result"
 						) {
-							// The model reads whenever it may and submits only when its provider makes it.
+							// The model reads whenever it may and submits only when its provider makes it. At the limit, it
+							// also sends a wrong result with its third and fourth calls, and its fifth call fails.
+							const atLimit = scenario === "scope-native-provider-error-at-limit";
 							const replies = context.messages.filter((message) => message.role === "toolResult");
 							const submitted = replies.filter((reply) => reply.toolName === "submit_result");
 							const misquoted = notMet(`Misquoted ${slug}`, {
@@ -1026,11 +1050,12 @@ if (scenario !== undefined && scenario !== "") {
 								content.push(submitCall("direct", notMet(`Recorded ${slug}`)));
 							} else if (ends && (requests === 1 || submissionRequired)) {
 								content.push(submitCall(`ended-${requests}`, { outcome: "NOT_REACHED" }));
-							} else if (submissionRequired) {
+							} else if (submissionRequired || (atLimit && (requests === 3 || requests === 4))) {
 								content.push(
 									submitCall(
 										`submitted-${requests}`,
-										submitted.length < (scenario === "scope-native-refused-twice" ? 2 : 1)
+										submitted.length <
+											(scenario === "scope-native-refused-twice" || atLimit ? 2 : 1)
 											? { ...misquoted, explanation: `Attempt ${submitted.length}` }
 											: notMet(`Corrected ${slug}`),
 									),
@@ -1044,9 +1069,9 @@ if (scenario !== undefined && scenario !== "") {
 								);
 							}
 							if (
-								scenario === "scope-native-provider-error" &&
 								sessionNumber === 1 &&
-								requests === 4
+								((scenario === "scope-native-provider-error" && requests === 4) ||
+									(atLimit && requests === 5))
 							) {
 								const stream = makeStream();
 								const error: Awaited<ReturnType<NativeStream["result"]>> = {
@@ -1066,6 +1091,24 @@ if (scenario !== undefined && scenario !== "") {
 								};
 								stream.push({ type: "error", reason: "error", error });
 								return stream;
+							}
+						} else if (scenario === "scope-native-unread-change") {
+							// The change is too large for the opening. The model reads it when a refusal frees a response, then
+							// sends the same result again.
+							const last = context.messages.findLast((message) => message.role === "toolResult");
+							if (last?.role === "toolResult" && last.toolName === "submit_result") {
+								record(`native-answer:${sessionNumber}:${JSON.stringify(last.content)}`);
+							}
+							if (sessionNumber > 1) {
+								content.push(submitCall("direct", notMet(`Recorded ${slug}`)));
+							} else if (last?.role === "toolResult" && last.isError && !submissionRequired) {
+								content.push(
+									modelToolCall("read", `read-${requests}`, { path: "work/change/diff.patch" }),
+								);
+							} else {
+								content.push(
+									submitCall(`undecided-${requests}`, undecided(["scm.pull-request.core"])),
+								);
 							}
 						} else if (scenario === "scope-native-never-corrects") {
 							// The first session's result is refused, and its model then only reads.
@@ -1273,7 +1316,9 @@ if (scenario !== undefined && scenario !== "") {
 							scenario !== "scope-native-refused-twice" &&
 							scenario !== "scope-native-read-between" &&
 							scenario !== "scope-native-provider-error" &&
+							scenario !== "scope-native-provider-error-at-limit" &&
 							scenario !== "scope-native-no-result" &&
+							scenario !== "scope-native-unread-change" &&
 							scenario !== "scope-native-schema-cap" &&
 							scenario !== "scope-native-evidence-correction" &&
 							scenario !== "scope-native-evidence-cap" &&
@@ -2566,7 +2611,11 @@ if (scenario !== undefined && scenario !== "") {
 		"scope-native-refused-twice",
 		"scope-native-read-between",
 		"scope-native-provider-error",
+		"scope-native-provider-error-at-limit",
 		"scope-native-no-result",
+		"scope-native-problem-not-reached",
+		"scope-native-problem-not-reached-batch",
+		"scope-native-unread-change",
 		"scope-native-schema-cap",
 		"scope-native-evidence-correction",
 		"scope-native-evidence-cap",
@@ -2659,8 +2708,16 @@ if (scenario !== undefined && scenario !== "") {
 					"native review that reads more after each refusal may send the same result until it is complete",
 				"scope-native-provider-error":
 					"native review keeps the response that a refusal freed when the provider fails that call",
+				"scope-native-provider-error-at-limit":
+					"native review whose freed response is lost to a provider error must submit with its last call, and records",
 				"scope-native-no-result":
 					"native review that cannot decide at its limit ends without a result, and only there",
+				"scope-native-problem-not-reached":
+					"native review that drafted a problem cannot end without a result, and records the problem",
+				"scope-native-problem-not-reached-batch":
+					"native review that drafts a problem and ends without a result in one response still records the problem",
+				"scope-native-unread-change":
+					"native review refused for an unread change reads it, and the same result sent again is checked anew and recorded",
 				"scope-native-search-repair":
 					"native review whose result is refused for a missing search runs that search, then records the result",
 				"scope-native-record-only":
@@ -2793,7 +2850,8 @@ if (scenario !== undefined && scenario !== "") {
 					if (
 						stage === "met-coverage" ||
 						stage === "met-coverage-repair" ||
-						stage === "scope-native-read-between"
+						stage === "scope-native-read-between" ||
+						stage === "scope-native-unread-change"
 					) {
 						const changePath = nodePath.join(cwd, "work/change/diff.patch");
 						writeFileSync(
@@ -3363,6 +3421,77 @@ export default definePracticeScript({
 							assert.equal(candidates.has("test-practice"), false);
 							reached({ "test-practice": "NOT_REACHED", "second-practice": "EVALUATED" });
 							ran({ "second-practice": "ok", "test-practice": "failed (budget)" });
+							break;
+						}
+						case "scope-native-provider-error-at-limit": {
+							assert.equal(child.status, 0, child.stderr);
+							// The fourth refusal frees the fifth response, which fails: its retry is the last call, so it must submit.
+							assert.deepEqual(
+								events.filter((event) => event.startsWith("native-choice:1:")),
+								[
+									"native-choice:1:1:free",
+									"native-choice:1:2:free",
+									"native-choice:1:3:submit_result",
+									"native-choice:1:4:free",
+									"native-choice:1:5:free",
+									"native-choice:1:6:submit_result",
+								],
+							);
+							const candidates = candidatesIn(nodePath.join(cwd, "out/result.json"));
+							assert.equal(candidates.get("test-practice")?.outcome, "NOT_MET");
+							assert.equal(candidates.get("test-practice")?.summary, "Corrected test-practice");
+							reached({ "test-practice": "EVALUATED", "second-practice": "EVALUATED" });
+							break;
+						}
+						case "scope-native-problem-not-reached":
+						case "scope-native-problem-not-reached-batch": {
+							assert.equal(child.status, 0, child.stderr);
+							const replies = events
+								.filter((event) => event.startsWith("native-problem-reply:1:"))
+								.map((event) =>
+									recordOf(JSON.parse(event.slice("native-problem-reply:1:".length))),
+								);
+							assert.deepEqual(
+								JSON.parse(problemReplyText(replies.find((reply) => reply.id === "draft"))),
+								{ state: "local-draft", action: "added", key: "first-gap", problemCount: 1 },
+							);
+							const ended = replies.find((reply) => reply.id === "ended");
+							assert.equal(ended?.isError, true);
+							assert.match(
+								JSON.stringify(ended),
+								/NOT_REACHED would drop the 1 problem draft\(s\) of this review/u,
+							);
+							assert.doesNotMatch(child.stderr, /practice\.not_reached/u);
+							const candidates = candidatesIn(nodePath.join(cwd, "out/result.json"));
+							const candidate = candidates.get("test-practice");
+							assert.ok(candidate);
+							assert.equal(candidate.outcome, "NOT_MET");
+							assert.deepEqual(
+								listOf(candidate.problems).map((problem) => recordOf(problem).key),
+								["first-gap"],
+							);
+							reached({ "test-practice": "EVALUATED", "second-practice": "EVALUATED" });
+							break;
+						}
+						case "scope-native-unread-change": {
+							assert.equal(child.status, 0, child.stderr);
+							const answers = events.filter((event) => event.startsWith("native-answer:1:"));
+							assert.match(answers[0] ?? "", /must show it read the change/u);
+							assert.ok(
+								answers.every(
+									(answer) => !answer.includes("identical to a result this turn already refused"),
+								),
+								answers.join("\n"),
+							);
+							// submit, read, the same result again: stored, with no loop.
+							assert.equal(
+								events.filter((event) => event.startsWith("native-request:1:")).length,
+								3,
+							);
+							assert.doesNotMatch(child.stderr, /stopped_by=loop/u);
+							const candidates = candidatesIn(nodePath.join(cwd, "out/result.json"));
+							assert.equal(candidates.get("test-practice")?.outcome, "DOES_NOT_APPLY");
+							reached({ "test-practice": "EVALUATED", "second-practice": "EVALUATED" });
 							break;
 						}
 						case "scope-native-search-repair": {

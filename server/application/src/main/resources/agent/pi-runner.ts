@@ -383,7 +383,7 @@ interface Validated {
 	notes: string[];
 }
 
-/** The evidence check refused a MET result whose required or cited sources were not read completely. */
+/** The evidence check refused a result for evidence that this session has not read yet; a read can answer it. */
 class UnreadEvidenceError extends RefusalError {
 	constructor(message: string) {
 		super(message);
@@ -1477,7 +1477,7 @@ async function runReview(): Promise<void> {
 				?.readsSources.includes(DIFF_SOURCE) === true &&
 			!reads.hasRead(`${CHANGE_ROOT}/diff.patch`)
 		) {
-			throw new Error(
+			throw new UnreadEvidenceError(
 				`a result that decides nothing must show it read the change: content of ${CHANGE_ROOT}/diff.patch must be in this session's opening or read in this session. Call read(${JSON.stringify({ path: `${CHANGE_ROOT}/diff.patch` })}), judge from what it returns, then submit again. ` +
 					`Another practice's reads and a list of consulted sources cannot establish this session's access.${reads.bashNote(
 						[`${CHANGE_ROOT}/diff.patch`],
@@ -2328,6 +2328,13 @@ async function runReview(): Promise<void> {
 		const { slug } = review;
 		if (sessionState().currentTurn?.askedToRecord !== true) {
 			const reason = `${NO_RESULT} is only for a review that has no work left for reading. Read what the criterion depends on, then submit the outcome that it supports`;
+			countRefusal(slug);
+			logRefusal(slug, reason);
+			return refusal(toolCallId, `${slug}: refused — ${reason}.`);
+		}
+		if (review.problems.size > 0) {
+			// A drafted problem passed the host's checks; ending without a result would drop it unrecorded.
+			const reason = `${NO_RESULT} would drop the ${review.problems.size} problem draft(s) of this review. Submit NOT_MET with their problemKeys, or retract them with remove_problem first`;
 			countRefusal(slug);
 			logRefusal(slug, reason);
 			return refusal(toolCallId, `${slug}: refused — ${reason}.`);
