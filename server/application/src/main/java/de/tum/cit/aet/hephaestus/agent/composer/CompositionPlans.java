@@ -171,7 +171,7 @@ public class CompositionPlans {
                 ComposerTurns.notReached(practiceIndex, plan.state()));
     }
 
-    private ReviewCompositionContinuation.Retained read(ReviewJob job) {
+    private ReviewAttemptCustody.Retained read(ReviewJob job) {
         var sample = Timer.start();
         try {
             return continuation.retained(job);

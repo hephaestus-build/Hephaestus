@@ -463,8 +463,7 @@ final class ComposerReplay {
             inputs.remove(SandboxLayout.FEEDBACK_COMPOSITION_PATH);
             when(continuation.retainedInputs(job)).thenReturn(inputs);
             when(continuation.requireRetained(job)).thenReturn("b".repeat(64));
-            when(continuation.retained(job))
-                    .thenReturn(new ReviewCompositionContinuation.Retained("b".repeat(64), inputs));
+            when(continuation.retained(job)).thenReturn(new ReviewAttemptCustody.Retained("b".repeat(64), inputs));
         }
 
         CompositionSessions sessions() {

@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.agent.handler;
 
 import de.tum.cit.aet.hephaestus.agent.adapter.EvidenceReceipts;
 import de.tum.cit.aet.hephaestus.agent.context.AttemptCopyReceipts;
-import de.tum.cit.aet.hephaestus.agent.context.providers.ReviewHistoryContentSource;
+import de.tum.cit.aet.hephaestus.agent.context.providers.PublicHistoryContentSource;
 import de.tum.cit.aet.hephaestus.agent.handler.ResultAdmissionService.AdmissionIdentity;
 import de.tum.cit.aet.hephaestus.agent.handler.ResultAdmissionService.PublicHistoryRefusedException;
 import de.tum.cit.aet.hephaestus.agent.handler.composition.FeedbackPackage;
@@ -22,11 +22,11 @@ import org.springframework.transaction.support.TransactionTemplate;
 final class PublicHistoryReads {
     private final ReviewJobAssignments assignments;
     private final AttemptCopyReceipts receipts;
-    private final ReviewHistoryContentSource history;
+    private final PublicHistoryContentSource history;
     private final TransactionTemplate transactions;
 
     /** @param owned locks the attempt and gives its job, inside this read's transaction */
-    ReviewHistoryContentSource.PublicHistoryRead read(AdmissionIdentity identity, Supplier<ReviewJob> owned) {
+    PublicHistoryContentSource.PublicHistoryRead read(AdmissionIdentity identity, Supplier<ReviewJob> owned) {
         return receipts.indexLateRead(
                 identity,
                 () -> Objects.requireNonNull(transactions.execute(status -> {

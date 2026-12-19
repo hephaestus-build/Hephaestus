@@ -5,7 +5,7 @@ import static de.tum.cit.aet.hephaestus.agent.handler.ResultAdmissionService.isA
 
 import de.tum.cit.aet.hephaestus.agent.context.AttemptCopyReceipts;
 import de.tum.cit.aet.hephaestus.agent.context.PublicFeedbackSnapshot;
-import de.tum.cit.aet.hephaestus.agent.context.providers.ReviewHistoryContentSource;
+import de.tum.cit.aet.hephaestus.agent.context.providers.PublicHistoryContentSource;
 import de.tum.cit.aet.hephaestus.agent.handler.ResultAdmissionService.AdmissionIdentity;
 import de.tum.cit.aet.hephaestus.agent.handler.ResultAdmissionService.StaleAttemptException;
 import de.tum.cit.aet.hephaestus.agent.handler.composition.FeedbackPackage;
@@ -85,7 +85,7 @@ public class CompositionAdmissions {
             ReviewJobAssignments assignments,
             AdmittedResultProjectionService projection,
             AttemptCopyReceipts receipts,
-            ReviewHistoryContentSource history,
+            PublicHistoryContentSource history,
             FeedbackCompositionService composition) {
         this.admission = admission;
         this.runs = runs;

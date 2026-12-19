@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.agent.composer;
 
 import de.tum.cit.aet.hephaestus.agent.adapter.EvidenceReceipts;
 import de.tum.cit.aet.hephaestus.agent.context.AttemptCopyReceipts;
-import de.tum.cit.aet.hephaestus.agent.context.providers.ReviewHistoryContentSource;
+import de.tum.cit.aet.hephaestus.agent.context.providers.PublicHistoryContentSource;
 import de.tum.cit.aet.hephaestus.agent.handler.AdmissionConflictException;
 import de.tum.cit.aet.hephaestus.agent.handler.AdmittedResultProjectionService;
 import de.tum.cit.aet.hephaestus.agent.handler.ResultAdmissionService;
@@ -55,7 +55,7 @@ class WorkPlaceCompositionsAdapter implements WorkPlaceCompositions {
     private final WorkPlaceHandoffRepository handoffs;
     private final ReviewJobRepository jobs;
     private final ReviewJobAssignments assignments;
-    private final ReviewHistoryContentSource history;
+    private final PublicHistoryContentSource history;
     private final AttemptCopyReceipts receipts;
     private final AdmittedResultQuery admitted;
     private final AdmittedResultProjectionService projection;
@@ -341,5 +341,5 @@ class WorkPlaceCompositionsAdapter implements WorkPlaceCompositions {
                 job.getRunId());
     }
 
-    private record Opened(ReviewHistoryContentSource.PublicHistoryRead read, Instant cutoff, Set<UUID> answered) {}
+    private record Opened(PublicHistoryContentSource.PublicHistoryRead read, Instant cutoff, Set<UUID> answered) {}
 }

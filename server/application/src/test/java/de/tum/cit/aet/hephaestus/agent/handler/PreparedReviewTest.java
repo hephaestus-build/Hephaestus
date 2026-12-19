@@ -7,7 +7,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.agent.context.AttemptCopyReceipts;
-import de.tum.cit.aet.hephaestus.agent.context.providers.ReviewHistoryContentSource;
+import de.tum.cit.aet.hephaestus.agent.context.providers.PublicHistoryContentSource;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewJobAssignments;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewJobRepository;
@@ -47,7 +47,7 @@ class PreparedReviewTest extends BaseUnitTest {
             mock(ReviewJobAssignments.class),
             projection,
             mock(AttemptCopyReceipts.class),
-            mock(ReviewHistoryContentSource.class),
+            mock(PublicHistoryContentSource.class),
             composition);
     private final UUID problemId = UUID.randomUUID();
     private final Support support = new Support(UUID.randomUUID(), problemId);
