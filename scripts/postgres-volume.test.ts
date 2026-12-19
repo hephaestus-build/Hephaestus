@@ -108,6 +108,8 @@ function volume(context: TestContext) {
 	program("lib/19/bin/pg_isready", `[ -e "${at("ready")}" ]`);
 	program("lib/19/bin/vacuumdb", "exit 0");
 	program("bin/nproc", "echo 2");
+	// As root, the script starts again as postgres through the image's gosu. These tests run as one user.
+	program("bin/id", "echo 999");
 	program("bin/sleep", "exec /bin/sleep 0.02");
 	// BSD sed has no -ri, and the setting that it writes plays no role here.
 	program("bin/sed", `[ "$1" = -ri ] || exec /usr/bin/sed "$@"`);
@@ -632,7 +634,7 @@ void test("the space check counts the indexes of every database that the rebuild
 	assert.match(output, / 6\.00 GiB {2}the database without its indexes/u);
 	assert.match(output, /-6\.00 GiB {2}index rebuild at the first start/u);
 	assert.match(output, /-1\.65 GiB {2}way back: temporary files of its largest index/u);
-	assert.match(output, / 0\.00 GiB {2}WAL of the index rebuild/u);
+	assert.match(output, /[- ]0\.00 GiB {2}WAL of the index rebuild/u);
 	assert.match(await outputOf(check({ ARCHIVED: "t" })), /-6\.00 GiB {2}WAL of the index rebuild/u);
 	const unread = await check({ UNREAD: "1" });
 	assert.equal(unread.status, 2, unread.output);
