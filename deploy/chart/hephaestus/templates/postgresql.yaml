@@ -3,6 +3,7 @@
 {{- $name := include "hephaestus.name" (dict "root" . "component" "postgresql") }}
 {{- $backup := .Values.postgresql.backup.enabled }}
 {{- $connections := include "hephaestus.databaseConnectionCapacity" . | fromJson }}
+{{- $major := .Values.postgresql.majorVersion }}
 apiVersion: v1
 kind: Service
 metadata:
@@ -52,6 +53,39 @@ spec:
       # ownership fix and initializes the volume directly.
       securityContext:
         {{- include "hephaestus.podSecurityContext" (dict "user" 999 "group" 999) | nindent 8 }}
+      {{- with .Values.postgresql.upgradeMode }}
+      {{- if not $.Values.server.stopped }}
+      {{- fail "postgresql.upgradeMode changes the major of the bundled PostgreSQL only in an apply with server.stopped=true. Remove it to start the server (docs/admin/upgrade.mdx § Upgrade the bundled PostgreSQL to 19)" }}
+      {{- end }}
+      {{- if ne (int $major) 19 }}
+      {{- fail "postgresql.upgradeMode needs the major that it upgrades the bundled PostgreSQL to: postgresql.majorVersion 19" }}
+      {{- end }}
+      # The upgrade to the selected PostgreSQL major, only while every writer is stopped. The old server has
+      # stopped cleanly before this Pod starts. Without a cluster to upgrade, it ends at once
+      # (docker/postgres/upgrade-cluster.sh, docs/admin/upgrade.mdx § Upgrade the bundled PostgreSQL to 19).
+      initContainers:
+        - name: postgresql-upgrade
+          image: {{ include "hephaestus.image" (dict "root" $ "name" "postgres") | quote }}
+          imagePullPolicy: IfNotPresent
+          command: ["upgrade-cluster.sh"]
+          env:
+            {{- include "hephaestus.secretEnv" (dict "root" $ "env" "POSTGRES_USER" "key" "DATABASE_ADMIN_USERNAME") | nindent 12 }}
+            - name: HEPHAESTUS_POSTGRES_MAJOR
+              value: {{ $major | quote }}
+            - name: HEPHAESTUS_POSTGRES_UPGRADE_MODE
+              value: {{ . | quote }}
+          resources:
+            {{- include "hephaestus.postgresqlResources" $ | nindent 12 }}
+          securityContext:
+            {{- include "hephaestus.containerSecurityContext" $ | nindent 12 }}
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql
+            - name: run
+              mountPath: /var/run/postgresql
+            - name: tmp
+              mountPath: /tmp
+      {{- end }}
       containers:
         - name: postgresql
           image: {{ include "hephaestus.image" (dict "root" . "name" "postgres") | quote }}
@@ -97,6 +131,11 @@ spec:
             {{- include "hephaestus.secretEnv" (dict "root" . "env" "POSTGRES_PASSWORD" "key" "DATABASE_ADMIN_PASSWORD") | nindent 12 }}
             - name: POSTGRES_DB
               value: {{ .Values.postgresql.database | quote }}
+            {{- if $major }}
+            # The image runs the major of the cluster on the volume. This selects 18 or 19 (postgresql.majorVersion).
+            - name: HEPHAESTUS_POSTGRES_MAJOR
+              value: {{ $major | quote }}
+            {{- end }}
             {{- if $backup }}
             {{- include "hephaestus.backup.serverEnv" . | nindent 12 }}
             {{- end }}
@@ -125,9 +164,9 @@ spec:
             {{- include "hephaestus.postgresqlResources" . | nindent 12 }}
           securityContext:
             {{- include "hephaestus.containerSecurityContext" . | nindent 12 }}
-          # ADR 0038 mounts persistence at /var/lib/postgresql. The image keeps its own versioned
-          # PGDATA below it (/var/lib/postgresql/18/docker, as deploy/postgresql/pgbackrest.conf
-          # names it), so the chart sets no PGDATA.
+          # ADR 0189 mounts persistence at /var/lib/postgresql. The image keeps the PGDATA of each major below
+          # it (/var/lib/postgresql/<major>/docker) and selects the major from the volume, so the chart sets
+          # no PGDATA.
           volumeMounts:
             - name: data
               mountPath: /var/lib/postgresql

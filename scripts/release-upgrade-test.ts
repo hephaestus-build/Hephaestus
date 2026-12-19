@@ -1079,6 +1079,10 @@ try {
 		"POSTGRES_USER=root",
 		"--env",
 		"POSTGRES_PASSWORD=root",
+		// An installation of the previous release has a PostgreSQL 18 cluster, which the candidate's image keeps
+		// running. An empty volume would get 19, which a release before 19 refuses (ADR 0189).
+		"--env",
+		"HEPHAESTUS_POSTGRES_MAJOR=18",
 		postgresImage,
 	);
 

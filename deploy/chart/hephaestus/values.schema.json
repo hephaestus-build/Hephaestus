@@ -639,6 +639,14 @@
 						}
 					}
 				},
+				"majorVersion": {
+					"description": "The PostgreSQL major of the bundled cluster. Null keeps the major of the cluster on the volume.",
+					"enum": [null, 18, 19]
+				},
+				"upgradeMode": {
+					"description": "How this apply upgrades the bundled 18 cluster to majorVersion 19. Null upgrades nothing.",
+					"enum": [null, "copy", "link"]
+				},
 				"startupMinutes": { "type": "integer", "minimum": 10 },
 				"persistence": {
 					"$ref": "#/definitions/volume"

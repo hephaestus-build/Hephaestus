@@ -386,8 +386,13 @@ The token also carries what the cluster grants to every authenticated identity, 
 Check it with `kubectl auth can-i --list --as=system:serviceaccount:<namespace>:<release>-server`.
 
 The bundled PostgreSQL runs as the image user 999 and owns its volume through `fsGroup`.
-The volume is at `/var/lib/postgresql` ([ADR 0038](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0038-postgresql-18-release-baseline.md)).
-The image keeps its versioned data directory below it, and the chart does not set `PGDATA`.
+The volume is at `/var/lib/postgresql` ([ADR 0189](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0189-postgresql-19-is-the-release-baseline-and-the-operator-upgrades-a-bundled-cluster.md)).
+The image keeps the data directory of each PostgreSQL major version below it, at `<major>/docker`, and the chart does not set `PGDATA`.
+
+The image runs the major version of the cluster on the volume. An empty volume gets PostgreSQL 19.
+`postgresql.upgradeMode` upgrades the cluster to `postgresql.majorVersion` in an apply that stops the server ([Upgrade the bundled PostgreSQL to 19](./upgrade#upgrade-the-bundled-postgresql-to-19)).
+With `postgresql.backup.enabled`, set `postgresql.majorVersion`, because pgBackRest reads the data directory of that major version.
+
 PostgreSQL starts with `ssl=on` and the certificate and key from the TLS Secret, read-only at `/etc/postgresql/tls`.
 
 Every container of the release has CPU, memory, and ephemeral storage requests and limits.

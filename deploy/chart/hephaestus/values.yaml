@@ -114,6 +114,15 @@ postgresql:
   persistence:
     size: 20Gi
     storageClassName: ""
+  # The PostgreSQL major that the bundled cluster runs, 18 or 19. Empty keeps the major of the cluster on the
+  # volume, and an empty volume gets 19. It never moves an existing cluster to another major by itself
+  # (upgradeMode does). With backup.enabled, set it to the major that runs.
+  majorVersion: null
+  # Upgrades an 18 cluster to majorVersion 19 in this apply, which must stop every writer (server.stopped=true).
+  # Set it only for the upgrade, then remove it. copy leaves the 18 cluster unchanged and needs free space of its
+  # size. link needs little space, but once 19 starts, the 18 cluster never starts again: the way back is a
+  # restore. docs/admin/upgrade.mdx § Upgrade the bundled PostgreSQL to 19.
+  upgradeMode: null
   # How long a starting PostgreSQL may take to answer before Kubernetes restarts it. It replays its write-ahead log
   # after a restore, and it rebuilds indexes after an image with another glibc (docs/admin/upgrade.mdx).
   startupMinutes: 60

@@ -740,6 +740,8 @@ jobs:
               - '.migration/**'
               - 'MIGRATION.md'
               - 'docker/postgres/**'
+              - 'deploy/platform/hephaestus-postgres-upgrade-space.sh'
+              - 'scripts/postgres-major-upgrade-test.ts'
               - 'scripts/release-upgrade-test.ts'
               - 'scripts/resolve-release-upgrade-images.ts'
               - 'scripts/lib/release-upgrade-*.ts'

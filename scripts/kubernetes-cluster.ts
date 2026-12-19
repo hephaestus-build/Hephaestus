@@ -1532,6 +1532,15 @@ export async function drillLayer(
 	return [...(await layer(work, "source", source)), ...(await layer(work, name, overrides))];
 }
 
+/** The major version of the bundled PostgreSQL, which names its data directory. */
+async function postgresMajorVersion(): Promise<number> {
+	const major = Math.trunc(Number(await psql("SHOW server_version_num")) / 10_000);
+	if (![18, 19].includes(major)) {
+		throw new Error("the source database returned an unsupported PostgreSQL version");
+	}
+	return major;
+}
+
 /**
  * The backup and restore drill of docs/admin/backup-restore.mdx, on the bundled
  * PostgreSQL: a full backup, a row that only the WAL archive holds, a dropped table, and then a
@@ -1581,9 +1590,12 @@ export async function backupDrill(work: string, podCidr: string): Promise<void> 
 	if (!Number.isSafeInteger(maxConnections)) {
 		throw new Error("the source database returned an invalid max_connections setting");
 	}
+	// pgBackRest reads the data directory of the cluster's major version.
+	const majorVersion = await postgresMajorVersion();
 	const backup = (restore: { enabled: boolean; time: string }) => ({
 		postgresql: {
 			parameters: { max_connections: maxConnections },
+			majorVersion,
 			backup: {
 				clientTlsSecret: "hephaestus-postgresql-backup-tls",
 				enabled: true,
@@ -4309,6 +4321,7 @@ export async function render(): Promise<string> {
 				...operatorValues(base),
 				postgresql: {
 					tls: { existingSecret: `${RELEASE}-postgresql-tls` },
+					majorVersion: 19,
 					backup: {
 						clientTlsSecret: "hephaestus-postgresql-backup-tls",
 						enabled: true,
