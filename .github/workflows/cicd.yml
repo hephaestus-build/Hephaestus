@@ -340,8 +340,9 @@ jobs:
         run: echo "This draft run verifies $GITHUB_SHA."
 
       # GitHub starts the ready run on the merge commit of the last push, which the draft run has often
-      # checked. A re-run repeats every leg, and so does a fork, `ci:full`, a stacked layer, a release
-      # candidate and a failed lookup.
+      # checked. "Re-run all jobs" repeats every leg, and so does a fork, `ci:full`, a stacked layer, a
+      # release candidate and a failed lookup. "Re-run failed jobs" does not run this job again, so it
+      # keeps the reuse.
       - name: Find the draft run of this merge commit
         id: draft_run
         if: github.event_name == 'pull_request' && github.event.action == 'ready_for_review' && github.run_attempt == 1 && github.event.pull_request.head.repo.full_name == github.repository && steps.opt_in.outputs.draft == 'false' && steps.opt_in.outputs.full == 'false' && steps.opt_in.outputs.light == 'false' && steps.release_candidate.outputs.release-candidate != 'true'

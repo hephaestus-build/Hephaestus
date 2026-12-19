@@ -1464,11 +1464,13 @@ These legs always run in the ready run:
 
 Every leg runs when the lookup fails or finds no such run.
 A fork, a stacked layer, a release candidate, `ci:full` and **Re-run all jobs** also run every leg.
+**Re-run failed jobs** does not run `Changes` again, so the same legs stay skipped.
 The merge group never reuses a draft run.
 
 A leg that reads the network or the date can have another result at a later time.
 The ready run does not show that difference. The merge group does.
-`scripts/ci-contract-draft-tier.test.ts` checks that each reusable leg runs in a draft, and that it reads neither the tier nor the pull request.
+`scripts/ci-contract-draft-tier.test.ts` checks that each reusable leg runs in a draft, and that its job definition reads neither the tier nor the pull request.
+The test does not read the scripts that a leg runs.
 
 ## Path filters
 
