@@ -33,6 +33,9 @@ import tools.jackson.databind.node.ObjectNode;
 public class ConversationTurnService {
 
     /** Shown to the developer as the failed reply, so it is in the product voice. */
+    private static final String CONTEXT_CHANGED =
+            "Some information Hephaestus needed to answer was no longer available.";
+
     private static final String LEASE_EXPIRED = "Hephaestus could not finish this reply. Try again.";
 
     private final ConversationRepository conversations;
@@ -257,7 +260,8 @@ public class ConversationTurnService {
         if (!copies.tryHoldForCapture()) return false;
         ConversationTurnRepository.RunningAttempt running = turns.findRunningAttempt(workspaceId, turnId, epoch, runId)
                 .orElseThrow(() -> new ConversationLeaseLostException(turnId, attempt));
-        if (ConversationTurn.Surface.SYSTEM.name().equals(running.getSurface())) return false;
+        // No part of a reply about team work may leave before the attempt's final access check.
+        if (running.getAttached() || ConversationTurn.Surface.SYSTEM.name().equals(running.getSurface())) return false;
         var frames = progress.frames(
                 workspaceId,
                 running.getConversationId(),
@@ -311,7 +315,7 @@ public class ConversationTurnService {
         Instant endedAt = clock.instant();
         turn.end(
                 contextLost ? ConversationTurn.Status.FAILED : outcome,
-                contextLost ? LEASE_EXPIRED : ending.error(),
+                contextLost ? CONTEXT_CHANGED : ending.error(),
                 endedAt);
         if (contextLost) turn.recordFailure(ConversationTurn.CONTEXT_CHANGED_CAUSE, null, null);
         turns.flush();
@@ -556,6 +560,7 @@ public class ConversationTurnService {
         if (appended.isEmpty()) {
             return false;
         }
+        redaction.holdSources(turn);
         Conversation conversation = entryService.lockWithTree(turn.getWorkspaceId(), turn.getConversationId());
         // A redaction locks this tree first, so the question cannot be erased after this read.
         ConversationEntry question = entries.findStimulus(turn.getWorkspaceId(), turn.getId());

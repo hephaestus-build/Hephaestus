@@ -884,6 +884,19 @@ The situation quotes the anchor of each open thread, or the parent of a thread.
 `ConversationSituation.render` binds each quoted entry to the basis in the transaction that reads it, under the shared lock of the main conversation row.
 Thus, an erasure of an anchor also erases the answers of the attempts whose situation quoted it.
 
+For a private question about team work, the situation names the team item and its submitted version in the prepared context.
+The turn's fixed list of attachments names the elements and the observation revisions of that version.
+If any attachment is unavailable, the build withholds all team text and names no team source.
+
+The handoff checks access again before it releases the context.
+Only an accepted build with team text binds a `TEAM_EVIDENCE` source in `basis_source_edge`, under the shared lock of the tree.
+A refused build leaves no edge, so the same attempt can receive a new context without the withdrawn evidence.
+
+The app shows no partial answer for these questions.
+At the end, the server holds the version and the results and checks access under the current model routing.
+If the source is missing or the asker can no longer read it, the attempt fails with `context_changed`.
+Only the question stays visible.
+
 The documents archive can hold mirrored Outline documents.
 The handoff of `GET …/context` binds each one to the basis in `basis_source_edge`, with the name of the archive file that holds its words.
 The server sees only the calls.

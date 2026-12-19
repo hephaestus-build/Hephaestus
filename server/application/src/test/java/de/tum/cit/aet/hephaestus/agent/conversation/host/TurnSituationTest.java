@@ -87,7 +87,7 @@ class TurnSituationTest extends BaseUnitTest {
         when(manifests.displayName(any(IntegrationKind.class)))
                 .thenAnswer(call -> call.getArgument(0) == IntegrationKind.SLACK ? "Slack" : "GitLab");
 
-        String rendered = situation.render(turn, BERLIN, MODEL);
+        String rendered = situation.render(turn, BERLIN, MODEL, List.of());
 
         assertThat(rendered).startsWith("<situation>\nWorkspace facts.\n").endsWith("</situation>");
         assertThat(rendered)
@@ -124,7 +124,7 @@ class TurnSituationTest extends BaseUnitTest {
         when(situations.render(1L, turn.turnId(), BERLIN)).thenReturn("<situation>\n</situation>");
         when(accounts.find(5L)).thenReturn(Optional.empty());
 
-        String rendered = situation.render(turn, BERLIN, MODEL);
+        String rendered = situation.render(turn, BERLIN, MODEL, List.of());
 
         assertThat(rendered).doesNotContain("You are talking to").contains("today is Mon 2026-10-12");
     }
@@ -138,9 +138,10 @@ class TurnSituationTest extends BaseUnitTest {
         when(situations.render(1L, turn.turnId(), BERLIN)).thenReturn("<situation>\n</situation>");
         when(accounts.find(5L)).thenReturn(Optional.empty());
         when(routes.isTeamModel(1L, TARGET)).thenReturn(true);
-        when(attachments.situation(1L, turn.turnId(), 5L, true)).thenReturn(Optional.of("<attached>[]</attached>\n"));
+        when(attachments.situation(1L, turn.turnId(), 5L, true, List.of()))
+                .thenReturn(Optional.of("<attached>[]</attached>\n"));
 
-        String rendered = situation.render(turn, BERLIN, MODEL);
+        String rendered = situation.render(turn, BERLIN, MODEL, List.of());
 
         assertThat(rendered).contains("<attached>[]</attached>\n</situation>");
     }
@@ -155,10 +156,10 @@ class TurnSituationTest extends BaseUnitTest {
         when(situations.render(1L, turn.turnId(), BERLIN)).thenReturn("<situation>\n</situation>");
         when(accounts.find(5L)).thenReturn(Optional.empty());
         when(routes.isTeamModel(1L, TARGET)).thenReturn(false);
-        when(attachments.situation(1L, turn.turnId(), 5L, false))
+        when(attachments.situation(1L, turn.turnId(), 5L, false, List.of()))
                 .thenReturn(Optional.of("<attached>[{\"available\":false}]</attached>\n"));
 
-        assertThat(situation.render(turn, BERLIN, MODEL)).contains("\"available\":false");
+        assertThat(situation.render(turn, BERLIN, MODEL, List.of())).contains("\"available\":false");
     }
 
     private static TurnAttempt turn() {

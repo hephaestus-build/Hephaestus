@@ -17,7 +17,7 @@ const FAILURE_REASON_LABELS: Record<string, string> = {
 	START_WAIT_EXPIRED: "It waited too long for a free Hephaestus",
 	ATTEMPTS_EXHAUSTED: "Hephaestus lost its server twice",
 	MODEL_UNAVAILABLE: "The AI model or its provider stopped answering",
-	CONTEXT_ERASED: "Your data was erased while Hephaestus answered",
+	CONTEXT_ERASED: "Some information Hephaestus needed to answer was no longer available",
 	UNKNOWN: "Hephaestus recorded no reason",
 };
 

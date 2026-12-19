@@ -20,7 +20,7 @@ import org.hibernate.annotations.Immutable;
 import org.jspecify.annotations.Nullable;
 
 /**
- * One source outside the conversation that a basis read: a mirrored document or a repository whose words the server
+ * One source outside the conversation that a basis read: team evidence, a mirrored document or a repository whose words the server
  * released to the attempt. The row holds ids, a file name and a commit, never words. {@link ConversationBasis} writes and reads it. The row goes
  * with its turn. It has no foreign key to the source, so it outlives the source that an erasure looks for.
  */
@@ -42,6 +42,8 @@ public class BasisSourceEdge {
         OUTLINE_DOCUMENT,
         /** A mirrored repository ({@code repository.id}), which several workspaces can hold. */
         REPOSITORY,
+        /** One team item at the submitted version of the turn's immutable attachments. */
+        TEAM_EVIDENCE,
     }
 
     /** How the source reached the attempt. */
@@ -55,6 +57,8 @@ public class BasisSourceEdge {
         FETCH,
         /** A repository that the attempt loaded with {@code load_context}. The load always counts, as a fetch does. */
         LOAD,
+        /** The attachments checked together for the situation that the attempt read. */
+        SITUATION,
     }
 
     @EmbeddedId
@@ -66,7 +70,7 @@ public class BasisSourceEdge {
     @Column(name = "turn_id", nullable = false)
     private UUID turnId;
 
-    /** The commit of a {@link Via#LOAD}: the first that the attempt loaded. Null for every other row. */
+    /** The first commit loaded, or the submitted version of the attached work. */
     @Column(name = "source_revision", length = 64)
     private @Nullable String sourceRevision;
 
@@ -94,7 +98,7 @@ public class BasisSourceEdge {
         @Column(name = "via", nullable = false, length = 16)
         private Via via;
 
-        /** The last path segment of the archive file that holds the source's words; empty for a fetch or a load. */
+        /** The last path segment of the archive file that holds the source's words; empty outside the archive. */
         @Column(name = "file", nullable = false, length = 128)
         private String file;
     }

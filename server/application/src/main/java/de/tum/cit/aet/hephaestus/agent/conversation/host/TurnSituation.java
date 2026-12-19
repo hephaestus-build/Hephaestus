@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.agent.conversation.turn.ConversationTurnAdmissi
 import de.tum.cit.aet.hephaestus.agent.run.model.ModelTarget;
 import de.tum.cit.aet.hephaestus.agent.run.model.RunModelRoutes;
 import de.tum.cit.aet.hephaestus.conversation.ConversationAnchors;
+import de.tum.cit.aet.hephaestus.conversation.ConversationBasis;
 import de.tum.cit.aet.hephaestus.conversation.ConversationSituation;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnAgentRuntime;
 import de.tum.cit.aet.hephaestus.integration.core.framework.IntegrationManifestRegistry;
@@ -75,7 +76,11 @@ public class TurnSituation {
 
     /** The situation of an attempt that runs on {@code model}, the model that its admission routed it to. */
     @Transactional
-    public String render(TurnAttempt turn, ZoneId zone, ConversationTurnAdmission.Route model) {
+    public String render(
+            TurnAttempt turn,
+            ZoneId zone,
+            ConversationTurnAdmission.Route model,
+            List<ConversationBasis.Source> sources) {
         String situation = situations.render(turn.workspaceId(), turn.turnId(), zone);
         // The admitted model receives this text, so it alone decides whether team work may be in it.
         boolean onTeamModel = routes.isTeamModel(
@@ -86,7 +91,7 @@ public class TurnSituation {
                 + identity(turn.accountId())
                 + calendar(zone)
                 + attachments
-                        .situation(turn.workspaceId(), turn.turnId(), turn.accountId(), onTeamModel)
+                        .situation(turn.workspaceId(), turn.turnId(), turn.accountId(), onTeamModel, sources)
                         .orElse("")
                 + situation.substring(close);
     }

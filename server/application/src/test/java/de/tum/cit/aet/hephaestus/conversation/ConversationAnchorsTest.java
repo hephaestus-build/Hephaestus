@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.SubmittedElements;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SubmittedVersions;
 import de.tum.cit.aet.hephaestus.integration.core.spi.TeamItems;
 import de.tum.cit.aet.hephaestus.practices.spi.AssessmentPort;
+import de.tum.cit.aet.hephaestus.practices.spi.ResultHolds;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.practices.spi.Severity;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -68,6 +69,9 @@ class ConversationAnchorsTest extends BaseUnitTest {
 
     @Mock
     ConversationTurnRepository turns;
+
+    @Mock
+    ResultHolds results;
 
     /**
      * The team AI rule (ADR 0165) stops team evidence before any of it is read, as the model proxy refuses team work
@@ -241,7 +245,8 @@ class ConversationAnchorsTest extends BaseUnitTest {
                 .thenAnswer(call -> restricted.get() ? sourceIds : Set.of());
 
         var anchors = service();
-        assertThat(anchors.situation(WORKSPACE, turn.getId(), ACCOUNT, true).orElseThrow())
+        assertThat(anchors.situation(WORKSPACE, turn.getId(), ACCOUNT, true, new ArrayList<>())
+                        .orElseThrow())
                 .contains(
                         "Sentinel board title",
                         "Sentinel element label",
@@ -249,7 +254,8 @@ class ConversationAnchorsTest extends BaseUnitTest {
                         "Observation summary",
                         "Observation explanation",
                         "Problem summary");
-        assertThat(anchors.situation(WORKSPACE, turn.getId(), ACCOUNT, true).orElseThrow())
+        assertThat(anchors.situation(WORKSPACE, turn.getId(), ACCOUNT, true, new ArrayList<>())
+                        .orElseThrow())
                 .contains("\"kind\":\"WORK_ITEM\",\"available\":false")
                 .contains("\"kind\":\"ELEMENT\",\"available\":false")
                 .contains("\"kind\":\"OBSERVATION\",\"available\":false")
@@ -272,7 +278,7 @@ class ConversationAnchorsTest extends BaseUnitTest {
     }
 
     private ConversationAnchors service() {
-        return new ConversationAnchors(
+        var access = new TeamEvidenceAccess(
                 teams,
                 audience,
                 teamAi,
@@ -282,8 +288,9 @@ class ConversationAnchorsTest extends BaseUnitTest {
                 elements,
                 new TeamItemAttribution(teamItems, suppression),
                 assessments,
-                turns,
-                JsonMapper.builder().build());
+                results);
+        return new ConversationAnchors(
+                teamAi, teamModel, access, turns, JsonMapper.builder().build());
     }
 
     private void assertRefusedBeforeAnyTeamRead() {

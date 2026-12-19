@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.conversation;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
@@ -133,6 +134,27 @@ interface BasisSourceEdgeRepository extends JpaRepository<BasisSourceEdge, Basis
             """, nativeQuery = true)
     List<Long> findAccountsOfOpenReaders(
             @Param("workspaceId") long workspaceId, @Param("kind") String kind, @Param("ids") Long[] ids);
+
+    /** One version per turn. Its immutable anchors name the exact elements and observation revisions. */
+    @Modifying
+    @Query(value = """
+            INSERT INTO basis_source_edge
+                (workspace_id, basis_id, turn_id, source_kind, source_id, via, file, source_revision)
+            VALUES (:workspaceId, :basisId, :turnId, 'TEAM_EVIDENCE', :item, 'SITUATION', '', :version)
+            ON CONFLICT DO NOTHING
+            """, nativeQuery = true)
+    void bindTeamEvidence(
+            @Param("workspaceId") long workspaceId,
+            @Param("basisId") UUID basisId,
+            @Param("turnId") UUID turnId,
+            @Param("item") long item,
+            @Param("version") String version);
+
+    @Query(value = """
+            SELECT * FROM basis_source_edge
+            WHERE workspace_id = :workspaceId AND basis_id = :basisId AND source_kind = 'TEAM_EVIDENCE'
+            """, nativeQuery = true)
+    Optional<BasisSourceEdge> teamEvidence(@Param("workspaceId") long workspaceId, @Param("basisId") UUID basisId);
 
     /** The sources of this kind that the basis read. */
     @Query(value = """

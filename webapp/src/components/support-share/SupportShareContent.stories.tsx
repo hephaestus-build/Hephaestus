@@ -23,6 +23,17 @@ export const FailedQuestion = meta.story({
 	},
 });
 
+/** The reason covers both a deleted source and a change in who can read it. */
+export const ContextUnavailable = meta.story({
+	args: { turn: { ...answeredTurn, status: "FAILED", failureReason: "CONTEXT_ERASED" } },
+	play: async ({ canvas }) => {
+		const facts = canvas.getByLabelText("How Hephaestus ran this question");
+		await expect(facts).toHaveTextContent(
+			"Some information Hephaestus needed to answer was no longer available",
+		);
+	},
+});
+
 /** With the messages, the question and the answer follow, each under who wrote it. */
 export const WithTheMessages = meta.story({
 	args: { turn: answeredTurn, messages: sharedMessages, asker: "Katherine Johnson" },
