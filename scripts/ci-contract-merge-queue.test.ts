@@ -1291,14 +1291,15 @@ void describe("ci-contract: merge-queue", () => {
 			"server-tests runs the suites for every unfiltered event",
 		);
 
-		// The image set may name one event, the merge group, whose Kubernetes legs install every image.
+		// The image set may name the merge group, whose Kubernetes legs install every image, and the push,
+		// which does not build again what a new advisory snapshot judged before it merged.
 		assert.deepEqual(
 			[
 				...String(workflow.getIn(["jobs", "detect-changes", "outputs", "all-images"])).matchAll(
 					/github\.event_name (?<operator>[!=]=) '(?<event>\w+)'/gu,
 				),
 			].map(({ groups }) => `${String(groups?.operator)} ${String(groups?.event)}`),
-			["== merge_group"],
+			["== merge_group", "!= push"],
 		);
 		// The caller owns which commit a run is a diff from; `ci-build.yml` derives nothing from
 		// the event.
@@ -1627,6 +1628,9 @@ void describe("ci-contract: merge-queue", () => {
 						"release-preflight": String(onVersionBranch),
 						"chart-upgrade": "false",
 						"sandbox-qualification": "false",
+						"advisory-snapshot": "false",
+						images: "true",
+						draft: "false",
 						publishable: "true",
 						should_skip: "false",
 						...releaseChecks,
@@ -1660,6 +1664,25 @@ void describe("ci-contract: merge-queue", () => {
 		assert.deepEqual(await imageCheck("skipped", true), fails);
 		assert.deepEqual(await imageCheck("success", true), passes);
 		assert.deepEqual(await imageCheck("skipped", false), passes);
+
+		// A new advisory snapshot needs a verdict on every image, on its pull request and in its merge
+		// group. A run that builds no image on purpose still passes.
+		const snapshot = async (result: string, outputs: Record<string, string> = {}) =>
+			verdict({ Docker: result }, false, undefined, undefined, false, false, false, {
+				"advisory-snapshot": "true",
+				...outputs,
+			});
+		for (const group of ["false", "true"]) {
+			assert.deepEqual(await snapshot("skipped", { MERGE_GROUP: group }), fails, group);
+			assert.deepEqual(await snapshot("success", { MERGE_GROUP: group }), passes, group);
+		}
+		for (const [output, value] of [
+			["images", "false"],
+			["draft", "true"],
+			["should_skip", "true"],
+		] as const) {
+			assert.deepEqual(await snapshot("skipped", { [output]: value }), passes, output);
+		}
 
 		// A rename-only head skips the other legs, so the gate requires the three it still runs.
 		const renamed = async (results: Record<string, string>) =>
@@ -1742,7 +1765,7 @@ void describe("ci-contract: merge-queue", () => {
 		// image builds have to publish both.
 		const architectures = String(workflow.getIn([...detection, "outputs", "platforms"]));
 		const shape =
-			/^\$\{\{ github\.event_name == '(?<event>\w+)' && steps\.release_candidate\.outputs\.release-candidate != 'true' && '\["linux\/amd64"\]' \|\| '\["linux\/amd64","linux\/arm64"\]' \}\}$/u.exec(
+			/^\$\{\{ github\.event_name == '(?<event>\w+)' && steps\.release_candidate\.outputs\.release-candidate != 'true' && steps\.filter\.outputs\.advisory-snapshot != 'true' && '\["linux\/amd64"\]' \|\| '\["linux\/amd64","linux\/arm64"\]' \}\}$/u.exec(
 				architectures,
 			);
 		assert.ok(shape, `this test cannot evaluate \`${architectures}\``);
@@ -1775,7 +1798,7 @@ void describe("ci-contract: merge-queue", () => {
 		const complete = String(workflow.getIn([...detection, "outputs", "all-images"]));
 		assert.match(
 			complete,
-			/^\$\{\{ steps\.alias_base\.outputs\.commit == '' \|\| steps\.release_candidate\.outputs\.release-candidate == 'true' \|\| \(github\.event_name == 'merge_group' && \(steps\.filter\.outputs\.kubernetes == 'true' \|\| steps\.filter\.outputs\.chart-upgrade == 'true' \|\| steps\.filter\.outputs\.sandbox-qualification == 'true' \|\| steps\.filter\.outputs\.release-evidence == 'true'\)\) \}\}$/u,
+			/^\$\{\{ steps\.alias_base\.outputs\.commit == '' \|\| steps\.release_candidate\.outputs\.release-candidate == 'true' \|\| \(github\.event_name == 'merge_group' && \(steps\.filter\.outputs\.kubernetes == 'true' \|\| steps\.filter\.outputs\.chart-upgrade == 'true' \|\| steps\.filter\.outputs\.sandbox-qualification == 'true' \|\| steps\.filter\.outputs\.release-evidence == 'true'\)\) \|\| \(github\.event_name != 'push' && steps\.filter\.outputs\.advisory-snapshot == 'true'\) \}\}$/u,
 		);
 		// A run builds every image when it resolved no commit to alias from, so which events can
 		// resolve one is read from the resolver's own condition rather than restated here.

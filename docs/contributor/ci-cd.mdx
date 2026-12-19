@@ -839,7 +839,7 @@ Retries and compaction send more requests, and the job caps none.
 The label builds images only.
 
 On a same-repository pull request, the label makes CI build, scan and publish every image at the head commit.
-Without it, CI builds a pull request's images only for the Kubernetes cluster jobs or release evidence.
+Without it, CI builds a pull request's images only for the Kubernetes cluster jobs, release evidence or a new [advisory snapshot](./vulnerability-remediation.mdx#advisory-snapshot).
 The merge group builds every other changed image before it lands.
 Thus, the label shows an image build or scan failure on the pull request, before the merge queue finds it.
 `Changes` reads the label live, as for `ci:full` ([Two verification tiers](#two-verification-tiers)).
@@ -940,7 +940,7 @@ credential is still `GITHUB_TOKEN`, so these commits start no further workflow r
 | `postgres-image` | Makes the database image available under a local tag. It pulls the image published for the base commit, or builds `docker/postgres` when the run changed it or no image is published. `start` runs right after checkout, in the background, so the pull overlaps the setup steps. `wait` runs before the first database step and fails if the resolution failed |
 | `setup-browsers`               | Pulls the digest-pinned Playwright image that matches the package version                                                                                                                                                                                                                                                                                                                                                                |
 | `setup-release-security-tools` | Installs Cosign, Trivy, and optionally Syft and Grype with its database for release-evidence jobs                                                                                                                                                                                                                                                                                                                                                                                  |
-| `download-trivy-db`            | Downloads with retries and mirror fallback, or restores the CI run's immutable advisory artifact. Checks freshness at consumption and records metadata as requested — [database identity](./vulnerability-remediation.mdx#advisory-database-identity) owns the rerun contract                                                                                                                                                                          |
+| `download-trivy-db`            | Downloads the newest database with retries and mirror fallback, or the committed [advisory snapshot](./vulnerability-remediation.mdx#advisory-snapshot), or restores the CI run's immutable advisory artifact. Checks freshness at consumption and records metadata as requested — [database identity](./vulnerability-remediation.mdx#advisory-database-identity) owns the rerun contract                                                                                                                                                                          |
 | `docker-hub-mirror`            | Logs out of Docker Hub, and holds the `buildkitd.toml` and `k3s-registries.yaml` that give BuildKit and k3d clusters `mirror.gcr.io` as their Docker Hub mirror. `setup-toolchain` and the image build run it first — [Docker Hub images](#docker-hub-images) |
 | `pinned-images`                | Loads digest-pinned Docker Hub images from the Actions cache that `main` fills, or pulls them with backoff — [Docker Hub images](#docker-hub-images) |
 | `ghcr-login`                   | Authenticates Docker to GHCR                                                                                                                                                                                                                                                                                                                                                                                                                           |
@@ -1718,7 +1718,8 @@ A commit from before an image was renamed or added published nothing under that 
   A failed merge-group server calls the isolated cancel helper. `CI Status Gate` requires the aggregate result.
   Locally the tier runs whole. The weekly [server profiles](#server-profiles) run the same shards.
 - Pull requests build `linux/amd64`. Merge groups, pushes to `main`, dispatches, and every run on
-  the Version PR's branch build `linux/amd64` and `linux/arm64`. Both lists take the same build,
+  the Version PR's branch build `linux/amd64` and `linux/arm64`. A pull request that moves the
+  advisory snapshot builds both too. Both lists take the same build,
   merge, signing, attestation and per-platform scan path. Pull requests build only changed images
   and alias the rest. Merge groups build only changed images and alias nothing. A merge group that
   runs the Kubernetes legs builds every image. Those legs install every image under the group's
@@ -2186,8 +2187,11 @@ An unavailable scan fails the scheduled job. It does not count as a clean scan.
 A failed dependency and platform scan opens or updates the issue "Scheduled security scan unavailable".
 The next passing scan closes that issue.
 
+The rescan also fails when the advisory snapshot is 14 days old.
+The issue "Scheduled check failed: Security / Rescan images" then names the run.
+
 The merge queue keeps the full vulnerability policy, including findings against unchanged dependencies.
-A daily rescan reduces the time before maintainers see new advisories. It does not guarantee an advisory arrives before a merge group.
+A pull request and a merge group read the [advisory snapshot](./vulnerability-remediation.mdx#advisory-snapshot), so a newer advisory first appears in the daily rescan.
 A finding requires an update or a reviewed policy exception. Cancellation or a retry does not waive it.
 
 Renovate tracks the platform chart versions, image tags and digests, and the k3s release.

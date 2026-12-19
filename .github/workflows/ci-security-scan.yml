@@ -9,10 +9,15 @@ on:
         type: string
         default: ""
       whole-tree:
-        description: "Fail on every dependency finding, not only on what the change introduced (the Version PR)"
+        description: "Fail on every dependency finding, not only on what the change introduced (the Version PR, a new advisory snapshot)"
         required: false
         type: boolean
         default: false
+      advisory-database:
+        description: "newest, or pinned for the snapshot in security/advisory-database.json (ADR 0190)"
+        required: false
+        type: string
+        default: "newest"
 
 permissions: {}
 
@@ -58,6 +63,8 @@ jobs:
         with:
           install-syft: "false"
       - uses: ./.github/actions/download-trivy-db
+        with:
+          database: ${{ inputs.advisory-database }}
 
       # SARIF output reports every severity whatever `severity` says, so this pass carries no
       # severity or exit code: it is the code-scanning feed, and the pass below is the verdict.

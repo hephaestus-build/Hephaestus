@@ -173,15 +173,15 @@ function postgresRebuildTriggers(): { paths: string[]; unconditional: string[] }
 	const paths = new Set<string>();
 	const unconditional = new Set<string>();
 	for (const name of referenced(condition, /needs\.detect-changes\.outputs\.(?<name>[\w-]+)/gu)) {
-		// A host follows main's commits, which push runs build, so a clause for merge groups alone
-		// never rebuilds an image the host applies.
+		// A host follows main's commits, which push runs build, so a clause for merge groups alone, or for
+		// every event but a push, never rebuilds an image the host applies.
 		const declared = asString(outputs[name], `detect-changes.outputs.${name}`);
 		const expression = declared.replaceAll(
-			/\(github\.event_name == 'merge_group' && [^)]*\)/gu,
+			/\(github\.event_name (?:== 'merge_group'|!= 'push') && [^)]*\)/gu,
 			"",
 		);
 		const behind = referenced(expression, /steps\.filter\.outputs\.(?<name>[\w-]+)/gu);
-		// An output that is a merge-group clause alone is never true in the push runs the host follows.
+		// An output that is such a clause alone is never true in the push runs the host follows.
 		if (behind.length === 0 && expression !== declared && !/[\w-]+\.outputs\./u.test(expression)) {
 			continue;
 		}

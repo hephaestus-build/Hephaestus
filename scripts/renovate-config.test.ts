@@ -373,6 +373,32 @@ void test("what the chart and the release image set ship moves as its own group"
 	);
 });
 
+void test("the advisory snapshot moves alone, at once and only to a new digest of its tag", () => {
+	assert.ok(Array.isArray(config.packageRules));
+	const rules = config.packageRules.filter(isRecord);
+	// Renovate merges every matching rule in order, so the last one that sets a field wins.
+	const effective = (updateType: string) => {
+		const merged: Record<string, unknown> = {};
+		for (const rule of rules) {
+			if (
+				strings(rule.matchFileNames)?.includes("security/advisory-database.json") === true &&
+				(rule.matchUpdateTypes === undefined ||
+					strings(rule.matchUpdateTypes)?.includes(updateType) === true)
+			) {
+				Object.assign(merged, rule);
+			}
+		}
+		return merged;
+	};
+	const digest = effective("digest");
+	assert.equal(digest.minimumReleaseAge, "0 days");
+	assert.equal(digest.groupName, undefined);
+	assert.notEqual(digest.enabled, false);
+	for (const updateType of ["major", "minor", "patch"]) {
+		assert.equal(effective(updateType).enabled, false, updateType);
+	}
+});
+
 void test("updates that need a port or a workflow decision wait for a maintainer on the dashboard", () => {
 	assert.ok(Array.isArray(config.packageRules));
 	const rules = config.packageRules.filter(isRecord);
@@ -577,6 +603,10 @@ void test("every custom manager reads every file it claims to read", async () =>
 		["Track the Node.js pin in devEngines", ["package.json"]],
 		["Track the pnpm pin in devEngines", ["package.json"]],
 		["Track release image tags and digests", ["security/release-images.json"]],
+		[
+			"Track the advisory snapshot that pull requests and merge groups scan against",
+			["security/advisory-database.json"],
+		],
 		["Track the isolated Semgrep scanner image", [".github/workflows/semgrep.yml"]],
 		["Track the image that the pinned Scorecard action runs", [".github/workflows/scorecard.yml"]],
 		["Track the TruffleHog scanner image", [".github/workflows/ci-security-scan.yml"]],
