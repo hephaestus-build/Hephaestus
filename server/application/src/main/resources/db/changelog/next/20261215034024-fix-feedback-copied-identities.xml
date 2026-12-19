@@ -58,55 +58,105 @@ ALTER TABLE public.feedback_copied_identity
         </rollback>
     </changeSet>
     <changeSet id="1797273898461-6" author="hephaestus">
-        <comment>Stored feedback takes the people whose words it may contain, and names them for as long as it is stored. They are the people whom the receipts of the jobs behind it name: the jobs of its own review, of the results that it cites, and every job that these copied. Feedback with a job whose receipt is gone takes everyone whom an earlier result of its workspace copied. The record stays incomplete. EXCEPT drops a duplicate and a person who is already a row, so a second run adds nothing.</comment>
+        <!-- The statement of 1.0.0-rc.30 adds the same rows. It carried each receipt through the recursion, so its time and
+             its temporary files grew with the feedback times the receipts behind it. This one gives each job and person a
+             number and keeps the people behind all jobs in one bit array. A database that ran the other one stays valid. -->
+        <validCheckSum>9:6e988581073d4e40b8de9b3b9d6ebdac</validCheckSum>
+        <comment>Stored feedback takes the people whose words it may contain, and names them for as long as it is stored. They are the people whom the receipts of the jobs behind it name: the jobs of its own review, of the results that it cites, and every job that these copied. Feedback with a job whose receipt is gone takes everyone whom an earlier result of its workspace copied. The record stays incomplete. A person who is already a row is left out, so a second run adds nothing.</comment>
         <sql><![CDATA[
+SET LOCAL work_mem = '32MB';
 INSERT INTO public.feedback_copied_identity (workspace_id, feedback_id, provider_type, provider_origin, subject, team_id)
-WITH RECURSIVE reached AS (
-    SELECT made.workspace_id, made.feedback_id, made.job_id FROM (
+WITH RECURSIVE job AS MATERIALIZED (
+    SELECT c.workspace_id, c.job_id, (row_number() OVER ())::int AS n, bool_or(c.state <> 'ERASED') AS kept
+    FROM public.person_evidence_copy c GROUP BY c.workspace_id, c.job_id
+), node AS MATERIALIZED (
+    SELECT j.n, j.kept AND source.missing IS NOT TRUE AS whole, source.copied FROM job j
+    LEFT JOIN (
+        SELECT pair.workspace_id, pair.job_id, bool_or(s.n IS NULL) AS missing,
+               array_agg(s.n) FILTER (WHERE s.n IS NOT NULL) AS copied
+        FROM (
+            SELECT c.workspace_id, c.job_id, copied.id::uuid AS copied_id FROM public.person_evidence_copy c
+            CROSS JOIN LATERAL jsonb_array_elements_text(
+                CASE WHEN jsonb_typeof(c.payload->'copiedJobs') = 'array' THEN c.payload->'copiedJobs' ELSE '[]'::jsonb END) copied(id)
+            OFFSET 0
+        ) pair LEFT JOIN job s ON s.workspace_id = pair.workspace_id AND s.job_id = pair.copied_id
+        GROUP BY pair.workspace_id, pair.job_id
+    ) source ON source.workspace_id = j.workspace_id AND source.job_id = j.job_id
+), receipt AS NOT MATERIALIZED (
+    SELECT c.workspace_id, c.job_id, jsonb_build_array(
+        named->>'providerType', named->>'providerOrigin', named->>'subject', named->>'teamId') AS identity
+    FROM public.person_evidence_copy c
+    CROSS JOIN LATERAL jsonb_array_elements(
+        CASE WHEN jsonb_typeof(c.payload->'identities') = 'array' THEN c.payload->'identities' ELSE '[]'::jsonb END) named
+    WHERE c.state <> 'ERASED'
+    OFFSET 0
+), dated AS MATERIALIZED (
+    SELECT m.workspace_id, m.review_id, m.practice_id, m.item_id, r.recorded_at FROM public.review_item m
+    JOIN public.result r ON r.id = m.result_id AND r.workspace_id = m.workspace_id
+), person AS MATERIALIZED (
+    SELECT workspace_id, identity, min(since) AS since,
+           (row_number() OVER (PARTITION BY workspace_id) - 1)::int AS n
+    FROM (
+        SELECT workspace_id, identity, NULL::timestamptz AS since FROM receipt GROUP BY workspace_id, identity
+        UNION ALL
+        SELECT i.workspace_id, jsonb_build_array(i.provider_type, i.provider_origin, i.subject, i.team_id), min(d.recorded_at)
+        FROM public.review_item_copied_identity i
+        JOIN dated d ON d.workspace_id = i.workspace_id AND d.review_id = i.review_id
+            AND d.practice_id = i.practice_id AND d.item_id = i.item_id
+        GROUP BY i.workspace_id, i.provider_type, i.provider_origin, i.subject, i.team_id
+    ) known GROUP BY workspace_id, identity
+), named AS MATERIALIZED (
+    SELECT j.n AS job, p.n / 63 AS part, bit_or(1::bigint << p.n % 63) AS bits FROM receipt r
+    JOIN job j ON j.workspace_id = r.workspace_id AND j.job_id = r.job_id
+    JOIN person p ON p.workspace_id = r.workspace_id AND p.identity = r.identity
+    GROUP BY j.n, p.n / 63
+), grown AS (
+    SELECT part.part, true AS grew, array_agg(start.bits ORDER BY node.n) AS bits, array_agg(start.bits ORDER BY node.n) AS gained
+    FROM (SELECT -1 AS part UNION SELECT part FROM named) part CROSS JOIN node
+    LEFT JOIN named ON named.part = part.part AND named.job = node.n
+    CROSS JOIN LATERAL (SELECT CASE WHEN part.part = -1 THEN (NOT node.whole)::int::bigint ELSE COALESCE(named.bits, 0) END AS bits) start
+    GROUP BY part.part
+    UNION ALL
+    SELECT g.part, next.grew, next.bits, next.gained FROM grown g
+    CROSS JOIN LATERAL (
+        SELECT array_agg(g.bits[node.n] | from_sources.bits ORDER BY node.n) AS bits,
+               array_agg(from_sources.bits & ~g.bits[node.n] ORDER BY node.n) AS gained,
+               bool_or(from_sources.bits & ~g.bits[node.n] <> 0) AS grew
+        FROM node CROSS JOIN LATERAL (
+            SELECT COALESCE(bit_or(g.gained[copied.n]), 0) AS bits FROM unnest(node.copied) copied(n)
+        ) from_sources
+    ) next WHERE g.grew
+), reached AS MATERIALIZED (
+    SELECT g.part, state.job, state.bits FROM grown g CROSS JOIN LATERAL unnest(g.bits) WITH ORDINALITY state(bits, job)
+    WHERE NOT g.grew
+), seed AS MATERIALIZED (
+    SELECT made.feedback_id, j.n AS job FROM (
         SELECT b.workspace_id, b.feedback_id, m.job_id FROM public.feedback_basis b
         JOIN public.review_item m ON m.result_id = b.result_id AND m.workspace_id = b.workspace_id
-        UNION ALL
+        UNION
         SELECT f.workspace_id, f.id, m.job_id FROM public.feedback f
         JOIN public.review_item m ON m.review_id = f.review_id AND m.workspace_id = f.workspace_id
-    ) made
-    UNION
-    SELECT r.workspace_id, r.feedback_id, copied.id::uuid FROM reached r
-    JOIN public.person_evidence_copy c ON c.job_id = r.job_id AND c.workspace_id = r.workspace_id
-    CROSS JOIN LATERAL jsonb_array_elements_text(
-        CASE WHEN jsonb_typeof(c.payload->'copiedJobs') = 'array' THEN c.payload->'copiedJobs' ELSE '[]'::jsonb END) copied(id)
-), kept AS (
-    SELECT DISTINCT c.workspace_id, c.job_id FROM public.person_evidence_copy c WHERE c.state <> 'ERASED'
-), proven AS (
-    SELECT r.workspace_id, r.feedback_id, bool_and(k.job_id IS NOT NULL) AS every_receipt_kept
-    FROM reached r LEFT JOIN kept k ON k.job_id = r.job_id AND k.workspace_id = r.workspace_id
-    GROUP BY r.workspace_id, r.feedback_id
-), unproven AS (
-    SELECT f.workspace_id, f.id, f.created_at FROM public.feedback f
-    LEFT JOIN proven p ON p.feedback_id = f.id AND p.workspace_id = f.workspace_id
-    WHERE p.every_receipt_kept IS NOT TRUE
-), people AS (
-    SELECT i.workspace_id, i.provider_type, i.provider_origin, i.subject, i.team_id, min(r.recorded_at) AS since
-    FROM public.review_item_copied_identity i
-    JOIN public.review_item m ON m.workspace_id = i.workspace_id AND m.review_id = i.review_id
-        AND m.practice_id = i.practice_id AND m.item_id = i.item_id
-    JOIN public.result r ON r.id = m.result_id AND r.workspace_id = m.workspace_id
-    GROUP BY i.workspace_id, i.provider_type, i.provider_origin, i.subject, i.team_id
+    ) made LEFT JOIN job j ON j.workspace_id = made.workspace_id AND j.job_id = made.job_id
+), unproven AS MATERIALIZED (
+    SELECT f.id FROM public.feedback f LEFT JOIN seed s ON s.feedback_id = f.id
+    LEFT JOIN reached lost ON lost.part = -1 AND lost.job = s.job
+    GROUP BY f.id HAVING bool_or(lost.bits IS DISTINCT FROM 0)
+), behind AS MATERIALIZED (
+    SELECT s.feedback_id, r.part, bit_or(r.bits) AS bits FROM seed s JOIN reached r ON r.job = s.job
+    GROUP BY s.feedback_id, r.part
 )
-(
-    SELECT r.workspace_id, r.feedback_id,
-           person->>'providerType', person->>'providerOrigin', person->>'subject', person->>'teamId'
-    FROM reached r
-    JOIN public.person_evidence_copy c
-        ON c.job_id = r.job_id AND c.workspace_id = r.workspace_id AND c.state <> 'ERASED'
-    CROSS JOIN LATERAL jsonb_array_elements(
-        CASE WHEN jsonb_typeof(c.payload->'identities') = 'array' THEN c.payload->'identities' ELSE '[]'::jsonb END) person
-    UNION
-    SELECT u.workspace_id, u.id, p.provider_type, p.provider_origin, p.subject, p.team_id
-    FROM unproven u JOIN people p ON p.workspace_id = u.workspace_id AND p.since <= u.created_at
-)
-EXCEPT
-SELECT workspace_id, feedback_id, provider_type, provider_origin, subject, team_id
-FROM public.feedback_copied_identity;
+SELECT f.workspace_id, f.id, p.identity->>0, p.identity->>1, p.identity->>2, p.identity->>3
+FROM public.feedback f
+JOIN person p ON p.workspace_id = f.workspace_id
+LEFT JOIN unproven u ON u.id = f.id
+LEFT JOIN behind b ON b.feedback_id = f.id AND b.part = p.n / 63
+WHERE (b.bits & (1::bigint << p.n % 63) <> 0 OR (u.id IS NOT NULL AND p.since <= f.created_at))
+  AND NOT EXISTS (
+    SELECT 1 FROM public.feedback_copied_identity present
+    WHERE present.workspace_id = f.workspace_id AND present.feedback_id = f.id AND present.provider_type = p.identity->>0
+      AND present.provider_origin = p.identity->>1 AND present.subject = p.identity->>2
+      AND present.team_id IS NOT DISTINCT FROM p.identity->>3
+);
         ]]></sql>
         <!-- The rows of an incomplete record are the ones that this change set and the receipts give. Rolling back
              change set -2 drops the whole table. -->

@@ -28,6 +28,22 @@ export interface ChangelogSnapshot {
 	read: (path: string) => string;
 }
 
+/**
+ * The one correction of a released migration. The released statement filled the disk with temporary files on a large
+ * installation, and no later file can stop it. The new one adds the same rows, and its validCheckSum accepts a database
+ * that ran the released one. Both blobs are exact, so any other edit of the file stays refused.
+ */
+export const CORRECTED_MIGRATION = {
+	path: `${NEXT_CHANGELOG_DIRECTORY}/20261215034024-fix-feedback-copied-identities.xml`,
+	released: "67b33514d42bf87efc1063950142a380a57712ab",
+	corrected: "b4155e64ff4bdd734d7d288f01ef3fe291aa952a",
+};
+
+const isCorrection = (path: string, released: string, blob: string | undefined): boolean =>
+	path === CORRECTED_MIGRATION.path &&
+	released === CORRECTED_MIGRATION.released &&
+	blob === CORRECTED_MIGRATION.corrected;
+
 const parser = new XMLParser({
 	ignoreAttributes: false,
 	isArray: (name) => name === "include" || name === "includeAll",
@@ -140,7 +156,8 @@ export function violations(before: ChangelogSnapshot, after: ChangelogSnapshot):
 		return [`Invalid changelog: ${error instanceof Error ? error.message : String(error)}`];
 	}
 	for (const [path, blob] of before.blobs) {
-		if (path.startsWith(directory) && after.blobs.get(path) !== blob) {
+		const now = after.blobs.get(path);
+		if (path.startsWith(directory) && now !== blob && !isCorrection(path, blob, now)) {
 			errors.push(`Released migration changed: ${path}`);
 		}
 	}
