@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
@@ -135,12 +136,42 @@ class GitHubInstallationLifecyclePurgeTest extends BaseUnitTest {
         IntegrationRef ref = new IntegrationRef(IntegrationKind.GITHUB, 11L, Long.toString(INSTALLATION_ID));
         locked(workspace);
         when(connectionService.findReferenced(ref)).thenReturn(Optional.of(connection));
+        when(connectionService.endsWorkspaceSource(eq(ref), any(), any())).thenReturn(true);
         when(workspaceLifecycleService.purgeWorkspace("acme")).thenReturn(workspace);
 
         assertThat(listener.purgeWorkspaceForInstallation(INSTALLATION_ID)).contains(workspace);
 
         verify(connectionService)
                 .disconnectForErasure(eq(connection), any(ConnectionService.TransitionRequest.class), any());
+    }
+
+    @Test
+    void shouldPurgeNothingWhenTheWorkspaceDoesNotUseTheInstallation() {
+        Workspace workspace = workspace(11L, "acme");
+        IntegrationRef ref = new IntegrationRef(IntegrationKind.GITHUB, 11L, Long.toString(INSTALLATION_ID));
+        locked(workspace);
+        when(connectionService.findReferenced(ref)).thenReturn(Optional.of(connection));
+        when(connectionService.endsWorkspaceSource(eq(ref), any(), any())).thenReturn(false);
+
+        assertThat(listener.purgeWorkspaceForInstallation(INSTALLATION_ID)).isEmpty();
+
+        verify(connectionService)
+                .disconnectForErasure(eq(connection), any(ConnectionService.TransitionRequest.class), isNull());
+        verifyNoInteractions(workspaceLifecycleService);
+    }
+
+    /** An admin's disconnect can commit after the first answer; the answer after the disconnect decides. */
+    @Test
+    void shouldPurgeNothingWhenAnAdminDisconnectsGitHubWhileTheUninstallIsHandled() {
+        Workspace workspace = workspace(11L, "acme");
+        IntegrationRef ref = new IntegrationRef(IntegrationKind.GITHUB, 11L, Long.toString(INSTALLATION_ID));
+        locked(workspace);
+        when(connectionService.findReferenced(ref)).thenReturn(Optional.of(connection));
+        when(connectionService.endsWorkspaceSource(eq(ref), any(), any())).thenReturn(true, false);
+
+        assertThat(listener.purgeWorkspaceForInstallation(INSTALLATION_ID)).isEmpty();
+
+        verifyNoInteractions(workspaceLifecycleService);
     }
 
     @Test

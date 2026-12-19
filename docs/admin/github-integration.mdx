@@ -164,7 +164,8 @@ If a delivery fails, read [GitHub deliveries return `401`](./troubleshooting#git
 ## Undo
 
 Uninstall the App on GitHub to remove its access.
-Hephaestus then purges the workspace of that installation, with the work that it synced.
+Hephaestus then purges the workspace that uses that installation, with the work that it synced.
+A workspace whose GitHub connection ended before stays, and so does one that reads its work through another connection now.
 
 1. Open the settings of the organization on GitHub, then **GitHub Apps**.
 2. Select **Configure** for the App, then **Uninstall**.

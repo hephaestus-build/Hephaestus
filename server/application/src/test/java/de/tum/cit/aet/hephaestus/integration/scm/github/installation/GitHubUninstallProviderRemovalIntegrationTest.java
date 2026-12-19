@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.connections.integration.core.connection.Connect
 import de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.connections.integration.core.connection.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProvider;
 import de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProviderRepository;
@@ -30,6 +31,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.domain.organization.Organizatio
 import de.tum.cit.aet.hephaestus.integration.scm.github.app.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.integration.scm.github.installation.dto.GitHubInstallationEventDTO;
 import de.tum.cit.aet.hephaestus.integration.scm.github.lifecycle.GitHubInstallationLifecycle;
+import de.tum.cit.aet.hephaestus.integration.scm.github.connect.GitHubConnectionStrategy;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.work.integration.core.sync.SyncJob;
 import de.tum.cit.aet.hephaestus.work.integration.core.sync.SyncJobRepository;
@@ -61,7 +63,8 @@ import tools.jackson.databind.node.ObjectNode;
 
 /**
  * A GitHub App uninstall removes the workspace's Outline subscription at Outline before its purge erases the Outline
- * token. The installation events arrive through the real handler; GitHub and Outline are fixtures.
+ * token. An uninstall of an installation that the workspace does not use erases nothing. The installation events arrive
+ * through the real handler; GitHub and Outline are fixtures.
  */
 // The same context as OutlineDocumentSyncIntegrationTest: Outline is off by default, and a removal skips a
 // connection whose integration is off.
@@ -95,6 +98,12 @@ class GitHubUninstallProviderRemovalIntegrationTest extends BaseIntegrationTest 
 
     @Autowired
     private ConnectionRepository connections;
+
+    @Autowired
+    private ConnectionService connectionService;
+
+    @Autowired
+    private GitHubConnectionStrategy gitHubStrategy;
 
     @Autowired
     private SyncJobRepository syncJobs;
@@ -225,6 +234,148 @@ class GitHubUninstallProviderRemovalIntegrationTest extends BaseIntegrationTest 
                 .untilAsserted(() -> assertThat(outline).doesNotContainKey(subscription));
         assertThat(jdbc.queryForObject("SELECT status FROM workspace WHERE id = ?", String.class, workspace.getId()))
                 .isEqualTo("PURGED");
+    }
+
+    @Test
+    void shouldKeepTheWorkspaceWhenAnAdminDisconnectedGitHubBeforeTheUninstallIsReported() throws Exception {
+        long installationId = newInstallationId();
+        Workspace workspace = installedWorkspace(installationId);
+        Connection outlineConnection = outlineConnection(workspace, "subscription-" + UUID.randomUUID());
+        disconnectGitHub(workspace, installationId);
+
+        var deleted = installationEvent("installation.deleted", installationId);
+        installations.handleEvent(deleted);
+        installations.handleEvent(deleted);
+
+        assertThat(workspaceStatus(workspace)).isEqualTo("ACTIVE");
+        assertThat(stateOf(outlineConnection)).isEqualTo("ACTIVE");
+        assertThat(githubState(workspace)).isEqualTo("UNINSTALLED");
+    }
+
+    @Test
+    void shouldKeepTheWorkspaceWhenAnInstallationThatWasReplacedIsUninstalled() throws Exception {
+        long replacedId = newInstallationId();
+        long currentId = newInstallationId();
+        Workspace workspace = installedWorkspace(replacedId);
+        Connection outlineConnection = outlineConnection(workspace, "subscription-" + UUID.randomUUID());
+        transactionTemplate.executeWithoutResult(status -> connectionService.upsertGitHubAppConnection(
+                workspaceRepository.findById(workspace.getId()).orElseThrow(),
+                1L,
+                currentId,
+                workspace.getAccountLogin(),
+                "install-bind-" + currentId));
+
+        installations.handleEvent(installationEvent("installation.deleted", replacedId));
+
+        assertThat(workspaceStatus(workspace)).isEqualTo("ACTIVE");
+        assertThat(stateOf(outlineConnection)).isEqualTo("ACTIVE");
+        assertThat(installationState(workspace, currentId)).isEqualTo("ACTIVE");
+    }
+
+    @Test
+    void shouldEndOnlyTheSuspendedConnectionWhenTheWorkspaceReadsItsWorkFromGitLab() throws Exception {
+        long installationId = newInstallationId();
+        Workspace workspace = installedWorkspace(installationId);
+        transactionTemplate.executeWithoutResult(status -> {
+            Connection github = connections
+                    .findByWorkspaceIdAndKindAndInstanceKey(
+                            workspace.getId(), IntegrationKind.GITHUB, Long.toString(installationId))
+                    .orElseThrow();
+            ConnectionFixtures.reachState(github, IntegrationState.SUSPENDED);
+            connections.saveAndFlush(github);
+        });
+        Connection gitlab = gitLabConnection(workspace);
+
+        installations.handleEvent(installationEvent("installation.deleted", installationId));
+
+        assertThat(workspaceStatus(workspace)).isEqualTo("ACTIVE");
+        assertThat(stateOf(gitlab)).isEqualTo("ACTIVE");
+        assertThat(githubState(workspace)).isEqualTo("UNINSTALLED");
+        assertThat(jdbc.queryForObject(
+                        "SELECT organization_id IS NOT NULL FROM workspace WHERE id = ?",
+                        Boolean.class,
+                        workspace.getId()))
+                .as("the erasure of the mirror would unlink the organization")
+                .isTrue();
+
+        connectionService.transition(
+                gitlab,
+                new ConnectionService.TransitionRequest(
+                        IntegrationState.UNINSTALLED, "DISCONNECT", "SYSTEM", null, "end-gitlab", null));
+        installations.handleEvent(installationEvent("installation.deleted", installationId));
+
+        assertThat(workspaceStatus(workspace)).isEqualTo("ACTIVE");
+    }
+
+    @Test
+    void shouldFinishThePurgeWhenTheServerStoppedAfterItRecordedTheUninstall() throws Exception {
+        long installationId = newInstallationId();
+        Workspace workspace = installedWorkspace(installationId);
+        installationLifecycle.removeAtProvidersBeforePurge(installationId);
+        assertThat(githubState(workspace)).isEqualTo("UNINSTALLED");
+        assertThat(workspaceStatus(workspace)).isEqualTo("ACTIVE");
+
+        installations.handleEvent(installationEvent("installation.deleted", installationId));
+
+        assertThat(workspaceStatus(workspace)).isEqualTo("PURGED");
+    }
+
+    private static long newInstallationId() {
+        return Math.floorMod(UUID.randomUUID().getMostSignificantBits(), 1_000_000_000L) + 1;
+    }
+
+    private Workspace installedWorkspace(long installationId) throws Exception {
+        when(appTokens.isInstallationSuspended(installationId)).thenReturn(false);
+        installations.handleEvent(installationEvent("installation.created", installationId));
+        return workspaceRepository.findByInstallationId(installationId).orElseThrow();
+    }
+
+    /** As an admin's request does it: the connection ends and the mirror is erased. */
+    private void disconnectGitHub(Workspace workspace, long installationId) {
+        Connection github = connections
+                .findByWorkspaceIdAndKindAndInstanceKey(
+                        workspace.getId(), IntegrationKind.GITHUB, Long.toString(installationId))
+                .orElseThrow();
+        connectionService.disconnect(
+                github,
+                ConnectionService.TransitionRequest.byAccount(
+                        IntegrationState.UNINSTALLED,
+                        "DISCONNECT",
+                        "ADMIN",
+                        null,
+                        "disconnect-" + UUID.randomUUID(),
+                        null),
+                gitHubStrategy);
+    }
+
+    private Connection gitLabConnection(Workspace workspace) {
+        return Objects.requireNonNull(transactionTemplate.execute(status -> {
+            var config = new ConnectionConfig.GitLabConfig("https://gitlab.example.test", 31L, null, Set.of(), null);
+            Connection connection =
+                    new Connection(workspace, IntegrationKind.GITLAB, "gitlab-" + UUID.randomUUID(), config);
+            ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
+            return connections.saveAndFlush(connection);
+        }));
+    }
+
+    private @Nullable String workspaceStatus(Workspace workspace) {
+        return jdbc.queryForObject("SELECT status FROM workspace WHERE id = ?", String.class, workspace.getId());
+    }
+
+    private @Nullable String stateOf(Connection connection) {
+        return jdbc.queryForObject(
+                "SELECT state FROM connection WHERE workspace_id = ? AND id = ?",
+                String.class,
+                connection.getWorkspace().getId(),
+                connection.getId());
+    }
+
+    private @Nullable String installationState(Workspace workspace, long installationId) {
+        return jdbc.queryForObject(
+                "SELECT state FROM connection WHERE workspace_id = ? AND kind = 'GITHUB' AND instance_key = ?",
+                String.class,
+                workspace.getId(),
+                Long.toString(installationId));
     }
 
     private @Nullable String githubState(Workspace workspace) {

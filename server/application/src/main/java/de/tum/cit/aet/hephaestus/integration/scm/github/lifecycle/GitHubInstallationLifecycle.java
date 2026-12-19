@@ -45,6 +45,8 @@ public class GitHubInstallationLifecycle {
 
     private static final Logger log = LoggerFactory.getLogger(GitHubInstallationLifecycle.class);
 
+    private static final String PROVIDER_UNINSTALLED = "PROVIDER_UNINSTALLED";
+
     private final WorkspaceRoots workspaces;
 
     private final WorkspaceLocks workspaceLocks;
@@ -102,6 +104,10 @@ public class GitHubInstallationLifecycle {
      * uninstalling the App on github.com is exactly the moment the lawful basis for holding that
      * mirror ends, so it must erase at least as much as an admin disconnect does.
      *
+     * <p><b>Only the installation that the workspace uses.</b> GitHub reports an uninstall also after an admin
+     * disconnected GitHub here, and for an installation that a newer one replaced. Such an event purges nothing
+     * ({@link ConnectionService#endsWorkspaceSource}).
+     *
      * <p><b>Idempotent.</b> {@code installation.deleted} can be redelivered; the delegate returns
      * early on an already-{@code PURGED} workspace, and every step underneath is delete-if-present.
      *
@@ -118,7 +124,7 @@ public class GitHubInstallationLifecycle {
      * queries are the {@code @WorkspaceAgnostic} ones that open their own bypass scope.
      *
      * @param installationId the GitHub App installation ID
-     * @return the purged workspace, or empty if no workspace is bound to the installation
+     * @return the purged workspace, or empty if no workspace uses the installation
      */
     @Transactional
     public Optional<Workspace> purgeWorkspaceForInstallation(long installationId) {
@@ -130,7 +136,13 @@ public class GitHubInstallationLifecycle {
         }
 
         Workspace workspace = workspaceOpt.get();
-        recordUninstall(workspace.getId(), installationId);
+        if (!recordUninstall(workspace.getId(), installationId)) {
+            log.info(
+                    "Skipped installation purge: reason=installationNotInUse, installationId={}, workspaceId={}",
+                    installationId,
+                    workspace.getId());
+            return Optional.empty();
+        }
         Workspace purged = workspaceLifecycleService.purgeWorkspace(workspace.getWorkspaceSlug());
         log.info(
                 "Purged workspace after vendor-side uninstall: installationId={}, workspaceId={}",
@@ -144,31 +156,55 @@ public class GitHubInstallationLifecycle {
      * transaction open: the purge's transaction cannot call providers, and it erases the credentials those calls need.
      * Once the purge guards admit the removal, it records GitHub's uninstall on the connection, then the workspace's
      * other connections, such as Slack and Outline, remove what they set up at their providers. A redelivery runs it
-     * again, and each step skips what is done.
+     * again, and each step skips what is done. It changes nothing for a workspace that does not use the installation.
      */
     public void removeAtProvidersBeforePurge(long installationId) {
         workspaceStates
                 .findStateByInstallationId(installationId)
                 .filter(state -> !Workspace.WorkspaceStatus.PURGED.name().equals(state.status()))
+                .filter(state -> endsWorkspace(state.id(), installationId))
                 .ifPresent(state -> workspaceLifecycleService.removeAtProvidersBeforePurge(
                         state.id(), () -> recordUninstall(state.id(), installationId)));
     }
 
-    /** Disconnects the installation's connection and erases its mirror; a connection already disconnected stays. */
-    private void recordUninstall(long workspaceId, long installationId) {
-        IntegrationRef ref = new IntegrationRef(IntegrationKind.GITHUB, workspaceId, Long.toString(installationId));
+    /**
+     * Disconnects the installation's connection; a connection already disconnected stays. The mirror is the
+     * workspace's, so it is erased only if the workspace ends with the installation.
+     *
+     * @return whether the workspace ends with the installation, as the records stand after the disconnect: an admin's
+     *     disconnect that committed first is seen
+     */
+    private boolean recordUninstall(long workspaceId, long installationId) {
+        boolean ends = endsWorkspace(workspaceId, installationId);
         connectionService
-                .findReferenced(ref)
+                .findReferenced(installationRef(workspaceId, installationId))
                 .ifPresent(connection -> connectionService.disconnectForErasure(
                         connection,
                         new ConnectionService.TransitionRequest(
                                 IntegrationState.UNINSTALLED,
-                                "PROVIDER_UNINSTALLED",
+                                // Only an uninstall that started a purge may resume it on redelivery.
+                                ends ? PROVIDER_UNINSTALLED : "UNUSED_INSTALLATION_REMOVED",
                                 "PROVIDER",
                                 IntegrationKind.GITHUB.name(),
-                                "provider-uninstall-github-" + installationId,
+                                uninstallCorrelation(installationId),
                                 "GitHub reported the installation was deleted"),
-                        () -> contentEraser.eraseWorkspaceScmMirror(workspaceId)));
+                        ends ? () -> contentEraser.eraseWorkspaceScmMirror(workspaceId) : null));
+        return endsWorkspace(workspaceId, installationId);
+    }
+
+    private boolean endsWorkspace(long workspaceId, long installationId) {
+        return connectionService.endsWorkspaceSource(
+                installationRef(workspaceId, installationId),
+                PROVIDER_UNINSTALLED,
+                uninstallCorrelation(installationId));
+    }
+
+    private static IntegrationRef installationRef(long workspaceId, long installationId) {
+        return new IntegrationRef(IntegrationKind.GITHUB, workspaceId, Long.toString(installationId));
+    }
+
+    private static String uninstallCorrelation(long installationId) {
+        return "provider-uninstall-github-" + installationId;
     }
 
     /**

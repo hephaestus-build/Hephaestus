@@ -290,6 +290,28 @@ public class ConnectionService {
     }
 
     /**
+     * Whether the end of this code host connection at its provider ends the workspace's source of work. It does while
+     * the connection is live, and after this same event ended it, so that a redelivery finishes what it started. It
+     * does not once something else ended the connection, such as an admin's disconnect or a new installation, nor
+     * while the workspace reads its work through another connection.
+     */
+    @Transactional(readOnly = true)
+    public boolean endsWorkspaceSource(IntegrationRef ref, String eventType, String correlationId) {
+        Connection connection = findReferenced(ref).orElse(null);
+        if (connection == null || connection.getState() == IntegrationState.PENDING) return false;
+        long connectionId = Objects.requireNonNull(connection.getId());
+        boolean readsThroughAnother = connectionRepository
+                .findByWorkspaceIdAndStateAndKindIn(
+                        ref.workspaceId(), IntegrationState.ACTIVE, ActiveScmConnections.SCM_KINDS)
+                .stream()
+                .anyMatch(active -> !Objects.equals(active.getId(), connectionId));
+        if (readsThroughAnother) return false;
+        return connection.getState() != IntegrationState.UNINSTALLED
+                || auditRepository.canResumeSourceRemoval(
+                        connectionId, ref.workspaceId(), eventType, correlationId, ActiveScmConnections.SCM_KINDS);
+    }
+
+    /**
      * Decrypts the stored {@link BearerToken} of one Connection regardless of state. Empty once
      * credentials were purged (the UNINSTALLED transition) — SUSPENDED rows still resolve.
      */
