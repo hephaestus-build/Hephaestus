@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.github.graphql.model.GHPullRequ
 import de.tum.cit.aet.hephaestus.work.integration.core.spi.SyncExecutionHandle;
 import de.tum.cit.aet.hephaestus.work.integration.core.spi.SyncPhase;
 import de.tum.cit.aet.hephaestus.work.integration.core.spi.SyncProgress;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.SyncTargetProvider;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.LinkedHashSet;
@@ -31,6 +32,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -67,9 +69,10 @@ import reactor.util.retry.Retry;
  * the phantom is visible and a wrong deletion is not. So deletion is authorized by
  * <em>provable completeness</em> and nothing else: {@link UpstreamListing#complete()} is true only
  * when pagination ran to {@code hasNextPage == false} with no rate-limit abort, no GraphQL error, no
- * thrown exception, no page-cap truncation, no cancellation, and a node count that agrees exactly
- * with the server's own {@code totalCount}. Any doubt — including any doubt this code did not
- * anticipate, since the flag starts {@code false} and is set only on the one clean exit — skips the
+ * thrown exception, no page-cap truncation, no cancellation, a node count that agrees exactly
+ * with the server's own {@code totalCount}, and the mirrored repository's own id on every page. Any
+ * doubt — including any doubt this code did not anticipate, since the flag starts {@code false} and is
+ * set only on the one clean exit — skips the
  * repository entirely and deletes nothing. A partial listing is never merged with a previous one.
  *
  * <h3>An empty listing is not evidence of an empty repository</h3>
@@ -99,6 +102,11 @@ import reactor.util.retry.Retry;
  * <p>The cost of both guards is bounded and known: a repository whose issues really were all deleted
  * keeps its phantom rows until a human notices. That is the deliberately cheaper failure.
  *
+ * <h3>A name is not the repository</h3>
+ *
+ * The query asks by name, and GitHub gives a free name to another repository. Such an answer is whole and says nothing
+ * about the mirrored items, so every page must carry the id of the mirrored repository.
+ *
  * <p>Tombstone rather than row deletion: see {@code Issue#deletedAt}. Because
  * {@code IssueRepository.upsertCore} clears the tombstone, a repository wrongly swept heals itself on
  * the next ordinary sync — which is the property that makes acting on inference tolerable at all.
@@ -125,18 +133,21 @@ public class GitHubDeletionSweepService {
     private final GitHubGraphQlClientProvider graphQlClientProvider;
     private final GitHubGraphQlSyncCoordinator graphQlSyncHelper;
     private final GitHubSyncProperties syncProperties;
+    private final SyncTargetProvider syncTargetProvider;
 
     public GitHubDeletionSweepService(
             IssueRepository issueRepository,
             RepositoryRepository repositoryRepository,
             GitHubGraphQlClientProvider graphQlClientProvider,
             GitHubGraphQlSyncCoordinator graphQlSyncHelper,
-            GitHubSyncProperties syncProperties) {
+            GitHubSyncProperties syncProperties,
+            SyncTargetProvider syncTargetProvider) {
         this.issueRepository = issueRepository;
         this.repositoryRepository = repositoryRepository;
         this.graphQlClientProvider = graphQlClientProvider;
         this.graphQlSyncHelper = graphQlSyncHelper;
         this.syncProperties = syncProperties;
+        this.syncTargetProvider = syncTargetProvider;
     }
 
     /** Which of the two entity classes a listing/diff pass is operating on. */
@@ -237,6 +248,11 @@ public class GitHubDeletionSweepService {
         int done = 0;
         int total = repositories.size();
 
+        // GitHub no longer answers for these, so their stored names prove nothing until a sync finds them again.
+        Set<Long> unavailable = syncTargetProvider.getSyncTargetsForScope(scopeId).stream()
+                .filter(target -> syncTargetProvider.isRepositoryUnavailable(scopeId, target.id()))
+                .map(SyncTargetProvider.SyncTarget::nativeId)
+                .collect(Collectors.toSet());
         for (Repository repository : repositories) {
             if (stops(handle)) {
                 log.info(
@@ -245,6 +261,11 @@ public class GitHubDeletionSweepService {
                         done,
                         total - done);
                 break;
+            }
+            if (unavailable.contains(repository.getNativeId())) {
+                skipped = true;
+                done++;
+                continue;
             }
             report(
                     handle,
@@ -361,7 +382,8 @@ public class GitHubDeletionSweepService {
             // sweep, by which point they are in the listing.
             List<Integer> localBeforeListing = localLiveNumbers(repository.getId(), entity);
 
-            UpstreamListing listing = listUpstreamNumbers(scopeId, parsed.get(), entity, safeNameWithOwner, handle);
+            UpstreamListing listing = listUpstreamNumbers(
+                    scopeId, parsed.get(), repository.getNativeId(), entity, safeNameWithOwner, handle);
             // The totalCount cross-check inside the listing cannot see this one: an empty listing
             // reconciles with a totalCount of zero perfectly, so "complete" is earned without proving
             // anything. Wiping a whole repository on that evidence is not a trade worth making, so demote
@@ -461,6 +483,7 @@ public class GitHubDeletionSweepService {
     private UpstreamListing listUpstreamNumbers(
             Long scopeId,
             RepositoryOwnerAndName ownerAndName,
+            @Nullable Long nativeId,
             SweptEntity entity,
             String safeNameWithOwner,
             @Nullable SyncExecutionHandle handle) {
@@ -531,6 +554,12 @@ public class GitHubDeletionSweepService {
             }
 
             graphQlClientProvider.trackRateLimit(scopeId, response);
+
+            // Checked on every page: the name can pass to another repository between two of them.
+            Long answeredId = readLongField(response, "repository.databaseId");
+            if (answeredId == null || !answeredId.equals(nativeId)) {
+                return UpstreamListing.incomplete("repositoryIdNotConfirmed");
+            }
 
             // Interrogate the feature flag before believing a single node. A repository with Issues
             // switched off still answers the connection — with nothing in it — which is indistinguishable
@@ -633,6 +662,14 @@ public class GitHubDeletionSweepService {
             ClientResponseField field = response.field(path);
             Object value = field == null ? null : field.getValue();
             return value instanceof Boolean bool ? bool : null;
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
+    private static @Nullable Long readLongField(ClientGraphQlResponse response, String path) {
+        try {
+            return response.field(path).getValue() instanceof Number number ? number.longValue() : null;
         } catch (RuntimeException e) {
             return null;
         }
