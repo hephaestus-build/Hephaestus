@@ -2283,7 +2283,14 @@ The review row stays, as every review's does, and job retention removes the tria
 A scan pins the monitored default branch and complete inventory before practice filters.
 Each selected practice/file pair has durable membership before execution.
 The driver runs bounded file jobs serially.
-It freezes the full model-slot method and practice version for reuse.
+It records the full model-slot method and pins the practice version.
+
+For the same practice, reuse and comparison require the same review digest and model method.
+If you change only the delivery settings, the digest stays the same.
+Hephaestus can reuse the result and keep the problem history.
+The result keeps its original practice version.
+The practices module gives the digest as review keys (`PracticeReviewDigest.keysOf`).
+The reviews module compares these keys and does not read `practice_version`.
 
 Reuse requires the same composed file version, which includes the assigned blob and declared context inventory.
 Complete read coverage does not establish a complete dependency set.

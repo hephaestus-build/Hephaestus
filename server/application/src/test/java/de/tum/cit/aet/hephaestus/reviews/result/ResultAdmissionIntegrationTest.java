@@ -562,6 +562,33 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
     }
 
     @Test
+    void shouldKeepProblemHistoryAcrossADeliveryEditAndEndItWhenCriteriaChange() {
+        var first = sealed("v1", 30, ResultOutcome.NOT_MET, CapturedTextProbe.NONE);
+        var practice = scenario.practice();
+        var definition = practiceVersions.definitionOf(practice.getCurrentVersion());
+        practiceVersions.append(practice, DefinitionTestFixtures.withLineNotes(definition, false), scenarioAccountId);
+        var next = sealed("v2", 20, ResultOutcome.NOT_MET, CapturedTextProbe.NONE);
+        long workspaceId = scenario.workspace().getId();
+        var comparison = lineage.findByWorkspaceIdAndResultId(workspaceId, next).getFirst();
+        assertThat(comparison.getPriorResultId()).isEqualTo(first);
+        UUID priorProblemId = Objects.requireNonNull(comparison.getPriorProblemId());
+        var cited = List.of(priorProblemId);
+        assertThat(lineage.findStanding(workspaceId, cited))
+                .singleElement()
+                .satisfies(standing -> assertThat(standing.getUnchained()).isFalse());
+
+        practiceVersions.append(
+                practice,
+                DefinitionTestFixtures.withCriteria(definition, "Show the expected result."),
+                scenarioAccountId);
+        var changed = sealed("v3", 10, ResultOutcome.NOT_MET, CapturedTextProbe.NONE);
+        assertThat(lineageOf(changed)).isEmpty();
+        assertThat(lineage.findStanding(workspaceId, cited))
+                .singleElement()
+                .satisfies(standing -> assertThat(standing.getUnchained()).isTrue());
+    }
+
+    @Test
     void shouldRecordAProblemUnchangedUpdatedOrNewAgainstThePreviousComparableResult() {
         var first = sealed("v1", 30, ResultOutcome.NOT_MET, CapturedTextProbe.NONE);
         assertThat(lineageOf(first))
