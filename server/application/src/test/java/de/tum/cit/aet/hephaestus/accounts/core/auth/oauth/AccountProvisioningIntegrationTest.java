@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.accounts.core.auth.AuthPropertiesFixture;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.PeopleRegistryService;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.Identity;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.provider.LoginProvider;
@@ -829,6 +830,37 @@ class AccountProvisioningIntegrationTest extends RealAuthIntegrationTest {
         assertThat(accountRepository.findById(accountId).orElseThrow()).satisfies(account -> {
             assertThat(account.getStatus()).isEqualTo(Account.Status.ACTIVE);
             assertThat(account.getPrimaryEmail()).isEqualTo("claimed@contact.example");
+        });
+    }
+
+    @Test
+    void shouldKeepTheRefusalsOfAnUnclaimedAccountWhenItsIdentityIsLinked() {
+        seedProvider("github-link-target", LoginProvider.ProviderType.GITHUB);
+        seedProvider("github-link-source", LoginProvider.ProviderType.GITHUB);
+        long target = signIn("github-link-target", "owner", "owner@contact.example", true);
+        long source = syncMember("github-link-source", "member");
+        var signedIn = accountRepository.findById(target).orElseThrow();
+        signedIn.setAiChoice(AiChoice.CLOUD);
+        signedIn.setAiChoiceAt(Instant.parse("2026-01-01T00:00:00Z"));
+        accountRepository.saveAndFlush(signedIn);
+        var unclaimed = accountRepository.findById(source).orElseThrow();
+        unclaimed.setAiChoice(AiChoice.NO_AI);
+        unclaimed.setAiChoiceAt(Instant.parse("2026-02-01T00:00:00Z"));
+        unclaimed.setFeedbackDeliveryEnabled(false);
+        accountRepository.saveAndFlush(unclaimed);
+
+        var result = service.resolveOrProvision(
+                "github-link-source",
+                "member",
+                principal("member", "member@contact.example", true, "member"),
+                AuthIntentCookie.Intent.link(target, null));
+
+        assertThat(result.account().getId()).isEqualTo(target);
+        assertThat(accountRepository.findById(source)).isEmpty();
+        assertThat(accountRepository.findById(target).orElseThrow()).satisfies(account -> {
+            assertThat(account.getAiChoice()).isEqualTo(AiChoice.NO_AI);
+            assertThat(account.getAiChoiceAt()).isEqualTo(Instant.parse("2026-02-01T00:00:00Z"));
+            assertThat(account.isFeedbackDeliveryEnabled()).isFalse();
         });
     }
 
