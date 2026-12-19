@@ -380,8 +380,9 @@ class SlackPostAdapter implements ActionAdapter, RestoreFollowUp {
                 var delivered = messages.slackTurn(workspace, turn.getId());
                 // An answer redacted since the post is still in Slack, and the reply can no longer tell what it showed.
                 if (delivered.isEmpty() || delivered.get().answerRedacted()) {
-                    messages.linkTakenBack(workspace, turn.getId(), receipt.ts());
-                    completion.recordUncertain(workspace, turn.getId());
+                    UUID taken = turn.getId();
+                    messages.linkTakenBack(workspace, taken, receipt.ts());
+                    completion.recordUncertain(workspace, taken);
                     return;
                 }
                 var answer = delivered.get();

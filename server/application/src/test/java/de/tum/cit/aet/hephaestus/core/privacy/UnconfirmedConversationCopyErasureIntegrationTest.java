@@ -696,7 +696,7 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
     /**
      * #5447 with #5258: Resume finds a reply that the frozen selection lacks. Hephaestus deletes it, so Resume asks the
      * administrator for nothing, and the erasure deletes both replies. The admission refuses every later write, so the
-     * test takes the reply out of the frozen selection instead.
+     * test takes the reply out of the frozen selections instead.
      */
     @Test
     void shouldDeleteAReplyThatResumeFindsWithoutAskingTheAdministrator() {
@@ -711,6 +711,13 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
                 .toString();
         dropFromSelection(request, "feedback_copy", "id", laterCopy);
         dropFromSelection(request, SlackReplyDeletion.STORE, "locator", postedReply(CHANNEL, later));
+        // The person's own answer lists the reply too, so the answer leaves that selection with it.
+        String laterAnswer = Objects.requireNonNull(jdbc.queryForObject(
+                        "SELECT id FROM conversation_entry WHERE turn_id=? AND kind='ANSWER'",
+                        UUID.class,
+                        later.turn().getId()))
+                .toString();
+        dropFromSelection(request, "conversation_entry", "id", laterAnswer);
         jdbc.update(
                 "UPDATE person_data_request SET state='FAILED',failure_code='SELECTION_INCOMPLETE' WHERE id=?",
                 request);

@@ -26,11 +26,9 @@ import java.util.TreeMap;
 import java.util.UUID;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
-import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.ObjectMapper;
 
 /**
  * Names the Slack reply that may hold a claimed copy's words. The rule reads only rows that a redaction keeps: the
@@ -62,14 +60,14 @@ class ConversationSlackReplyLocators implements PersonConversationReplies {
 
     /**
      * The answers among the rows {@code t} whose send was admitted and whose timestamp Hephaestus does not have. The
-     * outbox knows which of them Slack refused ({@link #unconfirmed}).
+     * outbox knows which of them Slack refused ({@link #unconfirmed}). Only an admitted Slack send records the DM on
+     * its question, so each of these turns is a Slack turn.
      */
     static final String UNLINKED = "conversation_entry t"
             + " JOIN conversation_entry q ON q.turn_id=t.turn_id AND q.workspace_id=t.workspace_id"
             + " AND q.kind='USER' AND t.kind='ANSWER' AND q.slack_ts IS NOT NULL"
             + " AND q.slack_post_team_id IS NOT NULL AND q.slack_post_channel_id IS NOT NULL"
-            + " JOIN conversation_turn v ON v.id=t.turn_id AND v.workspace_id=t.workspace_id"
-            + " AND v.surface='SLACK' AND v.status='DONE'"
+            + " JOIN conversation_turn v ON v.id=t.turn_id AND v.workspace_id=t.workspace_id AND v.status='DONE'"
             + " AND NOT EXISTS (SELECT 1 FROM conversation_entry p WHERE p.turn_id=t.turn_id"
             + " AND p.workspace_id=t.workspace_id AND p.kind='ANSWER' AND p.slack_ts IS NOT NULL)";
 
@@ -86,8 +84,7 @@ class ConversationSlackReplyLocators implements PersonConversationReplies {
     private final ConversationRepository conversations;
     private final ConversationEntryRepository entries;
     private final AgentActions actions;
-    private final NamedParameterJdbcTemplate jdbc;
-    private final ObjectMapper mapper;
+    private final ConversationPersonDataCatalog catalog;
 
     @Override
     @Transactional(readOnly = true)
@@ -101,18 +98,10 @@ class ConversationSlackReplyLocators implements PersonConversationReplies {
     @Transactional(readOnly = true)
     public List<ExternalDelivery> ownAnswers(long accountId) {
         return Stream.concat(
-                        own(POSTED_ROW, POSTED, accountId).stream().map(ConversationSlackReplyLocators::delivery),
-                        unconfirmed(own(UNLINKED_ROW, UNLINKED, accountId), actions).stream())
+                        catalog.ownRows(POSTED_ROW, POSTED, accountId).stream()
+                                .map(ConversationSlackReplyLocators::delivery),
+                        unconfirmed(catalog.ownRows(UNLINKED_ROW, UNLINKED, accountId), actions).stream())
                 .toList();
-    }
-
-    private List<JsonNode> own(String row, String rows, long accountId) {
-        return jdbc.query(
-                "SELECT " + row + " FROM " + rows + " WHERE t.conversation_id IN ("
-                        + ConversationPersonDataCatalog.OWN_CONVERSATIONS
-                        + ") ORDER BY t.workspace_id,t.created_at,t.id",
-                Map.of("account", accountId),
-                (rs, n) -> mapper.readTree(Objects.requireNonNull(rs.getString(1))));
     }
 
     /**
