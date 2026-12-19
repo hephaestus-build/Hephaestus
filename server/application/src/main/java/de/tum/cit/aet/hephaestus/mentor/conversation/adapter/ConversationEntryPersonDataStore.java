@@ -54,9 +54,9 @@ class ConversationEntryPersonDataStore extends JdbcPersonDataStore {
     @Override
     public List<ExternalDelivery> externalDeliveries(PersonDataSelection selection) {
         var posted = querySelected(
-                ConversationSlackReplyLocators.POSTED_ROW, ConversationSlackReplyLocators.POSTED, selection);
+                ConversationEntryRepository.POSTED_ROW, ConversationEntryRepository.POSTED, selection);
         var unlinked = querySelected(
-                ConversationSlackReplyLocators.UNLINKED_ROW, ConversationSlackReplyLocators.UNLINKED, selection);
+                ConversationEntryRepository.UNLINKED_ROW, ConversationEntryRepository.UNLINKED, selection);
         return Stream.concat(
                         posted.stream().map(ConversationSlackReplyLocators::delivery),
                         ConversationSlackReplyLocators.unconfirmed(unlinked, actions).stream())

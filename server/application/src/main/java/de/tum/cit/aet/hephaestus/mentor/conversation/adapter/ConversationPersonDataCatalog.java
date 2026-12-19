@@ -18,13 +18,10 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationRedaction;
 import de.tum.cit.aet.hephaestus.mentor.conversation.spi.ConversationSandboxCopies;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceMemberships;
 import java.util.List;
-import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Component;
-import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /**
@@ -72,18 +69,6 @@ public class ConversationPersonDataCatalog implements PersonDataCatalog {
     private final Optional<OutlinePersonCopyScope> outline;
     private final ConversationBasis basis;
     private final AgentActions actions;
-
-    /**
-     * The rows {@code rows}, as {@code t}, in the person's own conversations, each read as the JSON text {@code row}.
-     * {@link ConversationSlackReplyLocators} lists the person's own Slack answers with it.
-     */
-    List<JsonNode> ownRows(String row, String rows, long accountId) {
-        return jdbc.query(
-                "SELECT " + row + " FROM " + rows + " WHERE t.conversation_id IN (" + OWN_CONVERSATIONS
-                        + ") ORDER BY t.workspace_id,t.created_at,t.id",
-                Map.of("account", accountId),
-                (rs, n) -> mapper.readTree(Objects.requireNonNull(rs.getString(1))));
-    }
 
     @Override
     public List<PersonDataContributor> contributors() {

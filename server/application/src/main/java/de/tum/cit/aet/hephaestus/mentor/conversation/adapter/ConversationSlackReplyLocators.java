@@ -29,6 +29,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * Names the Slack reply that may hold a claimed copy's words. The rule reads only rows that a redaction keeps: the
@@ -41,40 +42,6 @@ import tools.jackson.databind.JsonNode;
 @RequiredArgsConstructor
 class ConversationSlackReplyLocators implements PersonConversationReplies {
     /**
-     * The posted messages of Hephaestus among the rows {@code t}: each has a Slack timestamp. {@code q} is the question
-     * or the retired weekly digest that the post carries as metadata, and {@code m} the main conversation.
-     */
-    static final String POSTED = "conversation_entry t"
-            + " JOIN conversation_entry q ON q.turn_id=t.turn_id AND q.workspace_id=t.workspace_id"
-            + " AND q.kind IN ('USER','DIGEST') AND t.kind IN ('ANSWER','DIGEST') AND t.slack_ts IS NOT NULL"
-            + " JOIN conversation c ON c.id=t.conversation_id AND c.workspace_id=t.workspace_id"
-            + " JOIN conversation m ON m.id=COALESCE(c.parent_conversation_id,c.id) AND m.workspace_id=c.workspace_id";
-
-    /** What {@link #delivery} reads of a {@link #POSTED} row: the recorded DM of the post, else the conversation's. */
-    static final String POSTED_ROW = "jsonb_build_object('workspaceId',t.workspace_id,'ts',t.slack_ts,'question',q.id,"
-            + "'main',m.id,'team',CASE WHEN q.slack_post_team_id IS NULL OR q.slack_post_channel_id IS NULL"
-            + " THEN m.slack_team_id ELSE q.slack_post_team_id END,"
-            + "'channel',CASE WHEN q.slack_post_team_id IS NULL OR q.slack_post_channel_id IS NULL"
-            + " THEN m.slack_channel_id ELSE q.slack_post_channel_id END,"
-            + "'recorded',q.slack_post_team_id IS NOT NULL AND q.slack_post_channel_id IS NOT NULL)::text";
-
-    /**
-     * The answers among the rows {@code t} whose send was admitted and whose timestamp Hephaestus does not have. The
-     * outbox knows which of them Slack refused ({@link #unconfirmed}). Only an admitted Slack send records the DM on
-     * its question, so each of these turns is a Slack turn.
-     */
-    static final String UNLINKED = "conversation_entry t"
-            + " JOIN conversation_entry q ON q.turn_id=t.turn_id AND q.workspace_id=t.workspace_id"
-            + " AND q.kind='USER' AND t.kind='ANSWER' AND q.slack_ts IS NOT NULL"
-            + " AND q.slack_post_team_id IS NOT NULL AND q.slack_post_channel_id IS NOT NULL"
-            + " JOIN conversation_turn v ON v.id=t.turn_id AND v.workspace_id=t.workspace_id AND v.status='DONE'"
-            + " AND NOT EXISTS (SELECT 1 FROM conversation_entry p WHERE p.turn_id=t.turn_id"
-            + " AND p.workspace_id=t.workspace_id AND p.kind='ANSWER' AND p.slack_ts IS NOT NULL)";
-
-    static final String UNLINKED_ROW = "jsonb_build_object('workspaceId',t.workspace_id,'question',q.id,"
-            + "'after',q.slack_ts,'team',q.slack_post_team_id,'channel',q.slack_post_channel_id)::text";
-
-    /**
      * How long a send under way is expected to end by itself. An erasure waits for it an hour longer, so the clocks of
      * the server and the database cannot drop one between the wait and the list.
      */
@@ -84,7 +51,7 @@ class ConversationSlackReplyLocators implements PersonConversationReplies {
     private final ConversationRepository conversations;
     private final ConversationEntryRepository entries;
     private final AgentActions actions;
-    private final ConversationPersonDataCatalog catalog;
+    private final ObjectMapper mapper;
 
     @Override
     @Transactional(readOnly = true)
@@ -98,14 +65,18 @@ class ConversationSlackReplyLocators implements PersonConversationReplies {
     @Transactional(readOnly = true)
     public List<ExternalDelivery> ownAnswers(long accountId) {
         return Stream.concat(
-                        catalog.ownRows(POSTED_ROW, POSTED, accountId).stream()
+                        json(entries.findOwnPostedAnswers(accountId)).stream()
                                 .map(ConversationSlackReplyLocators::delivery),
-                        unconfirmed(catalog.ownRows(UNLINKED_ROW, UNLINKED, accountId), actions).stream())
+                        unconfirmed(json(entries.findOwnUnlinkedAnswers(accountId)), actions).stream())
                 .toList();
     }
 
+    private List<JsonNode> json(List<String> rows) {
+        return rows.stream().map(mapper::readTree).toList();
+    }
+
     /**
-     * One line for each DM with answers that Slack may hold without having confirmed them, from {@link #UNLINKED} rows.
+     * One line for each DM with answers that Slack may hold without having confirmed them, from {@link ConversationEntryRepository#UNLINKED} rows.
      * An answer that Slack refused or that was not sent is not among them, and one under way is not yet. A redaction
      * forgets the outbox row, so an answer without one counts: nothing proves it absent.
      */
@@ -150,7 +121,7 @@ class ConversationSlackReplyLocators implements PersonConversationReplies {
                 .toList();
     }
 
-    /** The message that a {@link #POSTED_ROW} names. */
+    /** The message that a {@link ConversationEntryRepository#POSTED_ROW} names. */
     static ExternalDelivery delivery(JsonNode row) {
         var channel = row.path("channel");
         return new ExternalDelivery(
