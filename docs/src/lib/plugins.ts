@@ -70,6 +70,19 @@ export const rejectUnparsedAdmonitions = defineMdastPlugin({
 	},
 });
 
+/**
+ * The front matter title is the heading of a page, and `gate:docs-pages` refuses a `#` heading in one. So a `#` heading
+ * here comes from an included file of the repository, such as `FOUNDATIONS.md`, and would be a second page heading.
+ */
+export const dropIncludedTitle = defineMdastPlugin({
+	name: "hephaestus-drop-included-title",
+	heading(node, ctx) {
+		if (node.depth === 1) {
+			ctx.removeNode(node);
+		}
+	},
+});
+
 /*
  * The directive syntax reads every `:word` in prose, such as `role:admin`, as a directive. A directive that no plugin
  * handles renders nothing, so its text would vanish without an error. Put it back as the text the author wrote.

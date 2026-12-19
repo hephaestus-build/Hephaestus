@@ -5,6 +5,8 @@ on:
     branches: [main]
     paths:
       - "docs/**"
+      # The Foundations page includes this file.
+      - "FOUNDATIONS.md"
       # The docs build runs these scripts and checks the web app's docs targets.
       - "scripts/docs-astro.ts"
       - "scripts/check-docs-links.ts"
@@ -18,6 +20,7 @@ on:
     types: [opened, synchronize, reopened]
     paths:
       - "docs/**"
+      - "FOUNDATIONS.md"
       - "scripts/docs-astro.ts"
       - "scripts/check-docs-links.ts"
       - "scripts/check-docs-addresses.ts"

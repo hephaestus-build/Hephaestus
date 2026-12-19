@@ -6,7 +6,7 @@ import { remarkHeading } from "@fumadocs/satteri/remark-heading";
 import { remarkInclude } from "@fumadocs/satteri/remark-include";
 import { mdxToMdast, type Data, type MdastNode } from "satteri";
 
-import { MARKDOWN_FEATURES } from "./plugins.ts";
+import { dropIncludedTitle, MARKDOWN_FEATURES } from "./plugins.ts";
 import { RELEASED_REDIRECTS } from "./released-redirects.ts";
 
 /** What a path of the site serves: a page with the `id` of each element that an anchor can reach, or a redirect. */
@@ -49,7 +49,7 @@ async function pageIds(docs: string, file: string): Promise<Set<string>> {
 	const data: Data = {};
 	const tree = await mdxToMdast(readFileSync(file, "utf8"), {
 		features: { ...MARKDOWN_FEATURES, frontmatter: true },
-		mdastPlugins: [remarkInclude({ cwd: docs }), remarkHeading()],
+		mdastPlugins: [remarkInclude({ cwd: docs }), dropIncludedTitle, remarkHeading()],
 		fileURL: pathToFileURL(file),
 		data,
 	});

@@ -11,6 +11,7 @@ import { evaluate } from "satteri";
 
 import {
 	callouts,
+	dropIncludedTitle,
 	MARKDOWN_FEATURES,
 	rejectUnparsedAdmonitions,
 	restoreUnusedDirectives,
@@ -60,6 +61,7 @@ async function render(source: string): Promise<string> {
 		jsxs: element(jsxs),
 		features: MARKDOWN_FEATURES,
 		mdastPlugins: [
+			dropIncludedTitle,
 			rejectUnparsedAdmonitions,
 			callouts,
 			restoreUnusedDirectives,
@@ -84,6 +86,12 @@ void test("each callout gets its STE label unless the author wrote a title", asy
 	);
 	assert.match(html, /<aside data-callout="note"><strong>Before you start<\/strong>/u);
 	assert.match(html, /<aside data-callout="tip"><strong>Tip<\/strong>/u);
+});
+
+void test("the title of an included file is dropped and its sections stay", async () => {
+	const html = await render("# Foundations\n\n## Purpose\n\nOne sentence.\n");
+	assert.doesNotMatch(html, /Foundations|<h1/u);
+	assert.match(html, /<h2[^>]*>Purpose<\/h2>\s*<p>One sentence\.<\/p>/u);
 });
 
 void test("a callout after other text reads its own opening line", async () => {
