@@ -1,0 +1,10 @@
+{
+	"accepted": [
+		{
+			"load": "src/routes/_authenticated/workspaces/new/gitlab.tsx?tsr-split=component",
+			"gzipBytes": 39682,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/6926",
+			"reason": "The GitLab token field is UI SDK's password input, which hides a shown token again. The growth is that component's own code, and only this page loads it"
+		}
+	]
+}

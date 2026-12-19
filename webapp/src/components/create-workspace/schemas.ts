@@ -1,13 +1,5 @@
 import { z } from "zod";
 
-/** Step 1: the GitLab access token. */
-export const connectionSchema = z.object({
-	personalAccessToken: z
-		.string()
-		.transform((v) => v.trim())
-		.pipe(z.string().min(1, "Enter an access token")),
-});
-
 /**
  * What a typed slug means: lowercase, with spaces and underscores as hyphens, so "My Team" and
  * "Team_A" are accepted. The field keeps what was typed until the reader leaves it, so the caret
