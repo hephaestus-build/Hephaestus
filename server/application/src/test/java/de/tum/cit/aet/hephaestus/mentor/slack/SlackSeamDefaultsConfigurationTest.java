@@ -6,6 +6,8 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationAudience;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnContextStore;
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackConversationInputGuard;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSupportResources;
+import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 
@@ -32,6 +34,7 @@ class SlackSeamDefaultsConfigurationTest extends BaseUnitTest {
                 (workspaceId, accountId, requestId, audience) -> true;
         runner.withPropertyValues("hephaestus.integration.slack.enabled=true")
                 .withBean(ConversationTurnContextStore.PersonalContextGrant.class, () -> adapter)
+                .withBean(WorkspaceSupportResources.class, () -> workspaceId -> Optional.empty())
                 .run(context -> {
                     assertThat(context)
                             .hasSingleBean(ConversationTurnContextStore.PersonalContextGrant.class)

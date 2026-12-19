@@ -30,6 +30,6 @@ public interface SlackConversationInputGuard {
         }
     }
 
-    /** Decide how to handle one inbound DM body. Never returns {@code null}. */
-    Verdict decide(String text);
+    /** Decide how to handle one inbound DM body sent to this workspace. Never returns {@code null}. */
+    Verdict decide(long workspaceId, String text);
 }

@@ -61,6 +61,7 @@ import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSupportResources;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.io.IOException;
 import java.net.URLDecoder;
@@ -129,6 +130,9 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
 
     @Autowired
     private ConversationTimeline timeline;
+
+    @Autowired
+    private WorkspaceSupportResources supportResources;
 
     @Autowired
     private ConversationEntryRepository entryRepository;
@@ -252,7 +256,7 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
                 new SlackInteractiveReplyAdapter(slack),
                 new SlackNoticeActions(actions, mapper, registry),
                 identities,
-                new KeywordSlackConversationInputGuard(),
+                new KeywordSlackConversationInputGuard(supportResources),
                 readiness,
                 admission,
                 conversations,
@@ -1101,6 +1105,36 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
 
         assertNotice("100.1", null, KeywordSlackConversationInputGuard.SELF_HARM_RESPONSE, false);
         assertNothingStored("100.1");
+    }
+
+    @Test
+    void shouldAddTheSupportResourcesOfThatWorkspaceWhenTheDmSpeaksOfSelfHarm() {
+        setSupportResources(workspace, "Counselling <help@example.org> & https://example.org/help");
+        setSupportResources(otherWorkspace, "Another workspace's contact");
+
+        service.handleDm(TEAM, CHANNEL, SLACK_USER, "I want to kill myself", "100.1", "100.1");
+
+        assertNotice(
+                "100.1",
+                null,
+                KeywordSlackConversationInputGuard.SELF_HARM_RESPONSE
+                        + "\n\nYou can also find help here:\n"
+                        + "Counselling &lt;help@example.org&gt; &amp; https://example.org/help",
+                false);
+        assertNothingStored("100.1");
+    }
+
+    @Test
+    void shouldNotAddTheSupportResourcesWhenTheDmAsksAboutThreads() {
+        setSupportResources(workspace, "Counselling at https://example.org/help");
+
+        service.handleDm(TEAM, CHANNEL, SLACK_USER, "Reply in a thread", "100.1", "100.1");
+
+        assertNotice("100.1", null, KeywordSlackConversationInputGuard.THREADING_RESPONSE, false);
+    }
+
+    private void setSupportResources(Workspace target, String text) {
+        jdbc.update("UPDATE workspace SET support_resources = ? WHERE id = ?", text, target.getId());
     }
 
     @Test

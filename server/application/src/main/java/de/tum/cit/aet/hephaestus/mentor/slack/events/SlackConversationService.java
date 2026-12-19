@@ -114,7 +114,7 @@ public class SlackConversationService {
         }
         long workspaceId = workspaceOpt.get();
         String replyTs = threadTs.equals(messageTs) ? null : threadTs;
-        SlackConversationInputGuard.Verdict verdict = inputGuard.decide(text);
+        SlackConversationInputGuard.Verdict verdict = inputGuard.decide(workspaceId, text);
         if (!verdict.allowsConversationTurn()) {
             if (verdict.responseText() != null && !verdict.responseText().isBlank()) {
                 reply(
