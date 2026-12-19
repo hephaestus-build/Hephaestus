@@ -15,7 +15,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
 
-interface ReviewSetupRepository extends Repository<ReviewSetup, UUID> {
+public interface ReviewSetupRepository extends Repository<ReviewSetup, UUID> {
 
     /** What a review request reads of its setup. */
     record SetupForRequest(

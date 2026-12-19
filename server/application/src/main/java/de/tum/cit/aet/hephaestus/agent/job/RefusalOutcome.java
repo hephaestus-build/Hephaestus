@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.agent.job;
 
-enum RefusalOutcome {
+public enum RefusalOutcome {
     /**
      * The captured evidence exceeded the sandbox's byte budget. "Workspace" here is the sandbox's working directory,
      * not the tenant.

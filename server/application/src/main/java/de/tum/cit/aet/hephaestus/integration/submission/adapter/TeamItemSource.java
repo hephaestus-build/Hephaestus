@@ -63,9 +63,9 @@ public class TeamItemSource implements ItemSource, ItemSourceAccess {
     public static final SourceKind SUPPORTING = new SourceKind("team.work.supporting");
 
     /** Where the main snapshot's text is staged; the path without {@code inputs/} is the one that a citation names. */
-    static final String SNAPSHOT_PREFIX = "inputs/context/snapshot/";
+    public static final String SNAPSHOT_PREFIX = "inputs/context/snapshot/";
 
-    static final String SUPPORTING_PREFIX = "inputs/context/supporting/";
+    public static final String SUPPORTING_PREFIX = "inputs/context/supporting/";
 
     /** A snapshot key names a file, so it holds no path separator, dot segment or space. */
     private static final Pattern SNAPSHOT_KEY = Pattern.compile("[a-z0-9][a-z0-9_-]{0,63}");

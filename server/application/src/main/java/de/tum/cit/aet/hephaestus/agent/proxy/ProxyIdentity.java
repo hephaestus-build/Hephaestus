@@ -3,10 +3,23 @@ package de.tum.cit.aet.hephaestus.agent.proxy;
 import de.tum.cit.aet.hephaestus.agent.attempt.AttemptJwt;
 import org.jspecify.annotations.Nullable;
 
-/** A verified model-gateway caller. Its token or sandbox run names its attempt. */
-record ProxyIdentity(ProxyAttempt attempt) {
+/**
+ * A verified model-gateway caller. Its token or sandbox run names its attempt. Only this package creates one, after its
+ * filters checked the credential: the authorization trusts any principal of this type.
+ */
+public final class ProxyIdentity {
+    private final ProxyAttempt attempt;
+
+    private ProxyIdentity(ProxyAttempt attempt) {
+        this.attempt = attempt;
+    }
+
+    ProxyAttempt attempt() {
+        return attempt;
+    }
+
     @Nullable
-    ProxyAttempt job() {
+    public ProxyAttempt job() {
         return attempt.caller() == ProxyAttempt.Caller.REVIEW ? attempt : null;
     }
 
@@ -35,5 +48,10 @@ record ProxyIdentity(ProxyAttempt attempt) {
             case TURN -> "conversation-turn:" + attempt.id();
             case DRAFT_REPORT -> "report-draft:" + attempt.runId();
         };
+    }
+
+    @Override
+    public String toString() {
+        return description();
     }
 }

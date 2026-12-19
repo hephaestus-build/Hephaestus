@@ -1,14 +1,14 @@
 /**
- * How Hephaestus turns run, between the {@link de.tum.cit.aet.hephaestus.conversation} ledger and the conversation sandbox that runs
+ * How Hephaestus turns run, between the conversation ledger and the conversation sandbox that runs
  * them.
  *
  * <ul>
- *   <li>{@code turn/}: admission ({@link de.tum.cit.aet.hephaestus.agent.conversation.turn.ConversationAdmission}), billing and
+ *   <li>{@code turn/}: admission ({@code ConversationAdmission}), billing and
  *       conversational feedback delivery when a turn ends
- *       ({@link de.tum.cit.aet.hephaestus.agent.conversation.turn.ConversationTurnCompletion}), and the run reaper
- *       ({@link de.tum.cit.aet.hephaestus.agent.run.AgentRunReaper}).</li>
+ *       ({@code ConversationTurnCompletion}), and the run reaper
+ *       ({@code AgentRunReaper}).</li>
  *   <li>{@code host/}: what every server serves the conversation sandbox: the context and the endpoints
- *       its driver calls with the run's claim ({@link de.tum.cit.aet.hephaestus.agent.conversation.host.ConversationTurns}).</li>
+ *       its driver calls with the run's claim ({@code ConversationTurns}).</li>
  * </ul>
  *
  * <p>Turn cost is derived from the admission-frozen {@code LlmPriceSnapshot} — the single pricing

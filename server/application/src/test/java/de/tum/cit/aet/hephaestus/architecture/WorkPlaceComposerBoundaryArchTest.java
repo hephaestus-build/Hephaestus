@@ -16,6 +16,9 @@ import com.tngtech.archunit.core.domain.JavaCodeUnit;
 import com.tngtech.archunit.core.domain.JavaConstructorCall;
 import com.tngtech.archunit.core.domain.JavaModifier;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
+import de.tum.cit.aet.hephaestus.agent.handler.CompositionAdmissions;
+import de.tum.cit.aet.hephaestus.agent.handler.FeedbackCompositionService;
+import de.tum.cit.aet.hephaestus.agent.handler.composition.FeedbackPackage;
 import de.tum.cit.aet.hephaestus.conversation.ConversationEntryDraft;
 import de.tum.cit.aet.hephaestus.conversation.ConversationEntryService;
 import de.tum.cit.aet.hephaestus.core.action.ActionKind;
@@ -26,6 +29,7 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.CopyWriteResult;
 import de.tum.cit.aet.hephaestus.integration.core.spi.FeedbackTarget;
 import de.tum.cit.aet.hephaestus.integration.core.spi.LineNoteWriter;
 import de.tum.cit.aet.hephaestus.integration.core.spi.OnWorkPackage;
+import de.tum.cit.aet.hephaestus.integration.core.spi.ScmCommentReplySink;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SummaryContent;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SummaryHandle;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SummaryWriter;
@@ -83,7 +87,8 @@ import org.junit.jupiter.api.Test;
 class WorkPlaceComposerBoundaryArchTest extends HephaestusArchitectureTest {
     private static final String COMPOSER = BASE_PACKAGE + ".agent.composer.";
 
-    private static final String HANDLER = BASE_PACKAGE + ".agent.handler.";
+    private static final DescribedPredicate<JavaClass> REVIEW_HANDLER =
+            resideInAnyPackage(BASE_PACKAGE + ".agent.handler..");
 
     /** The classes the work-place composer runs on, with their nested types: the scope reads what the seal hands it. */
     private static final Set<String> COMPOSER_SIDE =
@@ -92,9 +97,6 @@ class WorkPlaceComposerBoundaryArchTest extends HephaestusArchitectureTest {
     private static final DescribedPredicate<JavaClass> WORK_PLACE_COMPOSER = DescribedPredicate.describe(
             "the work-place composer, its scope, its handoff and the on-work turn",
             type -> named(type, COMPOSER, COMPOSER_SIDE));
-
-    /** What the composer may use of the review handler: the package record, which reads nothing. */
-    private static final Set<String> HANDLER_DATA = Set.of("composition.FeedbackPackage");
 
     /** The legacy composition's private half and its custody: the admission, the private read, the basis. */
     private static final Set<String> LEGACY_COMPOSITION = Set.of(
@@ -124,10 +126,8 @@ class WorkPlaceComposerBoundaryArchTest extends HephaestusArchitectureTest {
                     BASE_PACKAGE + ".integration..")
             .or(resideInAnyPackage(BASE_PACKAGE + ".practices.feedback..")
                     .and(not(belongToAnyOf(FeedbackTextPolicy.class, ComposedFeedback.class))))
-            .or(DescribedPredicate.describe(
-                    "the review handler, except its package record",
-                    type -> type.getPackageName().startsWith(HANDLER.substring(0, HANDLER.length() - 1))
-                            && !named(type, HANDLER, HANDLER_DATA)))
+            // The composer may use the package record of the review handler, which reads nothing.
+            .or(REVIEW_HANDLER.and(not(belongToAnyOf(FeedbackPackage.class))))
             .or(DescribedPredicate.describe(
                     "the legacy composition's private half", type -> named(type, COMPOSER, LEGACY_COMPOSITION)));
 
@@ -163,13 +163,10 @@ class WorkPlaceComposerBoundaryArchTest extends HephaestusArchitectureTest {
             new Door(DELIVERY + "delivery.FeedbackPreparationService", Set.of("prepare"), Set.of(DELIVERY, MENTOR)),
             new Door(
                     DELIVERY + "FeedbackSendQueue", Set.of("queue", "queueBySeal", "follow"), Set.of(DELIVERY, MENTOR)),
-            new Door(HANDLER + "FeedbackCompositionService", Set.of("prepare", "repair"), Set.of()),
-            new Door(
-                    INTEGRATION + "core.spi.LineNoteWriter",
-                    Set.of("postPackage", "restore", "editOwn"),
-                    Set.of(DELIVERY)),
-            new Door(INTEGRATION + "core.spi.SummaryWriter", Set.of("updateSummary"), Set.of(DELIVERY)),
-            new Door(INTEGRATION + "core.spi.ScmCommentReplySink", Set.of("reply"), Set.of()),
+            new Door(FeedbackCompositionService.class.getName(), Set.of("prepare", "repair"), Set.of()),
+            new Door(LineNoteWriter.class.getName(), Set.of("postPackage", "restore", "editOwn"), Set.of(DELIVERY)),
+            new Door(SummaryWriter.class.getName(), Set.of("updateSummary"), Set.of(DELIVERY)),
+            new Door(ScmCommentReplySink.class.getName(), Set.of("reply"), Set.of()),
             new Door(INTEGRATION + "slack.conversation.SlackNoticeActions", Set.of("reply"), Set.of()),
             new Door(
                     INTEGRATION + "slack.messaging.SlackInteractiveReplyAdapter",
@@ -214,11 +211,11 @@ class WorkPlaceComposerBoundaryArchTest extends HephaestusArchitectureTest {
 
     static final List<Exemption> LEGACY_SENDERS = List.of(
             new Exemption(
-                    HANDLER + "CompositionAdmissions",
+                    CompositionAdmissions.class.getName(),
                     "the legacy composer's package and repair, for the work, the practice page and conversation",
                     LEGACY_DRAIN),
             new Exemption(
-                    HANDLER + "FeedbackCompositionService",
+                    FeedbackCompositionService.class.getName(),
                     "the legacy composer's feedback store and quiet correction",
                     LEGACY_DRAIN),
             new Exemption(
@@ -266,7 +263,7 @@ class WorkPlaceComposerBoundaryArchTest extends HephaestusArchitectureTest {
         var name = type.getName();
         return name.startsWith(COMPOSER + "WorkPlace")
                 || name.startsWith(COMPOSER + "OnWorkTurn")
-                || name.startsWith(HANDLER + "WorkPlace");
+                || (REVIEW_HANDLER.test(type) && name.contains(".WorkPlace"));
     }
 
     private static boolean named(JavaClass type, String prefix, Set<String> names) {
@@ -401,7 +398,7 @@ class WorkPlaceComposerBoundaryArchTest extends HephaestusArchitectureTest {
 
     @Test
     void flagsAnExemptionThatIsGoneOrHasNoCheckpoint() {
-        var gone = HANDLER + "RetiredSender";
+        var gone = COMPOSER + "RetiredSender";
         assertThat(stale(doorCallers(FIXTURES).keySet(), Set.of(UnlistedSender.class.getName(), gone)))
                 .containsExactly(gone);
         assertThatThrownBy(() -> AllowlistEntries.assertEachNamesAClass("A fixture list", List.of(gone), FIXTURES))

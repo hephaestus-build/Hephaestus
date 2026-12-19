@@ -17,7 +17,7 @@ import org.jspecify.annotations.Nullable;
  * Projections shared by the practice tools. They carry only the fields of ADR 0110 § Data contract: no
  * text that a developer or a provider wrote, and codes only where the stored value is code-shaped.
  */
-final class McpProjections {
+public final class McpProjections {
 
     /** A stored reason that is not a code goes out as UNKNOWN, never as text. */
     private static final Pattern CODE = Pattern.compile("[A-Z][A-Z0-9_]{0,63}");
@@ -50,7 +50,7 @@ final class McpProjections {
     /** A repository's {@code owner/name}, or a GitLab project's {@code group/subgroup/name}, as its provider spells it. */
     private static final Pattern REPOSITORY = Pattern.compile("^[A-Za-z0-9][A-Za-z0-9._-]*(/[A-Za-z0-9._-]+)+$");
 
-    record ItemReference(
+    public record ItemReference(
             String id,
             String kind,
             @Nullable String provider,
@@ -61,7 +61,7 @@ final class McpProjections {
          * repository's name with owner. An item without a number is labelled by its title, and a file by its path,
          * which its author wrote.
          */
-        static ItemReference of(ItemRefDTO item) {
+        public static ItemReference of(ItemRefDTO item) {
             return new ItemReference(
                     item.id(),
                     item.kind(),
@@ -123,14 +123,14 @@ final class McpProjections {
         }
     }
 
-    static @Nullable String code(@Nullable String stored) {
+    public static @Nullable String code(@Nullable String stored) {
         if (stored == null) {
             return null;
         }
         return CODE.matcher(stored).matches() ? stored : "UNKNOWN";
     }
 
-    static @Nullable String time(@Nullable Instant instant) {
+    public static @Nullable String time(@Nullable Instant instant) {
         return instant == null ? null : instant.toString();
     }
 
@@ -175,7 +175,7 @@ final class McpProjections {
                             "workCopyInEffect": {"type": "boolean", "description": "Whether the workspace, the group and the practice all let a copy appear on the work. Only AUTOMATIC posts there"}}}
             """;
 
-    static final String ITEM_REFERENCE_SCHEMA = """
+    public static final String ITEM_REFERENCE_SCHEMA = """
             {"type": "object", "required": ["id", "kind", "provider", "label"], "additionalProperties": false,
              "properties": {"id": {"type": "string", "description": "The item id, which list_reviews takes as itemId"},
                             "kind": {"type": "string", "description": "The item kind. create_practice lists each kind with its name"},

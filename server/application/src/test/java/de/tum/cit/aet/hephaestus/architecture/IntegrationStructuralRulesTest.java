@@ -4,7 +4,11 @@ import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.fields;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.methods;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
+import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.BASE_PACKAGE;
 import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.GENERATED_GRAPHQL_PACKAGE;
+import static de.tum.cit.aet.hephaestus.architecture.ProviderCouplingArchTest.ADAPTERS;
+import static de.tum.cit.aet.hephaestus.architecture.ProviderCouplingArchTest.KERNEL;
+import static de.tum.cit.aet.hephaestus.architecture.ProviderCouplingArchTest.SHARED;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.tngtech.archunit.core.domain.JavaClass;
@@ -17,12 +21,10 @@ import com.tngtech.archunit.lang.SimpleConditionEvent;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.Paths;
+import java.util.HashSet;
 import java.util.Locale;
 import java.util.Set;
 import java.util.function.Function;
-import java.util.stream.Collectors;
-import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 
@@ -93,26 +95,24 @@ class IntegrationStructuralRulesTest extends HephaestusArchitectureTest {
 
     @Test
     void integrationTopLevelHasOnlyExpectedSubpackages() throws IOException {
-        Path integrationDir = locateIntegrationRoot();
-        try (Stream<Path> children = Files.list(integrationDir)) {
-            Set<String> actual = children.map(p -> p.getFileName().toString()).collect(Collectors.toSet());
-            // {identity} owns the OIDC login adapters (ADR 0017). It lives here rather than in core.auth
-            // because core.auth must never import integration.*. {submission} holds the work a team submits itself and
-            // has no provider connection (ADR 0165). {figma} and {apollon} read the documents their hosts capture.
-            Set<String> expected = Set.of(
-                    "core",
-                    "scm",
-                    "chat",
-                    "docs",
-                    "slack",
-                    "identity",
-                    "outline",
-                    "submission",
-                    "figma",
-                    "apollon",
-                    "package-info.java");
-            assertThat(actual).isEqualTo(expected);
+        Path local = Path.of("src/main/java");
+        Path application = Path.of(BASE_PACKAGE.replace('.', '/'));
+        Path sources =
+                Files.isDirectory(local.resolve(application)) ? local : Path.of("server/application/src/main/java");
+        Path base = sources.resolve(application);
+        var actual = new HashSet<Path>();
+        // Integration packages live directly under the application or under their owner.
+        try (var roots = Files.find(base, 2, (path, attrs) -> attrs.isDirectory() && path.endsWith("integration"))) {
+            for (Path root : roots.toList()) {
+                try (var children = Files.list(root)) {
+                    children.map(sources::relativize).forEach(actual::add);
+                }
+            }
         }
+        var expected = new HashSet<>(KERNEL);
+        expected.addAll(ADAPTERS);
+        expected.add(SHARED.resolve("package-info.java"));
+        assertThat(actual).isEqualTo(expected);
     }
 
     private static <T> ArchCondition<T> hasNoVendorLiteralIn(String what, Function<? super T, String> identifier) {
@@ -137,18 +137,5 @@ class IntegrationStructuralRulesTest extends HephaestusArchitectureTest {
             }
         }
         return null;
-    }
-
-    private static Path locateIntegrationRoot() {
-        Path serverDir = Paths.get(System.getProperty("user.dir")).toAbsolutePath();
-        Path integrationDir = serverDir.resolve("src/main/java/de/tum/cit/aet/hephaestus/integration");
-        if (!Files.isDirectory(integrationDir)) {
-            integrationDir =
-                    serverDir.resolve("server/application/src/main/java/de/tum/cit/aet/hephaestus/integration");
-        }
-        if (!Files.isDirectory(integrationDir)) {
-            throw new IllegalStateException("Could not locate integration/ source root from user.dir=" + serverDir);
-        }
-        return integrationDir;
     }
 }

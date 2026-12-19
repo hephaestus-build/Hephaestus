@@ -19,9 +19,11 @@ import tools.jackson.databind.ObjectMapper;
 
 class ContentSourceContractTest extends BaseUnitTest {
 
-    private static final Path PROVIDERS_DIR = resolveDir(
-            "src/main/java/de/tum/cit/aet/hephaestus/agent/context/providers",
-            "server/application/src/main/java/de/tum/cit/aet/hephaestus/agent/context/providers");
+    private static final Path SOURCES = resolveDir(
+            "src/main/java/de/tum/cit/aet/hephaestus", "server/application/src/main/java/de/tum/cit/aet/hephaestus");
+
+    /** Each module can have its own folder of providers. */
+    private static final Path PROVIDERS = Path.of("agent", "context", "providers");
 
     @Test
     @DisplayName("no SCM content provider names a practice slug — connectors carry no practice-dependent logic")
@@ -44,12 +46,14 @@ class ContentSourceContractTest extends BaseUnitTest {
 
     @Test
     @DisplayName("the deleted worktree-derived feature providers must not return")
-    void deletedFeatureProvidersStayDeleted() {
+    void deletedFeatureProvidersStayDeleted() throws IOException {
+        List<String> providers =
+                providerSources().stream().map(p -> p.getFileName().toString()).toList();
         for (String banned :
                 List.of("TestPresenceContentSource", "BranchGraphContentSource", "AcceptanceCriteriaContentSource")) {
-            assertThat(PROVIDERS_DIR.resolve(banned + ".java"))
+            assertThat(providers)
                     .as("%s was deleted as worktree-derived Transform (or never built) — it must not reappear", banned)
-                    .doesNotExist();
+                    .doesNotContain(banned + ".java");
         }
     }
 
@@ -72,8 +76,16 @@ class ContentSourceContractTest extends BaseUnitTest {
     }
 
     private static List<Path> scmProviderSources() throws IOException {
-        try (Stream<Path> walk = Files.list(PROVIDERS_DIR)) {
-            return walk.filter(p -> p.getFileName().toString().endsWith("ContentSource.java"))
+        List<Path> sources = providerSources().stream()
+                .filter(p -> p.getFileName().toString().endsWith("ContentSource.java"))
+                .toList();
+        assertThat(sources).as("provider sources should be found").isNotEmpty();
+        return sources;
+    }
+
+    private static List<Path> providerSources() throws IOException {
+        try (Stream<Path> walk = Files.walk(SOURCES)) {
+            return walk.filter(p -> p.endsWith(PROVIDERS.resolve(p.getFileName())) && Files.isRegularFile(p))
                     .toList();
         }
     }

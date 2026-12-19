@@ -1,16 +1,13 @@
 package de.tum.cit.aet.hephaestus.architecture;
 
+import static de.tum.cit.aet.hephaestus.architecture.AgentSlackReadPathBoundaryTest.agentSources;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.fail;
 
 import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.List;
-import java.util.regex.Matcher;
+import java.util.ArrayList;
 import java.util.regex.Pattern;
-import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -76,34 +73,14 @@ class AgentOutlineReadPathBoundaryTest extends HephaestusArchitectureTest {
 
     @Test
     @DisplayName("no agent source names the outline_document table in a raw SQL string")
-    void agentSourcesDoNotNameOutlineTableInSql() {
-        Path agentDir = Path.of("src/main/java/de/tum/cit/aet/hephaestus/agent");
-        if (!Files.isDirectory(agentDir)) {
-            fail("Could not locate the agent source directory at %s (cwd=%s)"
-                    .formatted(agentDir, Path.of("").toAbsolutePath()));
-        }
-        List<String> offenders;
-        try (Stream<Path> paths = Files.walk(agentDir)) {
-            offenders = paths.filter(p -> p.toString().endsWith(".java"))
-                    .filter(AgentOutlineReadPathBoundaryTest::namesOutlineTableInSql)
-                    .map(Path::toString)
-                    .toList();
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
+    void agentSourcesDoNotNameOutlineTableInSql() throws IOException {
+        var offenders = new ArrayList<Path>();
+        for (Path source : agentSources()) {
+            if (OUTLINE_TABLE_IN_SQL.matcher(Files.readString(source)).find()) offenders.add(source);
         }
         assertThat(offenders)
                 .as("agent source files must not embed raw SQL against Outline's private table (outline_document) — "
                         + "read it through the integration.docs.item SPI implemented by integration.outline")
                 .isEmpty();
-    }
-
-    private static boolean namesOutlineTableInSql(Path javaFile) {
-        try {
-            String content = Files.readString(javaFile);
-            Matcher m = OUTLINE_TABLE_IN_SQL.matcher(content);
-            return m.find();
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
-        }
     }
 }

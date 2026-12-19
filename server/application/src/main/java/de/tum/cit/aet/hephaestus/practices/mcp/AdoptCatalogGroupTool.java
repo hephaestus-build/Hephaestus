@@ -24,7 +24,7 @@ import tools.jackson.databind.json.JsonMapper;
 @McpToolFor(controller = CatalogAdoptionController.class, method = "adoptGroup")
 @ConditionalOnServerRole
 @ConditionalOnBooleanProperty("hephaestus.mcp.enabled")
-class AdoptCatalogGroupTool implements McpTool {
+public class AdoptCatalogGroupTool implements McpTool {
 
     private static final String INPUT_SCHEMA = """
             {"type": "object", "required": ["slug", "previewEtag"], "additionalProperties": false,

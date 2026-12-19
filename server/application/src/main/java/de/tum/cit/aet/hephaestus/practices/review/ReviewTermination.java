@@ -28,7 +28,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-class ReviewTermination {
+public class ReviewTermination {
     private final ReviewRepository reviews;
     private final ReviewPracticeRepository assignments;
     private final ReviewItemRepository memberships;
@@ -107,7 +107,7 @@ class ReviewTermination {
     }
 
     /** {@link #unmeasuredReason(Review)} for the reasons of the review's withheld memberships. */
-    static ReviewStopReason unmeasuredReason(Set<@Nullable String> withheld) {
+    public static ReviewStopReason unmeasuredReason(Set<@Nullable String> withheld) {
         // The team rule refuses a whole review, so it names the review even beside a practice that a fault withheld.
         if (withheld.contains(ReviewStopReason.TEAM_AI_NOT_PERMITTED.name()))
             return ReviewStopReason.TEAM_AI_NOT_PERMITTED;

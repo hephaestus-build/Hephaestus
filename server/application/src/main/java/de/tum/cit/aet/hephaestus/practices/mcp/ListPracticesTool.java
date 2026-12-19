@@ -28,9 +28,9 @@ import tools.jackson.databind.json.JsonMapper;
 @McpToolFor(controller = PracticeCatalogController.class, method = "list")
 @ConditionalOnServerRole
 @ConditionalOnBooleanProperty("hephaestus.mcp.enabled")
-class ListPracticesTool implements McpTool {
+public class ListPracticesTool implements McpTool {
 
-    static final int PAGE_SIZE = 40;
+    public static final int PAGE_SIZE = 40;
 
     private static final String INPUT_SCHEMA = """
             {"type": "object", "additionalProperties": false,
@@ -115,7 +115,7 @@ class ListPracticesTool implements McpTool {
     }
 
     /** One page of the practices. A page past the end is empty and has no more. */
-    static Result page(List<Practice> rows, int page) {
+    public static Result page(List<Practice> rows, int page) {
         int from = (int) Math.min((long) page * PAGE_SIZE, rows.size());
         int to = Math.min(from + PAGE_SIZE, rows.size());
         return new Result(rows.subList(from, to), page, to < rows.size());
@@ -141,9 +141,9 @@ class ListPracticesTool implements McpTool {
                         mode.workCopyInEffect()));
     }
 
-    record Result(List<Practice> practices, int page, boolean hasMore) {}
+    public record Result(List<Practice> practices, int page, boolean hasMore) {}
 
-    record Practice(
+    public record Practice(
             String slug,
             @Nullable String name,
             String kind,
@@ -158,5 +158,5 @@ class ListPracticesTool implements McpTool {
      * A page holds whether a copy posts on the work, not the practice's own switch: 40 practices must fit the result
      * budget. get_practice holds the practice's own switch.
      */
-    record FeedbackMode(@Nullable String override, String effective, String source, boolean workCopyInEffect) {}
+    public record FeedbackMode(@Nullable String override, String effective, String source, boolean workCopyInEffect) {}
 }

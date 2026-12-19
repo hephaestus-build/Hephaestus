@@ -7,7 +7,7 @@ public class PracticeReviewPreconditionRequiredException extends RuntimeExceptio
     @Serial
     private static final long serialVersionUID = 1L;
 
-    PracticeReviewPreconditionRequiredException() {
+    public PracticeReviewPreconditionRequiredException() {
         super("The If-Match header must contain the current ETag of the practice review settings.");
     }
 }

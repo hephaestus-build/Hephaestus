@@ -100,7 +100,7 @@ public class PublicReviewEligibility {
     }
 
     /** After destination policy, the plan uses this same per-problem exclusion on the work and in private. */
-    Set<UUID> answeredProblems(ReviewJob job, List<AdmittedResultSnapshot> results, Instant asOf) {
+    public Set<UUID> answeredProblems(ReviewJob job, List<AdmittedResultSnapshot> results, Instant asOf) {
         var candidates = new HashMap<Long, List<UUID>>();
         for (var result : results) {
             Long developer = result.candidate().developerId();

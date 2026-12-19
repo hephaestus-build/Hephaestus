@@ -7,7 +7,7 @@ public class StalePracticeReviewSettingsException extends RuntimeException {
     @Serial
     private static final long serialVersionUID = 1L;
 
-    StalePracticeReviewSettingsException() {
+    public StalePracticeReviewSettingsException() {
         super("The practice review settings changed after you loaded them. Reload and try again.");
     }
 }

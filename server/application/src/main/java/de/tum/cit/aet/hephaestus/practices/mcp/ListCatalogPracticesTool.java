@@ -25,7 +25,7 @@ import tools.jackson.databind.json.JsonMapper;
 @McpToolFor(controller = CatalogAdoptionController.class, method = "list")
 @ConditionalOnServerRole
 @ConditionalOnBooleanProperty("hephaestus.mcp.enabled")
-class ListCatalogPracticesTool implements McpTool {
+public class ListCatalogPracticesTool implements McpTool {
 
     private static final String OUTPUT_SCHEMA = """
             {"type": "object", "required": ["practices"], "additionalProperties": false,
@@ -73,9 +73,9 @@ class ListCatalogPracticesTool implements McpTool {
         return McpTools.result(new Result(rows));
     }
 
-    record Result(List<Practice> practices) {}
+    public record Result(List<Practice> practices) {}
 
-    record Practice(
+    public record Practice(
             String slug,
             String name,
             String kind,

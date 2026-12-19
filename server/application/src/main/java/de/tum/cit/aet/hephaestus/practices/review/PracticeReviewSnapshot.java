@@ -14,7 +14,7 @@ import org.jspecify.annotations.Nullable;
  * <p>Every field is serialized even when null: null means "inherit the fleet default", so clearing
  * an override is a real change and must show in the diff rather than look like an absent key.
  */
-record PracticeReviewSnapshot(
+public record PracticeReviewSnapshot(
         @Nullable Boolean deliverToMerged,
         @Nullable Integer cooldownMinutes,
         @Nullable WorkspaceReviewScope reviewScope,
@@ -24,7 +24,7 @@ record PracticeReviewSnapshot(
         boolean workCopyEnabled,
         Map<String, List<String>> generatedPaths)
         implements ConfigAuditSnapshot {
-    boolean sameRolloutPolicyAs(PracticeReviewSnapshot other) {
+    public boolean sameRolloutPolicyAs(PracticeReviewSnapshot other) {
         return (Objects.equals(deliverToMerged, other.deliverToMerged)
                 && Objects.equals(reviewScope, other.reviewScope)
                 && Objects.equals(deliveryStatus, other.deliveryStatus)
@@ -33,7 +33,7 @@ record PracticeReviewSnapshot(
                 && Objects.equals(generatedPaths, other.generatedPaths));
     }
 
-    static PracticeReviewSnapshot of(
+    public static PracticeReviewSnapshot of(
             PracticeReviewPolicy s, WorkspaceReviewScope scope, Map<String, List<String>> generatedPaths) {
         return new PracticeReviewSnapshot(
                 s.deliverToMerged(),

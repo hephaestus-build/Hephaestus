@@ -36,7 +36,7 @@ public record ProxyAttempt(
         DRAFT_REPORT
     }
 
-    static ProxyAttempt of(AttemptJwt token) {
+    public static ProxyAttempt of(AttemptJwt token) {
         return new ProxyAttempt(
                 switch (token.kind()) {
                     case REVIEW -> Caller.REVIEW;

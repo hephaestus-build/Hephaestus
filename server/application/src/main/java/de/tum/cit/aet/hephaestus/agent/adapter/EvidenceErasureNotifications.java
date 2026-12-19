@@ -18,7 +18,7 @@ import org.springframework.stereotype.Component;
 @Component
 public class EvidenceErasureNotifications implements DisposableBean {
 
-    static final String CHANNEL = "evidence_erasure";
+    public static final String CHANNEL = "evidence_erasure";
     static final String APPLICATION_NAME = "hephaestus-evidence-erasure";
     private static final Logger log = LoggerFactory.getLogger(EvidenceErasureNotifications.class);
     private static final int WAIT_MILLIS = 10_000;

@@ -92,8 +92,7 @@ class ResultAdmissionControllerTest extends BaseUnitTest {
                 mock(ResultCorrections.class));
 
         assertThatThrownBy(() -> controller.admitResults(
-                        new SealResultsRequestDTO(3, UUID.randomUUID(), id, 0),
-                        new JobTokenAuthentication(ProxyIdentity.of(jwt), jwt.scopes())))
+                        new SealResultsRequestDTO(3, UUID.randomUUID(), id, 0), JobTokens.signedIn(jwt)))
                 .isInstanceOf(AuthorityRefusedException.class);
         verifyNoInteractions(answers);
     }
@@ -115,8 +114,7 @@ class ResultAdmissionControllerTest extends BaseUnitTest {
                 answers, mock(AttemptCaptureFailures.class), serverErrors, authority, mock(ResultCorrections.class));
 
         assertThatThrownBy(() -> controller.admitResults(
-                        new SealResultsRequestDTO(3, UUID.randomUUID(), jwt.id(), 0),
-                        new JobTokenAuthentication(ProxyIdentity.of(jwt), jwt.scopes())))
+                        new SealResultsRequestDTO(3, UUID.randomUUID(), jwt.id(), 0), JobTokens.signedIn(jwt)))
                 .isInstanceOf(AuthorityRefusedException.class);
         verify(answers).admit(any(), any(), any());
         verifyNoInteractions(serverErrors);
@@ -139,7 +137,7 @@ class ResultAdmissionControllerTest extends BaseUnitTest {
         // The runner keeps its result when a check fails, so the failure is no terminal error of the attempt.
         assertThatThrownBy(() -> controller.checkResult(
                         new AdmissionRequestDTO(3, UUID.randomUUID(), jwt.id(), 0, List.of(), List.of(), null),
-                        new JobTokenAuthentication(ProxyIdentity.of(jwt), jwt.scopes())))
+                        JobTokens.signedIn(jwt)))
                 .isSameAs(failure);
         verifyNoInteractions(serverErrors);
     }
@@ -158,8 +156,7 @@ class ResultAdmissionControllerTest extends BaseUnitTest {
                 answers, mock(AttemptCaptureFailures.class), serverErrors, authority, mock(ResultCorrections.class));
 
         assertThatThrownBy(() -> controller.admitResults(
-                        new SealResultsRequestDTO(3, UUID.randomUUID(), jwt.id(), 0),
-                        new JobTokenAuthentication(ProxyIdentity.of(jwt), jwt.scopes())))
+                        new SealResultsRequestDTO(3, UUID.randomUUID(), jwt.id(), 0), JobTokens.signedIn(jwt)))
                 .isSameAs(refused);
         verify(authority).endRefused(new AgentRunFence(LEASE, 1L, 1), refused);
         verifyNoInteractions(serverErrors);
@@ -198,8 +195,7 @@ class ResultAdmissionControllerTest extends BaseUnitTest {
                 now,
                 now.plusSeconds(60),
                 now.plusSeconds(30));
-        var identity = ProxyIdentity.of(jwt);
-        var authentication = new JobTokenAuthentication(identity, jwt.scopes());
+        var authentication = JobTokens.signedIn(jwt);
         when(answers.admit(eq(new ResultAdmissionService.AdmissionIdentity(id, 1L, 0, LEASE)), eq(request), any()))
                 .thenThrow(conflict);
         assertThatThrownBy(() -> new ResultAdmissionController(
@@ -234,7 +230,7 @@ class ResultAdmissionControllerTest extends BaseUnitTest {
                 now.plusSeconds(30));
         when(answers.admit(eq(new ResultAdmissionService.AdmissionIdentity(id, 1L, 0, LEASE)), eq(request), any()))
                 .thenThrow(new UncheckedIOException(new IOException("disk temporarily unavailable")));
-        var authentication = new JobTokenAuthentication(ProxyIdentity.of(jwt), jwt.scopes());
+        var authentication = JobTokens.signedIn(jwt);
         assertThatThrownBy(() -> new ResultAdmissionController(
                                 answers,
                                 failures,

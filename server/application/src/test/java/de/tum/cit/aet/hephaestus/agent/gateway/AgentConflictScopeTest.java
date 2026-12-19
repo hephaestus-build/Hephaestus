@@ -40,7 +40,7 @@ class AgentConflictScopeTest extends BaseUnitTest {
     @Test
     void shouldAnswerAVersionConflictOnceOnEveryAgentRoute() {
         var controllers = ApplicationClasses.annotatedWith(RestController.class).stream()
-                .filter(controller -> controller.getPackageName().startsWith("de.tum.cit.aet.hephaestus.agent"))
+                .filter(controller -> controller.getPackageName().contains(".agent"))
                 .toList();
 
         assertThat(controllers)

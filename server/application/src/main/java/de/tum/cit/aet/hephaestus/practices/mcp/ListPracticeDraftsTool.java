@@ -25,9 +25,9 @@ import tools.jackson.databind.json.JsonMapper;
 @McpToolFor(controller = PracticeDraftController.class, method = "list")
 @ConditionalOnServerRole
 @ConditionalOnBooleanProperty("hephaestus.mcp.enabled")
-class ListPracticeDraftsTool implements McpTool {
+public class ListPracticeDraftsTool implements McpTool {
 
-    static final int PAGE_SIZE = 40;
+    public static final int PAGE_SIZE = 40;
 
     private static final String INPUT_SCHEMA = """
             {"type": "object", "additionalProperties": false,
@@ -84,7 +84,7 @@ class ListPracticeDraftsTool implements McpTool {
     }
 
     /** One page of the drafts. A page past the end is empty and has no more. */
-    static Result page(List<Draft> rows, int page) {
+    public static Result page(List<Draft> rows, int page) {
         int from = (int) Math.min((long) page * PAGE_SIZE, rows.size());
         int to = Math.min(from + PAGE_SIZE, rows.size());
         return new Result(rows.subList(from, to), page, to < rows.size());
@@ -95,8 +95,8 @@ class ListPracticeDraftsTool implements McpTool {
                 draft.slug(), draft.name(), draft.kind(), draft.groupSlug(), draft.versionNumber(), draft.versionId());
     }
 
-    record Result(List<Draft> drafts, int page, boolean hasMore) {}
+    public record Result(List<Draft> drafts, int page, boolean hasMore) {}
 
-    record Draft(
+    public record Draft(
             String slug, String name, String kind, @Nullable String groupSlug, int versionNumber, String versionId) {}
 }

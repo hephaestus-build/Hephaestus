@@ -10,19 +10,19 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /** The rows around a team project: what no route writes yet is written with SQL, and every effect is read back. */
-final class TeamProjectRows {
+public final class TeamProjectRows {
 
     private final JdbcTemplate jdbc;
 
-    TeamProjectRows(JdbcTemplate jdbc) {
+    public TeamProjectRows(JdbcTemplate jdbc) {
         this.jdbc = jdbc;
     }
 
-    void teamMentoring(long workspace, boolean enabled) {
+    public void teamMentoring(long workspace, boolean enabled) {
         jdbc.update("UPDATE workspace SET team_mentor_enabled = ? WHERE id = ?", enabled, workspace);
     }
 
-    UUID team(long workspace, String name, long... accounts) {
+    public UUID team(long workspace, String name, long... accounts) {
         UUID team = UUID.randomUUID();
         jdbc.update(
                 "INSERT INTO project_team(id, workspace_id, name, created_at) VALUES (?, ?, ?, now())",
@@ -69,7 +69,7 @@ final class TeamProjectRows {
                 account));
     }
 
-    long item(long workspace, UUID team) {
+    public long item(long workspace, UUID team) {
         return Objects.requireNonNull(jdbc.queryForObject(
                 "INSERT INTO team_item(workspace_id, team_id, kind, created_at) VALUES (?, ?, 'team.board', now())"
                         + " RETURNING id",
