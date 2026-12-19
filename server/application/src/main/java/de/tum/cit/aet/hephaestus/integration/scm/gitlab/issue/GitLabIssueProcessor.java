@@ -363,8 +363,11 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
             return new GitLabItemWrite.Skipped<>();
         }
         // A stored result also starts a read of the notes. Keep a hidden issue out of that path.
-        if (existingOpt.isPresent() && existingOpt.get().isHiddenAsConfidential()
-                && (updatedAt == null || ProviderStateVersion.cannotReplace(updatedAt, existingOpt.get().getUpdatedAt()))) {
+        if (existingOpt.isPresent()
+                && existingOpt.get().isHiddenAsConfidential()
+                && (updatedAt == null
+                        || ProviderStateVersion.cannotReplace(
+                                updatedAt, existingOpt.get().getUpdatedAt()))) {
             return new GitLabItemWrite.Skipped<>();
         }
         if (existingOpt.isPresent()
@@ -444,7 +447,9 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
                     nativeId)) {
                 return new GitLabItemWrite.HeldByAnother<>();
             }
-            return issue.isHiddenAsConfidential() ? new GitLabItemWrite.Skipped<>() : new GitLabItemWrite.Stored<>(issue);
+            return issue.isHiddenAsConfidential()
+                    ? new GitLabItemWrite.Skipped<>()
+                    : new GitLabItemWrite.Stored<>(issue);
         }
         issue.setProvider(repository.getProvider());
 

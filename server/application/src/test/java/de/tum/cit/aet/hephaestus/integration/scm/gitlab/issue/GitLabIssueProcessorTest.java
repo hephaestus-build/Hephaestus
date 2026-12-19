@@ -208,7 +208,8 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
 
             assertThat(purged).isTrue();
             verify(issueRepository)
-                    .tombstoneConfidentialIssue(eq(REPO_ID), eq(ISSUE_IID), eq(PROVIDER_ID), eq(RAW_ISSUE_ID), any(), any());
+                    .tombstoneConfidentialIssue(
+                            eq(REPO_ID), eq(ISSUE_IID), eq(PROVIDER_ID), eq(RAW_ISSUE_ID), any(), any());
         }
 
         @Test
@@ -806,7 +807,8 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
 
             assertThat(purged).isFalse();
             verify(issueRepository)
-                    .tombstoneConfidentialIssue(eq(REPO_ID), eq(ISSUE_IID), eq(PROVIDER_ID), eq(RAW_ISSUE_ID), any(), any());
+                    .tombstoneConfidentialIssue(
+                            eq(REPO_ID), eq(ISSUE_IID), eq(PROVIDER_ID), eq(RAW_ISSUE_ID), any(), any());
             verify(issueRepository, never()).tombstoneIssuesByRepositoryIdAndNumbers(any(), any(), any());
         }
 

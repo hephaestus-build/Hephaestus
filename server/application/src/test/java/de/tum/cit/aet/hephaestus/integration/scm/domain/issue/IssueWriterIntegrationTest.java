@@ -49,8 +49,7 @@ class IssueWriterIntegrationTest extends BaseIntegrationTest {
         var repo = repository(IdentityProviderType.GITLAB);
         var original = repo.snapshot(101, UPDATED, 7);
         assertThat(writer.writeReusableNumber(original).applied()).isTrue();
-        assertThat(issues.tombstoneConfidentialIssue(
-                        repo.repositoryId(), 42, repo.providerId(), 101, UPDATED, UPDATED))
+        assertThat(issues.tombstoneConfidentialIssue(repo.repositoryId(), 42, repo.providerId(), 101, UPDATED, UPDATED))
                 .isOne();
 
         var refused = writer.writeReusableNumber(repo.snapshot(102, UPDATED.plusSeconds(1), 0));

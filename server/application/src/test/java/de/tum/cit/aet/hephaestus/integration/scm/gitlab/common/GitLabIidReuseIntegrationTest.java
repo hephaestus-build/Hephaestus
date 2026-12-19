@@ -246,7 +246,8 @@ class GitLabIidReuseIntegrationTest extends BaseIntegrationTest {
             issues.processFromSync(confidentialSync(ITEM_A, CREATED.plusSeconds(120)), syncContext());
 
             for (long offset : List.of(90L, 120L)) {
-                var result = issues.processFromSync(issueSync(ITEM_A, TITLE_A, CREATED.plusSeconds(offset)), syncContext());
+                var result =
+                        issues.processFromSync(issueSync(ITEM_A, TITLE_A, CREATED.plusSeconds(offset)), syncContext());
                 assertThat(result).isInstanceOf(GitLabItemWrite.Skipped.class);
                 assertThat(row("ISSUE").deletedAt()).isNotNull();
             }
