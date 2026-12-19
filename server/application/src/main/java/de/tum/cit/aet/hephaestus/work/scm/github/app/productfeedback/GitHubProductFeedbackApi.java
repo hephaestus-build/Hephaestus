@@ -61,7 +61,7 @@ final class GitHubProductFeedbackApi {
                                 .withRedirects(HttpRedirects.DONT_FOLLOW)))
                 .baseUrl(apiBaseUrl)
                 .defaultHeader(HttpHeaders.ACCEPT, "application/vnd.github+json")
-                .defaultHeader(ScmApiVersion.GITHUB_HEADER, ScmApiVersion.GITHUB)
+                .defaultHeaders(ScmApiVersion::applyToGitHub)
                 .build();
     }
 

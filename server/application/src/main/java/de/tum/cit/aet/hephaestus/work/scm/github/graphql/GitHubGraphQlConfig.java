@@ -176,7 +176,7 @@ public class GitHubGraphQlConfig {
                 .baseUrl(GITHUB_GRAPHQL_URL)
                 .defaultHeader(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
                 .defaultHeader(HttpHeaders.ACCEPT, MediaType.APPLICATION_JSON_VALUE)
-                .defaultHeader(ScmApiVersion.GITHUB_HEADER, ScmApiVersion.GITHUB)
+                .defaultHeaders(ScmApiVersion::applyToGitHub)
                 .exchangeStrategies(strategies)
                 // Outermost, so it sees the answer after every retry.
                 .filter(credentialRefusalFilter)

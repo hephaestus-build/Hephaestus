@@ -161,7 +161,7 @@ public class GitHubRepositorySyncService {
             var identity = restClient
                     .get()
                     .uri("/repositories/{id}", nativeId)
-                    .header(ScmApiVersion.GITHUB_HEADER, ScmApiVersion.GITHUB)
+                    .headers(ScmApiVersion::applyToGitHub)
                     .headers(headers -> headers.setBearerAuth(graphQlClientProvider.getToken(scopeId)))
                     .retrieve()
                     .bodyToMono(RepositoryIdentity.class)

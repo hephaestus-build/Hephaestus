@@ -62,7 +62,7 @@ public class GitHubRestRateLimitSeeder {
                 .clientConnector(new ReactorClientHttpConnector(httpClient))
                 .baseUrl(GITHUB_API_BASE_URL)
                 .defaultHeader(HttpHeaders.ACCEPT, "application/vnd.github+json")
-                .defaultHeader(ScmApiVersion.GITHUB_HEADER, ScmApiVersion.GITHUB)
+                .defaultHeaders(ScmApiVersion::applyToGitHub)
                 .build();
     }
 

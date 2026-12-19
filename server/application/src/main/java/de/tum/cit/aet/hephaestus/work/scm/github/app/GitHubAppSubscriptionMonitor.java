@@ -65,7 +65,7 @@ class GitHubAppSubscriptionMonitor {
         this.api = builder.requestFactory(factory)
                 .baseUrl(apiBaseUrl)
                 .defaultHeader(HttpHeaders.ACCEPT, "application/vnd.github+json")
-                .defaultHeader(ScmApiVersion.GITHUB_HEADER, ScmApiVersion.GITHUB)
+                .defaultHeaders(ScmApiVersion::applyToGitHub)
                 .build();
         Gauge.builder(GitHubMetrics.GITHUB_APP_SUBSCRIPTION_DRIFT, latest, GitHubAppSubscriptionMonitor::extra)
                 .description("Number of GitHub App webhook subscriptions that differ from the manifest")

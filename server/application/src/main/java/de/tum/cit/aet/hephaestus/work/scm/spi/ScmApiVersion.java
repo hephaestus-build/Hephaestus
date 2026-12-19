@@ -1,9 +1,12 @@
 package de.tum.cit.aet.hephaestus.work.scm.spi;
 
-/** The API version for every GitHub client, including release checks and contributor lists. */
-public final class ScmApiVersion {
-    public static final String GITHUB_HEADER = "X-GitHub-Api-Version";
-    public static final String GITHUB = "2022-11-28";
+import org.springframework.http.HttpHeaders;
 
+/** Applies the provider API version to both client defaults and individual requests. */
+public final class ScmApiVersion {
     private ScmApiVersion() {}
+
+    public static void applyToGitHub(HttpHeaders headers) {
+        headers.set("X-GitHub-Api-Version", "2022-11-28");
+    }
 }

@@ -200,7 +200,7 @@ public class GitHubWebhookRedelivery {
                 .requestFactory(factory)
                 .baseUrl(apiBaseUrl)
                 .defaultHeader(HttpHeaders.ACCEPT, "application/vnd.github+json")
-                .defaultHeader(ScmApiVersion.GITHUB_HEADER, ScmApiVersion.GITHUB)
+                .defaultHeaders(ScmApiVersion::applyToGitHub)
                 .build();
         this.requested = outcome(meterRegistry, "requested");
         this.refused = outcome(meterRegistry, "refused");

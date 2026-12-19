@@ -136,7 +136,7 @@ public class GitHubAccessReader {
             var response = restClient
                     .get()
                     .uri("/orgs/{org}/teams/{team}/repos/{owner}/{repo}", organization, teamSlug, owner, repository)
-                    .header(ScmApiVersion.GITHUB_HEADER, ScmApiVersion.GITHUB)
+                    .headers(ScmApiVersion::applyToGitHub)
                     // Without this media type GitHub answers a team with access with an empty 204.
                     .header("Accept", "application/vnd.github.v3.repository+json")
                     .headers(headers -> headers.setBearerAuth(tokens.getToken(scopeId)))
@@ -185,7 +185,7 @@ public class GitHubAccessReader {
             return Optional.ofNullable(restClient
                     .get()
                     .uri(uri, variables)
-                    .header(ScmApiVersion.GITHUB_HEADER, ScmApiVersion.GITHUB)
+                    .headers(ScmApiVersion::applyToGitHub)
                     .headers(headers -> headers.setBearerAuth(tokens.getToken(scopeId)))
                     .retrieve()
                     .bodyToMono(type)
@@ -204,7 +204,7 @@ public class GitHubAccessReader {
             var response = restClient
                     .get()
                     .uri(uri, variables)
-                    .header(ScmApiVersion.GITHUB_HEADER, ScmApiVersion.GITHUB)
+                    .headers(ScmApiVersion::applyToGitHub)
                     .headers(headers -> headers.setBearerAuth(tokens.getToken(scopeId)))
                     .retrieve()
                     .toBodilessEntity()
