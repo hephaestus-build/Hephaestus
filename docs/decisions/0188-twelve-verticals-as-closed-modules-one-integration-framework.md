@@ -78,6 +78,7 @@ Full closure is not enforced yet. These lists hold what the move left, and the d
 | `hidden-types.txt` | Each use of a type that its closed module does not expose |
 | `mentor-callers.txt` | Each class of an open vertical that depends on the Mentor |
 | `moved-repository-uses.txt`, `moved-entity-uses.txt`, `moved-table-reads.txt` | Each use of another module's rows that the move exposed |
+| `moved-jpql-reads.txt` | Each entity that a JPQL query of another module names |
 | `moved-internal-uses.txt` | Each use of a type that an open vertical does not publish in its root package or in a named interface |
 | `moved-cycle-modules.txt` | Each closed module that shares a cycle with an open one |
 | `moved-spi-implementations.txt` | Each class that implements another module's SPI outside an adapter package |

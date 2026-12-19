@@ -27,6 +27,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.Function;
+import java.util.function.UnaryOperator;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import javax.sql.DataSource;
@@ -48,7 +49,8 @@ import org.springframework.jdbc.core.simple.JdbcClient;
  * earlier reads are listed in {@code legacy-native-table-reads.txt}. Reads that first crossed a boundary when accounts
  * and operations split out are in {@code split-native-table-reads.txt}. The ten-owner move (ADR 0188) exposed the reads in
  * {@code moved-table-reads.txt}. Only that list may hold a read that touches a mentoring module, and no change can
- * extend it.
+ * extend it. JPQL names entities instead of tables, and the compiler does not see them in a string, so those reads have
+ * their own list, {@code moved-jpql-reads.txt}.
  */
 class TableOwnershipArchTest extends HephaestusArchitectureTest {
     private static final Path SOURCES = Path.of("src/main/java");
@@ -118,6 +120,36 @@ class TableOwnershipArchTest extends HephaestusArchitectureTest {
                 counted(crossing.stream().filter(Read::touchesMentoring).toList()));
     }
 
+    /** A path such as {@code c.workspace.slug} follows a mapped association, which the entity boundary already lists. */
+    @Test
+    void shouldReadNoEntityOfAnotherModuleInJpql() throws IOException {
+        var modules = ModulithVerificationTest.applicationModules();
+        var owners = TableOwners.byEntity(modules);
+        Map<String, List<String>> compiled = new TreeMap<>();
+        for (var module : modules) {
+            for (JavaClass type : module.getBasePackage().stream().toList())
+                compiled.computeIfAbsent(type.getName().replaceAll("\\$.*", ""), outer -> new ArrayList<>())
+                        .addAll(annotationJpql(type));
+        }
+        var reads = new ArrayList<Read>();
+        try (var paths = Files.walk(SOURCES)) {
+            for (Path source :
+                    paths.filter(path -> path.toString().endsWith(".java")).toList()) {
+                String type =
+                        SOURCES.relativize(source).toString().replace('/', '.').replace(".java", "");
+                var module = modules.getModuleByType(type);
+                if (module.isEmpty()) continue;
+                var inSource = SourceSql.statements(SourceSql.withoutQueryAnnotations(Files.readString(source)));
+                reads.addAll(entityReads(
+                        module.get().getIdentifier().toString(),
+                        type,
+                        sites(inSource, compiled.getOrDefault(type, List.of())),
+                        owners));
+            }
+        }
+        LegacyBoundaryBaseline.assertMatches("moved-jpql-reads", counted(reads));
+    }
+
     private record Read(String module, String type, String table, String owner) {
         boolean touchesMentoring() {
             return MentoringModules.touches(module, owner);
@@ -166,6 +198,26 @@ class TableOwnershipArchTest extends HephaestusArchitectureTest {
                 .containsExactly(
                         "practices ConstantQueries reads conversation_entry of conversation x2",
                         "practices ConstantQueries reads relationship of relationship x5");
+    }
+
+    @Test
+    void shouldFindAnEntityOfAnotherModuleInEveryFormOfJpql() {
+        var owners = Map.of("Review", "reviews", "Result", "reviews", "Feedback", "mentor");
+        var compiled = annotationJpql(classesWithTests.get(EntityQueries.class));
+        assertThat(compiled).as("a native query is not JPQL").hasSize(4);
+        assertThat(counted(entityReads("mentor", "EntityQueries", compiled, owners)))
+                .as(
+                        "a list, a join on a condition, a subquery, a bulk change and a count query; never a path or a table")
+                .containsExactly(
+                        "mentor EntityQueries reads Result of reviews x3",
+                        "mentor EntityQueries reads Review of reviews x3");
+        assertThat(counted(entityReads(
+                        "mentor",
+                        "Fixture",
+                        SourceSql.statements("entities.createQuery(\"SELECT r FROM \" + \"Review r\", Review.class)"),
+                        owners)))
+                .as("a query that an entity manager creates")
+                .containsExactly("mentor Fixture reads Review of reviews x1");
     }
 
     @Test
@@ -260,6 +312,14 @@ class TableOwnershipArchTest extends HephaestusArchitectureTest {
                 .toList();
     }
 
+    private static List<String> annotationJpql(JavaClass type) {
+        return type.getMethods().stream()
+                .filter(method -> method.isAnnotatedWith(Query.class)
+                        && !method.getAnnotationOfType(Query.class).nativeQuery())
+                .flatMap(method -> SourceSql.annotationSql(method, false).stream())
+                .toList();
+    }
+
     private static List<String> annotationSql(JavaClass type) {
         return type.getMethods().stream()
                 .flatMap(method -> SourceSql.annotationSql(method, true).stream())
@@ -270,6 +330,24 @@ class TableOwnershipArchTest extends HephaestusArchitectureTest {
     private interface QueriesThroughARepository extends Repository<Object, Long> {
         @Query(value = "SELECT 1", nativeQuery = true)
         int one();
+    }
+
+    @SuppressWarnings({"unused", "UnusedNestedClass", "UnusedMethod"}) // Read by ArchUnit only.
+    private interface EntityQueries extends Repository<Object, Long> {
+        @Query(
+                "SELECT f FROM Feedback f, Review r JOIN Result s ON s.id = f.resultId JOIN f.review v WHERE v.id = r.id")
+        List<Object> joined();
+
+        @Query("UPDATE Feedback f SET f.state = 'READY' WHERE EXISTS (SELECT 1 FROM Result r WHERE r.id = f.resultId)")
+        void change();
+
+        @Query(
+                value = "SELECT f FROM Feedback f JOIN FETCH f.review",
+                countQuery = "SELECT count(r) FROM Review r JOIN Result s ON s.review = r JOIN Review o ON o.id = s.id")
+        List<Object> page();
+
+        @Query(value = "SELECT * FROM Review", nativeQuery = true)
+        List<Object> sql();
     }
 
     private static final String TABLE = "relationship";
@@ -351,6 +429,21 @@ class TableOwnershipArchTest extends HephaestusArchitectureTest {
 
     /** The reads of other modules' tables in one source file, from its string literals and text blocks. */
     private static List<Read> reads(String module, String type, List<String> statements, Map<String, String> owners) {
+        return reads(module, type, statements, owners, table -> table.toLowerCase(Locale.ROOT));
+    }
+
+    /** An entity name is case-sensitive, which tells it apart from a table, a path and prose. */
+    private static List<Read> entityReads(
+            String module, String type, List<String> statements, Map<String, String> owners) {
+        return reads(module, type, statements, owners, UnaryOperator.identity());
+    }
+
+    private static List<Read> reads(
+            String module,
+            String type,
+            List<String> statements,
+            Map<String, String> owners,
+            UnaryOperator<String> name) {
         var violations = new ArrayList<Read>();
         for (String sql : statements) {
             Matcher keywords = KEYWORD.matcher(sql);
@@ -359,7 +452,7 @@ class TableOwnershipArchTest extends HephaestusArchitectureTest {
                 int from = keywords.end();
                 boolean more = true;
                 while (more && listed.region(from, sql.length()).lookingAt()) {
-                    String table = listed.group(1).toLowerCase(Locale.ROOT);
+                    String table = name.apply(listed.group(1));
                     String owner = owners.get(table);
                     if (owner != null && !owner.equals(module)) violations.add(new Read(module, type, table, owner));
                     more = listed.group(2) != null;
