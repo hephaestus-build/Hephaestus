@@ -5,8 +5,10 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.Objects;
 import java.util.UUID;
 import org.jspecify.annotations.NonNull;
+import org.springframework.modulith.NamedInterface;
 
 /** Identity of the retained set to seal; candidates can only enter through per-practice staging. */
+@NamedInterface(name = "admission", propagate = false)
 public record SealResultsRequestDTO(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int contractVersion,
         @NonNull UUID reviewId,

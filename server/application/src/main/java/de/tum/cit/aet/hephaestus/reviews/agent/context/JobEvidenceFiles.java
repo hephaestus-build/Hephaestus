@@ -64,6 +64,7 @@ import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataAccessException;
+import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.TransactionException;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -71,6 +72,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 @Component
+@NamedInterface(name = "evidence", propagate = false)
 public class JobEvidenceFiles implements SandboxResultListener {
     private static final Logger log = LoggerFactory.getLogger(JobEvidenceFiles.class);
 

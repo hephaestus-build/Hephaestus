@@ -38,6 +38,7 @@
             "mentor::spi",
             "observability",
             "reviews",
+            "reviews::jobs",
             "reviews::review",
             "reviews::spi",
             "workspaces",

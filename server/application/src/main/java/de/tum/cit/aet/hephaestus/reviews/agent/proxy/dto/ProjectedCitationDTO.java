@@ -4,8 +4,10 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.CitationProof;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import org.jspecify.annotations.Nullable;
+import org.springframework.modulith.NamedInterface;
 
 @JsonInclude(JsonInclude.Include.ALWAYS)
+@NamedInterface(name = "admission", propagate = false)
 public record ProjectedCitationDTO(
         String sourceKind,
         @Nullable String sourcePath,

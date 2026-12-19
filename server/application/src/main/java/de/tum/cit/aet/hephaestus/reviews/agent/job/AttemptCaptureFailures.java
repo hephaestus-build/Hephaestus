@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.reviews.agent.handler.ResultAdmissionService.Ad
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.work.integration.core.spi.CheckoutUnverifiedException;
 import java.time.Instant;
+import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -20,6 +21,7 @@ import tools.jackson.databind.ObjectMapper;
  */
 @Component
 @ConditionalOnAgentRuntime
+@NamedInterface(name = "jobs", propagate = false)
 public class AttemptCaptureFailures {
     private final ReviewJobRepository jobs;
     private final AgentRuns runs;

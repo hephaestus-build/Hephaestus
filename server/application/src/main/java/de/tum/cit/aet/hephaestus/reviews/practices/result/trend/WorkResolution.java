@@ -33,6 +33,7 @@ public record WorkResolution(List<Work> cleanWork, @Nullable Instant resolvedAt,
      * One practice's opportunities since a horizon, bundled once and read by every piece of feedback about
      * the practice, so a page with several cards on one practice bundles its work once rather than per card.
      */
+    @NamedInterface(name = "result", propagate = false)
     public static final class Opportunities {
 
         private final List<EvidenceOpportunity> oldestFirst;

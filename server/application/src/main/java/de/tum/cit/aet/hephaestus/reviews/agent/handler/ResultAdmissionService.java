@@ -36,6 +36,7 @@ import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
+import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -49,6 +50,7 @@ import tools.jackson.databind.node.ObjectNode;
 @Service
 @ConditionalOnServerRole
 @Slf4j
+@NamedInterface(name = "admission", propagate = false)
 public class ResultAdmissionService {
     public static final String INADMISSIBLE_REASON_CODE = "inadmissible_results";
     public static final String INTERRUPTED_AFTER_ADMISSION =
@@ -373,6 +375,7 @@ public class ResultAdmissionService {
      *
      * @param deadline when the run ends whatever its lease; null for none
      */
+    @NamedInterface(name = "admission", propagate = false)
     public record Composing(
             ReviewJob job,
             AdmissionIdentity identity,
@@ -421,11 +424,13 @@ public class ResultAdmissionService {
         return isAdmitted(job) && citationAttempt(job) != job.getAttempt();
     }
 
+    @NamedInterface(name = "admission", propagate = false)
     public record AdmissionIdentity(UUID jobId, long workspaceId, int attempt, UUID runId) {}
 
     /** A practice that an attempt's seal or staging withheld, as the job's capture keeps it for the answer. */
     public record Withheld(String practiceSlug, String itemId, String reason) {}
 
+    @NamedInterface(name = "admission", propagate = false)
     public static class StaleAttemptException extends RuntimeException {
         @Serial
         private static final long serialVersionUID = 1L;
@@ -439,6 +444,7 @@ public class ResultAdmissionService {
         }
     }
 
+    @NamedInterface(name = "admission", propagate = false)
     public static class PublicHistoryRefusedException extends RuntimeException {
         @Serial
         private static final long serialVersionUID = 1L;

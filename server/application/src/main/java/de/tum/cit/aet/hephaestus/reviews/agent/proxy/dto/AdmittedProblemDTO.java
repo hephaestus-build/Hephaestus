@@ -6,8 +6,10 @@ import de.tum.cit.aet.hephaestus.reviews.practices.spi.Severity;
 import java.util.List;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
+import org.springframework.modulith.NamedInterface;
 
 @JsonInclude(JsonInclude.Include.ALWAYS)
+@NamedInterface(name = "admission", propagate = false)
 public record AdmittedProblemDTO(
         UUID id,
         Severity severity,
