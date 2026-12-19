@@ -20,9 +20,9 @@ import org.springframework.web.reactive.function.client.WebClientResponseExcepti
 
 /**
  * Whether a failure is an outage that the same work survives when it runs again: a dropped connection, a provider
- * that answers 5xx, 429 or 408 or a rate limit, or a database that is down, busy or rolled the transaction back. A
- * retry of such a failure logs at WARN; the final verdict logs at ERROR (docs/contributor/structured-logging.mdx §
- * Retries).
+ * that answers 5xx, 429 or 408 or a rate limit, an exception that is a {@link TransientFailure}, or a database that
+ * is down, busy or rolled the transaction back. A retry of such a failure logs at WARN; the final verdict logs at
+ * ERROR (docs/contributor/structured-logging.mdx § Retries).
  */
 public final class TransientFailures {
 
@@ -36,7 +36,8 @@ public final class TransientFailures {
     public static boolean isTransient(Throwable failure) {
         Set<Throwable> seen = new HashSet<>();
         for (Throwable cause = failure; cause != null && seen.add(cause); cause = cause.getCause()) {
-            if (cause instanceof SocketException
+            if (cause instanceof TransientFailure
+                    || cause instanceof SocketException
                     || cause instanceof SocketTimeoutException
                     || cause instanceof UnknownHostException
                     || cause instanceof SQLTransientException

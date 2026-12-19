@@ -76,6 +76,9 @@ public class ResilienceConfig {
                 .waitDurationInOpenState(Duration.ofSeconds(30))
                 // Allow 3 calls in HALF_OPEN state to test if service recovered
                 .permittedNumberOfCallsInHalfOpenState(3)
+                // A test call can end without a result, such as at a rate limit. Without this bound, three of them
+                // would refuse every later call.
+                .maxWaitDurationInHalfOpenState(Duration.ofMinutes(1))
                 // Minimum calls required before calculating failure rate
                 .minimumNumberOfCalls(5)
                 // Automatically transition from OPEN to HALF_OPEN after wait duration
