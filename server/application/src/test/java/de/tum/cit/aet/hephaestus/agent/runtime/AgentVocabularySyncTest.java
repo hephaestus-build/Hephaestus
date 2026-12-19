@@ -2,6 +2,8 @@ package de.tum.cit.aet.hephaestus.agent.runtime;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.practices.review.admission.candidate.CandidateLimits;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.io.IOException;
@@ -9,8 +11,10 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
@@ -19,6 +23,8 @@ class AgentVocabularySyncTest extends BaseUnitTest {
     private static final Path CONTRACT = resolveRepoFile("docker/agents/practice-scripts/lib/core/contract.ts");
 
     private static final Path ORCHESTRATOR = resolveResource("agent/pi-orchestrator.md");
+
+    private static final Path RUNNER = resolveResource("agent/pi-runner.ts");
 
     @Test
     void shouldBoundSummariesAlikeInRunnerAndAdmission() throws IOException {
@@ -41,6 +47,23 @@ class AgentVocabularySyncTest extends BaseUnitTest {
                 .as("CANDIDATE_LIMITS.prerequisiteWords is declared in lib/contract.ts")
                 .isTrue();
         assertThat(Integer.parseInt(matcher.group(1))).isEqualTo(CandidateLimits.PREREQUISITE_WORDS);
+    }
+
+    @Test
+    void shouldAllowChangeBasesOnTheKindsThatAdmissionAccepts() throws IOException {
+        Matcher matcher = Pattern.compile("\\bCHANGE_KINDS: ReadonlySet<string> = new Set\\(\\[([^\\]]*)]\\)")
+                .matcher(Files.readString(RUNNER, StandardCharsets.UTF_8));
+        assertThat(matcher.find())
+                .as("CHANGE_KINDS is declared in pi-runner.ts")
+                .isTrue();
+        Set<String> runner = Pattern.compile("\"([^\"]+)\"")
+                .matcher(matcher.group(1))
+                .results()
+                .map(kind -> kind.group(1))
+                .collect(Collectors.toSet());
+        assertThat(runner)
+                .as("pi-runner.ts CHANGE_KINDS vs ScmItemEvents.CHANGES")
+                .isEqualTo(ScmItemEvents.CHANGES.stream().map(ItemKind::value).collect(Collectors.toSet()));
     }
 
     @Test
