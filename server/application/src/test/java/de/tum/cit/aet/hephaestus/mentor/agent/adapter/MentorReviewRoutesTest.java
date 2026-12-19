@@ -1,0 +1,238 @@
+package de.tum.cit.aet.hephaestus.mentor.agent.adapter;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelPin;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelRoute;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelTarget;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelAdmission;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelRoutes;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUse;
+import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
+import de.tum.cit.aet.hephaestus.mentor.spi.FrozenRoute;
+import de.tum.cit.aet.hephaestus.mentor.spi.ModelCatalog;
+import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
+import de.tum.cit.aet.hephaestus.mentor.spi.RouteAdmission;
+import de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.TeamAiReviewCheck;
+import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
+import java.util.Optional;
+import java.util.UUID;
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+
+/**
+ * The model route of a sealed review's mentor work (RV3 § 3, V19), and the course policy for team work (12-01): a
+ * team's review routes only to the course-approved model, and any other model is refused before any call.
+ */
+@Tag("unit")
+class MentorReviewRoutesTest {
+    private static final long WORKSPACE = 3L;
+    private static final long ACCOUNT = 7L;
+    private static final SealedReviewRef REVIEW = new SealedReviewRef(
+            WORKSPACE, UUID.fromString("8a3f0f4c-7d0e-4c55-9d43-1b2d9f2f4a10"), UUID.randomUUID(), "admission");
+    private static final ReviewScope PERSON = new ReviewScope.Personal(ACCOUNT);
+    private static final ReviewScope.Team TEAM = new ReviewScope.Team(WORKSPACE, UUID.randomUUID());
+    private static final ReviewScope.WorkPlace PLACE = new ReviewScope.WorkPlace(WORKSPACE, 5L);
+
+    private final RunModelRoutes modelRoutes = mock(RunModelRoutes.class);
+    private final RunModelAdmission models = mock(RunModelAdmission.class);
+    private final TeamAiReviewCheck teamAi = mock(TeamAiReviewCheck.class);
+    private final MentorReviewRoutes routes = new MentorReviewRoutes(modelRoutes, models, teamAi);
+    private final ModelRoute personal = route(UsageFundingSource.WORKSPACE, 11L, 12L);
+    private final ModelRoute workspace = route(UsageFundingSource.WORKSPACE, 21L, 22L);
+
+    @BeforeEach
+    void setUp() {
+        when(teamAi.permits(WORKSPACE, REVIEW.reviewId())).thenReturn(true);
+        routesPersonTo(personal);
+        when(modelRoutes.route(WORKSPACE, RunModelUse.PRACTICE_REVIEW, null)).thenReturn(Optional.of(workspace));
+    }
+
+    /** A person's review routes to the model that their own review job would use, within their AI choice. */
+    @Test
+    void shouldAdmitAPersonsReviewOnTheirOwnRoute() {
+        assertThat(routes.admitReview(PERSON, REVIEW)).isEqualTo(admitted(ModelCatalog.WORKSPACE, 11L, 12L));
+    }
+
+    /** A work place has no member, so its review takes the workspace's own model, in its own workspace only. */
+    @Test
+    void shouldAdmitAWorkPlacesReviewOnTheWorkspacesModel() {
+        assertThat(routes.admitReview(PLACE, REVIEW)).isEqualTo(admitted(ModelCatalog.WORKSPACE, 21L, 22L));
+        assertThat(routes.admitReview(new ReviewScope.WorkPlace(WORKSPACE + 1, 5L), REVIEW))
+                .isEqualTo(new RouteAdmission.Refused("NO_ROUTE"));
+    }
+
+    /**
+     * A workspace may bind the instance's model, and the workspace still pays: the route freezes the instance's catalog,
+     * and only that catalog's model with these ids still routes.
+     */
+    @Test
+    void shouldFreezeTheInstanceCatalogForAnInstanceModelThatTheWorkspacePaysFor() {
+        routesPersonTo(route(UsageFundingSource.INSTANCE, 11L, 12L));
+
+        assertThat(routes.admitReview(PERSON, REVIEW)).isEqualTo(admitted(ModelCatalog.INSTANCE, 11L, 12L));
+        assertThat(routes.routes(PERSON, REVIEW, frozen(ModelCatalog.INSTANCE, 11L, 12L)))
+                .isTrue();
+        assertThat(routes.routes(PERSON, REVIEW, frozen(ModelCatalog.WORKSPACE, 11L, 12L)))
+                .as("the workspace's model with the same ids")
+                .isFalse();
+    }
+
+    /** A team's review on the course-approved model is admitted on that model. */
+    @Test
+    void shouldAdmitATeamsReviewOnlyOnTheCourseApprovedModel() {
+        when(modelRoutes.isTeamModel(WORKSPACE, workspace.target())).thenReturn(true);
+
+        assertThat(routes.admitReview(TEAM, REVIEW)).isEqualTo(admitted(ModelCatalog.WORKSPACE, 21L, 22L));
+    }
+
+    /**
+     * Course policy: a team's review whose review model is not the course-approved one is refused at admission, so its
+     * attempt ends NOT_ADMITTED and no model is called; a frozen route to that model routes no longer.
+     */
+    @Test
+    void shouldRefuseATeamsReviewOnAModelTheCourseDidNotApprove() {
+        when(modelRoutes.isTeamModel(WORKSPACE, workspace.target())).thenReturn(false);
+
+        assertThat(routes.admitReview(TEAM, REVIEW)).isEqualTo(new RouteAdmission.Refused("NOT_TEAM_MODEL"));
+        assertThat(routes.routes(TEAM, REVIEW, frozen(ModelCatalog.WORKSPACE, 21L, 22L)))
+                .isFalse();
+    }
+
+    /** A team of another workspace has no route, even on a model that this workspace's course approved. */
+    @Test
+    void shouldRefuseATeamOfAnotherWorkspace() {
+        when(modelRoutes.isTeamModel(WORKSPACE, workspace.target())).thenReturn(true);
+
+        assertThat(routes.admitReview(new ReviewScope.Team(WORKSPACE + 1, TEAM.teamId()), REVIEW))
+                .isEqualTo(new RouteAdmission.Refused("NOT_TEAM_MODEL"));
+    }
+
+    /** Team work that no team AI rule permits is refused for every scope before any route is read. */
+    @Test
+    void shouldRefuseTeamWorkThatNoTeamAiRulePermitsBeforeItReadsARoute() {
+        when(teamAi.permits(WORKSPACE, REVIEW.reviewId())).thenReturn(false);
+
+        assertThat(routes.admitReview(PERSON, REVIEW)).isEqualTo(new RouteAdmission.Refused("TEAM_AI_NOT_PERMITTED"));
+        assertThat(routes.admitReview(TEAM, REVIEW)).isEqualTo(new RouteAdmission.Refused("TEAM_AI_NOT_PERMITTED"));
+        assertThat(routes.admitReview(PLACE, REVIEW)).isEqualTo(new RouteAdmission.Refused("TEAM_AI_NOT_PERMITTED"));
+        assertThat(routes.routes(PERSON, REVIEW, frozen(ModelCatalog.WORKSPACE, 11L, 12L)))
+                .isFalse();
+        verify(modelRoutes, never()).route(anyLong(), any(), any());
+    }
+
+    /** A person with no permitted model, a model that is gone, or a route that names no model, has no route. */
+    @Test
+    void shouldRefuseAPersonWithNoUsableRoute() {
+        routesPersonTo(null);
+        assertThat(routes.admitReview(PERSON, REVIEW)).isEqualTo(new RouteAdmission.Refused("NO_ROUTE"));
+
+        routesPersonTo(personal);
+        when(models.pinIfAvailable(personal)).thenReturn(Optional.empty());
+        assertThat(routes.admitReview(PERSON, REVIEW)).isEqualTo(new RouteAdmission.Refused("NO_ROUTE"));
+
+        var unnamed = new ModelRoute(
+                WORKSPACE, 5L, UsageFundingSource.WORKSPACE, DataHandlingTier.IN_HOUSE, ModelTarget.NONE);
+        when(models.pinIfAvailable(unnamed)).thenReturn(Optional.of(pin(5L)));
+        routesPersonTo(unnamed);
+        assertThat(routes.admitReview(PERSON, REVIEW)).isEqualTo(new RouteAdmission.Refused("NO_ROUTE"));
+    }
+
+    /** The review still routes only to the model, connection, catalog and workspace that its attempt froze. */
+    @Test
+    void shouldStillRouteOnlyToTheFrozenModel() {
+        assertThat(routes.routes(PERSON, REVIEW, frozen(ModelCatalog.WORKSPACE, 11L, 12L)))
+                .isTrue();
+        assertThat(routes.routes(PERSON, REVIEW, frozen(ModelCatalog.WORKSPACE, 99L, 12L)))
+                .as("another model")
+                .isFalse();
+        assertThat(routes.routes(PERSON, REVIEW, frozen(ModelCatalog.WORKSPACE, 11L, 99L)))
+                .as("another connection")
+                .isFalse();
+        assertThat(routes.routes(
+                        PERSON, REVIEW, FrozenRoute.workspace(WORKSPACE + 1, ModelCatalog.WORKSPACE, 11L, 12L)))
+                .as("another workspace")
+                .isFalse();
+        assertThat(routes.routes(
+                        PERSON,
+                        REVIEW,
+                        new FrozenRoute(
+                                FrozenRoute.Payer.PERSONAL_PURSE,
+                                null,
+                                ModelCatalog.INSTANCE,
+                                11L,
+                                12L,
+                                new FrozenRoute.PersonalTerms(DataHandlingTier.IN_HOUSE, 1L, 32_000, 2_048))))
+                .as("a route that the person's own purse pays for")
+                .isFalse();
+    }
+
+    /**
+     * P2-1: the send fence and the commit ask whether the review still routes to the frozen model. A narrowed AI
+     * choice that no longer reaches it, a repointed binding, a disabled model, or a team AI rule turned off all answer
+     * no, so no call is made.
+     */
+    @Test
+    void shouldStillRouteOnlyWhileEveryRuleStillReachesTheFrozenModel() {
+        var frozen = frozen(ModelCatalog.WORKSPACE, 11L, 12L);
+        assertThat(routes.routes(PERSON, REVIEW, frozen)).isTrue();
+
+        routesPersonTo(null);
+        assertThat(routes.routes(PERSON, REVIEW, frozen))
+                .as("a narrowed choice that reaches no model")
+                .isFalse();
+
+        routesPersonTo(route(UsageFundingSource.WORKSPACE, 31L, 32L));
+        assertThat(routes.routes(PERSON, REVIEW, frozen))
+                .as("a choice or binding now on another model")
+                .isFalse();
+
+        routesPersonTo(personal);
+        when(models.pinIfAvailable(personal)).thenReturn(Optional.empty());
+        assertThat(routes.routes(PERSON, REVIEW, frozen))
+                .as("a disabled model or connection")
+                .isFalse();
+
+        when(models.pinIfAvailable(personal)).thenReturn(Optional.of(pin(11L)));
+        when(teamAi.permits(WORKSPACE, REVIEW.reviewId())).thenReturn(false);
+        assertThat(routes.routes(PERSON, REVIEW, frozen))
+                .as("the team AI rule turned off")
+                .isFalse();
+    }
+
+    private void routesPersonTo(@Nullable ModelRoute route) {
+        when(modelRoutes.route(WORKSPACE, RunModelUse.PRACTICE_REVIEW, ACCOUNT)).thenReturn(Optional.ofNullable(route));
+    }
+
+    private ModelRoute route(UsageFundingSource scope, long model, long connection) {
+        var route = new ModelRoute(
+                WORKSPACE,
+                model,
+                scope,
+                DataHandlingTier.IN_HOUSE,
+                new ModelTarget(scope, connection, model, scope == UsageFundingSource.WORKSPACE ? WORKSPACE : null));
+        when(models.pinIfAvailable(route)).thenReturn(Optional.of(pin(model)));
+        return route;
+    }
+
+    private static ModelPin pin(long model) {
+        return new ModelPin("anthropic-messages", "upstream-" + model, 32_000, 2_048, null);
+    }
+
+    private static FrozenRoute frozen(ModelCatalog catalog, long model, long connection) {
+        return FrozenRoute.workspace(WORKSPACE, catalog, model, connection);
+    }
+
+    private static RouteAdmission admitted(ModelCatalog catalog, long model, long connection) {
+        return new RouteAdmission.Admitted(frozen(catalog, model, connection));
+    }
+}

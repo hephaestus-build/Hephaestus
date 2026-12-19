@@ -316,7 +316,7 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
         // A new instance starts silenced, and so does the test database; these tests assert what is posted.
         silencedBefore = settings.get().isSilentModeEngaged();
         silence(false);
-        // The route port stands for the workspace's practice review model, which MentorReviewRouteAdapterTest covers.
+        // The route port stands for the workspace's practice review model, which MentorReviewRoutesTest covers.
         ReviewRouteAdmission routes = new ReviewRouteAdmission() {
             @Override
             public RouteAdmission admitReview(ReviewScope scope, SealedReviewRef review) {

@@ -152,9 +152,6 @@ de.tum.cit.aet.hephaestus.aimodels.agent.proxy.MentorReviewCallAdapter -> de.tum
 # Callers of mentor.spi.ReviewModelCalls$Prompt. Cut them before their module closes.
 de.tum.cit.aet.hephaestus.aimodels.agent.proxy.MentorReviewCallAdapter -> de.tum.cit.aet.hephaestus.mentor.spi.ReviewModelCalls$Prompt x14
 
-# Callers of mentor.spi.ReviewRouteAdmission. Cut them before their module closes.
-de.tum.cit.aet.hephaestus.aimodels.agent.config.MentorReviewRouteAdapter -> de.tum.cit.aet.hephaestus.mentor.spi.ReviewRouteAdmission x1
-
 # Callers of mentor.spi.ReviewScope. Cut them before their module closes.
 de.tum.cit.aet.hephaestus.aimodels.agent.config.MentorReviewRouteAdapter -> de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope x5
 
@@ -167,15 +164,6 @@ de.tum.cit.aet.hephaestus.aimodels.agent.proxy.ProxyRequestPolicy -> de.tum.cit.
 
 # Callers of mentor.spi.ReviewScope$WorkPlace. Cut them before their module closes.
 de.tum.cit.aet.hephaestus.aimodels.agent.config.MentorReviewRouteAdapter -> de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope$WorkPlace x2
-
-# Callers of mentor.spi.RouteAdmission. Cut them before their module closes.
-de.tum.cit.aet.hephaestus.aimodels.agent.config.MentorReviewRouteAdapter -> de.tum.cit.aet.hephaestus.mentor.spi.RouteAdmission x1
-
-# Callers of mentor.spi.RouteAdmission$Admitted. Cut them before their module closes.
-de.tum.cit.aet.hephaestus.aimodels.agent.config.MentorReviewRouteAdapter -> de.tum.cit.aet.hephaestus.mentor.spi.RouteAdmission$Admitted x1
-
-# Callers of mentor.spi.RouteAdmission$Refused. Cut them before their module closes.
-de.tum.cit.aet.hephaestus.aimodels.agent.config.MentorReviewRouteAdapter -> de.tum.cit.aet.hephaestus.mentor.spi.RouteAdmission$Refused x2
 
 # Callers of mentor.spi.SealedReviewRef. Cut them before their module closes.
 de.tum.cit.aet.hephaestus.aimodels.agent.config.MentorReviewRouteAdapter -> de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef x12
