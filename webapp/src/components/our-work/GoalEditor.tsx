@@ -58,8 +58,8 @@ export function GoalEditor({ state, onSave, onForget }: GoalEditorProps) {
 					Your goal
 				</h2>
 				<p className="text-sm text-muted-foreground">
-					What you want to get better at, in your own words. Only you can see it. Hephaestus can use
-					it to help you, and never shows it to a workspace or a team.
+					What you want to get better at, in your own words. Only you can see it. Hephaestus saves
+					your goal, but does not use it in answers or reviews yet.
 				</p>
 			</div>
 			{state.status === "loading" && (
@@ -147,8 +147,7 @@ function GoalForm({
 							<InfoIcon />
 							<AlertTitle>You forgot your goal</AlertTitle>
 							<AlertDescription>
-								Hephaestus removed its words and no longer uses them. To set a goal again, write a
-								new one.
+								Hephaestus removed its words. To set a goal again, write a new one.
 							</AlertDescription>
 						</Alert>
 					)}
@@ -203,8 +202,8 @@ function GoalForm({
 					<AlertDialogHeader>
 						<AlertDialogTitle>Forget your goal?</AlertDialogTitle>
 						<AlertDialogDescription>
-							Hephaestus removes its words from your account and stops using them. You cannot undo
-							this. To set a goal again, write a new one.
+							Hephaestus removes its words from your account. You cannot undo this. To set a goal
+							again, write a new one.
 						</AlertDialogDescription>
 					</AlertDialogHeader>
 					<AlertDialogFooter>
