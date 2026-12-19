@@ -120,7 +120,7 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
         rows.teamMentoring(ws, true);
         team = rows.team(ws, Objects.requireNonNull(data.member(ws).getId()));
         at = Instant.now().truncatedTo(ChronoUnit.SECONDS).minusSeconds(3600);
-        shown = data.result(scm, ResultOutcome.NOT_MET, at);
+        shown = data.operationalResult(scm, ResultOutcome.NOT_MET, at);
         ofTeam = data.result(data.onOtherWork(scm), ResultOutcome.NOT_MET, at.minusSeconds(60), at.plusSeconds(60));
         rows.readBy(ofTeam.getReviewId(), team);
     }

@@ -99,6 +99,15 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
             @Param("readableTeams") String readableTeams,
             @Param("endedReviews") String endedReviews);
 
+    /** A finding visible in Practice reviews. With no teams, only operational results qualify. */
+    @Query(value = """
+        SELECT r.* FROM result r WHERE r.id=:id AND r.workspace_id=:workspaceId AND\s""" + TeamAudience.STAFF_RESULT, nativeQuery = true)
+    Optional<Result> findForStaff(
+            @Param("id") UUID id,
+            @Param("workspaceId") long workspaceId,
+            @Param("readableTeams") String readableTeams,
+            @Param("endedReviews") String endedReviews);
+
     List<Result> findByWorkspaceIdAndReviewIdOrderByRecordedAtAscIdAsc(long workspaceId, UUID reviewId);
 
     /** An item's results, newest first, without those of a team review: a team's content reads only on its routes. */

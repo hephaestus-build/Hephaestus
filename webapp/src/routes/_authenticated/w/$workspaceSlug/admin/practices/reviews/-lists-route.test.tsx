@@ -297,7 +297,7 @@ describe("practice review list routes", () => {
 		const { resultUrls } = recordRequests();
 
 		renderRouteAtWithRouter("/w/acme/admin/practices/reviews/results");
-		await screen.findByText("No observations yet", undefined, ROUTE_RENDER_WAIT);
+		await screen.findByText("No observations listed", undefined, ROUTE_RENDER_WAIT);
 
 		expect(resultUrls.at(-1)?.searchParams.get("sort")).toBeNull();
 	});

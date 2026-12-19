@@ -110,7 +110,7 @@ class TeamReviewFeedbackReadersIntegrationTest extends BaseIntegrationTest {
         rows.teamMentoring(ws, true);
         team = rows.team(ws, Objects.requireNonNull(data.member(ws).getId()));
         var at = Instant.now().truncatedTo(ChronoUnit.SECONDS).minusSeconds(3600);
-        shown = data.result(scm, ResultOutcome.NOT_MET, at);
+        shown = data.operationalResult(scm, ResultOutcome.NOT_MET, at);
         teamWork = data.onOtherWork(scm);
         ofTeam = data.result(teamWork, ResultOutcome.NOT_MET, at.plusSeconds(60));
         rows.readBy(ofTeam.getReviewId(), team);

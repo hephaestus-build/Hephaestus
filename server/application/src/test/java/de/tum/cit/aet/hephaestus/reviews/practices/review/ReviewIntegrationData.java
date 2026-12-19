@@ -193,6 +193,24 @@ public class ReviewIntegrationData {
         return result(s, outcome, at, at);
     }
 
+    /** A staff-visible control that can still name a person, as an operational review can. */
+    @Transactional
+    public Result operationalResult(Scenario s, ResultOutcome outcome, Instant at) {
+        return result(
+                s,
+                outcome,
+                at,
+                at,
+                "version-" + UUID.randomUUID(),
+                new HostCoverage(true, List.of(), 1, 0, 0, List.of()),
+                ReviewStatus.COMPLETE,
+                null,
+                null,
+                true,
+                null,
+                ReviewAudience.OPERATIONAL);
+    }
+
     @Transactional
     public Result result(Scenario s, ResultOutcome outcome, Instant orderedAt, Instant recordedAt) {
         return result(s, outcome, orderedAt, recordedAt, "version-" + UUID.randomUUID());
@@ -252,7 +270,8 @@ public class ReviewIntegrationData {
                 null,
                 kinds,
                 true,
-                null);
+                null,
+                ReviewAudience.PERSONAL);
     }
 
     private Result result(
@@ -264,7 +283,19 @@ public class ReviewIntegrationData {
             HostCoverage coverage,
             ReviewStatus status,
             @Nullable ReviewStopReason reason) {
-        return result(s, outcome, orderedAt, recordedAt, itemVersion, coverage, status, reason, null, true, null);
+        return result(
+                s,
+                outcome,
+                orderedAt,
+                recordedAt,
+                itemVersion,
+                coverage,
+                status,
+                reason,
+                null,
+                true,
+                null,
+                ReviewAudience.PERSONAL);
     }
 
     /** A review setup of the scenario's workspace. */
@@ -295,7 +326,8 @@ public class ReviewIntegrationData {
                 null,
                 null,
                 withPerson,
-                setup);
+                setup,
+                ReviewAudience.PERSONAL);
     }
 
     /** A result that names no person, such as a scan's result for a file. */
@@ -312,7 +344,8 @@ public class ReviewIntegrationData {
                 null,
                 null,
                 false,
-                null);
+                null,
+                ReviewAudience.PERSONAL);
     }
 
     private Result result(
@@ -326,7 +359,8 @@ public class ReviewIntegrationData {
             @Nullable ReviewStopReason reason,
             @Nullable Set<SourceKind> declaredSources,
             boolean withPerson,
-            @Nullable UUID setup) {
+            @Nullable UUID setup,
+            ReviewAudience audience) {
         @Nullable Long person = withPerson ? s.account().getId() : null;
         var review = Review.builder()
                 .id(UUID.randomUUID())
@@ -337,7 +371,7 @@ public class ReviewIntegrationData {
                 .kind(ReviewKind.ITEM)
                 .origin(ReviewOrigin.REQUEST)
                 .versionKind(ReviewVersionKind.ITEM_REVISION)
-                .audience(ReviewAudience.PERSONAL)
+                .audience(audience)
                 .requestedById(s.account().getId())
                 .status(status)
                 .itemVersion(itemVersion)

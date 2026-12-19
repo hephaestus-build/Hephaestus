@@ -124,7 +124,7 @@ class MigratedHistoryReadIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldHideSemanticProblemKeysWhenSourceUseIsRefused() {
-        var result = data.result(scenario, ResultOutcome.NOT_MET, Instant.now());
+        var result = data.operationalResult(scenario, ResultOutcome.NOT_MET, Instant.now());
         migrated(result, Objects.requireNonNull(result.getEvidence()).toString());
         String semanticKey = "private-authentication-credential";
         jdbc.update(
@@ -190,7 +190,7 @@ class MigratedHistoryReadIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldReadMigratedTextAndQuotesAsUnverifiedHistoryWithoutCustodyReceipts() {
-        var result = data.result(scenario, ResultOutcome.NOT_MET, Instant.now());
+        var result = data.operationalResult(scenario, ResultOutcome.NOT_MET, Instant.now());
         var retained = json.createObjectNode();
         retained.set("citations", Objects.requireNonNull(result.getEvidence()).path("citations"));
         migrated(result, retained.toString());
@@ -283,7 +283,7 @@ class MigratedHistoryReadIntegrationTest extends BaseIntegrationTest {
                 "{\"citations\":null,\"openQuestions\":null}"
             })
     void shouldReadAnOlderEvidenceObjectWithoutInventingQuotations(String retained) {
-        var result = data.result(scenario, ResultOutcome.MET, Instant.now());
+        var result = data.operationalResult(scenario, ResultOutcome.MET, Instant.now());
         migrated(result, retained);
         get("/practices/reviews/results/" + result.getId())
                 .expectStatus()
@@ -309,7 +309,7 @@ class MigratedHistoryReadIntegrationTest extends BaseIntegrationTest {
     @ParameterizedTest
     @ValueSource(strings = {"COMPLETE", "UNKNOWN"})
     void shouldRefuseMigratedHistoryAfterAnIdentityInAReadyCopyIsErased(String dependencies) {
-        var result = data.result(scenario, ResultOutcome.MET, Instant.now());
+        var result = data.operationalResult(scenario, ResultOutcome.MET, Instant.now());
         migrated(result, Objects.requireNonNull(result.getEvidence()).toString());
         var copiedPerson = data.member(scenario.workspace().getId());
         var providerId = identity(copiedPerson);
