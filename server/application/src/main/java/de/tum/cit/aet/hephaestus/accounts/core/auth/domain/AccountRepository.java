@@ -268,7 +268,7 @@ public interface AccountRepository extends JpaRepository<Account, Long>, AuditAc
 
     /** Locks active administrators so concurrent demotions cannot both pass the last-admin guard. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("SELECT a FROM Account a WHERE a.appRole = :role AND a.status = :status")
+    @Query("SELECT a FROM Account a WHERE a.appRole = :role AND a.status = :status ORDER BY a.id")
     List<Account> findByAppRoleAndStatusForUpdate(
             @Param("role") Account.AppRole role, @Param("status") Account.Status status);
 
