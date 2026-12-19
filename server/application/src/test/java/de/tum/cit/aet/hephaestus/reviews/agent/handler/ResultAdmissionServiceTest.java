@@ -900,11 +900,14 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
         verify(output).seal(any(), any());
     }
 
-    /** A trial chooses no producer. A scan composes nothing, so its job takes only its observations, with no pin. */
+    /** A trial never gets a producer. A scan composes nothing, so its job takes only its observations, with no pin. */
     @ParameterizedTest
-    @CsvSource({"ITEM, TRIAL, LEGACY,", "SCAN, REQUEST, OBSERVATIONS, SCAN"})
+    @CsvSource({"ITEM, TRIAL, ,", "SCAN, REQUEST, OBSERVATIONS, SCAN"})
     void shouldPublishNoItemSealForATrialOrScan(
-            ReviewKind kind, ReviewOrigin origin, FeedbackProducer producer, @Nullable FeedbackProducerReason reason) {
+            ReviewKind kind,
+            ReviewOrigin origin,
+            @Nullable FeedbackProducer producer,
+            @Nullable FeedbackProducerReason reason) {
         var assignment = sealable();
         when(assignments.review(job))
                 .thenReturn(new ReviewSnapshot(
