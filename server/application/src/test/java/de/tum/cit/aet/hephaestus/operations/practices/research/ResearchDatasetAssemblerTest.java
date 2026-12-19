@@ -29,6 +29,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.lang.reflect.RecordComponent;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.YearMonth;
 import java.util.Arrays;
@@ -314,6 +315,8 @@ class ResearchDatasetAssemblerTest extends BaseUnitTest {
                         new ReviewPracticeRow(
                                 mixedReview, 12L, 32L, "WITHHELD", "free text, not a code", 3, true, 3, 1, 2, 0, 0),
                         new ReviewPracticeRow(
+                                mixedReview, 11L, 31L, "WITHHELD", "CONSENT_WITHHELD", 3, true, 3, 1, 2, 0, 0),
+                        new ReviewPracticeRow(
                                 legacyReview, 11L, 31L, "WITHHELD", "NO_RECORDED_RESULT", null, null, 0, 0, 0, 0, 0)),
                 usage,
                 List.of(new ItemRow(21L, "scm.pull_request"), new ItemRow(22L, "scm.pull_request")),
@@ -471,6 +474,30 @@ class ResearchDatasetAssemblerTest extends BaseUnitTest {
                         new ResponseRow(complete, null, null, AT.plusSeconds(60))))
                 .extracting(ResearchDataset.Response::resolution, ResearchDataset.Response::usefulness)
                 .containsExactly(tuple("ADDRESSED", null), tuple(null, null));
+    }
+
+    @Test
+    void shouldKeepTheDayOfAnAnswerWhenTheDeveloperDisagreesLater() {
+        assertThat(responsesOf(
+                        new ResponseRow(complete, null, "HELPFUL", AT),
+                        new ResponseRow(complete, "DISAGREE", "HELPFUL", AT.plus(Duration.ofDays(1)))))
+                .containsExactly(new ResearchDataset.Response(null, "HELPFUL", ResearchDatasetAssembler.day(AT)));
+    }
+
+    @Test
+    void shouldExportTheSameAnswerToEachPieceOfFeedback() {
+        var dataset = assemble(
+                        key(1),
+                        snapshot(
+                                Map.of(),
+                                List.of(
+                                        new ResponseRow(complete, "ADDRESSED", null, AT),
+                                        new ResponseRow(unsupported, "ADDRESSED", null, AT)),
+                                "NOTHING_NEW"))
+                .dataset();
+
+        assertThat(dataset.feedback().stream().flatMap(piece -> piece.responses().stream()))
+                .hasSize(2);
     }
 
     @Test
@@ -655,12 +682,15 @@ class ResearchDatasetAssemblerTest extends BaseUnitTest {
             assertThat(run.itemsListed()).isEqualTo(1);
             assertThat(run.assignments()).isEqualTo(new ResearchDataset.Assignments(true, 0, 2, 0, 0));
         });
-        var mixedRun = reviewWithScope(dataset, ReviewSubjectScope.INCLUDES_NON_PARTICIPANT)
-                .practices()
-                .getFirst();
-        assertThat(mixedRun.reason()).isEqualTo("UNLISTED_CODE");
-        assertThat(mixedRun.itemsListed()).isNull();
-        assertThat(mixedRun.assignments()).isNull();
+        assertThat(reviewWithScope(dataset, ReviewSubjectScope.INCLUDES_NON_PARTICIPANT)
+                        .practices())
+                .allSatisfy(run -> {
+                    assertThat(run.itemsListed()).isNull();
+                    assertThat(run.assignments()).isNull();
+                })
+                .extracting(ResearchDataset.ReviewPractice::reason)
+                .as("a setting of a person reads as a role that no eligible person holds")
+                .containsExactlyInAnyOrder("UNLISTED_CODE", "ROLE_UNAVAILABLE");
         var legacyRun = reviewWithScope(dataset, ReviewSubjectScope.ASSIGNMENTS_NOT_RECORDED)
                 .practices()
                 .getFirst();

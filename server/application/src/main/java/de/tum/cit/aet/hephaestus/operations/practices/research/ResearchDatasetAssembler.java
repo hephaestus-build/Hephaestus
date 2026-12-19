@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.reviews.practices.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewUsageAttempt;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewUsageSnapshot;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewWithholdings;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -40,7 +41,8 @@ import org.jspecify.annotations.Nullable;
  * can be tested on fixtures alone.
  *
  * <p>Only allow-listed columns are read from the snapshot. Each record kind gets keys from its own
- * domain, and every list is sorted by key so the file reveals no database order.
+ * domain, and the lists are sorted, so the file reveals no database order. Only the responses to a piece of feedback stay
+ * in the order in which the person gave them.
  */
 final class ResearchDatasetAssembler {
 
@@ -389,7 +391,8 @@ final class ResearchDatasetAssembler {
 
     private static ResearchDataset.ReviewPractice reviewPractice(
             ReviewPracticeRow run, boolean wholeReviewFacts, ResearchPseudonyms keys) {
-        String reason = run.reason();
+        // The person whose setting held the practice back can be one who gave no research consent.
+        String reason = ReviewWithholdings.shownToStaff(run.reason());
         ResearchDataset.Assignments assignments = !wholeReviewFacts
                 ? null
                 : run.assignments() == 0

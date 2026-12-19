@@ -293,13 +293,12 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
         legacy(migrated);
         Result current = data.result(course, ResultOutcome.NOT_MET, at);
         UUID piece = feedback(current, "SENTINEL_FEEDBACK_BODY https://sentinel.example");
-        // The developer marked the piece addressed, replaced that with a rating, then disagreed and kept the rating.
-        // The
-        // rows go in newest first, so only the read's order exports them as answered.
+        // The developer marked the piece addressed, replaced that with a rating, then disagreed and kept the
+        // rating. The rows go in newest first, so only the read's order exports them as answered.
         respond(workspace, piece, "DISAGREE", "UNHELPFUL", at.plusSeconds(20));
         respond(workspace, piece, null, "UNHELPFUL", at.plusSeconds(10));
         respond(workspace, piece, "ADDRESSED", null, at.plusSeconds(5));
-        // The disagreement holds later feedback back, as the delivery filter records it.
+        // No code writes this reason now, but stored rows keep it.
         UUID held = feedback(current, "SENTINEL_FEEDBACK_BODY held back");
         jdbc.update(
                 "UPDATE feedback SET state='WITHHELD', stop_reason='REACTED_DISAGREE' WHERE workspace_id=? AND id=?",
