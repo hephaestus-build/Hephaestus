@@ -150,6 +150,22 @@ It preserves the original branch and does not push. A content conflict aborts th
 Inspect any hook or signing failure on the new branch. Correct the cause and retry from the original history.
 Do not resolve package renames by hand.
 
+### Across the ten-owner move
+
+The command needs a target that still has the preparation commit. The squash of #6985 hides that commit on `main`, and the pull request head keeps it.
+
+- `PREP` is `9ff3057ed615e515866a67f3596a23f65f6c8d93`, the last commit with the old names.
+- `MOVED` is `4076cf4785b7f5a7e392b6e923474277df2bc6e0`, the head of #6985.
+
+1. Fetch both and stay on `main`: `git fetch origin main refs/pull/6985/head && git checkout --detach origin/main`.
+2. Put the feature on `PREP` and resolve its content conflicts there: `git rebase --onto PREP <old-base> <feature>`.
+   `<old-base>` is the last commit below the feature.
+3. Return to `main` with `git checkout --detach origin/main`. Then run `vp run move:rebase <feature> MOVED`.
+   Squash a long feature first, because the command replays the move for each commit.
+4. Put the result on `main`: `git rebase --onto origin/main MOVED <feature>-over-move`.
+5. Compare: `git range-diff PREP..<feature> origin/main..<feature>-over-move`. Only packages, imports, paths and grants may differ.
+6. Compile the tests and run the architecture tier. Another commit on `main` can have added a use of an old name.
+
 ## When a list refuses an entry
 
 `vp run gate:architecture-debt` accepts no new entry in a list that can only shrink, with or without a reason.
