@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.mentor.conversation;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.agentruns.runtime.PiRunnerProfile;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationAnswerUses.Outcome;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationAnswerUses.ToolUse;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationUsedSourceDTO.ContextDocument;
@@ -32,7 +33,7 @@ class ConversationAnswerUsesTest {
                 new ToolUse("8", "search_conversation", null),
                 new ToolUse("9", "search_conversation", null));
         var outcomes = uses.stream()
-                .map(use -> new Outcome(use.callId(), use.tool(), false))
+                .map(use -> new Outcome(use.callId(), use.tool(), false, false))
                 .toList();
 
         var used = ConversationAnswerUses.of(true, uses, outcomes, true, true, List.of());
@@ -57,7 +58,7 @@ class ConversationAnswerUsesTest {
     @Test
     void shouldCountOneFileWhenAnInteriorPathSegmentNamesTheSameFile() {
         var uses = List.of(new ToolUse("1", "read", "INDEX.md"), new ToolUse("2", "read", "inputs/../INDEX.md"));
-        var outcomes = List.of(new Outcome("1", "read", false), new Outcome("2", "read", false));
+        var outcomes = List.of(new Outcome("1", "read", false, false), new Outcome("2", "read", false, false));
 
         var used = ConversationAnswerUses.of(true, uses, outcomes, false, false, List.of());
 
@@ -65,11 +66,47 @@ class ConversationAnswerUsesTest {
     }
 
     @Test
+    void shouldCountOneFileWhenTheSandboxOpensItUnderTwoSpellings() {
+        var uses = List.of(
+                new ToolUse("1", "read", "INDEX.md"),
+                new ToolUse("2", "read", "@INDEX.md"),
+                new ToolUse("3", "read", "@/workspace/work/INDEX.md"),
+                new ToolUse("4", "read", "~/notes.md"),
+                new ToolUse("5", "read", PiRunnerProfile.AGENT_HOME + "/notes.md"));
+        var outcomes = uses.stream()
+                .map(use -> new Outcome(use.callId(), use.tool(), false, false))
+                .toList();
+
+        var used = ConversationAnswerUses.of(true, uses, outcomes, false, false, List.of());
+
+        assertThat(used.read()).containsExactly(new ConversationUsedSourceDTO(Kind.FILES, null, 2));
+    }
+
+    @Test
+    void shouldLeaveOutACallWhoseResultWasErased() {
+        var uses =
+                List.of(new ToolUse("1", "search_conversation", null), new ToolUse("2", "search_conversation", null));
+
+        var used = ConversationAnswerUses.of(
+                true,
+                uses,
+                List.of(
+                        new Outcome("1", "search_conversation", false, true),
+                        new Outcome("2", "search_conversation", true, true)),
+                false,
+                false,
+                List.of());
+
+        assertThat(used.read()).isEmpty();
+        assertThat(used.couldNotCheck()).isEmpty();
+    }
+
+    @Test
     void shouldKeepAFailedReadOfADocumentWithNoKnownName() {
         var uses = List.of(new ToolUse("read", "read", "inputs/context/missing.json"));
 
         var used = ConversationAnswerUses.of(
-                true, uses, List.of(new Outcome("read", "read", true)), false, false, List.of());
+                true, uses, List.of(new Outcome("read", "read", true, false)), false, false, List.of());
 
         assertThat(used.read()).isEmpty();
         assertThat(used.couldNotCheck()).containsExactly(new ConversationUsedSourceDTO(Kind.CONTEXT_DOCUMENT, null, 1));
@@ -85,7 +122,7 @@ class ConversationAnswerUsesTest {
         var used = ConversationAnswerUses.of(
                 true,
                 uses,
-                List.of(new Outcome("1", "load_context", true), new Outcome("2", "read", false)),
+                List.of(new Outcome("1", "load_context", true, false), new Outcome("2", "read", false, false)),
                 false,
                 false,
                 List.of());
@@ -104,7 +141,7 @@ class ConversationAnswerUsesTest {
         var uses = List.of(new ToolUse("1", "read", "inputs/context/user.json"));
 
         var used = ConversationAnswerUses.of(
-                true, uses, List.of(new Outcome("1", "bash", false)), false, false, List.of());
+                true, uses, List.of(new Outcome("1", "bash", false, false)), false, false, List.of());
 
         assertThat(used.read()).isEmpty();
         assertThat(used.couldNotCheck())

@@ -265,12 +265,14 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
 
     /**
      * Whether each call of a tool that opens a source ended in an error, for these turns: the turn, the tool call id, the
-     * tool and the error flag. Reads only these fields of the tool results, never their content.
+     * tool, the error flag and whether the result was erased since. An erased result keeps the other fields. Reads only
+     * these fields of the tool results, never their content.
      */
     @Query(value = """
             SELECT r.turn_id AS "turnId", r.payload -> 'message' ->> 'toolCallId' AS "callId",
                    r.payload -> 'message' ->> 'toolName' AS "tool",
-                   COALESCE(r.payload -> 'message' ->> 'isError', 'false') = 'true' AS "error"
+                   COALESCE(r.payload -> 'message' ->> 'isError', 'false') = 'true' AS "error",
+                   r.redacted_at IS NOT NULL AS "erased"
             FROM conversation_entry r
             WHERE r.workspace_id = :workspaceId AND r.conversation_id = :conversationId AND r.turn_id IN (:turnIds)
               AND r.kind = 'TOOL_RESULT'
@@ -331,6 +333,8 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
         String getTool();
 
         boolean getError();
+
+        boolean getErased();
     }
 
     /** One row of {@link #findShownLinkCalls}. */

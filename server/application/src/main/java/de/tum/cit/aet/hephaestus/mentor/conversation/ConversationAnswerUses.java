@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.spi.AnswerSources;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -27,6 +28,9 @@ final class ConversationAnswerUses {
     /** Where the turn's working directory is, as the host names paths in it. */
     private static final String ROOT = "/workspace/work/";
 
+    /** The sandbox's home directory, which a leading {@code ~} names ({@code PiRunnerProfile.AGENT_HOME}). */
+    private static final String HOME = "/tmp/home";
+
     private static final String DOCUMENTS = "inputs/context/";
 
     private ConversationAnswerUses() {}
@@ -34,12 +38,12 @@ final class ConversationAnswerUses {
     /** One stored tool call: its id, its tool and its {@code path} argument, if it has one. */
     record ToolUse(String callId, String tool, @Nullable String path) {}
 
-    /** What one call's result was: an error or not. */
-    record Outcome(String callId, String tool, boolean error) {}
+    /** What one call's result was: an error or not, and whether a deletion erased what it held. */
+    record Outcome(String callId, String tool, boolean error, boolean erased) {}
 
     /**
      * What the answer used. A call whose result the turn did not store is listed under could not check, because nothing
-     * shows that it opened its source.
+     * shows that it opened its source. A call whose result was erased is not listed, because its source is gone.
      *
      * @param recorded whether the turn stored its entries with their tool calls
      * @param uses the turn's calls of {@link #OPENING_TOOLS}, in call order
@@ -58,13 +62,14 @@ final class ConversationAnswerUses {
             List<AnswerSources.Source> sources) {
         List<ConversationAnswerRefDTO> refs = refs(sources);
         if (!recorded) return ConversationAnswerUseDTO.unrecorded(cited, askedFromPage, refs);
-        Map<String, Boolean> failed = new LinkedHashMap<>();
-        for (Outcome outcome : outcomes) failed.put(outcome.callId() + ":" + outcome.tool(), outcome.error());
+        Map<String, Outcome> byCall = new HashMap<>();
+        for (Outcome outcome : outcomes) byCall.put(outcome.callId() + ":" + outcome.tool(), outcome);
         Sources read = new Sources();
         Sources couldNot = new Sources();
         for (ToolUse use : uses) {
-            Boolean error = failed.get(use.callId() + ":" + use.tool());
-            Sources into = error == null || error ? couldNot : read;
+            Outcome outcome = byCall.get(use.callId() + ":" + use.tool());
+            if (outcome != null && outcome.erased()) continue;
+            Sources into = outcome == null || outcome.error() ? couldNot : read;
             switch (use.tool()) {
                 case "load_context" -> into.add(Kind.REPOSITORY, null, repository(use.path()));
                 case "read" -> {
@@ -102,12 +107,15 @@ final class ConversationAnswerUses {
     }
 
     /**
-     * A call's path, relative to the working directory and resolved as the sandbox resolves it, only to count each file
-     * once: {@code INDEX.md} and {@code inputs/../INDEX.md} are one file.
+     * A call's path, resolved as the sandbox resolves it ({@code outsideWorkspace} in {@code pi-agent-sandbox.ts}) and
+     * relative to the working directory when it lies there, only to count each file once: {@code INDEX.md},
+     * {@code @INDEX.md} and {@code inputs/../INDEX.md} are one file.
      */
     private static String path(@Nullable String argument) {
         String path = argument == null ? "" : argument.strip();
-        if (path.startsWith(ROOT)) path = path.substring(ROOT.length());
+        if (path.startsWith("@")) path = path.substring(1);
+        if (path.equals("~") || path.startsWith("~/")) path = HOME + path.substring(1);
+        if (!path.startsWith("/")) path = ROOT + path;
         Deque<String> parts = new ArrayDeque<>();
         // The limit keeps empty parts, which the loop skips, so a trailing slash cannot change the result.
         for (String part : path.split("/", -1)) {
@@ -118,7 +126,8 @@ final class ConversationAnswerUses {
                 parts.addLast(part);
             }
         }
-        return String.join("/", parts);
+        String resolved = "/" + String.join("/", parts);
+        return resolved.startsWith(ROOT) ? resolved.substring(ROOT.length()) : resolved;
     }
 
     /**
