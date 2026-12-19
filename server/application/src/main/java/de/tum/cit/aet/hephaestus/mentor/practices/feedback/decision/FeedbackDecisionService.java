@@ -17,7 +17,7 @@ import de.tum.cit.aet.hephaestus.mentor.practices.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.mentor.practices.feedback.FeedbackSendQueue;
 import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackCheckStage;
 import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackDecisionOutcome;
-import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackState;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.workspaces.practices.spi.FeedbackDestination;
 import java.time.Clock;
 import java.time.Instant;

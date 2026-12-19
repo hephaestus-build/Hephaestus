@@ -1,9 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.agent.handler;
 
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.mentor.practices.spi.TeamFeedbackPort;
-import de.tum.cit.aet.hephaestus.mentor.spi.MentorReviewIntake;
-import de.tum.cit.aet.hephaestus.mentor.spi.TeamReviewIntake;
 import de.tum.cit.aet.hephaestus.reviews.agent.job.FeedbackProducerReason;
 import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobAssignments;
@@ -15,6 +12,9 @@ import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewProducerPin;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewSealed;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewSnapshotQuery;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.SealedReviewHandoff;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.SealedTeamReviewHandoff;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.TeamFeedbackPort;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.TeamResults;
 import de.tum.cit.aet.hephaestus.work.integration.core.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.integration.core.spi.TeamItems;
@@ -74,12 +74,12 @@ public class FeedbackProducerSelection {
     private final FeedbackProducerProperties properties;
     private final ReviewProducerPin pins;
     private final ReviewJobAssignments assignments;
-    private final MentorReviewIntake intake;
+    private final SealedReviewHandoff intake;
     private final ApplicationEventPublisher events;
     private final ReviewSnapshotQuery reviews;
     private final WorkspaceLocks workspaceLocks;
     private final TeamItems teamItems;
-    private final TeamReviewIntake teams;
+    private final SealedTeamReviewHandoff teams;
     private final TeamFeedbackPort teamFeedback;
     private final TeamAiPermission teamAi;
     private final TeamResults teamResults;
@@ -88,12 +88,12 @@ public class FeedbackProducerSelection {
             FeedbackProducerProperties properties,
             ReviewProducerPin pins,
             ReviewJobAssignments assignments,
-            MentorReviewIntake intake,
+            SealedReviewHandoff intake,
             ApplicationEventPublisher events,
             ReviewSnapshotQuery reviews,
             WorkspaceLocks workspaceLocks,
             TeamItems teamItems,
-            TeamReviewIntake teams,
+            SealedTeamReviewHandoff teams,
             TeamFeedbackPort teamFeedback,
             TeamAiPermission teamAi,
             TeamResults teamResults) {
@@ -244,14 +244,14 @@ public class FeedbackProducerSelection {
                         sourceId == null ? Optional.empty() : teamItems.teamOf(job.getWorkspaceId(), sourceId);
                 if (locked.members().isEmpty() || !itemTeam.equals(Optional.of(locked.teamId())))
                     yield observations(FeedbackProducerReason.NO_CURRENT_TEAM);
-                var outcome = teams.admitTeam(new TeamReviewIntake.SealedTeamReview(
+                var outcome = teams.admitTeam(new SealedTeamReviewHandoff.SealedTeamReview(
                         job.getWorkspaceId(),
                         job.getReviewId(),
                         job.getId(),
                         locked.teamId(),
                         admissionDigest,
                         Instant.now()));
-                yield outcome instanceof TeamReviewIntake.TeamAdmission.Admitted
+                yield outcome instanceof SealedTeamReviewHandoff.TeamAdmission.Admitted
                         ? new Choice(FeedbackProducer.TEAM, FeedbackProducerReason.TEAM_BOUND)
                         : observations(FeedbackProducerReason.EVENT_MISMATCH);
             }
@@ -286,7 +286,7 @@ public class FeedbackProducerSelection {
                 .toList();
         if (authors.isEmpty()) return workPlace(job, review, admissionDigest, FeedbackProducerReason.NO_LINKED_AUTHOR);
         if (authors.size() > 1) return workPlace(job, review, admissionDigest, FeedbackProducerReason.SEVERAL_AUTHORS);
-        var outcome = intake.admit(new MentorReviewIntake.SealedReview(
+        var outcome = intake.admit(new SealedReviewHandoff.SealedReview(
                 job.getWorkspaceId(),
                 job.getReviewId(),
                 job.getId(),
@@ -294,13 +294,13 @@ public class FeedbackProducerSelection {
                 admissionDigest,
                 Instant.now()));
         return switch (outcome) {
-            case MentorReviewIntake.Outcome.Admitted ignored ->
+            case SealedReviewHandoff.Outcome.Admitted ignored ->
                 new Choice(FeedbackProducer.MENTOR, FeedbackProducerReason.OWNER_BOUND);
             // The review has an event for another owner already, so the work place's would mismatch too.
-            case MentorReviewIntake.Outcome.Refused(MentorReviewIntake.Refusal refusal)
-            when refusal == MentorReviewIntake.Refusal.EVENT_MISMATCH ->
+            case SealedReviewHandoff.Outcome.Refused(SealedReviewHandoff.Refusal refusal)
+            when refusal == SealedReviewHandoff.Refusal.EVENT_MISMATCH ->
                 new Choice(FeedbackProducer.WORK_PLACE, FeedbackProducerReason.EVENT_MISMATCH);
-            case MentorReviewIntake.Outcome.Refused refused ->
+            case SealedReviewHandoff.Outcome.Refused refused ->
                 workPlace(job, review, admissionDigest, reason(refused.reason()));
         };
     }
@@ -312,7 +312,7 @@ public class FeedbackProducerSelection {
      */
     private Choice workPlace(
             ReviewJob job, ReviewSnapshot review, String admissionDigest, FeedbackProducerReason reason) {
-        var admitted = intake.admitWorkPlace(new MentorReviewIntake.SealedWorkPlaceReview(
+        var admitted = intake.admitWorkPlace(new SealedReviewHandoff.SealedWorkPlaceReview(
                 job.getWorkspaceId(),
                 job.getReviewId(),
                 job.getId(),
@@ -321,12 +321,12 @@ public class FeedbackProducerSelection {
                 Instant.now()));
         return new Choice(
                 FeedbackProducer.WORK_PLACE,
-                admitted instanceof MentorReviewIntake.WorkPlaceAdmission.Admitted
+                admitted instanceof SealedReviewHandoff.WorkPlaceAdmission.Admitted
                         ? reason
                         : FeedbackProducerReason.EVENT_MISMATCH);
     }
 
-    private static FeedbackProducerReason reason(MentorReviewIntake.Refusal refusal) {
+    private static FeedbackProducerReason reason(SealedReviewHandoff.Refusal refusal) {
         return switch (refusal) {
             case OWNER_REFUSED -> FeedbackProducerReason.OWNER_REFUSED;
             case AUTHOR_INACTIVE -> FeedbackProducerReason.AUTHOR_INACTIVE;

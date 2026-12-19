@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.practices.spi;
 
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.FeedbackState;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;

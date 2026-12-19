@@ -2,6 +2,10 @@ package de.tum.cit.aet.hephaestus.reviews.practices.review;
 
 import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.reviews.practices.review.model.Review;
+import jakarta.persistence.criteria.AbstractQuery;
+import jakarta.persistence.criteria.CriteriaBuilder;
+import jakarta.persistence.criteria.Expression;
+import jakarta.persistence.criteria.Predicate;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -32,6 +36,18 @@ public final class TeamContent {
 
     public String endedReviewsParameter() {
         return endedReviewsParameter;
+    }
+
+    /** Inside {@code query}: the review is the {@code TEAM} review of an ended version. */
+    public Predicate endedReview(
+            AbstractQuery<?> query, CriteriaBuilder cb, Expression<UUID> reviewId, Expression<Long> workspaceId) {
+        return TeamReviewCriteria.reviewAmong(query, cb, reviewId, workspaceId, endedReviews);
+    }
+
+    /** Inside {@code query}: the result is from the {@code TEAM} review of an ended version. */
+    public Predicate endedResult(
+            AbstractQuery<?> query, CriteriaBuilder cb, Expression<UUID> resultId, Expression<Long> workspaceId) {
+        return TeamReviewCriteria.resultAmong(query, cb, resultId, workspaceId, endedReviews);
     }
 
     public boolean shows(Review review) {

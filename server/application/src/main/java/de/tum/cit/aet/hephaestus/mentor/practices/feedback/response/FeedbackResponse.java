@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.practices.feedback.response;
 
-import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackResolution;
-import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackUsefulness;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.FeedbackResolution;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.FeedbackUsefulness;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;

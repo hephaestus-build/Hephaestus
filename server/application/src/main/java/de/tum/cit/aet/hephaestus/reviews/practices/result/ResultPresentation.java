@@ -1,10 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.practices.result;
 
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.mentor.practices.feedback.FeedbackVisibilityService;
-import de.tum.cit.aet.hephaestus.mentor.practices.feedback.dto.FeedbackResponseDTO;
-import de.tum.cit.aet.hephaestus.mentor.practices.feedback.dto.OwnFeedbackCopyRefDTO;
-import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.practices.model.EvidenceSources;
 import de.tum.cit.aet.hephaestus.reviews.practices.feedback.dto.OwnFeedbackRefDTO;
 import de.tum.cit.aet.hephaestus.reviews.practices.feedback.dto.ReviewBoundFeedbackDTO;
@@ -27,7 +23,6 @@ import de.tum.cit.aet.hephaestus.reviews.practices.spi.Currentness;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ResultCoverage;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ResultMarkKind;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
@@ -52,7 +47,7 @@ public class ResultPresentation {
     private final ProblemRepository problems;
     private final ProductReferenceQuery references;
     private final ResultCommunicationRepository communication;
-    private final FeedbackVisibilityService visibility;
+    private final ResultFeedback feedback;
     private final JsonMapper json;
 
     public String name(ResultView view) {
@@ -248,12 +243,7 @@ public class ResultPresentation {
                 .toList();
     }
 
-    /**
-     * The developer's own feedback on each of {@code results}, read for all of them at once and keyed by result id. Only
-     * the {@linkplain FeedbackState#VISIBLE_TO_DEVELOPER states the developer may learn of} are read. A withdrawn piece
-     * is left out, as the profile overview and the response guard read it: it accepts no response. A
-     * restore returns it with its earlier response.
-     */
+    /** {@link ResultFeedback#own} for each developer of {@code results}, keyed by result id. */
     public Map<UUID, List<OwnFeedbackRefDTO>> ownFeedback(long workspaceId, Collection<ResultFacts> results) {
         Map<UUID, List<OwnFeedbackRefDTO>> byResult = new HashMap<>();
         results.stream()
@@ -261,44 +251,7 @@ public class ResultPresentation {
                 .collect(Collectors.groupingBy(
                         result -> Objects.requireNonNull(result.developerId()),
                         Collectors.mapping(ResultFacts::id, Collectors.toSet())))
-                .forEach((developer, ids) -> {
-                    var rows = communication.ownFeedback(workspaceId, developer, ids).stream()
-                            .filter(row -> FeedbackState.VISIBLE_TO_DEVELOPER.contains(row.getState()))
-                            .toList();
-                    if (rows.isEmpty()) return;
-                    var feedbackIds = rows.stream()
-                            .map(ResultCommunicationRepository.OwnFeedback::getId)
-                            .distinct()
-                            .toList();
-                    var withdrawn = visibility.withdrawnAt(workspaceId, feedbackIds);
-                    var copies = communication.ownCopies(workspaceId, feedbackIds).stream()
-                            .collect(Collectors.groupingBy(
-                                    ResultCommunicationRepository.OwnCopy::getFeedbackId,
-                                    Collectors.mapping(
-                                            row -> new OwnFeedbackCopyRefDTO(
-                                                    row.getId(),
-                                                    row.getKind(),
-                                                    row.getExternalUrl(),
-                                                    row.getPostedAt()),
-                                            Collectors.toList())));
-                    rows.stream()
-                            .filter(row -> !withdrawn.containsKey(row.getId()))
-                            .forEach(row -> {
-                                var responded = row.getRespondedAt();
-                                var response = responded == null
-                                        ? null
-                                        : new FeedbackResponseDTO(
-                                                row.getResolution(), row.getUsefulness(), row.getComment(), responded);
-                                byResult.computeIfAbsent(row.getResultId(), ignored -> new ArrayList<>())
-                                        .add(new OwnFeedbackRefDTO(
-                                                row.getId(),
-                                                row.getDestination(),
-                                                row.getState(),
-                                                row.getDeliveredAt(),
-                                                response,
-                                                copies.getOrDefault(row.getId(), List.of())));
-                            });
-                });
+                .forEach((developer, ids) -> byResult.putAll(feedback.own(workspaceId, developer, ids)));
         return byResult;
     }
 }

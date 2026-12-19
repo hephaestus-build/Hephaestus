@@ -68,20 +68,6 @@ de.tum.cit.aet.hephaestus.mentor.agent.handler.PublicHistoryReads -> de.tum.cit.
 de.tum.cit.aet.hephaestus.mentor.agent.job.ReviewCompositionContinuation -> de.tum.cit.aet.hephaestus.reviews.agent.adapter.EvidenceReceipts$OriginalCopy x1
 de.tum.cit.aet.hephaestus.mentor.agent.job.ReviewCompositionContinuation$1 -> de.tum.cit.aet.hephaestus.reviews.agent.adapter.EvidenceReceipts$OriginalCopy x7
 
-# Reviews is open and has no interface with reviews.agent.composer.CompositionStop yet.
-de.tum.cit.aet.hephaestus.mentor.agent.composer.CompositionClosing -> de.tum.cit.aet.hephaestus.reviews.agent.composer.CompositionStop x34
-de.tum.cit.aet.hephaestus.mentor.agent.composer.CompositionClosing$Stop -> de.tum.cit.aet.hephaestus.reviews.agent.composer.CompositionStop x5
-de.tum.cit.aet.hephaestus.mentor.agent.composer.CompositionSessions -> de.tum.cit.aet.hephaestus.reviews.agent.composer.CompositionStop x8
-de.tum.cit.aet.hephaestus.mentor.agent.composer.CompositionSessions$ToolResult -> de.tum.cit.aet.hephaestus.reviews.agent.composer.CompositionStop x3
-de.tum.cit.aet.hephaestus.mentor.agent.composer.CompositionSessions$Unavailable -> de.tum.cit.aet.hephaestus.reviews.agent.composer.CompositionStop x3
-de.tum.cit.aet.hephaestus.mentor.agent.composer.ReviewComposeSandboxKind -> de.tum.cit.aet.hephaestus.reviews.agent.composer.CompositionStop x4
-de.tum.cit.aet.hephaestus.mentor.agent.gateway.CompositionController$CloseAnswer -> de.tum.cit.aet.hephaestus.reviews.agent.composer.CompositionStop x3
-de.tum.cit.aet.hephaestus.mentor.agent.gateway.CompositionController$CloseRequest -> de.tum.cit.aet.hephaestus.reviews.agent.composer.CompositionStop x5
-de.tum.cit.aet.hephaestus.mentor.agent.gateway.CompositionController$NextAnswer -> de.tum.cit.aet.hephaestus.reviews.agent.composer.CompositionStop x3
-de.tum.cit.aet.hephaestus.mentor.agent.gateway.CompositionController$StopRequest -> de.tum.cit.aet.hephaestus.reviews.agent.composer.CompositionStop x1
-de.tum.cit.aet.hephaestus.mentor.agent.job.ReviewCompositionClaim -> de.tum.cit.aet.hephaestus.reviews.agent.composer.CompositionStop x1
-de.tum.cit.aet.hephaestus.mentor.agent.job.ReviewCompositionClaim$Decision -> de.tum.cit.aet.hephaestus.reviews.agent.composer.CompositionStop x5
-
 # Reviews is open and has no interface with reviews.agent.context.AttemptCopyReceipts yet.
 de.tum.cit.aet.hephaestus.mentor.agent.composer.WorkPlaceCompositionsAdapter -> de.tum.cit.aet.hephaestus.reviews.agent.context.AttemptCopyReceipts x7
 de.tum.cit.aet.hephaestus.mentor.agent.handler.CompositionAdmissions -> de.tum.cit.aet.hephaestus.reviews.agent.context.AttemptCopyReceipts x4
@@ -356,10 +342,6 @@ de.tum.cit.aet.hephaestus.aimodels.agent.proxy.ScanCallGuard -> de.tum.cit.aet.h
 # Reviews is open and has no interface with reviews.practices.metrics.PracticeTrustMeters yet.
 de.tum.cit.aet.hephaestus.mentor.practices.feedback.FeedbackResponseService -> de.tum.cit.aet.hephaestus.reviews.practices.metrics.PracticeTrustMeters x3
 
-# Reviews is open and has no interface with reviews.practices.profile.OverviewWindow yet.
-de.tum.cit.aet.hephaestus.mentor.practices.weeklydigest.WeeklyDigestFacts -> de.tum.cit.aet.hephaestus.reviews.practices.profile.OverviewWindow x1
-de.tum.cit.aet.hephaestus.mentor.practices.weeklydigest.WeeklyDigestWindow -> de.tum.cit.aet.hephaestus.reviews.practices.profile.OverviewWindow x2
-
 # Reviews is open and has no interface with reviews.practices.profile.ProfileChangeQuery yet.
 de.tum.cit.aet.hephaestus.mentor.practices.weeklydigest.WeeklyDigestFacts -> de.tum.cit.aet.hephaestus.reviews.practices.profile.ProfileChangeQuery x3
 
@@ -368,17 +350,8 @@ de.tum.cit.aet.hephaestus.mentor.practices.weeklydigest.WeeklyDigestChangeKey ->
 de.tum.cit.aet.hephaestus.mentor.practices.weeklydigest.WeeklyDigestDTO -> de.tum.cit.aet.hephaestus.reviews.practices.profile.dto.ProfileChangeDTO x3
 de.tum.cit.aet.hephaestus.mentor.practices.weeklydigest.WeeklyDigestFacts -> de.tum.cit.aet.hephaestus.reviews.practices.profile.dto.ProfileChangeDTO x3
 
-# Reviews is open and has no interface with reviews.practices.result.trend.WorkResolution yet.
-de.tum.cit.aet.hephaestus.mentor.practices.feedback.PreviousPracticePageFeedback -> de.tum.cit.aet.hephaestus.reviews.practices.result.trend.WorkResolution x3
-de.tum.cit.aet.hephaestus.mentor.practices.feedback.page.PracticePageFeedbackBasis -> de.tum.cit.aet.hephaestus.reviews.practices.result.trend.WorkResolution x2
-de.tum.cit.aet.hephaestus.mentor.practices.feedback.page.PracticePageFeedbackService -> de.tum.cit.aet.hephaestus.reviews.practices.result.trend.WorkResolution x4
-de.tum.cit.aet.hephaestus.mentor.practices.feedback.page.PracticePageFeedbackService$Card -> de.tum.cit.aet.hephaestus.reviews.practices.result.trend.WorkResolution x3
-
 # Reviews is open and has no interface with reviews.practices.result.trend.WorkResolution$Opportunities yet.
 de.tum.cit.aet.hephaestus.mentor.practices.feedback.page.PracticePageFeedbackBasis -> de.tum.cit.aet.hephaestus.reviews.practices.result.trend.WorkResolution$Opportunities x2
-
-# Reviews is open and has no interface with reviews.practices.result.trend.WorkResolution$Work yet.
-de.tum.cit.aet.hephaestus.mentor.practices.feedback.page.PracticePageFeedbackService -> de.tum.cit.aet.hephaestus.reviews.practices.result.trend.WorkResolution$Work x5
 
 # Reviews is open and has no interface with reviews.practices.review.dto.ReviewPersonDTO yet.
 de.tum.cit.aet.hephaestus.mentor.practices.feedback.FeedbackListReadQuery$Facts -> de.tum.cit.aet.hephaestus.reviews.practices.review.dto.ReviewPersonDTO x3

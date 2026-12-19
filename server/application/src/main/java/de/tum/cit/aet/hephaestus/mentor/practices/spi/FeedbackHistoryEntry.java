@@ -2,6 +2,9 @@ package de.tum.cit.aet.hephaestus.mentor.practices.spi;
 
 import de.tum.cit.aet.hephaestus.agentruns.practices.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonCopyIdentity;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.FeedbackResolution;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.FeedbackState;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.FeedbackUsefulness;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.RawObservationAccess;
 import de.tum.cit.aet.hephaestus.workspaces.practices.spi.FeedbackDestination;
 import java.time.Instant;

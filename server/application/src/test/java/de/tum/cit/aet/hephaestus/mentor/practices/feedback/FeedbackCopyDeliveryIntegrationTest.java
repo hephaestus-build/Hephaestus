@@ -12,7 +12,7 @@ import de.tum.cit.aet.hephaestus.delivery.practices.spi.FeedbackSendAction;
 import de.tum.cit.aet.hephaestus.mentor.practices.feedback.delivery.RepeatedSummaryCheck;
 import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackCheckStage;
 import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackIds;
-import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackState;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.work.integration.core.spi.LookupPresence;
 import java.util.Objects;

@@ -7,10 +7,10 @@ import de.tum.cit.aet.hephaestus.mentor.practices.feedback.FeedbackStoreService;
 import de.tum.cit.aet.hephaestus.mentor.practices.feedback.FeedbackVisibilityService;
 import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackCheck;
 import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackCheckStage;
-import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.practices.model.Practice;
 import de.tum.cit.aet.hephaestus.practices.review.feedbackmode.FeedbackModeResolver;
-import de.tum.cit.aet.hephaestus.reviews.practices.model.Result;
+import de.tum.cit.aet.hephaestus.reviews.practices.model.ResultFacts;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.workspaces.practices.spi.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.workspaces.practices.spi.FeedbackMode;
 import de.tum.cit.aet.hephaestus.workspaces.practices.spi.FeedbackPlaces;
@@ -41,7 +41,7 @@ public class PracticePageWords {
     private final FeedbackStoreService store;
 
     /** Feedback whose words the page shows: the evidence it shows with them, the practice, and an admin's withdrawal. */
-    record Worded(Feedback feedback, List<Result> evidence, Practice practice, boolean withdrawn) {}
+    record Worded(Feedback feedback, List<ResultFacts> evidence, Practice practice, boolean withdrawn) {}
 
     /** The IDs of these practice-page feedback whose words the page shows. It records nothing. */
     public Set<UUID> withWords(long workspaceId, List<Feedback> pieces) {
@@ -68,7 +68,7 @@ public class PracticePageWords {
                 .filter(piece -> evidence.containsKey(piece.getId()))
                 .map(piece -> {
                     var support = Objects.requireNonNull(evidence.get(piece.getId()));
-                    Practice practice = practices.get(support.getFirst().getPracticeId());
+                    Practice practice = practices.get(support.getFirst().practiceId());
                     // A card shows only while its practice's mode allows the page unasked, so a narrowing hides
                     // cards already read (ADR 0137 decision 13).
                     if (practice == null

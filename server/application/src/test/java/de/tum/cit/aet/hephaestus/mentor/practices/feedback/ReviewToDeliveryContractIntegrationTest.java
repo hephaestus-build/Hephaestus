@@ -104,8 +104,6 @@ import de.tum.cit.aet.hephaestus.mentor.practices.feedback.text.FeedbackTextRefu
 import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackCompositionTrace;
 import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackRepair;
-import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackResolution;
-import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.mentor.practices.spi.PreparedFeedback;
 import de.tum.cit.aet.hephaestus.mentor.runtime.CommitResult;
@@ -115,7 +113,6 @@ import de.tum.cit.aet.hephaestus.mentor.runtime.MentorWorkPlaceAttempts;
 import de.tum.cit.aet.hephaestus.mentor.runtime.Outcome;
 import de.tum.cit.aet.hephaestus.mentor.runtime.ReviewDecision;
 import de.tum.cit.aet.hephaestus.mentor.runtime.ReviewOutcome;
-import de.tum.cit.aet.hephaestus.mentor.spi.MentorReviewIntake;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorWorkspaceErasure;
 import de.tum.cit.aet.hephaestus.mentor.spi.PlaceKind;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
@@ -170,6 +167,8 @@ import de.tum.cit.aet.hephaestus.reviews.practices.review.admission.RuntimeNonRe
 import de.tum.cit.aet.hephaestus.reviews.practices.review.admission.SubmittedResultDTO;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.AnsweredProblems;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.FeedbackProducer;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.FeedbackResolution;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.PracticeStagingStore;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ProcessingStatus;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ResultEndReason;
@@ -181,6 +180,7 @@ import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewRuntimeQuery;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewSealed;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewStart;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewStopReason;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.SealedReviewHandoff;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.Severity;
 import de.tum.cit.aet.hephaestus.testconfig.AfterCommitCheckpoint;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -267,6 +267,7 @@ import org.springframework.modulith.events.FailedEventPublications;
 import org.springframework.modulith.events.ResubmissionOptions;
 import org.springframework.test.context.BootstrapUtils;
 import org.springframework.test.web.reactive.server.WebTestClient;
+import org.springframework.transaction.IllegalTransactionStateException;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -471,7 +472,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
     private ApplicationContext context;
 
     @Autowired
-    private MentorReviewIntake mentorIntake;
+    private SealedReviewHandoff mentorIntake;
 
     @Autowired
     private PersonDataCopyFence copyFence;
@@ -1807,14 +1808,14 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             var digest = "a".repeat(64);
 
             var admitted = admitSealed(review, digest);
-            assertThat(admitted).isInstanceOf(MentorReviewIntake.Outcome.Admitted.class);
+            assertThat(admitted).isInstanceOf(SealedReviewHandoff.Outcome.Admitted.class);
             assertThat(admitSealed(review, digest)).as("the same seal again").isEqualTo(admitted);
             assertThat(admitSealed(review, "b".repeat(64)))
                     .as("another admission of the review")
-                    .isEqualTo(new MentorReviewIntake.Outcome.Refused(MentorReviewIntake.Refusal.EVENT_MISMATCH));
+                    .isEqualTo(new SealedReviewHandoff.Outcome.Refused(SealedReviewHandoff.Refusal.EVENT_MISMATCH));
 
             assertThat(mentorEvents(review)).singleElement().satisfies(event -> {
-                assertThat(event.get("id")).isEqualTo(((MentorReviewIntake.Outcome.Admitted) admitted).eventId());
+                assertThat(event.get("id")).isEqualTo(((SealedReviewHandoff.Outcome.Admitted) admitted).eventId());
                 assertThat(event.get("kind")).isEqualTo("REVIEW_SEALED");
                 assertThat(event.get("disposition")).isEqualTo("PENDING");
                 assertThat(event.get("account_id")).isEqualTo(review.developerId());
@@ -1829,12 +1830,31 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
         }
     }
 
+    /** The seal holds the review's write lock and the copy fence, so an event outside it must never be written. */
+    @Test
+    void shouldRefuseASealedReviewsEventOutsideTheSealsTransaction() {
+        try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
+            mayHaveMentor(review);
+            var sealed = new SealedReviewHandoff.SealedReview(
+                    review.workspaceId(),
+                    review.reviewId(),
+                    review.identity().jobId(),
+                    review.developerId(),
+                    "a".repeat(64),
+                    Instant.now());
+
+            assertThatThrownBy(() -> mentorIntake.admit(sealed)).isInstanceOf(IllegalTransactionStateException.class);
+
+            assertThat(mentorEvents(review)).isEmpty();
+        }
+    }
+
     @Test
     void shouldCommitBothOfTwoSimultaneousReviewSealedEventsOfOneReview() throws Exception {
         try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
             mayHaveMentor(review);
             var digest = "a".repeat(64);
-            var sealed = new MentorReviewIntake.SealedReview(
+            var sealed = new SealedReviewHandoff.SealedReview(
                     review.workspaceId(),
                     review.reviewId(),
                     review.identity().jobId(),
@@ -1844,7 +1864,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             try (var executor = Executors.newFixedThreadPool(2)) {
                 for (int round = 0; round < 200; round++) {
                     var barrier = new CyclicBarrier(2);
-                    Callable<MentorReviewIntake.Outcome> seal =
+                    Callable<SealedReviewHandoff.Outcome> seal =
                             () -> Objects.requireNonNull(transactions.execute(status -> {
                                 copyFence.holdForCapture();
                                 arrive(barrier);
@@ -1857,7 +1877,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                             .as("round %d", round)
                             .hasSize(2)
                             .allSatisfy(outcome ->
-                                    assertThat(outcome).isInstanceOf(MentorReviewIntake.Outcome.Admitted.class));
+                                    assertThat(outcome).isInstanceOf(SealedReviewHandoff.Outcome.Admitted.class));
                     assertThat(outcomes.getFirst()).as("round %d", round).isEqualTo(outcomes.getLast());
                     assertThat(mentorEvents(review)).as("round %d", round).hasSize(1);
                     transactions.executeWithoutResult(status -> {
@@ -1898,7 +1918,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                             .isEqualTo(1);
                 });
                 copyFence.holdForCapture();
-                return mentorIntake.admit(new MentorReviewIntake.SealedReview(
+                return mentorIntake.admit(new SealedReviewHandoff.SealedReview(
                         review.workspaceId(),
                         review.reviewId(),
                         review.identity().jobId(),
@@ -1909,7 +1929,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
 
             assertThat(outcome)
                     .isEqualTo(
-                            new MentorReviewIntake.Outcome.Refused(MentorReviewIntake.Refusal.AUTHOR_NOT_CONSENTING));
+                            new SealedReviewHandoff.Outcome.Refused(SealedReviewHandoff.Refusal.AUTHOR_NOT_CONSENTING));
             assertThat(mentorEvents(review)).isEmpty();
         }
     }
@@ -1924,19 +1944,19 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                     "INSERT INTO membership (workspace_id, account_id, role, role_source) VALUES (?, ?, 'MEMBER', 'PERSON')",
                     second.workspaceId(),
                     author);
-            assertThat(admitSealed(first, "a".repeat(64))).isInstanceOf(MentorReviewIntake.Outcome.Admitted.class);
-            var inSecond = new MentorReviewIntake.SealedReview(
+            assertThat(admitSealed(first, "a".repeat(64))).isInstanceOf(SealedReviewHandoff.Outcome.Admitted.class);
+            var inSecond = new SealedReviewHandoff.SealedReview(
                     second.workspaceId(),
                     second.reviewId(),
                     second.identity().jobId(),
                     author,
                     "b".repeat(64),
                     Instant.now());
-            MentorReviewIntake.Outcome admittedInSecond = Objects.requireNonNull(transactions.execute(status -> {
+            SealedReviewHandoff.Outcome admittedInSecond = Objects.requireNonNull(transactions.execute(status -> {
                 copyFence.holdForCapture();
                 return mentorIntake.admit(inSecond);
             }));
-            assertThat(admittedInSecond).isInstanceOf(MentorReviewIntake.Outcome.Admitted.class);
+            assertThat(admittedInSecond).isInstanceOf(SealedReviewHandoff.Outcome.Admitted.class);
 
             transactions.executeWithoutResult(status -> lifecycle.purgeAgain(second.workspaceId()));
 
@@ -1955,7 +1975,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
         try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
             mayHaveMentor(review);
             assertThatThrownBy(() ->
-                            transactions.execute(status -> mentorIntake.admit(new MentorReviewIntake.SealedReview(
+                            transactions.execute(status -> mentorIntake.admit(new SealedReviewHandoff.SealedReview(
                                     review.workspaceId(),
                                     review.reviewId(),
                                     review.identity().jobId(),
@@ -1992,8 +2012,8 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                 jdbc.update(refused.getKey(), account);
                 assertThat(admitSealed(review, "a".repeat(64)))
                         .as(refused.getKey())
-                        .isEqualTo(new MentorReviewIntake.Outcome.Refused(
-                                MentorReviewIntake.Refusal.valueOf(refused.getValue())));
+                        .isEqualTo(new SealedReviewHandoff.Outcome.Refused(
+                                SealedReviewHandoff.Refusal.valueOf(refused.getValue())));
                 assertThat(mentorEvents(review)).as(refused.getKey()).isEmpty();
                 if (!refused.getKey().contains("DELETING")) mayHaveMentor(review);
             }
@@ -2146,7 +2166,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
         try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
             unpinnedAndStaged(review);
             // Another admission's event of the review already exists, so the work place's insert meets it.
-            assertThat(admitSealed(review, "f".repeat(64))).isInstanceOf(MentorReviewIntake.Outcome.Admitted.class);
+            assertThat(admitSealed(review, "f".repeat(64))).isInstanceOf(SealedReviewHandoff.Outcome.Admitted.class);
             jdbc.update("UPDATE account SET ai_choice=NULL, ai_choice_at=NULL WHERE id=?", review.developerId());
             withMentorSelected(review, () -> seal(review));
             assertThat(producer(review)).containsExactly("WORK_PLACE", "EVENT_MISMATCH", "WORK_PLACE");
@@ -2831,13 +2851,13 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
     }
 
     /** Admits as the seal does: inside the copy fence that keeps an erasure out until the commit. */
-    private MentorReviewIntake.Outcome sealHeld(MentorReviewIntake.SealedReview sealed) {
+    private SealedReviewHandoff.Outcome sealHeld(SealedReviewHandoff.SealedReview sealed) {
         copyFence.holdForCapture();
         return mentorIntake.admit(sealed);
     }
 
-    private MentorReviewIntake.Outcome admitSealed(ClaimedReview review, String digest) {
-        return Objects.requireNonNull(transactions.execute(status -> sealHeld(new MentorReviewIntake.SealedReview(
+    private SealedReviewHandoff.Outcome admitSealed(ClaimedReview review, String digest) {
+        return Objects.requireNonNull(transactions.execute(status -> sealHeld(new SealedReviewHandoff.SealedReview(
                 review.workspaceId(),
                 review.reviewId(),
                 review.identity().jobId(),
@@ -5238,10 +5258,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                     .returnResult()
                     .getResponseBody());
             assertThat(detail.path("stopReason").asString())
-                    .isEqualTo(
-                            serverStop == null
-                                    ? "NOT_SENT_AGAIN"
-                                    : serverStop.reason().name());
+                    .isEqualTo(serverStop == null ? "NOT_SENT_AGAIN" : FeedbackStopReason.NOT_COMPOSED.name());
             assertThat(detail.path("basis").size()).isEqualTo(admitted.size());
             detail.remove(List.of("id", "reviewId", "createdAt"));
             maskQuietReviewItem(detail.path("item"));

@@ -92,7 +92,7 @@ class ReviewToolsContentStateTest {
                 null,
                 List.of(),
                 null,
-                ReviewFeedbackCountsDTO.from(Map.of()),
+                ReviewFeedbackCountsDTO.NONE,
                 1,
                 0,
                 null,

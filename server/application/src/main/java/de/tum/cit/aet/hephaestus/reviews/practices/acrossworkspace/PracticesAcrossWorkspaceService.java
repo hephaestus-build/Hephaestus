@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.reviews.practices.acrossworkspace;
 import de.tum.cit.aet.hephaestus.core.SmallCounts;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonProcessingSuppression;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.mentor.practices.feedback.page.PracticePageFeedbackService;
 import de.tum.cit.aet.hephaestus.practices.PracticeGroupService;
 import de.tum.cit.aet.hephaestus.practices.model.Practice;
 import de.tum.cit.aet.hephaestus.practices.model.PracticeGroup;
@@ -12,6 +11,7 @@ import de.tum.cit.aet.hephaestus.reviews.practices.acrossworkspace.dto.Practices
 import de.tum.cit.aet.hephaestus.reviews.practices.acrossworkspace.dto.WorkspaceGroupSplitDTO;
 import de.tum.cit.aet.hephaestus.reviews.practices.acrossworkspace.dto.WorkspacePracticeSplitDTO;
 import de.tum.cit.aet.hephaestus.reviews.practices.acrossworkspace.dto.WorkspaceTileDTO;
+import de.tum.cit.aet.hephaestus.reviews.practices.profile.ProfileFeedbackFacts;
 import de.tum.cit.aet.hephaestus.reviews.practices.result.PracticeGroupStandingService;
 import de.tum.cit.aet.hephaestus.reviews.practices.result.PracticeStandingService;
 import de.tum.cit.aet.hephaestus.reviews.practices.result.PracticeStandingService.StandingSnapshot;
@@ -56,7 +56,7 @@ public class PracticesAcrossWorkspaceService {
     private final ResultRepository results;
     private final PersonProcessingSuppression suppression;
     private final CurrentDeveloperLookup currentDeveloper;
-    private final PracticePageFeedbackService feedback;
+    private final ProfileFeedbackFacts feedback;
     private final EvidenceAuthorization evidenceAuthorization;
     private final PracticeTrendService trends;
     private final Clock clock;

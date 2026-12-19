@@ -41,6 +41,9 @@ class ResultControllerIntegrationTest extends BaseIntegrationTest {
     @Autowired
     ResultCommunicationRepository communication;
 
+    @Autowired
+    ResultFeedback resultFeedback;
+
     Scenario scenario;
 
     long scenarioAccountId;
@@ -166,8 +169,7 @@ class ResultControllerIntegrationTest extends BaseIntegrationTest {
         var other = data.scenario();
         assertThat(communication.boundFeedback(other.workspace().getId(), result.getId(), "{}"))
                 .isEmpty();
-        assertThat(communication.ownFeedback(
-                        ws, Objects.requireNonNull(other.account().getId()), List.of(result.getId())))
+        assertThat(resultFeedback.own(ws, Objects.requireNonNull(other.account().getId()), List.of(result.getId())))
                 .isEmpty();
         jdbc.sql("INSERT INTO feedback_decision(id,workspace_id,feedback_id,action,actor_account_id,note,decided_at)"
                         + " VALUES(:id,:ws,:feedback,'RESTORE',:actor,'Restore this note.',:at)")

@@ -25,16 +25,6 @@ de.tum.cit.aet.hephaestus.integration.slack.events.SlackConversationService$OwnM
 de.tum.cit.aet.hephaestus.integration.slack.conversation.SlackPostAdapter -> de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurn x13
 de.tum.cit.aet.hephaestus.integration.slack.events.SlackConversationService -> de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurn x2
 
-# Mentor owns mentor.practices.feedback.Feedback. Pass its id or a value instead of the row.
-de.tum.cit.aet.hephaestus.reviews.practices.profile.ProfileChangeQuery -> de.tum.cit.aet.hephaestus.mentor.practices.feedback.Feedback x5
-de.tum.cit.aet.hephaestus.reviews.practices.profile.ProfileFeedbackQuery -> de.tum.cit.aet.hephaestus.mentor.practices.feedback.Feedback x7
-de.tum.cit.aet.hephaestus.reviews.practices.profile.ProfileFeedbackQuery$Facts -> de.tum.cit.aet.hephaestus.mentor.practices.feedback.Feedback x3
-de.tum.cit.aet.hephaestus.reviews.practices.review.TeamAudience -> de.tum.cit.aet.hephaestus.mentor.practices.feedback.Feedback x1
-de.tum.cit.aet.hephaestus.reviews.practices.reviewoutput.ReviewLineageRepository -> de.tum.cit.aet.hephaestus.mentor.practices.feedback.Feedback x1
-
-# Mentor owns mentor.practices.feedback.FeedbackBasis. Pass its id or a value instead of the row.
-de.tum.cit.aet.hephaestus.reviews.practices.review.TeamAudience -> de.tum.cit.aet.hephaestus.mentor.practices.feedback.FeedbackBasis x2
-
 # Practices owns practices.model.Practice. Pass its id or a value instead of the row.
 de.tum.cit.aet.hephaestus.calibration.practices.review.PracticeTrialService -> de.tum.cit.aet.hephaestus.practices.model.Practice x4
 de.tum.cit.aet.hephaestus.mentor.practices.feedback.FeedbackGate$GateReads -> de.tum.cit.aet.hephaestus.practices.model.Practice x2
@@ -190,11 +180,7 @@ de.tum.cit.aet.hephaestus.mentor.practices.feedback.delivery.FeedbackPreparation
 de.tum.cit.aet.hephaestus.mentor.practices.feedback.delivery.PracticePageFeedbackRouter -> de.tum.cit.aet.hephaestus.reviews.practices.model.Result x13
 de.tum.cit.aet.hephaestus.mentor.practices.feedback.delivery.PracticePageSupportReader -> de.tum.cit.aet.hephaestus.reviews.practices.model.Result x3
 de.tum.cit.aet.hephaestus.mentor.practices.feedback.delivery.PracticePageSupportReader$Selection -> de.tum.cit.aet.hephaestus.reviews.practices.model.Result x3
-de.tum.cit.aet.hephaestus.mentor.practices.feedback.page.PracticePageFeedbackBasis -> de.tum.cit.aet.hephaestus.reviews.practices.model.Result x21
-de.tum.cit.aet.hephaestus.mentor.practices.feedback.page.PracticePageFeedbackService -> de.tum.cit.aet.hephaestus.reviews.practices.model.Result x7
-de.tum.cit.aet.hephaestus.mentor.practices.feedback.page.PracticePageFeedbackService$Card -> de.tum.cit.aet.hephaestus.reviews.practices.model.Result x3
-de.tum.cit.aet.hephaestus.mentor.practices.feedback.page.PracticePageWords -> de.tum.cit.aet.hephaestus.reviews.practices.model.Result x1
-de.tum.cit.aet.hephaestus.mentor.practices.feedback.page.PracticePageWords$Worded -> de.tum.cit.aet.hephaestus.reviews.practices.model.Result x3
+de.tum.cit.aet.hephaestus.mentor.practices.feedback.page.PracticePageFeedbackBasis -> de.tum.cit.aet.hephaestus.reviews.practices.model.Result x1
 de.tum.cit.aet.hephaestus.mentor.practices.feedback.thread.FeedbackThreadEvidence -> de.tum.cit.aet.hephaestus.reviews.practices.model.Result x1
 de.tum.cit.aet.hephaestus.mentor.practices.feedback.thread.FeedbackThreadResolver -> de.tum.cit.aet.hephaestus.reviews.practices.model.Result x4
 de.tum.cit.aet.hephaestus.mentor.practices.feedback.thread.FeedbackThreadSteps -> de.tum.cit.aet.hephaestus.reviews.practices.model.Result x3

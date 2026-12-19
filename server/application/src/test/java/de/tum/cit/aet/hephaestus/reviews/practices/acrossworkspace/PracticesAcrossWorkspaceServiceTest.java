@@ -11,7 +11,6 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonProcessingSuppression;
-import de.tum.cit.aet.hephaestus.mentor.practices.feedback.page.PracticePageFeedbackService;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.PracticeGroupService;
@@ -26,6 +25,7 @@ import de.tum.cit.aet.hephaestus.reviews.practices.acrossworkspace.dto.Workspace
 import de.tum.cit.aet.hephaestus.reviews.practices.acrossworkspace.dto.WorkspaceSplitPartDTO;
 import de.tum.cit.aet.hephaestus.reviews.practices.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.practices.model.ResultFacts;
+import de.tum.cit.aet.hephaestus.reviews.practices.profile.ProfileFeedbackFacts;
 import de.tum.cit.aet.hephaestus.reviews.practices.result.Freshness;
 import de.tum.cit.aet.hephaestus.reviews.practices.result.PracticeGroupStandingService;
 import de.tum.cit.aet.hephaestus.reviews.practices.result.PracticeStandingService;
@@ -93,7 +93,7 @@ class PracticesAcrossWorkspaceServiceTest {
     private final PracticeRepository practices = mock(PracticeRepository.class);
     private final PracticeGroupService groups = mock(PracticeGroupService.class);
     private final PersonProcessingSuppression suppression = mock(PersonProcessingSuppression.class);
-    private final PracticePageFeedbackService feedback = mock(PracticePageFeedbackService.class);
+    private final ProfileFeedbackFacts feedback = mock(ProfileFeedbackFacts.class);
     private final EvidenceAuthorization evidence = mock(EvidenceAuthorization.class);
     private final PracticeTrendService trends = new PracticeTrendService(new TrendProperties(), clock);
     private final PracticeStandingService standings = new PracticeStandingService(

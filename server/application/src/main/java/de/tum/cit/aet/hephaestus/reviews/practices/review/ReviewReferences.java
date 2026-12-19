@@ -41,6 +41,11 @@ class ReviewReferences {
         return teamContent.read(ws);
     }
 
+    /** The reviewed work of {@code itemIds}, in one query. */
+    Map<Long, ItemRefDTO> items(long ws, List<Long> itemIds) {
+        return references.items(ws, itemIds);
+    }
+
     /** Each kind in one query for the whole page. */
     PageRefs read(long ws, List<Review> page, @Nullable TeamContent content) {
         var items = references.items(

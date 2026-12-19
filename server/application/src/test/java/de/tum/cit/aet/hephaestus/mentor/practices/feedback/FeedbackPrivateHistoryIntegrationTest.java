@@ -33,7 +33,6 @@ import de.tum.cit.aet.hephaestus.mentor.practices.feedback.decision.FeedbackDeci
 import de.tum.cit.aet.hephaestus.mentor.practices.spi.ConversationDecision;
 import de.tum.cit.aet.hephaestus.mentor.practices.spi.ConversationEligibility;
 import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackIds;
-import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.mentor.practices.spi.PracticePageDecision;
 import de.tum.cit.aet.hephaestus.reviews.agent.adapter.EvidenceReceipts.CopyUnavailableException;
 import de.tum.cit.aet.hephaestus.reviews.agent.context.JobEvidenceFiles;
@@ -47,6 +46,7 @@ import de.tum.cit.aet.hephaestus.reviews.practices.review.ProductItemQuery;
 import de.tum.cit.aet.hephaestus.reviews.practices.review.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.reviews.practices.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.Currentness;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ResultEndReason;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ResultStore;

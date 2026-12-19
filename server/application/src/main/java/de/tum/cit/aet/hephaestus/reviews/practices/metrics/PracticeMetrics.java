@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.reviews.practices.metrics;
 
 public final class PracticeMetrics {
 
-    public static final String COPY_GUARDRAIL_CHECKS = "practice.copy.guardrail.checks";
     public static final String FEEDBACK_OLDEST_WAITING = "practice.feedback.oldest.waiting";
     public static final String FEEDBACK_SEND_ATTEMPTS = "practice.feedback.send.attempts";
     public static final String FEEDBACK_MARK_RESTORE_WAITING = "practice.feedback.mark.restore.waiting";
