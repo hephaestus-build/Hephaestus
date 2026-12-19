@@ -95,8 +95,8 @@ public class GitLabIssueCommentProcessor extends BaseGitLabProcessor {
         if (repository == null
                 || providerId == null
                 || context.scopeId() == null
-                || !providerId.equals(repository.getProvider().getId())
-                || repository.getProvider().getType() != IdentityProviderType.GITLAB
+                || !Objects.equals(context.provider(), repository.getProvider())
+                || EventContext.from(context).providerType() != IdentityProviderType.GITLAB
                 || !event.namesParentIn(repository.getNativeId())) {
             log.warn("Skipped GitLab note: reason=unverifiedParent");
             return null;
@@ -121,21 +121,17 @@ public class GitLabIssueCommentProcessor extends BaseGitLabProcessor {
         if (parent != null) {
             var path =
                     mr != null ? GitLabItemIdentity.Path.MERGE_REQUEST_WEBHOOK : GitLabItemIdentity.Path.ISSUE_WEBHOOK;
-            if (!providerId.equals(parent.getProvider().getId())
+            if (!Objects.equals(context.provider(), parent.getProvider())
                     || identity.refuses(path, repositoryId, number, parent.getNativeId(), nativeId)
                     || parent.getDeletedAt() != null) return null;
         }
-        if (belongsToAnotherParent(event, parent, providerId)) {
-            log.warn("Skipped GitLab note: reason=belongsToAnotherParent, noteId={}", note.id());
-            return null;
-        }
+        if (belongsToAnotherParent(event, parent, providerId)) return null;
         if (parent == null) {
-            if (event.isSystemNote() || event.isInternalNote() || skipsNoteOfErasedAuthor(note.authorId(), providerId)) return null;
+            if (event.isSystemNote() || event.isInternalNote() || skipsNoteOfErasedAuthor(note.authorId(), providerId))
+                return null;
             // Another address can already hold this native ID. A concurrent insert instead rolls the delivery
             // back for inbox retry, which checks the winning row from the start.
-            if (issueRepository
-                    .findHolding(providerId, nativeId, mr != null ? "PULL_REQUEST" : "ISSUE")
-                    .isPresent()) {
+            if (issueRepository.holdsNativeId(providerId, nativeId, mr != null ? "PULL_REQUEST" : "ISSUE")) {
                 log.warn(
                         "Skipped GitLab note: reason=parentAtAnotherAddress, repositoryId={}, iid={}",
                         repositoryId,
@@ -157,7 +153,7 @@ public class GitLabIssueCommentProcessor extends BaseGitLabProcessor {
             var comment = commentRepository
                     .findByNativeIdAndProviderId(noteId, providerId)
                     .orElse(null);
-            if (comment != null && (parent == null || !Objects.equals(parent, comment.getIssue()))) return true;
+            if (comment != null && GitLabItemIdentity.refusesNote(noteId, parent, comment.getIssue())) return true;
         }
         return (checkBoth || !event.isDiffNote())
                 && diffNotes.belongsToAnotherParent(noteId, providerId, parent instanceof PullRequest pr ? pr : null);
@@ -314,10 +310,8 @@ public class GitLabIssueCommentProcessor extends BaseGitLabProcessor {
 
     /** Note ids are instance-wide: a stored note cannot move to another issue or merge request, nor be changed by one. */
     private static boolean belongsToAnotherParent(Optional<IssueComment> stored, Issue parent, long noteId) {
-        if (stored.filter(comment -> !Objects.equals(parent, comment.getIssue()))
-                .isEmpty()) return false;
-        log.warn("Skipped note: reason=belongsToAnotherParent, noteId={}", noteId);
-        return true;
+        return stored.filter(comment -> GitLabItemIdentity.refusesNote(noteId, parent, comment.getIssue()))
+                .isPresent();
     }
 
     private EventContext syncContext(Issue parent, Long scopeId) {

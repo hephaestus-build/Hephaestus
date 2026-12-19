@@ -568,7 +568,10 @@ A practice that must review every push also selects **Opened**, **Ready** or **S
   This check also applies to diff notes, internal notes, review decisions and review commands.
   Only a public comment can create a stub before the parent webhook arrives.
   A review command requires the stored comment and the workspace item for that merge request.
-  `GitLabItemIdentity` logs each refusal once and counts it in `scm.item.identity.refusals{provider,path}`.
+  If a stored note has no parent, the handler logs `missingParent`.
+  If it belongs to a different parent, the handler logs `belongsToAnotherParent`.
+  In both cases the note stays unchanged.
+  `GitLabItemIdentity` logs each native ID mismatch and counts it in `scm.item.identity.refusals{provider,path}`.
   The new item stays unstored.
   GitHub writes do not use the guard.
   GitHub does not reuse a number, and it moves an issue row to a pull request under another native ID.

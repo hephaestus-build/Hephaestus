@@ -136,7 +136,7 @@ public class GitLabNoteMessageHandler extends AbstractIntegrationMessageHandler<
         var parent = issueCommentProcessor.resolveParent(event, context);
         if (parent == null) return;
         if (event.isSystemNote()) {
-            if (parent instanceof PullRequest pull) recordReviewDecision(event, pull);
+            if (parent instanceof PullRequest pull) recordReviewDecision(event, pull, context);
             return;
         }
         if (event.isInternalNote()) {
@@ -168,14 +168,13 @@ public class GitLabNoteMessageHandler extends AbstractIntegrationMessageHandler<
      * {@code merge_request.detailed_merge_status} is the merge request's, not its author's: GitLab reports
      * {@code requested_changes} there on every note while anyone's request for changes stands.
      */
-    private void recordReviewDecision(GitLabNoteEventDTO event, PullRequest pullRequest) {
+    private void recordReviewDecision(GitLabNoteEventDTO event, PullRequest pullRequest, ProcessingContext context) {
         var note = Objects.requireNonNull(event.objectAttributes());
         String body = note.note();
         if (body == null) return;
         Instant at = BaseGitLabProcessor.parseGitLabTimestamp(note.createdAt());
         if (at == null) return;
-        User author = userService.findOrCreateUser(
-                event.user(), Objects.requireNonNull(pullRequest.getProvider().getId()));
+        User author = userService.findOrCreateUser(event.user(), Objects.requireNonNull(context.providerId()));
         if (author == null) return;
         // The same GID the GraphQL sync gives the note, so a later sync finds the row this made.
         if (reviewReconciler.recordSystemNote(

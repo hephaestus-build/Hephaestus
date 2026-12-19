@@ -119,7 +119,8 @@ class GitLabDiffNoteWebhookProcessorTest extends BaseUnitTest {
         pullRequest.setId(101L);
         pullRequest.setNativeId(334_047L);
         pullRequest.setProvider(provider);
-        when(pullRequestRepository.findForUpdateByRepositoryIdAndNumber(REPO_ID, MR_IID)).thenReturn(Optional.of(pullRequest));
+        when(pullRequestRepository.findForUpdateByRepositoryIdAndNumber(REPO_ID, MR_IID))
+                .thenReturn(Optional.of(pullRequest));
         threadExists();
         User author = user(300L, AUTHOR_NATIVE_ID);
         when(userRepository.findByNativeIdAndProviderId(AUTHOR_NATIVE_ID, PROVIDER_ID))
@@ -144,9 +145,11 @@ class GitLabDiffNoteWebhookProcessorTest extends BaseUnitTest {
         PullRequest other = new PullRequest();
         other.setNativeId(334_048L);
         other.setProvider(provider);
-        when(pullRequestRepository.findForUpdateByRepositoryIdAndNumber(REPO_ID, MR_IID)).thenReturn(Optional.of(other));
+        when(pullRequestRepository.findForUpdateByRepositoryIdAndNumber(REPO_ID, MR_IID))
+                .thenReturn(Optional.of(other));
 
-        assertThat(processor.processDiffNote(event(AUTHOR_NATIVE_ID, AUTHOR_NATIVE_ID, null), context)).isNull();
+        assertThat(processor.processDiffNote(event(AUTHOR_NATIVE_ID, AUTHOR_NATIVE_ID, null), context))
+                .isNull();
 
         verifyNoInteractions(threadProcessor, reviewCommentProcessor, reviewReconciler);
     }
@@ -157,11 +160,13 @@ class GitLabDiffNoteWebhookProcessorTest extends BaseUnitTest {
         pullRequest.setId(101L);
         pullRequest.setNativeId(334_047L);
         pullRequest.setProvider(provider);
-        when(pullRequestRepository.findForUpdateByRepositoryIdAndNumber(REPO_ID, MR_IID)).thenReturn(Optional.of(pullRequest));
+        when(pullRequestRepository.findForUpdateByRepositoryIdAndNumber(REPO_ID, MR_IID))
+                .thenReturn(Optional.of(pullRequest));
         when(reviewCommentRepository.findForUpdateByNativeIdAndProviderId(NOTE_ID, PROVIDER_ID))
                 .thenReturn(Optional.of(new PullRequestReviewComment()));
 
-        assertThat(processor.processDiffNote(event(AUTHOR_NATIVE_ID, AUTHOR_NATIVE_ID, null), context)).isNull();
+        assertThat(processor.processDiffNote(event(AUTHOR_NATIVE_ID, AUTHOR_NATIVE_ID, null), context))
+                .isNull();
 
         verifyNoInteractions(threadProcessor, reviewCommentProcessor, reviewReconciler);
     }
@@ -172,7 +177,8 @@ class GitLabDiffNoteWebhookProcessorTest extends BaseUnitTest {
         pullRequest.setId(101L);
         pullRequest.setNativeId(334_047L);
         pullRequest.setProvider(provider);
-        when(pullRequestRepository.findForUpdateByRepositoryIdAndNumber(REPO_ID, MR_IID)).thenReturn(Optional.of(pullRequest));
+        when(pullRequestRepository.findForUpdateByRepositoryIdAndNumber(REPO_ID, MR_IID))
+                .thenReturn(Optional.of(pullRequest));
         threadExists();
 
         processor.processDiffNote(event(EDITOR_NATIVE_ID, null, null), context);
@@ -192,7 +198,8 @@ class GitLabDiffNoteWebhookProcessorTest extends BaseUnitTest {
         pullRequest.setId(101L);
         pullRequest.setNativeId(334_047L);
         pullRequest.setProvider(provider);
-        when(pullRequestRepository.findForUpdateByRepositoryIdAndNumber(REPO_ID, MR_IID)).thenReturn(Optional.of(pullRequest));
+        when(pullRequestRepository.findForUpdateByRepositoryIdAndNumber(REPO_ID, MR_IID))
+                .thenReturn(Optional.of(pullRequest));
         threadExists();
         User author = user(300L, AUTHOR_NATIVE_ID);
         when(gitLabUserService.findOrCreateUser(any(GitLabWebhookUser.class), anyLong()))
@@ -215,7 +222,8 @@ class GitLabDiffNoteWebhookProcessorTest extends BaseUnitTest {
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void shouldWriteNothingForADiffNoteOfAnErasedAuthor(boolean mergeRequestStored) {
-        if (mergeRequestStored) when(gitLabUserService.erased(PROVIDER_ID, AUTHOR_NATIVE_ID)).thenReturn(true);
+        if (mergeRequestStored)
+            when(gitLabUserService.erased(PROVIDER_ID, AUTHOR_NATIVE_ID)).thenReturn(true);
         PullRequest pullRequest = new PullRequest();
         pullRequest.setId(101L);
         pullRequest.setNativeId(334_047L);
@@ -241,7 +249,8 @@ class GitLabDiffNoteWebhookProcessorTest extends BaseUnitTest {
         pullRequest.setId(101L);
         pullRequest.setNativeId(334_047L);
         pullRequest.setProvider(provider);
-        when(pullRequestRepository.findForUpdateByRepositoryIdAndNumber(REPO_ID, MR_IID)).thenReturn(Optional.of(pullRequest));
+        when(pullRequestRepository.findForUpdateByRepositoryIdAndNumber(REPO_ID, MR_IID))
+                .thenReturn(Optional.of(pullRequest));
         threadExists();
 
         processor.processDiffNote(event(EDITOR_NATIVE_ID, AUTHOR_NATIVE_ID, null), context);
@@ -290,7 +299,9 @@ class GitLabDiffNoteWebhookProcessorTest extends BaseUnitTest {
                 "2026-02-01 10:00:00 +0100",
                 DISCUSSION_ID,
                 "DiffNote",
-                noteAuthorId, 334_047L, 246765L);
+                noteAuthorId,
+                334_047L,
+                246765L);
         var mergeRequest = new GitLabNoteEventDTO.EmbeddedMergeRequest(
                 334_047L,
                 MR_IID,
@@ -304,7 +315,8 @@ class GitLabDiffNoteWebhookProcessorTest extends BaseUnitTest {
                 "2026-01-31 19:03:54 +0100",
                 "2026-01-31 19:03:56 +0100",
                 null,
-                parentAuthorId, 246765L);
+                parentAuthorId,
+                246765L);
         return new GitLabNoteEventDTO(
                 "note",
                 "note",

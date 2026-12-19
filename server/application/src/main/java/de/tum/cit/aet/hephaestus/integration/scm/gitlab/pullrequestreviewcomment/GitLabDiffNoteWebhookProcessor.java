@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.BaseGitLabProcessor;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabFieldUtils;
+import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabItemIdentity;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabProperties;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.issuecomment.dto.GitLabNoteEventDTO;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.issuecomment.dto.GitLabNoteEventDTO.NoteAttributes;
@@ -76,7 +77,7 @@ public class GitLabDiffNoteWebhookProcessor extends BaseGitLabProcessor {
     public boolean belongsToAnotherParent(long noteId, long providerId, @Nullable PullRequest parent) {
         return reviewCommentRepository
                 .findByNativeIdAndProviderId(noteId, providerId)
-                .filter(diff -> parent == null || !Objects.equals(parent, diff.getPullRequest()))
+                .filter(diff -> GitLabItemIdentity.refusesNote(noteId, parent, diff.getPullRequest()))
                 .isPresent();
     }
 
@@ -101,7 +102,7 @@ public class GitLabDiffNoteWebhookProcessor extends BaseGitLabProcessor {
         if (pr == null
                 || pr.getDeletedAt() != null
                 || !pr.getNativeId().equals(embeddedMr.id())
-                || !Objects.equals(pr.getProvider().getId(), context.providerId())) {
+                || !Objects.equals(context.provider(), pr.getProvider())) {
             log.warn("Skipped diff note: reason=unverifiedParent, noteId={}", attrs.id());
             return null;
         }
@@ -114,9 +115,8 @@ public class GitLabDiffNoteWebhookProcessor extends BaseGitLabProcessor {
         // The first read must hold the comment lock. The later write sees this same managed instance.
         if (reviewCommentRepository
                 .findForUpdateByNativeIdAndProviderId(attrs.id(), Objects.requireNonNull(context.providerId()))
-                .filter(stored -> !Objects.equals(pr, stored.getPullRequest()))
+                .filter(stored -> GitLabItemIdentity.refusesNote(attrs.id(), pr, stored.getPullRequest()))
                 .isPresent()) {
-            log.warn("Skipped diff note: reason=belongsToAnotherMergeRequest, noteId={}", attrs.id());
             return null;
         }
 

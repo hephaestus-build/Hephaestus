@@ -54,6 +54,11 @@ public interface IssueRepository extends JpaRepository<Issue, Long> {
             @Param("nativeId") long nativeId,
             @Param("issueType") String issueType);
 
+    /** A note can create a stub only if no row already holds the native ID for this type. */
+    default boolean holdsNativeId(long providerId, long nativeId, String issueType) {
+        return findHolding(providerId, nativeId, issueType).isPresent();
+    }
+
     /** Whether any workspace registered an item of {@code kind} for this row. An item's parent never changes. */
     @WorkspaceAgnostic(
             "Sync must not move a mirror row that any workspace registered as an item, so it checks every workspace; the answer only labels the skip reason")

@@ -215,7 +215,8 @@ class GitLabIssueCommentProcessorTest extends BaseUnitTest {
 
     @Test
     void shouldStoreTheMergeRequestAuthorWhenANoteCreatesAMergeRequestStub() {
-        when(pullRequestRepository.findForUpdateByRepositoryIdAndNumber(REPO_ID, MR_IID)).thenReturn(Optional.empty());
+        when(pullRequestRepository.findForUpdateByRepositoryIdAndNumber(REPO_ID, MR_IID))
+                .thenReturn(Optional.empty());
         when(pullRequestRepository.save(any(PullRequest.class))).thenAnswer(invocation -> {
             PullRequest pullRequest = invocation.getArgument(0);
             pullRequest.setId(101L);
@@ -394,7 +395,20 @@ class GitLabIssueCommentProcessorTest extends BaseUnitTest {
         when(commentRepository.findForUpdateByNativeIdAndProviderId(NOTE_ID, PROVIDER_ID))
                 .thenReturn(Optional.of(new IssueComment()));
 
-        assertThat(process(false, event(false, EDITOR_NATIVE_ID, null, null))).isNull();
+        var logger = (Logger) LoggerFactory.getLogger(GitLabItemIdentity.class);
+        var appender = new ListAppender<ILoggingEvent>();
+        appender.start();
+        logger.addAppender(appender);
+        try {
+            assertThat(process(false, event(false, EDITOR_NATIVE_ID, null, null)))
+                    .isNull();
+        } finally {
+            logger.detachAppender(appender);
+            appender.stop();
+        }
+        assertThat(appender.list)
+                .extracting(ILoggingEvent::getFormattedMessage)
+                .containsExactly("Skipped GitLab note: reason=missingParent, noteId=" + NOTE_ID);
 
         verify(commentRepository, never()).save(any(IssueComment.class));
         verifyNoInteractions(eventPublisher);
@@ -683,8 +697,14 @@ class GitLabIssueCommentProcessorTest extends BaseUnitTest {
                 "2026-02-01 10:00:00 +0100",
                 "abc123def456",
                 null,
-                noteAuthorId, mergeRequest ? 334_047L : 422_296L, 246765L);
-        var project = new GitLabWebhookProject(246765L, "demo-repository", "https://gitlab.lrz.de/hephaestustest/demo-repository", "hephaestustest/demo-repository");
+                noteAuthorId,
+                mergeRequest ? 334_047L : 422_296L,
+                246765L);
+        var project = new GitLabWebhookProject(
+                246765L,
+                "demo-repository",
+                "https://gitlab.lrz.de/hephaestustest/demo-repository",
+                "hephaestustest/demo-repository");
         if (mergeRequest) {
             var parent = new EmbeddedMergeRequest(
                     334_047L,
@@ -699,7 +719,8 @@ class GitLabIssueCommentProcessorTest extends BaseUnitTest {
                     "2026-01-31 19:03:54 +0100",
                     "2026-01-31 19:03:56 +0100",
                     null,
-                    parentAuthorId, 246765L);
+                    parentAuthorId,
+                    246765L);
             return new GitLabNoteEventDTO("note", "note", actor, project, note, null, parent);
         }
         var parent = new EmbeddedIssue(
@@ -712,7 +733,8 @@ class GitLabIssueCommentProcessorTest extends BaseUnitTest {
                 "https://gitlab.lrz.de/hephaestustest/demo-repository/-/issues/5",
                 "2026-01-31 19:03:35 +0100",
                 "2026-01-31 19:03:35 +0100",
-                parentAuthorId, 246765L);
+                parentAuthorId,
+                246765L);
         return new GitLabNoteEventDTO("note", "note", actor, project, note, parent, null);
     }
 }
