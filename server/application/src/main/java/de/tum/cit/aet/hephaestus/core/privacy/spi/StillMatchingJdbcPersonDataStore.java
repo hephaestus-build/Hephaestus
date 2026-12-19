@@ -8,6 +8,8 @@ import tools.jackson.databind.ObjectMapper;
  * what {@link #erase} removes, and the repair would then erase something else than the request does.
  */
 public final class StillMatchingJdbcPersonDataStore extends JdbcPersonDataStore implements StillMatchingErasure {
+    private final boolean reapplyOnRetry;
+
     public StillMatchingJdbcPersonDataStore(
             NamedParameterJdbcTemplate jdbc,
             ObjectMapper mapper,
@@ -18,7 +20,33 @@ public final class StillMatchingJdbcPersonDataStore extends JdbcPersonDataStore 
             String keys,
             String redaction,
             int order) {
+        this(jdbc, mapper, store, table, predicate, columns, keys, redaction, order, false);
+    }
+
+    /**
+     * A store whose redaction runs again on a later pass of a request, also after its receipt, when
+     * {@code reapplyOnRetry} is set ({@link #reapplyOnRetry()}).
+     */
+    public StillMatchingJdbcPersonDataStore(
+            NamedParameterJdbcTemplate jdbc,
+            ObjectMapper mapper,
+            String store,
+            String table,
+            String predicate,
+            String columns,
+            String keys,
+            String redaction,
+            int order,
+            boolean reapplyOnRetry) {
         super(jdbc, mapper, store, table, predicate, columns, keys, redaction, order);
+        if (reapplyOnRetry && redaction.isEmpty())
+            throw new IllegalArgumentException("Only a redaction can run again: a delete would change its count");
+        this.reapplyOnRetry = reapplyOnRetry;
+    }
+
+    @Override
+    public boolean reapplyOnRetry() {
+        return reapplyOnRetry;
     }
 
     @Override

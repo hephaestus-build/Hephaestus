@@ -130,23 +130,28 @@ public class GitLabPullRequestReviewCommentProcessor {
         Long providerId = Objects.requireNonNull(
                 Objects.requireNonNull(context.provider()).getId());
 
-        // The row lock comes first. An erasure that blanked the row before it committed is seen by the check below, and
-        // a
-        // later one waits for this write and blanks it after.
+        // The row lock comes first, so the check below sees an erasure that blanked the row before this write. A later
+        // erasure waits for this write and blanks the row if it still names the person. A new note, or one stored under
+        // another author, is covered by the item text trigger and the restricted-identity sweep (#6208).
         Optional<PullRequestReviewComment> existing =
                 commentRepository.findForUpdateByNativeIdAndProviderId(nativeId, providerId);
-        // Instance-wide note ids cannot move a diff note to another merge request.
-        if (existing.map(PullRequestReviewComment::getPullRequest)
-                .filter(parent -> !parent.getId().equals(context.pr().getId()))
-                .isPresent()) {
+        // Instance-wide note ids cannot move a diff note to another merge request. A note with no merge request is
+        // another merge request's note too.
+        if (existing.filter(comment -> !ofMergeRequest(comment, context.pr())).isPresent()) {
             log.warn("Skipped diff note: reason=belongsToAnotherMergeRequest, nativeId={}", nativeId);
             return null;
         }
         // Checked again under the lock, as an erasure can commit after the caller's check. GitLab's author ID decides,
         // also when the author resolves to nobody.
         if (BaseGitLabProcessor.skipped(gitLabUserService.erased(providerId, context.authorId()))) {
-            return existing.map(comment -> withhold(comment, context.pr(), context.scopeId()))
+            PullRequestReviewComment withheld = existing.map(
+                            comment -> withhold(comment, context.pr(), context.scopeId()))
                     .orElse(null);
+            // The caller may have created the note's COMMENTED review for this write.
+            PullRequestReview created = context.review();
+            if (created != null && created.getId() != null)
+                deleteIfEmpty(created.getId(), context.pr(), createSyncContext(context.pr(), context.scopeId()));
+            return withheld;
         }
         CommentContext managed = managedContext(context);
         return existing.map(comment -> updateComment(comment, data, managed))
@@ -167,8 +172,7 @@ public class GitLabPullRequestReviewCommentProcessor {
             long nativeId, Long providerId, PullRequest pr, Long scopeId) {
         return commentRepository
                 .findForUpdateByNativeIdAndProviderId(nativeId, providerId)
-                .filter(comment -> comment.getPullRequest() != null
-                        && Objects.equals(comment.getPullRequest().getId(), pr.getId()))
+                .filter(comment -> ofMergeRequest(comment, pr))
                 .map(comment -> withhold(comment, pr, scopeId))
                 .orElse(null);
     }
@@ -375,6 +379,11 @@ public class GitLabPullRequestReviewCommentProcessor {
             log.debug("Deleted empty COMMENTED review: reviewId={}", reviewId);
             eventPublisher.publishEvent(new ScmDomainEvent.ReviewDeleted(reviewId, pr.getId(), eventContext));
         }
+    }
+
+    private static boolean ofMergeRequest(PullRequestReviewComment comment, PullRequest pr) {
+        return comment.getPullRequest() != null
+                && Objects.equals(comment.getPullRequest().getId(), pr.getId());
     }
 
     private static boolean sameReview(@Nullable PullRequestReview stored, @Nullable PullRequestReview review) {

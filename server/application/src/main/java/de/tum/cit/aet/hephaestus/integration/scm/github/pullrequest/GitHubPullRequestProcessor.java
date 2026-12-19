@@ -216,7 +216,7 @@ public class GitHubPullRequestProcessor extends BaseGitHubProcessor {
             }
         }
 
-        User author = dto.author() != null ? findOrCreateUser(dto.author(), providerId) : null;
+        User author = dto.author() != null ? findOrCreateAuthor(dto.author(), providerId) : null;
         User mergedBy = dto.mergedBy() != null ? findOrCreateUser(dto.mergedBy(), providerId) : null;
         Milestone milestone = dto.milestone() != null ? findOrCreateMilestone(dto.milestone(), repository) : null;
 

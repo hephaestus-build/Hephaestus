@@ -205,6 +205,19 @@ public class GitLabUserService {
     }
 
     /**
+     * The row of an erased person who is the author of an item, or {@code null} when the ID names nobody or no erased
+     * person. A person whom the mirror never held gets an empty row here, and nowhere else. The item triggers know an
+     * erased author only by that row: without it, the item would keep its text under no author (#6208).
+     */
+    @Transactional
+    @Nullable
+    public User erasedAuthor(@Nullable Long nativeId, Long providerId) {
+        if (nativeId == null || !erased.erased(providerId, nativeId)) return null;
+        userRepository.storeErasedTombstone(nativeId, providerId);
+        return userRepository.findByNativeIdAndProviderId(nativeId, providerId).orElse(null);
+    }
+
+    /**
      * Whether a webhook's native user ID names an erased person. An item refresh links them as no assignee or requested
      * reviewer again (#6188). The database triggers refuse such a row too, but a skipped row would stay in the session's
      * collection.

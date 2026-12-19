@@ -72,6 +72,12 @@ public abstract class BaseGitHubProcessor {
         return gitHubUserProcessor.findOrCreate(dto, providerId);
     }
 
+    /** As {@link #findOrCreateUser}, for the author of an item (#6208). */
+    @Nullable
+    protected User findOrCreateAuthor(GitHubUserDTO dto, Long providerId) {
+        return gitHubUserProcessor.findOrCreateAuthor(dto, providerId);
+    }
+
     /** Whether the person is erased: an item refresh assigns them to nothing and asks them for no review (#6188). */
     protected boolean erased(GitHubUserDTO dto, Long providerId) {
         return gitHubUserProcessor.erased(providerId, dto.getDatabaseId());
