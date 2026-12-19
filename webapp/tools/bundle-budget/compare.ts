@@ -16,7 +16,6 @@ import {
 	bundleMetadata,
 	growthViolations,
 	measure,
-	ownAcceptances,
 	TOLERANCE_BYTES,
 } from "./bundle-budget.ts";
 
@@ -27,7 +26,9 @@ const UPDATE_COMMAND =
 function acceptancesOf(file: string): Acceptance[] {
 	const parsed = acceptedGrowth.safeParse(JSON.parse(readFileSync(file, "utf8")));
 	if (!parsed.success) {
-		throw new Error(`${file} is not an accepted-growth file: ${parsed.error.message}`);
+		throw new Error(
+			`${file} is not an accepted-growth file: ${parsed.error.message}\nDelete it, then run \`${UPDATE_COMMAND}\`.`,
+		);
 	}
 	return parsed.data.accepted;
 }
@@ -41,9 +42,36 @@ function changeFiles(directory: string): string[] {
 		: [];
 }
 
-/** The acceptances of every change in `directory`, as one set. */
-export function acceptancesIn(directory: string): Acceptance[] {
-	return changeFiles(directory).flatMap((name) => acceptancesOf(path.join(directory, name)));
+/** The acceptances that `base` holds. It can have a file in an older form, which then grants nothing. */
+function spentIn(base: string): Acceptance[] {
+	return changeFiles(base).flatMap((name) => {
+		const source: unknown = JSON.parse(readFileSync(path.join(base, name), "utf8"));
+		return acceptedGrowth.safeParse(source).data?.accepted ?? [];
+	});
+}
+
+const sameAcceptance = (a: Acceptance, b: Acceptance) =>
+	a.load === b.load && a.growthBytes === b.growthBytes && a.acceptedBy === b.acceptedBy;
+
+/**
+ * The acceptances in one file that this change adds. One that the base holds is spent, also in an edited or
+ * renamed file: the change that added it has merged, so its growth is in the base build. A file that the base
+ * holds unchanged is not parsed.
+ */
+function ownIn(directory: string, base: string, name: string): Acceptance[] {
+	const [file, merged] = [path.join(directory, name), path.join(base, name)];
+	if (existsSync(merged) && readFileSync(merged, "utf8") === readFileSync(file, "utf8")) {
+		return [];
+	}
+	const spent = spentIn(base);
+	return acceptancesOf(file).filter(
+		(entry) => !spent.some((other) => sameAcceptance(entry, other)),
+	);
+}
+
+/** The acceptances that this change adds to those of `base`. */
+export function ownAcceptances(directory: string, base: string): Acceptance[] {
+	return changeFiles(directory).flatMap((name) => ownIn(directory, base, name));
 }
 
 /** The file of the change that `acceptedBy` names: `pr-<number>.json`, or the branch's name. */
@@ -64,21 +92,19 @@ export function acceptanceFile(acceptedBy: string): string {
 }
 
 /**
- * Writes this change's acceptances to its own file. It removes the files of earlier changes whose
- * acceptances the base build already holds: their growth is in the base, so they grant nothing. A
- * removed file is in the base, so a parallel change never adds or edits it. Git history keeps it.
+ * Writes this change's acceptances to its own file, and removes the spent files of earlier changes.
+ * A removed file is in the base, so a parallel change never adds or edits it. Git history keeps it.
  */
 export function recordAcceptances(
 	directory: string,
 	acceptedBy: string,
 	accepted: readonly Acceptance[],
-	base: readonly Acceptance[],
+	base: string,
 ): { file: string; removed: string[] } {
 	mkdirSync(directory, { recursive: true });
 	const own = acceptanceFile(acceptedBy);
 	const removed = changeFiles(directory).filter(
-		(name) =>
-			name !== own && ownAcceptances(acceptancesOf(path.join(directory, name)), base).length === 0,
+		(name) => name !== own && ownIn(directory, base, name).length === 0,
 	);
 	for (const name of removed) {
 		rmSync(path.join(directory, name));
@@ -114,7 +140,7 @@ export function summary(head: BundleSizes, base: BundleSizes, baseName: string):
 
 if (import.meta.main) {
 	// One file per change, so parallel changes that each accept growth never edit the same file. The
-	// check reads all files as one set.
+	// check reads the files that this change adds or edits.
 	const ACCEPTED = fileURLToPath(new URL("accepted-growth/", import.meta.url));
 	// The head's acceptances are this checkout's, unless a merge group judges an entry ahead in its own tree.
 	const [headFile, baseFile, baseName, baseAccepted, headAccepted = ACCEPTED] =
@@ -139,18 +165,12 @@ if (import.meta.main) {
 			throw new Error(`Say why the growth is worth it: ${UPDATE_COMMAND}`);
 		}
 		const accepted = acceptGrowth(head, base, acceptedBy, reason);
-		const { file, removed } = recordAcceptances(
-			ACCEPTED,
-			acceptedBy,
-			accepted,
-			acceptancesIn(baseAccepted),
-		);
+		const { file, removed } = recordAcceptances(ACCEPTED, acceptedBy, accepted, baseAccepted);
 		process.stdout.write(
 			`Recorded ${accepted.length} accepted growth for ${acceptedBy} in ${file}${removed.length > 0 ? `; removed the spent ${removed.join(", ")}` : ""}\n`,
 		);
 	} else {
-		const own = ownAcceptances(acceptancesIn(headAccepted), acceptancesIn(baseAccepted));
-		const violations = growthViolations(head, base, own);
+		const violations = growthViolations(head, base, ownAcceptances(headAccepted, baseAccepted));
 		if (violations.length > 0) {
 			process.stderr.write(
 				`${[
