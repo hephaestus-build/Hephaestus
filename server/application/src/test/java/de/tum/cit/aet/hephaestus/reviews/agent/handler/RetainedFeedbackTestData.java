@@ -5,7 +5,7 @@ import de.tum.cit.aet.hephaestus.delivery.practices.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.mentor.practices.feedback.Feedback;
 import de.tum.cit.aet.hephaestus.mentor.practices.feedback.FeedbackCopy;
 import de.tum.cit.aet.hephaestus.mentor.practices.feedback.FeedbackRepository;
-import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackState;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.work.integration.core.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.workspaces.practices.spi.FeedbackDestination;

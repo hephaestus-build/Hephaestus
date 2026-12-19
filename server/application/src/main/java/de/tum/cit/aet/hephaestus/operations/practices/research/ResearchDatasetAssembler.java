@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.operations.practices.research;
 
-import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackResolution;
 import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.operations.practices.research.ResearchPseudonyms.Kind;
 import de.tum.cit.aet.hephaestus.operations.practices.research.ResearchSnapshot.BasisRow;
@@ -11,6 +10,7 @@ import de.tum.cit.aet.hephaestus.operations.practices.research.ResearchSnapshot.
 import de.tum.cit.aet.hephaestus.operations.practices.research.ResearchSnapshot.ReviewSubjectRow;
 import de.tum.cit.aet.hephaestus.practices.BundledStandards;
 import de.tum.cit.aet.hephaestus.reviews.practices.model.Result;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.FeedbackResolution;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewUsageAttempt;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewUsageSnapshot;

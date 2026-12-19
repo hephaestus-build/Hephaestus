@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.mentor.practices.feedback;
 
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.practices.review.TeamContent;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.workspaces.practices.spi.FeedbackDestination;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.criteria.AbstractQuery;

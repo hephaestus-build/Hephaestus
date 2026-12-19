@@ -68,20 +68,6 @@ de.tum.cit.aet.hephaestus.mentor.agent.handler.PublicHistoryReads -> de.tum.cit.
 de.tum.cit.aet.hephaestus.mentor.agent.job.ReviewCompositionContinuation -> de.tum.cit.aet.hephaestus.reviews.agent.adapter.EvidenceReceipts$OriginalCopy x1
 de.tum.cit.aet.hephaestus.mentor.agent.job.ReviewCompositionContinuation$1 -> de.tum.cit.aet.hephaestus.reviews.agent.adapter.EvidenceReceipts$OriginalCopy x7
 
-# Reviews is open and has no interface with reviews.agent.composer.CompositionStop yet.
-de.tum.cit.aet.hephaestus.mentor.agent.composer.CompositionClosing -> de.tum.cit.aet.hephaestus.reviews.agent.composer.CompositionStop x34
-de.tum.cit.aet.hephaestus.mentor.agent.composer.CompositionClosing$Stop -> de.tum.cit.aet.hephaestus.reviews.agent.composer.CompositionStop x5
-de.tum.cit.aet.hephaestus.mentor.agent.composer.CompositionSessions -> de.tum.cit.aet.hephaestus.reviews.agent.composer.CompositionStop x8
-de.tum.cit.aet.hephaestus.mentor.agent.composer.CompositionSessions$ToolResult -> de.tum.cit.aet.hephaestus.reviews.agent.composer.CompositionStop x3
-de.tum.cit.aet.hephaestus.mentor.agent.composer.CompositionSessions$Unavailable -> de.tum.cit.aet.hephaestus.reviews.agent.composer.CompositionStop x3
-de.tum.cit.aet.hephaestus.mentor.agent.composer.ReviewComposeSandboxKind -> de.tum.cit.aet.hephaestus.reviews.agent.composer.CompositionStop x4
-de.tum.cit.aet.hephaestus.mentor.agent.gateway.CompositionController$CloseAnswer -> de.tum.cit.aet.hephaestus.reviews.agent.composer.CompositionStop x3
-de.tum.cit.aet.hephaestus.mentor.agent.gateway.CompositionController$CloseRequest -> de.tum.cit.aet.hephaestus.reviews.agent.composer.CompositionStop x5
-de.tum.cit.aet.hephaestus.mentor.agent.gateway.CompositionController$NextAnswer -> de.tum.cit.aet.hephaestus.reviews.agent.composer.CompositionStop x3
-de.tum.cit.aet.hephaestus.mentor.agent.gateway.CompositionController$StopRequest -> de.tum.cit.aet.hephaestus.reviews.agent.composer.CompositionStop x1
-de.tum.cit.aet.hephaestus.mentor.agent.job.ReviewCompositionClaim -> de.tum.cit.aet.hephaestus.reviews.agent.composer.CompositionStop x1
-de.tum.cit.aet.hephaestus.mentor.agent.job.ReviewCompositionClaim$Decision -> de.tum.cit.aet.hephaestus.reviews.agent.composer.CompositionStop x5
-
 # Reviews is open and has no interface with reviews.agent.context.AttemptCopyReceipts yet.
 de.tum.cit.aet.hephaestus.mentor.agent.composer.WorkPlaceCompositionsAdapter -> de.tum.cit.aet.hephaestus.reviews.agent.context.AttemptCopyReceipts x7
 de.tum.cit.aet.hephaestus.mentor.agent.handler.CompositionAdmissions -> de.tum.cit.aet.hephaestus.reviews.agent.context.AttemptCopyReceipts x4

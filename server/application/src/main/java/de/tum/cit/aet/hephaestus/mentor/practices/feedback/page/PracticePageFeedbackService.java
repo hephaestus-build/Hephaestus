@@ -17,13 +17,13 @@ import de.tum.cit.aet.hephaestus.mentor.practices.feedback.page.dto.PracticePage
 import de.tum.cit.aet.hephaestus.mentor.practices.feedback.response.FeedbackResponse;
 import de.tum.cit.aet.hephaestus.mentor.practices.feedback.response.FeedbackResponseRepository;
 import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackClosedBy;
-import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.practices.model.Practice;
 import de.tum.cit.aet.hephaestus.reviews.practices.model.ResultFacts;
 import de.tum.cit.aet.hephaestus.reviews.practices.result.ResultVisibilityPolicy;
 import de.tum.cit.aet.hephaestus.reviews.practices.result.trend.WorkResolution;
 import de.tum.cit.aet.hephaestus.reviews.practices.review.ProductReferenceQuery;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.CurrentDeveloperLookup;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.work.integration.core.api.ItemRefDTO;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;

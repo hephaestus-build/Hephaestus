@@ -29,13 +29,13 @@ import de.tum.cit.aet.hephaestus.mentor.practices.feedback.FeedbackBasisReposito
 import de.tum.cit.aet.hephaestus.mentor.practices.feedback.FeedbackCopy;
 import de.tum.cit.aet.hephaestus.mentor.practices.feedback.FeedbackCopyRepository;
 import de.tum.cit.aet.hephaestus.mentor.practices.feedback.FeedbackRepository;
-import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.practices.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.practices.model.ResultFacts;
 import de.tum.cit.aet.hephaestus.reviews.practices.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.practices.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.practices.review.TeamReviewRows;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.EvidenceAuthorization;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ResultMarkKind;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;

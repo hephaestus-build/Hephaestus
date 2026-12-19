@@ -5,7 +5,6 @@ import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.practices.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.practices.model.ResultFacts;
 import de.tum.cit.aet.hephaestus.reviews.practices.result.ProblemRepository;
@@ -15,6 +14,7 @@ import de.tum.cit.aet.hephaestus.reviews.practices.review.ReviewFeedbackCounts;
 import de.tum.cit.aet.hephaestus.reviews.practices.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.practices.review.TeamContent;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.EvidenceAuthorization;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ResultMarkKind;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ResultSort;

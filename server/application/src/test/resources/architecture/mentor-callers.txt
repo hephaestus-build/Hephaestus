@@ -64,27 +64,6 @@ de.tum.cit.aet.hephaestus.reviews.practices.result.ResultPresentation -> de.tum.
 de.tum.cit.aet.hephaestus.reviews.practices.feedback.dto.OwnFeedbackRefDTO -> de.tum.cit.aet.hephaestus.mentor.practices.feedback.dto.OwnFeedbackCopyRefDTO x3
 de.tum.cit.aet.hephaestus.reviews.practices.result.ResultPresentation -> de.tum.cit.aet.hephaestus.mentor.practices.feedback.dto.OwnFeedbackCopyRefDTO x1
 
-# Callers of mentor.practices.spi.FeedbackResolution. Cut them before their module closes.
-de.tum.cit.aet.hephaestus.reviews.practices.metrics.PracticeTrustMeters -> de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackResolution x4
-de.tum.cit.aet.hephaestus.reviews.practices.metrics.PracticeTrustMeters$1 -> de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackResolution x7
-de.tum.cit.aet.hephaestus.reviews.practices.result.ResultCommunicationRepository$OwnFeedback -> de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackResolution x1
-
-# Callers of mentor.practices.spi.FeedbackState. Cut them before their module closes.
-de.tum.cit.aet.hephaestus.reviews.practices.feedback.dto.OwnFeedbackRefDTO -> de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackState x3
-de.tum.cit.aet.hephaestus.reviews.practices.feedback.dto.ReviewBoundFeedbackDTO -> de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackState x3
-de.tum.cit.aet.hephaestus.reviews.practices.result.ResultCommunicationRepository$BoundFeedback -> de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackState x1
-de.tum.cit.aet.hephaestus.reviews.practices.result.ResultCommunicationRepository$OwnFeedback -> de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackState x1
-de.tum.cit.aet.hephaestus.reviews.practices.result.ResultPresentation -> de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackState x1
-de.tum.cit.aet.hephaestus.reviews.practices.review.ReviewOverviewRepository$FeedbackCount -> de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackState x1
-de.tum.cit.aet.hephaestus.reviews.practices.review.ReviewOverviewService -> de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackState x8
-de.tum.cit.aet.hephaestus.reviews.practices.reviewoutput.ReviewLineageService -> de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackState x1
-
-# Callers of mentor.practices.spi.FeedbackStopReason. Cut them before their module closes.
-de.tum.cit.aet.hephaestus.reviews.agent.composer.CompositionStop -> de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackStopReason x20
-
-# Callers of mentor.practices.spi.FeedbackUsefulness. Cut them before their module closes.
-de.tum.cit.aet.hephaestus.reviews.practices.result.ResultCommunicationRepository$OwnFeedback -> de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackUsefulness x1
-
 # Callers of mentor.practices.spi.TeamFeedbackPort. Cut them before their module closes.
 de.tum.cit.aet.hephaestus.reviews.agent.handler.FeedbackProducerSelection -> de.tum.cit.aet.hephaestus.mentor.practices.spi.TeamFeedbackPort x3
 

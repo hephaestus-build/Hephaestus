@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.practices.spi;
 
 import de.tum.cit.aet.hephaestus.delivery.practices.spi.OnWorkCopyDeadline;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.FeedbackState;
 import java.util.Collections;
 import java.util.EnumSet;
 import java.util.Set;

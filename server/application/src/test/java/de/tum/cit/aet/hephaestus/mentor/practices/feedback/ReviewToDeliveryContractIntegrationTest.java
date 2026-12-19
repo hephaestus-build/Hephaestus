@@ -104,8 +104,6 @@ import de.tum.cit.aet.hephaestus.mentor.practices.feedback.text.FeedbackTextRefu
 import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackCompositionTrace;
 import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackRepair;
-import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackResolution;
-import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.mentor.practices.spi.PreparedFeedback;
 import de.tum.cit.aet.hephaestus.mentor.runtime.CommitResult;
@@ -170,6 +168,8 @@ import de.tum.cit.aet.hephaestus.reviews.practices.review.admission.RuntimeNonRe
 import de.tum.cit.aet.hephaestus.reviews.practices.review.admission.SubmittedResultDTO;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.AnsweredProblems;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.FeedbackProducer;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.FeedbackResolution;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.PracticeStagingStore;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ProcessingStatus;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ResultEndReason;
@@ -5238,10 +5238,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                     .returnResult()
                     .getResponseBody());
             assertThat(detail.path("stopReason").asString())
-                    .isEqualTo(
-                            serverStop == null
-                                    ? "NOT_SENT_AGAIN"
-                                    : serverStop.reason().name());
+                    .isEqualTo(serverStop == null ? "NOT_SENT_AGAIN" : FeedbackStopReason.NOT_COMPOSED.name());
             assertThat(detail.path("basis").size()).isEqualTo(admitted.size());
             detail.remove(List.of("id", "reviewId", "createdAt"));
             maskQuietReviewItem(detail.path("item"));

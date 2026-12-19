@@ -8,7 +8,7 @@ import de.tum.cit.aet.hephaestus.delivery.practices.spi.FeedbackDecisionInput;
 import de.tum.cit.aet.hephaestus.delivery.practices.spi.FeedbackSendAction;
 import de.tum.cit.aet.hephaestus.mentor.practices.feedback.AbstractFeedbackIntegrationTest;
 import de.tum.cit.aet.hephaestus.mentor.practices.feedback.decision.FeedbackDecisionService;
-import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackState;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.workspaces.practices.spi.FeedbackDestination;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;

@@ -46,8 +46,6 @@ import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackClosedBy;
 import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackCompositionTrace;
 import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackDraft;
 import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackIds;
-import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackResolution;
-import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackStore.PageAnswerWindow;
 import de.tum.cit.aet.hephaestus.mentor.practices.spi.OnWorkFeedback;
@@ -79,6 +77,8 @@ import de.tum.cit.aet.hephaestus.reviews.practices.reviewoutput.ReviewResultQuer
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.AdmittedResultSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.AnsweredProblems;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.CurrentDeveloperLookup;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.FeedbackResolution;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.LineageKind;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ProfileChangeType;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ResultCandidate;

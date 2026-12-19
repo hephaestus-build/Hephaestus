@@ -8,7 +8,6 @@ import de.tum.cit.aet.hephaestus.delivery.practices.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.delivery.practices.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.delivery.practices.spi.NoteThreadState;
 import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackCompositionTrace;
-import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.practices.PracticeRepository;
 import de.tum.cit.aet.hephaestus.reviews.practices.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.practices.result.ResultPresentation;
@@ -16,6 +15,7 @@ import de.tum.cit.aet.hephaestus.reviews.practices.result.ResultSourceAuthorizat
 import de.tum.cit.aet.hephaestus.reviews.practices.result.ResultViewQuery;
 import de.tum.cit.aet.hephaestus.reviews.practices.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.Currentness;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ProblemIdentityQuery;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;

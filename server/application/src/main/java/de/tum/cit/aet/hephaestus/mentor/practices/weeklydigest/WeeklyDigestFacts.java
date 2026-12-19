@@ -9,12 +9,12 @@ import de.tum.cit.aet.hephaestus.mentor.practices.feedback.FeedbackVisibilitySer
 import de.tum.cit.aet.hephaestus.mentor.practices.feedback.page.PracticePageFeedbackBasis;
 import de.tum.cit.aet.hephaestus.mentor.practices.feedback.page.PracticePageFeedbackService;
 import de.tum.cit.aet.hephaestus.mentor.practices.spi.ConversationThreadLookup;
-import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.practices.model.Practice;
 import de.tum.cit.aet.hephaestus.practices.model.PracticeGroup;
 import de.tum.cit.aet.hephaestus.reviews.practices.profile.ProfileChangeQuery;
 import de.tum.cit.aet.hephaestus.reviews.practices.profile.dto.ProfileChangeDTO;
 import de.tum.cit.aet.hephaestus.reviews.practices.review.ProductReferenceQuery;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ProfileChangeType;
 import de.tum.cit.aet.hephaestus.work.integration.core.api.ItemRefDTO;
 import de.tum.cit.aet.hephaestus.workspaces.practices.spi.FeedbackDestination;

@@ -13,11 +13,11 @@ import de.tum.cit.aet.hephaestus.mentor.practices.feedback.AbstractFeedbackInteg
 import de.tum.cit.aet.hephaestus.mentor.practices.feedback.Feedback;
 import de.tum.cit.aet.hephaestus.mentor.practices.feedback.FeedbackGate;
 import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackCheckStage;
-import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.reviews.practices.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.AdmittedResultSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.EvidenceAuthorization;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ResultCandidate;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
