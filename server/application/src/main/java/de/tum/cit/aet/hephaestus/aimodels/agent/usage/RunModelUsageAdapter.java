@@ -37,6 +37,9 @@ class RunModelUsageAdapter implements RunModelUsage {
                 .findFirstByWorkspaceIdAndSourceTypeAndSourceIdAndSourceAttemptOrderByStartedAtDescIdDesc(
                         workspaceId, UsageSourceType.MENTOR_ATTEMPT, attemptId, attempt)
                 .map(LlmUsageEvent::getCallFailure)
+                // The ledger records this kind when our own capacity lease ended during the answer, so it does not show
+                // that the provider failed. A call that a paused connection refuses has no row.
+                .filter(failure -> !failure.kind().equals(ModelCallFailure.UPSTREAM_PAUSED))
                 .map(ProviderOutage::of)
                 .orElse(null);
     }

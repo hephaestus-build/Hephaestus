@@ -1511,6 +1511,8 @@ The runner puts each refusal into one of two groups:
   Every other request ends with `ATTEMPTS_EXHAUSTED`: the provider answered the last call, or the claim made none.
   A paused connection opens no ledger row.
   Thus a claim that met only the pause counts as a claim without a call.
+  A last call with the failure `upstream_paused` also ends the request with `ATTEMPTS_EXHAUSTED`.
+  The ledger records it when the capacity lease of Hephaestus ended during the answer, so the provider did not fail.
 
 An answer that the provider stopped at the call's output limit is no reply, even with a tool call in it (`Answer.Cut`).
 A reasoning model can spend the whole limit on its reasoning, so the same call would be cut again.

@@ -81,6 +81,15 @@ class RunModelUsageAdapterTest extends BaseUnitTest {
         assertThat(usage.latestMentorAttemptOutage(7L, attemptId, 1)).isNull();
     }
 
+    /** Our own capacity lease can end a call, and the ledger then says "paused": no one may blame the provider for it. */
+    @Test
+    void shouldNotNameTheProviderWhenAMentorAttemptsLastCallWasPaused() {
+        UUID attemptId = UUID.randomUUID();
+        lastCall(attemptId, 1, new ModelCallFailure(ModelCallFailure.UPSTREAM_PAUSED, null));
+
+        assertThat(usage.latestMentorAttemptOutage(7L, attemptId, 1)).isNull();
+    }
+
     private void lastCall(UUID attemptId, int attempt, @Nullable ModelCallFailure failure) {
         var call = mock(LlmUsageEvent.class);
         when(call.getCallFailure()).thenReturn(failure);
