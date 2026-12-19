@@ -356,7 +356,8 @@ class ReviewBatchControllerIntegrationTest extends BaseIntegrationTest {
                 .isEmpty();
         var first = estimate(key, input);
         var other = data.scenario();
-        memberships.createMembership(scenario.workspace(), other.account().getId(), WorkspaceRole.ADMIN);
+        memberships.createMembership(
+                scenario.workspace(), Objects.requireNonNull(other.account().getId()), WorkspaceRole.ADMIN);
         http.post()
                 .uri(root() + "/practices/review-batches")
                 .headers(h -> h.setBearerAuth(ReviewIntegrationData.memberToken(other)))
