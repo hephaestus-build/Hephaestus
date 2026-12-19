@@ -61,16 +61,21 @@ public class OpenWorkService {
     private final ActivityPeopleService people;
     private final WorkspaceRepositoryMonitors monitors;
 
-    // One snapshot: which repositories every member reads and their open work must come from the same commit.
+    /**
+     * The open work of the member {@code login}, only from repositories that the account {@code reader} may read (ADR
+     * 0125 decision 11). The reader is the signed-in account, which can be another member.
+     */
+    // One snapshot: which repositories the reader may read and their open work must come from the same commit.
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    public OpenWorkDTO openWork(long workspaceId, String login) {
+    public OpenWorkDTO openWork(long workspaceId, String login, long reader) {
         User member = scopes.member(workspaceId, login);
         long userId = member.getId();
         Pageable first = PageRequest.ofSize(LIMIT);
         Set<Long> teamIds = scopes.memberTeams(workspaceId, member).stream()
                 .map(Team::getId)
                 .collect(Collectors.toSet());
-        Set<Long> repositoryIds = people.readable(workspaceId, monitors.workspaceSourceRepositoryIds(workspaceId));
+        Set<Long> repositoryIds =
+                people.readableBy(workspaceId, monitors.workspaceSourceRepositoryIds(workspaceId), reader);
         if (repositoryIds.isEmpty()) {
             WorkItemListDTO none = list(new SliceImpl<Issue>(List.of()), Map.of(), Map.of());
             return new OpenWorkDTO(none, none, none, none);

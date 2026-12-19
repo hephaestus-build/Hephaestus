@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.core.AuditLedger;
 import de.tum.cit.aet.hephaestus.core.Audited;
 import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.core.security.CurrentScmIdentityHolder;
+import de.tum.cit.aet.hephaestus.core.security.SecurityUtils;
 import de.tum.cit.aet.hephaestus.core.web.CursorPageDTO;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.UserInfoDTO;
 import de.tum.cit.aet.hephaestus.workspace.authorization.RequireAtLeastWorkspaceAdmin;
@@ -40,7 +41,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 
 /**
  * Repository contributions and open work. Members read the activity of the monitored repositories that every
- * member may read on the provider (ADR 0125 decision 11).
+ * member may read on the provider (ADR 0125 decision 11). Open work follows the signed-in reader's access alone.
  */
 @WorkspaceScopedController
 @TeamOnly
@@ -215,6 +216,11 @@ public class ActivityController {
                 .orElseThrow(() -> new EntityNotFoundException("SCM identity", "current account"));
     }
 
+    private static long currentAccount() {
+        return SecurityUtils.getCurrentAccountId()
+                .orElseThrow(() -> new EntityNotFoundException("Account", "current account"));
+    }
+
     @GetMapping("/members/{login}/open-work")
     @Operation(
             operationId = "getOpenWork",
@@ -225,6 +231,6 @@ public class ActivityController {
     public ResponseEntity<OpenWorkDTO> getOpenWork(
             WorkspaceContext workspaceContext,
             @Parameter(description = "The member's login") @PathVariable String login) {
-        return ResponseEntity.ok(openWorkService.openWork(workspaceContext.id(), login));
+        return ResponseEntity.ok(openWorkService.openWork(workspaceContext.id(), login, currentAccount()));
     }
 }

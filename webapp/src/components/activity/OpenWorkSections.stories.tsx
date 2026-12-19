@@ -106,15 +106,23 @@ export const MoreTeamRequestsThanListed = meta.story({
 	},
 });
 
-/** Nothing needs Ada; what she has open waits on reviewers, and the one request is covered. */
+/**
+ * Nothing needs Ada; what she has open waits on reviewers, and the one request is covered. The
+ * server can leave out a repository that it cannot confirm, so the line below says what is listed.
+ */
 export const NothingNeedsYou = meta.story({
 	args: { state: { status: "ready", openWork: ONLY_WAITING, login: ada.login } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Nothing needs you")).toBeVisible();
+		await expect(
+			canvas.getByText(
+				"Hephaestus lists only work in repositories that it can confirm you may read.",
+			),
+		).toBeVisible();
 		await expect(canvas.getByRole("button", { name: /Waiting on others/u })).toHaveAccessibleName(
 			"Waiting on others · 3",
 		);
-		await expect(canvas.getByText("No issues assigned to you")).toBeVisible();
+		await expect(canvas.getByText("No assigned issues to show")).toBeVisible();
 	},
 });
 
