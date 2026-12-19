@@ -428,13 +428,15 @@ class ConversationDeletionIntegrationTest extends AbstractWorkspaceIntegrationTe
     }
 
     /**
-     * The statistics say that no entry holds words and no entry is an answer, as they can once retention has erased most
-     * of a deployment's history (#5784). They stay so while the test runs, whichever test analyzed the table before.
+     * With statistics, they say that no entry holds words and no entry is an answer, as they can once retention has
+     * erased most of a deployment's history (#5784). Without them, PostgreSQL has not analyzed the tables yet. They stay
+     * so while the test runs, whichever test analyzed the tables before.
      * Each statement of the erasure gets one second: a plan that scans the batch's targets once per answer that holds
      * words takes longer than that for one batch.
      */
-    @Test
-    void shouldEraseAConversationWithMoreEntriesThanAStatementTakesParameters() {
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldEraseAConversationWithMoreEntriesThanAStatementTakesParameters(boolean withStatistics) {
         Conversation erased =
                 conversations.findOrCreateMain(workspace.getId(), accountId(persistUser("delete-all-erased-owner")));
         jdbcTemplate.update("""
@@ -444,9 +446,15 @@ class ConversationDeletionIntegrationTest extends AbstractWorkspaceIntegrationTe
                        now(), now()
                 FROM generate_series(1, 5000) s
                 """, workspace.getId(), erased.getId(), erased.getAccountId());
+        schemaOwner.execute("ALTER TABLE conversation SET (autovacuum_enabled = false)");
         schemaOwner.execute("ALTER TABLE conversation_entry SET (autovacuum_enabled = false)");
         try {
-            schemaOwner.execute("ANALYZE conversation_entry");
+            clearStatistics("conversation");
+            if (withStatistics) {
+                schemaOwner.execute("ANALYZE conversation_entry");
+            } else {
+                clearStatistics("conversation_entry");
+            }
             jdbcTemplate.update("DELETE FROM conversation_entry WHERE conversation_id = ?", erased.getId());
             // PostgreSQL's protocol counts a statement's parameters in 16 bits.
             int count = 66_000;
@@ -463,11 +471,20 @@ class ConversationDeletionIntegrationTest extends AbstractWorkspaceIntegrationTe
             });
         } finally {
             schemaOwner.execute("ALTER TABLE conversation_entry RESET (autovacuum_enabled)");
+            schemaOwner.execute("ALTER TABLE conversation RESET (autovacuum_enabled)");
         }
 
         assertThat(unredactedIn(main)).isZero();
         // Other tests read across the whole ledger.
         jdbcTemplate.update("DELETE FROM conversation_entry WHERE conversation_id = ?", main.getId());
+    }
+
+    private void clearStatistics(String table) {
+        schemaOwner.queryForList("""
+                SELECT pg_clear_attribute_stats('public', tablename, attname, inherited)::text
+                FROM pg_stats WHERE schemaname = 'public' AND tablename = ?
+                """, table);
+        schemaOwner.queryForList("SELECT pg_clear_relation_stats('public', ?)::text", table);
     }
 
     @ParameterizedTest
