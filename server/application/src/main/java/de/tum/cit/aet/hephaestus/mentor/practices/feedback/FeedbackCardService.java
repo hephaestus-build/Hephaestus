@@ -19,11 +19,11 @@ import de.tum.cit.aet.hephaestus.mentor.practices.feedback.dto.FeedbackCardDTO.C
 import de.tum.cit.aet.hephaestus.mentor.practices.feedback.dto.FeedbackCardDTO.CopyNoteDTO;
 import de.tum.cit.aet.hephaestus.mentor.practices.feedback.dto.FeedbackCardDTO.CopyWordsDTO;
 import de.tum.cit.aet.hephaestus.mentor.practices.feedback.dto.FeedbackCopySummaryDTO;
-import de.tum.cit.aet.hephaestus.mentor.practices.feedback.dto.OwnFeedbackCopyRefDTO;
 import de.tum.cit.aet.hephaestus.mentor.practices.feedback.page.PracticePageFeedbackService;
 import de.tum.cit.aet.hephaestus.mentor.practices.feedback.page.PracticePageWords;
 import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackCheckStage;
 import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackStopReason;
+import de.tum.cit.aet.hephaestus.reviews.practices.feedback.dto.OwnFeedbackCopyRefDTO;
 import de.tum.cit.aet.hephaestus.reviews.practices.review.ProductReferenceQuery;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.CurrentDeveloperLookup;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.FeedbackState;

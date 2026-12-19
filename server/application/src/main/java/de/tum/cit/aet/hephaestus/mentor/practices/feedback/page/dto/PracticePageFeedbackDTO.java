@@ -2,8 +2,8 @@ package de.tum.cit.aet.hephaestus.mentor.practices.feedback.page.dto;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import de.tum.cit.aet.hephaestus.mentor.practices.feedback.dto.FeedbackCopySummaryDTO;
-import de.tum.cit.aet.hephaestus.mentor.practices.feedback.dto.FeedbackResponseDTO;
 import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackClosedBy;
+import de.tum.cit.aet.hephaestus.reviews.practices.feedback.dto.FeedbackResponseDTO;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import java.util.List;

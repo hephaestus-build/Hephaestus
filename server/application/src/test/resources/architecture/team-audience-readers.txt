@@ -105,8 +105,8 @@ ProblemRepository#shareKeysInIdOrder ALL_ROWS NEVER_SERVED the advice writer key
 ProfileOverviewRepository#activeReview CHECKED_IN_JAVA its own SQL applies TeamAudience.REVIEW, which the guard cannot match once literals are blanked
 ResearchDatasetRepository#reviewSubjects CHECKED_IN_JAVA its reviews come from REVIEWS, whose result and feedback pieces apply TeamAudience.RESULT and FEEDBACK; its other UNION pieces read only those reviews' rows
 ResultCommunicationRepository#boundFeedback CHECKED_IN_JAVA ResultPresentation reads the feedback bound to a result its caller already admitted; the feedback_basis trigger keeps that feedback on the result's side of a team boundary
-ResultCommunicationRepository#ownCopies CHECKED_IN_JAVA ResultPresentation reads the posted copies of the developer's own pieces that ownFeedback bound to admitted results
-ResultCommunicationRepository#ownFeedback CHECKED_IN_JAVA ResultPresentation reads the developer's own feedback bound to results its caller already admitted; the feedback_basis trigger keeps it on the result's side
+ResultFeedbackRepository#ownCopies CHECKED_IN_JAVA ResultFeedbackQuery reads the posted copies of the developer's own pieces that ownFeedback bound to admitted results
+ResultFeedbackRepository#ownFeedback CHECKED_IN_JAVA ResultFeedbackQuery reads the developer's own feedback bound to results its caller already admitted; the feedback_basis trigger keeps it on the result's side
 ResultHistoryRepository#forAssignment CHECKED_IN_JAVA its own SQL keeps results of reviews with the assignment review's own team, or with none
 ResultHistoryRepository#forDeveloper CHECKED_IN_JAVA its own SQL applies TeamAudience.REVIEW, which the guard cannot match once literals are blanked
 ResultHistoryRepository#forItem CHECKED_IN_JAVA its own SQL applies TeamAudience.REVIEW, which the guard cannot match once literals are blanked

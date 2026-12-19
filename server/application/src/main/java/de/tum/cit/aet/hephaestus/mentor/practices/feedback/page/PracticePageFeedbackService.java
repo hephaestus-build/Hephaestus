@@ -8,7 +8,6 @@ import de.tum.cit.aet.hephaestus.mentor.practices.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.mentor.practices.feedback.FeedbackStoreService;
 import de.tum.cit.aet.hephaestus.mentor.practices.feedback.PracticePageFeedbackBody;
 import de.tum.cit.aet.hephaestus.mentor.practices.feedback.dto.FeedbackCopySummaryDTO;
-import de.tum.cit.aet.hephaestus.mentor.practices.feedback.dto.FeedbackResponseDTO;
 import de.tum.cit.aet.hephaestus.mentor.practices.feedback.page.dto.PracticePageCardDTO;
 import de.tum.cit.aet.hephaestus.mentor.practices.feedback.page.dto.PracticePageCleanWorkDTO;
 import de.tum.cit.aet.hephaestus.mentor.practices.feedback.page.dto.PracticePageCopyOnlyDTO;
@@ -16,8 +15,10 @@ import de.tum.cit.aet.hephaestus.mentor.practices.feedback.page.dto.PracticePage
 import de.tum.cit.aet.hephaestus.mentor.practices.feedback.page.dto.PracticePageFeedbackDTO;
 import de.tum.cit.aet.hephaestus.mentor.practices.feedback.response.FeedbackResponse;
 import de.tum.cit.aet.hephaestus.mentor.practices.feedback.response.FeedbackResponseRepository;
+import de.tum.cit.aet.hephaestus.mentor.practices.feedback.response.FeedbackResponses;
 import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackClosedBy;
 import de.tum.cit.aet.hephaestus.practices.model.Practice;
+import de.tum.cit.aet.hephaestus.reviews.practices.feedback.dto.FeedbackResponseDTO;
 import de.tum.cit.aet.hephaestus.reviews.practices.model.ResultFacts;
 import de.tum.cit.aet.hephaestus.reviews.practices.result.ResultVisibilityPolicy;
 import de.tum.cit.aet.hephaestus.reviews.practices.result.trend.WorkResolution;
@@ -218,7 +219,7 @@ public class PracticePageFeedbackService {
         var changed = basis.practiceChangedAt(evidence);
         var resolutions = basis.workResolutions(workspaceId, feedback, evidence, changed, now);
         var answers = responses.findCurrentForFeedbackIds(workspaceId, ids).stream()
-                .collect(Collectors.toMap(FeedbackResponse::getFeedbackId, FeedbackResponseDTO::from));
+                .collect(Collectors.toMap(FeedbackResponse::getFeedbackId, FeedbackResponses::dto));
         var replaced = feedback.stream()
                 .filter(row -> row.getState() == FeedbackState.REPLACED)
                 .map(Feedback::getId)
@@ -226,7 +227,7 @@ public class PracticePageFeedbackService {
         var answersAtReplacement = replaced.isEmpty()
                 ? Map.<UUID, FeedbackResponseDTO>of()
                 : responses.findAtReplacement(workspaceId, replaced).stream()
-                        .collect(Collectors.toMap(FeedbackResponse::getFeedbackId, FeedbackResponseDTO::from));
+                        .collect(Collectors.toMap(FeedbackResponse::getFeedbackId, FeedbackResponses::dto));
         return worded.stream()
                 .map(shown -> {
                     var piece = shown.feedback();
