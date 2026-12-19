@@ -71,6 +71,6 @@
 	}
 }
 
-.toast:is([data-swiping], [data-instant], :focus-within:not([data-ending-style])) {
+.toast:is([data-swiping], :focus-within:not([data-ending-style])) {
 	transition: none;
 }
