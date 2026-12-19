@@ -4,16 +4,28 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.core.privacy.spi.RowSweepRule;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer.TestDatabase;
 import java.sql.DriverManager;
 import java.sql.SQLException;
+import java.util.UUID;
+import liquibase.Liquibase;
+import liquibase.database.DatabaseFactory;
+import liquibase.database.jvm.JdbcConnection;
+import liquibase.exception.LiquibaseException;
+import liquibase.resource.ClassLoaderResourceAccessor;
 import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 @Tag("database")
 class PracticeV1ConversationReceiptDatabaseTest {
     private static final String COPY = "00000000-0000-0000-0000-000000998172";
+    /** The other conversation copy of the seed, without a write fence or an answer. */
+    private static final String MIGRATED = "00000000-0000-0000-0000-000000978045";
+
+    private static final String REFUSES_WORDS = "-fix-receipt-refuses-words.xml";
     private static final String TURN = "00000000-0000-0000-0000-000000978053";
     private static final String ANSWER = "00000000-0000-0000-0000-000000998192";
     private static final String OTHER_ANSWER = "00000000-0000-0000-0000-000000978052";
@@ -78,8 +90,8 @@ class PracticeV1ConversationReceiptDatabaseTest {
         showText(database, "Actual shown words.");
         // A post time without the POSTED state is no receipt.
         reject(database, "UPDATE feedback_copy SET posted_at='2026-02-01T00:01:00Z' WHERE id='" + COPY + "'", "55000");
-        // A server of the previous release posts the shown words with the receipt; it may post no others.
-        reject(database, receiptWithWords("'Different words.'"), "23514");
+        reject(database, receiptWithWords(SHOWN), "55000");
+        reject(database, receiptWithWords("'Different words.'"), "55000");
         reject(
                 database,
                 "UPDATE feedback_copy SET state='POSTED',posted_at='2026-01-01T00:01:00Z' WHERE id='" + COPY + "'",
@@ -203,27 +215,81 @@ class PracticeV1ConversationReceiptDatabaseTest {
                 .containsExactly("0");
     }
 
-    /**
-     * A server of the previous release posts the receipt with the words that its answer shows, while this release
-     * rolls out or after a rollback. The guard admits them, so that server keeps recording deliveries; no reader of
-     * this release reads them (#5504 refuses them later).
-     */
+    /** #5519: no supported release stores the words of a receipt, so the database refuses also the shown ones. */
     @ParameterizedTest
     @ValueSource(strings = {"prod", "dev"})
-    void shouldAdmitTheShownWordsThatAServerOfThePreviousReleasePosts(String context) throws Exception {
+    void shouldRefuseWordsInAReceiptThatAServerWrites(String context) throws Exception {
         var database = prepared(context);
         claim(database);
         answer(database);
         complete(database);
-        PracticeMigrationFixture.execute(
+
+        reject(database, boundReceiptWithWords(), "55000");
+        for (String binding : new String[] {"now(),NULL", "NULL,'" + ANSWER + "'"}) {
+            rejectWords(database, """
+                INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,state,body,write_key,posted_at,
+                    write_started_at,conversation_entry_id)
+                VALUES(gen_random_uuid(),978001,'00000000-0000-0000-0000-000000998161','CHAT_TURN',1,'POSTED',
+                    'Actual shown words.','second-chat-key',now(),%s)
+                """.formatted(binding));
+        }
+        // A receipt that the 1.0 upgrade brought from 0.x keeps its words, but a binding would give them a second home.
+        migratedReceipt(database);
+        rejectWords(
                 database,
-                "UPDATE feedback_copy SET state='POSTED',posted_at='2026-02-01T00:01:00Z',body=" + SHOWN
-                        + ",conversation_entry_id='" + ANSWER + "' WHERE id='" + COPY + "'");
-        assertThat(PracticeMigrationFixture.column(
-                        database,
-                        "SELECT state || '|' || body || '|' || conversation_entry_id FROM feedback_copy WHERE id='"
-                                + COPY + "'"))
-                .containsExactly("POSTED|Actual shown words.|" + ANSWER);
+                "UPDATE feedback_copy SET conversation_entry_id='" + ANSWER + "' WHERE id='" + MIGRATED + "'");
+    }
+
+    /**
+     * #5519: a server of an earlier release posted the shown words after the first upgrade step cleared them. The upgrade
+     * clears them again and expires the owner's ready export. It keeps the words of a receipt from 0.x.
+     */
+    @Test
+    void shouldClearTheWordsThatAnEarlierReleasePostedAndKeepThoseOfAMigratedReceipt() throws Exception {
+        String name = "receipt_refuses_words_" + UUID.randomUUID().toString().replace("-", "");
+        var database = PostgreSQLTestContainer.createDatabase(name);
+        PostgreSQLTestContainer.applyDatabaseRoles(name);
+        var owner = PostgreSQLTestContainer.asOwner(database);
+        PracticeMigrationFixture.upgradeBefore(owner, "prod", REFUSES_WORDS);
+        NativePracticeFixture.seedFeedbackParent(owner);
+        seed(owner);
+        claim(owner);
+        answer(owner);
+        complete(owner);
+        PracticeMigrationFixture.execute(owner, boundReceiptWithWords());
+        migratedReceipt(owner);
+        PracticeMigrationFixture.execute(owner, """
+                WITH fence AS MATERIALIZED (SELECT pg_advisory_xact_lock(hashtext('account-export-sources'),
+                    hashtext('978003') & 63) AS taken)
+                INSERT INTO account_export(account_id,status,expires_at,payload)
+                SELECT 978003,'READY',now() + interval '1 day','\\x01' FROM fence
+                """);
+
+        try (var connection = DriverManager.getConnection(owner.jdbcUrl(), owner.username(), owner.password());
+                var liquibase = new Liquibase(
+                        "db/master.xml",
+                        new ClassLoaderResourceAccessor(),
+                        DatabaseFactory.getInstance()
+                                .findCorrectDatabaseImplementation(new JdbcConnection(connection)))) {
+            PracticeMigrationFixture.upgradeOnly(liquibase, "prod", REFUSES_WORDS);
+
+            assertThat(PracticeMigrationFixture.column(
+                            owner,
+                            "SELECT COALESCE(body,'no words') FROM feedback_copy WHERE id IN ('" + COPY + "','"
+                                    + MIGRATED + "') ORDER BY id DESC"))
+                    .containsExactly("no words", "Words from 0.x.");
+            assertThat(PracticeMigrationFixture.column(
+                            owner, "SELECT status FROM account_export WHERE account_id = 978003"))
+                    .containsExactly("EXPIRED");
+            assertThat(PracticeMigrationFixture.column(
+                            owner,
+                            "SELECT convalidated::text FROM pg_constraint"
+                                    + " WHERE conname = 'ck_feedback_copy_chat_turn_keeps_no_words'"))
+                    .containsExactly("true");
+            assertThatThrownBy(() -> PracticeMigrationFixture.rollbackOnly(liquibase, "prod", REFUSES_WORDS))
+                    .as("the cleared words cannot come back")
+                    .isInstanceOf(LiquibaseException.class);
+        }
     }
 
     @ParameterizedTest
@@ -260,6 +326,11 @@ class PracticeV1ConversationReceiptDatabaseTest {
 
     private static TestDatabase prepared(String context) throws Exception {
         var database = NativePracticeFixture.feedbackParent(context);
+        seed(database);
+        return database;
+    }
+
+    private static void seed(TestDatabase database) {
         PracticeMigrationFixture.execute(database, """
             INSERT INTO feedback(id,workspace_id,review_id,item_id,person_account_id,destination,state,body)
             SELECT '00000000-0000-0000-0000-000000998161',workspace_id,review_id,item_id,person_account_id,
@@ -286,7 +357,14 @@ class PracticeV1ConversationReceiptDatabaseTest {
             VALUES('00000000-0000-0000-0000-000000998194',978001,'00000000-0000-0000-0000-000000998193',978007,1,'ANSWER','APP',
                 'Another developer.','00000000-0000-0000-0000-000000998195','2026-02-01T00:00:00Z');
             """);
-        return database;
+    }
+
+    /** A posted receipt as the 1.0 upgrade brought it from 0.x: words, but no write fence and no answer. */
+    private static void migratedReceipt(TestDatabase database) {
+        PracticeMigrationFixture.execute(
+                database,
+                "UPDATE feedback_copy SET state='POSTED',posted_at='2026-01-01T00:00:00Z',body='Words from 0.x.'"
+                        + " WHERE id='" + MIGRATED + "'");
     }
 
     private static void claim(TestDatabase database) throws SQLException {
@@ -345,6 +423,19 @@ class PracticeV1ConversationReceiptDatabaseTest {
     private static String receiptWithWords(String body) {
         return "UPDATE feedback_copy SET state='POSTED',posted_at='2026-02-01T00:01:00Z',body=" + body + " WHERE id='"
                 + COPY + "'";
+    }
+
+    /** The receipt as a server of an earlier release posts it: with its answer and the words that the answer shows. */
+    private static String boundReceiptWithWords() {
+        return "UPDATE feedback_copy SET state='POSTED',posted_at='2026-02-01T00:01:00Z',body=" + SHOWN
+                + ",conversation_entry_id='" + ANSWER + "' WHERE id='" + COPY + "'";
+    }
+
+    /** The check on the stored words refuses the statement, not another rule of the table. */
+    private static void rejectWords(TestDatabase database, String sql) {
+        assertThatThrownBy(() -> PracticeMigrationFixture.execute(database, sql))
+                .rootCause()
+                .hasMessageContaining("ck_feedback_copy_chat_turn_keeps_no_words");
     }
 
     private static void reject(TestDatabase database, String sql, String sqlState) {

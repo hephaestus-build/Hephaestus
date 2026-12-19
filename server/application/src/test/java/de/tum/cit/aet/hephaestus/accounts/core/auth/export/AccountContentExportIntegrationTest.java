@@ -283,12 +283,11 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest {
 
     private void chatTurn(UUID feedback, long workspace, int position, Card card) {
         jdbc.sql("""
-            INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,body,state,conversation_turn_id,
+            INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,state,conversation_turn_id,
                                       conversation_entry_id,created_at,posted_at)
-            VALUES(:id,:ws,:feedback,'CHAT_TURN',:position,:body,'POSTED',:turn,:answer,:at,:at)
+            VALUES(:id,:ws,:feedback,'CHAT_TURN',:position,'POSTED',:turn,:answer,:at,:at)
             """)
                 .param("id", UUID.randomUUID())
-                .param("body", CARD_WORDS)
                 .param("ws", workspace)
                 .param("feedback", feedback)
                 .param("position", position)

@@ -1373,7 +1373,7 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
         var proof = result();
         bind(row, proof);
         authorize(proof);
-        answers().unbound(row, "Try a focused test.", AT.minusSeconds(5));
+        answers().unbound(row, null, AT.minusSeconds(5));
 
         assertThat(ownHistory(row).body())
                 .as("a receipt with a write fence reads its words from the answer only")

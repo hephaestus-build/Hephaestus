@@ -700,8 +700,8 @@ class FeedbackReviewControllerIntegrationTest extends AbstractFeedbackIntegratio
         UUID id = FeedbackIds.copy(parent.getId(), FeedbackCopyKind.CHAT_TURN, 0);
         jdbc.update(
                 "INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,state,write_key,write_marker,"
-                        + "write_started_at,posted_at,external_ref,body,conversation_entry_id,created_at)"
-                        + " VALUES (?,?,?,'CHAT_TURN',0,'POSTED',?,?,?,?,?,'Add a focused regression test.',?,?)",
+                        + "write_started_at,posted_at,external_ref,conversation_entry_id,created_at)"
+                        + " VALUES (?,?,?,'CHAT_TURN',0,'POSTED',?,?,?,?,?,?,?)",
                 id,
                 workspace.getId(),
                 parent.getId(),

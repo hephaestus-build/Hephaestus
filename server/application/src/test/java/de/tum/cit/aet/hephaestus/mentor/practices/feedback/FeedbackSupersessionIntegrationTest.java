@@ -42,7 +42,6 @@ class FeedbackSupersessionIntegrationTest extends AbstractFeedbackIntegrationTes
                 .state(FeedbackCopyState.WRITE_STARTED)
                 .writeStartedAt(AT)
                 .writeKey(copyId.toString())
-                .body("Already started")
                 .createdAt(AT)
                 .build());
         assertThat(supersession.replaceOpen(workspace.getId(), old.getId(), next.getId()))

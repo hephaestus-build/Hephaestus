@@ -106,7 +106,7 @@ class FeedbackConversationExportIntegrationTest extends AbstractFeedbackIntegrat
     void shouldExportNoWordsOfAReceiptOfThisReleaseWhoseAnswerWasDeleted() {
         var row = piece(FeedbackDestination.CONVERSATION, FeedbackState.DELIVERED, AT);
         new ShownConversationAnswers(jdbc, transactionManager, owners)
-                .unbound(row, "Try a focused test.", AT.minusSeconds(5));
+                .unbound(row, null, AT.minusSeconds(5));
 
         assertNoWordsIn(export(), row);
     }

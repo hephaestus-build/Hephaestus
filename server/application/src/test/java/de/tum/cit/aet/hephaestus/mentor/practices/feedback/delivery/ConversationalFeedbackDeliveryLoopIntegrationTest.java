@@ -34,7 +34,6 @@ class ConversationalFeedbackDeliveryLoopIntegrationTest extends AbstractFeedback
                 .state(FeedbackCopyState.WRITE_STARTED)
                 .writeStartedAt(AT)
                 .writeKey(copyId.toString())
-                .body("Try a focused test.")
                 .createdAt(AT)
                 .build());
         sweeper.expireWorkspaceBefore(workspace.getId(), AT.plusSeconds(1));
