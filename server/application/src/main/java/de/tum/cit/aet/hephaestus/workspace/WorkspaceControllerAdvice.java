@@ -33,8 +33,12 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.server.ResponseStatusException;
 
+/**
+ * One step after the advices of the highest order: it answers every controller and names wide types, such as
+ * {@link ResponseStatusException}, that one of those advices may answer in its own way.
+ */
 @RestControllerAdvice
-@Order(Ordered.HIGHEST_PRECEDENCE)
+@Order(Ordered.HIGHEST_PRECEDENCE + 1)
 public class WorkspaceControllerAdvice {
 
     private static final Logger log = LoggerFactory.getLogger(WorkspaceControllerAdvice.class);
