@@ -7,9 +7,10 @@ import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxGatewaySessions;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRun;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.run.StaleRunException;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.FrozenRunModel;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelAdmission;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.SandboxWorkspaceManager;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.spi.SandboxSpec;
-import de.tum.cit.aet.hephaestus.aimodels.agent.config.ConfigSnapshot;
 import de.tum.cit.aet.hephaestus.core.CacheLoads;
 import de.tum.cit.aet.hephaestus.core.authority.AuthorityRefusedException;
 import de.tum.cit.aet.hephaestus.core.lock.ClusterLock;
@@ -39,7 +40,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.ErrorResponseException;
-import tools.jackson.databind.ObjectMapper;
 
 /**
  * The measurement of each review attempt that this replica runs: the attempt's sandbox spec, its work deadline and its
@@ -61,7 +61,7 @@ public class ReviewAttemptMeasurements {
     private final JobEvidenceFiles evidenceFiles;
     private final SandboxGatewaySessions sessions;
     private final TransactionTemplate transactions;
-    private final ObjectMapper objectMapper;
+    private final RunModelAdmission models;
     private final ReviewAttemptResults results;
     private final ReviewRunKind reviewRuns;
     private final AgentRuns runs;
@@ -81,7 +81,7 @@ public class ReviewAttemptMeasurements {
             JobEvidenceFiles evidenceFiles,
             SandboxGatewaySessions sessions,
             TransactionTemplate transactions,
-            ObjectMapper objectMapper,
+            RunModelAdmission models,
             ReviewAttemptResults results,
             ReviewRunKind reviewRuns,
             AgentRuns runs,
@@ -93,7 +93,7 @@ public class ReviewAttemptMeasurements {
         this.evidenceFiles = evidenceFiles;
         this.sessions = sessions;
         this.transactions = transactions;
-        this.objectMapper = objectMapper;
+        this.models = models;
         this.results = results;
         this.reviewRuns = reviewRuns;
         this.runs = runs;
@@ -130,8 +130,8 @@ public class ReviewAttemptMeasurements {
                     key -> preparationLocks
                             .call(
                                     "review-preparation:" + key.workspaceId() + ":" + key.runId() + ":" + key.attempt(),
-                                    Duration.ofSeconds(ConfigSnapshot.fromJson(job.getConfigSnapshot(), objectMapper)
-                                            .timeoutSeconds()),
+                                    Duration.ofSeconds(
+                                            models.read(job.getConfigSnapshot()).timeoutSeconds()),
                                     () -> prepare(
                                             run,
                                             job(jobs, run).orElseThrow(() -> new StaleRunException(run.fence())),
@@ -150,11 +150,11 @@ public class ReviewAttemptMeasurements {
         try {
             var measurement = new AtomicReference<Measurement>();
             custody.hold(attempt, () -> {
-                ConfigSnapshot snapshot = ConfigSnapshot.fromJson(job.getConfigSnapshot(), objectMapper);
+                FrozenRunModel model = models.read(job.getConfigSnapshot());
                 var stage = new AtomicReference<>(PreparationFailure.Stage.INPUTS);
                 ReviewAttemptPreparation.PreparedSandbox prepared;
                 try {
-                    prepared = preparation.prepare(job.getId(), job, run.fence(), snapshot, stage);
+                    prepared = preparation.prepare(job.getId(), job, run.fence(), model, stage);
                 } catch (ReviewAttemptPreparation.FreshEpochRequired incomplete) {
                     throw restart(run, job, attempt, incomplete);
                 } catch (AttemptFolderBusyException | PessimisticLockingFailureException busy) {

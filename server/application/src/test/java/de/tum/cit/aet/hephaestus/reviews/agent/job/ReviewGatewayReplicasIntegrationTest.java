@@ -29,6 +29,7 @@ import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunAuthority;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelAdmission;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.AgentResult;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.SandboxTestLimits;
@@ -539,7 +540,8 @@ class ReviewGatewayReplicasIntegrationTest extends BaseIntegrationTest {
                 mapper,
                 telemetry,
                 files,
-                beans.getBean(AgentRunAuthority.class));
+                beans.getBean(AgentRunAuthority.class),
+                beans.getBean(RunModelAdmission.class));
         var terminal = SandboxReviewClaims.terminal(beans);
         var results = new ReviewAttemptResults(
                 jobs,
@@ -589,12 +591,13 @@ class ReviewGatewayReplicasIntegrationTest extends BaseIntegrationTest {
                         files,
                         localSessions,
                         transactions,
-                        mapper,
+                        beans.getBean(RunModelAdmission.class),
                         results,
                         runKinds,
                         runs,
                         beans.getBean(ClusterLock.class)),
-                beans.getBean(AgentRunAuthority.class));
+                beans.getBean(AgentRunAuthority.class),
+                beans.getBean(RunModelAdmission.class));
         return new Replica(gateway(kind, localSessions), kind, custody, layout, job.getId(), preparation);
     }
 

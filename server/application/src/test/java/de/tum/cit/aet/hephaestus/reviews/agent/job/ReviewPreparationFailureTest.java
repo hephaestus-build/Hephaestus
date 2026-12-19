@@ -18,10 +18,12 @@ import de.tum.cit.aet.hephaestus.agentruns.metrics.ReviewStageTelemetry;
 import de.tum.cit.aet.hephaestus.agentruns.practice.PracticeSandboxSpec;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunAuthority;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.FrozenRunModel;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.SandboxTestLimits;
 import de.tum.cit.aet.hephaestus.aimodels.agent.config.ConfigSnapshot;
 import de.tum.cit.aet.hephaestus.aimodels.agent.config.FrozenModel;
+import de.tum.cit.aet.hephaestus.aimodels.agent.config.RunModelPortFixtures;
 import de.tum.cit.aet.hephaestus.core.authority.AuthorityBoundary;
 import de.tum.cit.aet.hephaestus.core.authority.AuthorityRefusal;
 import de.tum.cit.aet.hephaestus.core.authority.AuthorityRefusedException;
@@ -83,10 +85,11 @@ class ReviewPreparationFailureTest extends BaseUnitTest {
                 new JsonMapper(),
                 telemetry,
                 files,
-                authority);
+                authority,
+                RunModelPortFixtures.frozenModels(new JsonMapper()));
 
         assertThatThrownBy(() -> preparation.prepare(
-                        job.getId(), job, fence, mock(ConfigSnapshot.class), new AtomicReference<>()))
+                        job.getId(), job, fence, mock(FrozenRunModel.class), new AtomicReference<>()))
                 .isSameAs(refused);
 
         verify(capture).end(ReviewStageTelemetry.Outcome.AUTHORITY_CHANGED);
@@ -150,7 +153,8 @@ class ReviewPreparationFailureTest extends BaseUnitTest {
                 mapper,
                 mock(ReviewJobTelemetry.class, Answers.RETURNS_DEEP_STUBS),
                 files,
-                mock(AgentRunAuthority.class));
+                mock(AgentRunAuthority.class),
+                RunModelPortFixtures.frozenModels(mapper));
         var snapshot = new ConfigSnapshot(
                 ConfigSnapshot.SCHEMA_VERSION,
                 new FrozenModel(
@@ -169,7 +173,8 @@ class ReviewPreparationFailureTest extends BaseUnitTest {
                 null,
                 600);
         var stage = new AtomicReference<>(PreparationFailure.Stage.INPUTS);
-        assertThatThrownBy(() -> preparation.prepare(job.getId(), job, fence, snapshot, stage))
+        var model = RunModelPortFixtures.frozenModels(mapper).read(snapshot.toJson(mapper));
+        assertThatThrownBy(() -> preparation.prepare(job.getId(), job, fence, model, stage))
                 .isSameAs(failure);
         assertThat(stage.get()).isEqualTo(failedStage);
         assertThat(job.getExecutionStartedAt()).isNull();

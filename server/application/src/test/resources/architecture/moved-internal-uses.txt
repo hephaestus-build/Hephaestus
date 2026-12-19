@@ -87,7 +87,6 @@ de.tum.cit.aet.hephaestus.mentor.agent.composer.ComposerStreamAnswer$1 -> de.tum
 de.tum.cit.aet.hephaestus.mentor.agent.composer.ComposerTranscript -> de.tum.cit.aet.hephaestus.agentruns.catalog.LlmApiProtocol x2
 de.tum.cit.aet.hephaestus.mentor.agent.composer.CompositionSessions -> de.tum.cit.aet.hephaestus.agentruns.catalog.LlmApiProtocol x1
 de.tum.cit.aet.hephaestus.mentor.agent.composer.CompositionSessions$Model -> de.tum.cit.aet.hephaestus.agentruns.catalog.LlmApiProtocol x3
-de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewAttemptPreparation -> de.tum.cit.aet.hephaestus.agentruns.catalog.LlmApiProtocol x1
 
 # Agent Runs is open and has no interface with agentruns.catalog.LlmModelUnavailableException yet.
 de.tum.cit.aet.hephaestus.aimodels.agent.catalog.LlmModelResolver -> de.tum.cit.aet.hephaestus.agentruns.catalog.LlmModelUnavailableException x2
@@ -760,55 +759,28 @@ de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewPoolAdmission -> de.tum.cit.ae
 # AI Models is open and has no interface with aimodels.agent.catalog.LlmConnectionHealth yet.
 de.tum.cit.aet.hephaestus.mentor.agent.conversation.turn.ConversationTurnStarter -> de.tum.cit.aet.hephaestus.aimodels.agent.catalog.LlmConnectionHealth x3
 
-# AI Models is open and has no interface with aimodels.agent.catalog.LlmModelResolver yet.
-de.tum.cit.aet.hephaestus.reviews.agent.adapter.ReviewJobService -> de.tum.cit.aet.hephaestus.aimodels.agent.catalog.LlmModelResolver x2
-de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewMethodVerifier -> de.tum.cit.aet.hephaestus.aimodels.agent.catalog.LlmModelResolver x5
-
 # AI Models is open and has no interface with aimodels.agent.catalog.LlmModelResolver$ConnectionRef yet.
 de.tum.cit.aet.hephaestus.mentor.agent.conversation.ConversationLlmConfig -> de.tum.cit.aet.hephaestus.aimodels.agent.catalog.LlmModelResolver$ConnectionRef x4
-de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewMemberAiPolicy -> de.tum.cit.aet.hephaestus.aimodels.agent.catalog.LlmModelResolver$ConnectionRef x2
-de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewMethodVerifier -> de.tum.cit.aet.hephaestus.aimodels.agent.catalog.LlmModelResolver$ConnectionRef x4
 de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewPoolAdmission -> de.tum.cit.aet.hephaestus.aimodels.agent.catalog.LlmModelResolver$ConnectionRef x3
 de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewPoolAdmission$ReviewPass -> de.tum.cit.aet.hephaestus.aimodels.agent.catalog.LlmModelResolver$ConnectionRef x1
 
 # AI Models is open and has no interface with aimodels.agent.catalog.ModelBindingSource yet.
 de.tum.cit.aet.hephaestus.mentor.agent.conversation.ConversationLlmConfig -> de.tum.cit.aet.hephaestus.aimodels.agent.catalog.ModelBindingSource x2
-de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewMethodVerifier -> de.tum.cit.aet.hephaestus.aimodels.agent.catalog.ModelBindingSource x4
 
 # AI Models is open and has no interface with aimodels.agent.catalog.ResolvedLlmModel yet.
 de.tum.cit.aet.hephaestus.mentor.agent.conversation.ConversationLlmConfig -> de.tum.cit.aet.hephaestus.aimodels.agent.catalog.ResolvedLlmModel x6
-de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewMethodVerifier -> de.tum.cit.aet.hephaestus.aimodels.agent.catalog.ResolvedLlmModel x9
-de.tum.cit.aet.hephaestus.reviews.agent.scan.ScanBudget -> de.tum.cit.aet.hephaestus.aimodels.agent.catalog.ResolvedLlmModel x2
-
-# AI Models is open and has no interface with aimodels.agent.config.ConfigSnapshot yet.
-de.tum.cit.aet.hephaestus.reviews.agent.adapter.ReviewJobService -> de.tum.cit.aet.hephaestus.aimodels.agent.config.ConfigSnapshot x2
-de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewAttemptMeasurements -> de.tum.cit.aet.hephaestus.aimodels.agent.config.ConfigSnapshot x3
-de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewAttemptPreparation -> de.tum.cit.aet.hephaestus.aimodels.agent.config.ConfigSnapshot x12
-de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobClaimService -> de.tum.cit.aet.hephaestus.aimodels.agent.config.ConfigSnapshot x9
-de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobClaimService$ClaimResult -> de.tum.cit.aet.hephaestus.aimodels.agent.config.ConfigSnapshot x4
-de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewMemberAiPolicy -> de.tum.cit.aet.hephaestus.aimodels.agent.config.ConfigSnapshot x5
-de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewSandboxRuns -> de.tum.cit.aet.hephaestus.aimodels.agent.config.ConfigSnapshot x1
 
 # AI Models is open and has no interface with aimodels.agent.config.FrozenModel yet.
 de.tum.cit.aet.hephaestus.reviews.agent.job.FrozenCharge -> de.tum.cit.aet.hephaestus.aimodels.agent.config.FrozenModel x3
-de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewAttemptPreparation -> de.tum.cit.aet.hephaestus.aimodels.agent.config.FrozenModel x4
-de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobClaimService -> de.tum.cit.aet.hephaestus.aimodels.agent.config.FrozenModel x5
-de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewMemberAiPolicy -> de.tum.cit.aet.hephaestus.aimodels.agent.config.FrozenModel x4
 
 # AI Models is open and has no interface with aimodels.agent.config.MemberAiRoutingAdapter yet.
 de.tum.cit.aet.hephaestus.mentor.agent.conversation.turn.ConversationAdmission -> de.tum.cit.aet.hephaestus.aimodels.agent.config.MemberAiRoutingAdapter x4
-de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewMemberAiPolicy -> de.tum.cit.aet.hephaestus.aimodels.agent.config.MemberAiRoutingAdapter x8
-de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewModelBindingsAdapter -> de.tum.cit.aet.hephaestus.aimodels.agent.config.MemberAiRoutingAdapter x4
 
 # AI Models is open and has no interface with aimodels.agent.config.ModelPurpose yet.
 de.tum.cit.aet.hephaestus.mentor.agent.conversation.turn.ConversationAdmission -> de.tum.cit.aet.hephaestus.aimodels.agent.config.ModelPurpose x2
-de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewMemberAiPolicy -> de.tum.cit.aet.hephaestus.aimodels.agent.config.ModelPurpose x4
-de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewModelBindingsAdapter -> de.tum.cit.aet.hephaestus.aimodels.agent.config.ModelPurpose x2
 
 # AI Models is open and has no interface with aimodels.agent.config.WorkspaceModelAssignment yet.
 de.tum.cit.aet.hephaestus.mentor.agent.conversation.turn.ConversationAdmission -> de.tum.cit.aet.hephaestus.aimodels.agent.config.WorkspaceModelAssignment x1
-de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobClaimService -> de.tum.cit.aet.hephaestus.aimodels.agent.config.WorkspaceModelAssignment x3
-de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewMemberAiPolicy -> de.tum.cit.aet.hephaestus.aimodels.agent.config.WorkspaceModelAssignment x3
 
 # AI Models is open and has no interface with aimodels.agent.proxy.LlmCallPools yet.
 de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewPoolAdmission -> de.tum.cit.aet.hephaestus.aimodels.agent.proxy.LlmCallPools x8
@@ -823,15 +795,9 @@ de.tum.cit.aet.hephaestus.mentor.agent.proxy.ResultAdmissionController -> de.tum
 
 # AI Models is open and has no interface with aimodels.agent.usage.AdmittedLlmModel yet.
 de.tum.cit.aet.hephaestus.mentor.agent.conversation.ConversationLlmConfig -> de.tum.cit.aet.hephaestus.aimodels.agent.usage.AdmittedLlmModel x4
-de.tum.cit.aet.hephaestus.reviews.agent.adapter.ReviewJobService -> de.tum.cit.aet.hephaestus.aimodels.agent.usage.AdmittedLlmModel x1
-de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobClaimService -> de.tum.cit.aet.hephaestus.aimodels.agent.usage.AdmittedLlmModel x1
-de.tum.cit.aet.hephaestus.reviews.agent.scan.ScanBudget -> de.tum.cit.aet.hephaestus.aimodels.agent.usage.AdmittedLlmModel x4
 
 # AI Models is open and has no interface with aimodels.agent.usage.LlmAdmissionService yet.
 de.tum.cit.aet.hephaestus.mentor.agent.conversation.turn.ConversationAdmission -> de.tum.cit.aet.hephaestus.aimodels.agent.usage.LlmAdmissionService x3
-de.tum.cit.aet.hephaestus.reviews.agent.adapter.ReviewJobService -> de.tum.cit.aet.hephaestus.aimodels.agent.usage.LlmAdmissionService x3
-de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobClaimService -> de.tum.cit.aet.hephaestus.aimodels.agent.usage.LlmAdmissionService x3
-de.tum.cit.aet.hephaestus.reviews.agent.scan.ScanBudget -> de.tum.cit.aet.hephaestus.aimodels.agent.usage.LlmAdmissionService x3
 
 # AI Models is open and has no interface with aimodels.agent.usage.LlmBudgetDecision yet.
 de.tum.cit.aet.hephaestus.mentor.agent.conversation.turn.ConversationAdmission -> de.tum.cit.aet.hephaestus.aimodels.agent.usage.LlmBudgetDecision x1
@@ -846,7 +812,6 @@ de.tum.cit.aet.hephaestus.mentor.agent.conversation.turn.ConversationTurnStarter
 de.tum.cit.aet.hephaestus.mentor.agent.conversation.ConversationLlmConfig -> de.tum.cit.aet.hephaestus.aimodels.agent.usage.LlmPriceSnapshot x3
 de.tum.cit.aet.hephaestus.mentor.agent.conversation.turn.ConversationTurnStarter -> de.tum.cit.aet.hephaestus.aimodels.agent.usage.LlmPriceSnapshot x1
 de.tum.cit.aet.hephaestus.reviews.agent.job.FrozenCharge -> de.tum.cit.aet.hephaestus.aimodels.agent.usage.LlmPriceSnapshot x5
-de.tum.cit.aet.hephaestus.reviews.agent.scan.ScanBudget -> de.tum.cit.aet.hephaestus.aimodels.agent.usage.LlmPriceSnapshot x15
 
 # AI Models is open and has no interface with aimodels.agent.usage.LlmUsageEventRepository yet.
 de.tum.cit.aet.hephaestus.mentor.agent.conversation.turn.ConversationTurnCompletion -> de.tum.cit.aet.hephaestus.aimodels.agent.usage.LlmUsageEventRepository x4

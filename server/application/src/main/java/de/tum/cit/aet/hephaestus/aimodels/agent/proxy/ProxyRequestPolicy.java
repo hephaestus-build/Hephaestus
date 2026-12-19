@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.aimodels.agent.proxy;
 
+import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelTarget;
 import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.EgressPolicy;
 import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.LlmModelResolver;
@@ -117,7 +118,9 @@ class ProxyRequestPolicy {
         var job = jobs.findCall(request.attempt().sourceId(), workspaceId).orElse(null);
         if (job == null) return ProxyRefusal.AI_CHOICE;
         if (!teamAi.permits(workspaceId, job.reviewId())) return ProxyRefusal.TEAM_AI_NOT_PERMITTED;
-        return reviews.allows(job, model(request)) ? null : ProxyRefusal.AI_CHOICE;
+        var target = new ModelTarget(
+                request.connectionScope(), request.connectionId(), request.modelId(), request.workspaceId());
+        return reviews.allows(job, target) ? null : ProxyRefusal.AI_CHOICE;
     }
 
     private static LlmModelResolver.ConnectionRef model(ProxyRouting request) {

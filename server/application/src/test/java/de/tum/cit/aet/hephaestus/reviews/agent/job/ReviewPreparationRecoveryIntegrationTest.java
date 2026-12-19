@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunAuthority;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.run.StaleRunException;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelAdmission;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.AgentResult;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.SandboxTestLimits;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.SandboxWorkspaceManager;
@@ -214,7 +215,8 @@ class ReviewPreparationRecoveryIntegrationTest extends BaseIntegrationTest {
         assertThat(attempt.sql()).isNotEmpty().noneMatch(sql -> sql.matches("(?s).*\\bcapture\\b.*"));
         assertThat(attempt.value().orElseThrow().workDeadline())
                 .isEqualTo(ReviewAttemptPreparation.workDeadline(
-                        Objects.requireNonNull(job.getExecutionStartedAt()), snapshot()));
+                        Objects.requireNonNull(job.getExecutionStartedAt()),
+                        context.getBean(RunModelAdmission.class).read(snapshot().toJson(new JsonMapper()))));
 
         replacement.measured(run, new SandboxResult(1, Map.of(), "", false, Duration.ZERO), Instant.now());
 
@@ -397,7 +399,8 @@ class ReviewPreparationRecoveryIntegrationTest extends BaseIntegrationTest {
                 mapper,
                 telemetry,
                 files,
-                context.getBean(AgentRunAuthority.class));
+                context.getBean(AgentRunAuthority.class),
+                context.getBean(RunModelAdmission.class));
         var reviewRuns = context.getBean(ReviewRunKind.class);
         var terminal = new ReviewJobTerminal(jobs, runs, mock(KeptCompositionInputs.class), context);
         var meters = new SimpleMeterRegistry();
@@ -442,12 +445,13 @@ class ReviewPreparationRecoveryIntegrationTest extends BaseIntegrationTest {
                         files,
                         gatewaySessions,
                         transactions,
-                        mapper,
+                        context.getBean(RunModelAdmission.class),
                         results,
                         reviewRuns,
                         runs,
                         context.getBean(ClusterLock.class)),
-                context.getBean(AgentRunAuthority.class));
+                context.getBean(AgentRunAuthority.class),
+                context.getBean(RunModelAdmission.class));
     }
 
     private static ConfigSnapshot snapshot() {

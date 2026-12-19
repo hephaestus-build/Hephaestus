@@ -2,12 +2,10 @@ package de.tum.cit.aet.hephaestus.reviews.agent.scan;
 
 import de.tum.cit.aet.hephaestus.agentruns.catalog.LlmModelUnavailableException;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxGatewayProperties;
-import de.tum.cit.aet.hephaestus.agentruns.integration.core.spi.UsagePricingState;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelBudgets;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelStarts;
 import de.tum.cit.aet.hephaestus.agentruns.usage.LlmBudgetBlockReason;
 import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
-import de.tum.cit.aet.hephaestus.aimodels.agent.usage.LlmAdmissionService;
-import de.tum.cit.aet.hephaestus.aimodels.agent.usage.LlmPriceSnapshot;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewMemberAiPolicy;
 import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewMethodVerifier;
@@ -30,7 +28,7 @@ public class ScanBudget {
     private final SandboxGatewayProperties gateway;
     private final ReviewRuntimeRepository runtime;
     private final ReviewMemberAiPolicy policy;
-    private final LlmAdmissionService admission;
+    private final RunModelStarts admission;
     private final RunModelBudgets monthly;
     private final PracticeReviewProperties limits;
 
@@ -59,23 +57,25 @@ public class ScanBudget {
         if (!spent.priced())
             throw new ScanUsageUnverifiableException("The cost of earlier scan model calls is unverifiable");
         var assignmentIds = selected.stream().map(ReviewAssignmentSnapshot::id).toList();
-        var binding = policy.binding(workspaceId, reviewId, assignmentIds)
+        var route = policy.route(workspaceId, reviewId, assignmentIds)
                 .orElseThrow(() -> new ScanModelUnavailableException("The frozen scan model is unavailable"));
-        methods.require(selected.getFirst().practice().method(), "review", binding);
-        var review = admission.admit(binding);
-        if (!permitsMonthlySpend(workspaceId, review.price().fundingSource())) return false;
+        methods.require(selected.getFirst().practice().method(), "review", route);
+        var review = admission.admit(route);
+        if (!permitsMonthlySpend(workspaceId, review.funding())) return false;
         var calls = callCap(selected.size());
-        Integer contextWindow = review.resolved().contextWindow();
+        Integer contextWindow = review.contextWindow();
         if (contextWindow == null)
             throw new ScanModelUnavailableException("A budgeted scan requires a bounded model context");
         int input = contextWindow;
-        var output = Objects.requireNonNullElse(review.resolved().maxOutputTokens(), input);
+        var output = Objects.requireNonNullElse(review.maxOutputTokens(), input);
         if (input <= 0 || output <= 0)
             throw new ScanModelUnavailableException("The frozen scan model has no finite token bound");
-        BigDecimal estimate = cost(
+        BigDecimal estimate = admission
+                .cost(
                         review.price(),
                         Math.multiplyExact(calls, Math.min(input, gateway.maxRequestBytes())),
                         Math.multiplyExact(calls, output))
+                .orElseThrow(() -> new ScanModelUnavailableException("A scan cannot reserve an unpriced model"))
                 .add(BigDecimal.valueOf(calls).movePointLeft(6));
         return spent.cost().add(estimate).compareTo(scan.budgetUsd()) <= 0;
     }
@@ -93,30 +93,5 @@ public class ScanBudget {
 
     public ReviewRuntimeRepository.Spend spent(long workspaceId, UUID reviewId) {
         return runtime.spent(workspaceId, reviewId);
-    }
-
-    public static BigDecimal cost(LlmPriceSnapshot price, long input, long output) {
-        if (price.pricingState() == UsagePricingState.NO_CHARGE) return BigDecimal.ZERO;
-        if (price.pricingState() == UsagePricingState.UNPRICED)
-            throw new ScanModelUnavailableException("A scan cannot reserve an unpriced model");
-        return inputRate(price)
-                .multiply(BigDecimal.valueOf(input))
-                .add(Objects.requireNonNullElse(price.per1mOutputUsd(), BigDecimal.ZERO)
-                        .multiply(BigDecimal.valueOf(output)))
-                .movePointLeft(6);
-    }
-
-    static BigDecimal rate(LlmPriceSnapshot price) {
-        if (price.pricingState() == UsagePricingState.NO_CHARGE) return BigDecimal.ZERO;
-        if (price.pricingState() == UsagePricingState.UNPRICED)
-            throw new ScanModelUnavailableException("A scan cannot reserve an unpriced model");
-        return inputRate(price).max(Objects.requireNonNullElse(price.per1mOutputUsd(), BigDecimal.ZERO));
-    }
-
-    private static BigDecimal inputRate(LlmPriceSnapshot price) {
-        var rate = Objects.requireNonNullElse(price.per1mInputUsd(), BigDecimal.ZERO);
-        if (price.per1mCacheReadUsd() != null) rate = rate.max(price.per1mCacheReadUsd());
-        if (price.per1mCacheWriteUsd() != null) rate = rate.max(price.per1mCacheWriteUsd());
-        return rate;
     }
 }
