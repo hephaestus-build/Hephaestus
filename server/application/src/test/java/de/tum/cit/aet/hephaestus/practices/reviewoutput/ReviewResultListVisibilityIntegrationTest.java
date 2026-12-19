@@ -11,7 +11,9 @@ import de.tum.cit.aet.hephaestus.practices.model.ResultFacts;
 import de.tum.cit.aet.hephaestus.practices.result.ProblemRepository;
 import de.tum.cit.aet.hephaestus.practices.result.ResultMarkService;
 import de.tum.cit.aet.hephaestus.practices.result.ResultQueryFilter;
+import de.tum.cit.aet.hephaestus.practices.review.ReviewFeedbackCounts;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewIntegrationData;
+import de.tum.cit.aet.hephaestus.practices.review.TeamContent;
 import de.tum.cit.aet.hephaestus.practices.spi.EvidenceAuthorization;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultMarkKind;
@@ -52,6 +54,9 @@ class ReviewResultListVisibilityIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ReviewResultListRepository listRows;
+
+    @Autowired
+    private ReviewFeedbackCounts feedbackCounts;
 
     @Autowired
     private JdbcClient jdbc;
@@ -132,7 +137,8 @@ class ReviewResultListVisibilityIntegrationTest extends BaseIntegrationTest {
         assertThat(withheld.feedback().delivered()).isEqualTo(1);
         assertThat(listRows.problemSummaries(ws, Set.of(foreign.getId()))).isEmpty();
         assertThat(listRows.problemCounts(ws, Set.of(foreign.getId()))).isEmpty();
-        assertThat(listRows.feedbackCounts(ws, Set.of(foreign.getId()), "{}")).isEmpty();
+        assertThat(feedbackCounts.byResult(ws, Set.of(foreign.getId()), TeamContent.NONE, false))
+                .isEmpty();
         assertThat(listRows.markTimes(ws, Set.of(foreign.getId()))).isEmpty();
         assertThat(plans.fullScans(read.sql())).isEmpty();
     }

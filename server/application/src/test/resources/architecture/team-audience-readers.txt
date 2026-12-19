@@ -177,7 +177,7 @@ ReviewLineageRepository#findResultsOfReview ONE_REVIEW the results of a review t
 ReviewPracticeRepository#sourceCaptures ALL_ROWS NEVER_SERVED result freshness reads how each review captured its sources (kind, origin, decision); no text and no outcome
 ReviewRepository#comparisonPairs ONE_REVIEW the scan comparison written at close into the review being closed, against a baseline of the same setup and team (findScansOfSetupAndTeam)
 ReviewRepository#existsNewerReviewTakingOverPractice ALL_ROWS NEVER_SERVED freshness asks whether a later review of the item takes the practice over; a boolean
-ReviewRepository#feedbackCounts CHECKED_IN_JAVA ReviewSummaryQueryService emits feedback counts only for a review with SHOWN content
+ReviewFeedbackCountRepository#reviewCounts CHECKED_IN_JAVA ReviewSummaryQueryService emits feedback counts, through ReviewFeedbackCounts.byReview, only for a review with SHOWN content
 ReviewRepository#findSubmittedTeamReviewsWithResults ALL_ROWS NEVER_SERVED selects only the id, item and version of submitted team reviews for the shared read's version check
 ReviewRepository#itemResultCounts CHECKED_IN_JAVA ReviewSummaryQueryService shows outcome counts only for a review whose content state is SHOWN for the reader
 ReviewRepository#items ONE_REVIEW ScanReportItemsService.items reads the pairs of one scan after ScanReportService.requireShown
@@ -185,7 +185,7 @@ ReviewRepository#problems ONE_REVIEW ScanReportItemsService.problemRows reads on
 ReviewRepository#proofIds CHECKED_IN_JAVA ScanReportService counts open proofs of scans whose summaries show counts only for a SHOWN content state, and reads one scan's proofs after requireShown or while it writes its report
 ReviewRepository#scanResultCounts CHECKED_IN_JAVA ReviewSummaryQueryService shows outcome counts only for a review whose content state is SHOWN for the reader
 ReviewRepository#workspacesWithExpiredProof ALL_ROWS NEVER_SERVED retention finds the workspaces that hold expired proof
-ReviewResultListRepository#feedbackCounts CHECKED_IN_JAVA ReviewResultQueryService passes results it read with ResultQueryFilter.readableBy or that the guard admitted; the feedback_basis trigger keeps their feedback on their side
+ReviewFeedbackCountRepository#resultCounts CHECKED_IN_JAVA ReviewResultQueryService passes, through ReviewFeedbackCounts.byResult, results it read with ResultQueryFilter.readableBy or that the guard admitted; the feedback_basis trigger keeps their feedback on their side
 ReviewResultListRepository#problemCounts CHECKED_IN_JAVA ReviewResultQueryService passes results it read with ResultQueryFilter.readableBy or that the guard admitted
 ReviewResultListRepository#problemSummaries CHECKED_IN_JAVA ReviewResultQueryService passes results it read with ResultQueryFilter.readableBy or that the guard admitted, and whose sources are permitted
 ReviewStagedPayloadRepository#findByWorkspaceIdAndReviewIdAndPracticeIdAndItemId ALL_ROWS NEVER_SERVED the staging job reads the payload it staged for the review being run

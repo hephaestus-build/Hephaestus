@@ -1,8 +1,6 @@
 package de.tum.cit.aet.hephaestus.practices.reviewoutput;
 
 import de.tum.cit.aet.hephaestus.practices.model.Result;
-import de.tum.cit.aet.hephaestus.practices.review.TeamAudience;
-import de.tum.cit.aet.hephaestus.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultMarkKind;
 import de.tum.cit.aet.hephaestus.practices.spi.Severity;
 import java.time.Instant;
@@ -40,20 +38,4 @@ public interface ReviewResultListRepository extends Repository<Result, UUID> {
     List<ProblemSummary> problemSummaries(long workspaceId, Collection<UUID> ids);
 
     record ProblemSummary(UUID resultId, UUID id, Severity severity, String summary) {}
-
-    @Query(value = """
-        SELECT b.result_id AS resultId, f.state, COUNT(DISTINCT f.id) AS count
-        FROM feedback f JOIN feedback_basis b ON b.feedback_id = f.id AND b.workspace_id = f.workspace_id
-        WHERE f.workspace_id = :workspaceId AND b.result_id IN (:ids) AND\s""" + TeamAudience.FEEDBACK_AVAILABLE + """
-        GROUP BY b.result_id, f.state
-        """, nativeQuery = true)
-    List<FeedbackCount> feedbackCounts(long workspaceId, Collection<UUID> ids, String endedReviews);
-
-    interface FeedbackCount {
-        UUID getResultId();
-
-        FeedbackState getState();
-
-        long getCount();
-    }
 }
