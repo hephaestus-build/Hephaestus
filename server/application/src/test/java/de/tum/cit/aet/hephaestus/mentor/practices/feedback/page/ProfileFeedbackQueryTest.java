@@ -88,6 +88,9 @@ class ProfileFeedbackQueryTest extends BaseUnitTest {
                 tie.getId(), resolvedAt(t.plusSeconds(500)),
                 open.getId(), WorkResolution.NONE);
         when(basis.workResolutions(WS, recent, shown, changed, WINDOW.until())).thenReturn(resolutions);
+        // The open feedback was resolved when the window started, so the profile reports that it opened again.
+        var before = Map.of(open.getId(), resolvedAt(t.minusSeconds(100)));
+        when(basis.workResolutions(WS, recent, shown, changed, WINDOW.since())).thenReturn(before);
         var answers = List.of(
                 addressed(byDeveloper, t.plusSeconds(200)),
                 addressed(tie, t.plusSeconds(500)),
@@ -104,6 +107,8 @@ class ProfileFeedbackQueryTest extends BaseUnitTest {
                         byPractice.getId(), new Closure(t.plusSeconds(400), null),
                         // The same instant: the work closed it first.
                         tie.getId(), new Closure(t.plusSeconds(500), ProfileChangeResolvedBy.WORK)));
+        assertThat(found.resolutionByFeedback()).isEqualTo(resolutions);
+        assertThat(found.resolutionBeforeByFeedback()).isEqualTo(before);
         assertThat(found.addressed()).containsExactlyInAnyOrder(byDeveloper.getId(), tie.getId(), byWork.getId());
     }
 

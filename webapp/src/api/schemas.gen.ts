@@ -15639,6 +15639,8 @@ export const ReviewFeedbackSchema = {
 
 export const ReviewFeedbackCountsSchema = {
 	type: "object",
+	description:
+		"The feedback of one review or result, per state. The mentor counts it (<code>ReviewFeedbackCounts</code>).",
 	properties: {
 		delivered: {
 			type: "integer",

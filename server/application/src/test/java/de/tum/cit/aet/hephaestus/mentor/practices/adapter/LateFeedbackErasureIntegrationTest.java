@@ -65,7 +65,7 @@ class LateFeedbackErasureIntegrationTest extends BaseIntegrationTest {
         person = new PersonScope(scenario.account().getId(), List.of(), List.of());
     }
 
-    /** The caller holds the locks of the retention pass, so a call without its transaction must not delete a row. */
+    /** The locks of the copy check must last until the delete, so a call outside a transaction must not run. */
     @Test
     void shouldRefuseToEraseExpiredFeedbackOutsideTheCallersTransaction() {
         assertThatThrownBy(() -> erasure.eraseExpired(scenario.workspace().getId(), Instant.now(), 1))

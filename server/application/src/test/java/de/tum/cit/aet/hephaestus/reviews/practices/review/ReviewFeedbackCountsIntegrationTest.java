@@ -94,6 +94,15 @@ class ReviewFeedbackCountsIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldCountOnlyTheReviewsAndResultsThatAreAskedFor() {
+        withheld(older, "ON_WORK");
+        withheld(ofTeam, "ON_WORK");
+
+        assertThat(byReview(TeamContent.NONE, older)).isEqualTo(Map.of(older.getReviewId(), withheld(1)));
+        assertThat(byResult(TeamContent.NONE, older)).isEqualTo(Map.of(older.getId(), withheld(1)));
+    }
+
+    @Test
     void shouldCountNoFeedbackOfAnotherWorkspace() {
         withheld(older, "ON_WORK");
         long other = data.scenario().workspace().getId();

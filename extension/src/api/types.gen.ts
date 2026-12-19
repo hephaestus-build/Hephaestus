@@ -7426,6 +7426,9 @@ export type ReviewFeedback = {
 	withdrawn: boolean;
 };
 
+/**
+ * The feedback of one review or result, per state. The mentor counts it (<code>ReviewFeedbackCounts</code>).
+ */
 export type ReviewFeedbackCounts = {
 	delivered: number;
 	failed: number;
