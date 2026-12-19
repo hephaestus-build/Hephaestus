@@ -1561,7 +1561,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                         "SELECT recovered_research_periods FROM workspace WHERE id = ?",
                         String.class,
                         workspace.getId()))
-                .isEqualTo("{(,2026-01-03)}");
+                .isEqualTo("{(,2026-01-04)}");
         assertThat(jdbc.queryForObject(
                         "SELECT EXISTS(SELECT 1 FROM research_disclosure WHERE id = ?)", Boolean.class, unknown))
                 .isFalse();

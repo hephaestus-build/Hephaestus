@@ -24,7 +24,9 @@ class ResearchRecoveryAdapter implements RestoredResearch {
     @Transactional
     public boolean restoreRelease(UUID datasetId, long workspaceId, Instant releasedAt) {
         if (disclosures.findByIdForUpdate(datasetId).isPresent()) return true;
-        periods.reserveThrough(workspaceId, releasedAt.atOffset(ZoneOffset.UTC).toLocalDate());
+        // The application records the release time before the database checks the last day. Allow for UTC midnight.
+        periods.reserveThrough(
+                workspaceId, releasedAt.atOffset(ZoneOffset.UTC).toLocalDate().plusDays(1));
         return false;
     }
 

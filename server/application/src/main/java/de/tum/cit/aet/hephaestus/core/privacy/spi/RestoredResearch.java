@@ -5,8 +5,8 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * Reapplies, after a database restore, the research disclosure facts that the journal recorded. Recovery reserves the days of a missing release without creating a disclosure or a journal fact. The restore never loses a release:
- * a release without a restored disclosure is counted, and the operator takes its dataset to the research steward.
+ * Reapplies the journal's research facts after a restore. Recovery reserves dates for a missing release
+ * without creating a disclosure or a journal fact. The operator takes its dataset ID to the research steward.
  */
 public interface RestoredResearch {
 

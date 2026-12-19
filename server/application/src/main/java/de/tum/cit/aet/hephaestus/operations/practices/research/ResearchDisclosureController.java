@@ -113,7 +113,7 @@ public class ResearchDisclosureController {
             responseCode = "409",
             description =
                     "research-window-overlap: an earlier export of this workspace includes at least one requested UTC day."
-                            + " Or research consent changed before release. Nothing was exported.",
+                            + " Or consent changed or a restore lost a release record. Nothing was exported.",
             content = @Content(schema = @Schema(hidden = true)))
     @ApiResponse(
             responseCode = "422",
