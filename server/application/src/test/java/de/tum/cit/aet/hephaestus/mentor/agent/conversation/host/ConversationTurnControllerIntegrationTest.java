@@ -540,23 +540,30 @@ class ConversationTurnControllerIntegrationTest extends AbstractWorkspaceIntegra
                 .andExpect(status().isUnprocessableContent());
     }
 
+    /** The exact read decides alone: not how old the result is, how many are newer, or whether a list still names it. */
     @Test
-    void shouldLinkAProblemThroughTheDevelopersResultThatCarriesItWhenTheTurnLinksAProblem() throws Exception {
-        UUID resultId = UUID.randomUUID();
-        UUID problemId = UUID.randomUUID();
+    void shouldLinkAProblemOnlyWhileTheDeveloperMayReadTheResultThatCarriesIt() throws Exception {
+        UUID olderThanTheHistory = UUID.randomUUID();
+        UUID revoked = UUID.randomUUID();
         AssessmentPort results = mock(AssessmentPort.class);
-        AssessmentPort.Observation carrier = result(resultId, problemId);
+        AssessmentPort.Observation older = result(UUID.randomUUID(), olderThanTheHistory);
+        AssessmentPort.Observation listed = result(UUID.randomUUID(), revoked);
         when(results.observations(eq(workspace.getId()), eq(developerAccount), any(), anyInt()))
-                .thenReturn(new AssessmentPort.ObservationHistory(List.of(carrier), 0, false));
-        when(results.observation(workspace.getId(), developerAccount, resultId)).thenReturn(Optional.of(carrier));
+                .thenReturn(new AssessmentPort.ObservationHistory(List.of(listed), 0, true));
+        when(results.observation(workspace.getId(), developerAccount, listed.resultId()))
+                .thenReturn(Optional.of(listed));
+        when(results.observationOfProblem(workspace.getId(), developerAccount, olderThanTheHistory))
+                .thenReturn(Optional.of(older));
+        when(results.observationOfProblem(workspace.getId(), developerAccount, revoked))
+                .thenReturn(Optional.empty());
         gatewayWith(results, mock(ConversationClaims.class));
 
         call("POST", "link-problem", turn.getAttempt(), """
-                        {"problemId":"%s"}""".formatted(problemId))
+                        {"problemId":"%s"}""".formatted(olderThanTheHistory))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.problemId").value(problemId.toString()));
+                .andExpect(jsonPath("$.problemId").value(olderThanTheHistory.toString()));
         call("POST", "link-problem", turn.getAttempt(), """
-                        {"problemId":"%s"}""".formatted(UUID.randomUUID()))
+                        {"problemId":"%s"}""".formatted(revoked))
                 .andExpect(status().isUnprocessableContent());
     }
 

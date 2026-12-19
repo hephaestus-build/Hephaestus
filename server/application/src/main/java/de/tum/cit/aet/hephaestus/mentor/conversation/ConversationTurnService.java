@@ -104,8 +104,10 @@ public class ConversationTurnService {
      *
      * @param feedbackCalled the feedback the attempt called {@code show_feedback} for, in its entries or its last
      *     partial answer
+     * @param contextLost whether the attempt failed because a source that it read was erased. The turn then holds that
+     *     cause, whatever its holder reported.
      */
-    public record EndedTurn(ConversationTurn turn, long accountId, Set<UUID> feedbackCalled) {}
+    public record EndedTurn(ConversationTurn turn, long accountId, Set<UUID> feedbackCalled, boolean contextLost) {}
 
     /**
      * How an attempt ends.
@@ -321,7 +323,7 @@ public class ConversationTurnService {
         turns.flush();
         runs.ended(workspaceId, runId, epoch, turn.getStatus());
         changed(turn, true);
-        return new EndedTurn(turn, accountId(turn), feedbackCalled);
+        return new EndedTurn(turn, accountId(turn), feedbackCalled, contextLost);
     }
 
     /**
@@ -339,7 +341,8 @@ public class ConversationTurnService {
         locked.end(outcome, error, endedAt);
         turns.flush();
         changed(locked, true);
-        return new EndedTurn(locked, accountId(locked), ConversationPiEntries.feedbackCalled(List.of(), lastPartial));
+        return new EndedTurn(
+                locked, accountId(locked), ConversationPiEntries.feedbackCalled(List.of(), lastPartial), false);
     }
 
     /**
