@@ -20,6 +20,13 @@ const ARCHIVE = Buffer.from(
 );
 const DIGEST = `sha256:${createHash("sha256").update(ARCHIVE).digest("hex")}`;
 
+/** What the API records of an artifact; a higher ID is a later upload. */
+const record = (id: number, digest: string) => ({
+	id,
+	digest,
+	created_at: `2026-12-18T23:45:0${id}Z`,
+});
+
 async function listen(handler: RequestListener) {
 	const server = createServer(handler);
 	server.listen(0, "127.0.0.1");
@@ -38,7 +45,7 @@ async function listen(handler: RequestListener) {
 /** Runs the action's script against a fake API whose archive requests end as `attempts` says. */
 async function download(
 	attempts: readonly ("trickle" | "error" | "serve")[],
-	{ digest = DIGEST, artifactId = "", artifacts = 1 } = {},
+	{ digest = DIGEST, name = "server-build-42", artifactId = "", artifacts = [7] } = {},
 ) {
 	const action = asRecord(
 		parse(await readFile(".github/actions/download-artifact-retry/action.yml", "utf8")),
@@ -73,13 +80,12 @@ async function download(
 	const api = await listen((request, response) => {
 		assert.equal(request.headers.authorization, "Bearer token");
 		requests.push(request.url ?? "");
-		const artifact = { id: 7, digest, created_at: "2026-12-18T23:45:00Z" };
 		if (request.url?.endsWith("/zip") === true) {
 			response.writeHead(302, { location: `${storage.url}/archive` }).end();
 		} else if (request.url?.includes("/runs/") === true) {
-			response.end(JSON.stringify({ artifacts: artifacts === 0 ? [] : [artifact] }));
+			response.end(JSON.stringify({ artifacts: artifacts.map((id) => record(id, digest)) }));
 		} else {
-			response.end(JSON.stringify(artifact));
+			response.end(JSON.stringify(record(7, digest)));
 		}
 	});
 	const directory = await mkdtemp(path.join(tmpdir(), "download-artifact-"));
@@ -91,7 +97,7 @@ async function download(
 			GITHUB_REPOSITORY: "owner/repository",
 			GITHUB_RUN_ID: "42",
 			GITHUB_TOKEN: "token",
-			NAME: artifactId === "" ? "server-build-42" : "",
+			NAME: artifactId === "" ? name : "",
 			ARTIFACT_ID: artifactId,
 			DESTINATION: destination,
 		};
@@ -140,6 +146,19 @@ void test(
 );
 
 void test(
+	"the newest artifact counts when a rerun uploaded the name again",
+	{ skip: process.platform === "win32" },
+	async () => {
+		const result = await download(["serve"], { name: "server build&x", artifacts: [3, 8, 5] });
+		assert.equal(result.code, 0, result.output);
+		assert.deepEqual(result.requests, [
+			"/repos/owner/repository/actions/runs/42/artifacts?name=server%20build%26x",
+			"/repos/owner/repository/actions/artifacts/8/zip",
+		]);
+	},
+);
+
+void test(
 	"an artifact ID is read from any run of the repository",
 	{ skip: process.platform === "win32" },
 	async () => {
@@ -157,22 +176,28 @@ void test(
 	"a lost, altered or missing artifact fails the step and extracts nothing",
 	{ skip: process.platform === "win32" },
 	async () => {
-		const [lost, altered, undigested, missing] = await Promise.all([
+		const [lost, altered, undigested, missing, unnamed] = await Promise.all([
 			download(["error", "error", "error", "serve"]),
 			download(["serve"], { digest: `sha256:${"0".repeat(64)}` }),
 			download(["serve"], { digest: "" }),
-			download(["serve"], { artifacts: 0 }),
+			download(["serve"], { artifacts: [] }),
+			download(["serve"], { name: "" }),
 		]);
 		assert.equal(lost.archives, 3, "three attempts");
-		for (const result of [lost, altered, undigested, missing]) {
+		for (const result of [lost, altered, undigested, missing, unnamed]) {
 			assert.notEqual(result.code, 0, result.output);
 			assert.equal(result.content, undefined);
 		}
+		assert.match(lost.output, /::error::GitHub did not serve actions\/artifacts\/7\/zip/u);
+		assert.match(altered.output, /::error::Artifact 7 does not match its digest/u);
+		assert.match(undigested.output, /::error::GitHub recorded no SHA-256 digest for artifact 7/u);
 		assert.match(missing.output, /::error::This run has no artifact named server-build-42/u);
+		assert.match(unnamed.output, /::error::Give the name or the artifact-id/u);
+		assert.deepEqual(unnamed.requests, []);
 	},
 );
 
-/** Every step of the workflows and the composite actions, with the file that holds it. */
+/** Every step of the workflows and the composite actions, with the file and the job permissions that hold it. */
 async function allSteps() {
 	const [workflows, actions] = await Promise.all([
 		readdir(".github/workflows"),
@@ -192,7 +217,9 @@ async function allSteps() {
 		const jobs = isRecord(document.jobs) ? Object.values(document.jobs) : [document.runs];
 		return jobs.flatMap((job) =>
 			isRecord(job) && Array.isArray(job.steps)
-				? job.steps.filter(isRecord).map((step) => ({ file, step }))
+				? job.steps
+						.filter(isRecord)
+						.map((step) => ({ file, step, permissions: job.permissions ?? document.permissions }))
 				: [],
 		);
 	});
@@ -217,6 +244,37 @@ void test("the large artifacts are downloaded with a time limit and retries", as
 		);
 	}
 	assert.ok(steps.filter(({ step }) => step.uses === ACTION).length >= 6);
+});
+
+void test("each job that downloads an artifact through the API may read the run's artifacts", async () => {
+	const steps = await allSteps();
+	const reaches = new Set([ACTION]);
+	for (const { file, step } of steps) {
+		if (file.startsWith(".github/actions/") && step.uses === ACTION) {
+			reaches.add(`./${path.posix.dirname(file)}`);
+		}
+	}
+	assert.deepEqual([...reaches].toSorted(), [
+		"./.github/actions/download-artifact-retry",
+		"./.github/actions/download-trivy-db",
+		"./.github/actions/restore-server-build",
+	]);
+	const jobs = steps.filter(
+		({ file, step }) =>
+			file.startsWith(".github/workflows/") &&
+			reaches.has(String(step.uses)) &&
+			// Without a database artifact, this action reads the registry.
+			(!String(step.uses).endsWith("/download-trivy-db") ||
+				(isRecord(step.with) && step.with["database-artifact"] !== undefined)),
+	);
+	assert.ok(jobs.length >= 20);
+	for (const { file, step, permissions } of jobs) {
+		assert.equal(
+			isRecord(permissions) ? permissions.actions : undefined,
+			"read",
+			`${file}: ${String(step.uses)}`,
+		);
+	}
 });
 
 void test("a cache restore that stalls becomes a miss, not a wait of ten minutes per segment", async () => {

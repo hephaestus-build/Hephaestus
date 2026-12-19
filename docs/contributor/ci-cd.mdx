@@ -158,6 +158,11 @@ The packaged server and the advisory database are the two large artifacts.
 Each job downloads them through `.github/actions/download-artifact-retry`, in up to three attempts.
 An attempt ends when the download stays below 1 MB/s for 30 seconds, or after three minutes.
 Thus, one slow connection costs the job some minutes, not its whole time limit.
+A job that uses this action needs the permission `actions: read`.
+
+Cache restores and the image pulls of the setup actions have a time limit too.
+A slow one ends as a cache miss or a failed pull.
+`scripts/ci-download-artifact-retry.test.ts` checks these limits and the permission.
 
 Do not publish Chromatic debug logs or diagnostic files.
 These files can contain signed URLs with credentials.
@@ -1656,9 +1661,6 @@ Thus, a short outage of a registry, an advisory database or an API does not fail
 A check whose verdict depends only on a third-party answer does not run in a merge group.
 An example is the [Scorecard ratchet](./supply-chain-security.mdx#scorecard-baseline).
 Review enforces this rule. No test checks it.
-
-Each setup action also limits the time of a download, so a slow connection ends in a retry or a cache miss.
-`scripts/ci-download-artifact-retry.test.ts` checks this rule.
 
 ### Merge-queue image reuse
 

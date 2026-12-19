@@ -140,6 +140,7 @@ jobs:
     runs-on: ubuntu-24.04
     permissions:
       contents: read
+      actions: read
       packages: write
     env:
       IMAGE_PLATFORM: linux/amd64
@@ -468,6 +469,7 @@ jobs:
     runs-on: ubuntu-24.04-arm
     permissions:
       contents: read
+      actions: read
       packages: write
     env:
       IMAGE_PLATFORM: linux/arm64

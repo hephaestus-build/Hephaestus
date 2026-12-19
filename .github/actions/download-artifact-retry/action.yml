@@ -2,6 +2,7 @@ name: "Download an artifact with retries"
 description: >-
   Download one artifact in up to three attempts. An attempt that falls below 1 MB/s for 30 seconds, or that takes
   longer than three minutes, ends and the next one starts. The archive must match the digest that GitHub recorded.
+  The job needs the permission actions: read.
 inputs:
   name:
     description: "The name of an artifact of this run. Give a name or an artifact-id"
@@ -28,26 +29,32 @@ runs:
         GITHUB_TOKEN: ${{ github.token }}
       run: |
         set -euo pipefail
+        fail() {
+          echo "::error::$1"
+          exit 1
+        }
         fetch() {
           curl --fail --silent --show-error --location --retry 2 --retry-all-errors \
             --connect-timeout 20 --speed-limit 1000000 --speed-time 30 --max-time 180 \
-            --header "Authorization: Bearer $GITHUB_TOKEN" --output "$1" "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/$2"
+            --header "Authorization: Bearer $GITHUB_TOKEN" --output "$1" "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/$2" ||
+            fail "GitHub did not serve actions/$2 in three attempts. The lines above have the reason"
         }
+        [ -n "$NAME$ARTIFACT_ID" ] || fail "Give the name or the artifact-id of the artifact"
         work="$(mktemp -d "$RUNNER_TEMP/artifact.XXXXXX")"
         trap 'rm -rf "$work"' EXIT
         if [ -n "$ARTIFACT_ID" ]; then
           fetch "$work/artifact.json" "artifacts/$ARTIFACT_ID"
         else
-          fetch "$work/list.json" "runs/$GITHUB_RUN_ID/artifacts?name=$NAME"
-          jq -e '.artifacts | max_by(.created_at) // empty' "$work/list.json" > "$work/artifact.json" || {
-            echo "::error::This run has no artifact named $NAME"
-            exit 1
-          }
+          fetch "$work/list.json" "runs/$GITHUB_RUN_ID/artifacts?name=$(jq -rn --arg name "$NAME" '$name | @uri')"
+          # A rerun uploads the artifact again under the same name, so the newest one counts.
+          jq -e '.artifacts | max_by(.created_at) // empty' "$work/list.json" > "$work/artifact.json" ||
+            fail "This run has no artifact named $NAME"
         fi
         id="$(jq -er .id "$work/artifact.json")"
-        digest="$(jq -er '.digest | select(startswith("sha256:")) | ltrimstr("sha256:")' "$work/artifact.json")"
+        digest="$(jq -er '.digest | select(startswith("sha256:")) | ltrimstr("sha256:")' "$work/artifact.json")" ||
+          fail "GitHub recorded no SHA-256 digest for artifact $id"
         fetch "$work/artifact.zip" "artifacts/$id/zip"
-        echo "$digest  $work/artifact.zip" | sha256sum --check --quiet
+        echo "$digest  $work/artifact.zip" | sha256sum --check --quiet || fail "Artifact $id does not match its digest"
         mkdir -p "$DESTINATION"
         unzip -q -o "$work/artifact.zip" -d "$DESTINATION"
         echo "Downloaded artifact $id (sha256:$digest)"

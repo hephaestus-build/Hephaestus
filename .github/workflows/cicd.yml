@@ -1235,6 +1235,7 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: read
+      actions: read
       packages: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -1445,6 +1446,7 @@ jobs:
     if: ${{ !cancelled() && needs.detect-changes.result == 'success' && needs.server-package.result == 'success' }}
     permissions:
       contents: read
+      actions: read
       checks: write
       packages: read
     with:
@@ -1472,6 +1474,7 @@ jobs:
       needs.detect-changes.outputs.server-tests == 'true'
     permissions:
       contents: read
+      actions: read
       checks: write
     with:
       should_skip: ${{ needs.detect-changes.outputs.should_skip }}
@@ -1491,6 +1494,7 @@ jobs:
     if: ${{ !cancelled() && needs.detect-changes.result == 'success' && needs.server-package.result == 'success' }}
     permissions:
       contents: read
+      actions: read
       checks: write
       packages: read
     with:
@@ -1520,6 +1524,7 @@ jobs:
       )
     permissions:
       contents: read
+      actions: read
       packages: write
       id-token: write
       attestations: write
