@@ -35,6 +35,7 @@ export function isFrozen(name: string) {
 	return (
 		isScm(name) ||
 		name.startsWith("moved-") ||
+		name === "classes-outside-owners.txt" ||
 		name === "hidden-types.txt" ||
 		name === "mentor-callers.txt" ||
 		name === "open-modules.txt"
@@ -46,11 +47,15 @@ const SETTLED_KEYS = 10;
 
 /**
  * Modules that declare each other have no lower module, so every new key between them needs an entry. Each one gives its
- * own reason. This ends when the list is back at its length before the ten-owner move. The total of every other list can
- * only shrink.
+ * own reason. This ends when the list is back at its length before the ten-owner move. A new adapter that needs a class of
+ * the provider's module has no other place until the adapters move into their owners, so it gives its own reason too. The
+ * total of every other list can only shrink.
  */
 export function acceptsNewReasons(name: string, total: number) {
-	return name === "split-foreign-keys.txt" && total > SETTLED_KEYS;
+	return (
+		name === "adapters-outside-owners.txt" ||
+		(name === "split-foreign-keys.txt" && total > SETTLED_KEYS)
+	);
 }
 
 // LegacyBoundaryBaseline separates a reason with " |". A field name can contain a literal #.

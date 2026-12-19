@@ -70,7 +70,7 @@ Each open module needs explicit limits until its callers use only its contracts.
 `ScmMemberBoundaryArchTest` freezes caller and member type pairs across the open SCM boundary.
 `vp run gate:architecture-debt` compares the debt lists against the branch base.
 The [context map](../contributor/system-design.mdx) describes the current modules.
-Full closure is not enforced yet. These lists hold what the move left, and the debt gate refuses a new entry:
+Full closure is not enforced yet. These lists hold what the move left, and the debt gate refuses a new entry. Only `adapters-outside-owners.txt` accepts one, with its own reason:
 
 | List | Content |
 | --- | --- |
@@ -83,6 +83,8 @@ Full closure is not enforced yet. These lists hold what the move left, and the d
 | `moved-spi-implementations.txt` | Each class that implements another module's SPI outside an adapter package |
 | `moved-meter-names.txt` | Each class that names a meter of another module |
 | `moved-mentor-packages.txt` | Each package that the move brought into the Mentor |
+| `classes-outside-owners.txt` | How many classes each package outside the twelve modules holds |
+| `adapters-outside-owners.txt` | How many provider adapters each package under `integration` holds, and the owner that they go to |
 
 The rules for the Mentor's own code, such as its telemetry and its clock, do not cover the four packages in `moved-mentor-packages.txt`.
 `split-foreign-keys.txt` holds each foreign key against a module edge that a move exposed. No such key touches the Mentor.

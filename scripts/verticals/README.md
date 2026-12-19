@@ -165,6 +165,10 @@ Do not edit the list. Change the code:
 4. If your module may not depend on the owner, the owner implements an interface that your module publishes.
    [ADR 0188](../../docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md) has the permitted dependencies.
 
+For `classes-outside-owners.txt`, put the new class into the module that decides its rule.
+For `adapters-outside-owners.txt`, put the new adapter into the module that owns the contract.
+If the adapter needs a class of the provider's module, this list accepts a higher count with a reason.
+
 For `open-modules.txt` and `moved-cycle-modules.txt`, remove the dependency that opens the module or closes the cycle.
 A new name of a listed type also changes its entry, so the gate refuses the rename.
 Remove the listed use first, or ask the maintainers.

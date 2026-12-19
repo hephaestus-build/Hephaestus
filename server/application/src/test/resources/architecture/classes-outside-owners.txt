@@ -1,0 +1,65 @@
+# debt: shrink-only
+# How many classes each package outside the twelve owners holds (ADR 0188). A new class belongs to one of the owners.
+# No change can add a package or raise a count, with or without a reason. Lower a count when a class leaves.
+
+# The application package holds the application class and the wiring that only the application can do.
+(root) x6
+
+# This wiring goes to the owner of the beans that it creates.
+config x13
+
+# These classes come from before the twelve owners. Each one goes to the owner that decides its rule, or stays below all of them as a mechanism.
+core x39
+core.action x35
+core.audit x9
+core.audit.spi x12
+core.audit.web x1
+core.auth.audit x15
+core.auth.mcp x1
+core.auth.spi x10
+core.auth.web x3
+core.authority x4
+core.authority.spi x5
+core.browserfaults x4
+core.database x25
+core.database.backup x4
+core.database.backup.kubernetes x2
+core.database.publication x1
+core.egress x2
+core.evaluation x5
+core.event x12
+core.exception x15
+core.image x1
+core.instance x5
+core.lock x1
+core.mcp x10
+core.metrics x1
+core.privacy x61
+core.privacy.spi x76
+core.provenance x10
+core.proxy x1
+core.redaction x1
+core.runtime x12
+core.security x26
+core.tenancy x7
+core.time x4
+core.web x20
+core.webapp x6
+core.webhook x2
+core.webvitals x3
+
+# The integration framework names no owner. Its item registries, startup checks and inbox rules go to the owner of the contract.
+integration.core x1
+integration.core.connection x2
+integration.core.consumer x29
+integration.core.egress x8
+integration.core.events x1
+integration.core.framework x12
+integration.core.graphql x1
+integration.core.handler x7
+integration.core.metrics x2
+integration.core.spi x7
+integration.core.webhook x11
+
+# These classes go to the owner of the operation that they observe.
+observability x9

@@ -1,0 +1,187 @@
+# debt: shrink-only
+# How many provider adapter classes each package under `integration` holds (ADR 0188).
+# An adapter goes to the owner of the contract that it implements. Each line names the home of most classes in the package.
+# A new adapter starts there when it needs no class of the provider's module. Otherwise raise the count, and replace the text
+# after " | " with the contract, its owner and the provider class that it needs. Lower a count when a class leaves.
+
+integration.apollon.adapter x1 | Most of its classes go to Work.
+integration.figma.adapter x3 | Most of its classes go to Work.
+integration.figma.client x3 | Most of its classes go to Connections.
+integration.figma.manifest x1 | Most of its classes go to Work.
+integration.outline x2 | Most of its classes go to Work.
+integration.outline.adapter x4 | Most of its classes go to Work.
+integration.outline.capture x1 | Most of its classes go to the Mentor.
+integration.outline.client x10 | Most of its classes go to Connections.
+integration.outline.collection x8 | Most of its classes go to Work.
+integration.outline.connect x6 | Most of its classes go to Connections.
+integration.outline.credentials x1 | Most of its classes go to Connections.
+integration.outline.documentation x4 | Most of its classes go to Work.
+integration.outline.domain x7 | Most of its classes go to Work.
+integration.outline.identity x2 | Most of its classes go to Connections.
+integration.outline.item x2 | Most of its classes go to Work.
+integration.outline.lifecycle x4 | Most of its classes go to Connections.
+integration.outline.manifest x1 | Most of its classes go to Work.
+integration.outline.metrics x1 | Most of its classes go to Work.
+integration.outline.status x1 | Most of its classes go to Work.
+integration.outline.sync x8 | Most of its classes go to Work.
+integration.outline.webhook x7 | Most of its classes go to Connections.
+integration.scm x1 | Most of its classes go to Work.
+integration.scm.activity x1 | Most of its classes go to Work.
+integration.scm.common x2 | Most of its classes go to Connections.
+integration.scm.context x8 | Most of its classes go to Delivery.
+integration.scm.domain.capture x20 | Most of its classes go to Work.
+integration.scm.domain.commit x10 | Most of its classes go to Work.
+integration.scm.domain.commit.identity x11 | Most of its classes go to Work.
+integration.scm.domain.commit.util x1 | Most of its classes go to Work.
+integration.scm.domain.common x10 | Most of its classes go to Work.
+integration.scm.domain.common.exception x6 | Most of its classes go to Work.
+integration.scm.domain.issue x4 | Most of its classes go to Work.
+integration.scm.domain.issuecomment x3 | Most of its classes go to Work.
+integration.scm.domain.issuetype x2 | Most of its classes go to Work.
+integration.scm.domain.item x39 | Most of its classes go to Work.
+integration.scm.domain.label x3 | Most of its classes go to Work.
+integration.scm.domain.milestone x2 | Most of its classes go to Work.
+integration.scm.domain.organization x7 | Most of its classes go to Work.
+integration.scm.domain.pullrequest x12 | Most of its classes go to Work.
+integration.scm.domain.pullrequestreview x4 | Most of its classes go to Work.
+integration.scm.domain.pullrequestreviewcomment x2 | Most of its classes go to Work.
+integration.scm.domain.pullrequestreviewthread x2 | Most of its classes go to Work.
+integration.scm.domain.repository x6 | Most of its classes go to Work.
+integration.scm.domain.repository.collaborator x2 | Most of its classes go to Work.
+integration.scm.domain.repository.events x1 | Most of its classes go to Work.
+integration.scm.domain.team x4 | Most of its classes go to Work.
+integration.scm.domain.team.membership x2 | Most of its classes go to Work.
+integration.scm.domain.team.permission x2 | Most of its classes go to Work.
+integration.scm.domain.user x7 | Most of its classes go to Work.
+integration.scm.domain.workdir x10 | Most of its classes go to Work.
+integration.scm.domain.workurl x1 | Most of its classes go to Work.
+integration.scm.events x5 | Most of its classes go to Work.
+integration.scm.feedback x7 | Most of its classes go to Delivery.
+integration.scm.github x1 | Most of its classes go to Work.
+integration.scm.github.app x7 | Most of its classes go to Work.
+integration.scm.github.app.productfeedback x2 | Most of its classes go to Work.
+integration.scm.github.check x5 | Most of its classes go to Work.
+integration.scm.github.check.dto x2 | Most of its classes go to Work.
+integration.scm.github.commit x7 | Most of its classes go to Work.
+integration.scm.github.common x21 | Most of its classes go to Work.
+integration.scm.github.connect x2 | Most of its classes go to Work.
+integration.scm.github.credentials x3 | Most of its classes go to Work.
+integration.scm.github.feedback x7 | Most of its classes go to Delivery.
+integration.scm.github.graphql x2 | Most of its classes go to Work.
+integration.scm.github.installation x4 | Most of its classes go to Work.
+integration.scm.github.installation.adoption x15 | Most of its classes go to Work.
+integration.scm.github.installation.dto x3 | Most of its classes go to Work.
+integration.scm.github.issue x3 | Most of its classes go to Work.
+integration.scm.github.issue.dto x5 | Most of its classes go to Work.
+integration.scm.github.issuecomment x3 | Most of its classes go to Work.
+integration.scm.github.issuecomment.dto x1 | Most of its classes go to Work.
+integration.scm.github.issuedependency x2 | Most of its classes go to Work.
+integration.scm.github.issuedependency.dto x1 | Most of its classes go to Work.
+integration.scm.github.issuetype x1 | Most of its classes go to Work.
+integration.scm.github.jackson x6 | Most of its classes go to Work.
+integration.scm.github.label x3 | Most of its classes go to Work.
+integration.scm.github.label.dto x2 | Most of its classes go to Work.
+integration.scm.github.lifecycle x3 | Most of its classes go to Work.
+integration.scm.github.manifest x1 | Most of its classes go to Work.
+integration.scm.github.metrics x1 | Most of its classes go to Work.
+integration.scm.github.milestone x3 | Most of its classes go to Work.
+integration.scm.github.milestone.dto x2 | Most of its classes go to Work.
+integration.scm.github.organization x3 | Most of its classes go to Work.
+integration.scm.github.organization.dto x1 | Most of its classes go to Work.
+integration.scm.github.pullrequest x6 | Most of its classes go to Work.
+integration.scm.github.pullrequest.dto x7 | Most of its classes go to Work.
+integration.scm.github.pullrequestreview x3 | Most of its classes go to Work.
+integration.scm.github.pullrequestreview.dto x1 | Most of its classes go to Work.
+integration.scm.github.pullrequestreviewcomment x3 | Most of its classes go to Work.
+integration.scm.github.pullrequestreviewcomment.dto x1 | Most of its classes go to Work.
+integration.scm.github.pullrequestreviewthread x2 | Most of its classes go to Work.
+integration.scm.github.pullrequestreviewthread.dto x1 | Most of its classes go to Work.
+integration.scm.github.repository x5 | Most of its classes go to Work.
+integration.scm.github.repository.collaborator x2 | Most of its classes go to Work.
+integration.scm.github.repository.dto x3 | Most of its classes go to Work.
+integration.scm.github.subissue x3 | Most of its classes go to Work.
+integration.scm.github.subissue.dto x1 | Most of its classes go to Work.
+integration.scm.github.sync x4 | Most of its classes go to Work.
+integration.scm.github.sync.backfill x3 | Most of its classes go to Work.
+integration.scm.github.sync.exception x2 | Most of its classes go to Work.
+integration.scm.github.sync.status x2 | Most of its classes go to Work.
+integration.scm.github.team x5 | Most of its classes go to Work.
+integration.scm.github.team.dto x2 | Most of its classes go to Work.
+integration.scm.github.user x2 | Most of its classes go to Work.
+integration.scm.github.user.dto x1 | Most of its classes go to Work.
+integration.scm.github.webhook x5 | Most of its classes go to Connections.
+integration.scm.github.workspace x8 | Most of its classes go to Work.
+integration.scm.gitlab.commit x4 | Most of its classes go to Work.
+integration.scm.gitlab.common x20 | Most of its classes go to Work.
+integration.scm.gitlab.common.dto x3 | Most of its classes go to Work.
+integration.scm.gitlab.common.graphql x6 | Most of its classes go to Work.
+integration.scm.gitlab.connect x2 | Most of its classes go to Work.
+integration.scm.gitlab.credentials x5 | Most of its classes go to Work.
+integration.scm.gitlab.feedback x10 | Most of its classes go to Delivery.
+integration.scm.gitlab.issue x3 | Most of its classes go to Work.
+integration.scm.gitlab.issue.dto x1 | Most of its classes go to Work.
+integration.scm.gitlab.issuecomment x3 | Most of its classes go to Work.
+integration.scm.gitlab.issuecomment.dto x1 | Most of its classes go to Work.
+integration.scm.gitlab.issuedependency x1 | Most of its classes go to Work.
+integration.scm.gitlab.issuetype x1 | Most of its classes go to Work.
+integration.scm.gitlab.label x2 | Most of its classes go to Work.
+integration.scm.gitlab.label.dto x1 | Most of its classes go to Work.
+integration.scm.gitlab.manifest x1 | Most of its classes go to Work.
+integration.scm.gitlab.metrics x1 | Most of its classes go to Work.
+integration.scm.gitlab.milestone x3 | Most of its classes go to Work.
+integration.scm.gitlab.milestone.dto x2 | Most of its classes go to Work.
+integration.scm.gitlab.organization x7 | Most of its classes go to Work.
+integration.scm.gitlab.organization.dto x1 | Most of its classes go to Work.
+integration.scm.gitlab.pipeline x1 | Most of its classes go to Work.
+integration.scm.gitlab.pipeline.dto x1 | Most of its classes go to Work.
+integration.scm.gitlab.pullrequest x9 | Most of its classes go to Work.
+integration.scm.gitlab.pullrequest.dto x2 | Most of its classes go to Work.
+integration.scm.gitlab.pullrequestreview x1 | Most of its classes go to Work.
+integration.scm.gitlab.pullrequestreviewcomment x4 | Most of its classes go to Work.
+integration.scm.gitlab.pullrequestreviewthread x1 | Most of its classes go to Work.
+integration.scm.gitlab.repository x6 | Most of its classes go to Work.
+integration.scm.gitlab.repository.collaborator x1 | Most of its classes go to Work.
+integration.scm.gitlab.repository.dto x2 | Most of its classes go to Work.
+integration.scm.gitlab.subissue x1 | Most of its classes go to Work.
+integration.scm.gitlab.sync x6 | Most of its classes go to Work.
+integration.scm.gitlab.sync.backfill x2 | Most of its classes go to Work.
+integration.scm.gitlab.sync.status x2 | Most of its classes go to Work.
+integration.scm.gitlab.team x3 | Most of its classes go to Work.
+integration.scm.gitlab.team.dto x1 | Most of its classes go to Work.
+integration.scm.gitlab.user x2 | Most of its classes go to Work.
+integration.scm.gitlab.webhook x4 | Most of its classes go to Connections.
+integration.scm.gitlab.workspace x16 | Most of its classes go to Work.
+integration.scm.identity x1 | Most of its classes go to Work.
+integration.scm.metrics x1 | Most of its classes go to Work.
+integration.scm.privacy x11 | Most of its classes go to Connections.
+integration.scm.report x1 | Most of its classes go to Reviews.
+integration.scm.spi x7 | Most of its classes go to Connections.
+integration.scm.sync.backfill x1 | Most of its classes go to Work.
+integration.scm.sync.status x3 | Most of its classes go to Work.
+integration.scm.workspace x18 | Most of its classes go to Work.
+integration.scm.workspace.adapter x5 | Most of its classes go to Work.
+integration.scm.workspace.gitlab x8 | Most of its classes go to Work.
+integration.scm.workspace.settings x8 | Most of its classes go to Work.
+integration.scm.workspace.team x3 | Most of its classes go to Work.
+integration.slack x4 | Most of its classes go to the Mentor.
+integration.slack.adapter x11 | Most of its classes go to the Mentor.
+integration.slack.capture x2 | Most of its classes go to Work.
+integration.slack.channel x18 | Most of its classes go to the Mentor.
+integration.slack.connect x6 | Most of its classes go to Connections.
+integration.slack.conversation x12 | Most of its classes go to the Mentor.
+integration.slack.credentials x1 | Most of its classes go to Connections.
+integration.slack.domain x15 | Most of its classes go to the Mentor.
+integration.slack.events x14 | Most of its classes go to the Mentor.
+integration.slack.identity x1 | Most of its classes go to the Mentor.
+integration.slack.interactivity x7 | Most of its classes go to the Mentor.
+integration.slack.item x2 | Most of its classes go to the Mentor.
+integration.slack.manifest x1 | Most of its classes go to Work.
+integration.slack.messaging x10 | Most of its classes go to the Mentor.
+integration.slack.metrics x1 | Most of its classes go to the Mentor.
+integration.slack.onboarding x2 | Most of its classes go to the Mentor.
+integration.slack.preferences x9 | Most of its classes go to the Mentor.
+integration.slack.retention x4 | Most of its classes go to the Mentor.
+integration.slack.sync x6 | Most of its classes go to the Mentor.
+integration.slack.sync.status x2 | Most of its classes go to the Mentor.
+integration.slack.thread x3 | Most of its classes go to Work.
+integration.slack.webhook x23 | Most of its classes go to the Mentor.

@@ -238,9 +238,14 @@ This also applies to a renamed entry and the first entries in a new list.
 Removing another entry does not excuse a missing reason.
 
 The total for an existing list must not increase, even with a reason.
-The one exception is `split-foreign-keys.txt`. Modules that still declare each other need an entry for each new key between them.
-Each new key needs its own reason, and the gate refuses a reason that another entry already gives.
-The exception ends when the list is down to 10 entries.
+Two lists are an exception:
+
+- `split-foreign-keys.txt`: modules that still declare each other need an entry for each new key between them.
+  The exception ends when the list is down to 10 entries.
+- `adapters-outside-owners.txt`: most modules may not use a provider's module, so a new adapter that needs one stays next to it.
+  The exception ends when the adapters move into their owners.
+
+Each new entry in them needs its own reason, and the gate refuses a reason that another entry already gives.
 
 For example, write `Reader x2 | Both queries must lock the same row.` for a counted entry.
 For an entry without a count, write `Reader | The seal transaction must record the event.`

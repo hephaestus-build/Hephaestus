@@ -17,6 +17,7 @@ import { environmentForGitFixture } from "./lib/git-environment.ts";
 
 for (const name of [
 	"private-scm-review-members.txt",
+	"classes-outside-owners.txt",
 	"hidden-types.txt",
 	"mentor-callers.txt",
 	"moved-entity-uses.txt",
@@ -211,6 +212,18 @@ void test("a branch answers for its own entries, not for the ones that main remo
 		land(10);
 		listed(10, "new: a -> c | c stores a");
 		assert.match(gate().stderr, /split-foreign-keys.txt grew from 10 to 11/u);
+		listed(10);
+
+		const adapters = path.join(root, BASELINE_DIRECTORY, "adapters-outside-owners.txt");
+		writeFileSync(adapters, `${DEBT_MARKER}\na.slack x1\n`);
+		commit("a list of adapters");
+		git("update-ref", "refs/remotes/origin/main", "HEAD");
+		writeFileSync(adapters, `${DEBT_MARKER}\na.slack x2\n`);
+		assert.match(gate().stderr, /a\.slack \(1 -> 2\)/u);
+		writeFileSync(adapters, `${DEBT_MARKER}\na.slack x2 | It needs the client\n`);
+		const reasoned = gate();
+		assert.equal(reasoned.status, 0, reasoned.stderr);
+
 		git("update-ref", "-d", "refs/remotes/origin/main");
 		const missing = gate();
 		assert.notEqual(missing.status, 0);
