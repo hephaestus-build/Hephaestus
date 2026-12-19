@@ -40,6 +40,8 @@ import de.tum.cit.aet.hephaestus.reviews.practices.review.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.reviews.practices.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.practices.review.ReviewLookupData;
 import de.tum.cit.aet.hephaestus.reviews.practices.review.ReviewPracticeRepository;
+import de.tum.cit.aet.hephaestus.reviews.practices.review.TeamReviewRows;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.AssessmentPort;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.Currentness;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ResultEndReason;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ResultHistoryEntry;
@@ -83,6 +85,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import tools.jackson.databind.JsonNode;
@@ -113,6 +116,9 @@ class ResultHistoryIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     ResultHistoryQuery history;
+
+    @Autowired
+    AssessmentPort assessments;
 
     @Autowired
     ReviewAdmissionData admissions;
@@ -521,6 +527,73 @@ class ResultHistoryIntegrationTest extends BaseIntegrationTest {
                 .containsExactly(original.getId());
         assertThat(history.forAssignment(scenario.workspace().getId() + 1, assignment, 1))
                 .isEmpty();
+    }
+
+    /** The check behind a problem link in an answer: the age of the result does not matter, who may read it does. */
+    @Test
+    void shouldReadTheResultOfAProblemThatNinetyNewerResultsFollow() {
+        long workspace = scenario.workspace().getId();
+        var now = Instant.now();
+        var oldest = data.result(scenario, ResultOutcome.NOT_MET, now.minus(200, ChronoUnit.DAYS));
+        data.end(oldest, now.minus(199, ChronoUnit.DAYS));
+        for (int newer = 90; newer > 0; newer--) {
+            var result = data.result(scenario, ResultOutcome.MET, now.minusSeconds(newer));
+            data.end(result, now);
+        }
+        assertThat(assessments
+                        .observations(workspace, scenarioAccountId, Instant.EPOCH, 90)
+                        .entries())
+                .hasSize(90)
+                .extracting(AssessmentPort.Observation::resultId)
+                .doesNotContain(oldest.getId());
+
+        assertThat(assessments.observationOfProblem(workspace, scenarioAccountId, problemOf(oldest)))
+                .get()
+                .extracting(AssessmentPort.Observation::resultId)
+                .isEqualTo(oldest.getId());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"colleague", "another workspace", "left", "team review", "withdrawn source"})
+    void shouldNotReadTheResultOfAProblemThatTheDeveloperMayNotRead(String restriction) {
+        long workspace = scenario.workspace().getId();
+        var result = data.result(scenario, ResultOutcome.NOT_MET, Instant.now());
+        var problem = problemOf(result);
+        assertThat(assessments.observationOfProblem(workspace, scenarioAccountId, problem))
+                .isPresent();
+        long readIn = workspace;
+        long reader = scenarioAccountId;
+        switch (restriction) {
+            case "colleague" ->
+                reader = Objects.requireNonNull(data.member(workspace).getId());
+            case "another workspace" -> {
+                var other = data.scenario();
+                readIn = other.workspace().getId();
+                jdbc.update(
+                        "INSERT INTO membership(workspace_id, account_id, role) VALUES (?, ?, 'MEMBER')",
+                        readIn,
+                        reader);
+            }
+            case "left" ->
+                jdbc.update(
+                        "UPDATE membership SET left_at=now() WHERE workspace_id=? AND account_id=?", workspace, reader);
+            case "team review" -> {
+                var rows = new TeamReviewRows(JdbcClient.create(jdbc));
+                rows.readBy(result.getReviewId(), rows.team(workspace, reader));
+            }
+            case "withdrawn source" -> decide(purpose -> false);
+            default -> throw new IllegalArgumentException(restriction);
+        }
+
+        assertThat(assessments.observationOfProblem(readIn, reader, problem)).isEmpty();
+    }
+
+    private UUID problemOf(Result result) {
+        return Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT id FROM problem WHERE workspace_id = ? AND result_id = ?",
+                UUID.class,
+                result.getWorkspaceId(),
+                result.getId()));
     }
 
     @Test

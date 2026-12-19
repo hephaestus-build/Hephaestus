@@ -180,7 +180,8 @@ public class ConversationTurnCompletion {
                 .addKeyValue("turn.surface", turn.getSurface().name().toLowerCase(Locale.ROOT))
                 .log("Conversation turn ended"));
         if (turn.getStatus() == ConversationTurn.Status.FAILED) {
-            String failureCause = ending.cause() == null ? turn.getFailureCause() : ending.cause();
+            String failureCause =
+                    ended.contextLost() || ending.cause() == null ? turn.getFailureCause() : ending.cause();
             detail = turns.sandboxDetail(failureCause);
             ModelCallFailure lastFailedCall = ending.lastFailedCall();
             turns.recordFailure(
