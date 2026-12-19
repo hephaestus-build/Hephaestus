@@ -21,6 +21,8 @@ export type MainMessage =
 	  }
 	/** The selection was not one node with the button, or Figma refused to remove it. */
 	| { type: "relaunch-refused"; by: "selection" | "figma" }
+	/** After a review: whether the reviewed section, frame or table now carries the relaunch button. */
+	| { type: "marked"; added: boolean }
 	| { type: "feedback"; link: FeedbackLink }
 	| {
 			type: "preview";

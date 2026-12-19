@@ -7,6 +7,7 @@ import { WHOLE_TABLE_NOTE } from "../../../../figma-plugin/src/preview";
 import {
 	byId,
 	type ReportShow,
+	relaunchText,
 	reviewRenderer,
 	showHeaders,
 	showSamples,
@@ -22,6 +23,7 @@ type State =
 	| "ready"
 	| "versions"
 	| "relaunch"
+	| "marked"
 	| "cell"
 	| "empty"
 	| "waiting"
@@ -107,6 +109,11 @@ function panel(state: State, dark = false) {
 	if (state === "relaunch") {
 		byId("relaunch", HTMLElement, root).hidden = false;
 	}
+	if (state === "marked") {
+		byId("relaunch", HTMLElement, root).hidden = false;
+		byId("relaunch-remove", HTMLElement, root).hidden = true;
+		byId("relaunch-status", HTMLElement, root).textContent = relaunchText.added;
+	}
 	if (state === "ready" || state === "versions" || state === "relaunch") {
 		byId("preview", HTMLElement, root).hidden = false;
 		byId("preview-heading", HTMLElement, root).textContent =
@@ -150,6 +157,7 @@ function drawReview(
 		ready: "",
 		versions: "",
 		relaunch: "",
+		marked: "",
 		cell: "",
 		feedback: "",
 		badges: "",
@@ -291,6 +299,25 @@ export const RemoveReviewButton = meta.story({
 		await expect(control).toBeVisible();
 		await expect(control).toHaveAccessibleName("Remove the review button from the selected work");
 		await expect(control.ownerDocument.getElementById("relaunch-status")).toHaveTextContent("");
+	},
+});
+/** After Get feedback, the panel says that the reviewed item now carries the button, and how to find it. */
+export const ReviewButtonAdded = meta.story({
+	render: () => panel("marked"),
+	play: async ({ canvas }) => {
+		const frame = canvas.getByTitle("FigJam panel");
+		if (!(frame instanceof HTMLIFrameElement)) {
+			throw new TypeError("Expected the panel frame");
+		}
+		const status = await waitFor(() => {
+			const element = frame.contentDocument?.getElementById("relaunch-status");
+			if (!element) {
+				throw new Error("Waiting for the panel");
+			}
+			return element;
+		});
+		await expect(status).toHaveTextContent(relaunchText.added);
+		await expect(status.ownerDocument.getElementById("relaunch-remove")).not.toBeVisible();
 	},
 });
 /** One selected table cell: Hephaestus reads the whole table and says so in the preview. */
