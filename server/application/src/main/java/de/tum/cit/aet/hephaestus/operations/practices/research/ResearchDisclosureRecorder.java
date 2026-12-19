@@ -267,7 +267,7 @@ class ResearchDisclosureRecorder {
         if (recorded != requested.size()) {
             throw outstandingOnly();
         }
-        requireAudited(audit.recordRemoval(adminId, disclosure.getWorkspaceId(), datasetId, requested.size(), null));
+        requireAudited(audit.recordRemoval(adminId, disclosure.getWorkspaceId(), datasetId, null));
         journal.record(
                 PrivacyJournalKind.RESEARCH_REMOVAL_RECORDED,
                 Map.of(
@@ -289,7 +289,7 @@ class ResearchDisclosureRecorder {
         ResearchDisclosure disclosure = openForUpdate(datasetId);
         disclosure.close(closure, now);
         int removed = subjects.deleteForDisclosure(disclosure.getWorkspaceId(), datasetId);
-        requireAudited(audit.recordRemoval(adminId, disclosure.getWorkspaceId(), datasetId, removed, closure.name()));
+        requireAudited(audit.recordRemoval(adminId, disclosure.getWorkspaceId(), datasetId, closure.name()));
         if (removed > 0) {
             journal.record(
                     PrivacyJournalKind.RESEARCH_MAPPING_ERASED,

@@ -28,17 +28,12 @@ public class ResearchDisclosureAuditAdapter implements ResearchDisclosureAudit {
     }
 
     @Override
-    public boolean recordRemoval(
-            long actingAccountId,
-            long workspaceId,
-            UUID disclosureId,
-            int removedParticipants,
-            @Nullable String closure) {
+    public boolean recordRemoval(long actingAccountId, long workspaceId, UUID disclosureId, @Nullable String closure) {
         return authEventLogger
                 .event(AuthEvent.EventType.RESEARCH_REMOVAL_RECORDED, AuthEvent.Result.SUCCESS)
                 .actingAccount(actingAccountId)
                 .workspace(workspaceId)
-                .details(removalDetails(disclosureId, removedParticipants, closure))
+                .details(removalDetails(disclosureId, closure))
                 .recordInCurrentTransaction();
     }
 
@@ -48,11 +43,11 @@ public class ResearchDisclosureAuditAdapter implements ResearchDisclosureAudit {
                 + ",\"minimumParticipants\":" + minimumParticipants + "}";
     }
 
-    static String removalDetails(UUID disclosureId, int removedParticipants, @Nullable String closure) {
+    static String removalDetails(UUID disclosureId, @Nullable String closure) {
         if (closure != null && !closure.equals("DESTROYED") && !closure.equals("ANONYMIZED")) {
             throw new IllegalArgumentException("Unknown closure");
         }
-        return "{\"disclosureId\":\"" + disclosureId + "\",\"removedParticipants\":" + removedParticipants
-                + ",\"closure\":" + (closure == null ? "null" : "\"" + closure + "\"") + "}";
+        return "{\"disclosureId\":\"" + disclosureId + "\",\"closure\":"
+                + (closure == null ? "null" : "\"" + closure + "\"") + "}";
     }
 }
