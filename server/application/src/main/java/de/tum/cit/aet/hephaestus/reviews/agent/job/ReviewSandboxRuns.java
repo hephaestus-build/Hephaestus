@@ -181,7 +181,7 @@ public class ReviewSandboxRuns implements SandboxRunKind {
             JsonNode capture = Objects.requireNonNull(job.getCapture());
             String image = capture.path("image").asString(null);
             if (image == null) throw new ReviewAttemptPreparation.FreshEpochRequired();
-            return sessions.receiveAttempt(job, image, input, contentDigest);
+            return sessions.receiveAttempt(job.getId(), job.getAttempt(), image, input, contentDigest);
         } catch (ReviewAttemptPreparation.FreshEpochRequired incomplete) {
             throw measurements.restart(run, job, ReviewAttemptMeasurements.identity(run, job), incomplete);
         } finally {

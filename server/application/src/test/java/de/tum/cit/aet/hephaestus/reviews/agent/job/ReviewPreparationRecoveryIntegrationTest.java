@@ -306,7 +306,7 @@ class ReviewPreparationRecoveryIntegrationTest extends BaseIntegrationTest {
         String digest = "sha-256=:"
                 + Base64.getEncoder()
                         .encodeToString(MessageDigest.getInstance("SHA-256").digest(body)) + ":";
-        sessions.receiveAttempt(job, "agent:test", new ByteArrayInputStream(body), digest);
+        sessions.receiveAttempt(job.getId(), job.getAttempt(), "agent:test", new ByteArrayInputStream(body), digest);
         Path jobRoot = layout.jobsRoot()
                 .resolve(Long.toString(job.getWorkspaceId()))
                 .resolve(job.getId().toString());

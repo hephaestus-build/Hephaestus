@@ -1918,7 +1918,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                 agentRuns,
                 List.of(reviewSandboxRuns(pool.claims())),
                 Map.of(AgentSandboxKind.REVIEW, 2),
-                new ReviewAttemptCustody(agentRuns),
+                new ReviewAttemptCustody(agentRuns)::releaseEnded,
                 SandboxReviewClaims.poolAdmission(context, pool.pools()),
                 new SimpleMeterRegistry());
         try {

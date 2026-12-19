@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.agentruns.gateway;
 
+import de.tum.cit.aet.hephaestus.agentruns.practices.spi.ReviewAttemptNumber;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunAuthority;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunRef;
@@ -8,7 +9,6 @@ import de.tum.cit.aet.hephaestus.agentruns.run.ReadsContext;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxes;
 import de.tum.cit.aet.hephaestus.core.authority.AuthorityBoundary;
 import de.tum.cit.aet.hephaestus.observability.StructuredLogKeys;
-import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewRunKind;
 import io.micrometer.tracing.Span;
 import io.micrometer.tracing.Tracer;
 import jakarta.servlet.http.HttpServletRequest;
@@ -93,7 +93,7 @@ public final class SandboxRunArgumentResolver implements HandlerMethodArgumentRe
         if (sandbox.subjectKey().startsWith("review:"))
             MDC.put(
                     StructuredLogKeys.JOB_ATTEMPT,
-                    Integer.toString(ReviewRunKind.attempt(run.fence().epoch())));
+                    Integer.toString(ReviewAttemptNumber.ofEpoch(run.fence().epoch())));
         else MDC.remove(StructuredLogKeys.JOB_ATTEMPT);
         String reviewId = sandbox.reviewId();
         if (reviewId == null) MDC.remove(StructuredLogKeys.REVIEW_ID);

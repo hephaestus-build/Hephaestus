@@ -828,8 +828,6 @@ de.tum.cit.aet.hephaestus.mentor.agent.handler.PublicHistoryReads -> de.tum.cit.
 de.tum.cit.aet.hephaestus.mentor.agent.job.ReviewCompositionContinuation -> de.tum.cit.aet.hephaestus.reviews.agent.context.JobEvidenceFiles x8
 
 # Reviews is open and has no interface with reviews.agent.context.ReviewAttemptCustody yet.
-de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxDispatchConfiguration -> de.tum.cit.aet.hephaestus.reviews.agent.context.ReviewAttemptCustody x1
-de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxDispatcher -> de.tum.cit.aet.hephaestus.reviews.agent.context.ReviewAttemptCustody x3
 de.tum.cit.aet.hephaestus.mentor.agent.composer.CompositionPlans -> de.tum.cit.aet.hephaestus.reviews.agent.context.ReviewAttemptCustody x3
 de.tum.cit.aet.hephaestus.mentor.agent.composer.ReviewComposeSandboxKind -> de.tum.cit.aet.hephaestus.reviews.agent.context.ReviewAttemptCustody x7
 de.tum.cit.aet.hephaestus.mentor.agent.job.ReviewComposeRunKind -> de.tum.cit.aet.hephaestus.reviews.agent.context.ReviewAttemptCustody x3
@@ -949,7 +947,6 @@ de.tum.cit.aet.hephaestus.mentor.agent.job.ReviewCompositionContinuation -> de.t
 de.tum.cit.aet.hephaestus.mentor.agent.job.ReviewCompositionContinuation -> de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewCompositionBasisRepository$Custody x7
 
 # Reviews is open and has no interface with reviews.agent.job.ReviewJob yet.
-de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxGatewaySessions -> de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJob x4
 de.tum.cit.aet.hephaestus.mentor.agent.composer.CompositionClosing -> de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJob x13
 de.tum.cit.aet.hephaestus.mentor.agent.composer.CompositionPlans -> de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJob x8
 de.tum.cit.aet.hephaestus.mentor.agent.composer.CompositionSessions -> de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJob x40
@@ -992,8 +989,6 @@ de.tum.cit.aet.hephaestus.mentor.agent.context.providers.conversation.ReviewAtte
 de.tum.cit.aet.hephaestus.mentor.agent.handler.FeedbackDraftBuilder -> de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobInput x1
 
 # Reviews is open and has no interface with reviews.agent.job.ReviewJobLifecycleService yet.
-de.tum.cit.aet.hephaestus.agentruns.adapter.AgentPersonDataCatalog -> de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobLifecycleService x2
-de.tum.cit.aet.hephaestus.agentruns.adapter.AgentPersonDataCatalog$AgentJobStore -> de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobLifecycleService x1
 de.tum.cit.aet.hephaestus.aimodels.agent.proxy.ProxyRequestPolicy -> de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobLifecycleService x3
 
 # Reviews is open and has no interface with reviews.agent.job.ReviewJobRepository yet.
@@ -1037,7 +1032,6 @@ de.tum.cit.aet.hephaestus.mentor.agent.composer.ReviewComposeSandboxKind -> de.t
 de.tum.cit.aet.hephaestus.aimodels.agent.proxy.ProxyRequestPolicy -> de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewMemberAiPolicy x3
 
 # Reviews is open and has no interface with reviews.agent.job.ReviewRunKind yet.
-de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRunArgumentResolver -> de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewRunKind x1
 de.tum.cit.aet.hephaestus.aimodels.agent.proxy.JobTokenAuthenticationFilter -> de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewRunKind x1
 de.tum.cit.aet.hephaestus.aimodels.agent.proxy.ProxyRouting$BilledAttempt -> de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewRunKind x1
 de.tum.cit.aet.hephaestus.aimodels.agent.proxy.ProxyRoutingService -> de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewRunKind x2

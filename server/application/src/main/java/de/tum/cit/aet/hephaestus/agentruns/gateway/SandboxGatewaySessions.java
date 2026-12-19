@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.agentruns.gateway;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxOutputArchive;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.SandboxWorkspaceManager.InputArchive;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnAgentRuntime;
-import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJob;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
@@ -72,10 +71,10 @@ public class SandboxGatewaySessions {
     }
 
     /** A result is admitted by the domain fence, without recreating its input archive on this replica. */
-    public ReceivedResult receiveAttempt(ReviewJob job, String image, InputStream input, String contentDigest)
+    public ReceivedResult receiveAttempt(UUID jobId, int attempt, String image, InputStream input, String contentDigest)
             throws IOException {
         var uploaded = readUpload(input, contentDigest, "out");
-        notifyUploaded(job.getId(), bind(job.getId(), job.getAttempt(), image), uploaded.files());
+        notifyUploaded(jobId, bind(jobId, attempt, image), uploaded.files());
         return uploaded;
     }
 

@@ -4,9 +4,9 @@
  * <p>A review's job waits on its agent run (ADR 0079): the server dispatches each due run's
  * sandbox, and the sandbox claims and runs it through the gateway.
  *
- * <p>Open while it shares a cycle with Mentor and Reviews (ADR 0188).
+ * <p>Open while it shares a cycle with Mentor (ADR 0188).
  *
- * <p>The target map of ADR 0188 has no dependency on Mentor and Reviews. Remove these grants with their last callers.
+ * <p>The target map of ADR 0188 has no dependency on Mentor. Remove these grants with their last callers.
  */
 @ApplicationModule(
         displayName = "Agent Runs",
@@ -41,14 +41,12 @@
             "mentor::conversation-spi",
             "mentor::conversation-turn",
             "mentor::practices-spi",
-            "reviews::spi",
             "workspaces",
             "workspaces::authorization",
             "workspaces::context",
             "workspaces::spi",
             "mentor",
             "observability",
-            "reviews",
             "work",
         })
 @NullMarked

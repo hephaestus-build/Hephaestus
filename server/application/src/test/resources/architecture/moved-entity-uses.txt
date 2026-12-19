@@ -154,7 +154,6 @@ de.tum.cit.aet.hephaestus.mentor.agent.job.ReviewCompositionContinuation$Custody
 de.tum.cit.aet.hephaestus.mentor.agent.job.ReviewCompositionResume -> de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewCompositionBasis x1
 
 # Reviews owns reviews.agent.job.ReviewJob. Pass its id or a value instead of the row.
-de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxGatewaySessions -> de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJob x4
 de.tum.cit.aet.hephaestus.mentor.agent.composer.CompositionClosing -> de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJob x13
 de.tum.cit.aet.hephaestus.mentor.agent.composer.CompositionPlans -> de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJob x8
 de.tum.cit.aet.hephaestus.mentor.agent.composer.CompositionSessions -> de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJob x40
