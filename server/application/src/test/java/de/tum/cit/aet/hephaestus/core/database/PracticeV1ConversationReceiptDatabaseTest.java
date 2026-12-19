@@ -69,7 +69,7 @@ class PracticeV1ConversationReceiptDatabaseTest {
                 "UPDATE feedback_copy SET conversation_entry_id='" + OTHER_ANSWER + "' WHERE id='" + COPY + "'",
                 "55000");
         reject(database, "UPDATE feedback_copy SET conversation_entry_id=NULL WHERE id='" + COPY + "'", "55000");
-        reject(database, "UPDATE feedback_copy SET body='Prepared brief.' WHERE id='" + COPY + "'", "55000");
+        rejectWords(database, "UPDATE feedback_copy SET body='Prepared brief.' WHERE id='" + COPY + "'");
         answer(database);
         // The turn is still running, so its answer is not complete.
         reject(database, receipt(), "23514");
@@ -90,8 +90,8 @@ class PracticeV1ConversationReceiptDatabaseTest {
         showText(database, "Actual shown words.");
         // A post time without the POSTED state is no receipt.
         reject(database, "UPDATE feedback_copy SET posted_at='2026-02-01T00:01:00Z' WHERE id='" + COPY + "'", "55000");
-        reject(database, receiptWithWords(SHOWN), "55000");
-        reject(database, receiptWithWords("'Different words.'"), "55000");
+        rejectWords(database, receiptWithWords(SHOWN));
+        rejectWords(database, receiptWithWords("'Different words.'"));
         reject(
                 database,
                 "UPDATE feedback_copy SET state='POSTED',posted_at='2026-01-01T00:01:00Z' WHERE id='" + COPY + "'",
@@ -116,8 +116,8 @@ class PracticeV1ConversationReceiptDatabaseTest {
         assertThat(PracticeMigrationFixture.column(
                         database, "SELECT feedback_content_digest('00000000-0000-0000-0000-000000998161')"))
                 .isEqualTo(digest);
-        reject(database, "UPDATE feedback_copy SET body='Different words.' WHERE id='" + COPY + "'", "55000");
-        reject(database, receiptWithWords(SHOWN), "55000");
+        rejectWords(database, "UPDATE feedback_copy SET body='Different words.' WHERE id='" + COPY + "'");
+        rejectWords(database, receiptWithWords(SHOWN));
         reject(
                 database,
                 "UPDATE feedback_copy SET write_started_at=write_started_at+interval '1 second'" + " WHERE id='" + COPY
@@ -224,7 +224,7 @@ class PracticeV1ConversationReceiptDatabaseTest {
         answer(database);
         complete(database);
 
-        reject(database, boundReceiptWithWords(), "55000");
+        rejectWords(database, boundReceiptWithWords());
         for (String binding : new String[] {"now(),NULL", "NULL,'" + ANSWER + "'"}) {
             rejectWords(database, """
                 INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,state,body,write_key,posted_at,
@@ -241,11 +241,12 @@ class PracticeV1ConversationReceiptDatabaseTest {
     }
 
     /**
-     * #5519: a server of an earlier release posted the shown words after the first upgrade step cleared them. The upgrade
-     * clears them again and expires the owner's ready export. It keeps the words of a receipt from 0.x.
+     * #5519: a server of an earlier release posted the shown words after the first upgrade step cleared them. The
+     * upgrade clears them again, also after the answer was deleted, and expires the owner's ready export. It keeps the
+     * words of a receipt from 0.x, the words of a note on the work, and the export of a person without such a receipt.
      */
     @Test
-    void shouldClearTheWordsThatAnEarlierReleasePostedAndKeepThoseOfAMigratedReceipt() throws Exception {
+    void shouldClearOnlyTheWordsThatAnEarlierReleasePostedWithAReceipt() throws Exception {
         String name = "receipt_refuses_words_" + UUID.randomUUID().toString().replace("-", "");
         var database = PostgreSQLTestContainer.createDatabase(name);
         PostgreSQLTestContainer.applyDatabaseRoles(name);
@@ -258,12 +259,30 @@ class PracticeV1ConversationReceiptDatabaseTest {
         complete(owner);
         PracticeMigrationFixture.execute(owner, boundReceiptWithWords());
         migratedReceipt(owner);
+        // The server delivers the feedback in the transaction of its receipt. The last two receipts lost their answer,
+        // and
+        // hold only an answer.
         PracticeMigrationFixture.execute(owner, """
-                WITH fence AS MATERIALIZED (SELECT pg_advisory_xact_lock(hashtext('account-export-sources'),
-                    hashtext('978003') & 63) AS taken)
-                INSERT INTO account_export(account_id,status,expires_at,payload)
-                SELECT 978003,'READY',now() + interval '1 day','\\x01' FROM fence
+                UPDATE feedback SET state='DELIVERED',delivered_at='2026-02-01T00:01:00Z'
+                WHERE id='00000000-0000-0000-0000-000000998161';
+                INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,body,path,start_line,end_line,side,state,
+                    write_key,write_started_at,posted_at,conversation_entry_id)
+                VALUES('00000000-0000-0000-0000-000000998173',978001,'00000000-0000-0000-0000-000000978041',
+                    'LINE_NOTE',1,'Explain the retry.','retry.ts',10,12,'NEW','POSTED','note-key',now(),now(),NULL),
+                  ('00000000-0000-0000-0000-000000998174',978001,'00000000-0000-0000-0000-000000998161',
+                    'CHAT_TURN',1,'Words of a deleted answer.',NULL,NULL,NULL,NULL,'POSTED','deleted-key',now(),now(),NULL),
+                  ('00000000-0000-0000-0000-000000998175',978001,'00000000-0000-0000-0000-000000998161',
+                    'CHAT_TURN',2,'Words without a fence.',NULL,NULL,NULL,NULL,'POSTED','bound-key',NULL,now(),
+                    '00000000-0000-0000-0000-000000998192');
                 """);
+        for (String account : new String[] {"978003", "978007"}) {
+            PracticeMigrationFixture.execute(owner, """
+                    WITH fence AS MATERIALIZED (SELECT pg_advisory_xact_lock(hashtext('account-export-sources'),
+                        hashtext('%1$s') & 63) AS taken)
+                    INSERT INTO account_export(account_id,status,expires_at,payload)
+                    SELECT %1$s,'READY',now() + interval '1 day','\\x01' FROM fence
+                    """.formatted(account));
+        }
 
         try (var connection = DriverManager.getConnection(owner.jdbcUrl(), owner.username(), owner.password());
                 var liquibase = new Liquibase(
@@ -275,12 +294,17 @@ class PracticeV1ConversationReceiptDatabaseTest {
 
             assertThat(PracticeMigrationFixture.column(
                             owner,
-                            "SELECT COALESCE(body,'no words') FROM feedback_copy WHERE id IN ('" + COPY + "','"
-                                    + MIGRATED + "') ORDER BY id DESC"))
-                    .containsExactly("no words", "Words from 0.x.");
+                            "SELECT right(id::text,6) || ' ' || COALESCE(body,'no words') FROM feedback_copy"
+                                    + " WHERE kind<>'SUMMARY' ORDER BY id"))
+                    .containsExactly(
+                            "978045 Words from 0.x.",
+                            "998172 no words",
+                            "998173 Explain the retry.",
+                            "998174 no words",
+                            "998175 no words");
             assertThat(PracticeMigrationFixture.column(
-                            owner, "SELECT status FROM account_export WHERE account_id = 978003"))
-                    .containsExactly("EXPIRED");
+                            owner, "SELECT account_id || ' ' || status FROM account_export ORDER BY account_id"))
+                    .containsExactly("978003 EXPIRED", "978007 READY");
             assertThat(PracticeMigrationFixture.column(
                             owner,
                             "SELECT convalidated::text FROM pg_constraint"
@@ -288,7 +312,16 @@ class PracticeV1ConversationReceiptDatabaseTest {
                     .containsExactly("true");
             assertThatThrownBy(() -> PracticeMigrationFixture.rollbackOnly(liquibase, "prod", REFUSES_WORDS))
                     .as("the cleared words cannot come back")
-                    .isInstanceOf(LiquibaseException.class);
+                    .isInstanceOf(LiquibaseException.class)
+                    .hasStackTraceContaining("restore the verified pre-upgrade database backup");
+            assertThat(PracticeMigrationFixture.column(
+                            owner,
+                            "SELECT (pg_get_functiondef('guard_feedback_copy_fence'::regproc)"
+                                    + " LIKE '%must contain the words the completed answer showed%')::text || '|' ||"
+                                    + " EXISTS(SELECT 1 FROM pg_constraint"
+                                    + " WHERE conname='ck_feedback_copy_chat_turn_keeps_no_words')"))
+                    .as("the steps before it went back: the earlier guard stands, and the check is gone")
+                    .containsExactly("true|false");
         }
     }
 

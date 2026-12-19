@@ -7,7 +7,7 @@
             <columnExists tableName="feedback_copy" columnName="write_started_at"/>
             <columnExists tableName="feedback_copy" columnName="conversation_entry_id"/>
         </preConditions>
-        <comment>Wrong rows: a conversation receipt (CHAT_TURN) with a write fence or an answer binding that stores the words its answer showed. The previous upgrade cleared such words, but a server of the release before it could store them again while that upgrade rolled, or after a rollback. No supported release stores them now, so nothing writes these rows again. The step clears them past the guard that keeps a posted copy's words, and fires the ready-export trigger, which expires each affected owner's ready export. From here on the check refuses words in such a receipt. A receipt that the 1.0 upgrade brought from 0.x has neither a fence nor a binding, and keeps its words, their only home.</comment>
+        <comment>Wrong rows: a conversation receipt (CHAT_TURN) with a write fence or an answer binding that stores the words its answer showed. The previous upgrade cleared such words, but a server of the release before it could store them again while that upgrade rolled, or after a rollback. No supported release stores them now, so nothing writes these rows again. The step clears them past the guard that keeps a posted copy's words, and fires the ready-export trigger, which expires each affected owner's ready export. The check that refuses such words comes in its own change set, so that this step never waits for readers while it blocks writers. A receipt that the 1.0 upgrade brought from 0.x has neither a fence nor a binding, and keeps its words, their only home.</comment>
         <sql splitStatements="false"><![CDATA[
 SET LOCAL lock_timeout = '5s';
 ALTER TABLE public.feedback_copy DISABLE TRIGGER feedback_copy_fence_monotonic;
@@ -15,12 +15,21 @@ UPDATE public.feedback_copy SET body = NULL
  WHERE kind = 'CHAT_TURN' AND body IS NOT NULL
    AND (write_started_at IS NOT NULL OR conversation_entry_id IS NOT NULL);
 ALTER TABLE public.feedback_copy ENABLE TRIGGER feedback_copy_fence_monotonic;
-ALTER TABLE public.feedback_copy ADD CONSTRAINT ck_feedback_copy_chat_turn_keeps_no_words
- CHECK (kind <> 'CHAT_TURN' OR body IS NULL OR (write_started_at IS NULL AND conversation_entry_id IS NULL)) NOT VALID;
         ]]></sql>
         <rollback><stop>This step cleared the words that conversation receipts stored, so it cannot be reversed: the answers still show them. To roll back further, restore the verified pre-upgrade database backup.</stop></rollback>
     </changeSet>
     <changeSet id="1797707195566-2" author="hephaestus">
+        <comment>A conversation receipt with a write fence or an answer binding keeps no words: its answer shows them. The next change set validates the check.</comment>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+ALTER TABLE public.feedback_copy ADD CONSTRAINT ck_feedback_copy_chat_turn_keeps_no_words
+ CHECK (kind <> 'CHAT_TURN' OR body IS NULL OR (write_started_at IS NULL AND conversation_entry_id IS NULL)) NOT VALID;
+        ]]></sql>
+        <rollback>
+            <sql>ALTER TABLE public.feedback_copy DROP CONSTRAINT ck_feedback_copy_chat_turn_keeps_no_words</sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1797707195566-3" author="hephaestus">
         <comment>Validates the check that a conversation receipt with a write fence or an answer binding keeps no words.</comment>
         <sql>ALTER TABLE public.feedback_copy VALIDATE CONSTRAINT ck_feedback_copy_chat_turn_keeps_no_words</sql>
         <rollback>
@@ -33,7 +42,7 @@ ALTER TABLE public.feedback_copy
             </sql>
         </rollback>
     </changeSet>
-    <changeSet id="1797707195566-3" author="hephaestus">
+    <changeSet id="1797707195566-4" author="hephaestus">
         <comment>The guard of feedback copies refuses every change to a fenced copy's words. It no longer admits the shown words with a conversation receipt, because no supported release posts them. Its rollback restores the earlier guard exactly.</comment>
         <sql splitStatements="false"><![CDATA[
 CREATE OR REPLACE FUNCTION public.guard_feedback_copy_fence()

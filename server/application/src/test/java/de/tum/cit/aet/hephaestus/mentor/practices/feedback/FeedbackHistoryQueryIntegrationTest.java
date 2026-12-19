@@ -1306,8 +1306,8 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
         assertThat(copies.findById(FeedbackIds.copy(row.getId(), FeedbackCopyKind.CHAT_TURN, 0))
                         .orElseThrow()
                         .getBody())
-                .as("the receipt still holds the words; the history reads them from the answer")
-                .isEqualTo("Try a focused test.");
+                .as("the receipt keeps no words; the history reads them from the answer")
+                .isNull();
         assertThat(ownHistory(row).body()).isEqualTo("Try a focused test.");
 
         new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
