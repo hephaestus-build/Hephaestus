@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxKind;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxes;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.SandboxClaims;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.SandboxOwnerFixtures;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.AdministratorWorkspaceHold;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonConversationCopySource;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCatalog;
@@ -449,7 +450,8 @@ class ConversationSandboxErasureIntegrationTest extends AbstractWorkspaceIntegra
                 beans.getBean(MeterRegistry.class),
                 beans.getBean(PrivacyJournal.class),
                 beans.getBean(PrivacyJournalShipping.class),
-                replyDeletions);
+                replyDeletions,
+                beans.getBean(AdministratorWorkspaceHold.class));
     }
 
     private ConversationPersonDataCatalog conversationCatalog(ConversationSandboxCopies copies) {
@@ -490,7 +492,8 @@ class ConversationSandboxErasureIntegrationTest extends AbstractWorkspaceIntegra
                 beans.getBean(MeterRegistry.class),
                 mock(PrivacyJournal.class),
                 mock(PrivacyJournalShipping.class),
-                replyDeletions);
+                replyDeletions,
+                beans.getBean(AdministratorWorkspaceHold.class));
     }
 
     @PersonDataStores(ConversationEntryRepository.COPIES_PERSON_DATA_STORE)

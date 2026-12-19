@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.core.privacy.spi.AdministratorWorkspaceHold;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataWriteFence;
@@ -65,7 +66,8 @@ class PersonDataServiceTest extends BaseUnitTest {
                 new SimpleMeterRegistry(),
                 mock(PrivacyJournal.class),
                 mock(PrivacyJournalShipping.class),
-                mock(PersonDataReplyDeletions.class));
+                mock(PersonDataReplyDeletions.class),
+                mock(AdministratorWorkspaceHold.class));
     }
 
     @Test

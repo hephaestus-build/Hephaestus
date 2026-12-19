@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.core.privacy;
 import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.core.exception.JournalPendingException;
 import de.tum.cit.aet.hephaestus.core.metrics.CoreMetrics;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.AdministratorWorkspaceHold;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.ExternalRemovals;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.HoldsWorkspaceRows;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataContributor;
@@ -75,6 +76,7 @@ public class PersonDataService implements AccountErasure {
     private final PrivacyJournal journal;
     private final PrivacyJournalShipping shipping;
     private final PersonDataReplyDeletions replies;
+    private final AdministratorWorkspaceHold administratorWorkspaces;
 
     @PostConstruct
     void registerFailureCounter() {
@@ -480,6 +482,10 @@ public class PersonDataService implements AccountErasure {
                             activeStore.set(store.store());
                             rows.holdWorkspaceRows(Objects.requireNonNull(frozen.get(store.store())), admitted.scope());
                             activeStore.set(null);
+                        } else {
+                            // A store that holds its own workspaces meets a purge there. Every other store meets it at
+                            // the administrator's. Never both: two passes would not keep the id order.
+                            holdAdministratorWorkspaces(id);
                         }
                         PersonDataRequest r = lockAdmittedErasure(id);
                         if (r == null) return false;
@@ -769,6 +775,16 @@ public class PersonDataService implements AccountErasure {
             }
         }
         return selected;
+    }
+
+    /** Nothing to hold without an administrator: a purge does not update the account of the person being erased. */
+    private void holdAdministratorWorkspaces(UUID id) {
+        jdbc.query(
+                        "SELECT administrator_account_id FROM person_data_request WHERE id=? AND state='ERASING'"
+                                + " AND administrator_account_id IS NOT NULL",
+                        (rs, row) -> rs.getLong(1),
+                        id)
+                .forEach(administratorWorkspaces::holdWorkspacesOf);
     }
 
     private @Nullable PersonDataRequest lockAdmittedErasure(UUID id) {

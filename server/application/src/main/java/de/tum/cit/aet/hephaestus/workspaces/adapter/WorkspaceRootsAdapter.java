@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.workspaces.adapter;
 
+import de.tum.cit.aet.hephaestus.core.privacy.spi.AdministratorWorkspaceHold;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
@@ -24,7 +25,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Component
 @RequiredArgsConstructor
 @Transactional(propagation = Propagation.MANDATORY)
-public class WorkspaceRootsAdapter implements WorkspaceRoots, WorkspaceLookup, WorkspaceLocks {
+public class WorkspaceRootsAdapter
+        implements WorkspaceRoots, WorkspaceLookup, WorkspaceLocks, AdministratorWorkspaceHold {
     private final WorkspaceRepository workspaces;
     private final MembershipService memberships;
 
@@ -94,6 +96,11 @@ public class WorkspaceRootsAdapter implements WorkspaceRoots, WorkspaceLookup, W
     @Override
     public void holdForErasure(Collection<Long> workspaceIds) {
         if (!workspaceIds.isEmpty()) workspaces.lockIdsForShare(workspaceIds);
+    }
+
+    @Override
+    public void holdWorkspacesOf(long administratorAccountId) {
+        workspaces.lockTeamWorkspacesForShareOf(administratorAccountId);
     }
 
     @Override

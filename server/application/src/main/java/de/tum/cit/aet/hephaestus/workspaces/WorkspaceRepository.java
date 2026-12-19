@@ -272,6 +272,14 @@ public interface WorkspaceRepository extends JpaRepository<Workspace, Long> {
     @Query(value = "SELECT id FROM workspace WHERE id IN (:ids) ORDER BY id FOR SHARE", nativeQuery = true)
     List<Long> lockIdsForShare(@Param("ids") Collection<Long> ids);
 
+    /** Share-locks, in id order, the team workspaces with a membership row of the account, ended or not. */
+    @WorkspaceAgnostic("An erasure step holds the workspaces of the administrator who authorized it")
+    @Query(
+            value = "SELECT id FROM workspace WHERE kind <> 'PERSONAL' AND id IN (SELECT workspace_id FROM membership"
+                    + " WHERE account_id = :account) ORDER BY id FOR SHARE",
+            nativeQuery = true)
+    List<Long> lockTeamWorkspacesForShareOf(@Param("account") long account);
+
     /** As {@link #lockStatusForShare}, or nothing while another transaction holds the row against it. */
     @Query(value = "SELECT status FROM workspace WHERE id = :id FOR SHARE SKIP LOCKED", nativeQuery = true)
     Optional<String> lockStatusForShareOrSkip(@Param("id") long id);

@@ -33,6 +33,7 @@ import de.tum.cit.aet.hephaestus.connections.integration.core.connection.Identit
 import de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.connections.integration.core.oauth.state.OAuthStateNonceStore;
 import de.tum.cit.aet.hephaestus.connections.integration.core.oauth.state.OAuthStateService;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.AdministratorWorkspaceHold;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataContributor;
@@ -481,7 +482,8 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 beans.getBean(MeterRegistry.class),
                 journal,
                 shipping,
-                replyDeletions);
+                replyDeletions,
+                beans.getBean(AdministratorWorkspaceHold.class));
         return PersonDataService.class.cast(
                 beans.getAutowireCapableBeanFactory().initializeBean(service, "personDataWithPausedJournal"));
     }

@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.accounts.core.auth.export.AccountExportReposito
 import de.tum.cit.aet.hephaestus.accounts.core.auth.export.ExportGenerationWorker;
 import de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProvider;
 import de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProviderRepository;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.AdministratorWorkspaceHold;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.JdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCatalog;
@@ -725,7 +726,8 @@ class ConversationTurnPersonErasureIntegrationTest extends BaseIntegrationTest {
                 meters,
                 mock(PrivacyJournal.class),
                 mock(PrivacyJournalShipping.class),
-                replyDeletions);
+                replyDeletions,
+                mock(AdministratorWorkspaceHold.class));
     }
 
     /** The account linked to the user's provider identity, so an erasure by that identity resolves it. */
