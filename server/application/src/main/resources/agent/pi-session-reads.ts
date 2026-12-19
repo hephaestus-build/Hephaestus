@@ -571,6 +571,8 @@ export const ABSENCE_CATEGORY = String.raw`\b(?:vocabular(?:y|ies)|terminology|c
 export const ABSENCE_NEGATION = String.raw`\b(?:no|none|neither|nothing|not|nowhere|never|lacks?|without|missing|absent)\b|n['\u2019]t\b`;
 /** The items of a list of subjects inside one claim: "no A, B or C". */
 export const ABSENCE_LIST_ITEM = String.raw`,[ \t\r\n\u00A0]*(?:(?:and|or|nor)[ \t\r\n\u00A0]+)?|[ \t\r\n\u00A0]+(?:or|nor)[ \t\r\n\u00A0]+`;
+/** Words that take a negated clause past the lines a result cites. They are wider than the markers. */
+export const ABSENCE_REPOSITORY_WIDE = String.raw`\b(?:no other|nothing|nobody|nowhere|anywhere|elsewhere|no (?:files?|callers?|code|class(?:es)?|modules?|components?|services?)|exists|was found)\b`;
 export const ABSENCE_GENERIC_WORDS = [
 	"a",
 	"across",
@@ -699,6 +701,7 @@ const CLAUSE_END = new RegExp(ABSENCE_CLAUSE_END, "u");
 const CATEGORY = new RegExp(ABSENCE_CATEGORY, "iu");
 const LIST_ITEM = new RegExp(ABSENCE_LIST_ITEM, "iu");
 const NEGATION = new RegExp(ABSENCE_NEGATION, "iu");
+const REPOSITORY_WIDE = new RegExp(ABSENCE_REPOSITORY_WIDE, "iu");
 /** A clause that only ends a list, as "and C" ends "no A, B, and C". */
 const LIST_END = /^(?:and|or|nor)[ \t\r\n\u00A0]+/iu;
 /** A clause that a sentence end, not a comma, split off: no list goes on past it. */
@@ -888,14 +891,45 @@ function firstUnsearched(
 	consulted: boolean,
 ): Claim | undefined {
 	const terms = patterns.flatMap(termsOf);
-	return claimsOf(subject, texts, consulted).find((claim) => !backs(terms, claim));
+	for (const claim of claimsOf(subject, texts, consulted)) {
+		if (!backs(terms, claim)) {
+			return claim;
+		}
+		const item = claim.absent
+			? undefined
+			: describedItems(claim.text, texts).find((described) => !holdsTerm(terms, described));
+		if (item !== undefined) {
+			return { text: item, subject: false, absent: true };
+		}
+	}
+	return undefined;
+}
+
+/**
+ * The items of what a result looked for that the result itself lists as absent beyond its cited lines, in a clause that
+ * no marker matches: "No other file sets a retry or timeout" for "a retry or timeout for the upload". One such item
+ * says nothing that the search for the description does not already back. A clause that uses other words than the
+ * description is not caught. `AbsenceClaims.java` reads the same items.
+ */
+function describedItems(description: string, texts: readonly string[]): string[] {
+	const described = new Set(content(description));
+	return texts
+		.flatMap((text) => text.split(CLAUSE_END))
+		.filter(
+			(clause) => !DISCLAIMER.test(clause) && NEGATION.test(clause) && REPOSITORY_WIDE.test(clause),
+		)
+		.map((clause) =>
+			listItems(clause).filter((item) => content(item).some((word) => described.has(word))),
+		)
+		.filter((items) => items.length > 1)
+		.flat();
 }
 
 /**
  * Whether a search backs one claim. A claim may be no broader than its search: one about a category, such as "no
  * persistence vocabulary", is backed by no plain search, and one that lists its subjects needs a searched word for
- * each. What a result looked for says only what the search was about, so one searched word backs it, unless it holds a
- * negation or stands in for a clause that says something is absent. `AbsenceClaims.java` decides the same at admission.
+ * each. What a result looked for describes its search, so one searched word backs it, unless it holds a negation or
+ * stands in for a clause that says something is absent. `AbsenceClaims.java` decides the same at admission.
  */
 function backs(terms: readonly SearchTerm[], { text, absent }: Claim): boolean {
 	if (CATEGORY.test(text)) {

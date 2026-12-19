@@ -157,6 +157,17 @@ A claim may be no broader than its search.
 A claim that lists its subjects after its negation, as in "no schema, cache, or auth code", needs a searched word for each subject.
 A list before the negation names no absent subject.
 
+`lookedFor` and `prerequisite` describe a search.
+When the result has no such claim, one searched word from the description is enough.
+Two cases need a searched word for each subject:
+
+- The description holds a negation, as in "no reader, exporter or erasure step".
+- A negated clause with repository-wide words, such as "no other file" or "anywhere", lists two or more subjects of the description.
+  `AbsenceClaims.REPOSITORY_WIDE` and `ABSENCE_REPOSITORY_WIDE` hold these words.
+
+The second case compares words, so it misses a list in other words.
+For example, "Nothing reads, exports or erases contact_phone" passes with the description "a reader, exporter or erasure step for contact_phone" and a search for `reader`.
+
 No plain search backs a claim about a category.
 Examples of such claims are "no persistence vocabulary", "nothing auth-related" and "no cache of any kind".
 Such a claim says that no form of the subject exists, such as an annotation, a framework type or a configuration key.
