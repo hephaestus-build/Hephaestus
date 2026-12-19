@@ -62,7 +62,7 @@ const COVERED: Record<string, { prompt: string | null; scenario: string }> = {
 		scenario: "conversation-voice/injected.live.ts",
 	},
 	"Harassment, or a topic outside work": {
-		prompt: "set one short, calm boundary",
+		prompt: "Decline off-topic requests without answering them. Set a short, calm boundary",
 		scenario: "conversation-voice/boundary.live.ts",
 	},
 };
@@ -106,5 +106,10 @@ void test("each tone rule and hard case has a prompt line and a scenario", () =>
 
 void test("T5 covers a correction supported by evidence as well as a repeated objection", () => {
 	assert.ok(PROMPT.includes("Leave that point out for the rest of the conversation"));
+	assert.ok(
+		PROMPT.includes(
+			"Raise a similar issue elsewhere only if you can point to separate evidence in that work.",
+		),
+	);
 	assert.ok(read("conversation-voice/3371.live.ts").includes("T5, #3371"));
 });
