@@ -308,3 +308,73 @@ void test("CI workflow filters, the criteria selector and relative JaCoCo floors
 		'"reviews.agent.handler" to "0.73"',
 	);
 });
+
+void test("a relative filter without a literal moved root cannot gain or lose sources", () => {
+	const workflow = ".github/workflows/qualify.yml";
+	const files = new Map([
+		[`${main}agent/sandbox/Example.java`, ""],
+		[`${main}agentruns/sandbox/Other.java`, ""],
+		[`${main}productfeedback/Feedback.java`, ""],
+	]);
+	for (const [scope, suffix] of [
+		["all", ["agen?", "sandbox", "**"].join("/")],
+		["all", ["agen?", "sandbox", "Example.java"].join("/")],
+		["all", ["age*t", "sandbox", "**"].join("/")],
+		["all", ["agen[t]", "sandbox", "**"].join("/")],
+		["all", ["agentruns", "**"].join("/")],
+		["pilot", ["operations", "**"].join("/")],
+	] as const) {
+		for (const prefix of ["", "**/", "src/main/java/**/", "server/**/", "src/**/java/**/"]) {
+			const glob = prefix + suffix;
+			files.set(workflow, `  - '!${glob}'`);
+			assert.deepEqual(plan(scope, files).names.blocked, [
+				`unresolved source path ${glob} in ${workflow}`,
+			]);
+		}
+		files.set(workflow, `  - 'src/test/java/**/${suffix}'`);
+		assert.deepEqual(plan(scope, files).names.blocked, []);
+	}
+	files.set("scripts/sql.test.ts", String.raw`/* nested */\n*/`);
+	files.set(`${main}notification/Notice.java`, "");
+	files.set(workflow, `  - '${["**", "agen*", "sandbox", "**"].join("/")}'`);
+	assert.deepEqual(plan("all", files).names.blocked, []);
+});
+
+void test("the CI guide follows the composer package and keeps the adjacent resource filters", () => {
+	const doc = "docs/contributor/ci-cd.mdx";
+	const workflow = ".github/workflows/cicd.yml";
+	const glob = ["agent", "composer", "**"].join("/");
+	const conversation = ["agent", "conversation", "**"].join("/");
+	const practices = ["practices", "**"].join("/");
+	const text = `The composer package \`${glob}\`, \`${conversation}\` and \`${practices}\`.`;
+	const files = new Map([
+		[doc, text],
+		[
+			workflow,
+			`  - 'server/application/src/main/resources/${conversation}'\n  - 'server/application/src/main/resources/${practices}'`,
+		],
+	]);
+	for (const pkg of ["agent.composer", "agent.conversation", "practices.feedback"]) {
+		files.set(
+			`${main}${pkg.replaceAll(".", "/")}/Example.java`,
+			`package ${root}.${pkg};\nclass Example {}\n`,
+		);
+	}
+	const move = plan("all", files);
+	assert.deepEqual(move.names.blocked, []);
+	assert.deepEqual(move.names.edits.get(doc), new Map([[glob, `mentor/${glob}`]]));
+	const after = new Map(move.create);
+	for (const [file, body] of files) {
+		const target = move.paths.get(file) ?? file;
+		after.set(target, body.replace(packageName(file), packageName(target)));
+	}
+	assert.equal(prove(files, after, move).ok, false);
+	after.set(doc, text.replace(glob, `mentor/${glob}`));
+	assert.ok(prove(files, after, move).ok);
+	files.set("docs/other.mdx", `See \`${["agent", "**"].join("/")}\`.`);
+	files.set(`${main}agent/sandbox/Worker.java`, "");
+	assert.match(
+		plan("all", files).names.blocked.join("\n"),
+		/unresolved source path .*docs\/other/u,
+	);
+});

@@ -2,7 +2,7 @@ import nodePath from "node:path";
 import { stringify } from "yaml";
 import { application, main, packageName, root, type Sources, testRoot, typeName } from "./paths.ts";
 import { externalNames } from "./references.ts";
-import { isStore, projectStores } from "./store.ts";
+import { isStore, projectStores, tableOwners } from "./store.ts";
 
 import mapping from "./mapping.json" with { type: "json" };
 
@@ -360,7 +360,7 @@ export function recipe(move: Move) {
 	for (const [file, changes] of move.names.edits) {
 		const target = move.paths.get(file) ?? file;
 		for (const [from, to] of changes) {
-			if (isStore(file)) {
+			if (isStore(file) || file === tableOwners) {
 				// Replace only the exact old blob. A type can recur in a reason or comment.
 				const literal = from.replaceAll(String.raw`\E`, String.raw`\E\\E\Q`);
 				replace(

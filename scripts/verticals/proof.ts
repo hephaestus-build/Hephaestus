@@ -1,8 +1,8 @@
 import { type Move, packageName, type Sources, typeName } from "./plan.ts";
 import { migrationPath } from "./publication-migration.ts";
 import { publications } from "./publications.ts";
-import { referenceExpression } from "./references.ts";
-import { isStore, projectStores, storeText } from "./store.ts";
+import { javadocLinks, referenceExpression } from "./references.ts";
+import { isStore, projectStores, storeText, tableOwners } from "./store.ts";
 import { sourcePath } from "./tracked.ts";
 
 // Compare headers only where Java permits them. A line in a text block that
@@ -134,7 +134,7 @@ function difference(file: string, left: string, right: string, expected = left) 
 }
 
 function qualifiedReferences(file: string, body: string, move: Move) {
-	const expected = metadata(file, body, move);
+	const expected = javadocLinks(metadata(file, body, move), move.types);
 	// Source references must follow their types. A parser can also update
 	// qualified names in documentation, which still belong in the remainder.
 	const qualified = expected.replaceAll(
@@ -158,6 +158,9 @@ function externalFile(file: string, source: string, move: Move, stores: Sources)
 	if (isStore(file)) {
 		return stores.get(file) ?? storeText(source);
 	}
+	if (file === tableOwners) {
+		return stores.get(file) ?? source;
+	}
 	const edits = move.names.edits.get(file);
 	if (!edits) {
 		return source;
@@ -172,6 +175,7 @@ export function prove(before: Sources, after: Sources, move: Move) {
 	const remainder: string[] = [];
 	let ok = true;
 	const extra = new Map(after);
+	// Recompute expected stores from the original files. The proof and recipe share the projection rules.
 	const stores = projectStores(before, move.paths);
 	const declared = new Set(
 		[...before.keys()].filter((file) => file.endsWith(".java")).map(typeName),
@@ -185,7 +189,7 @@ export function prove(before: Sources, after: Sources, move: Move) {
 			remainder.push(`missing ${target} (from ${file})`);
 			continue;
 		}
-		if (!file.endsWith(".java")) {
+		if (!file.endsWith(".java") || file === tableOwners) {
 			const expected = externalFile(file, source, move, stores);
 			if (expected !== (isStore(file) ? storeText(result) : result)) {
 				ok = false;

@@ -10,7 +10,7 @@ const sourceRoot =
 	/(?:(?:server\/application\/)?(?:src\/)?(?<scope>main|test|\*\*|\{main,test\})\/java\/)?/u;
 const packagePath = /de\/tum\/cit\/aet\/hephaestus\/(?<path>[\w$*/-]+(?:\\?\.java)?)/u;
 const relativeGlob =
-	/(?<glob>(?:\*\*\/|(?:(?<=java\/)|(?<![\w$*/.}:-]))(?=[\w$/.-]+\*))(?:[\w$-]+|\{[\w,.-]+\})\/(?:[\w$*/.?[\]-]|\{[\w,.-]+\})*)/u;
+	/(?<glob>(?:\*\*\/|(?:(?<=java\/)|(?<![\\\w$*/.}:-]))(?=[\w$/.-]+[*?[]|[*?[][\w-]))(?:[\w$*?[\]-]+|\{[\w,.-]+\})\/(?:[\w$*/.?[\]-]|\{[\w,.-]+\})*)/u;
 export const sourcePath = new RegExp(
 	`${sourceRoot.source}(?:${packagePath.source}|${relativeGlob.source})`,
 	"gu",
@@ -106,14 +106,14 @@ function globTargets(paths: Sources, token: string, glob: string, input: string[
 		}
 		targets.add(prefix + destination.slice(0, -tail.length) + suffix);
 	}
-	if (targets.size === 0 || (targets.size === 1 && targets.has(glob))) {
-		return;
-	}
-	const patterns = [...targets].toSorted();
+	const patterns = targets.size === 0 ? [glob] : [...targets].toSorted();
 	for (const { destination, selected } of selection) {
 		if (selected !== patterns.some((item) => matchesSourceGlob(destination, item))) {
 			return [];
 		}
+	}
+	if (patterns.length === 1 && patterns[0] === glob) {
+		return;
 	}
 	return patterns.map((pattern) => token.slice(0, -glob.length) + pattern);
 }
@@ -143,6 +143,23 @@ function relativeDestinations(
 			(index === 0 || ["**", "java", "hephaestus"].includes(segments[index - 1] ?? "")),
 	);
 	if (start === -1) {
+		// A wildcard can hide a renamed root. A destination can also enter a
+		// filter that selected no sources before the move.
+		const anchor = /^(?:server|src)\//u.exec(glob)?.[0];
+		for (const [from, to] of paths) {
+			if (from === to || !input.some((kind) => from.startsWith(`${kind}/`))) {
+				continue;
+			}
+			const offset = from.indexOf("/") + 1;
+			const dir = from.startsWith("main/") ? main : testRoot;
+			const prefix = anchor === undefined ? "" : dir.slice(dir.indexOf(anchor));
+			if (
+				matchesSourceGlob(prefix + from.slice(offset), glob) !==
+				matchesSourceGlob(prefix + to.slice(offset), glob)
+			) {
+				return [];
+			}
+		}
 		return;
 	}
 	const offset = segments[start - 1] === "**" ? start - 1 : start;
@@ -197,13 +214,18 @@ function destinations(paths: Sources, match: RegExpExecArray, direct: boolean, r
 }
 
 // A bare directory in prose or an archive command can name resources.
-function isResourcePath(file: string, source: string, match: RegExpExecArray) {
+function isResourcePath(
+	file: string,
+	source: string,
+	match: RegExpExecArray,
+	resourceFilters: Set<string>,
+) {
 	const token = match[0];
 	return (
 		match.groups?.glob === token &&
 		!token.includes("**/") &&
 		!token.endsWith(".java") &&
-		(file.startsWith("docs/") ||
+		((file === "docs/contributor/ci-cd.mdx" && resourceFilters.has(token)) ||
 			file.endsWith(".java") ||
 			(file === "scripts/sandbox-security.ts" &&
 				source.slice(0, match.index).endsWith('output("unzip", ["-q", archive, "')) ||
@@ -218,6 +240,7 @@ function pathReferences(
 	source: string,
 	reference: Reference,
 	roots: Set<string>,
+	resourceFilters: Set<string>,
 ) {
 	const workflow = file.startsWith(".github/workflows/");
 	const owners = file === ".github/CODEOWNERS";
@@ -226,7 +249,7 @@ function pathReferences(
 		source.includes("Files.list(PROVIDERS_DIR)");
 	for (const match of source.matchAll(sourcePath)) {
 		const token = match[0];
-		if (isResourcePath(file, source, match)) {
+		if (isResourcePath(file, source, match, resourceFilters)) {
 			continue;
 		}
 		const replacements = destinations(paths, match, direct, roots);
@@ -349,15 +372,24 @@ export function trackedReferences(files: Sources, move: Names, reference: Refere
 			tests.add(typeName(file));
 		}
 	}
+	// The CI guide abbreviates resource filters and Java packages on the same line.
+	const workflow = files.get(".github/workflows/cicd.yml") ?? "";
+	const resourceFilters = new Set(
+		[
+			...workflow.matchAll(
+				/- ['"]server\/application\/src\/(?:main|test)\/resources\/(?<filter>[^'"]+)['"]/gu,
+			),
+		].map((hit) => hit.groups?.filter ?? ""),
+	);
 	const build = files.get(gradle) ?? "";
 	const floors = coverage(gradle, build, production, move.root, reference);
 	mutations(build, production, tests, reference);
 	for (const [file, source] of files) {
 		if (
 			source.includes("de/tum/cit/aet/hephaestus/") ||
-			(source.includes("*") && source.includes("/"))
+			(source.includes("/") && /[*?[]/u.test(source))
 		) {
-			pathReferences(paths, file, source, reference, roots);
+			pathReferences(paths, file, source, reference, roots, resourceFilters);
 		}
 		if (file.startsWith("scripts/kubernetes-chart-render-")) {
 			for (const match of source.matchAll(/javaCapacityConstant\(\s*"(?<name>[\w/]+\.java)"/gu)) {
