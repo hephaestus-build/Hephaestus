@@ -2,4 +2,4 @@
 "hephaestus": patch
 ---
 
-A person whose account came from a member sync now gets security emails. The first sign-in saves the address that the sign-in provider verified. An account that already signed in without an address gets it at its next sign-in. An address that an account has without verification becomes verified when the provider verifies that same address. No other address replaces it. Hephaestus does not treat an address from GitLab sign-in as verified, so GitLab sign-in adds none.
+A person whose account came from a member sync can now get email from Hephaestus, such as security notices, role changes and product feedback updates. When they sign in with GitHub or OpenID Connect, Hephaestus saves the address that the provider verified, unless another account has it. An account that already signed in without an address gets it at its next such sign-in. An address that an account has without verification becomes verified when the provider verifies that same address. No other address replaces it. Sign-in with GitLab adds no verified address.
