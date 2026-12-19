@@ -375,3 +375,49 @@ describe("withdrawing a version from the list", () => {
 		await screen.findByRole("heading", { name: "We could not find this page" }, ROUTE_RENDER_WAIT);
 	});
 });
+
+describe("requesting the review of the newest version", () => {
+	const REQUEST = `Request review of ${named(3)}`;
+
+	it("asks without a setup, and the version then shows its review", async () => {
+		const user = userEvent.setup();
+		const sent: unknown[] = [];
+		server.use(
+			http.post(REVIEWS, async ({ request }) => {
+				sent.push(await request.json());
+				server.use(http.get(REVIEWS, () => reviewsOf([review(3, "QUEUED"), FINISHED])));
+				return HttpResponse.json({ reviewId: review(3, "QUEUED").id });
+			}),
+		);
+		renderRouteAtWithRouter(PAGE);
+
+		await user.click(await screen.findByRole("button", { name: REQUEST }, ROUTE_RENDER_WAIT));
+
+		const newest = await row(named(3));
+		await within(newest).findByText("Waiting");
+		expect(screen.queryByRole("button", { name: /^Request review/u })).toBeNull();
+		expect(sent).toStrictEqual([{ versionId: "v-3" }]);
+		await waitFor(() =>
+			expect(document.activeElement).toBe(within(newest).getByRole("heading", { level: 3 })),
+		);
+	});
+
+	it("shows why the server refused, and the member can ask again", async () => {
+		const user = userEvent.setup();
+		const detail = "Your team has no review setup now. Ask a workspace admin to offer one.";
+		server.use(
+			http.post(REVIEWS, () =>
+				HttpResponse.json(
+					{ type: "about:blank", title: "Not Found", status: 404, detail },
+					{ status: 404, headers: { "Content-Type": "application/problem+json" } },
+				),
+			),
+		);
+		renderRouteAtWithRouter(PAGE);
+
+		await user.click(await screen.findByRole("button", { name: REQUEST }, ROUTE_RENDER_WAIT));
+
+		await within(await row(named(3))).findByText(detail);
+		screen.getByRole("button", { name: REQUEST });
+	});
+});

@@ -61,7 +61,7 @@ class TeamReviewRequestService implements TeamReviewRequests {
             if (unavailable.code() == ItemCaptureCode.ITEM_REMOVED) throw ended(unavailable);
             throw unavailable;
         } catch (ReviewRequestRejected refusal) {
-            // The setup was withdrawn or replaced after the check: the same answer as no setup at all.
+            // The setup was withdrawn or replaced after the check: the same answer as a setup that is not the team's.
             if (refusal.reason() == ReviewRequestRejected.Reason.SETUP_UNAVAILABLE) throw notFound(refusal);
             throw refusal;
         }
@@ -87,7 +87,7 @@ class TeamReviewRequestService implements TeamReviewRequests {
                 .map(ReviewSetupRepository.Offered::getId)
                 .findFirst()
                 .filter(id -> expectedSetupId == null || id.equals(expectedSetupId))
-                .orElseThrow(TeamReviewRequestService::notFound);
+                .orElseThrow(() -> expectedSetupId == null ? noSetup() : notFound());
         // The practices that the review runs, so that a failed review of them counts as a retry of this key.
         String practiceVersions = requests.practicesOf(workspaceId, setupId).reviewed().stream()
                 .map(practice -> practice.id() + ":" + practice.versionId())
@@ -107,6 +107,12 @@ class TeamReviewRequestService implements TeamReviewRequests {
                 HttpStatus.NOT_FOUND,
                 "There is no version of a team project that you can ask a review for here.",
                 cause);
+    }
+
+    /** Only a current member of the team gets this answer, about a version that they can read. */
+    private static ResponseStatusException noSetup() {
+        return new ResponseStatusException(
+                HttpStatus.NOT_FOUND, "Your team has no review setup now. Ask a workspace admin to offer one.");
     }
 
     private static ReviewRequestRejected ended() {

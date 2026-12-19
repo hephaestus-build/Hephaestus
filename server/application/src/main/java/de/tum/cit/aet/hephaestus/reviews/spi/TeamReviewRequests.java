@@ -19,9 +19,10 @@ public interface TeamReviewRequests {
      * refusal of a team that was removed meanwhile (409, through the error advice). The workspace's state is not
      * checked here: an inactive workspace answers 409 from the review's own admission, and a caller that needs 404
      * checks it first. Everything that the caller may not see answers 404 with one body: the account is not an active
-     * current member of the team, the version is unknown or of another team, or the team has no setup that matches
-     * {@code expectedSetupId}. A withdrawn or expired version answers 422, and so does a workspace whose team AI rule
-     * lets no model read team work; the requester's quota and the workspace budget answer 429.
+     * current member of the team, the version is unknown or of another team, or the team's setup is not
+     * {@code expectedSetupId}. Without {@code expectedSetupId}, a member whose team has no setup gets a 404 that says
+     * so. A withdrawn or expired version answers 422, and so does a workspace whose team AI rule lets no model read
+     * team work; the requester's quota and the workspace budget answer 429.
      *
      * @param expectedSetupId the setup the caller saw; {@code null} takes the team's current setup
      * @return the review id
