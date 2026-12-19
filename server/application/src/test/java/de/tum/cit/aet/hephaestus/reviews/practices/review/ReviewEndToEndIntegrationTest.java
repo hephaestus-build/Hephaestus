@@ -842,6 +842,7 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(jdbc.queryForObject("SELECT count(*) FROM review_job WHERE review_id = ?", Long.class, reviewId))
                 .isZero();
         assertThat(runs(work)).isZero();
+        assertNoResultAndNoFeedback(work, reviewId);
     }
 
     @Test
@@ -877,6 +878,7 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(membership(reviewId, assignee))
                 .containsEntry("state", "WITHHELD")
                 .containsEntry("reason", "ROLE_UNAVAILABLE");
+        assertThat(practicesWithResults(work, reviewId)).containsExactly(ready.getId());
         assertThat(reviewRow(reviewId))
                 .as("a practice withheld on purpose is not a runtime that fell short")
                 .containsEntry("status", "PARTIAL")
@@ -902,6 +904,7 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(reviewRow(reviewId))
                 .containsEntry("status", "PARTIAL")
                 .containsEntry("stop_reason", "READINESS_REFUSED");
+        assertNoResultAndNoFeedback(work, reviewId);
     }
 
     /** Selection withholds one practice for its role, and capture withholds the other: the review was not ready. */
@@ -926,6 +929,25 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(reviewRow(reviewId))
                 .containsEntry("status", "PARTIAL")
                 .containsEntry("stop_reason", "READINESS_REFUSED");
+        assertNoResultAndNoFeedback(work, reviewId);
+    }
+
+    private List<@Nullable Long> practicesWithResults(Work work, UUID reviewId) {
+        return jdbc.queryForList(
+                "SELECT practice_id FROM result WHERE workspace_id = ? AND review_id = ?",
+                Long.class,
+                work.workspace().getId(),
+                reviewId);
+    }
+
+    private void assertNoResultAndNoFeedback(Work work, UUID reviewId) {
+        assertThat(practicesWithResults(work, reviewId)).isEmpty();
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM feedback WHERE workspace_id = ? AND review_id = ?",
+                        Long.class,
+                        work.workspace().getId(),
+                        reviewId))
+                .isZero();
     }
 
     @Test

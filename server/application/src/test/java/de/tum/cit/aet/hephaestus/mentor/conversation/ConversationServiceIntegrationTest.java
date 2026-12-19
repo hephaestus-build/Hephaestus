@@ -111,6 +111,38 @@ class ConversationServiceIntegrationTest extends AbstractWorkspaceIntegrationTes
     }
 
     @Test
+    void shouldFindTheMainOnlyForTheExactSlackDmOfItsAccount() {
+        long workspaceId = workspace.getId();
+        long other = createWorkspace("other-dm", "Other", "other-org", AccountType.ORG, persistUser("other-owner"))
+                .getId();
+        Conversation main = conversations.findOrCreateMain(workspaceId, developer);
+        conversations.findOrCreateMain(workspaceId, colleague);
+        conversations.findOrCreateMain(other, developer);
+        conversations.bindSlackIdentity(workspaceId, main.getId(), "T1", "U1", "D1");
+
+        assertThat(conversations.findMainBySlack(workspaceId, developer, "T1", "U1", "D1"))
+                .map(Conversation::getId)
+                .contains(main.getId());
+        assertThat(conversations.findMainBySlack(other, developer, "T1", "U1", "D1"))
+                .as("another workspace")
+                .isEmpty();
+        assertThat(conversations.findMainBySlack(workspaceId, colleague, "T1", "U1", "D1"))
+                .as("another account")
+                .isEmpty();
+        assertThat(conversations.findMainBySlack(workspaceId, developer, "T2", "U1", "D1"))
+                .as("another Slack team")
+                .isEmpty();
+        assertThat(conversations.findMainBySlack(workspaceId, developer, "T1", "U2", "D1"))
+                .as("another Slack user")
+                .isEmpty();
+
+        conversations.bindSlackIdentity(workspaceId, main.getId(), "T1", "U1", "D2");
+        assertThat(conversations.findMainBySlack(workspaceId, developer, "T1", "U1", "D1"))
+                .as("the DM before the last binding")
+                .isEmpty();
+    }
+
+    @Test
     void shouldRejectAThreadWhenTheParentIsInAThreadOrNotAMessage() {
         Conversation main = conversations.findOrCreateMain(workspace.getId(), developer);
         ConversationEntry parent =
