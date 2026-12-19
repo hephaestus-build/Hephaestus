@@ -129,12 +129,13 @@ class CascadeTableTest extends BaseUnitTest {
 
     /** How each source erasure changes the context, which revokes the workspace's conversation sandboxes. */
     private static final String CONTEXT_CHANGING_ERASURES = "A disconnect of an active or a suspended connection"
-            + " (ConnectionLifecycleEffects), a channel erasure, an admin's collection removal, an SCM mirror erasure,"
-            + " a repository removal and a withdrawal of a repository's kept work announce the change. Each change"
-            + " revokes the workspace's conversation sandboxes. A document that Outline deleted, alone or with its"
-            + " collection, revokes the sandboxes of the accounts whose turns read it (ConversationSourceErasure).";
+            + " (ConnectionLifecycleEffects), a channel erasure, an SCM mirror erasure, a repository removal and a"
+            + " withdrawal of a repository's kept work announce the change. Each change revokes the workspace's"
+            + " conversation sandboxes. A document that Outline deleted, alone or with its collection, or that an"
+            + " admin's collection removal erased, revokes the sandboxes of the accounts whose turns read it"
+            + " (ConversationSourceErasure).";
 
-    /** Each source erasure's context change, entered through its cause, and the revocation that a change makes. */
+    /** Each source erasure's context change and the revocation that a change makes. */
     private static final List<String> CONTEXT_CHANGE_PROOFS = List.of(
             "connections.integration.core.connection.ConnectionServiceTest#"
                     + "disconnect_erasesUnderTheFenceAndKeepsTheFootprintForTheProviderTeardown",
@@ -327,8 +328,8 @@ class CascadeTableTest extends BaseUnitTest {
                             + " them or read advice from them, with what derives from those. An Outline tombstone,"
                             + " collection removal or disconnect erases every entry of an attempt that opened the"
                             + " archive file that held the document, with what derives from those. Stated limit"
-                            + " (docs/user/privacy.mdx, Your conversation): an SCM mirror erasure, a repository removal"
-                            + " and the end of attached team evidence erase no answer that a person already has, and an"
+                            + " (docs/user/privacy.mdx, Your conversation): a repository removal and the end of attached"
+                            + " team evidence erase no answer that a person already has, and an"
                             + " Outline removal erases no answer that read only a result or feedback file of the"
                             + " document. Such an answer keeps the conversation retention (personal-data map,"
                             + " conversations)."),
