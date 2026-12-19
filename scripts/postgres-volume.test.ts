@@ -210,10 +210,19 @@ void test(
 		disk.cluster("18", CLEAN);
 		const total = 1000 * MIB;
 		const size = 200 * MIB;
-		for (const [mode, reserve] of [
-			["link", 256 * MIB],
-			["copy", 256 * MIB + size + size / 10],
+		// The databases of initdb and the directory of temporary files add nothing.
+		const added = ["16384", "16385", "123456"];
+		for (const [mode, databases] of [
+			["link", 0],
+			["link", 1],
+			["link", 3],
+			["copy", 3],
 		] as const) {
+			rmSync(disk.at("data/18/docker/base"), { recursive: true, force: true });
+			for (const name of ["1", "4", "5", "pgsql_tmp", ...added.slice(0, databases)]) {
+				mkdirSync(disk.at("data/18/docker/base", name), { recursive: true });
+			}
+			const reserve = Math.max(databases, 1) * 256 * MIB + (mode === "copy" ? size + size / 10 : 0);
 			const fits = { TOTAL: `${total}`, SIZE: `${size}`, FREE: `${(total * 15) / 100 + reserve}` };
 			assert.match(
 				await outputOf(disk.upgrade(mode, fits)),
@@ -683,7 +692,7 @@ void test(
 		case "$*" in
 			*datcon* | *NOT*) ;;
 			*pg_database_size*) echo 6291456 ;;
-			*max_wal_size*) echo "1048576 \${ARCHIVED:-f}" ;;
+			*max_wal_size*) echo "1048576 \${ARCHIVED:-f} 2" ;;
 			*datname*) printf 'postgres\\nhephaestus\\nsecond database\\n' ;;
 			*) case $PGDATABASE in
 				hephaestus) echo "4194304 1048576" ;;
@@ -702,6 +711,7 @@ void test(
 			);
 		const { output } = await check();
 		assert.match(output, / 6\.00 GiB {2}the database without its indexes/u);
+		assert.match(output, /-0\.50 GiB {2}link upgrade \(databases: 2\)/u);
 		assert.match(output, /-6\.00 GiB {2}index rebuild at the first start/u);
 		assert.match(output, /-1\.65 GiB {2}way back: temporary files of its largest index/u);
 		assert.match(output, /[- ]0\.00 GiB {2}WAL of the index rebuild/u);
