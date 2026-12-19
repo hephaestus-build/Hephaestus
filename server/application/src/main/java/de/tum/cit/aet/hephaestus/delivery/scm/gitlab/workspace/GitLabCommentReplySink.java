@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.connections.egress.OutboundEgressGateway;
 import de.tum.cit.aet.hephaestus.connections.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ReplyRead;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFormatter;
+import de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback.GitLabDiscussionNotes;
 import de.tum.cit.aet.hephaestus.delivery.spi.ScmCommentReplySink;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.spi.WorkMarkerPages;
@@ -69,7 +70,8 @@ public class GitLabCommentReplySink implements ScmCommentReplySink {
         var client = gitLab.forScope(workspaceId);
         String subject = parts.group(1);
         String thread = parts.group(2);
-        var read = new ReplyRead("gid://gitlab/Note/" + command, marker);
+        long commandId = Long.parseLong(command);
+        var read = new ReplyRead(marker);
         WorkMarkerPages.pages(
                 after -> {
                     var response = WorkMarkerPages.request(client, NOTES, Map.of("id", subject), "after", after);
@@ -82,7 +84,11 @@ public class GitLabCommentReplySink implements ScmCommentReplySink {
                             continue;
                         String id = WorkMarkerPages.string(note, "id");
                         var author = note.get("author") instanceof Map<?, ?> user ? user.get("id") : null;
-                        read.accept(id, id, WorkMarkerPages.body(note), author == null ? null : viewer.equals(author));
+                        read.accept(
+                                GitLabDiscussionNotes.identifies(id, commandId),
+                                id,
+                                WorkMarkerPages.body(note),
+                                author == null ? null : viewer.equals(author));
                     }
                     return page;
                 },

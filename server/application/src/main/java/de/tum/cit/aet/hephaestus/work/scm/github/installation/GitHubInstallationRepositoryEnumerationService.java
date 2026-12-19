@@ -6,7 +6,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import de.tum.cit.aet.hephaestus.platform.http.WebClientConnectors;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.work.scm.github.app.GitHubAppTokenService;
-import de.tum.cit.aet.hephaestus.work.scm.spi.GitHubApiVersion;
+import de.tum.cit.aet.hephaestus.work.scm.spi.ScmApiVersion;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -58,7 +58,7 @@ public class GitHubInstallationRepositoryEnumerationService {
                 .clientConnector(WebClientConnectors.systemDns())
                 .baseUrl(GITHUB_API_BASE_URL)
                 .defaultHeader(HttpHeaders.ACCEPT, "application/vnd.github+json")
-                .defaultHeader(GitHubApiVersion.HEADER, GitHubApiVersion.VERSION)
+                .defaultHeader(ScmApiVersion.GITHUB_HEADER, ScmApiVersion.GITHUB)
                 .exchangeStrategies(strategies)
                 .build();
     }

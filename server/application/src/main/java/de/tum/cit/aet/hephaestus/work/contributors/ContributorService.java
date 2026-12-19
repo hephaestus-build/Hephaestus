@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.work.contributors;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
-import de.tum.cit.aet.hephaestus.work.scm.spi.GitHubApiVersion;
+import de.tum.cit.aet.hephaestus.work.scm.spi.ScmApiVersion;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -42,7 +42,7 @@ public class ContributorService {
         this.webClient = webClientBuilder
                 .baseUrl(GITHUB_API_BASE)
                 .defaultHeader(HttpHeaders.ACCEPT, "application/vnd.github+json")
-                .defaultHeader(GitHubApiVersion.HEADER, GitHubApiVersion.VERSION)
+                .defaultHeader(ScmApiVersion.GITHUB_HEADER, ScmApiVersion.GITHUB)
                 .build();
         this.githubAuthToken = contributorProperties.authToken();
     }

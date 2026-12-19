@@ -11,7 +11,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.installation.adoption.GitHubIns
 import de.tum.cit.aet.hephaestus.work.scm.github.installation.adoption.GitHubInstallationRequests;
 import de.tum.cit.aet.hephaestus.work.scm.github.lifecycle.GitHubInstallationLifecycle;
 import de.tum.cit.aet.hephaestus.work.scm.github.lifecycle.GitHubInstallationProvisioning;
-import de.tum.cit.aet.hephaestus.work.scm.spi.GitHubApiVersion;
+import de.tum.cit.aet.hephaestus.work.scm.spi.ScmApiVersion;
 import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceScopeFilter;
@@ -84,7 +84,7 @@ public class GitHubInstallationReconciler implements WorkspaceProvisioningHook {
                 .clientConnector(WebClientConnectors.systemDns())
                 .baseUrl(GITHUB_API_BASE_URL)
                 .defaultHeader(HttpHeaders.ACCEPT, "application/vnd.github+json")
-                .defaultHeader(GitHubApiVersion.HEADER, GitHubApiVersion.VERSION)
+                .defaultHeader(ScmApiVersion.GITHUB_HEADER, ScmApiVersion.GITHUB)
                 .build();
     }
 

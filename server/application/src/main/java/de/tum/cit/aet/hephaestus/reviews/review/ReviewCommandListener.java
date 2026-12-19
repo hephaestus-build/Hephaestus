@@ -8,7 +8,6 @@ import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.events.BotCommandReceivedEvent;
-import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequestStatus;
@@ -100,22 +99,20 @@ public class ReviewCommandListener {
         var review = reviews.findByIdAndWorkspaceId(ended.reviewId(), ended.workspaceId())
                 .orElse(null);
         if (review == null || review.getKind() != ReviewKind.ITEM) return;
-        var stored = review.getChecks().path(Review.COMMENT_ANSWER);
-        if (!stored.path("address").isString()) return;
+        var command = review.command().orElse(null);
+        if (command == null || command.address() == null) return;
         var counts = memberships.stateCounts(ended.workspaceId(), ended.reviewId());
         if (counts.getJudged() > 0) return;
         boolean kept = review.getStatus() == ReviewStatus.COMPLETE
                 && counts.getReused() > 0
                 && counts.getReused() == counts.getListed();
-        // Older reviews without a native comment id cannot prove which command to answer.
-        if (!stored.path("commentId").isIntegralNumber()) return;
-        var kind = IntegrationKind.valueOf(stored.path("kind").asString());
+        var kind = command.kind();
         replies.reply(
                 kind,
-                Long.toString(stored.path("commentId").longValue()),
+                Long.toString(command.commentId()),
                 ended.workspaceId(),
                 review.getItemId(),
-                stored.path("address").asString(),
+                command.address(),
                 kept
                         ? "Nothing that the practices read has changed since the last review, so Hephaestus did not"
                                 + " review this " + work(kind) + " again. Its observations and feedback still stand."

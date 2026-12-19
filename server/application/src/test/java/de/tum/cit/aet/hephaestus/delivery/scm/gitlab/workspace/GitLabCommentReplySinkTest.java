@@ -21,6 +21,8 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvi
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.springframework.graphql.client.ClientGraphQlResponse;
@@ -42,8 +44,9 @@ class GitLabCommentReplySinkTest extends BaseUnitTest {
         return new GitLabCommentReplySink(provider, egressGuard, ScmFeedbackFixtures.formatter());
     }
 
-    @Test
-    void shouldOnlyAcceptAnAnswerFromTheCurrentAccountInTheOriginalDiscussion() {
+    @ParameterizedTest
+    @ValueSource(strings = {"Note", "DiscussionNote", "DiffNote"})
+    void shouldRecognizeTheCommandAndOnlyOurAnswerInTheSameDiscussion(String type) {
         var client = mock(HttpGraphQlClient.class);
         var spec = mock(GraphQlClient.RequestSpec.class);
         var response = mock(ClientGraphQlResponse.class);
@@ -65,19 +68,19 @@ class GitLabCommentReplySinkTest extends BaseUnitTest {
                         Map.of("hasNextPage", false),
                         "nodes",
                         List.of(
-                                note("44", thread, "person"),
-                                note("45", thread, "viewer"),
-                                note("46", thread, "person"),
-                                note("47", "other", "viewer"))));
+                                note(type, "44", thread, "person"),
+                                note("DiscussionNote", "45", thread, "viewer"),
+                                note("Note", "46", thread, "person"),
+                                note("Note", "47", "other", "viewer"))));
         assertThat(sink().read(1L, ADDRESS, "44", "marker"))
-                .isEqualTo(new Target("gid://gitlab/MergeRequest/7", thread, true, "gid://gitlab/Note/45"));
+                .isEqualTo(new Target("gid://gitlab/MergeRequest/7", thread, true, "gid://gitlab/DiscussionNote/45"));
         verifyNoInteractions(egressGuard);
     }
 
-    private static Map<String, Object> note(String id, String thread, String author) {
+    private static Map<String, Object> note(String type, String id, String thread, String author) {
         return Map.of(
                 "id",
-                "gid://gitlab/Note/" + id,
+                "gid://gitlab/" + type + "/" + id,
                 "body",
                 "marker",
                 "discussion",

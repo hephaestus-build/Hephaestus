@@ -9,7 +9,7 @@ import de.tum.cit.aet.hephaestus.connections.scm.github.common.GitHubEventType;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.work.scm.github.metrics.GitHubMetrics;
-import de.tum.cit.aet.hephaestus.work.scm.spi.GitHubApiVersion;
+import de.tum.cit.aet.hephaestus.work.scm.spi.ScmApiVersion;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Duration;
@@ -65,7 +65,7 @@ class GitHubAppSubscriptionMonitor {
         this.api = builder.requestFactory(factory)
                 .baseUrl(apiBaseUrl)
                 .defaultHeader(HttpHeaders.ACCEPT, "application/vnd.github+json")
-                .defaultHeader(GitHubApiVersion.HEADER, GitHubApiVersion.VERSION)
+                .defaultHeader(ScmApiVersion.GITHUB_HEADER, ScmApiVersion.GITHUB)
                 .build();
         Gauge.builder(GitHubMetrics.GITHUB_APP_SUBSCRIPTION_DRIFT, latest, GitHubAppSubscriptionMonitor::extra)
                 .description("Number of GitHub App webhook subscriptions that differ from the manifest")

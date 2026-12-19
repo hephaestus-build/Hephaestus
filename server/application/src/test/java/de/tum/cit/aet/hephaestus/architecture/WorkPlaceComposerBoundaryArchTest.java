@@ -142,6 +142,7 @@ class WorkPlaceComposerBoundaryArchTest extends HephaestusArchitectureTest {
     private static final String PRACTICES_SPI = BASE_PACKAGE + ".mentor.spi.";
 
     private static final String DELIVERY = BASE_PACKAGE + ".mentor.feedback.";
+    private static final String DELIVERY_ADAPTER = BASE_PACKAGE + ".delivery.adapter.";
 
     private static final String SLACK = BASE_PACKAGE + ".mentor.slack.";
     private static final String WORK_ITEMS = BASE_PACKAGE + ".work.scm.domain.item.";
@@ -207,7 +208,7 @@ class WorkPlaceComposerBoundaryArchTest extends HephaestusArchitectureTest {
      */
     static final Map<String, Set<String>> LEARNER_ACTIONS = Map.of(
             "REVIEW_COMMAND_REPLY",
-            Set.of(CORE_ACTION + "ActionRequest", BASE_PACKAGE + ".delivery.integration.ReviewCommandReplyAdapter"),
+            Set.of(CORE_ACTION + "ActionRequest", DELIVERY_ADAPTER + "ReviewCommandReplyAdapter"),
             "SLACK_NOTICE",
             Set.of(
                     CORE_ACTION + "ActionRequest",
@@ -260,7 +261,7 @@ class WorkPlaceComposerBoundaryArchTest extends HephaestusArchitectureTest {
                     Set.of("ReviewCommandReplies.reply"),
                     "the answer to a review command that judged nothing"),
             new StatusText(
-                    BASE_PACKAGE + ".delivery.integration.ReviewCommandReplyAdapter",
+                    DELIVERY_ADAPTER + "ReviewCommandReplyAdapter",
                     Set.of("ScmCommentReplySink.reply"),
                     "the answer to a review command that judged nothing"),
             new StatusText(

@@ -69,7 +69,7 @@ public class GitHubCommentReplySink implements ScmCommentReplySink {
         var pr = GitHubSummaryWriter.parseSubjectExternalId(address);
         String subject = pullRequestNodes.resolve(workspaceId, pr.owner(), pr.name(), pr.number());
         var client = gitHub.forScope(workspaceId);
-        var read = new ReplyRead(command, marker);
+        var read = new ReplyRead(marker);
         WorkMarkerPages.pages(
                 after -> {
                     var response = WorkMarkerPages.request(client, COMMENTS, Map.of("id", subject), "after", after);
@@ -79,7 +79,7 @@ public class GitHubCommentReplySink implements ScmCommentReplySink {
                 "hasNextPage",
                 "endCursor",
                 node -> read.accept(
-                        String.valueOf(node.get("fullDatabaseId")),
+                        command.equals(String.valueOf(node.get("fullDatabaseId"))),
                         WorkMarkerPages.string(node, "id"),
                         WorkMarkerPages.body(node),
                         node.get("viewerDidAuthor") instanceof Boolean own ? own : null));

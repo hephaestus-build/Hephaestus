@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.delivery.integration;
+package de.tum.cit.aet.hephaestus.delivery.adapter;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.egress.OutboundEgressSuppressedException;
@@ -74,13 +74,13 @@ class ReviewCommandReplyAdapter implements ReviewCommandReplies, ActionAdapter {
         var target = sink.read(workspaceId, payload.address(), payload.command(), marker);
         if (target.receipt() != null) return new ActionResult.Done(target.receipt());
         if (!target.commandPresent()) return new ActionResult.Cancelled(ActionStopReason.WITHDRAWN);
+        // The executor retries exceptions before the fence and schedules a readback for exceptions after it.
         if (!attempt.fence().beginWrite()) return new ActionResult.Abandoned();
         try {
             return new ActionResult.Done(sink.reply(workspaceId, payload.itemId(), target, payload.text(), marker));
         } catch (OutboundEgressSuppressedException suppressed) {
             return new ActionResult.Cancelled(ActionStopReason.SILENCED);
         }
-        // The executor retries exceptions before the fence and schedules a readback for exceptions after it.
     }
 
     @Override

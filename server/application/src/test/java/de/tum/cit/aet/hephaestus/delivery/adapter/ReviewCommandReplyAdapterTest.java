@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.delivery.integration;
+package de.tum.cit.aet.hephaestus.delivery.adapter;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -9,16 +9,20 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.egress.OutboundEgressSuppressedException;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionCheck;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionRequest;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
+import de.tum.cit.aet.hephaestus.delivery.action.CheckResult;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.delivery.spi.ScmCommentReplySink;
 import de.tum.cit.aet.hephaestus.delivery.spi.ScmCommentReplySink.Target;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -85,6 +89,45 @@ class ReviewCommandReplyAdapterTest extends BaseUnitTest {
         when(sink.read(2L, "repo#4", "45", DeliveryKeys.replyMarker(request.deliveryKey())))
                 .thenReturn(new Target("pr", null, true, null));
         assertThat(adapter.execute(attempt(request, false))).isEqualTo(new ActionResult.Abandoned());
+    }
+
+    @Test
+    void shouldOnlyReadTheProviderDuringRestore() {
+        var request = queue();
+        var check = new ActionCheck(
+                UUID.randomUUID(),
+                2L,
+                request.kind(),
+                request.idempotencyKey(),
+                request.deliveryKey(),
+                request.payload(),
+                null,
+                null,
+                Instant.EPOCH);
+        when(sink.read(2L, "repo#4", "45", DeliveryKeys.replyMarker(request.deliveryKey())))
+                .thenReturn(new Target("pr", null, true, "receipt"))
+                .thenReturn(new Target("pr", null, true, null));
+
+        assertThat(adapter.check(check)).isEqualTo(new CheckResult.Found("receipt"));
+        assertThat(adapter.check(check)).isEqualTo(new CheckResult.Absent());
+        var missing = new ReviewCommandReplyAdapter(actions, List.of(), JsonMapper.shared());
+        assertThat(missing.check(check)).isEqualTo(new CheckResult.Unknown());
+        assertThat(missing.execute(attempt(request, false)))
+                .isEqualTo(new ActionResult.Failed(ActionStopReason.NOT_CONFIGURED));
+        verifyNoInteractions(fence);
+    }
+
+    @Test
+    void shouldStopWhenSilentModeBlocksTheWrite() {
+        var request = queue();
+        String marker = DeliveryKeys.replyMarker(request.deliveryKey());
+        var target = new Target("pr", null, true, null);
+        when(sink.read(2L, "repo#4", "45", marker)).thenReturn(target);
+        when(fence.beginWrite()).thenReturn(true);
+        when(sink.reply(2L, 3L, target, "Answer", marker)).thenThrow(new OutboundEgressSuppressedException("reply"));
+
+        assertThat(adapter.execute(attempt(request, false)))
+                .isEqualTo(new ActionResult.Cancelled(ActionStopReason.SILENCED));
     }
 
     private ActionRequest queue() {

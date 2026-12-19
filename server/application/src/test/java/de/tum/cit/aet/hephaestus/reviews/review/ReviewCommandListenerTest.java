@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.reviews.events.BotCommandReceivedEvent;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewRequestOutcomeDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequestStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
@@ -30,6 +31,7 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 /** A person who asks for a review by a comment always gets an answer on the work. */
 class ReviewCommandListenerTest extends BaseUnitTest {
@@ -301,6 +303,16 @@ class ReviewCommandListenerTest extends BaseUnitTest {
         verify(sink, never()).reply(any(), anyString(), anyLong(), anyLong(), anyString(), anyString());
     }
 
+    @Test
+    void shouldNotGuessWhichCommandAnEarlierReviewAnswered() {
+        var review = requested(true, ReviewStatus.COMPLETE);
+        ((ObjectNode) review.getChecks().path("commentAnswer")).remove("commentId");
+
+        listener.on(ended(review, 0, 3, 0));
+
+        verify(sink, never()).reply(any(), anyString(), anyLong(), anyLong(), anyString(), anyString());
+    }
+
     private Review requested(boolean byComment, ReviewStatus status) {
         var checks = new JsonMapper().createObjectNode();
         if (byComment)
@@ -313,6 +325,7 @@ class ReviewCommandListenerTest extends BaseUnitTest {
                 .workspaceId(11L)
                 .itemId(22L)
                 .kind(ReviewKind.ITEM)
+                .origin(ReviewOrigin.REQUEST)
                 .status(status)
                 .checks(checks)
                 .build();
