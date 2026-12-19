@@ -311,7 +311,7 @@ public class OpenAPIConfiguration {
         var properties = problem.getProperties();
         if (properties != null) {
             properties.remove("properties");
-            // RFC 9457 makes it a URI reference, and Spring fills a missing instance with the request path.
+            // RFC 9457 makes it a URI reference. A problem has one only when the error sets it.
             Schema<?> instance = properties.get("instance");
             if (instance != null) instance.setFormat("uri-reference");
         }
