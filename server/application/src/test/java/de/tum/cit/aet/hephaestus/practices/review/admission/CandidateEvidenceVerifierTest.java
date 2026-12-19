@@ -631,19 +631,21 @@ class CandidateEvidenceVerifierTest extends BaseUnitTest {
                         refusal -> assertThat(refusal.refusal()).isEqualTo(CandidateRefusal.BASIS_STATE_UNSUPPORTED));
     }
 
+    /** The pinned criteria say "Use clear names.". */
     @Test
-    void shouldNameAnUnverifiedDutyQuoteWithoutCallingItAnOutcomeMismatch() {
+    void shouldNameTheProblemWhoseDutyQuoteDiffersFromTheCriteriaByOneWord() {
         var verifier = verifier(TEXT);
         assertThatThrownBy(() -> verifier.verifyCandidate(
                         files,
                         RuntimeReviewTestData.assignment(5L, null),
                         ReviewKind.ITEM,
-                        problem("{\"type\":\"duty\",\"criterionQuote\":\"Another required"
-                                + " duty\",\"event\":0,\"explanation\":\"The document must meet this duty\"}"),
+                        problem("{\"type\":\"duty\",\"criterionQuote\":\"Use clearer names.\""
+                                + ",\"event\":0,\"explanation\":\"The document must meet this duty\"}"),
                         captured(true)))
-                .isInstanceOfSatisfying(
-                        CandidateEvidenceVerifier.Unverified.class,
-                        refusal -> assertThat(refusal.refusal()).isEqualTo(CandidateRefusal.DUTY_QUOTE_UNVERIFIED));
+                .isInstanceOfSatisfying(CandidateEvidenceVerifier.Unverified.class, refusal -> {
+                    assertThat(refusal.refusal()).isEqualTo(CandidateRefusal.DUTY_QUOTE_UNVERIFIED);
+                    assertThat(refusal).hasMessageContaining("problems.0.basis.criterionQuote");
+                });
     }
 
     @Test
@@ -659,27 +661,25 @@ class CandidateEvidenceVerifierTest extends BaseUnitTest {
                         refusal -> assertThat(refusal.refusal()).isEqualTo(CandidateRefusal.MALFORMED_CANDIDATE));
     }
 
+    /** The runtime reads the same cases ({@code pi-question-review.spec.ts}), so both sides hold one rule. */
     @Test
-    void shouldAcceptADutyQuoteThatIsExactlyAPinnedQuestion() {
-        var definition = DefinitionTestFixtures.withQuestions(
-                DefinitionTestFixtures.definition("Describe the change", "Explain the change and its purpose."),
-                List.of(new PracticeQuestion("names-goal", "Does the description name the goal of the change?")));
-
-        assertThat(CandidateEvidenceVerifier.dutyQuoteVerified("its purpose", definition))
-                .isTrue();
-        assertThat(CandidateEvidenceVerifier.dutyQuoteVerified(
-                        "Does the description name the goal of the change?", definition))
-                .isTrue();
-        assertThat(CandidateEvidenceVerifier.dutyQuoteVerified("name the goal", definition))
-                .as("a question counts only by its exact text")
-                .isFalse();
-        assertThat(CandidateEvidenceVerifier.dutyQuoteVerified(
-                        "Does the description name the goal of the change?",
+    void shouldHoldADutyQuoteOnlyWhenTheCriteriaHoldItOrItIsAWholeQuestion() throws Exception {
+        try (var input = Objects.requireNonNull(getClass().getResourceAsStream("/agent/duty-quote-cases.json"))) {
+            for (var fixture : MAPPER.readTree(input)) {
+                var questions = fixture.path("questions")
+                        .valueStream()
+                        .map(question -> new PracticeQuestion("names-goal", question.asString()))
+                        .toList();
+                var definition = DefinitionTestFixtures.withQuestions(
                         DefinitionTestFixtures.definition(
-                                "Describe the change", "Explain the change and its purpose.")))
-                .as("a question of another version is not pinned")
-                .isFalse();
-        assertThat(CandidateEvidenceVerifier.dutyQuoteVerified(" ", definition)).isFalse();
+                                "Describe the change", fixture.path("criteria").asString()),
+                        questions);
+                assertThat(CandidateEvidenceVerifier.dutyQuoteVerified(
+                                fixture.path("quote").asString(), definition))
+                        .as(fixture.path("name").asString())
+                        .isEqualTo(fixture.path("quoted").asBoolean());
+            }
+        }
     }
 
     /** The runtime reads the same cases ({@code pi-question-review.spec.ts}), so both sides hold one rule. */

@@ -87,7 +87,8 @@ function notMet(summary: string, citation: SubmittedCitation = changeCitation) {
 	};
 }
 
-function quotedProblem(summary: string, citation: SubmittedCitation) {
+/** `test-practice` is staged with the criteria "Criteria.", which a duty quotes exactly. */
+function quotedProblem(summary: string, citation: SubmittedCitation, criterionQuote = "Criteria.") {
 	const candidate = notMet(summary, citation);
 	return {
 		...candidate,
@@ -96,7 +97,7 @@ function quotedProblem(summary: string, citation: SubmittedCitation) {
 			basis: {
 				type: "duty",
 				event: 0,
-				criterionQuote: "Added authentication calls use checked(), not insecure().",
+				criterionQuote,
 				explanation: "The citation witnesses the required authentication check.",
 			},
 		})),
@@ -1506,15 +1507,21 @@ if (scenario !== undefined && scenario !== "") {
 							assert.ok(currentSlug !== undefined && currentSlug !== "", text.slice(0, 400));
 							const report = tool("submit_result");
 							measuredTool = report;
+							const ownCriterion =
+								currentSlug === "second-practice" ? "Complete second criterion." : "Criteria.";
 							if (scenario === "verification-host-read") {
-								const result = quotedProblem("Unsafe authentication call", {
-									sourceKind: "scm.repository.tree",
-									sourcePath: "repos/primary/.git/HEAD",
-									path: "src/Auth.java",
-									commit: readFileSync(nodePath.join(cwd, "history-sha"), "utf8"),
-									startLine: 2,
-									quote: "insecure();",
-								});
+								const result = quotedProblem(
+									"Unsafe authentication call",
+									{
+										sourceKind: "scm.repository.tree",
+										sourcePath: "repos/primary/.git/HEAD",
+										path: "src/Auth.java",
+										commit: readFileSync(nodePath.join(cwd, "history-sha"), "utf8"),
+										startLine: 2,
+										quote: "insecure();",
+									},
+									ownCriterion,
+								);
 								if (currentSlug === "second-practice") {
 									await report.execute("next-practice", result);
 									return;
@@ -1536,14 +1543,18 @@ if (scenario !== undefined && scenario !== "") {
 							if (scenario === "verification-git" || scenario === "verification-worker") {
 								const result =
 									scenario === "verification-git"
-										? quotedProblem("Unsafe authentication call", {
-												sourceKind: "scm.repository.tree",
-												sourcePath: "repos/primary/.git/HEAD",
-												path: "src/Auth.java",
-												commit: readFileSync(nodePath.join(cwd, "history-sha"), "utf8"),
-												startLine: 2,
-												quote: "insecure();",
-											})
+										? quotedProblem(
+												"Unsafe authentication call",
+												{
+													sourceKind: "scm.repository.tree",
+													sourcePath: "repos/primary/.git/HEAD",
+													path: "src/Auth.java",
+													commit: readFileSync(nodePath.join(cwd, "history-sha"), "utf8"),
+													startLine: 2,
+													quote: "insecure();",
+												},
+												ownCriterion,
+											)
 										: notMet("Unsafe authentication call");
 								if (currentSlug === "second-practice") {
 									await report.execute("next-practice", result);

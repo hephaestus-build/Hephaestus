@@ -12,6 +12,7 @@ import {
 	answerOf,
 	checkRefusal,
 	deriveSubmission,
+	dutyQuoted,
 	type PracticeFacts,
 	type PracticeQuestion,
 	type QuestionAnswer,
@@ -364,6 +365,24 @@ void test("a prerequisite is a quote of whole words from the criteria, as admiss
 		);
 	for (const { name, criteria, quote, quoted } of cases) {
 		assert.equal(prerequisiteQuoted(quote, criteria), quoted, name);
+	}
+});
+
+void test("a duty quotes the criteria exactly or is a whole question, as admission reads it", () => {
+	const cases = z
+		.array(
+			z.object({
+				name: z.string(),
+				criteria: z.string(),
+				questions: z.array(z.string()),
+				quote: z.string(),
+				quoted: z.boolean(),
+			}),
+		)
+		.parse(JSON.parse(readFileSync(new URL("duty-quote-cases.json", import.meta.url), "utf8")));
+	for (const { name, criteria, questions, quote, quoted } of cases) {
+		const asked = questions.map((text, index) => ({ key: `question-${index}`, text }));
+		assert.equal(dutyQuoted(quote, criteria, asked), quoted, name);
 	}
 });
 

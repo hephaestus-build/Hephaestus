@@ -98,6 +98,7 @@ import {
 	answerOf,
 	answerToolSchema,
 	checkRefusal,
+	dutyQuoted,
 	type KeepRefusal,
 	type PracticeQuestion,
 	type QuestionAnswer,
@@ -391,6 +392,8 @@ const CORRECTION_ASKS: Readonly<Record<string, string>> = {
 	citation_element_unresolved:
 		"Cite within one element: the refusal names the elements that the cited lines cross. Cite one line per citation, and a claim that rests on several lines cites each line in its own citation.",
 	quote_unverified: "Quote the cited lines exactly as they read.",
+	duty_quote_unverified:
+		"Quote exact words of the practice's criteria where the refusal names them, as the criteria above read.",
 	basis_citation_out_of_range: "Point the basis at one of the problem's own citations.",
 	absence_not_searched:
 		"Run a search over the whole checkout for what the result says is absent, then submit the result again with that search; or submit it without the absence claim.",
@@ -482,6 +485,28 @@ function validateDomainBasis(
 				`basis_revision_unsupported: problems.${index}.basis.type: ${assignment.kind} work is not a change, so nothing in it is introduced or worsened. Name what the criteria require that the work lacks, with basis type duty. Corrected field example: ${JSON.stringify({ basis: { type: "duty", criterionQuote: "<the criteria's exact words>", event: 0, explanation: "<what the criteria require that the work lacks>" } })}. Use duty with an exact criterionQuote and the index of the citation that shows the event. Otherwise remove the problem.`,
 			);
 		}
+	}
+}
+
+/**
+ * Refuses each duty whose quote admission would not find in the practice. One refusal names them all, so that a session
+ * corrects them in one submission.
+ */
+function validateDutyQuotes(
+	problems: readonly Problem[],
+	criteria: string,
+	questions: readonly PracticeQuestion[],
+): void {
+	const inexact = problems.flatMap(({ basis }, index) =>
+		basis.type === "duty" && !dutyQuoted(basis.criterionQuote, criteria, questions)
+			? [{ field: `problems.${index}.basis.criterionQuote`, basis }]
+			: [],
+	);
+	const [first] = inexact;
+	if (first !== undefined) {
+		throw new Error(
+			`duty_quote_unverified: ${inexact.map(({ field }) => field).join(", ")}: the practice's criteria do not hold this text. Copy exact words of the criteria, in their order and with their punctuation, from one line. Corrected field example: ${JSON.stringify({ basis: { ...first.basis, criterionQuote: "<the criteria's exact words>" } })}. If no words of the criteria ask for what the work lacks, remove the problem.`,
+		);
 	}
 }
 
@@ -1316,6 +1341,15 @@ async function runReview(): Promise<void> {
 	function validateProblemClaims(problems: readonly Problem[], slug: string): void {
 		const submission = { problems };
 		validateDomainBasis(submission, assignedInputs.get(slug));
+		const criteria = criteriaFileOf(slug);
+		// A session that was shown no criteria cannot quote them: admission decides.
+		if (criteria !== null) {
+			validateDutyQuotes(
+				problems,
+				criteria,
+				practiceIndex.find((practice) => practice.slug === slug)?.questions ?? [],
+			);
+		}
 		validateChangeBasis(
 			submission,
 			existsSync(`${CWD}/${CHANGE_ROOT}/diff.patch`)
@@ -2807,9 +2841,16 @@ Answer only this question, with ${ANSWER_TOOL}, from the lines of the brief. Quo
 		return `${nodePath.dirname(INPUT_PATHS.practiceIndex)}/${slug}.md`;
 	}
 
+	// Read once, for the turn that shows them: a check of a quote reads the same text, and no later read can fail.
+	const criteriaTexts = new Map<string, string | null>();
 	function criteriaFileOf(slug: string): string | null {
-		const file = criteriaPathOf(slug);
-		return existsSync(file) ? readFileSync(file, "utf8") : null;
+		let text = criteriaTexts.get(slug);
+		if (text === undefined) {
+			const file = criteriaPathOf(slug);
+			text = existsSync(file) ? readFileSync(file, "utf8") : null;
+			criteriaTexts.set(slug, text);
+		}
+		return text;
 	}
 
 	function criteriaOf(slugs: readonly string[]): string {

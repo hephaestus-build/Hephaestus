@@ -2224,6 +2224,28 @@ class ReviewOutputServiceTest extends BaseUnitTest {
         verifyNoInteractions(membership, results);
     }
 
+    /** The duty differs from the pinned criteria by one word: one correction, and still no admission without it. */
+    @Test
+    void shouldOfferACorrectionForADutyQuoteThatTheCriteriaDoNotHoldAndWithholdItWhenItStays() {
+        teamPractice();
+        captureOf(TEAM_ELEMENTS, List.of());
+        var message = "problems.0.basis.criterionQuote is absent from the pinned criteria and questions";
+        doThrow(new CandidateEvidenceVerifier.Unverified(CandidateRefusal.DUTY_QUOTE_UNVERIFIED, message, null))
+                .when(verifier)
+                .verifyCandidate(eq(attemptEvidence), any(), any(), any(), any());
+        var request = boardNotMet("The row names no impact", """
+                {"type":"duty","criterionQuote":"at least one specifically named impact","event":0,
+                 "explanation":"The row holds a heading only"}""", "{}");
+
+        assertThat(service.check(job, request))
+                .containsExactly(new ReviewOutputService.Refused(CandidateRefusal.DUTY_QUOTE_UNVERIFIED, message));
+        verifyNoInteractions(membership, results);
+
+        prepare(job, request).record(job);
+        assertThat(staged).isEmpty();
+        assertWithheldAs(CandidateRefusal.DUTY_QUOTE_UNVERIFIED, message);
+    }
+
     @Test
     void shouldAdmitAUniversalMetOnAWholeCapture() {
         captureOf(DOCUMENT, List.of());
