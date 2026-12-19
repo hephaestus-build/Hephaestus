@@ -71,9 +71,7 @@ class SystemClockArchTest extends HephaestusArchitectureTest {
 
     @Test
     void shouldReadTheTimeOnlyFromTheInjectedClock() {
-        assertThat(systemClockReads(classes.that(DescribedPredicate.describe(
-                        "mentoring classes", type -> MentoringModules.holds(type.getPackageName())))))
-                .isEmpty();
+        assertThat(systemClockReads(classes.that(MentoringModules.CODE))).isEmpty();
     }
 
     @Test

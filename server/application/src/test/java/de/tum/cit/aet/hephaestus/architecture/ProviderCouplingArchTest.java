@@ -9,11 +9,21 @@ import com.sun.source.tree.LiteralTree;
 import com.sun.source.tree.MemberSelectTree;
 import com.sun.source.tree.VariableTree;
 import com.sun.source.util.TreeScanner;
+import de.tum.cit.aet.hephaestus.agentruns.integration.core.spi.UsagePricingState;
+import de.tum.cit.aet.hephaestus.connections.integration.core.connection.ActiveConnectionGuard;
+import de.tum.cit.aet.hephaestus.connections.integration.identity.connect.RegistrationToGitProviderResolver;
+import de.tum.cit.aet.hephaestus.delivery.integration.core.spi.CopyDisposition;
+import de.tum.cit.aet.hephaestus.integration.core.ProviderStateVersion;
+import de.tum.cit.aet.hephaestus.reviews.integration.core.events.ReviewCommand;
+import de.tum.cit.aet.hephaestus.work.integration.core.api.ItemEventService;
+import de.tum.cit.aet.hephaestus.work.integration.submission.TeamItem;
+import de.tum.cit.aet.hephaestus.workspaces.integration.core.spi.AboutRole;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.regex.Pattern;
@@ -34,14 +44,42 @@ import org.junit.jupiter.api.Test;
  */
 @Tag("architecture")
 class ProviderCouplingArchTest {
-    private static final Path INTEGRATION = Path.of("src/main/java/de/tum/cit/aet/hephaestus/integration");
     private static final Path PRODUCTION_SOURCES = Path.of("src/main/java");
 
-    /**
-     * The integration packages that are not a provider adapter: the neutral kernel and the identity module. Every other
-     * folder under {@code integration/} is an adapter or a provider family, so a new adapter is exempt by its place.
-     */
-    private static final Set<String> KERNEL = Set.of("core", "identity");
+    // Paths relative to the Java source root. Only these eight families are exempt, even when an owner
+    // also holds part of the neutral kernel. Submission holds work a team submits itself (ADR 0165).
+    // Figma and Apollon read the documents their hosts capture.
+    static final Path SHARED = integrationRoot(ProviderStateVersion.class);
+    private static final Path WORK = integrationRoot(TeamItem.class);
+    static final Set<Path> ADAPTERS = Set.of(
+            SHARED.resolve("scm"),
+            SHARED.resolve("slack"),
+            SHARED.resolve("outline"),
+            SHARED.resolve("figma"),
+            SHARED.resolve("apollon"),
+            WORK.resolve("chat"),
+            WORK.resolve("docs"),
+            WORK.resolve("submission"));
+
+    // Several owners can share a root. Identity owns OIDC login because core.auth must never
+    // import integration types (ADR 0017).
+    static final Set<Path> KERNEL = Set.copyOf(List.of(
+            SHARED.resolve("core"),
+            integrationRoot(ItemEventService.class).resolve("core"),
+            integrationRoot(ActiveConnectionGuard.class).resolve("core"),
+            integrationRoot(ReviewCommand.class).resolve("core"),
+            integrationRoot(AboutRole.class).resolve("core"),
+            integrationRoot(CopyDisposition.class).resolve("core"),
+            integrationRoot(UsagePricingState.class).resolve("core"),
+            integrationRoot(RegistrationToGitProviderResolver.class).resolve("identity")));
+
+    private static Path integrationRoot(Class<?> marker) {
+        Path path = Path.of(marker.getPackageName().replace('.', '/'));
+        while (!path.endsWith("integration")) {
+            path = Objects.requireNonNull(path.getParent(), marker.getName());
+        }
+        return path;
+    }
 
     private static final Set<String> PROVIDERS = Set.of("GITHUB", "GITLAB", "SLACK", "OUTLINE", "FIGMA", "APOLLON");
     private static final Pattern KIND = Pattern.compile("\\bscm\\.[a-z_]+");
@@ -89,32 +127,41 @@ class ProviderCouplingArchTest {
     }
 
     @Test
-    void shouldTreatEveryIntegrationFolderButTheKernelAsAnAdapter() throws IOException {
-        try (Stream<Path> folders = Files.list(INTEGRATION)) {
-            assertThat(folders.filter(Files::isDirectory)
-                            .map(folder -> folder.getFileName().toString())
-                            .toList())
-                    .as("the kernel folders exist, so the exemption does not widen silently")
-                    .containsAll(KERNEL);
+    void shouldExcludeOnlyAdapterSources() throws IOException {
+        var checked = coreSources();
+        for (Path adapter : ADAPTERS) {
+            Path root = PRODUCTION_SOURCES.resolve(adapter);
+            try (var files = Files.walk(root)) {
+                assertThat(files)
+                        .as("adapter sources in %s", root)
+                        .anyMatch(path -> path.toString().endsWith(".java") && !path.endsWith("package-info.java"));
+            }
+            assertThat(checked).noneMatch(source -> source.startsWith(root));
+            Path sibling = adapter.resolveSibling(adapter.getFileName() + "Extra");
+            assertThat(inAdapter(sibling.resolve("Probe.java"))).isFalse();
+            assertThat(inAdapter(Path.of("other").resolve(adapter).resolve("Probe.java")))
+                    .isFalse();
         }
-        assertThat(coreSources())
-                .as("an adapter's sources are exempt, the kernel's are not")
-                .noneMatch(source -> source.startsWith(INTEGRATION.resolve("slack")))
-                .anyMatch(source -> source.startsWith(INTEGRATION.resolve("core")));
+        for (Path kernel : KERNEL) {
+            assertThat(checked)
+                    .as("neutral sources in %s", kernel)
+                    .anyMatch(source -> source.startsWith(PRODUCTION_SOURCES.resolve(kernel))
+                            && !source.endsWith("package-info.java"));
+        }
+        assertThat(checked).contains(PRODUCTION_SOURCES.resolve(SHARED).resolve("package-info.java"));
     }
 
     private static List<Path> coreSources() throws IOException {
         try (Stream<Path> files = Files.walk(PRODUCTION_SOURCES)) {
             return files.filter(path -> path.toString().endsWith(".java"))
-                    .filter(path -> !inAdapter(path))
+                    .filter(path -> !inAdapter(PRODUCTION_SOURCES.relativize(path)))
                     .sorted()
                     .toList();
         }
     }
 
     private static boolean inAdapter(Path source) {
-        if (!source.startsWith(INTEGRATION) || INTEGRATION.equals(source.getParent())) return false;
-        return !KERNEL.contains(INTEGRATION.relativize(source).getName(0).toString());
+        return ADAPTERS.stream().anyMatch(source::startsWith);
     }
 
     /** Each kind or provider that the unit names, with how often. */

@@ -5,7 +5,7 @@
         allowedDependencies = {
             // The Slack surface asks the conversation admission (ConversationAdmission) before it writes a question,
             // and its projector reports what reached the developer (ConversationTurnCompletion).
-            "agent::conversation-turn",
+            "mentor::conversation-turn",
             // Shared core infra: @WorkspaceAgnostic on the inbound Slack-events controller (this path resolves the
             // workspace from the payload's team_id, not the URL).
             "core",
@@ -31,33 +31,37 @@
             "core::runtime",
             "core::security",
             "core::web",
-            "evidence",
-            "evidence::capture",
-            "integration.chat::item",
+            "work::evidence",
+            "work::evidence-capture",
+            "work::chat-item",
             "integration.core",
             "integration.core::consumer",
-            "integration.core::events",
+            "connections::events",
             "integration.core::framework",
             "integration.core::handler",
-            "integration.core::items",
+            "work::items",
+            "connections::spi",
             "integration.core::spi",
+            "work::spi",
+            "workspaces::integration-core-spi",
             "mentor::spi",
             // Hephaestus's Slack surface writes questions, edits, deletions, stops and votes into the developer's
             // conversation ledger, projects Slack turns into the DM, and erases Slack-written entries on a disconnect,
             // an uninstall or a revoked token.
-            "conversation",
+            "mentor::conversation",
             // SlackIngestService.eraseChannel completes the GDPR Art. 17 erasure of the results and feedback derived
             // from chat.conversation_thread items through the practices-owned ConversationFeedbackErasure port
             // (one-way edge, no cycle). The App Home and the DM ingress ask ConversationReadinessQuery whether
             // Hephaestus is ready.
-            "practices::spi",
+            "mentor::practices-spi",
+            "reviews::spi",
             // SlackChannelAdminController uses RequireAtLeastWorkspaceAdmin (authorization) and
             // resolves the workspace via @WorkspaceScopedController / WorkspaceContext (context).
-            "workspace::authorization",
-            "workspace::context",
+            "workspaces::authorization",
+            "workspaces::context",
             // SlackWorkspacePurgeAdapter implements the WorkspacePurgeContributor SPI so a workspace
             // PURGE cascades into a bulk delete of every Slack-owned table.
-            "workspace::spi",
+            "workspaces::spi",
         })
 @org.jspecify.annotations.NullMarked
 package de.tum.cit.aet.hephaestus.integration.slack;

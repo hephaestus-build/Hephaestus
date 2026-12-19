@@ -184,7 +184,7 @@ class FooControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
 ## Cross-tenant isolation tests
 
 Tenancy bugs silently leak data. The endpoint answers `200` with plausible data, so nothing fails visibly.
-Every **new workspace-scoped read path** gets an isolation case in `CrossTenantIsolationIntegrationTest` (in `workspace/`).
+Every **new workspace-scoped read path** gets an isolation case in `CrossTenantIsolationIntegrationTest` (in `workspaces/`).
 Its class Javadoc documents the fixture and reason: two workspaces share an `account_login` and have one overlapping member.
 
 Checklist for a new read path:

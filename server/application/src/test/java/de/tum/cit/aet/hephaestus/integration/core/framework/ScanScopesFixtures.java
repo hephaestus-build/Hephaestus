@@ -3,8 +3,8 @@ package de.tum.cit.aet.hephaestus.integration.core.framework;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.integration.core.spi.ItemLister;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.ItemLister;
 import java.util.List;
 
 /** Scan scopes for a test that builds its service by hand. */

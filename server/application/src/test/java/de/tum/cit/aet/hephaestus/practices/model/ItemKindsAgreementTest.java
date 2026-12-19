@@ -2,9 +2,9 @@ package de.tum.cit.aet.hephaestus.practices.model;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.integration.core.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.ItemRef;
 import org.junit.jupiter.api.Test;
 
 class ItemKindsAgreementTest extends BaseUnitTest {

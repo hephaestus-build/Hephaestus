@@ -1,0 +1,126 @@
+package de.tum.cit.aet.hephaestus.workspaces.spi;
+
+import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitor;
+import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.workspaces.integration.core.spi.RepositoryReadersProvider.ReaderListing;
+import de.tum.cit.aet.hephaestus.workspaces.integration.core.spi.RepositoryReadersProvider.ReadersRead;
+import de.tum.cit.aet.hephaestus.workspaces.integration.core.spi.RepositoryReadersProvider.RepositoryReads;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Collection;
+import java.util.List;
+import java.util.Optional;
+import org.jspecify.annotations.Nullable;
+
+/**
+ * The sync scope of each workspace: which monitored repositories a sync reads, and the sync state that Workspaces
+ * stores on the workspace and its monitors. The module that syncs implements its own provider over this port and adds
+ * the credentials, which this port never returns. A returned workspace or monitor is for reading in the caller's
+ * transaction.
+ */
+public interface RepositorySyncScope {
+
+    /** The workspace's monitors that the scope filter allows. None for an unknown workspace. */
+    List<RepositoryToMonitor> monitorsForSync(Long workspaceId);
+
+    /** Whether the workspace is active and its source credential was not refused. */
+    boolean activeForSync(Long workspaceId);
+
+    Optional<RepositoryToMonitor> monitor(Long monitorId);
+
+    Optional<Workspace> workspace(Long workspaceId);
+
+    /** The active, allowed team workspaces whose source is {@code kind} and that may sync now. */
+    List<Workspace> syncScopes(IntegrationKind kind);
+
+    Optional<Workspace> syncScope(Long workspaceId, IntegrationKind kind);
+
+    /** The workspace's monitors that the scope filter allows, read from the loaded workspace. */
+    List<RepositoryToMonitor> allowedMonitors(Workspace workspace);
+
+    SyncCounts syncCounts();
+
+    void recordSynced(Long monitorId, SyncedPart part, Instant syncedAt);
+
+    void recordScopeSynced(Long workspaceId, SyncedPart part, Instant syncedAt);
+
+    void recordUsersSynced(Long workspaceId, Instant syncedAt);
+
+    void recordTeamsSynced(Long workspaceId, Instant syncedAt);
+
+    void recordSyncError(Long monitorId, ErrorPass pass, @Nullable String error);
+
+    void recordBackfillState(
+            Long monitorId,
+            MonitoredWork work,
+            @Nullable Integer highWaterMark,
+            @Nullable Integer checkpoint,
+            @Nullable Instant lastRunAt);
+
+    /** Whether the completed backfill restarted. */
+    boolean restartCompletedBackfill(
+            long workspaceId, Long monitorId, int providerCount, long storedCount, boolean repairIncompleteCoverage);
+
+    void recordRecentWindow(
+            Long monitorId, MonitoredWork work, @Nullable String resumeCursor, @Nullable Instant startedAt);
+
+    void recordSyncCursor(Long monitorId, MonitoredWork work, @Nullable String cursor);
+
+    void removeMonitor(Long monitorId);
+
+    boolean mergeMonitors(Long keptMonitorId, Long duplicateMonitorId);
+
+    void reconcileMonitorIdentity(
+            Long monitorId, @Nullable Long resolvedNativeId, @Nullable String resolvedNameWithOwner);
+
+    void reconcileMonitorsOfRepository(long providerId, @Nullable Long nativeId, @Nullable String newNameWithOwner);
+
+    boolean deferUnavailableRepository(Long workspaceId, Long monitorId);
+
+    boolean isRepositoryUnavailable(Long workspaceId, Long monitorId);
+
+    void retryUnavailableRepository(Long workspaceId, Long monitorId);
+
+    void recheckUnavailableRepositories(Long workspaceId);
+
+    ReadersRead beginReadersProof(Long workspaceId, Long monitorId, long repositoryNativeId, long providerId);
+
+    RepositoryReads beginRepositoryReads(Long workspaceId, long providerId);
+
+    void recordRepositoryLoss(ReadersRead read);
+
+    boolean readersListingDue(Long workspaceId, Long monitorId, Instant now, Duration renewAfter);
+
+    void recordRepositoryReaders(ReadersRead read, ReaderListing listing);
+
+    void recordReaderRemoved(long providerId, long readerNativeId, Collection<Long> repositoryNativeIds);
+
+    void recordRepositoryReadersStale(long providerId, long repositoryNativeId);
+
+    /** A part of a sync that stores when it last ran: the first six on a monitor, the other three on the workspace. */
+    enum SyncedPart {
+        LABELS,
+        MILESTONES,
+        ISSUES,
+        PULL_REQUESTS,
+        COLLABORATORS,
+        FULL_REPOSITORY,
+        ISSUE_TYPES,
+        ISSUE_DEPENDENCIES,
+        SUB_ISSUES,
+    }
+
+    enum ErrorPass {
+        RECENT,
+        HISTORICAL_BACKFILL,
+    }
+
+    enum MonitoredWork {
+        ISSUE,
+        PULL_REQUEST,
+    }
+
+    record SyncCounts(
+            int totalScopes, int skippedByStatus, int skippedByFilter, int activeAndAllowed, boolean filterActive) {}
+}

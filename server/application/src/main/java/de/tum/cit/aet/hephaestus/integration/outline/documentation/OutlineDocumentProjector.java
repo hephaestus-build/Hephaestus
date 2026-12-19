@@ -1,17 +1,17 @@
 package de.tum.cit.aet.hephaestus.integration.outline.documentation;
 
+import de.tum.cit.aet.hephaestus.connections.integration.core.connection.Connection;
+import de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCopyRecorder;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.integration.core.connection.Connection;
-import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionService;
-import de.tum.cit.aet.hephaestus.integration.docs.item.DocumentProjection;
 import de.tum.cit.aet.hephaestus.integration.outline.domain.OutlineCollection;
 import de.tum.cit.aet.hephaestus.integration.outline.domain.OutlineCollectionRepository;
 import de.tum.cit.aet.hephaestus.integration.outline.domain.OutlineDocument;
 import de.tum.cit.aet.hephaestus.integration.outline.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.integration.outline.identity.OutlineIdentityResolver;
+import de.tum.cit.aet.hephaestus.work.integration.docs.item.DocumentProjection;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;

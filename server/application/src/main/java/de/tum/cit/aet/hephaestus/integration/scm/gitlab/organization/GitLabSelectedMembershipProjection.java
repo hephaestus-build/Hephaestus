@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.integration.scm.gitlab.organization;
 
+import de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionCommands;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentity;
-import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionCommands;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.organization.OrganizationMemberRole;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.organization.OrganizationMembership;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.organization.OrganizationMembershipRepository;
@@ -16,11 +16,11 @@ import de.tum.cit.aet.hephaestus.integration.scm.gitlab.repository.collaborator.
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.repository.collaborator.GitLabCollaboratorSyncService.ProjectMembers;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.team.GitLabTeamSyncService;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.user.GitLabUserService;
-import de.tum.cit.aet.hephaestus.workspace.Membership;
-import de.tum.cit.aet.hephaestus.workspace.MembershipService;
-import de.tum.cit.aet.hephaestus.workspace.ProviderSync;
-import de.tum.cit.aet.hephaestus.workspace.ProviderSyncLocks;
-import de.tum.cit.aet.hephaestus.workspace.Workspace;
+import de.tum.cit.aet.hephaestus.workspaces.Membership;
+import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
+import de.tum.cit.aet.hephaestus.workspaces.ProviderSync;
+import de.tum.cit.aet.hephaestus.workspaces.ProviderSyncLocks;
+import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;

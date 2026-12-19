@@ -9,8 +9,6 @@ import static de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubSync
 import static de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubSyncConstants.adaptPageSize;
 
 import de.tum.cit.aet.hephaestus.integration.core.framework.SyncSchedulerProperties;
-import de.tum.cit.aet.hephaestus.integration.core.spi.SyncTargetProvider;
-import de.tum.cit.aet.hephaestus.integration.core.spi.SyncTargetProvider.SyncMetadata;
 import de.tum.cit.aet.hephaestus.integration.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.integration.scm.common.ScmTransportErrors;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.common.exception.InstallationNotFoundException;
@@ -28,6 +26,8 @@ import de.tum.cit.aet.hephaestus.integration.scm.github.common.GraphQlConnection
 import de.tum.cit.aet.hephaestus.integration.scm.github.graphql.model.GHIssueType;
 import de.tum.cit.aet.hephaestus.integration.scm.github.graphql.model.GHIssueTypeColor;
 import de.tum.cit.aet.hephaestus.integration.scm.github.graphql.model.GHIssueTypeConnection;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.SyncTargetProvider;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.SyncTargetProvider.SyncMetadata;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashSet;

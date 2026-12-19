@@ -9,6 +9,231 @@ erDiagram
 
     direction LR
 
+    BasisAdviceEdge {
+        UUID basis_id PK
+        UUID revision_id PK,FK
+        BIGINT workspace_id "NOT NULL"
+    }
+
+    BasisEdge {
+        UUID basis_id PK
+        UUID source_id PK,FK
+        VARCHAR(16) source_kind PK
+        INTEGER source_revision "NOT NULL"
+        BIGINT workspace_id FK "NOT NULL"
+    }
+
+    BasisSourceEdge {
+        UUID basis_id PK
+        VARCHAR(128) file PK
+        BIGINT source_id PK
+        VARCHAR(32) source_kind PK
+        VARCHAR(16) via PK
+        UUID turn_id FK "NOT NULL"
+        BIGINT workspace_id FK "NOT NULL"
+        VARCHAR(64) source_revision
+    }
+
+    CardCommand {
+        UUID operation_id PK
+        BIGINT workspace_id FK "NOT NULL"
+        UUID feedback_id FK "NOT NULL"
+        UUID copy_feedback_id FK "NOT NULL"
+        VARCHAR(16) command "NOT NULL"
+        VARCHAR(8) state "NOT NULL"
+        VARCHAR(16) reason
+        TIMESTAMPTZ confirmed_at "NOT NULL"
+        TIMESTAMPTZ settled_at
+    }
+
+    ComposerTranscriptPart {
+        UUID id PK
+        BIGINT workspace_id FK "NOT NULL"
+        UUID run_id FK "NOT NULL"
+        INTEGER lease_epoch "NOT NULL"
+        VARCHAR(8) kind "NOT NULL"
+        VARCHAR(64) digest "NOT NULL"
+        VARCHAR(16) destination
+        VARCHAR(256) call_id
+        VARCHAR(64) tool
+        TIMESTAMPTZ created_at "NOT NULL"
+        TIMESTAMPTZ used_at
+        BYTEA answer
+    }
+
+    Conversation {
+        UUID id PK,UK
+        TIMESTAMPTZ created_at "NOT NULL"
+        TIMESTAMPTZ last_activity_at "NOT NULL"
+        UUID parent_conversation_id FK
+        UUID parent_entry_id FK,UK
+        VARCHAR(32) slack_channel_id
+        VARCHAR(32) slack_team_id
+        VARCHAR(32) slack_user_id
+        BIGINT account_id FK,UK "NOT NULL"
+        BIGINT workspace_id FK,UK "NOT NULL"
+        TIMESTAMPTZ last_read_at
+        BIGINT scope_epoch "NOT NULL"
+        TIMESTAMPTZ cleared_through
+    }
+
+    ConversationEntry {
+        UUID id PK,UK
+        UUID conversation_id FK,UK "NOT NULL"
+        TIMESTAMPTZ created_at "NOT NULL"
+        TIMESTAMPTZ edited_at
+        VARCHAR(16) kind "NOT NULL"
+        JSONB payload
+        TIMESTAMPTZ redacted_at
+        VARCHAR(200) request_id
+        TEXT search_text "NOT NULL"
+        BIGINT seq UK "NOT NULL"
+        VARCHAR(32) slack_ts UK
+        VARCHAR(8) surface "NOT NULL"
+        TEXT text "NOT NULL"
+        UUID turn_id FK
+        VARCHAR(16) vote
+        BIGINT workspace_id FK,UK "NOT NULL"
+        BIGINT account_id FK "NOT NULL"
+        UUID basis_id
+        INTEGER revision "NOT NULL"
+        VARCHAR(32) slack_post_channel_id
+        VARCHAR(32) slack_post_team_id
+    }
+
+    ConversationTurn {
+        UUID id PK,UK
+        JSONB admission
+        INTEGER attempt "NOT NULL"
+        UUID conversation_id FK "NOT NULL"
+        TIMESTAMPTZ created_at "NOT NULL"
+        TEXT error
+        TIMESTAMPTZ finished_at
+        VARCHAR(200) request_id UK "NOT NULL"
+        TIMESTAMPTZ started_at
+        VARCHAR(16) status "NOT NULL"
+        VARCHAR(8) surface "NOT NULL"
+        BIGINT workspace_id FK,UK "NOT NULL"
+        VARCHAR(500) page_context
+        VARCHAR(64) failed_call
+        INTEGER failed_call_status
+        VARCHAR(200) failure_cause
+        TIMESTAMPTZ queued_at "NOT NULL"
+        INTEGER tools_loads "NOT NULL"
+        UUID run_id FK,UK "NOT NULL"
+        BIGINT account_id FK "NOT NULL"
+        JSONB outline_context
+        UUID basis_id
+        JSONB anchors "NOT NULL"
+    }
+
+    Feedback {
+        UUID id PK,UK
+        BIGINT workspace_id FK,UK "NOT NULL"
+        UUID review_id FK "NOT NULL"
+        BIGINT item_id FK
+        BIGINT person_account_id FK,UK "NOT NULL"
+        VARCHAR(24) destination "NOT NULL"
+        VARCHAR(24) state "NOT NULL"
+        VARCHAR(48) stop_reason
+        TEXT body
+        JSONB checks "NOT NULL"
+        UUID replaces_id FK
+        TIMESTAMPTZ created_at "NOT NULL"
+        TIMESTAMPTZ delivered_at
+        JSONB composition "NOT NULL"
+        TEXT provenance
+        BOOLEAN copied_identities_recorded "NOT NULL"
+    }
+
+    FeedbackBasi {
+        UUID id PK,UK
+        BIGINT workspace_id FK,UK "NOT NULL"
+        UUID feedback_id FK,UK "NOT NULL"
+        UUID result_id FK,UK "NOT NULL"
+        UUID problem_id FK,UK
+        BIGINT person_account_id FK "NOT NULL"
+        INTEGER ordinal "NOT NULL"
+    }
+
+    FeedbackCopiedIdentity {
+        BIGINT id PK
+        UUID feedback_id FK "NOT NULL"
+        VARCHAR(1024) provider_origin "NOT NULL"
+        VARCHAR(16) provider_type "NOT NULL"
+        VARCHAR(255) subject "NOT NULL"
+        VARCHAR(255) team_id
+        BIGINT workspace_id FK "NOT NULL"
+    }
+
+    FeedbackCopy {
+        UUID id PK,UK
+        BIGINT workspace_id FK,UK "NOT NULL"
+        UUID feedback_id FK,UK "NOT NULL"
+        VARCHAR(16) kind "NOT NULL"
+        INTEGER position UK "NOT NULL"
+        TEXT body
+        TEXT path
+        INTEGER start_line
+        INTEGER end_line
+        VARCHAR(3) side
+        VARCHAR(48) stop_reason
+        VARCHAR(16) readback
+        VARCHAR(512) last_error
+        VARCHAR(16) state "NOT NULL"
+        TIMESTAMPTZ write_started_at
+        TEXT write_key
+        TEXT write_marker
+        TEXT external_ref UK
+        TEXT external_url
+        UUID conversation_entry_id FK
+        TIMESTAMPTZ created_at "NOT NULL"
+        TIMESTAMPTZ posted_at
+        UUID conversation_turn_id FK
+        TEXT thread_ref
+        TEXT provenance
+        TIMESTAMPTZ write_sent_at
+    }
+
+    FeedbackDecision {
+        UUID id PK,UK
+        BIGINT workspace_id FK,UK "NOT NULL"
+        UUID feedback_id FK "NOT NULL"
+        VARCHAR(8) action "NOT NULL"
+        BIGINT actor_account_id FK
+        VARCHAR(500) reason
+        TEXT note
+        VARCHAR(64) content_digest
+        TIMESTAMPTZ decided_at "NOT NULL"
+    }
+
+    FeedbackResponse {
+        UUID id PK,UK
+        BIGINT workspace_id FK,UK "NOT NULL"
+        UUID feedback_id FK "NOT NULL"
+        VARCHAR(16) resolution
+        VARCHAR(16) usefulness
+        TEXT comment
+        TIMESTAMPTZ created_at "NOT NULL"
+    }
+
+    FeedbackThreadResolution {
+        UUID id PK
+        TEXT actor
+        TIMESTAMPTZ changed_at "NOT NULL"
+        UUID copy_id FK "NOT NULL"
+        INTEGER generation "NOT NULL"
+        BIGINT item_id UK "NOT NULL"
+        VARCHAR(16) provider
+        BOOLEAN reopens
+        BOOLEAN resolve_written "NOT NULL"
+        BOOLEAN resolved "NOT NULL"
+        VARCHAR(16) state "NOT NULL"
+        VARCHAR(32) stop_reason
+        TEXT thread_ref UK "NOT NULL"
+        BIGINT workspace_id FK,UK "NOT NULL"
+    }
+
     MentorAttempt {
         UUID id PK,UK
         BIGINT account_id FK,UK
@@ -252,20 +477,235 @@ erDiagram
         UUID team_id PK,FK
     }
 
+    PracticeAdvice {
+        UUID id PK,UK
+        BIGINT workspace_id FK,UK "NOT NULL"
+        BIGINT person_account_id FK,UK "NOT NULL"
+        BIGINT practice_id FK,UK "NOT NULL"
+        VARCHAR(16) state "NOT NULL"
+        VARCHAR(24) retire_reason
+        TIMESTAMPTZ retired_at
+        TIMESTAMPTZ dismissed_at
+        ARRAY dismissed_items
+        BIGINT version "NOT NULL"
+        INTEGER latest_revision
+        TIMESTAMPTZ created_at "NOT NULL"
+    }
+
+    PracticeAdviceReceipt {
+        UUID advice_id PK,FK
+        UUID review_id PK
+        BIGINT workspace_id PK,FK
+        BIGINT person_account_id FK "NOT NULL"
+        VARCHAR(16) kind "NOT NULL"
+        BYTEA content_digest "NOT NULL"
+        BIGINT version "NOT NULL"
+        TIMESTAMPTZ written_at "NOT NULL"
+    }
+
+    PracticeAdviceRevision {
+        UUID id PK,UK
+        BIGINT workspace_id FK,UK "NOT NULL"
+        BIGINT person_account_id FK,UK "NOT NULL"
+        UUID advice_id FK,UK "NOT NULL"
+        INTEGER number UK "NOT NULL"
+        TEXT text
+        UUID review_id "NOT NULL"
+        INTEGER cited_count "NOT NULL"
+        INTEGER source_count "NOT NULL"
+        TIMESTAMPTZ written_at "NOT NULL"
+        TIMESTAMPTZ stale_at
+    }
+
+    PracticeAdviceSource {
+        UUID id PK
+        BIGINT workspace_id FK "NOT NULL"
+        BIGINT person_account_id FK "NOT NULL"
+        UUID revision_id FK,UK "NOT NULL"
+        UUID result_id FK,UK "NOT NULL"
+        UUID problem_id FK,UK
+        BOOLEAN cited "NOT NULL"
+        INTEGER ordinal "NOT NULL"
+    }
+
+    TeamAdvice {
+        UUID id PK,UK
+        BIGINT workspace_id FK,UK "NOT NULL"
+        UUID team_id UK "NOT NULL"
+        BIGINT practice_id FK,UK "NOT NULL"
+        VARCHAR(16) state "NOT NULL"
+        VARCHAR(24) retire_reason
+        TIMESTAMPTZ retired_at
+        BIGINT version "NOT NULL"
+        INTEGER latest_revision
+        TIMESTAMPTZ created_at "NOT NULL"
+    }
+
+    TeamAdviceDecisionSource {
+        UUID id PK
+        BIGINT workspace_id FK "NOT NULL"
+        UUID team_id FK "NOT NULL"
+        UUID revision_id FK,UK "NOT NULL"
+        UUID decision_id UK "NOT NULL"
+    }
+
+    TeamAdviceRevision {
+        UUID id PK,UK
+        BIGINT workspace_id FK,UK "NOT NULL"
+        UUID team_id FK,UK "NOT NULL"
+        UUID advice_id FK,UK "NOT NULL"
+        INTEGER number UK "NOT NULL"
+        TEXT text
+        UUID review_id "NOT NULL"
+        INTEGER cited_count "NOT NULL"
+        INTEGER source_count "NOT NULL"
+        TIMESTAMPTZ written_at "NOT NULL"
+        TIMESTAMPTZ stale_at
+    }
+
+    TeamAdviceSource {
+        UUID id PK
+        BIGINT workspace_id FK "NOT NULL"
+        UUID team_id FK "NOT NULL"
+        UUID revision_id FK,UK "NOT NULL"
+        UUID result_id FK,UK "NOT NULL"
+        UUID problem_id UK
+        UUID version_id "NOT NULL"
+        BOOLEAN cited "NOT NULL"
+        INTEGER ordinal "NOT NULL"
+    }
+
+    TeamFeedback {
+        UUID review_id PK,FK
+        BIGINT workspace_id FK "NOT NULL"
+        VARCHAR(16) state "NOT NULL"
+        VARCHAR(32) stop_reason
+        TIMESTAMPTZ recorded_at "NOT NULL"
+    }
+
+    TeamMessage {
+        UUID id PK,UK
+        BIGINT workspace_id FK,UK "NOT NULL"
+        UUID team_id FK,UK "NOT NULL"
+        UUID thread_id FK,UK "NOT NULL"
+        BIGINT seq UK "NOT NULL"
+        VARCHAR(16) kind "NOT NULL"
+        BIGINT author_account_id FK
+        UUID request_id
+        VARCHAR(16) status
+        TEXT body
+        VARCHAR(64) body_digest
+        UUID choice_problem_id
+        BIGINT choice_practice_id
+        TEXT choice_problem_identity
+        JSONB choice
+        JSONB revisits
+        TIMESTAMPTZ created_at "NOT NULL"
+        TIMESTAMPTZ redacted_at
+    }
+
+    TeamMessageSource {
+        UUID message_id PK,FK
+        INTEGER ordinal PK
+        BIGINT workspace_id FK "NOT NULL"
+        UUID team_id FK "NOT NULL"
+        VARCHAR(16) kind "NOT NULL"
+        VARCHAR(64) ref_id "NOT NULL"
+        VARCHAR(64) ref_revision "NOT NULL"
+        TIMESTAMPTZ ref_at "NOT NULL"
+        BOOLEAN cited "NOT NULL"
+        UUID anchor_snapshot_id
+        VARCHAR(255) anchor_element_id
+    }
+
+    TeamThread {
+        UUID id PK,UK
+        BIGINT workspace_id FK,UK "NOT NULL"
+        UUID team_id FK,UK "NOT NULL"
+        VARCHAR(16) kind "NOT NULL"
+        UUID review_id FK,UK "NOT NULL"
+        BIGINT last_seq "NOT NULL"
+        TIMESTAMPTZ created_at "NOT NULL"
+    }
+
+    WorkCopyGeneration {
+        BIGINT workspace_id PK,FK
+        TEXT copy_lane PK
+        BIGINT account_id FK "NOT NULL"
+        INTEGER last_generation "NOT NULL"
+    }
+
+    WorkPlaceHandoff {
+        UUID id PK
+        BIGINT workspace_id FK,UK "NOT NULL"
+        UUID review_id UK "NOT NULL"
+        UUID job_id FK "NOT NULL"
+        BIGINT item_id "NOT NULL"
+        VARCHAR(1024) item_version
+        VARCHAR(16) producer "NOT NULL"
+        JSONB payload "NOT NULL"
+        VARCHAR(64) payload_digest "NOT NULL"
+        TIMESTAMPTZ expires_at "NOT NULL"
+        TIMESTAMPTZ created_at "NOT NULL"
+    }
+
     Account["Account · Accounts"]
-    ProjectTeam["ProjectTeam · Project Teams"]
-    Review["Review · Practices"]
-    Workspace["Workspace · Workspace (Tenancy)"]
+    AgentRun["AgentRun · Agent Runs"]
+    Item["Item · Work"]
+    Membership["Membership · Workspaces"]
+    Practice["Practice · Practices"]
+    Problem["Problem · Reviews"]
+    ProjectTeam["ProjectTeam · Workspaces"]
+    Result["Result · Reviews"]
+    Review["Review · Reviews"]
+    ReviewJob["ReviewJob · Reviews"]
+    TeamResult["TeamResult · Reviews"]
+    Workspace["Workspace · Workspaces"]
 
     %% Relationships
     %% One-to-One relationships
+    ConversationEntry ||--|| Conversation : references
+    AgentRun ||--|| ConversationTurn : has
     MentorAttempt ||--|| MentorAttemptBasi : account_id
     MentorAttempt ||--|| MentorAttemptBasi : team_id
     Account ||--|| MentorContactSetting : has
     Review ||--|| MentorEvent : has
     MentorSource ||--|| MentorRequest : references
+    Review ||--|| TeamFeedback : has
+    Review ||--|| TeamThread : has
 
     %% One-to-Many relationships
+    PracticeAdviceRevision ||--o{ BasisAdviceEdge : has
+    ConversationEntry ||--o{ BasisEdge : references
+    ConversationTurn ||--o{ BasisSourceEdge : has
+    Feedback ||--o{ CardCommand : copy_feedback_id
+    Feedback ||--o{ CardCommand : feedback_id
+    Workspace ||--o{ CardCommand : has
+    AgentRun ||--o{ ComposerTranscriptPart : has
+    Account ||--o{ Conversation : has
+    Conversation ||--o{ Conversation : has
+    Workspace ||--o{ Conversation : has
+    Conversation ||--o{ ConversationEntry : has
+    ConversationTurn ||--o{ ConversationEntry : has
+    Workspace ||--o{ ConversationEntry : has
+    Conversation ||--o{ ConversationTurn : has
+    Workspace ||--o{ ConversationTurn : has
+    Membership ||--o{ Feedback : references
+    Item ||--o{ Feedback : has
+    Feedback ||--o{ Feedback : references
+    Review ||--o{ Feedback : has
+    Workspace ||--o{ Feedback : has
+    Feedback ||--o{ FeedbackCopiedIdentity : has
+    ConversationEntry ||--o{ FeedbackCopy : has
+    ConversationTurn ||--o{ FeedbackCopy : has
+    Feedback ||--o{ FeedbackCopy : has
+    Workspace ||--o{ FeedbackCopy : has
+    Account ||--o{ FeedbackDecision : has
+    Feedback ||--o{ FeedbackDecision : has
+    Workspace ||--o{ FeedbackDecision : has
+    Feedback ||--o{ FeedbackResponse : has
+    Workspace ||--o{ FeedbackResponse : has
+    FeedbackCopy ||--o{ FeedbackThreadResolution : has
     MentorRequest ||--o{ MentorAttempt : account_id
     MentorRequest ||--o{ MentorAttempt : team_id
     MentorRequest ||--o{ MentorAttempt : work_place_id
@@ -293,10 +733,37 @@ erDiagram
     ProjectTeam ||--o{ MentorRequest : has
     Review ||--o{ MentorSource : has
     ProjectTeam ||--o{ MentorSource : has
+    Account ||--o{ PracticeAdvice : has
+    Practice ||--o{ PracticeAdvice : has
+    Workspace ||--o{ PracticeAdvice : has
+    PracticeAdvice ||--o{ PracticeAdviceReceipt : has
+    PracticeAdvice ||--o{ PracticeAdviceRevision : has
+    Problem ||--o{ PracticeAdviceSource : has
+    Result ||--o{ PracticeAdviceSource : has
+    PracticeAdviceRevision ||--o{ PracticeAdviceSource : has
+    Practice ||--o{ TeamAdvice : has
+    TeamAdviceRevision ||--o{ TeamAdviceDecisionSource : has
+    TeamAdvice ||--o{ TeamAdviceRevision : has
+    TeamResult ||--o{ TeamAdviceSource : has
+    TeamAdviceRevision ||--o{ TeamAdviceSource : has
+    Account ||--o{ TeamMessage : has
+    TeamThread ||--o{ TeamMessage : has
+    TeamMessage ||--o{ TeamMessageSource : has
+    ProjectTeam ||--o{ TeamThread : has
+    ReviewJob ||--o{ WorkPlaceHandoff : has
+    Workspace ||--o{ WorkPlaceHandoff : has
 
     %% Many-to-Many relationships
+    Feedback }o--o{ FeedbackBasi : feedback_id
+    Feedback }o--o{ FeedbackBasi : feedback_id
+    Problem }o--o{ FeedbackBasi : has
+    Result }o--o{ FeedbackBasi : result_id
+    Result }o--o{ FeedbackBasi : result_id
+    Workspace }o--o{ FeedbackBasi : has
     ProjectTeam }o--o{ MentorTeamOwner : has
     Workspace }o--o{ MentorTeamOwner : has
+    Account }o--o{ WorkCopyGeneration : has
+    Workspace }o--o{ WorkCopyGeneration : has
 
     %% Styling
     classDef primaryEntity stroke-width:2px
@@ -305,6 +772,14 @@ erDiagram
     classDef referenceEntity stroke-dasharray:5 5
 
     class Account referenceEntity
+    class AgentRun referenceEntity
+    class Item referenceEntity
+    class Membership referenceEntity
+    class Practice referenceEntity
+    class Problem referenceEntity
     class ProjectTeam referenceEntity
+    class Result referenceEntity
     class Review referenceEntity
+    class ReviewJob referenceEntity
+    class TeamResult referenceEntity
     class Workspace referenceEntity

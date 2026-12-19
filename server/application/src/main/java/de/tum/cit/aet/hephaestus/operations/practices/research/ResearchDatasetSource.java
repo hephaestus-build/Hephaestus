@@ -14,8 +14,8 @@ import de.tum.cit.aet.hephaestus.operations.practices.research.ResearchSnapshot.
 import de.tum.cit.aet.hephaestus.operations.practices.research.ResearchSnapshot.ReviewPracticeRow;
 import de.tum.cit.aet.hephaestus.operations.practices.research.ResearchSnapshot.ReviewRow;
 import de.tum.cit.aet.hephaestus.operations.practices.research.ResearchSnapshot.ReviewSubjectRow;
-import de.tum.cit.aet.hephaestus.practices.spi.ReviewRuntimeQuery;
-import de.tum.cit.aet.hephaestus.practices.spi.ReviewUsageSnapshot;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewRuntimeQuery;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewUsageSnapshot;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.Map;

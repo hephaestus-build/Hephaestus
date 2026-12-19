@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.integration.scm.github.lifecycle;
 
-import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionService;
-import de.tum.cit.aet.hephaestus.integration.core.events.IntegrationAttentionChangedEvent;
+import de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionService;
+import de.tum.cit.aet.hephaestus.connections.integration.core.events.IntegrationAttentionChangedEvent;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceResumeBlockedException;
-import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceResumeGuard;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceResumeBlockedException;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceResumeGuard;
 import org.springframework.stereotype.Component;
 
 /** GitHub resumes the workspace of an installation it unsuspends, so an admin's resume waits for that. */

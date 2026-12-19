@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.integration.scm.domain.capture;
 
-import de.tum.cit.aet.hephaestus.evidence.capture.CaptureRequest;
-import de.tum.cit.aet.hephaestus.integration.core.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequest;
+import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureRequest;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.ItemSnapshot;
 import java.time.Instant;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;

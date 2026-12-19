@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.practices;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
-import de.tum.cit.aet.hephaestus.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.practices.spi.ReadNeed;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import java.util.Objects;
 
 public record PracticeReadSource(

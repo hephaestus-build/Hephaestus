@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.integration.scm.github.installation.adoption;
 
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.workspace.spi.WorkspacePurgeContributor;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspacePurgeContributor;
 import org.springframework.stereotype.Component;
 
 /** An adopted installation whose workspace is purged stays adopted, with no workspace. */

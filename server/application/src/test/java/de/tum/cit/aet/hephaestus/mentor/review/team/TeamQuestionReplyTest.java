@@ -4,16 +4,16 @@ import static de.tum.cit.aet.hephaestus.mentor.review.team.TeamPacketFixtures.re
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
-import de.tum.cit.aet.hephaestus.conversation.spi.TeamMessageKind;
-import de.tum.cit.aet.hephaestus.conversation.spi.TeamMessageSourceKind;
-import de.tum.cit.aet.hephaestus.conversation.spi.TeamPost;
-import de.tum.cit.aet.hephaestus.conversation.spi.TeamQuestions;
+import de.tum.cit.aet.hephaestus.mentor.conversation.spi.TeamMessageKind;
+import de.tum.cit.aet.hephaestus.mentor.conversation.spi.TeamMessageSourceKind;
+import de.tum.cit.aet.hephaestus.mentor.conversation.spi.TeamPost;
+import de.tum.cit.aet.hephaestus.mentor.conversation.spi.TeamQuestions;
 import de.tum.cit.aet.hephaestus.mentor.review.team.TeamQuestionReply.Accepted;
 import de.tum.cit.aet.hephaestus.mentor.review.team.TeamQuestionReply.Refused;
 import de.tum.cit.aet.hephaestus.mentor.review.team.TeamSealReply.Reason;
 import de.tum.cit.aet.hephaestus.mentor.spi.BasisKind;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
-import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.ResultOutcome;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;

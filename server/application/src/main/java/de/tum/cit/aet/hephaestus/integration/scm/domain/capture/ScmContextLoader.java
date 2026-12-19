@@ -1,11 +1,7 @@
 package de.tum.cit.aet.hephaestus.integration.scm.domain.capture;
 
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.integration.core.spi.ContextLoadException;
-import de.tum.cit.aet.hephaestus.integration.core.spi.ContextLoader;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.integration.core.spi.RepositoryCheckoutException;
-import de.tum.cit.aet.hephaestus.integration.core.spi.RepositoryCheckouts;
 import de.tum.cit.aet.hephaestus.integration.scm.context.ConversationContextQueryRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.context.ScmConversationWorkQuery;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.Issue;
@@ -13,6 +9,10 @@ import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequestR
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.integration.scm.spi.RepositoryReadAccess;
 import de.tum.cit.aet.hephaestus.integration.scm.workspace.settings.WorkspaceTeamRepositorySettingsRepository;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.ContextLoadException;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.ContextLoader;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.RepositoryCheckoutException;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.RepositoryCheckouts;
 import java.net.URI;
 import java.nio.file.Path;
 import java.util.ArrayList;

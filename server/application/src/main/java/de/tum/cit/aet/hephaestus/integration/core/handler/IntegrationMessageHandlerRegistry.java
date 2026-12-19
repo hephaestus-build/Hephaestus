@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.integration.core.handler;
 
-import de.tum.cit.aet.hephaestus.integration.core.spi.EventTypeKey;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.EventTypeKey;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;

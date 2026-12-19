@@ -13,7 +13,7 @@ import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonProcessingSuppression;
 import de.tum.cit.aet.hephaestus.integration.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.workspace.spi.MembershipRoster;
+import de.tum.cit.aet.hephaestus.workspaces.spi.MembershipRoster;
 import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;

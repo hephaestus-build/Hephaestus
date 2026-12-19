@@ -1,16 +1,16 @@
 package de.tum.cit.aet.hephaestus.integration.slack.events;
 
 import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.GitProviderRegistry;
-import de.tum.cit.aet.hephaestus.conversation.ConversationContextFence;
+import de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.core.action.AgentActions;
 import de.tum.cit.aet.hephaestus.core.event.ContentFree;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.integration.slack.conversation.SlackConversationIdentityResolver;
 import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackThreadRepository;
-import de.tum.cit.aet.hephaestus.practices.spi.ConversationFeedbackErasure;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextFence;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.ConversationFeedbackErasure;
 import java.util.List;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;

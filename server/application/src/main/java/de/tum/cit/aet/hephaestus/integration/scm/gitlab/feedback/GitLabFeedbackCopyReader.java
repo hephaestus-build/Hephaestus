@@ -3,12 +3,11 @@ package de.tum.cit.aet.hephaestus.integration.scm.gitlab.feedback;
 import static de.tum.cit.aet.hephaestus.integration.scm.gitlab.feedback.GitLabMrResolver.GRAPHQL_TIMEOUT;
 
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.evidence.CitationSide;
-import de.tum.cit.aet.hephaestus.integration.core.spi.CopyReadRequest;
-import de.tum.cit.aet.hephaestus.integration.core.spi.CopyReadback;
-import de.tum.cit.aet.hephaestus.integration.core.spi.FeedbackAnchor;
-import de.tum.cit.aet.hephaestus.integration.core.spi.FeedbackCopyReader;
-import de.tum.cit.aet.hephaestus.integration.core.spi.FeedbackTarget;
+import de.tum.cit.aet.hephaestus.delivery.integration.core.spi.CopyReadRequest;
+import de.tum.cit.aet.hephaestus.delivery.integration.core.spi.CopyReadback;
+import de.tum.cit.aet.hephaestus.delivery.integration.core.spi.FeedbackAnchor;
+import de.tum.cit.aet.hephaestus.delivery.integration.core.spi.FeedbackCopyReader;
+import de.tum.cit.aet.hephaestus.delivery.integration.core.spi.FeedbackTarget;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.item.ScmVersion;
 import de.tum.cit.aet.hephaestus.integration.scm.feedback.ScmFeedbackFormatter;
@@ -18,6 +17,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabSyncConstan
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabTokenService;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabWebClients;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.feedback.GitLabMrResolver.MrCoordinates;
+import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import java.io.Serial;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;

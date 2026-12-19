@@ -7,7 +7,7 @@ This ABI covers the practice and conversation runners' sandbox workspace at `/wo
 See [Conversation runtime](../unified-pi-runtime.mdx) for turn context.
 
 For a practice review, the server renders one disposable folder for an owned execution attempt.
-[SandboxLayout](https://github.com/hephaestus-build/Hephaestus/blob/main/server/application/src/main/java/de/tum/cit/aet/hephaestus/agent/runtime/SandboxLayout.java) owns the runtime and practice-script contract versions.
+[SandboxLayout](https://github.com/hephaestus-build/Hephaestus/blob/main/server/application/src/main/java/de/tum/cit/aet/hephaestus/agentruns/runtime/SandboxLayout.java) owns the runtime and practice-script contract versions.
 
 ## Folder layout
 
@@ -188,7 +188,7 @@ Admission reads that this text exists, not that it is true: a reader sees it on 
 ## Admission and composition
 
 Candidates use the strict shape in the [script runner](../practice-script-runner.mdx).
-The agent supplies the capture manifest (`evidence.capture.JobFolderIndex`) and reads from the current attempt.
+The agent supplies the capture manifest (`work.evidence.capture.JobFolderIndex`) and reads from the current attempt.
 The Practices module checks the candidates and citations at [result admission](../practice-review-pipeline.mdx#admit-results).
 The server allocates result and problem IDs during atomic admission.
 Its response includes those identities, verified citations and public eligibility.

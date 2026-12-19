@@ -2,8 +2,8 @@ package de.tum.cit.aet.hephaestus.integration.scm.github.common;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
-import de.tum.cit.aet.hephaestus.integration.core.spi.ProviderReply;
-import de.tum.cit.aet.hephaestus.integration.core.spi.SyncTargetProvider;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.ProviderReply;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.SyncTargetProvider;
 import java.time.Instant;
 import java.util.Map;
 import java.util.Objects;

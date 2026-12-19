@@ -1,3 +1,4 @@
+import { nestedGrant } from "./nested.ts";
 import {
 	application,
 	javaRoot,
@@ -25,8 +26,31 @@ export function isDebt(source: string) {
 	return source.split("\n", 1)[0]?.trim() === DEBT_MARKER;
 }
 
-export function isFrozenScm(name: string) {
+function isScm(name: string) {
 	return name === "private-scm-review-members.txt" || name === "legacy-scm-members.txt";
+}
+
+/** Lists that no reason can extend. An entry leaves when its cause is gone, and nothing takes its place. */
+export function isFrozen(name: string) {
+	return (
+		isScm(name) ||
+		name.startsWith("moved-") ||
+		name === "hidden-types.txt" ||
+		name === "mentor-callers.txt" ||
+		name === "open-modules.txt"
+	);
+}
+
+/** The length of `split-foreign-keys.txt` before the ten-owner move exposed more keys. */
+const SETTLED_KEYS = 10;
+
+/**
+ * Modules that declare each other have no lower module, so every new key between them needs an entry. Each one gives its
+ * own reason. This ends when the list is back at its length before the ten-owner move. The total of every other list can
+ * only shrink.
+ */
+export function acceptsNewReasons(name: string, total: number) {
+	return name === "split-foreign-keys.txt" && total > SETTLED_KEYS;
 }
 
 // LegacyBoundaryBaseline separates a reason with " |". A field name can contain a literal #.
@@ -120,8 +144,9 @@ function ownership(files: Sources, paths: Sources, descriptor?: MovedDescriptor)
 			const destination = paths.get(file);
 			if (
 				destination === undefined ||
-				descriptor === undefined ||
-				moduleAnnotation.test(javaCode(descriptor(destination)))
+				(descriptor === undefined
+					? nestedGrant(packageName(file).slice(root.length + 1), paths) === undefined
+					: moduleAnnotation.test(javaCode(descriptor(destination))))
 			) {
 				after.add(packageName(destination ?? file).slice(root.length + 1));
 			}
@@ -187,7 +212,7 @@ export function projectStores(files: Sources, paths: Sources, descriptor?: Moved
 		return file;
 	}
 	function project(name: string, key: string) {
-		if (isFrozenScm(name)) {
+		if (isScm(name)) {
 			const edge = key.split(" -> ");
 			if (edge.length !== 2) {
 				throw new Error(`Unresolved SCM link: ${key}`);
@@ -223,7 +248,7 @@ export function projectStores(files: Sources, paths: Sources, descriptor?: Moved
 				(_, relation: string, old: string) => `${relation} (${table(relation, old)})`,
 			);
 		}
-		if (name === "legacy-native-table-reads.txt" || name === "split-native-table-reads.txt") {
+		if (name.endsWith("-table-reads.txt")) {
 			const match =
 				/^(?<caller>[\w.]+) (?<type>[\w.]+) reads (?<relation>\w+) of (?<old>[\w.]+)$/u.exec(key);
 			if (!match) {
@@ -238,12 +263,32 @@ export function projectStores(files: Sources, paths: Sources, descriptor?: Moved
 			return target === undefined ? type : typeName(target);
 		});
 	}
+	// The gate reads only marked lists, and a list can shorten a name. Refuse each name that stays behind.
+	const stale = new Set<string>();
+	for (const [from] of paths) {
+		if (from.startsWith(main) && from.endsWith(".java") && !files.has(paths.get(from) ?? from)) {
+			stale.add(typeName(from).slice(root.length + 1));
+		}
+	}
+	function refuseStale(file: string, body: string) {
+		for (const line of body.split("\n")) {
+			for (const [name] of (storeEntry(line)?.key ?? "").matchAll(/(?:[a-z]\w*\.)+[A-Z]\w*/gu)) {
+				if (stale.has(name.startsWith(`${root}.`) ? name.slice(root.length + 1) : name)) {
+					throw new Error(`${file} still names ${name} after the move`);
+				}
+			}
+		}
+	}
 	for (const file of [...files.keys()].filter(isStore).toSorted()) {
 		const body = storeText(files.get(file) ?? "");
 		const name = file.slice(BASELINE_DIRECTORY.length + 1);
 		// Nested vertical stores already use destination names. Scope declarations
 		// and edge cuts belong to separate changes.
-		if (name.includes("/") || (!isDebt(body) && name !== "workspace-agnostic-bypasses.txt")) {
+		if (name.includes("/")) {
+			continue;
+		}
+		if (!isDebt(body) && name !== "workspace-agnostic-bypasses.txt") {
+			refuseStale(file, body);
 			continue;
 		}
 		const seen = new Set<string>();
@@ -262,6 +307,7 @@ export function projectStores(files: Sources, paths: Sources, descriptor?: Moved
 				return line.replace(entry.key, () => key);
 			})
 			.join("\n");
+		refuseStale(file, result);
 		if (body !== result) {
 			changed.set(file, result);
 		}

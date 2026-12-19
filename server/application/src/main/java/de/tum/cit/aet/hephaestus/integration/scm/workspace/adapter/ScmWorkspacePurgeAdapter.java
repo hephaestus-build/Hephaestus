@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.integration.scm.workspace.adapter;
 
 import de.tum.cit.aet.hephaestus.integration.scm.workspace.ScmWorkspaceContentEraser;
-import de.tum.cit.aet.hephaestus.workspace.spi.WorkspacePurgeContributor;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspacePurgeContributor;
 import org.springframework.stereotype.Component;
 
 @Component

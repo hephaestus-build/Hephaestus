@@ -3,9 +3,9 @@ package de.tum.cit.aet.hephaestus.integration.scm.report;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import de.tum.cit.aet.hephaestus.integration.core.spi.ScanExport;
-import de.tum.cit.aet.hephaestus.integration.core.spi.ScanExportLocation;
-import de.tum.cit.aet.hephaestus.integration.core.spi.ScanExportProblem;
+import de.tum.cit.aet.hephaestus.reviews.integration.core.spi.ScanExport;
+import de.tum.cit.aet.hephaestus.reviews.integration.core.spi.ScanExportLocation;
+import de.tum.cit.aet.hephaestus.reviews.integration.core.spi.ScanExportProblem;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.nio.charset.StandardCharsets;
 import java.util.List;

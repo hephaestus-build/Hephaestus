@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.agent.sandbox.kubernetes.KubernetesSandboxProperties;
+import de.tum.cit.aet.hephaestus.agentruns.sandbox.kubernetes.KubernetesSandboxProperties;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.TestAsyncConfiguration;
 import de.tum.cit.aet.hephaestus.testconfig.TestSecurityConfig;

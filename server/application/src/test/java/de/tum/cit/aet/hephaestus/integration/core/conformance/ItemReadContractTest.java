@@ -2,14 +2,14 @@ package de.tum.cit.aet.hephaestus.integration.core.conformance;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.evidence.SourceUsePurpose;
-import de.tum.cit.aet.hephaestus.integration.core.connection.Connection;
-import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionFixtures;
+import de.tum.cit.aet.hephaestus.connections.integration.core.connection.Connection;
+import de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationState;
-import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.integration.core.spi.ItemRef;
-import de.tum.cit.aet.hephaestus.integration.core.spi.ItemSourceAccess;
-import de.tum.cit.aet.hephaestus.integration.core.spi.SourceReadAudience;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.ItemSourceAccess;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.SourceReadAudience;
 import java.util.function.Consumer;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;

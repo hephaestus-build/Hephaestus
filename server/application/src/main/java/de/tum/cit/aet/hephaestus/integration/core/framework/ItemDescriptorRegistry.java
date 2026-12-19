@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.integration.core.framework;
 
-import de.tum.cit.aet.hephaestus.integration.core.spi.ItemDescriptor;
-import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.ItemDescriptor;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.ItemKind;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;

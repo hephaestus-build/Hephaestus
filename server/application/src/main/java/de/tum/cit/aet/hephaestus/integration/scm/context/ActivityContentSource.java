@@ -1,10 +1,5 @@
 package de.tum.cit.aet.hephaestus.integration.scm.context;
 
-import de.tum.cit.aet.hephaestus.evidence.capture.ContentSource;
-import de.tum.cit.aet.hephaestus.evidence.capture.ConversationContextPaths;
-import de.tum.cit.aet.hephaestus.evidence.capture.ConversationContextRequest;
-import de.tum.cit.aet.hephaestus.integration.core.spi.ConversationWorkQuery;
-import de.tum.cit.aet.hephaestus.integration.core.spi.ConversationWorkQuery.Reach;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.commit.Commit;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issuecomment.IssueComment;
@@ -12,6 +7,11 @@ import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreview.PullRequestReview;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreviewcomment.PullRequestReviewComment;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.work.evidence.capture.ContentSource;
+import de.tum.cit.aet.hephaestus.work.evidence.capture.ConversationContextPaths;
+import de.tum.cit.aet.hephaestus.work.evidence.capture.ConversationContextRequest;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.ConversationWorkQuery;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.ConversationWorkQuery.Reach;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;

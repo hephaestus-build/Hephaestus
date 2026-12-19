@@ -1,15 +1,15 @@
 package de.tum.cit.aet.hephaestus.integration.slack.adapter;
 
-import de.tum.cit.aet.hephaestus.conversation.ConversationAudience;
-import de.tum.cit.aet.hephaestus.conversation.ConversationTurnContextStore;
+import de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.integration.core.spi.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.core.authority.spi.Hold;
 import de.tum.cit.aet.hephaestus.core.authority.spi.PersonalContextGrants;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.integration.core.spi.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.integration.slack.conversation.SlackConversationIdentityResolver;
 import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackTs;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationAudience;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnContextStore;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;

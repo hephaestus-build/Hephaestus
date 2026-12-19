@@ -21,7 +21,7 @@ import tools.jackson.databind.ObjectMapper;
  * {@code auth_rate_limit_bucket} table created by the consolidated auth Liquibase changelog). Buckets
  * are persisted, so the limits are shared across all server replicas with no extra infrastructure: the
  * store reuses the existing DataSource (no Redis; ADR 0017 constraint). The sandbox gateway's
- * resolver lives in {@link de.tum.cit.aet.hephaestus.agent.gateway.SandboxGatewayConfiguration}.
+ * resolver lives in {@link de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxGatewayConfiguration}.
  */
 @ConditionalOnServerRole
 @Configuration

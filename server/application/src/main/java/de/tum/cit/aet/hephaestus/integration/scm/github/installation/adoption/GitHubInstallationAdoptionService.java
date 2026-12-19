@@ -5,7 +5,7 @@ import de.tum.cit.aet.hephaestus.core.auth.spi.GitHubInstallationDecisionAudit;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.integration.scm.github.lifecycle.GitHubInstallationProvisioning;
 import de.tum.cit.aet.hephaestus.integration.scm.github.workspace.GitHubWorkspaceDataSyncTrigger;
-import de.tum.cit.aet.hephaestus.workspace.Workspace;
+import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;

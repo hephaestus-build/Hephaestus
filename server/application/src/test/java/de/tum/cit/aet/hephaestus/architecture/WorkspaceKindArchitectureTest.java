@@ -14,12 +14,12 @@ import com.tngtech.archunit.lang.ArchCondition;
 import com.tngtech.archunit.lang.ArchRule;
 import com.tngtech.archunit.lang.ConditionEvents;
 import com.tngtech.archunit.lang.SimpleConditionEvent;
-import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
-import de.tum.cit.aet.hephaestus.workspace.context.AnotherWorkspaceFilterFixture;
-import de.tum.cit.aet.hephaestus.workspace.context.PersonalAllowed;
-import de.tum.cit.aet.hephaestus.workspace.context.TeamOnly;
-import de.tum.cit.aet.hephaestus.workspace.context.WorkspaceContextFilter;
-import de.tum.cit.aet.hephaestus.workspace.context.WorkspaceScopedController;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.workspaces.context.AnotherWorkspaceFilterFixture;
+import de.tum.cit.aet.hephaestus.workspaces.context.PersonalAllowed;
+import de.tum.cit.aet.hephaestus.workspaces.context.TeamOnly;
+import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextFilter;
+import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceScopedController;
 import org.junit.jupiter.api.Test;
 
 /**

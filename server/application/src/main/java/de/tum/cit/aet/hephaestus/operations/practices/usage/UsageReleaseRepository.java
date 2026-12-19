@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.operations.practices.usage;
 
 import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
-import de.tum.cit.aet.hephaestus.practices.review.TeamAudience;
+import de.tum.cit.aet.hephaestus.reviews.practices.review.TeamAudience;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;

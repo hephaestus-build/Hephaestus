@@ -1,8 +1,6 @@
 package de.tum.cit.aet.hephaestus.integration.scm.context;
 
 import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
-import de.tum.cit.aet.hephaestus.integration.core.spi.ConversationUserCounts;
-import de.tum.cit.aet.hephaestus.integration.core.spi.ConversationWorkQuery;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.commit.Commit;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.commit.CommitFileChange;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.Issue;
@@ -12,6 +10,8 @@ import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.RequestedRev
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreview.PullRequestReview;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreviewcomment.PullRequestReviewComment;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.ConversationUserCounts;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.ConversationWorkQuery;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
@@ -53,7 +53,7 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
      * Each bucket counts the complete verified actor set without adding per-identity totals.
      */
     @Query("""
-        SELECT new de.tum.cit.aet.hephaestus.integration.core.spi.ConversationUserCounts(
+        SELECT new de.tum.cit.aet.hephaestus.work.integration.core.spi.ConversationUserCounts(
             COALESCE((SELECT COUNT(DISTINCT p1)
                 FROM PullRequest p1
                 JOIN RepositoryToMonitor rtm1 ON rtm1.nameWithOwner = p1.repository.nameWithOwner
@@ -217,7 +217,7 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
      * including those Activity shows as covered by other reviewers; a request to one of the user's teams is not one.
      */
     @Query("""
-        SELECT DISTINCT new de.tum.cit.aet.hephaestus.integration.core.spi.ConversationWorkQuery$RequestedReview(
+        SELECT DISTINCT new de.tum.cit.aet.hephaestus.work.integration.core.spi.ConversationWorkQuery$RequestedReview(
             work.id,work.number,work.title,work.htmlUrl,author.login,repository.nameWithOwner,work.createdAt)
         FROM PullRequest work
         JOIN RepositoryToMonitor rtm ON rtm.nameWithOwner = work.repository.nameWithOwner

@@ -1,14 +1,14 @@
 package de.tum.cit.aet.hephaestus.integration.scm.context;
 
 import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.GitProviderRegistry;
-import de.tum.cit.aet.hephaestus.integration.core.spi.ConversationUserCounts;
-import de.tum.cit.aet.hephaestus.integration.core.spi.ConversationWorkQuery;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.label.Label;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.milestone.Milestone;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.integration.scm.spi.RepositoryReadAccess;
-import de.tum.cit.aet.hephaestus.workspace.WorkspaceActorSelector;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.ConversationUserCounts;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.ConversationWorkQuery;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceActorSelector;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;

@@ -1,5 +1,6 @@
 import nodePath from "node:path";
 import { stringify } from "yaml";
+import { nestedGrant } from "./nested.ts";
 import { application, main, packageName, root, type Sources, testRoot, typeName } from "./paths.ts";
 import { externalNames } from "./references.ts";
 import { isStore, projectStores, tableOwners } from "./store.ts";
@@ -21,6 +22,40 @@ const rules = mapping.rules
 	})
 	.toSorted((a, b) => b.rank - a.rank);
 
+// Each scope that a rule can match, as in mappedOwner.
+const spaces = [
+	["java", main],
+	["java", testRoot],
+	["test", testRoot],
+	["res", `${application}src/main/resources/`],
+	["testres", `${application}src/test/resources/`],
+	["file", application],
+] as const;
+
+/** Rules that match no file. Their files can have moved already, or exist only on another branch. */
+export function unmatchedRules(files: Iterable<string>) {
+	const open = new Set(rules.filter((rule) => rule.pattern !== ""));
+	for (const file of files) {
+		for (const [space, dir] of spaces) {
+			const path = file.startsWith(dir) ? file.slice(dir.length) : undefined;
+			for (const rule of path === undefined ? [] : open) {
+				if (rule.space === space && matches(rule, path ?? "")) {
+					open.delete(rule);
+				}
+			}
+		}
+	}
+	return [...open]
+		.map((rule) => `unmatched mapping rule ${rule.space}:${rule.pattern} -> ${rule.to}`)
+		.toSorted();
+}
+
+function matches(rule: (typeof rules)[number], path: string) {
+	return rule.match
+		? rule.match.test(path)
+		: rule.pattern === "" || path === rule.pattern || path.startsWith(`${rule.pattern}/`);
+}
+
 export function mappedOwner(space: string, path: string) {
 	const first = path.split("/")[0] ?? "";
 	// Practices and mentor already exist and still have exceptions under their roots.
@@ -41,11 +76,7 @@ export function mappedOwner(space: string, path: string) {
 			if (rule.space !== scope) {
 				continue;
 			}
-			if (
-				rule.match
-					? rule.match.test(path)
-					: !rule.pattern || path === rule.pattern || path.startsWith(`${rule.pattern}/`)
-			) {
+			if (matches(rule, path)) {
 				if (winner) {
 					throw new Error(`ambiguous mapping: ${path}`);
 				}
@@ -266,7 +297,8 @@ function moduleNames(files: Sources, paths: Sources) {
 	for (const file of declarations) {
 		const target = paths.get(file);
 		if (target !== undefined) {
-			modules.set(relative(packageName(file)), relative(packageName(target)));
+			const key = relative(packageName(file));
+			modules.set(key, nestedGrant(key, paths) ?? relative(packageName(target)));
 		}
 	}
 	// Named interfaces can be declared on individual types. Never retarget a
@@ -293,7 +325,7 @@ function moduleNames(files: Sources, paths: Sources) {
 			const key = `${module}::${name}`;
 			const target = containingModule(paths.get(file) ?? file, modules.get(module) ?? module);
 			const values = aliases.get(key) ?? new Set<string>();
-			values.add(`${target}::${name}`);
+			values.add(nestedGrant(key, paths) ?? `${target}::${name}`);
 			aliases.set(key, values);
 		}
 	}

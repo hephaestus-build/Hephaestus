@@ -1,11 +1,9 @@
-import type { Sources } from "./plan.ts";
+import { nestedGrant } from "./nested.ts";
+import { main, packageName, root, type Sources, typeName } from "./paths.ts";
 import type { Names } from "./references.ts";
 
 import mapping from "./mapping.json" with { type: "json" };
 
-const typeName = (file: string) => file.slice(file.indexOf("/java/") + 6, -5).replaceAll("/", ".");
-const packageName = (file: string) =>
-	file.slice(file.indexOf("/java/") + 6, file.lastIndexOf("/")).replaceAll("/", ".");
 const info = "/package-info.java";
 const named =
 	/@(?:org\.springframework\.modulith\.)?NamedInterface\(\s*(?:(?:name|value)\s*=\s*)?"(?<name>[\w-]+)"\s*\)/u;
@@ -30,7 +28,7 @@ function code(source: string) {
 
 // Imports alone do not prove a use. A static import can refer to an enum
 // member, and a type can be used without an import in its original package.
-function uses(file: string, source: string, contracts: ReadonlyMap<string, Member>) {
+function uses<T>(file: string, source: string, contracts: ReadonlyMap<string, T>) {
 	const imports = new Map<string, string>();
 	const pkg = packageName(file);
 	const body = code(source).replaceAll(
@@ -40,7 +38,7 @@ function uses(file: string, source: string, contracts: ReadonlyMap<string, Membe
 			return "";
 		},
 	);
-	const found = new Set<Member>();
+	const found = new Set<T>();
 	for (const match of body.matchAll(/\b(?:[a-z]\w*\.)*[A-Z]\w*|\b[a-z]\w*/gu)) {
 		const token = match[0];
 		if (!imports.has(token) && !token.includes(".") && /^[a-z]/u.test(token)) {
@@ -49,11 +47,85 @@ function uses(file: string, source: string, contracts: ReadonlyMap<string, Membe
 		const name = token.includes(".") ? token : (imports.get(token) ?? `${pkg}.${token}`);
 		const type = /^(?:[a-z]\w*\.)+[A-Z]\w*/u.exec(name)?.[0];
 		const member = contracts.get(type ?? "");
-		if (member && member.file !== file) {
+		if (member !== undefined && type !== typeName(file)) {
 			found.add(member);
 		}
 	}
 	return found;
+}
+
+export const mentor = `${main}mentor/package-info.java`;
+
+const dependenciesList = /\b(?<anchor>allowedDependencies\s*=\s*\{)(?<dependencies>[^}]*)\}/u;
+
+function allowedKeys(allowed: string) {
+	return [
+		...allowed
+			.replaceAll(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/gu, "")
+			.matchAll(/"(?<name>[\w.-]+(?:::[\w-]+)?)"/gu),
+	].map((match) => match[1] ?? "");
+}
+
+function originalDependencies(file: string, files: Sources) {
+	let pkg = file.slice(0, file.lastIndexOf("/"));
+	while (pkg.length > main.length && !declaration.test(files.get(pkg + info) ?? "")) {
+		pkg = pkg.slice(0, pkg.lastIndexOf("/"));
+	}
+	return allowedKeys(dependenciesList.exec(files.get(pkg + info) ?? "")?.[2] ?? "");
+}
+
+// Only these two contracts follow a caller into Mentor. Check the original
+// caller's grant and a real use, whether Work moves first or in the same step.
+export function mentorEvidence(files: Sources, paths: Sources) {
+	const [, anchor, allowed] = dependenciesList.exec(files.get(mentor) ?? "") ?? [];
+	if (anchor === undefined || allowed === undefined) {
+		return;
+	}
+	const callers = [...paths].filter(
+		([file, target]) => target.startsWith(`${main}mentor/`) && !file.endsWith(info),
+	);
+	if (callers.length === 0) {
+		return;
+	}
+	const evidence = new Map([
+		[`${root}.evidence`, "evidence"],
+		[`${root}.evidence.capture`, "evidence::capture"],
+		[`${root}.work.evidence`, "work::evidence"],
+		[`${root}.work.evidence.capture`, "work::evidence-capture"],
+	]);
+	const types = new Map<string, string>();
+	for (const file of files.keys()) {
+		if (file.startsWith(main) && !file.endsWith(info)) {
+			const key = evidence.get(packageName(file));
+			if (key !== undefined) {
+				types.set(typeName(file), key);
+			}
+		}
+	}
+	const existing = new Set(allowedKeys(allowed).map((key) => nestedGrant(key, paths) ?? key));
+	const missing = new Set<string>();
+	for (const [file] of callers) {
+		const used = uses(file, files.get(file) ?? "", types);
+		if (used.size === 0) {
+			continue;
+		}
+		const keys = originalDependencies(file, files);
+		for (const key of used) {
+			const grant = nestedGrant(key, paths) ?? key;
+			if (keys.includes(key) && !existing.has(grant)) {
+				missing.add(grant);
+			}
+		}
+	}
+	if (missing.size === 0) {
+		return;
+	}
+	const indent = /^\s*\n[\t ]*/u.exec(allowed)?.[0] ?? " ";
+	const additions = [...missing]
+		.toSorted()
+		.map((key) => `${indent}"${key}",`)
+		.join("");
+	return { anchor, replacement: anchor + additions };
 }
 
 export function splitInterfaces(
@@ -70,20 +142,52 @@ export function splitInterfaces(
 	const target = (file: string) => move.paths.get(file) ?? file;
 	const relative = (file: string) => packageName(file).slice(move.root.length + 1);
 	const previous = modules.map(relative);
-	const next = modules.map((file) => relative(target(file)));
+	const remaining = modules.filter((file) => nestedGrant(relative(file), move.paths) === undefined);
+	const next = remaining.map((file) => relative(target(file)));
 	function owner(file: string, projected: boolean) {
 		const pkg = relative(file);
 		let result = pkg.split(".")[0] ?? "";
-		for (const root of projected ? next : previous) {
-			if ((pkg === root || pkg.startsWith(`${root}.`)) && root.length > result.length) {
-				result = root;
+		for (const candidate of projected ? next : previous) {
+			if (
+				(pkg === candidate || pkg.startsWith(`${candidate}.`)) &&
+				candidate.length > result.length
+			) {
+				result = candidate;
 			}
 		}
 		return result;
 	}
+	// A second package or type with the same name would silently join the grant.
+	const nestedInterfaces = new Set(
+		[...move.modules.keys()]
+			.map((key) => nestedGrant(key, move.paths))
+			.filter((grant) => grant !== undefined),
+	);
+	function checkNestedInterface(file: string) {
+		const name = named.exec(files.get(file) ?? "")?.[1];
+		if (name === undefined) {
+			return;
+		}
+		if (nestedInterfaces.has(`${owner(target(file), true)}::${name}`)) {
+			reference("Modulith interface collision", file, name);
+		}
+		// An unreviewed alias could join an existing interface of the new owner.
+		const parent = owner(file, false);
+		if (
+			nestedGrant(parent, move.paths) !== undefined &&
+			(nestedGrant(`${parent}::${name}`, move.paths) === undefined ||
+				!file.endsWith(info) ||
+				relative(file) !== `${parent}.${name}`)
+		) {
+			reference("Modulith unknown nested interface", file, name);
+		}
+	}
 	function collectMembers() {
 		const members = new Map<string, Member[]>();
 		for (const file of sources) {
+			if (nestedInterfaces.size > 0) {
+				checkNestedInterface(file);
+			}
 			if (file.endsWith(info)) {
 				continue;
 			}
@@ -95,7 +199,12 @@ export function splitInterfaces(
 			}
 			const key = `${owner(file, false)}::${name}`;
 			const group = members.get(key) ?? [];
-			group.push({ file, key, annotation, destination: `${owner(target(file), true)}::${name}` });
+			group.push({
+				file,
+				key,
+				annotation,
+				destination: nestedGrant(key, move.paths) ?? `${owner(target(file), true)}::${name}`,
+			});
 			members.set(key, group);
 		}
 		return members;
@@ -259,18 +368,14 @@ export function splitInterfaces(
 	function updateModule(file: string) {
 		const source = files.get(file) ?? "";
 		const consumer = relative(target(file));
-		const allowed = /\ballowedDependencies\s*=\s*\{(?<dependencies>[^}]*)\}/u.exec(source)?.groups
-			?.dependencies;
+		const allowed = dependenciesList.exec(source)?.[2];
 		if (allowed === undefined) {
 			return;
 		}
-		const keys = [
-			...allowed
-				.replaceAll(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/gu, "")
-				.matchAll(/"(?<name>[\w.-]+(?:::[\w-]+)?)"/gu),
-		].map((match) => match[1] ?? "");
+		const keys = allowedKeys(allowed);
 		const used = dependencies.get(consumer);
 		const replacements = new Map<string, string[]>();
+		const selfGrant = (key: string) => move.modules.get(key)?.startsWith(`${consumer}::`) === true;
 		for (const key of keys) {
 			if (retained.has(key)) {
 				replacements.set(key, [key]);
@@ -279,7 +384,7 @@ export function splitInterfaces(
 			} else if (previousUses.has(`${relative(file)}:${key}`) && used?.has(key) !== true) {
 				// The last consumer left after the interface split. Only retire an existing grant.
 				replacements.set(key, []);
-			} else if (move.modules.get(key)?.startsWith(`${consumer}::`) === true) {
+			} else if (selfGrant(key)) {
 				replacements.set(key, []);
 			}
 		}
@@ -319,15 +424,19 @@ export function splitInterfaces(
 				reference("Modulith dependency", file, key, token, grants(source, token, values));
 			} else if (allowed.includes(`${token},`)) {
 				reference("Modulith unused dependency", file, key, `${token},`, "");
-			} else if (keys.length === 1) {
+			} else if (keys.length === 1 || selfGrant(key)) {
 				reference("Modulith unused dependency", file, key, token, "");
 			} else {
 				reference("Modulith unused dependency", file, key);
 			}
 		}
 	}
-	for (const file of modules) {
+	for (const file of remaining) {
 		updateModule(file);
+	}
+	const carry = mentorEvidence(files, move.paths);
+	if (carry) {
+		reference("Modulith evidence", mentor, "Mentor", carry.anchor, carry.replacement);
 	}
 	return handled;
 }

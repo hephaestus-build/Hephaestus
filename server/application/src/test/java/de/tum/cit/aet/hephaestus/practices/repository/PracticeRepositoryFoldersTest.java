@@ -6,13 +6,13 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.integration.core.spi.MonitoredRepositoryQuery;
-import de.tum.cit.aet.hephaestus.integration.core.spi.MonitoredRepositoryRef;
-import de.tum.cit.aet.hephaestus.integration.core.spi.RepositoryCheckoutException;
-import de.tum.cit.aet.hephaestus.integration.core.spi.RepositoryCheckouts;
 import de.tum.cit.aet.hephaestus.practices.PracticeFolderInvalidException;
 import de.tum.cit.aet.hephaestus.practices.dto.PracticeFileProblemDTO;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.MonitoredRepositoryQuery;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.MonitoredRepositoryRef;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.RepositoryCheckoutException;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.RepositoryCheckouts;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;

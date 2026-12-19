@@ -1,0 +1,59 @@
+package de.tum.cit.aet.hephaestus.workspaces;
+
+import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.AccountIdentityQuery;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.GitProviderRegistry;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.GitProviderRegistry.ActorProfile;
+import de.tum.cit.aet.hephaestus.core.security.SecurityUtils;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * Resolves account-owned SCM actors by verified provider subject. Usernames can be reassigned and
+ * cached actor references can become stale, so neither is identity evidence.
+ */
+@Component
+public class CurrentAccountUsers {
+
+    private final AccountIdentityQuery accountIdentityQuery;
+    private final GitProviderRegistry providers;
+
+    public CurrentAccountUsers(AccountIdentityQuery accountIdentityQuery, GitProviderRegistry providers) {
+        this.accountIdentityQuery = accountIdentityQuery;
+        this.providers = providers;
+    }
+
+    /** Resolve the authenticated account; absent or unlinked accounts own no SCM actors. */
+    @Transactional(readOnly = true)
+    public List<ActorProfile> resolve() {
+        return SecurityUtils.getCurrentAccountId()
+                .map(this::resolveAccountUsers)
+                .orElseGet(List::of);
+    }
+
+    /**
+     * The server URL of each active link that the authenticated account holds on a git provider of this
+     * type. A link needs no synced actor.
+     */
+    @Transactional(readOnly = true)
+    public List<String> providerLinks(String providerType) {
+        return SecurityUtils.getCurrentAccountId()
+                .map(accountId -> accountIdentityQuery.activeLinksForAccount(accountId).stream()
+                        .filter(link -> link.teamKey().isEmpty()
+                                && providerType.equals(providers.providerTypeName(link.providerId())))
+                        .map(link -> providers.providerServerUrl(link.providerId()))
+                        .filter(Objects::nonNull)
+                        .toList())
+                .orElseGet(List::of);
+    }
+
+    private List<ActorProfile> resolveAccountUsers(Long accountId) {
+        // Keep linking order: a newly linked identity must not change an existing representative actor.
+        Map<Long, ActorProfile> byId = new LinkedHashMap<>();
+        providers.accountActors(accountId).forEach(actor -> byId.putIfAbsent(actor.actorId(), actor));
+        return List.copyOf(byId.values());
+    }
+}

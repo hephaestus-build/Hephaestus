@@ -15,9 +15,9 @@ import de.tum.cit.aet.hephaestus.operations.practices.research.ResearchDisclosur
 import de.tum.cit.aet.hephaestus.operations.practices.research.ResearchDisclosureController.ReleaseResearchDatasetDTO;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
-import de.tum.cit.aet.hephaestus.practices.review.ReviewIntegrationData;
-import de.tum.cit.aet.hephaestus.practices.review.ReviewIntegrationData.Scenario;
-import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.practices.review.ReviewIntegrationData;
+import de.tum.cit.aet.hephaestus.reviews.practices.review.ReviewIntegrationData.Scenario;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
 import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;

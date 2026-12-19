@@ -1,10 +1,6 @@
 package de.tum.cit.aet.hephaestus.integration.scm.context;
 
-import de.tum.cit.aet.hephaestus.evidence.capture.ContentSource;
-import de.tum.cit.aet.hephaestus.evidence.capture.ConversationContextPaths;
-import de.tum.cit.aet.hephaestus.evidence.capture.ConversationContextRequest;
-import de.tum.cit.aet.hephaestus.integration.core.spi.ConversationWorkQuery;
-import de.tum.cit.aet.hephaestus.integration.core.spi.IdentityProviderLookup;
+import de.tum.cit.aet.hephaestus.connections.integration.core.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.capture.ScmDiscussionSource;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issuecomment.IssueComment;
@@ -13,6 +9,10 @@ import de.tum.cit.aet.hephaestus.integration.scm.domain.milestone.Milestone;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.work.evidence.capture.ContentSource;
+import de.tum.cit.aet.hephaestus.work.evidence.capture.ConversationContextPaths;
+import de.tum.cit.aet.hephaestus.work.evidence.capture.ConversationContextRequest;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.ConversationWorkQuery;
 import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;

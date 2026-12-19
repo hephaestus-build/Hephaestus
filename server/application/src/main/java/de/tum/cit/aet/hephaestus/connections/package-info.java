@@ -1,0 +1,35 @@
+/** Installations, credential generations and the available scope. */
+@org.springframework.modulith.ApplicationModule(
+        displayName = "Connections",
+        allowedDependencies = {
+            "accounts::auth-spi",
+            "config",
+            "core",
+            "core::auth-spi",
+            "core::authority-spi",
+            "core::config-audit-spi",
+            "core::current-account",
+            "core::event",
+            "core::exception",
+            "core::logging",
+            "core::person-data",
+            "core::runtime",
+            "core::security",
+            "core::web",
+            "integration.core",
+            "integration.core::consumer",
+            "integration.core::framework",
+            "integration.core::handler",
+            "integration.core::spi",
+            "integration.core::webhook",
+            "observability",
+            "workspaces",
+            "workspaces::authorization",
+            "workspaces::context",
+            "workspaces::dto",
+            "workspaces::events",
+            "workspaces::integration-core-spi",
+            "workspaces::spi",
+        })
+@org.jspecify.annotations.NullMarked
+package de.tum.cit.aet.hephaestus.connections;

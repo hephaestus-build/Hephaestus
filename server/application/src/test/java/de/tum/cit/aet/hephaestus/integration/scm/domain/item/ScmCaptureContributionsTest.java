@@ -3,8 +3,8 @@ package de.tum.cit.aet.hephaestus.integration.scm.domain.item;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import de.tum.cit.aet.hephaestus.evidence.capture.CaptureContribution;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureContribution;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;

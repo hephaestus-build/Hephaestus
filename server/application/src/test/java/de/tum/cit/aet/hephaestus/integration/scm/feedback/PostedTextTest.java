@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.integration.scm.feedback;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.integration.core.spi.SummaryContent;
+import de.tum.cit.aet.hephaestus.delivery.integration.core.spi.SummaryContent;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.io.IOException;
 import java.io.InputStream;

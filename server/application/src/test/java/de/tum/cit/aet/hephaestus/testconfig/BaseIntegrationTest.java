@@ -1,14 +1,14 @@
 package de.tum.cit.aet.hephaestus.testconfig;
 
-import de.tum.cit.aet.hephaestus.agent.handler.AgentHandlerTestDoubles;
-import de.tum.cit.aet.hephaestus.conversation.ConversationTurnClaims;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.feedback.ScriptedGitLabTransport;
-import de.tum.cit.aet.hephaestus.practices.review.MonitoredPullRequestData;
-import de.tum.cit.aet.hephaestus.practices.review.ReviewAdmissionData;
-import de.tum.cit.aet.hephaestus.practices.review.ReviewIntegrationData;
-import de.tum.cit.aet.hephaestus.practices.review.ReviewLookupData;
-import de.tum.cit.aet.hephaestus.practices.review.TeamStorageData;
-import de.tum.cit.aet.hephaestus.practices.scan.ScanReportTestData;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnClaims;
+import de.tum.cit.aet.hephaestus.reviews.agent.handler.AgentHandlerTestDoubles;
+import de.tum.cit.aet.hephaestus.reviews.practices.review.MonitoredPullRequestData;
+import de.tum.cit.aet.hephaestus.reviews.practices.review.ReviewAdmissionData;
+import de.tum.cit.aet.hephaestus.reviews.practices.review.ReviewIntegrationData;
+import de.tum.cit.aet.hephaestus.reviews.practices.review.ReviewLookupData;
+import de.tum.cit.aet.hephaestus.reviews.practices.review.TeamStorageData;
+import de.tum.cit.aet.hephaestus.reviews.practices.scan.ScanReportTestData;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;

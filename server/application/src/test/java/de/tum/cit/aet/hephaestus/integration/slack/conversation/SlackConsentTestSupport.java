@@ -2,15 +2,15 @@ package de.tum.cit.aet.hephaestus.integration.slack.conversation;
 
 import static org.mockito.Mockito.mock;
 
-import de.tum.cit.aet.hephaestus.agent.conversation.turn.ConversationTurnCompletion;
-import de.tum.cit.aet.hephaestus.conversation.ConversationSlackMessages;
-import de.tum.cit.aet.hephaestus.conversation.ConversationSlackReplies;
+import de.tum.cit.aet.hephaestus.connections.integration.core.connection.ModelLinkHosts;
 import de.tum.cit.aet.hephaestus.core.action.ActionAdapter;
-import de.tum.cit.aet.hephaestus.integration.core.connection.ModelLinkHosts;
 import de.tum.cit.aet.hephaestus.integration.core.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.integration.slack.channel.SlackChannelActivation;
 import de.tum.cit.aet.hephaestus.integration.slack.messaging.SlackMessageService;
-import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceSummaryQuery;
+import de.tum.cit.aet.hephaestus.mentor.agent.conversation.turn.ConversationTurnCompletion;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackMessages;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackReplies;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import java.util.Map;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import tools.jackson.databind.ObjectMapper;

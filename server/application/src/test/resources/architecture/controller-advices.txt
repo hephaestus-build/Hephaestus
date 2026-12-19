@@ -1,0 +1,45 @@
+# The advices that can answer each controller, each with its @Order value. Spring asks the lowest value first.
+# The first line holds the advices without a scope. A controller with no line of its own has only those.
+every controller <- PracticesControllerAdvice -2147483648, ReviewScopeControllerAdvice -2147483648, WebhookReceiverBusyAdvice -2147483648, WorkspaceControllerAdvice -2147483647, CredentialUnreadableProblemAdvice 2147483646, ItemCaptureProblemAdvice 2147483646, GlobalControllerAdvice 2147483647, ProblemRequestIdAdvice 2147483647
+AgentNextController <- AgentConcurrentWriteAdvice -2147483648, AgentGatewayErrors -2147483648, ConversationControllerAdvice -2147483648, ReviewControllerAdvice -2147483648
+AgentRunController <- AgentConcurrentWriteAdvice -2147483648, AgentGatewayErrors -2147483648, ConversationControllerAdvice -2147483648, ReviewControllerAdvice -2147483648
+CheckInController <- CheckInControllerAdvice -2147483648
+CompositionController <- AgentConcurrentWriteAdvice -2147483648, AgentGatewayErrors -2147483648, ConversationControllerAdvice -2147483648, ReviewControllerAdvice -2147483648
+ConversationController <- ConversationConcurrentWriteAdvice -2147483648, ConversationControllerAdvice -2147483648
+ConversationEntryController <- ConversationConcurrentWriteAdvice -2147483648, ConversationControllerAdvice -2147483648
+ConversationLiveController <- ConversationConcurrentWriteAdvice -2147483648, ConversationControllerAdvice -2147483648
+ConversationQuestionController <- ConversationConcurrentWriteAdvice -2147483648, ConversationControllerAdvice -2147483648
+ConversationTurnController <- AgentConcurrentWriteAdvice -2147483648, AgentGatewayErrors -2147483648, ConversationControllerAdvice -2147483648, ReviewControllerAdvice -2147483648
+FeedbackCardController <- CardCommandControllerAdvice -2147483648
+FirstAgreementController <- CheckInControllerAdvice -2147483648
+InstanceLlmSettingsController <- ModelControllerAdvice -2147483648
+LlmCallPoolAdminController <- ModelControllerAdvice -2147483648
+LlmConnectionAdminController <- ModelControllerAdvice -2147483648
+LlmModelAdminController <- ModelControllerAdvice -2147483648
+LlmProxyController <- AgentConcurrentWriteAdvice -2147483648, AgentGatewayErrors -2147483648, ConversationControllerAdvice -2147483648, ReviewControllerAdvice -2147483648
+LlmUsageAdminController <- ModelControllerAdvice -2147483648
+LlmUsageController <- ModelControllerAdvice -2147483648
+ModelAssignmentController <- ModelControllerAdvice -2147483648
+NotificationPreferencesController <- NotificationPreferencesControllerAdvice -2147483648
+OutlineCollectionAdminController <- OutlineCollectionControllerAdvice -2147483648
+OutlineConnectionAdminController <- OutlineCollectionControllerAdvice -2147483648
+OutlineWebhookController <- OutlineCollectionControllerAdvice -2147483648
+PasskeyController <- PasskeyExceptionHandler -2147483648
+PersonalAiController <- ModelControllerAdvice -2147483648
+ResultAdmissionController <- AgentConcurrentWriteAdvice -2147483648, AgentGatewayErrors -2147483648, ConversationControllerAdvice -2147483648, ReviewControllerAdvice -2147483648
+ReviewBatchController <- ReviewScheduleControllerAdvice -2147483648
+ReviewSandboxController <- AgentConcurrentWriteAdvice -2147483648, AgentGatewayErrors -2147483648, ConversationControllerAdvice -2147483648, ReviewControllerAdvice -2147483648
+ReviewScheduleController <- ReviewScheduleControllerAdvice -2147483648
+SlackChannelAdminController <- SlackChannelControllerAdvice -2147483648
+SlackInteractivityController <- SlackChannelControllerAdvice -2147483648
+SlackPersonalContextController <- SlackChannelControllerAdvice -2147483648
+SlackScopesController <- SlackChannelControllerAdvice -2147483648
+SlackUserPreferencesUserController <- SlackChannelControllerAdvice -2147483648
+SlackWorkspaceUserPreferencesController <- SlackChannelControllerAdvice -2147483648
+SyncController <- SyncControllerAdvice -2147483648
+SyncProgressController <- SyncControllerAdvice -2147483648
+TurnContextController <- AgentConcurrentWriteAdvice -2147483648, AgentGatewayErrors -2147483648, ConversationControllerAdvice -2147483648, ReviewControllerAdvice -2147483648
+WorkspaceLlmBudgetController <- ModelControllerAdvice -2147483648
+WorkspaceLlmConnectionController <- ModelControllerAdvice -2147483648
+WorkspaceLlmModelController <- ModelControllerAdvice -2147483648
+WorkspaceLlmSettingsController <- ModelControllerAdvice -2147483648

@@ -2,17 +2,17 @@ package de.tum.cit.aet.hephaestus.integration.core.webhook;
 
 import static de.tum.cit.aet.hephaestus.core.LoggingUtils.sanitizeForLog;
 
+import de.tum.cit.aet.hephaestus.connections.integration.core.spi.WebhookPublishGate;
+import de.tum.cit.aet.hephaestus.connections.integration.core.spi.WebhookSignatureVerifier;
+import de.tum.cit.aet.hephaestus.connections.integration.core.spi.WebhookSignatureVerifier.VerificationResult;
+import de.tum.cit.aet.hephaestus.connections.integration.core.spi.WebhookSignatureVerifier.WebhookRequest;
 import de.tum.cit.aet.hephaestus.core.StorableText;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.integration.core.consumer.IntegrationMessageDispatcher;
 import de.tum.cit.aet.hephaestus.integration.core.handler.ProviderEvent;
 import de.tum.cit.aet.hephaestus.integration.core.metrics.IntegrationCoreMetrics;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.integration.core.spi.SubjectKeyDeriver;
-import de.tum.cit.aet.hephaestus.integration.core.spi.WebhookPublishGate;
-import de.tum.cit.aet.hephaestus.integration.core.spi.WebhookSignatureVerifier;
-import de.tum.cit.aet.hephaestus.integration.core.spi.WebhookSignatureVerifier.VerificationResult;
-import de.tum.cit.aet.hephaestus.integration.core.spi.WebhookSignatureVerifier.WebhookRequest;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.SubjectKeyDeriver;
 import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.servlet.http.HttpServletRequest;
 import java.io.IOException;

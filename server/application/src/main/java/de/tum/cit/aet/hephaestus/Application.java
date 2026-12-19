@@ -20,7 +20,7 @@ import org.springframework.boot.mail.autoconfigure.MailSenderAutoConfiguration;
  * <p>With the {@value DatabaseMigration#PROFILE} profile active, the process migrates the database and exits
  * instead ({@link DatabaseMigration}).
  *
- * <p>{@link de.tum.cit.aet.hephaestus.notification.email.EmailTransportConfiguration} gates the
+ * <p>{@link de.tum.cit.aet.hephaestus.delivery.notification.email.EmailTransportConfiguration} gates the
  * excluded mail auto-configuration on a configured SMTP host and the server runtime role.
  */
 @SpringBootApplication(exclude = MailSenderAutoConfiguration.class)

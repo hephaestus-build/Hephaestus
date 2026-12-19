@@ -1,9 +1,7 @@
 package de.tum.cit.aet.hephaestus.integration.scm.github.commit;
 
+import de.tum.cit.aet.hephaestus.connections.integration.core.spi.AuthMode;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.integration.core.spi.AuthMode;
-import de.tum.cit.aet.hephaestus.integration.core.spi.RepositoryAvailabilityProvider;
-import de.tum.cit.aet.hephaestus.integration.core.spi.SyncTargetProvider.SyncTarget;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.commit.CommitAuthorResolver;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.commit.CommitDetailsPersister;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.commit.CommitDetailsPersister.Outcome;
@@ -15,6 +13,8 @@ import de.tum.cit.aet.hephaestus.integration.scm.domain.workdir.GitCloneUrl;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.workdir.GitRepositoryManager;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.workdir.RepositoryKey;
 import de.tum.cit.aet.hephaestus.integration.scm.github.app.GitHubAppTokenService;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.RepositoryAvailabilityProvider;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.SyncTargetProvider.SyncTarget;
 import java.util.EnumMap;
 import java.util.Map;
 import java.util.Objects;

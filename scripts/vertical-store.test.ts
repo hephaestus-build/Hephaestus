@@ -144,6 +144,19 @@ void test("unknown types, ambiguous table owners and duplicate projected entries
 	assert.throws(() => plan("pilot", conflict), /Unresolved table owner/u);
 });
 
+void test("a list cannot keep the old name of a moved type, without the marker or in a short form", () => {
+	const list = `${directory}readers.txt`;
+	for (const body of [
+		`${old} | why`,
+		`account.Reader#find`,
+		`${DEBT_MARKER}\naccount.Reader | why`,
+	]) {
+		assert.throws(() => plan("pilot", new Map(before).set(list, body)), /still names/u, body);
+	}
+	const allowed = `# ${old}\nReader#find | account.Reader read it\nworkspace.Team`;
+	assert.deepEqual(plan("pilot", new Map(before).set(list, allowed)).names.blocked, []);
+});
+
 void test("the shrink-only gate compares projected keys individually, including counts on each end", () => {
 	const projected = expected.get(reads);
 	assert.ok(projected !== undefined);
@@ -361,5 +374,27 @@ void test("a native table follows its declaration independently of the selected 
 	assert.equal(
 		pilot.names.edits.get(tableOwners)?.get(source),
 		source.replace('"other", "account"', '"other", "accounts"'),
+	);
+});
+
+void test("table reads and foreign keys follow the owner of a retired child", () => {
+	const files = new Map([
+		[`${main}conversation/package-info.java`, "@ApplicationModule\n"],
+		[`${main}conversation/Turn.java`, '@Table(name = "turn") class Turn {}'],
+		[`${main}activity/package-info.java`, "@ApplicationModule\n"],
+		[`${main}activity/Event.java`, '@Table(name = "event") class Event {}'],
+		[reads, `${DEBT_MARKER}\nactivity ${root}.activity.Event reads turn of conversation x2\n`],
+		[keys, `${DEBT_MARKER}\nfk: event (activity) -> turn (conversation)\n`],
+	]);
+	const { paths } = plan("all", files);
+	const planned = projectStores(files, paths);
+	assert.equal(
+		planned.get(reads),
+		`${DEBT_MARKER}\nwork ${root}.work.activity.Event reads turn of mentor x2\n`,
+	);
+	assert.equal(planned.get(keys), `${DEBT_MARKER}\nfk: event (work) -> turn (mentor)\n`);
+	assert.deepEqual(
+		projectStores(files, paths, () => '@NamedInterface("contract")'),
+		planned,
 	);
 });

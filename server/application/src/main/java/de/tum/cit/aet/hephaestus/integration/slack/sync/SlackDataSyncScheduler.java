@@ -1,19 +1,19 @@
 package de.tum.cit.aet.hephaestus.integration.slack.sync;
 
+import de.tum.cit.aet.hephaestus.connections.integration.core.connection.Connection;
+import de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.integration.core.connection.Connection;
-import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.integration.core.spi.SyncExecutionHandle;
-import de.tum.cit.aet.hephaestus.integration.core.sync.SyncJobConflictException;
-import de.tum.cit.aet.hephaestus.integration.core.sync.SyncJobRequest;
-import de.tum.cit.aet.hephaestus.integration.core.sync.SyncJobService;
-import de.tum.cit.aet.hephaestus.integration.core.sync.SyncJobTrigger;
-import de.tum.cit.aet.hephaestus.integration.core.sync.SyncJobType;
 import de.tum.cit.aet.hephaestus.integration.slack.channel.SlackChannelConsentService;
 import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.integration.slack.sync.status.SlackIntegrationSyncRunner;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.SyncExecutionHandle;
+import de.tum.cit.aet.hephaestus.work.integration.core.sync.SyncJobConflictException;
+import de.tum.cit.aet.hephaestus.work.integration.core.sync.SyncJobRequest;
+import de.tum.cit.aet.hephaestus.work.integration.core.sync.SyncJobService;
+import de.tum.cit.aet.hephaestus.work.integration.core.sync.SyncJobTrigger;
+import de.tum.cit.aet.hephaestus.work.integration.core.sync.SyncJobType;
 import jakarta.annotation.PreDestroy;
 import java.util.List;
 import java.util.Optional;

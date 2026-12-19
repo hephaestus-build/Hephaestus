@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.architecture;
 
-import de.tum.cit.aet.hephaestus.workspace.Workspace;
-import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
-import de.tum.cit.aet.hephaestus.workspace.context.PersonalAllowed;
-import de.tum.cit.aet.hephaestus.workspace.context.TeamOnly;
-import de.tum.cit.aet.hephaestus.workspace.context.WorkspaceScopedController;
+import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.workspaces.context.PersonalAllowed;
+import de.tum.cit.aet.hephaestus.workspaces.context.TeamOnly;
+import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceScopedController;
 import java.util.Optional;
 
 /** What {@code WorkspaceKindArchitectureTest} must refuse. The controllers map no route, and nothing calls the reader. */

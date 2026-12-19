@@ -1,14 +1,14 @@
 package de.tum.cit.aet.hephaestus.integration.scm.workspace.adapter;
 
+import de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.core.event.RepositoryMonitoringChangedEvent;
 import de.tum.cit.aet.hephaestus.core.event.RepositoryWithdrawnFromWorkspaceEvent;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredRepositoryRemovals;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.workspace.WorkspaceRepositoryMonitorService;
-import de.tum.cit.aet.hephaestus.workspace.spi.RepositoryMonitorCommands;
-import de.tum.cit.aet.hephaestus.workspace.spi.RepositoryMonitorSources;
+import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryMonitorCommands;
+import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryMonitorSources;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;

@@ -8,9 +8,9 @@ import { test } from "node:test";
 import { environmentWithoutGitRepository } from "./lib/git-environment.ts";
 import { completeHeaders, rewrite } from "./vertical-rewrite.ts";
 import { movedTree, writeChanges } from "./vertical-trees.ts";
-import { headerRecipe } from "./verticals/headers.ts";
+import { headerRecipe, sortImports } from "./verticals/headers.ts";
 import { inventory } from "./verticals/persistence.ts";
-import { classify, plan, recipe, root, typeName } from "./verticals/plan.ts";
+import { classify, plan, recipe, root, typeName, unmatchedRules } from "./verticals/plan.ts";
 import { prove } from "./verticals/proof.ts";
 import { javadocLinks } from "./verticals/references.ts";
 
@@ -48,6 +48,79 @@ const before = new Map([
 ]);
 const move = plan("accounts", before);
 
+const withImports = (...imports: string[]) =>
+	`package a;\n\n${imports.join("\n")}\n\nclass Report {\n\tString text = "import z.Last;";\n}\n`;
+
+void test("the imports of a moved class take the order that the format check expects", () => {
+	assert.equal(
+		sortImports(
+			withImports(
+				"import b.Person.Name;",
+				"import static c.Rows.all;",
+				"",
+				"import b.Person;",
+				"import a.Api;",
+			),
+		),
+		withImports(
+			"import static c.Rows.all;",
+			"",
+			"import a.Api;",
+			"import b.Person;",
+			"import b.Person.Name;",
+		),
+	);
+	for (const plain of [
+		"package a;\n\nclass Plain {}\n",
+		'package a;\n\nclass Plain {\n\tString text = """\nimport b.B;\nimport a.A;\n""";\n}\n',
+	]) {
+		assert.equal(sortImports(plain), plain);
+	}
+});
+
+void test("the inventory names the mapping rules that match no file", () => {
+	const rule = "java:integration/submission/adapter/TeamCitationVerifier.java -> owner:reviews";
+	const count = (files: string[]) =>
+		unmatchedRules(files).filter((line) => line.endsWith(` ${rule}`)).length;
+	assert.equal(count([]), 1);
+	assert.equal(count([`${java}integration/submission/adapter/TeamCitationVerifier.java`]), 0);
+	assert.equal(count([`${java}integration/submission/adapter/Renamed.java`]), 1);
+});
+
+void test("practice definitions, team decisions and item capabilities stay with their owners", () => {
+	assert.equal(classify("java", "practices/spi/PracticeLevel.java"), "owner:practices");
+	assert.equal(classify("java", "practices/spi/ReviewedByKind.java"), "owner:practices");
+	assert.equal(classify("java", "integration/core/spi/DecisionState.java"), "owner:workspaces");
+	assert.equal(classify("java", "integration/core/spi/CopyCapability.java"), "owner:work");
+	assert.equal(classify("java", "integration/core/spi/CopyReceipt.java"), "owner:delivery");
+	assert.equal(classify("java", "workspace/context/WorkspaceContext.java"), "owner:workspaces");
+	assert.equal(
+		classify("test", "workspace/context/WorkspaceContextFilterHostTest.java"),
+		"owner:workspaces",
+	);
+});
+
+void test("review admission owns trial limits and reports while Calibration requests trials", () => {
+	assert.equal(classify("java", "practices/review/PracticeTrialProperties.java"), "owner:reviews");
+	assert.equal(classify("java", "practices/review/report/TrialReport.java"), "owner:reviews");
+	assert.equal(classify("java", "practices/review/PracticeTrialService.java"), "owner:calibration");
+});
+
+void test("Work describes item capabilities and Workspaces keeps the repository reader proof", () => {
+	for (const type of [
+		"ReviewCapabilities",
+		"ReviewLimitation",
+		"ReviewStateDimension",
+		"ReviewStateValue",
+	]) {
+		assert.equal(classify("java", `integration/core/spi/${type}.java`), "owner:work");
+	}
+	for (const type of ["ProofReason", "ProofState"]) {
+		assert.equal(classify("java", `integration/core/spi/${type}.java`), "owner:workspaces");
+	}
+	assert.equal(classify("java", "integration/core/spi/ReviewRequestReason.java"), "owner:work");
+});
+
 void test("the longest matching rule owns a file, with test overrides and no wildcard descent", () => {
 	assert.equal(classify("java", "core/auth/User.java"), "owner:accounts");
 	assert.equal(classify("test", "architecture/User.java"), "shared:test-harness");
@@ -61,17 +134,14 @@ void test("the longest matching rule owns a file, with test overrides and no wil
 	);
 	assert.equal(
 		classify("java", "integration/core/connection/IdentityProviderType.java"),
-		"owner:connections",
+		"shared:integration-framework",
 	);
 	assert.equal(classify("java", "integration/core/connection/Neighbor.java"), "owner:connections");
 	assert.equal(
 		classify("test", "practices/feedback/FeedbackAdmissionReasonsTest.java"),
-		"owner:delivery",
+		"owner:mentor",
 	);
-	assert.equal(
-		classify("java", "practices/feedback/FeedbackDeliveryPolicy.java"),
-		"owner:delivery",
-	);
+	assert.equal(classify("java", "practices/feedback/FeedbackDeliveryPolicy.java"), "owner:mentor");
 	for (const suffix of ["", "s", "Facts", "Stage"]) {
 		assert.equal(classify("java", `practices/spi/FeedbackCheck${suffix}.java`), "owner:mentor");
 	}
@@ -189,6 +259,39 @@ void test("removing an unused dependency removes only its line and leaves no spa
 	assert.match(check().join(""), /^review /u);
 	after.set(moduleFile, clean.replace('    "accounts",', '    \n    "accounts",'));
 	assert.match(check().join(""), /^unexpected /u);
+});
+
+void test("a file that the recipe's parser skips still imports a sibling that left its package", () => {
+	const proxy = `${java}agent/proxy/`;
+	const token = `package ${root}.agent.proxy;\n\nimport java.util.Set;\n\n/** Unlike Relay, a Token is checked. */\nclass Token { Identity identity; Set<String> scopes; }\n`;
+	const files = new Map([
+		[`${proxy}Token.java`, token],
+		[`${proxy}Identity.java`, `package ${root}.agent.proxy;\n\npublic record Identity() {}\n`],
+		[`${proxy}Relay.java`, `package ${root}.agent.proxy;\n\nclass Relay {}\n`],
+	]);
+	const types = new Map([
+		[`${root}.agent.proxy.Token`, `${root}.aimodels.agent.proxy.Token`],
+		[`${root}.agent.proxy.Identity`, `${root}.agentruns.agent.proxy.Identity`],
+		[`${root}.agent.proxy.Relay`, `${root}.reviews.agent.proxy.Relay`],
+	]);
+	const paths = new Map(
+		[...files.keys()].map((file) => {
+			const name = file.slice(java.length, -".java".length).replaceAll("/", ".");
+			const target = types.get(`${root}.${name}`) ?? "";
+			return [file, `${java}${target.slice(root.length + 1).replaceAll(".", "/")}.java`] as const;
+		}),
+	);
+	const split = { ...move, types, paths, bindings: new Map<string, string>() };
+	const { yaml } = headerRecipe(new Map([[`${proxy}Token.java`, token]]), split, files);
+	assert.match(yaml, /import [\w.]+\.agentruns\.agent\.proxy\.Identity;/u);
+	// A comment names no type, and the existing import needs no second one.
+	assert.doesNotMatch(yaml, /import [\w.]+\.(?:Relay|Set);/u);
+	// Nothing is added when the parser already wrote the import.
+	const written = token
+		.replace("agent.proxy;", "aimodels.agent.proxy;")
+		.replace("import java", `import ${root}.agentruns.agent.proxy.Identity;\nimport java`);
+	const done = new Map([[paths.get(`${proxy}Token.java`) ?? "", written]]);
+	assert.equal(headerRecipe(done, split, files).sources.size, 0);
 });
 
 void test("the header recipe only encodes changed imports even for large callers", () => {
@@ -593,7 +696,7 @@ void test("a split retains the source interface and a repeat does not replace ge
 			`${java}practices/spi/package-info.java`,
 			`@NamedInterface("spi")\npackage ${root}.practices.spi;\n`,
 		],
-		[`${java}practices/spi/PracticeScriptRun.java`, ""],
+		[`${java}practices/spi/PracticeLevel.java`, ""],
 		[`${java}practices/spi/Review.java`, ""],
 		[`${java}practices/spi/FeedbackCheck.java`, ""],
 	]);

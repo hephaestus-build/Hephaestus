@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.mentor.adapter;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.conversation.spi.AnswerSourceKind;
+import de.tum.cit.aet.hephaestus.mentor.conversation.spi.AnswerSourceKind;
 import de.tum.cit.aet.hephaestus.mentor.spi.BasisKind;
 import java.util.EnumMap;
 import java.util.Map;

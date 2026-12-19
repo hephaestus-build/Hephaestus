@@ -1,6 +1,7 @@
 import path from "node:path";
 import { stringify } from "yaml";
-import { type Move, packageName, projectPath, type Sources } from "./plan.ts";
+import { projectedDescriptor } from "./nested.ts";
+import { type Move, packageName, projectPath, type Sources, typeName } from "./plan.ts";
 
 function header(source: string) {
 	return (
@@ -42,6 +43,61 @@ function redundantImport(
 	);
 }
 
+// A moved type changes its place in the order. The order is the one that Spotless checks, so a feature branch and the
+// formatted move differ only where the feature changed an import.
+export function sortImports(source: string) {
+	const start = /^package [\w.]+;\n/mu.exec(source);
+	const first = source.search(/^import /mu);
+	// A text block can hold import lines, so the imports must directly follow the package.
+	const gap = start === null ? "" : source.slice(start.index + start[0].length, first);
+	const block = /^(?:import (?:static )?[\w.$*]+;\n(?:[\t ]*\n)*)+/u.exec(
+		first === -1 || /[{"]/u.test(gap) ? "" : source.slice(first),
+	)?.[0];
+	if (block === undefined) {
+		return source;
+	}
+	const lines = [...new Set(imports(block))]
+		.map((line) => line.slice(0, -1))
+		.toSorted()
+		.map((line) => `${line};`);
+	const groups = [true, false]
+		.map((statics) => lines.filter((line) => line.startsWith("import static ") === statics))
+		.filter((group) => group.length > 0);
+	const sorted = groups.map((group) => `${group.join("\n")}\n`).join("\n");
+	return source.replace(
+		block,
+		() => sorted + (/\n(?<gap>(?:[\t ]*\n)*)$/u.exec(block)?.groups?.gap ?? ""),
+	);
+}
+
+// A class can name another class of its package without an import. The import is
+// necessary when the two go to different packages. OpenRewrite adds it, but not
+// in a file that its parser skips.
+function splitSiblings(
+	input: string,
+	original: string,
+	pkg: string,
+	declared: ReadonlySet<string>,
+	move: Move,
+) {
+	const declaration = header(input);
+	const named = new Set(
+		imports(declaration).map((line) => /(?<name>\w+);$/u.exec(line)?.groups?.name),
+	);
+	const code = input
+		.replace(declaration, "")
+		.replaceAll(/"""[\s\S]*?"""|"(?:[^"\\\n]|\\.)*"|\/\*[\s\S]*?\*\/|\/\/[^\n]*/gu, "");
+	const siblings: string[] = [];
+	for (const simple of new Set(code.match(/(?<![\w$.])[A-Z]\w*/gu))) {
+		const old = `${packageName(original)}.${simple}`;
+		const target = move.types.get(old) ?? old;
+		if (declared.has(old) && !named.has(simple) && target !== `${pkg}.${simple}`) {
+			siblings.push(`import ${target};`);
+		}
+	}
+	return siblings;
+}
+
 // ChangeType can import a transitive type or drop a static or Javadoc import.
 // Retain the input bindings, including nested types. An added type from the
 // recipe can only be necessary if it used to be a sibling of the caller.
@@ -53,6 +109,9 @@ export function headerRecipe(result: Sources, move: Move, before: Sources) {
 	const recipeList: Record<string, object>[] = [];
 	const originals = new Map([...move.paths].map(([from, to]) => [to, from]));
 	const origins = new Map([...move.types, ...move.bindings].map(([from, to]) => [to, from]));
+	const declared = new Set(
+		[...before.keys()].filter((file) => file.endsWith(".java")).map(typeName),
+	);
 	for (const [file, source] of result) {
 		if (!file.endsWith(".java")) {
 			continue;
@@ -82,7 +141,10 @@ export function headerRecipe(result: Sources, move: Move, before: Sources) {
 			continue;
 		}
 		const remap = (line: string) => line.replace(outerType, (name) => move.types.get(name) ?? name);
-		const required = new Set(imports(header(input)).map(remap));
+		const required = new Set([
+			...imports(header(projectedDescriptor(original, input, move.paths))).map(remap),
+			...splitSiblings(input, original, pkg, declared, move),
+		]);
 		// Avoid repeating entire import blocks in the recipe. A large move can
 		// otherwise exceed the YAML reader's document limit. Anchor each change
 		// to the declaration so an import in a text block stays untouched.

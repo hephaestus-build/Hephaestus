@@ -8,7 +8,7 @@ import static org.mockito.Mockito.withSettings;
 import de.tum.cit.aet.hephaestus.core.exception.ThrownTypeFirstExceptionResolver.Handlers;
 import de.tum.cit.aet.hephaestus.testconfig.ApplicationClasses;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.workspace.context.WorkspaceScopedWebMvcConfiguration;
+import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceScopedWebMvcConfiguration;
 import java.lang.reflect.Method;
 import java.time.Duration;
 import java.util.ArrayList;

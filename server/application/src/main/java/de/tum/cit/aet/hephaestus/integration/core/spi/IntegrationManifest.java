@@ -1,5 +1,9 @@
 package de.tum.cit.aet.hephaestus.integration.core.spi;
 
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.CopyCapability;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.ItemDescriptor;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.ItemEventName;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.ItemKind;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;

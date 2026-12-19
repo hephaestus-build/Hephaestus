@@ -87,6 +87,157 @@ export function architectureReference(
 	pkg: string,
 	move: Names,
 ) {
+	return (
+		projectedReference(file, source, text, index, pkg, move) ??
+		exactPattern(move, text, pkg, source.slice(0, index))
+	);
+}
+
+const packageOf = (type: string) => type.slice(0, type.lastIndexOf("."));
+
+// Null if the pattern has no fixed package, for example because it joins a slice or a set to one.
+function matcher(root: string, key: string, before: string) {
+	const open = key.endsWith("..");
+	const name = open ? key.slice(0, -2) : key;
+	if (/^\.\.\w+(?:\.\w+)*$/u.test(name)) {
+		const suffix = name.slice(1);
+		return (pkg: string) => (open ? `.${pkg}.`.includes(`${suffix}.`) : pkg.endsWith(suffix));
+	}
+	const relative = name.startsWith(".") && before.endsWith("BASE_PACKAGE + ");
+	const pkg = relative ? root + name : name;
+	if (!pkg.startsWith(`${root}.`) || !/^\w+(?:\.\w+)*$/u.test(pkg)) {
+		return null;
+	}
+	return (other: string) => within(other, pkg);
+}
+
+export interface Matches {
+	readonly gained: number;
+	readonly lost: number;
+}
+
+// A package that stays can receive classes, and then a rule or an exemption covers more than before.
+// Null if the pattern is more than one package name.
+export function changedMatches(
+	move: Names,
+	text: string,
+	edited: string,
+	before: string,
+): Matches | null {
+	const old = matcher(move.root, text.slice(1, -1), before);
+	const next = matcher(move.root, edited.slice(1, -1), before);
+	if (old === null || next === null) {
+		return null;
+	}
+	let gained = 0;
+	let lost = 0;
+	const moves = [...move.types, ...[...move.unchanged].map((type) => [type, type] as const)];
+	for (const [from, to] of moves) {
+		const was = old(packageOf(from));
+		const is = next(packageOf(to));
+		gained += Number(is && !was);
+		lost += Number(was && !is);
+	}
+	return { gained, lost };
+}
+
+// Whether a slice, a set, a wildcard segment, an escaped expression or a joined prefix names a package that
+// moves. The plan cannot read these patterns.
+export function namesMovedPackage(
+	root: string,
+	text: string,
+	exists: (name: string) => boolean,
+	moves: (name: string) => boolean,
+) {
+	const key = text.slice(1, -1).replaceAll(String.raw`\\.`, ".");
+	if (!/[()[\]|*]|\.\.|^\.|\.$/u.test(key) || /\s/u.test(key)) {
+		return false;
+	}
+	for (const [name] of key.replaceAll(`${root}.`, ".").matchAll(/[a-z]\w*(?:\.[a-z]\w*)*/gu)) {
+		let pkg = `${root}.${name}`;
+		while (pkg !== root && !exists(pkg)) {
+			pkg = pkg.slice(0, pkg.lastIndexOf("."));
+		}
+		if (pkg !== root && moves(pkg)) {
+			return true;
+		}
+	}
+	return false;
+}
+
+// A destination package can also receive classes that the pattern never matched.
+// List the packages that hold exactly the classes matched before the move. Refuse
+// a package that mixes them with other classes, because no pattern can split it.
+function exactPattern(move: Names, text: string, pkg: string, before: string) {
+	const key = text.slice(1, -1);
+	const short = pkg.slice(move.root.length + 1);
+	const wildcard = key === `..${short}..` || key === `..${short}`;
+	const relative = key === `.${short}..` && before.endsWith("BASE_PACKAGE + ");
+	if (!wildcard && !relative && key !== `${pkg}..`) {
+		return;
+	}
+	const open = key.endsWith("..");
+	const matches = (name: string) => {
+		if (!wildcard) {
+			return within(name, pkg);
+		}
+		return open ? `.${name}.`.includes(`.${short}.`) : name.endsWith(`.${short}`);
+	};
+	const inside = new Set<string>();
+	const outside = new Set<string>();
+	for (const type of move.unchanged) {
+		(matches(packageOf(type)) ? inside : outside).add(packageOf(type));
+	}
+	for (const [from, to] of move.types) {
+		(matches(packageOf(from)) ? inside : outside).add(packageOf(to));
+	}
+	if (
+		inside.size === 0 ||
+		[...inside].some((name) => outside.has(name)) ||
+		(wildcard && [...outside].some(matches))
+	) {
+		return;
+	}
+	const remaining = wildcard ? [...inside].filter((name) => !matches(name)) : [...inside];
+	if (remaining.length === 0) {
+		return { from: text, to: text };
+	}
+	const arms = open ? cover(move.root, remaining, [...outside]) : remaining.toSorted();
+	if (wildcard) {
+		return { from: text, to: `"[${[key, ...arms].join("|")}]"` };
+	}
+	const names = arms.map((arm) => arm.slice(move.root.length + 1));
+	return { from: text, to: text.replace(`${short}..`, `[${names.join("|")}]`) };
+}
+
+// Use a whole branch where it holds no other class, and a single package elsewhere.
+function cover(branch: string, inside: string[], outside: string[]): string[] {
+	const names = inside.filter((name) => within(name, branch));
+	if (names.length === 0) {
+		return [];
+	}
+	if (!outside.some((name) => within(name, branch))) {
+		return [`${branch}..`];
+	}
+	const children = new Set(
+		names
+			.filter((name) => name !== branch)
+			.map((name) => `${branch}.${name.slice(branch.length + 1).split(".")[0] ?? ""}`),
+	);
+	return [
+		...(names.includes(branch) ? [branch] : []),
+		...[...children].toSorted().flatMap((child) => cover(child, names, outside)),
+	];
+}
+
+function projectedReference(
+	file: string,
+	source: string,
+	text: string,
+	index: number,
+	pkg: string,
+	move: Names,
+) {
 	const key = text.slice(1, -1);
 	const before = source.slice(0, index);
 	const keep = { from: text, to: text };
@@ -457,6 +608,10 @@ export function architectureLiteral(
 		return true;
 	}
 	const composer = file.endsWith("/WorkPlaceComposerBoundaryArchTest.java");
+	const workPlace = composer || file.endsWith("/WorkPlaceDecisionArchitectureTest.java");
+	if (workPlace && composerScope(source, key, before, text, move, record)) {
+		return true;
+	}
 	const mentor = file.endsWith("/MentorCoreArchTest.java");
 	if (mentor && key === ".conversation" && before.endsWith("CONVERSATION = BASE_PACKAGE + ")) {
 		return conversationScope(source, move, text, record);
@@ -467,7 +622,7 @@ export function architectureLiteral(
 	) {
 		return mentorScope(source, move, composer, record);
 	}
-	if (!composer && !file.endsWith("/WorkPlaceDecisionArchitectureTest.java")) {
+	if (!workPlace) {
 		return false;
 	}
 	const constant =
@@ -481,6 +636,48 @@ export function architectureLiteral(
 }
 
 type RecordEdit = (from?: string, to?: string) => void;
+
+function composerScope(
+	source: string,
+	key: string,
+	before: string,
+	text: string,
+	move: Names,
+	record: RecordEdit,
+) {
+	if (!before.endsWith("COMPOSER = BASE_PACKAGE + ") || !/^\.agent\.composer\.?$/u.test(key)) {
+		return false;
+	}
+	const target = unnamedOutliers(source, move, `${move.root}.agent.composer`);
+	if (target === undefined) {
+		record();
+	} else {
+		record(text, text.replace("agent.composer", target.slice(move.root.length + 1)));
+	}
+	return true;
+}
+
+// The constant can follow the package when every class that the test names goes
+// to one destination. A class that leaves for another owner must not be named.
+function unnamedOutliers(source: string, move: Names, pkg: string) {
+	const named = new Set<string>();
+	for (const [from, to] of move.types) {
+		const name = from.slice(pkg.length + 1);
+		if (
+			within(from, pkg) &&
+			new RegExp(String.raw`\b${name.split(".")[0] ?? ""}\b`, "u").test(source)
+		) {
+			if (!to.endsWith(`.${name}`)) {
+				return;
+			}
+			named.add(to.slice(0, -name.length - 1));
+		}
+	}
+	const [target] = named;
+	return named.size === 1 && ![...move.unchanged].some((type) => within(type, pkg))
+		? target
+		: undefined;
+}
 
 function singlePattern(key: string, before: string, text: string, move: Names, record: RecordEdit) {
 	// The single-destination lookup cannot see wildcard matches in other

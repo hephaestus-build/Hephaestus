@@ -37,12 +37,10 @@
  * <h2>Module boundaries</h2>
  *
  * <ul>
- *   <li>Cross-module consumers reach {@code core.auth} only through the {@code core.auth.spi} named
- *       interface ({@code auth-spi}) — never {@code domain}. {@code workspace}, {@code
- *       notification}, and {@code integration.*} all depend on {@code spi} bean ports ({@code
- *       AccountIdentityQuery}, {@code AccountPreferencesQuery}, {@code AccountMembershipQuery}).
- *   <li>{@code core.auth} does <em>not</em> depend on {@code workspace} or {@code integration.*}
- *       directly. Login {@code ClientRegistration}s are built from the {@code core.auth.provider}
+ *   <li>Another module never uses {@code domain}. It uses the bean ports in {@code spi}, such as {@code
+ *       AccountIdentityQuery}, {@code AccountPreferencesQuery} and {@code AccountMembershipQuery}.
+ *   <li>This package does <em>not</em> depend on {@code workspaces} or on a provider adapter.
+ *       Login {@code ClientRegistration}s are built from the {@code provider}
  *       store and exposed via the {@code IdentityProviderCatalog}/{@code GitProviderRegistry} SPI
  *       ports implemented in {@code integration.identity.connect}.
  *   <li>ArchUnit ({@code NoKeycloakImportTest}) forbids any {@code org.keycloak.*} import. {@code
@@ -52,9 +50,8 @@
  *
  * <p>See ADR 0017 for the full rationale.
  *
- * <p><b>Modulith:</b> {@code core.auth} is part of the {@code core} application module (like {@code
- * core.security}, {@code core.tenancy}); it is not a nested module. Cross-module consumers reach it
- * only through the {@code core.auth.spi} named interface ({@code auth-spi}).
+ * <p><b>Modulith:</b> this package is part of the {@code accounts} module. Another module reaches it only through a
+ * named interface of that module, such as {@code accounts::auth-spi}.
  */
 @org.jspecify.annotations.NullMarked
 package de.tum.cit.aet.hephaestus.accounts.core.auth;

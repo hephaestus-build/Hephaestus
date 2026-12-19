@@ -2,7 +2,7 @@ import { globSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync }
 import path from "node:path";
 
 import { run } from "./lib/process.ts";
-import { headerRecipe } from "./verticals/headers.ts";
+import { headerRecipe, sortImports } from "./verticals/headers.ts";
 import { repositoryPath } from "./verticals/paths.ts";
 import { application, type Move, projectPath, recipe, type Sources } from "./verticals/plan.ts";
 import { javadocLinks } from "./verticals/references.ts";
@@ -64,7 +64,10 @@ async function apply(files: Sources, move: Move, yaml: string, includeResources:
 
 export async function rewrite(files: Sources, move: Move) {
 	const result = await apply(files, move, recipe(move), true);
-	return completeHeaders(result, move, files);
+	const complete = await completeHeaders(result, move, files);
+	return new Map(
+		[...complete].map(([file, body]) => [file, file.endsWith(".java") ? sortImports(body) : body]),
+	);
 }
 
 export async function completeHeaders(result: Map<string, string>, move: Move, before: Sources) {

@@ -405,7 +405,7 @@ jobs:
         background: true
         env:
           IMAGE: ghcr.io/hephaestus-build/agent@${{ steps.retag.outputs.agent-digest }}
-          LAYOUT: server/application/src/main/java/de/tum/cit/aet/hephaestus/agent/runtime/SandboxLayout.java
+          LAYOUT: server/application/src/main/java/de/tum/cit/aet/hephaestus/agentruns/runtime/SandboxLayout.java
         run: |
           set -euo pipefail
           node scripts/pull-images.ts "$IMAGE"

@@ -25,7 +25,7 @@ class HandlerArchitectureTest extends HephaestusArchitectureTest {
         void spiShouldNotDependOnSpring() {
             noClasses()
                     .that()
-                    .resideInAPackage("..agent.handler.spi..")
+                    .resideInAPackage("..reviews.agent.handler.spi..")
                     .should()
                     .dependOnClassesThat()
                     .resideInAPackage("org.springframework..")
@@ -37,7 +37,7 @@ class HandlerArchitectureTest extends HephaestusArchitectureTest {
         void spiShouldNotDependOnHandlerImpl() {
             noClasses()
                     .that()
-                    .resideInAPackage("..agent.handler.spi..")
+                    .resideInAPackage("..reviews.agent.handler.spi..")
                     .should()
                     .dependOnClassesThat()
                     .resideInAPackage("..agent.handler")
@@ -56,7 +56,7 @@ class HandlerArchitectureTest extends HephaestusArchitectureTest {
                     .resideInAPackage("..agent.handler..")
                     .should()
                     .dependOnClassesThat()
-                    .resideInAPackage("..agent.sandbox.kubernetes..")
+                    .resideInAPackage("..agentruns.sandbox.kubernetes..")
                     .because("Handlers prepare context but never interact with Kubernetes directly")
                     .check(classes);
         }
@@ -68,7 +68,7 @@ class HandlerArchitectureTest extends HephaestusArchitectureTest {
                     .resideInAPackage("..agent.handler..")
                     .should()
                     .dependOnClassesThat()
-                    .resideInAPackage("..agent.practice..")
+                    .resideInAPackage("[..agent.practice..|de.tum.cit.aet.hephaestus.agentruns.practice..]")
                     .because("Handlers and the practice agent are independent modules — the executor bridges them")
                     .check(classes);
         }

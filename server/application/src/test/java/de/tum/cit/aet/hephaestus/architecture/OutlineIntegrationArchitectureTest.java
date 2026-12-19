@@ -46,7 +46,7 @@ class OutlineIntegrationArchitectureTest extends HephaestusArchitectureTest {
                     @Override
                     public void check(JavaClass javaClass, ConditionEvents events) {
                         boolean workspaceScoped = javaClass.isAnnotatedWith(
-                                "de.tum.cit.aet.hephaestus.workspace.context.WorkspaceScopedController");
+                                "de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceScopedController");
                         boolean hiddenReceiver = javaClass.isAnnotatedWith("io.swagger.v3.oas.annotations.Hidden");
                         if (!workspaceScoped && !hiddenReceiver) {
                             events.add(SimpleConditionEvent.violated(

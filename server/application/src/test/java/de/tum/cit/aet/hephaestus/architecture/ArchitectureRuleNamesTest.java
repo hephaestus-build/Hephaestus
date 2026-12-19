@@ -17,9 +17,12 @@ import com.tngtech.archunit.core.domain.PackageMatcher;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
@@ -32,6 +35,14 @@ import org.junit.jupiter.api.Test;
  */
 class ArchitectureRuleNamesTest extends HephaestusArchitectureTest {
     private static final Path RULES = Path.of("src/test/java/de/tum/cit/aet/hephaestus/architecture");
+
+    /**
+     * A rule that held for a whole module before the ten-owner move lists that module's packages one by one. These
+     * packages came from another module, so the rule did not cover them.
+     */
+    private static final Map<String, Set<String>> FROM_ANOTHER_MODULE = Map.of(
+            "agentruns", Set.of("integration", "practices"),
+            "workspaces", Set.of("integration", "practices", "project", "team"));
 
     @Test
     void shouldNameOnlyPackagesThatExist() throws IOException {
@@ -46,6 +57,41 @@ class ArchitectureRuleNamesTest extends HephaestusArchitectureTest {
                 .as("Package patterns in architecture rules that match no production package. Name the module that"
                         + " exists, or delete the rule")
                 .isEmpty();
+    }
+
+    @Test
+    void shouldCoverEachNewPackageOfAModuleThatARuleListsByPackage() throws IOException {
+        Set<String> packages = productionPackages();
+        var uncovered = new TreeSet<String>();
+        var listed = new TreeSet<String>();
+        for (CompilationUnitTree unit : parse(ruleSources())) {
+            for (String literal : literals(unit)) {
+                for (String module : FROM_ANOTHER_MODULE.keySet()) {
+                    if (listedPackages(literal, module).size() < 2) continue;
+                    listed.add(module);
+                    uncoveredPackages(literal, module, packages)
+                            .forEach(name -> uncovered.add(file(unit) + ": " + module + "." + name));
+                }
+            }
+        }
+        assertThat(uncovered)
+                .as("Add the new package to the rule that lists the packages of its module")
+                .isEmpty();
+        assertThat(listed)
+                .as("No rule lists the packages of a module. Remove it from FROM_ANOTHER_MODULE")
+                .containsExactlyInAnyOrderElementsOf(FROM_ANOTHER_MODULE.keySet());
+    }
+
+    @Test
+    void shouldReportAPackageThatAListOfPackagesLeavesOut() {
+        String rule = BASE_PACKAGE + ".[agentruns|agentruns.run..|agentruns.job..]";
+        var packages = Set.of(
+                BASE_PACKAGE + ".agentruns",
+                BASE_PACKAGE + ".agentruns.run.lease",
+                BASE_PACKAGE + ".agentruns.job",
+                BASE_PACKAGE + ".agentruns.practices.spi",
+                BASE_PACKAGE + ".agentruns.dispatch");
+        assertThat(uncoveredPackages(rule, "agentruns", packages)).containsExactly("dispatch");
     }
 
     @Test
@@ -143,6 +189,38 @@ class ArchitectureRuleNamesTest extends HephaestusArchitectureTest {
             }
         }.scan(unit, null);
         return named;
+    }
+
+    private static Set<String> uncoveredPackages(String literal, String module, Set<String> packages) {
+        String base = BASE_PACKAGE + "." + module + ".";
+        var uncovered = packages.stream()
+                .filter(name -> name.startsWith(base))
+                .map(name -> name.substring(base.length()).replaceFirst("\\..*", ""))
+                .collect(Collectors.toCollection(TreeSet::new));
+        uncovered.removeAll(FROM_ANOTHER_MODULE.get(module));
+        uncovered.removeAll(listedPackages(literal, module));
+        return uncovered;
+    }
+
+    /** The packages of a module that a pattern names with their subpackages, such as {@code agentruns.run..}. */
+    private static Set<String> listedPackages(String literal, String module) {
+        return Pattern.compile("(?<![a-z])" + module + "\\.([a-z]+)\\.\\.")
+                .matcher(literal)
+                .results()
+                .map(match -> match.group(1))
+                .collect(Collectors.toSet());
+    }
+
+    private static List<String> literals(CompilationUnitTree unit) {
+        var literals = new ArrayList<String>();
+        new TreeScanner<Void, Void>() {
+            @Override
+            public Void visitLiteral(LiteralTree node, Void unused) {
+                if (node.getValue() instanceof String text) literals.add(text);
+                return super.visitLiteral(node, null);
+            }
+        }.scan(unit, null);
+        return literals;
     }
 
     private static boolean allowsEmpty(CompilationUnitTree unit) {

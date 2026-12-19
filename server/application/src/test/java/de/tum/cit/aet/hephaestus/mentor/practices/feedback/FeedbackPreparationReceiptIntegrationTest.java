@@ -1,0 +1,2118 @@
+package de.tum.cit.aet.hephaestus.mentor.practices.feedback;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowableOfType;
+import static org.assertj.core.api.Assertions.tuple;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.core.mcp.McpTool;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonCopyIdentity;
+import de.tum.cit.aet.hephaestus.core.provenance.ProvenanceRecord;
+import de.tum.cit.aet.hephaestus.core.provenance.ProvenanceVerifier;
+import de.tum.cit.aet.hephaestus.core.time.TimeRangeFilterParams;
+import de.tum.cit.aet.hephaestus.delivery.practices.spi.FeedbackCopyInput;
+import de.tum.cit.aet.hephaestus.delivery.practices.spi.FeedbackCopyKind;
+import de.tum.cit.aet.hephaestus.delivery.practices.spi.FeedbackCopyState;
+import de.tum.cit.aet.hephaestus.delivery.practices.spi.OnWorkCopyDeadline;
+import de.tum.cit.aet.hephaestus.integration.core.framework.RegisteredItemLabels;
+import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.mentor.agent.composer.FeedbackPackageFixtures;
+import de.tum.cit.aet.hephaestus.mentor.agent.handler.FeedbackDraftBuilder;
+import de.tum.cit.aet.hephaestus.mentor.agent.handler.composition.FeedbackPackage;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnRunRows;
+import de.tum.cit.aet.hephaestus.mentor.practices.feedback.decision.FeedbackContentDigest;
+import de.tum.cit.aet.hephaestus.mentor.practices.feedback.delivery.PracticePageFeedbackRouter;
+import de.tum.cit.aet.hephaestus.mentor.practices.feedback.dto.FeedbackResponseDTO;
+import de.tum.cit.aet.hephaestus.mentor.practices.feedback.page.PracticePageFeedbackService;
+import de.tum.cit.aet.hephaestus.mentor.practices.feedback.page.dto.PracticePageFeedbackDTO;
+import de.tum.cit.aet.hephaestus.mentor.practices.feedback.response.FeedbackResponse;
+import de.tum.cit.aet.hephaestus.mentor.practices.feedback.text.ComposedFeedback;
+import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackBasisInput;
+import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackCheck;
+import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackCheckFacts;
+import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackCheckStage;
+import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackClosedBy;
+import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackCompositionTrace;
+import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackDraft;
+import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackIds;
+import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackResolution;
+import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackState;
+import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackStopReason;
+import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackStore.PageAnswerWindow;
+import de.tum.cit.aet.hephaestus.mentor.practices.spi.OnWorkFeedback;
+import de.tum.cit.aet.hephaestus.mentor.practices.spi.PreparedFeedback;
+import de.tum.cit.aet.hephaestus.mentor.practices.spi.PrivateFeedbackProgress;
+import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
+import de.tum.cit.aet.hephaestus.practices.PracticeRepository;
+import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
+import de.tum.cit.aet.hephaestus.reviews.agent.composer.CompositionStop;
+import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJob;
+import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobInput;
+import de.tum.cit.aet.hephaestus.reviews.practices.model.Problem;
+import de.tum.cit.aet.hephaestus.reviews.practices.model.Result;
+import de.tum.cit.aet.hephaestus.reviews.practices.profile.OverviewWindow;
+import de.tum.cit.aet.hephaestus.reviews.practices.profile.ProfileChangeQuery;
+import de.tum.cit.aet.hephaestus.reviews.practices.result.ProblemQueryFilter;
+import de.tum.cit.aet.hephaestus.reviews.practices.result.ResultCommunicationRepository;
+import de.tum.cit.aet.hephaestus.reviews.practices.result.ResultMarkService;
+import de.tum.cit.aet.hephaestus.reviews.practices.result.ResultQueryFilter;
+import de.tum.cit.aet.hephaestus.reviews.practices.result.ResultVisibilityPolicy;
+import de.tum.cit.aet.hephaestus.reviews.practices.review.ReviewFilterParams;
+import de.tum.cit.aet.hephaestus.reviews.practices.review.ReviewIntegrationData;
+import de.tum.cit.aet.hephaestus.reviews.practices.review.ReviewOverviewController;
+import de.tum.cit.aet.hephaestus.reviews.practices.review.ReviewRepository;
+import de.tum.cit.aet.hephaestus.reviews.practices.review.ReviewSummaryQueryService;
+import de.tum.cit.aet.hephaestus.reviews.practices.reviewoutput.ReviewLineageFilterParams;
+import de.tum.cit.aet.hephaestus.reviews.practices.reviewoutput.ReviewLineageService;
+import de.tum.cit.aet.hephaestus.reviews.practices.reviewoutput.ReviewResultQueryService;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.AdmittedResultSnapshot;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.AnsweredProblems;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.CurrentDeveloperLookup;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.LineageKind;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.ProfileChangeType;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.ResultCandidate;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.ResultMarkKind;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.ResultSort;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewListSort;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewStatus;
+import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
+import de.tum.cit.aet.hephaestus.work.integration.core.api.ItemRefDTO;
+import de.tum.cit.aet.hephaestus.work.integration.core.item.ItemRepository;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.ItemLabel;
+import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
+import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextHolder;
+import de.tum.cit.aet.hephaestus.workspaces.practices.spi.FeedbackDestination;
+import de.tum.cit.aet.hephaestus.workspaces.practices.spi.FeedbackMode;
+import io.micrometer.prometheusmetrics.PrometheusMeterRegistry;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.sql.Timestamp;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.UUID;
+import java.util.function.Supplier;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.test.util.AopTestUtils;
+import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ObjectNode;
+
+class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDeliveryIntegrationTest {
+    @Autowired
+    private FeedbackCopiedIdentities copiedIdentities;
+
+    @Autowired
+    FeedbackContentDigest digests;
+
+    @Autowired
+    ReviewRepository reviews;
+
+    @Autowired
+    PracticePageFeedbackService page;
+
+    @Autowired
+    ProvenanceVerifier provenance;
+
+    @Autowired
+    FeedbackPreparationStore preparations;
+
+    @Autowired
+    FeedbackReadService staffReads;
+
+    @Autowired
+    AccountRepository accounts;
+
+    @Autowired
+    ItemRepository items;
+
+    @Autowired
+    PracticeRepository practices;
+
+    @Autowired
+    ReviewIntegrationData reviewData;
+
+    @Autowired
+    AnsweredProblems answeredProblems;
+
+    @Autowired
+    FeedbackResponseService responseWriter;
+
+    @Autowired
+    PrometheusMeterRegistry prometheus;
+
+    @Autowired
+    ReviewOverviewController overview;
+
+    @Autowired
+    ProfileChangeQuery profileChanges;
+
+    private Set<UUID> permittedForDelivery = Set.of();
+
+    @Autowired
+    PreviousPracticePageFeedback previousCard;
+
+    @Autowired
+    PracticeVersionService practiceVersions;
+
+    @Autowired
+    ResultMarkService markWriter;
+
+    @Autowired
+    ReviewResultQueryService resultReads;
+
+    @Autowired
+    ResultCommunicationRepository resultCommunication;
+
+    @Autowired
+    ReviewSummaryQueryService reviewReads;
+
+    @Autowired
+    ReviewLineageService lineage;
+
+    @MockitoSpyBean
+    Clock clock;
+
+    @Autowired
+    OnWorkFeedback onWork;
+
+    @MockitoBean
+    CurrentDeveloperLookup currentDeveloper;
+
+    @MockitoBean
+    ResultVisibilityPolicy resultVisibility;
+
+    @MockitoBean
+    PracticePageFeedbackRouter pageRouter;
+
+    // This fixture's item has no mirrored work behind it, so the real labels are empty, which is also this
+    // mock's default. Only the label mapping test below names one.
+    @MockitoBean
+    RegisteredItemLabels itemLabels;
+
+    @BeforeEach
+    void readAsOne() {
+        when(resultVisibility.asOneRead(anyLong(), any()))
+                .thenAnswer(i -> i.<Supplier<?>>getArgument(1).get());
+    }
+
+    @Test
+    void shouldCheckTheWholePackageWithoutWritingFeedbackCopiesReceiptsOrSends() {
+        var proposals = List.of(draft(true), conversation(developerId));
+        var before = reviews.findById(reviewId).orElseThrow().getChecks().deepCopy();
+        store.checkPackage(workspace.getId(), reviewId, proposals, null);
+        for (var proposal : proposals) {
+            assertThat(feedback.findById(proposal.id())).isEmpty();
+            assertThat(sends.findById(proposal.id())).isEmpty();
+            assertThat(copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspace.getId(), proposal.id()))
+                    .isEmpty();
+        }
+        assertThat(reviews.findById(reviewId).orElseThrow().getChecks()).isEqualTo(before);
+        assertThat(provider.summaryCreates).isZero();
+        assertThat(provider.noteCreates).isZero();
+        var published = store.prepareAll(workspace.getId(), reviewId, proposals);
+        assertThat(published.pieces()).hasSize(2);
+    }
+
+    @Test
+    void shouldLeaveNoPartialDraftWhenACheckedPrivateDestinationContainsAnInvalidPiece() {
+        var invalid = conversation(developerId + 1);
+        assertThatThrownBy(() -> store.checkPackage(workspace.getId(), reviewId, List.of(draft(true), invalid), null))
+                .isInstanceOf(RuntimeException.class);
+        assertThat(feedback.findById(feedbackId)).isEmpty();
+        assertThat(feedback.findById(invalid.id())).isEmpty();
+        assertThat(sends.findById(feedbackId)).isEmpty();
+        assertThat(children()).isEmpty();
+    }
+
+    @Test
+    void shouldReturnOnePersistedPreparationTimeAndCanonicalOrderedPackageDigest() {
+        var receipt = store.prepareAll(workspace.getId(), reviewId, List.of(draft(true), conversation(developerId)));
+        var pieceDigests =
+                receipt.pieces().stream().map(PreparedFeedback::packageDigest).toList();
+        assertThat(receipt.pieces()).hasSize(2);
+        assertThat(receipt.pieces())
+                .allSatisfy(piece -> assertThat(piece.preparedAt()).isEqualTo(receipt.preparedAt()));
+        assertThat(receipt.preparedAt()).isEqualTo(current().getCreatedAt());
+        assertThat(receipt.packageDigest()).isEqualTo(digests.orderedPackageDigest(pieceDigests));
+        assertThat(receipt.pieces().getFirst().packageDigest())
+                .isEqualTo(digests.current(workspace.getId(), feedbackId));
+        var reversed = store.prepareAll(workspace.getId(), reviewId, List.of(conversation(developerId), draft(true)));
+        assertThat(reversed.packageDigest()).isNotEqualTo(receipt.packageDigest());
+        assertThat(reversed.preparedAt()).isAfterOrEqualTo(receipt.preparedAt());
+        assertThat(reversed.pieces())
+                .allSatisfy(piece -> assertThat(piece.preparedAt()).isEqualTo(reversed.preparedAt()));
+        assertThat(store.prepareAll(workspace.getId(), reviewId, List.of(conversation(developerId), draft(true))))
+                .isEqualTo(reversed);
+        assertThat(reviews.findById(reviewId).orElseThrow().getPublicReviewAt()).isNull();
+        assertThat(provider.summaryCreates).isZero();
+        assertThat(provider.noteCreates).isZero();
+    }
+
+    @Test
+    void shouldReturnTheSameRecordedReceiptOnReplayWithoutAnotherCopyOrSend() {
+        var first = store.prepareAll(workspace.getId(), reviewId, List.of(draft(false)));
+        var second = store.prepareAll(workspace.getId(), reviewId, List.of(draft(false)));
+        assertThat(second).isEqualTo(first);
+        assertThat(children()).hasSize(1);
+        assertThat(sends.findById(feedbackId).orElseThrow().getAttempts()).isZero();
+        assertThat(provider.summaryCreates).isZero();
+    }
+
+    @Test
+    void shouldRollBackEveryPieceAndPreparationTimeWhenALaterPieceIsInvalid() {
+        var invalid = conversation(developerId + 1);
+        assertThatThrownBy(() -> store.prepareAll(workspace.getId(), reviewId, List.of(draft(false), invalid)))
+                .isInstanceOf(RuntimeException.class);
+        assertThat(feedback.findById(feedbackId)).isEmpty();
+        assertThat(feedback.findById(invalid.id())).isEmpty();
+        assertThat(sends.findById(feedbackId)).isEmpty();
+        assertThat(children()).isEmpty();
+        assertThat(reviews.findByIdAndWorkspaceId(reviewId, workspace.getId())
+                        .orElseThrow()
+                        .getPublicReviewAt())
+                .isNull();
+        assertThat(reviews.findById(reviewId)
+                        .orElseThrow()
+                        .getChecks()
+                        .path("feedbackPreparationReceipts")
+                        .isMissingNode())
+                .isTrue();
+        assertThat(provider.summaryCreates).isZero();
+    }
+
+    @Test
+    void shouldPrepareAnEmptyPackageWithARealRecordedTime() {
+        var empty = store.prepareAll(workspace.getId(), reviewId, List.of());
+        assertThat(empty.pieces()).isEmpty();
+        assertThat(empty.packageDigest()).isEqualTo(digests.orderedPackageDigest(List.of()));
+        var review = reviews.findById(reviewId).orElseThrow();
+        assertThat(review.getPublicReviewAt()).isNull();
+        assertThat(Instant.parse(review.getChecks()
+                        .path("feedbackPreparationReceipts")
+                        .path(empty.packageDigest())
+                        .asString()))
+                .isEqualTo(empty.preparedAt());
+        assertThat(store.prepareAll(workspace.getId(), reviewId, List.of())).isEqualTo(empty);
+    }
+
+    @Test
+    void shouldPreparePrivateFeedbackWithoutClaimingPublicCompletion() {
+        var prepared = store.prepareAll(workspace.getId(), reviewId, List.of(conversation(developerId)));
+        assertThat(prepared.pieces()).hasSize(1);
+        assertThat(reviews.findById(reviewId).orElseThrow().getPublicReviewAt()).isNull();
+        assertThat(store.prepareAll(workspace.getId(), reviewId, List.of(conversation(developerId))))
+                .isEqualTo(prepared);
+    }
+
+    @Test
+    void shouldPersistTheExactBasisAndCopyBeforeQueueingThePreparedFeedback() {
+        var proposal = draft(true);
+        store.prepareAll(workspace.getId(), reviewId, List.of(proposal));
+        assertThat(current().getChecks()).containsKeys(FeedbackCheckStage.COMPOSITION, FeedbackCheckStage.AUTOMATIC);
+        assertThat(jdbc.queryForList(
+                        "SELECT body FROM feedback WHERE workspace_id=? AND id=?",
+                        String.class,
+                        workspace.getId(),
+                        feedbackId))
+                .containsExactly("Add a focused regression test.");
+        assertThat(jdbc.queryForList(
+                        "SELECT result_id FROM feedback_basis WHERE workspace_id=? AND" + " feedback_id=?",
+                        UUID.class,
+                        workspace.getId(),
+                        feedbackId))
+                .containsExactly(supportingResult.getId());
+        assertThat(children())
+                .extracting(copy -> copy.getId())
+                .containsExactlyElementsOf(
+                        proposal.copies().stream().map(FeedbackCopyInput::id).toList());
+        assertThat(sends.findById(feedbackId))
+                .hasValueSatisfying(send ->
+                        assertThat(send.getAction() + "|" + send.getState()).isEqualTo("POST|PENDING"));
+    }
+
+    @Test
+    void shouldQueueNoSummaryWriteWhenTheReviewedItemIsAnIssue() {
+        reviewAnIssue();
+        store.prepareAll(workspace.getId(), reviewId, List.of(draft(false)));
+        assertThat(current().getState()).isNotEqualTo(FeedbackState.READY);
+        assertThat(current().getStopReason()).isEqualTo(FeedbackStopReason.RECIPIENT_UNAVAILABLE);
+        assertThat(sends.findById(feedbackId)).isEmpty();
+        assertThat(children())
+                .extracting(copy -> copy.getState())
+                .doesNotContain(FeedbackCopyState.PLANNED, FeedbackCopyState.WRITE_STARTED, FeedbackCopyState.POSTED);
+        assertThat(provider.summaryCreates).isZero();
+    }
+
+    /** An issue's review keeps its feedback on the practice page and in conversation, as a thread's review does. */
+    @Test
+    void shouldPrepareThePrivateFeedbackOfAnIssueReviewAndNoCopyOnTheIssue() {
+        reviewAnIssue();
+        when(pageRouter.supportsPattern(any(), anyList())).thenReturn(true);
+        var job = new ReviewJob();
+        job.setId(UUID.randomUUID());
+        job.setWorkspaceId(workspace.getId());
+        job.setReviewId(reviewId);
+        job.setInput(new ReviewJobInput(itemId, List.of()));
+        var composed = new ComposedFeedback(
+                FeedbackDestination.PRACTICE_PAGE,
+                List.of(supportingResult.getId()),
+                null,
+                List.of(),
+                null,
+                new FeedbackCompositionTrace(
+                        List.of(new FeedbackCompositionTrace.CopySupport(
+                                FeedbackCopyKind.SUMMARY, 0, support(supportingResult))),
+                        List.of(),
+                        null,
+                        null),
+                new ComposedFeedback.Page(
+                        "Describe the failure",
+                        "The issue does not say how the failure shows.",
+                        "Add the steps that reproduce the failure."));
+        var card = FeedbackDraftBuilder.build(
+                        job,
+                        new FeedbackPackage(List.of(supportingResult.getId()), List.of(composed), false, null),
+                        List.of(snapshot(supportingResult)),
+                        List.of(),
+                        Map.of())
+                .getFirst();
+        var chat = conversation(developerId);
+
+        store.prepareAll(workspace.getId(), reviewId, List.of(draft(false), chat));
+        store.prepareAll(workspace.getId(), reviewId, List.of(card));
+
+        var onPage = feedback.findById(card.id()).orElseThrow();
+        assertThat(onPage.getDestination()).isEqualTo(FeedbackDestination.PRACTICE_PAGE);
+        assertThat(onPage.getReviewId()).isEqualTo(reviewId);
+        assertThat(onPage.getState()).isEqualTo(FeedbackState.READY);
+        assertThat(onPage.getStopReason()).isNull();
+        var inConversation = feedback.findById(chat.id()).orElseThrow();
+        assertThat(inConversation.getDestination()).isEqualTo(FeedbackDestination.CONVERSATION);
+        assertThat(inConversation.getItemId()).isEqualTo(itemId);
+        assertThat(inConversation.getState()).isEqualTo(FeedbackState.READY);
+        assertThat(inConversation.getStopReason()).isNull();
+        assertThat(current().getState()).isNotEqualTo(FeedbackState.READY);
+        assertThat(current().getStopReason()).isEqualTo(FeedbackStopReason.RECIPIENT_UNAVAILABLE);
+        assertThat(sends.findById(feedbackId)).isEmpty();
+        assertThat(children())
+                .extracting(copy -> copy.getState())
+                .doesNotContain(FeedbackCopyState.PLANNED, FeedbackCopyState.WRITE_STARTED, FeedbackCopyState.POSTED);
+        for (var piece : List.of(card.id(), chat.id()))
+            assertThat(copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspace.getId(), piece))
+                    .as("a private piece has no copy for the issue")
+                    .extracting(copy -> copy.getKind())
+                    .doesNotContain(FeedbackCopyKind.SUMMARY, FeedbackCopyKind.LINE_NOTE, FeedbackCopyKind.FILE_NOTE);
+        assertThat(provider.summaryCreates).isZero();
+        assertThat(provider.noteCreates).isZero();
+    }
+
+    /** An item's kind is immutable, so the issue is its own item with its own review. */
+    private void reviewAnIssue() {
+        itemKind = "scm.issue";
+        createReviewOn(Objects.requireNonNull(jdbc.queryForObject(
+                "INSERT INTO item(workspace_id,kind,source_id,created_at) VALUES (?,'scm.issue',43,?) RETURNING id",
+                Long.class,
+                workspace.getId(),
+                Timestamp.from(AT))));
+        feedbackId = FeedbackIds.onWork(workspace.getId(), reviewId, developerId);
+        supportingResult = negativeResult();
+    }
+
+    /** The stored words carry a record that this instance signed, which marks exactly those words (Art. 50(2)). */
+    @Test
+    void shouldSignTheWordsItPreparesWithARecordThatVerifies() {
+        store.prepareAll(workspace.getId(), reviewId, List.of(draft(true)));
+
+        String record = jdbc.queryForObject(
+                "SELECT provenance FROM feedback WHERE workspace_id=? AND id=?",
+                String.class,
+                workspace.getId(),
+                feedbackId);
+        var verified = provenance.verify(Objects.requireNonNull(record)).orElseThrow();
+        assertThat(verified.kind()).isEqualTo(ProvenanceRecord.Kind.FEEDBACK);
+        assertThat(verified.marks("Add a focused regression test.")).isTrue();
+        assertThat(verified.marks("Add an unfocused test.")).isFalse();
+    }
+
+    @Test
+    void shouldRetainThePublicCompletionAndOtherChecksWhenRecordingPreparation() {
+        var publicAt = AT.plusSeconds(60);
+        jdbc.update(
+                "UPDATE review SET"
+                        + " public_review_at=?,checks=jsonb_build_object('retained',true)"
+                        + " WHERE workspace_id=? AND id=?",
+                Timestamp.from(publicAt),
+                workspace.getId(),
+                reviewId);
+        var receipt = store.prepareAll(workspace.getId(), reviewId, List.of(draft(false)));
+        var retained = reviews.findById(reviewId).orElseThrow();
+        assertThat(retained.getPublicReviewAt()).isEqualTo(publicAt);
+        assertThat(retained.getChecks().path("retained").asBoolean()).isTrue();
+        assertThat(Instant.parse(retained.getChecks()
+                        .path("feedbackPreparationReceipts")
+                        .path(receipt.packageDigest())
+                        .asString()))
+                .isEqualTo(receipt.preparedAt());
+    }
+
+    @Test
+    void shouldPrepareTheCheckedPackageWhenAnAnswerArrivesAfterComposition() {
+        var concerns = twoProblems();
+        var draft = twoNotes(feedbackId, concerns);
+        store.checkPackage(workspace.getId(), reviewId, List.of(draft), null);
+        disagreeWith(concerns.getFirst());
+
+        var receipt = store.prepareAll(workspace.getId(), reviewId, List.of(draft));
+
+        assertThat(current().getState()).isEqualTo(FeedbackState.READY);
+        assertThat(current().getStopReason()).isNull();
+        assertThat(children())
+                .extracting(FeedbackCopy::getBody, FeedbackCopy::getState)
+                .containsExactly(
+                        tuple("Independent note 0", FeedbackCopyState.PLANNED),
+                        tuple("Independent note 1", FeedbackCopyState.PLANNED));
+        assertThat(store.prepareAll(workspace.getId(), reviewId, List.of(draft)))
+                .isEqualTo(receipt);
+    }
+
+    @ParameterizedTest
+    @EnumSource(FeedbackDestination.class)
+    void shouldReadNothingNewExactlyLikeTheComposersWithholdingOnTheSameFirstResult(FeedbackDestination destination) {
+        when(pageRouter.supportsPattern(any(), anyList())).thenReturn(true);
+        permitStaffBasis();
+        doReturn(AT.plusSeconds(60)).when(clock).instant();
+        UUID result = supportingResult.getId();
+        var nothingNew = compositionDraft(FeedbackPackageFixtures.nothingNew(destination, result));
+        var quiet = compositionDraft(FeedbackPackageFixtures.quiet(destination, result));
+        assertThat(nothingNew.id()).isEqualTo(quiet.id());
+        assertThat(nothingNew.basis()).containsExactlyElementsOf(quiet.basis());
+        assertSameBytes(firstStaffRead(nothingNew), firstStaffRead(quiet));
+    }
+
+    @Test
+    void shouldReadAClosedPracticeLikeAQuietPieceInTheSamePrivateBatch() {
+        when(pageRouter.supportsPattern(any(), anyList())).thenReturn(true);
+        var sibling = negativeResult();
+        var snapshots = List.of(snapshot(supportingResult), snapshot(sibling));
+        when(resultVisibility.permitsHistory(
+                        eq(workspace.getId()), anyCollection(), eq(SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY)))
+                .thenReturn(Set.of(supportingResult.getId(), sibling.getId()));
+        for (var destination : List.of(FeedbackDestination.PRACTICE_PAGE, FeedbackDestination.CONVERSATION)) {
+            UUID result = supportingResult.getId();
+            UUID other = sibling.getId();
+            var answered = compositionDrafts(
+                    FeedbackPackageFixtures.mixedPrivateBatch(destination, result, other, true), snapshots);
+            var quiet = compositionDrafts(
+                    FeedbackPackageFixtures.mixedPrivateBatch(destination, result, other, false), snapshots);
+            var at = AT.plusSeconds(60);
+            assertThat(readBatch(answered, at)).containsExactlyElementsOf(readBatch(quiet, at));
+        }
+    }
+
+    @Test
+    void shouldGiveAllAnsweredConversationSiblingsTheQuietBatchTimestamp() throws IOException {
+        var sibling = negativeResult();
+        var snapshots = List.of(snapshot(supportingResult), snapshot(sibling));
+        var ids = List.of(supportingResult.getId(), sibling.getId());
+        var destination = FeedbackDestination.CONVERSATION;
+        var packages = FeedbackPackageFixtures.closeConversation(ids, Set.copyOf(ids), null);
+        assertThat(packages).hasSize(1);
+        var answered = compositionDrafts(packages.getFirst(), snapshots);
+        var quiet = compositionDrafts(FeedbackPackageFixtures.quietBatch(destination, ids), snapshots);
+        var now = AT.plusSeconds(60);
+        assertThat(readBatch(answered, now)).containsExactlyElementsOf(readBatch(quiet, now));
+    }
+
+    @Test
+    void shouldReadBothConversationPracticesAsNotComposedAfterRefusalWithOrWithoutAnAnswer() throws IOException {
+        var sibling = negativeResult();
+        var snapshots = List.of(snapshot(supportingResult), snapshot(sibling));
+        var ids = List.of(supportingResult.getId(), sibling.getId());
+        var quiet = FeedbackPackageFixtures.closeConversation(ids, Set.of(), CompositionStop.MODEL_REFUSED);
+        var answered =
+                FeedbackPackageFixtures.closeConversation(ids, Set.of(ids.getFirst()), CompositionStop.MODEL_REFUSED);
+        doReturn(AT.plusSeconds(60)).when(clock).instant();
+        var first = refusedStaffReads(quiet, snapshots);
+        var second = refusedStaffReads(answered, snapshots);
+        assertThat(first).hasSize(2);
+        assertThat(second).containsExactlyElementsOf(first);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "PRACTICE_PAGE, NO_DECISION, false",
+        "PRACTICE_PAGE, NO_DECISION, true",
+        "CONVERSATION, NO_DECISION, false",
+        "CONVERSATION, NO_DECISION, true",
+        "PRACTICE_PAGE, UNEXPECTED, false",
+        "PRACTICE_PAGE, UNEXPECTED, true",
+        "CONVERSATION, UNEXPECTED, false",
+        "CONVERSATION, UNEXPECTED, true"
+    })
+    void shouldReadSilentOrUnconfirmedPrivateSessionsIdenticallyWithOrWithoutAnAnswer(
+            FeedbackDestination destination, CompositionStop cause, boolean lastAttempt) throws IOException {
+        var sibling = negativeResult();
+        var snapshots = List.of(snapshot(supportingResult), snapshot(sibling));
+        var ids = List.of(supportingResult.getId(), sibling.getId());
+        when(resultVisibility.permitsHistory(
+                        eq(workspace.getId()), anyCollection(), eq(SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY)))
+                .thenReturn(Set.copyOf(ids));
+        when(pageRouter.supportsPattern(any(), anyList())).thenReturn(true);
+        var unanswered = FeedbackPackageFixtures.closePrivate(destination, ids, Set.of(), cause, lastAttempt);
+        var answered =
+                FeedbackPackageFixtures.closePrivate(destination, ids, Set.of(ids.getFirst()), cause, lastAttempt);
+
+        assertThat(answered.handedOn()).isEqualTo(unanswered.handedOn());
+        if (cause.passing() && !lastAttempt) {
+            assertThat(answered.handedOn()).isEqualTo(cause);
+            assertThat(unanswered.packages()).isEmpty();
+            assertThat(answered.packages()).isEmpty();
+        } else {
+            assertThat(answered.handedOn()).isNull();
+            doReturn(AT.plusSeconds(60)).when(clock).instant();
+            var expected = refusedStaffReads(unanswered.packages(), snapshots);
+            assertThat(expected).hasSize(2);
+            assertThat(refusedStaffReads(answered.packages(), snapshots)).containsExactlyElementsOf(expected);
+        }
+    }
+
+    private List<String> refusedStaffReads(List<FeedbackPackage> packages, List<AdmittedResultSnapshot> snapshots) {
+        return packages.stream()
+                .flatMap(batch -> compositionDrafts(batch, snapshots).stream())
+                .map(draft -> Objects.requireNonNull(new TransactionTemplate(transactionManager).execute(tx -> {
+                    store.prepareAll(workspace.getId(), reviewId, List.of(draft));
+                    assertThat(current(draft.id()).getStopReason()).isEqualTo(FeedbackStopReason.NOT_COMPOSED);
+                    tx.setRollbackOnly();
+                    if (draft.destination() == FeedbackDestination.CONVERSATION) {
+                        return conversationNotFound(draft.id());
+                    }
+                    return mapper.writeValueAsString(staffReads.detail(workspace.getId(), draft.id()));
+                })))
+                .toList();
+    }
+
+    @ParameterizedTest
+    @EnumSource(
+            value = FeedbackDestination.class,
+            names = {"PRACTICE_PAGE", "CONVERSATION"})
+    void shouldCheckAndPrepareAnAuthoredPieceWithThirtyServerDecisionsInOneBatch(FeedbackDestination destination) {
+        var pending = IntStream.range(0, 30).mapToObj(index -> negativeResult()).toList();
+        var snapshots = new ArrayList<>(pending.stream().map(this::snapshot).toList());
+        snapshots.add(snapshot(supportingResult));
+        var packageToPublish = FeedbackPackageFixtures.withPending(
+                destination,
+                supportingResult.getId(),
+                pending.stream().map(Result::getId).toList());
+        var allAuthored = FeedbackPackageFixtures.quietBatch(destination, packageToPublish.basisResultIds());
+        var drafts = compositionDrafts(packageToPublish, snapshots);
+        var ws = workspace.getId();
+        assertThatThrownBy(() -> store.checkPackage(ws, reviewId, compositionDrafts(allAuthored, snapshots), null))
+                .isInstanceOf(IllegalArgumentException.class);
+        store.checkPackage(ws, reviewId, drafts, null);
+        var receipt = store.prepareAll(ws, reviewId, drafts);
+        assertThat(receipt.pieces()).hasSize(31);
+        assertThat(drafts)
+                .allSatisfy(
+                        draft -> assertThat(current(draft.id()).getCreatedAt()).isEqualTo(receipt.preparedAt()));
+        assertThat(store.prepareAll(ws, reviewId, drafts)).isEqualTo(receipt);
+    }
+
+    @Test
+    void shouldRefuseTheCumulativeTraceAndReceiptAtCheckBeforeWritingOtherPieces() {
+        var sibling = negativeResult();
+        var proposal = FeedbackPackageFixtures.withPending(
+                FeedbackDestination.CONVERSATION, supportingResult.getId(), List.of(sibling.getId()));
+        var drafts = compositionDrafts(proposal, List.of(snapshot(supportingResult), snapshot(sibling)));
+        var traceMap = mapper.createObjectNode();
+        drafts.forEach(draft -> traceMap.set(draft.id().toString(), mapper.valueToTree(draft.composition())));
+        var checks = mapper.createObjectNode().put("padding", "");
+        var trial = checks.deepCopy();
+        trial.set("feedbackComposition", traceMap);
+        checks.put("padding", "x".repeat(65_536 - mapper.writeValueAsBytes(trial).length));
+        long ws = workspace.getId();
+        jdbc.update(
+                "UPDATE review SET checks = ?::jsonb WHERE workspace_id = ? AND id = ?",
+                checks.toString(),
+                ws,
+                reviewId);
+        store.checkPackage(ws, reviewId, List.of(drafts.getFirst()), null);
+        assertThatThrownBy(() -> store.checkPackage(ws, reviewId, drafts, null))
+                .hasMessageContaining("review checks limit");
+        assertThatThrownBy(() -> store.prepareAll(ws, reviewId, drafts)).hasMessageContaining("review checks limit");
+        assertThat(feedback.findByWorkspaceIdAndReviewIdOrderByCreatedAtAscIdAsc(ws, reviewId))
+                .isEmpty();
+        assertThat(reviews.findByIdAndWorkspaceId(reviewId, ws).orElseThrow().getChecks())
+                .isEqualTo(checks);
+    }
+
+    @Test
+    void shouldApplyTheCumulativeByteCheckOnWorkAndDuringRepair() {
+        var proposal =
+                compositionDraft(FeedbackPackageFixtures.quiet(FeedbackDestination.ON_WORK, supportingResult.getId()));
+        var checks = mapper.createObjectNode().put("padding", "");
+        checks.put("padding", "x".repeat(65_536 - mapper.writeValueAsBytes(checks).length));
+        long ws = workspace.getId();
+        jdbc.update(
+                "UPDATE review SET checks = ?::jsonb WHERE workspace_id = ? AND id = ?",
+                checks.toString(),
+                ws,
+                reviewId);
+
+        assertThatThrownBy(() -> store.checkPackage(ws, reviewId, List.of(proposal), null))
+                .hasMessageContaining("review checks limit");
+        assertThatThrownBy(() -> preparations.checkRepair(ws, reviewId, proposal))
+                .hasMessageContaining("review checks limit");
+        assertThat(feedback.findByWorkspaceIdAndReviewIdOrderByCreatedAtAscIdAsc(ws, reviewId))
+                .isEmpty();
+        assertThat(reviews.findByIdAndWorkspaceId(reviewId, ws).orElseThrow().getChecks())
+                .isEqualTo(checks);
+    }
+
+    @Test
+    void shouldScrapeOneResolutionSeriesAfterBothPrivateAnswersCommit() {
+        var draft = compositionDraft(FeedbackPackageFixtures.raised(supportingResult.getId()));
+        long ws = workspace.getId();
+        store.prepareAll(ws, reviewId, List.of(draft));
+        sender.send(ws, draft.id());
+        var before = prometheus
+                .get("practice.feedback.response")
+                .tag("resolution", "other")
+                .counter()
+                .count();
+        responseWriter.respond(ws, draft.id(), developerId, FeedbackResolution.DISAGREE, null, null);
+        responseWriter.respond(ws, draft.id(), developerId, FeedbackResolution.DISAGREE, null, "More context.");
+        responseWriter.respond(ws, draft.id(), developerId, FeedbackResolution.NOT_APPLICABLE, null, null);
+        assertThat(prometheus
+                        .get("practice.feedback.response")
+                        .tag("resolution", "other")
+                        .counter()
+                        .count())
+                .isEqualTo(before + 2);
+        assertThat(prometheus.scrape().lines().filter(line -> line.startsWith("practice_feedback_response_total{")))
+                .anyMatch(line -> line.contains("resolution=\"other\""))
+                .noneMatch(line -> line.contains("disagree") || line.contains("not_applicable"));
+    }
+
+    private List<String> readBatch(List<FeedbackDraft> drafts, Instant at) {
+        doReturn(at, at.plusSeconds(1), at.plusSeconds(2)).when(clock).instant();
+        return Objects.requireNonNull(new TransactionTemplate(transactionManager).execute(tx -> {
+            var receipt = store.prepareAll(workspace.getId(), reviewId, drafts);
+            assertThat(receipt.pieces()).hasSize(2);
+            var details = drafts.stream()
+                    .map(draft -> {
+                        if (draft.destination() == FeedbackDestination.CONVERSATION) {
+                            assertThat(current(draft.id()).getCreatedAt()).isEqualTo(receipt.preparedAt());
+                            return conversationNotFound(draft.id());
+                        }
+                        var row = staffReads.detail(workspace.getId(), draft.id());
+                        assertThat(row.createdAt()).isEqualTo(receipt.preparedAt());
+                        return mapper.writeValueAsString(row);
+                    })
+                    .toList();
+            tx.setRollbackOnly();
+            return details;
+        }));
+    }
+
+    enum FirstRead {
+        ALLOWED,
+        INCORRECT_MARK,
+        PERMISSION_LOST
+    }
+
+    @ParameterizedTest
+    @EnumSource(FirstRead.class)
+    void shouldKeepStaffReadsEqualWithAnAnsweredOccurrenceAtFirstRead(FirstRead firstRead) {
+        var scenario = pageScenario();
+        var answered = reviewData.result(
+                reviewData.onOtherWork(scenario), ResultOutcome.NOT_MET, AT.plusSeconds(1), ReviewStatus.RUNNING);
+        var remaining = reviewData.result(reviewData.onOtherWork(scenario), ResultOutcome.NOT_MET, AT.plusSeconds(2));
+        var all = Set.of(supportingResult.getId(), answered.getId(), remaining.getId());
+        long ws = workspace.getId();
+        // The answered note goes to other work than the fixture's, so that work needs its own delivery target.
+        doReturn(Optional.of("github:123#" + answered.getItemId()))
+                .when(deliveryTargets)
+                .find(ws, answered.getItemId());
+        var note = draftFor(answered, FeedbackPackageFixtures.raised(answered.getId()));
+        store.prepareAll(ws, answered.getReviewId(), List.of(note));
+        sender.send(ws, note.id());
+        assertThat(current(note.id()).getState()).isEqualTo(FeedbackState.DELIVERED);
+        var problem = problems.findByWorkspaceIdAndResultIdOrderByPositionAsc(ws, answered.getId())
+                .getFirst()
+                .getId();
+
+        configureCardReads(AT.plusSeconds(60), all);
+        var card = compositionDraft(FeedbackPackageFixtures.pageCard(supportingResult.getId()));
+        var cutoff = Instant.now().plusSeconds(120);
+        var before = cardStaffRead(card, new PageAnswerWindow(cutoff, all), all, all, answered, problem, firstRead);
+
+        responseWriter.respond(ws, note.id(), developerId, FeedbackResolution.DISAGREE, null, null);
+        var excluded = answeredProblems.answered(ws, developerId, List.of(problem), cutoff, reviewId);
+        assertThat(excluded).containsExactly(problem);
+        var excludedResults = excluded.stream().map(ignored -> answered.getId()).collect(Collectors.toSet());
+        var kept = all.stream().filter(id -> !excludedResults.contains(id)).collect(Collectors.toSet());
+        assertSameBytes(
+                cardStaffRead(card, new PageAnswerWindow(cutoff, kept), all, kept, answered, problem, firstRead),
+                before);
+    }
+
+    @Test
+    void shouldCiteOnlySurvivingWorkInNewAndResolvedProfileChanges() {
+        var scenario = pageScenario();
+        var now = Instant.now().minusSeconds(5);
+        var omitted = reviewData.result(reviewData.onOtherWork(scenario), ResultOutcome.NOT_MET, now.minusSeconds(2));
+        var kept = reviewData.result(reviewData.onOtherWork(scenario), ResultOutcome.NOT_MET, now.minusSeconds(1));
+        // The scenario's own work already holds the current supporting result of this practice and person.
+        var newest =
+                reviewData.result(reviewData.onOtherWork(scenario), ResultOutcome.NOT_MET, now, ReviewStatus.RUNNING);
+        var all = Set.of(omitted.getId(), kept.getId(), newest.getId(), supportingResult.getId());
+        var shown = Set.of(kept.getId(), newest.getId());
+        long ws = workspace.getId();
+        configureCardReads(now, all);
+        when(resultVisibility.permitsStandingAt(eq(ws), anyCollection(), any())).thenReturn(all);
+        var card = draftFor(newest, FeedbackPackageFixtures.pageCard(newest.getId()));
+        store.prepareAll(ws, newest.getReviewId(), List.of(card), new PageAnswerWindow(now, shown));
+        assertThat(ownCardIds()).contains(card.id());
+        var closed = responseWriter.respond(ws, card.id(), developerId, FeedbackResolution.ADDRESSED, null, null);
+        var window = new OverviewWindow(
+                now.minusSeconds(20), Objects.requireNonNull(closed.createdAt()).plusSeconds(1));
+        var changes = profileChanges.changes(ws, developerId, window).stream()
+                .filter(row -> card.id().equals(row.feedbackId()))
+                .toList();
+        assertThat(changes)
+                .extracting(change -> change.type())
+                .containsExactlyInAnyOrder(ProfileChangeType.FEEDBACK_NEW, ProfileChangeType.FEEDBACK_RESOLVED);
+        assertThat(changes)
+                .allSatisfy(change -> assertThat(change.evidence())
+                        .extracting(ItemRefDTO::id)
+                        .containsExactlyInAnyOrder(
+                                String.valueOf(newest.getItemId()), String.valueOf(kept.getItemId())));
+    }
+
+    private ReviewIntegrationData.Scenario pageScenario() {
+        return new ReviewIntegrationData.Scenario(
+                workspace,
+                accounts.findById(developerId).orElseThrow(),
+                practices
+                        .findByIdAndWorkspaceId(supportingResult.getPracticeId(), workspace.getId())
+                        .orElseThrow(),
+                items.findById(itemId).orElseThrow());
+    }
+
+    private void configureCardReads(Instant now, Set<UUID> permitted) {
+        doReturn(now).when(clock).instant();
+        permittedForDelivery = permitted;
+        when(pageRouter.supportsPattern(any(), anyList())).thenReturn(true);
+        when(resultVisibility.permitsHistory(
+                        eq(workspace.getId()), anyCollection(), eq(SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY)))
+                .thenReturn(permitted);
+        when(resultVisibility.permitsShown(
+                        eq(workspace.getId()), anyList(), eq(SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY)))
+                .thenAnswer(call -> permittedForDelivery);
+        when(currentDeveloper.currentDeveloperId()).thenReturn(Optional.of(developerId));
+        when(currentDeveloper.currentDeveloperIdElseThrow()).thenReturn(developerId);
+        doAnswer(call -> {
+                    Feedback row = call.getArgument(0);
+                    boolean incorrect = basis.isIncorrect(row.getWorkspaceId(), row.getId());
+                    boolean permittedNow = basis
+                            .findByWorkspaceIdAndFeedbackIdOrderByOrdinalAscIdAsc(row.getWorkspaceId(), row.getId())
+                            .stream()
+                            .allMatch(edge -> permittedForDelivery.contains(edge.getResultId()));
+                    var reason = incorrect
+                            ? FeedbackStopReason.RESULT_MARKED_INCORRECT
+                            : permittedNow ? null : FeedbackStopReason.EVIDENCE_NOT_PERMITTED;
+                    return new FeedbackCheck(
+                            call.getArgument(1),
+                            reason == null,
+                            reason,
+                            now,
+                            new FeedbackCheckFacts(0, 0, true, permittedNow, true, true, incorrect, true, true, false));
+                })
+                .when(gate)
+                .evaluate(any(), any());
+    }
+
+    private FeedbackDraft draftFor(Result result, FeedbackPackage composition) {
+        var job = new ReviewJob();
+        job.setId(UUID.randomUUID());
+        job.setWorkspaceId(workspace.getId());
+        job.setReviewId(result.getReviewId());
+        job.setInput(new ReviewJobInput(result.getItemId(), List.of()));
+        return FeedbackDraftBuilder.build(job, composition, List.of(snapshot(result)), List.of(), Map.of())
+                .getFirst();
+    }
+
+    private byte[] cardStaffRead(
+            FeedbackDraft card,
+            PageAnswerWindow window,
+            Set<UUID> original,
+            Set<UUID> delivered,
+            Result occurrence,
+            UUID problemId,
+            FirstRead firstRead) {
+        long ws = workspace.getId();
+        return Objects.requireNonNull(new TransactionTemplate(transactionManager).execute(tx -> {
+            var receipt = store.prepareAll(ws, reviewId, List.of(card), window);
+            assertThat(basis.findByWorkspaceIdAndFeedbackIdOrderByOrdinalAscIdAsc(ws, card.id()))
+                    .extracting(FeedbackBasis::getResultId)
+                    .containsExactlyInAnyOrderElementsOf(original);
+            assertThat(store.prepareAll(ws, reviewId, List.of(card), window)).isEqualTo(receipt);
+            var reads = completeStaffRead(card, occurrence, problemId);
+            if (firstRead == FirstRead.INCORRECT_MARK)
+                markWriter.create(
+                        ws, occurrence.getId(), ResultMarkKind.INCORRECT, developerId, "Check this observation.");
+            if (firstRead == FirstRead.PERMISSION_LOST)
+                permittedForDelivery = original.stream()
+                        .filter(id -> !id.equals(occurrence.getId()))
+                        .collect(Collectors.toSet());
+            var shown = pageCards(ws).stream()
+                    .filter(row -> row.id().equals(card.id()))
+                    .findFirst();
+            if (firstRead == FirstRead.INCORRECT_MARK) {
+                assertThat(shown).isEmpty();
+                assertThat(current(card.id()).getStopReason()).isEqualTo(FeedbackStopReason.RESULT_MARKED_INCORRECT);
+                assertThat(current(card.id()).getDeliveredAt()).isNull();
+            } else if (firstRead == FirstRead.PERMISSION_LOST) {
+                assertThat(shown).isEmpty();
+                assertThat(current(card.id()).getDeliveredAt()).isNull();
+                assertThat(staffReads.reviewChecks(ws, card.reviewId(), developerId))
+                        .anySatisfy(check ->
+                                assertThat(check.reason()).isEqualTo(FeedbackStopReason.EVIDENCE_NOT_PERMITTED));
+            } else {
+                assertThat(shown.orElseThrow().evidence().stream().map(row -> row.resultId()))
+                        .containsExactlyInAnyOrderElementsOf(delivered);
+                assertThat(resultCommunication.ownFeedback(ws, developerId, original).stream()
+                                .filter(link -> link.getId().equals(card.id()))
+                                .map(ResultCommunicationRepository.OwnFeedback::getResultId))
+                        .containsExactlyInAnyOrderElementsOf(delivered);
+                assertThat(current(card.id()).getState()).isEqualTo(FeedbackState.DELIVERED);
+            }
+            permittedForDelivery = original;
+            var afterFirstRead = feedbackAndCounts(card, occurrence);
+            afterFirstRead.set(
+                    "linkedFeedback",
+                    mapper.valueToTree(resultReads.get(ws, occurrence.getId()).feedback()));
+            afterFirstRead.set(
+                    "lineage",
+                    mapper.valueToTree(lineage.graph(
+                            ws,
+                            new ReviewLineageFilterParams(LineageKind.FEEDBACK, null, null, null, null, card.id()),
+                            developerId)));
+            reads.set("afterFirstRead", afterFirstRead);
+            tx.setRollbackOnly();
+            return mapper.writeValueAsBytes(reads);
+        }));
+    }
+
+    private ObjectNode completeStaffRead(FeedbackDraft card, Result occurrence, UUID problemId) {
+        long ws = workspace.getId();
+        var detail = resultReads.get(ws, occurrence.getId());
+        assertThat(detail.feedback()).anySatisfy(link -> assertThat(link.id()).isEqualTo(card.id()));
+        var graph = lineage.graph(
+                ws,
+                new ReviewLineageFilterParams(LineageKind.FEEDBACK, null, null, null, null, card.id()),
+                developerId);
+        assertThat(graph.edges()).anySatisfy(edge -> {
+            assertThat(edge.relation()).isEqualTo("BASIS");
+            assertThat(List.of(edge.from(), edge.to()))
+                    .anyMatch(id -> id.endsWith(occurrence.getId().toString()));
+        });
+        assertThat(graph.nodes())
+                .anySatisfy(node ->
+                        assertThat(node.id()).endsWith(occurrence.getId().toString()));
+
+        var output = feedbackAndCounts(card, occurrence);
+        output.set("result", mapper.valueToTree(detail));
+        output.set("problem", mapper.valueToTree(resultReads.problem(ws, problemId)));
+        output.set(
+                "problems",
+                mapper.valueToTree(resultReads
+                        .listProblems(
+                                ws,
+                                ResultQueryFilter.ALL,
+                                new ProblemQueryFilter(occurrence.getId(), null, null, false, ReviewListSort.NEWEST),
+                                PageRequest.of(0, 20))
+                        .getContent()));
+        output.set("lineage", mapper.valueToTree(graph));
+        // The fixture's developer is the workspace admin. Use the same reader for the tools and the direct reads.
+        var previous = SecurityContextHolder.getContext();
+        var reader = SecurityContextHolder.createEmptyContext();
+        reader.setAuthentication(new JwtAuthenticationToken(Jwt.withTokenValue("token")
+                .header("alg", "none")
+                .subject(Long.toString(developerId))
+                .build()));
+        WorkspaceContextHolder.setContext(WorkspaceContext.fromWorkspace(workspace, Set.of(), null));
+        try {
+            SecurityContextHolder.setContext(reader);
+            output.set(
+                    "get_review",
+                    mapper.valueToTree(callReviewTool(
+                            "get_review", Map.of("reviewId", card.reviewId().toString()))));
+            output.set("list_reviews", mapper.valueToTree(callReviewTool("list_reviews", Map.of())));
+        } finally {
+            SecurityContextHolder.setContext(previous);
+            WorkspaceContextHolder.clearContext();
+        }
+        return output;
+    }
+
+    private ObjectNode feedbackAndCounts(FeedbackDraft card, Result occurrence) {
+        long ws = workspace.getId();
+        var result = resultReads
+                .list(ws, ResultQueryFilter.ALL, ResultSort.NEWEST, PageRequest.of(0, 20))
+                .getContent();
+        var detail = staffReads.detail(ws, card.id());
+        assertThat(detail.resultCount()).isEqualTo(3);
+        var filter = new FeedbackQueryFilter(
+                card.reviewId(), null, null, null, null, null, null, null, null, null, null, null, null, null);
+        var output = mapper.createObjectNode();
+        output.set("feedback", mapper.valueToTree(detail));
+        output.set(
+                "feedbackList",
+                mapper.valueToTree(
+                        staffReads.list(ws, filter, PageRequest.of(0, 20)).getContent()));
+        output.set("checks", mapper.valueToTree(staffReads.reviewChecks(ws, card.reviewId(), developerId)));
+        var admin = AopTestUtils.<ReviewOverviewController>getUltimateTargetObject(overview);
+        var workspaceContext = WorkspaceContext.fromWorkspace(workspace, Set.of(), null);
+        var from = clock.instant().minus(Duration.ofDays(90));
+        var to = clock.instant().plus(Duration.ofDays(1));
+        var range = new TimeRangeFilterParams(from, to);
+        output.set(
+                "overview",
+                mapper.valueToTree(admin.getPracticeReviewOverview(workspaceContext, range, false)
+                        .getBody()));
+        output.set(
+                "timing",
+                mapper.valueToTree(admin.getPracticeReviewTiming(workspaceContext, range, false)
+                        .getBody()));
+        output.set("resultList", mapper.valueToTree(result));
+        output.set("review", mapper.valueToTree(reviewReads.detail(ws, card.reviewId())));
+        output.set("occurrenceReview", mapper.valueToTree(reviewReads.detail(ws, occurrence.getReviewId())));
+        output.set(
+                "reviewList",
+                mapper.valueToTree(reviewReads
+                        .list(
+                                ws,
+                                new ReviewFilterParams(
+                                        null, null, null, null, null, null, null, null, ReviewListSort.NEWEST, null),
+                                null,
+                                developerId,
+                                PageRequest.of(0, 20))
+                        .getContent()));
+        return output;
+    }
+
+    private Object callReviewTool(String name, Map<String, Object> arguments) {
+        var tool = context.getBeansOfType(McpTool.class).values().stream()
+                .filter(candidate -> candidate.definition().name().equals(name))
+                .findFirst()
+                .orElseThrow();
+        return AopTestUtils.<McpTool>getUltimateTargetObject(tool).call(arguments);
+    }
+
+    @Test
+    void shouldKeepTheSamePreviousCardReplacementAndWindowWhenTheDeveloperClosedIt() {
+        long ws = workspace.getId();
+        var fixture = pageScenario();
+        var practice = practiceVersions.create(new PracticeVersionService.NewPractice(
+                ws,
+                "card-window",
+                fixture.item().getKind(),
+                DefinitionTestFixtures.definition(),
+                null,
+                2,
+                developerId));
+        practice.setFeedbackMode(FeedbackMode.AUTOMATIC);
+        practices.saveAndFlush(practice);
+        var scenario = new ReviewIntegrationData.Scenario(workspace, fixture.account(), practice, fixture.item());
+        var now = Instant.now().truncatedTo(ChronoUnit.MICROS);
+        var priorAt = now.minus(Duration.ofDays(20));
+        var prior = reviewData.result(
+                reviewData.onOtherWork(scenario), ResultOutcome.NOT_MET, priorAt, ReviewStatus.RUNNING);
+        configureCardReads(priorAt, Set.of(prior.getId()));
+        var oldCard = draftFor(prior, FeedbackPackageFixtures.pageCard(prior.getId()));
+        store.prepareAll(ws, prior.getReviewId(), List.of(oldCard));
+        assertThat(ownCardIds()).contains(oldCard.id());
+
+        var beforeAnswer =
+                reviewData.result(reviewData.onOtherWork(scenario), ResultOutcome.NOT_MET, now.minusSeconds(30));
+        var afterAnswer =
+                reviewData.result(reviewData.onOtherWork(scenario), ResultOutcome.NOT_MET, now.plusSeconds(60));
+        var newest = reviewData.result(scenario, ResultOutcome.NOT_MET, now.plusSeconds(61), ReviewStatus.RUNNING);
+        var all = Set.of(prior.getId(), beforeAnswer.getId(), afterAnswer.getId(), newest.getId());
+        var next = draftFor(newest, FeedbackPackageFixtures.pageCard(newest.getId()));
+        var cutoff = now.plusSeconds(120);
+        configureCardReads(cutoff, all);
+        var first = readReplacement(oldCard, next, new PageAnswerWindow(cutoff, all), beforeAnswer, false);
+        var originalAnswer =
+                responseWriter.respond(ws, oldCard.id(), developerId, FeedbackResolution.NOT_APPLICABLE, null, null);
+        var previous = previousCard
+                .find(ws, developerId, practice.getSlug(), cutoff, cutoff)
+                .orElseThrow();
+        assertThat(previous.isOpen()).isTrue();
+        var delivered = List.of(beforeAnswer, afterAnswer, newest).stream()
+                .filter(result -> result.getRecordedAt().isAfter(previous.deliveryEvidenceSince()))
+                .map(Result::getId)
+                .collect(Collectors.toSet());
+        assertThat(delivered).containsExactlyInAnyOrder(afterAnswer.getId(), newest.getId());
+        assertThat(leaves(readReplacement(oldCard, next, new PageAnswerWindow(cutoff, delivered), beforeAnswer, true)))
+                .containsExactlyInAnyOrderEntriesOf(leaves(first));
+        var answeredAt = Objects.requireNonNull(originalAnswer.createdAt());
+        configureCardReads(answeredAt.plus(1, ChronoUnit.MICROS), all);
+        store.prepareAll(ws, next.reviewId(), List.of(next), new PageAnswerWindow(cutoff, delivered));
+        var edited = responseWriter.respond(
+                ws, oldCard.id(), developerId, FeedbackResolution.NOT_APPLICABLE, null, "More context.");
+        assertThat(edited.createdAt()).isAfter(current(next.id()).getCreatedAt());
+        assertRetainedClosure(oldCard.id(), answeredAt, edited);
+        var cleared =
+                responseWriter.deleteResponse(WorkspaceContext.fromWorkspace(workspace, Set.of(), null), oldCard.id());
+        assertRetainedClosure(oldCard.id(), answeredAt, cleared);
+    }
+
+    private void assertRetainedClosure(UUID cardId, Instant answeredAt, FeedbackResponseDTO currentResponse) {
+        assertThat(pageCards(workspace.getId()).stream()
+                        .filter(card -> card.id().equals(cardId)))
+                .singleElement()
+                .satisfies(card -> {
+                    assertThat(card.closedBy()).isEqualTo(FeedbackClosedBy.DEVELOPER);
+                    assertThat(card.closedAt()).isEqualTo(answeredAt);
+                    assertThat(card.response()).isEqualTo(currentResponse);
+                });
+    }
+
+    /** Each value of a staff read by its JSON pointer, so that a difference names its field. */
+    private static Map<String, String> leaves(JsonNode read) {
+        var leaves = new TreeMap<String, String>();
+        leaves(read, "", leaves);
+        return leaves;
+    }
+
+    private static void leaves(JsonNode node, String pointer, Map<String, String> leaves) {
+        if (node.isObject() && !node.isEmpty())
+            node.properties().forEach(field -> leaves(field.getValue(), pointer + "/" + field.getKey(), leaves));
+        else if (node.isArray() && !node.isEmpty())
+            for (int index = 0; index < node.size(); index++) leaves(node.get(index), pointer + "/" + index, leaves);
+        else leaves.put(pointer, node.toString());
+    }
+
+    private JsonNode readReplacement(
+            FeedbackDraft oldCard,
+            FeedbackDraft next,
+            PageAnswerWindow window,
+            Result earlierEvidence,
+            boolean answered) {
+        long ws = workspace.getId();
+        return Objects.requireNonNull(new TransactionTemplate(transactionManager).execute(tx -> {
+            store.prepareAll(ws, next.reviewId(), List.of(next), window);
+            assertThat(current(oldCard.id()).getState()).isEqualTo(FeedbackState.REPLACED);
+            assertThat(current(next.id()).getReplacesId()).isEqualTo(oldCard.id());
+            assertThat(basis.findByWorkspaceIdAndFeedbackIdOrderByOrdinalAscIdAsc(ws, next.id()))
+                    .extracting(FeedbackBasis::getResultId)
+                    .contains(earlierEvidence.getId());
+            var cards = pageCards(ws);
+            var evidence =
+                    cards.stream()
+                            .filter(card -> card.id().equals(next.id()))
+                            .findFirst()
+                            .orElseThrow()
+                            .evidence()
+                            .stream()
+                            .map(row -> row.resultId())
+                            .toList();
+            if (answered) {
+                assertThat(evidence).doesNotContain(earlierEvidence.getId());
+                assertThat(cards.stream().filter(card -> card.id().equals(oldCard.id())))
+                        .singleElement()
+                        .satisfies(card -> assertThat(card.closedBy()).isEqualTo(FeedbackClosedBy.DEVELOPER));
+            } else {
+                assertThat(evidence).contains(earlierEvidence.getId());
+            }
+            UUID problem = problems.findByWorkspaceIdAndResultIdOrderByPositionAsc(ws, earlierEvidence.getId())
+                    .getFirst()
+                    .getId();
+            var output = completeStaffRead(next, earlierEvidence, problem);
+            output.set("priorCard", mapper.valueToTree(staffReads.detail(ws, oldCard.id())));
+            tx.setRollbackOnly();
+            return output;
+        }));
+    }
+
+    @Test
+    void shouldPrepareNothingNewWhenAPreviousCardAlreadyCoveredTheResultWithoutAnAnswer() throws IOException {
+        var now = AT.plusSeconds(60);
+        doReturn(now).when(clock).instant();
+        UUID result = supportingResult.getId();
+        UUID previous = preparedCard(cardFixture());
+        assertThat(responses.findCurrent(workspace.getId(), previous)).isEmpty();
+        var routing = store.compositionContext(workspace.getId(), reviewId, List.of(result), Set.of(), now);
+        assertThat(routing.nothingNew()).containsEntry(FeedbackDestination.PRACTICE_PAGE, List.of(result));
+
+        var draft = compositionDraft(FeedbackPackageFixtures.nothingNew(FeedbackDestination.PRACTICE_PAGE, result));
+        store.prepareAll(workspace.getId(), reviewId, List.of(draft));
+        assertThat(current(draft.id()).getStopReason()).isEqualTo(FeedbackStopReason.NOTHING_NEW);
+    }
+
+    @Test
+    void shouldGiveStaffTheSameBytesWithNeitherAnswerAndWithEachPrivateAnswer() {
+        permitStaffBasis();
+        var draft = compositionDraft(FeedbackPackageFixtures.raised(supportingResult.getId()));
+        store.prepareAll(workspace.getId(), reviewId, List.of(draft));
+        sender.send(workspace.getId(), draft.id());
+        assertThat(current(draft.id()).getState()).isEqualTo(FeedbackState.DELIVERED);
+        var delivered = staffReads.detail(workspace.getId(), draft.id());
+        assertThat(delivered.contentDigest()).isNull();
+        assertThat(delivered.copies()).hasSize(1);
+        var before = staffBytes(draft.id());
+        for (var resolution : List.of(FeedbackResolution.DISAGREE, FeedbackResolution.NOT_APPLICABLE)) {
+            responses.saveAndFlush(FeedbackResponse.builder()
+                    .id(UUID.randomUUID())
+                    .workspaceId(workspace.getId())
+                    .feedbackId(draft.id())
+                    .resolution(resolution)
+                    .createdAt(Instant.now())
+                    .build());
+            assertSameBytes(staffBytes(draft.id()), before);
+        }
+    }
+
+    @Test
+    void shouldHideTheDigestOfPreparedAndHistoricallyWithheldFeedback() {
+        permitStaffBasis();
+        var awaiting = compositionDraft(FeedbackPackageFixtures.raised(supportingResult.getId()));
+        store.prepareAll(workspace.getId(), reviewId, List.of(awaiting));
+        assertThat(staffReads.detail(workspace.getId(), awaiting.id()).contentDigest())
+                .isNull();
+
+        // Recreate a historical stop on the prepared rows.
+        inTransaction(() -> {
+            copies.withholdPlanned(workspace.getId(), awaiting.id(), FeedbackStopReason.REACTED_DISAGREE.name());
+            return feedback.updateDelivery(
+                    workspace.getId(),
+                    awaiting.id(),
+                    FeedbackState.WITHHELD,
+                    FeedbackStopReason.REACTED_DISAGREE,
+                    null);
+        });
+        var legacy = staffReads.detail(workspace.getId(), awaiting.id());
+        assertThat(legacy.copies()).isEmpty();
+        assertThat(legacy.contentDigest()).isNull();
+    }
+
+    private byte[] firstStaffRead(FeedbackDraft draft) {
+        return Objects.requireNonNull(new TransactionTemplate(transactionManager).execute(tx -> {
+            store.prepareAll(workspace.getId(), reviewId, List.of(draft));
+            assertThat(current(draft.id()).getStopReason()).isEqualTo(draft.stopReason());
+            tx.setRollbackOnly();
+            if (draft.destination() == FeedbackDestination.CONVERSATION) {
+                return mapper.writeValueAsBytes(conversationNotFound(draft.id()));
+            }
+            assertThat(staffReads.detail(workspace.getId(), draft.id()).contentDigest())
+                    .isNull();
+            return staffBytes(draft.id());
+        }));
+    }
+
+    /**
+     * Asserts that two staff reads are the same bytes. Each array must decode to UTF-8 text and back without loss, so
+     * equal text means equal bytes. A failure then prints both reads in full: AssertJ cuts the middle out of a long
+     * array, and the difference is often there.
+     */
+    private static void assertSameBytes(byte[] actual, byte[] expected) {
+        var actualText = new String(actual, StandardCharsets.UTF_8);
+        var expectedText = new String(expected, StandardCharsets.UTF_8);
+        assertThat(actualText.getBytes(StandardCharsets.UTF_8)).isEqualTo(actual);
+        assertThat(expectedText.getBytes(StandardCharsets.UTF_8)).isEqualTo(expected);
+        assertThat(actualText).isEqualTo(expectedText);
+    }
+
+    private String conversationNotFound(UUID id) {
+        var refusal =
+                catchThrowableOfType(EntityNotFoundException.class, () -> staffReads.detail(workspace.getId(), id));
+        assertThat(refusal).isNotNull();
+        var message = Objects.requireNonNull(refusal.getMessage());
+        assertThatThrownBy(() -> staffReads.detail(workspace.getId(), UUID.randomUUID()))
+                .isExactlyInstanceOf(EntityNotFoundException.class)
+                .hasMessage(message);
+        return message;
+    }
+
+    private byte[] staffBytes(UUID id) {
+        var detail = mapper.<ObjectNode>valueToTree(staffReads.detail(workspace.getId(), id));
+        detail.remove("id");
+        detail.path("copies").forEach(copy -> ((ObjectNode) copy).remove("id"));
+        return mapper.writeValueAsBytes(detail);
+    }
+
+    private void permitStaffBasis() {
+        when(resultVisibility.permitsHistory(
+                        eq(workspace.getId()), anyCollection(), eq(SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY)))
+                .thenReturn(Set.of(supportingResult.getId()));
+    }
+
+    private FeedbackDraft compositionDraft(FeedbackPackage composition) {
+        return compositionDrafts(composition, List.of(snapshot(supportingResult)))
+                .getFirst();
+    }
+
+    private List<FeedbackDraft> compositionDrafts(FeedbackPackage composition, List<AdmittedResultSnapshot> admitted) {
+        var job = new ReviewJob();
+        job.setId(UUID.randomUUID());
+        job.setWorkspaceId(workspace.getId());
+        job.setReviewId(reviewId);
+        job.setInput(new ReviewJobInput(itemId, List.of()));
+        return FeedbackDraftBuilder.build(job, composition, admitted, List.of(), Map.of());
+    }
+
+    private Feedback current(UUID id) {
+        return feedback.findByIdAndWorkspaceId(id, workspace.getId()).orElseThrow();
+    }
+
+    /**
+     * The mentor's package for a review that its seal closed prepares as a running review's does, with the copy
+     * deadline counted from the seal, and the same package replays its receipt (ADR 0160, RV3 V20 and V28).
+     */
+    @Test
+    void shouldPrepareTheMentorsPackageForASealedReviewAndReplayItsReceipt() {
+        sealForMentor("MENTOR");
+
+        var first = inTransaction(() -> onWork.submit(workspace.getId(), reviewId, List.of(draft(false))));
+        var replay = inTransaction(() -> onWork.submit(workspace.getId(), reviewId, List.of(draft(false))));
+
+        assertThat(first.pieces()).extracting(PreparedFeedback::feedbackId).containsExactly(feedbackId);
+        assertThat(replay).isEqualTo(first);
+        assertThat(feedback.findById(feedbackId)).isPresent();
+        assertThat(children()).hasSize(1);
+    }
+
+    /** The mentor also decides a work place's review, so its seal takes the same package (ADR 0160). */
+    @Test
+    void shouldPrepareThePackageWhenTheSealPinnedTheWorkPlace() {
+        sealForMentor("WORK_PLACE");
+
+        var prepared = inTransaction(() -> onWork.submit(workspace.getId(), reviewId, List.of(draft(false))));
+
+        assertThat(prepared.pieces()).extracting(PreparedFeedback::feedbackId).containsExactly(feedbackId);
+        assertThat(feedback.findById(feedbackId)).isPresent();
+    }
+
+    /** A review still running, or one whose seal chose another producer, takes no mentor package. */
+    @Test
+    void shouldRefuseTheMentorsPackageForAReviewThatItsSealDidNotCloseForTheMentor() {
+        assertThat(refusal(() -> onWork.submit(workspace.getId(), reviewId, List.of(draft(false)))))
+                .isEqualTo(OnWorkFeedback.Reason.NOT_SEALED);
+        sealForMentor("LEGACY");
+        assertThat(refusal(() -> onWork.submit(workspace.getId(), reviewId, List.of(draft(false)))))
+                .isEqualTo(OnWorkFeedback.Reason.NOT_SEALED);
+        assertThat(feedback.findById(feedbackId)).isEmpty();
+    }
+
+    /** Another package for the same feedback is refused by its reason, and the first one stays (V28). */
+    @Test
+    void shouldRefuseAnotherPackageForTheSameFeedback() {
+        sealForMentor("MENTOR");
+        inTransaction(() -> onWork.submit(workspace.getId(), reviewId, List.of(draft(false))));
+
+        assertThat(refusal(() -> onWork.submit(workspace.getId(), reviewId, List.of(draft(true)))))
+                .isEqualTo(OnWorkFeedback.Reason.OTHER_CONTENT);
+        assertThat(children()).hasSize(1);
+    }
+
+    /**
+     * RV3 V6 and follow-up 21: once a newer review of the same work has sealed, the older review's package is refused
+     * as superseded and nothing is stored. A newer review that is still running, or one that was cancelled, supersedes
+     * nothing.
+     */
+    @Test
+    void shouldRefuseTheMentorsPackageOnceANewerReviewOfTheWorkHasSealed() {
+        sealForMentor("MENTOR");
+        UUID newer = UUID.randomUUID();
+        jdbc.update(
+                "INSERT INTO"
+                        + " review(id,workspace_id,item_id,kind,item_version,origin,status,ordered_at,created_at,version_kind,audience)"
+                        + " VALUES (?,?,?,'ITEM','v2','REQUEST','RUNNING',?,?,'ITEM_REVISION','PERSONAL')",
+                newer,
+                workspace.getId(),
+                itemId,
+                Timestamp.from(AT.plusSeconds(3600)),
+                Timestamp.from(AT.plusSeconds(3600)));
+        assertThat(rolledBack(() -> onWork.submit(workspace.getId(), reviewId, List.of(draft(false)))))
+                .as("a newer review that is still running")
+                .isNotNull();
+        jdbc.update(
+                "INSERT INTO"
+                        + " review(id,workspace_id,item_id,kind,item_version,origin,status,stop_reason,ordered_at,created_at,"
+                        + "completed_at,sealed_at,version_kind,audience)"
+                        + " VALUES (?,?,?,'ITEM','v3','REQUEST','CANCELLED','CANCELLED_BY_ADMIN',?,?,now(),now(),"
+                        + "'ITEM_REVISION','PERSONAL')",
+                UUID.randomUUID(),
+                workspace.getId(),
+                itemId,
+                Timestamp.from(AT.plusSeconds(7200)),
+                Timestamp.from(AT.plusSeconds(7200)));
+        assertThat(rolledBack(() -> onWork.submit(workspace.getId(), reviewId, List.of(draft(false)))))
+                .as("a newer review that was cancelled")
+                .isNotNull();
+
+        jdbc.update(
+                "UPDATE review SET sealed_at = now(), status = 'COMPLETE', completed_at = now() WHERE id = ?", newer);
+
+        assertThat(refusal(() -> onWork.submit(workspace.getId(), reviewId, List.of(draft(false)))))
+                .isEqualTo(OnWorkFeedback.Reason.SUPERSEDED);
+        assertThat(feedback.findById(feedbackId)).isEmpty();
+    }
+
+    /** Follow-up 20: a recipient whose processing is suppressed refuses the mentor's package by that reason. */
+    @Test
+    void shouldRefuseTheMentorsPackageForARecipientWhoseProcessingIsSuppressed() {
+        sealForMentor("MENTOR");
+        jdbc.update("UPDATE account SET status = 'BLOCKED' WHERE id = ?", developerId);
+
+        assertThat(refusal(() -> onWork.submit(workspace.getId(), reviewId, List.of(draft(false)))))
+                .isEqualTo(OnWorkFeedback.Reason.RECIPIENT_UNAVAILABLE);
+        assertThat(feedback.findById(feedbackId)).isEmpty();
+    }
+
+    /**
+     * C11 (design Round 2 point 5): an answer no longer refuses a prepared package. The mentor's work place leaves an
+     * answered point out before it composes, and its check refuses a draft that cites one (see
+     * WorkPlaceCompositionsAdapterTest), so preparation holds nothing back and stores no reacted stop reason.
+     */
+    @Test
+    void shouldPrepareTheMentorsPackageWhoseNoteIsOnAnAnsweredProblem() {
+        sealForMentor("MENTOR");
+        var concerns = twoProblems();
+        disagreeWith(concerns.getFirst());
+
+        var receipt = inTransaction(
+                () -> onWork.submit(workspace.getId(), reviewId, List.of(twoNotes(feedbackId, concerns))));
+
+        assertThat(receipt.pieces()).extracting(PreparedFeedback::feedbackId).containsExactly(feedbackId);
+        assertThat(current().getStopReason()).isNull();
+        assertThat(children())
+                .extracting(FeedbackCopy::getBody, FeedbackCopy::getState)
+                .containsExactly(
+                        tuple("Independent note 0", FeedbackCopyState.PLANNED),
+                        tuple("Independent note 1", FeedbackCopyState.PLANNED));
+    }
+
+    /**
+     * Follow-up 20: the copy deadline counts from the seal, so a mentor package prepared more than two hours after the
+     * seal is accepted with a send whose deadline has already passed.
+     */
+    @Test
+    void shouldAcceptALateMentorsPackageWithASendThatIsBornPastItsDeadline() {
+        jdbc.update(
+                "UPDATE review SET feedback_producer = 'MENTOR', sealed_at = now() - interval '3 hours',"
+                        + " status = 'COMPLETE', completed_at = now() WHERE id = ?",
+                reviewId);
+
+        inTransaction(() -> onWork.submit(workspace.getId(), reviewId, List.of(draft(false))));
+
+        assertThat(jdbc.queryForObject(
+                        "SELECT a.expires_at = r.sealed_at + make_interval(secs => ?) AND a.expires_at < now()"
+                                + " FROM agent_action a JOIN review r ON r.workspace_id = a.workspace_id"
+                                + " WHERE starts_with(a.idempotency_key, ?) AND r.id = ?",
+                        Boolean.class,
+                        OnWorkCopyDeadline.AFTER_SEAL.toSeconds(),
+                        "feedback:" + feedbackId + ":",
+                        reviewId))
+                .isTrue();
+    }
+
+    /**
+     * Follow-up 20: a closed review with no seal time takes no mentor package; once its seal time is recorded, a partial
+     * seal takes it.
+     */
+    @Test
+    void shouldTakeThePackageOfAPartialSealAndRefuseAReviewWithNoSealTime() {
+        jdbc.update(
+                "UPDATE review SET feedback_producer = 'MENTOR', status = 'PARTIAL', stop_reason = 'EXECUTION_INCOMPLETE',"
+                        + " completed_at = now() WHERE id = ?",
+                reviewId);
+        assertThat(refusal(() -> onWork.submit(workspace.getId(), reviewId, List.of(draft(false)))))
+                .isEqualTo(OnWorkFeedback.Reason.NOT_SEALED);
+
+        jdbc.update("UPDATE review SET sealed_at = now() WHERE id = ?", reviewId);
+
+        assertThat(inTransaction(() -> onWork.submit(workspace.getId(), reviewId, List.of(draft(false))))
+                        .pieces())
+                .extracting(PreparedFeedback::feedbackId)
+                .containsExactly(feedbackId);
+    }
+
+    /** The commit holds the review as preparation does, before its own rows; a review that is gone holds nothing. */
+    @Test
+    void shouldHoldTheReviewForTheMentorsCommitOnlyWhileItExists() {
+        assertThat(inTransaction(() -> onWork.hold(workspace.getId(), reviewId)))
+                .isTrue();
+        assertThat(inTransaction(() -> onWork.hold(workspace.getId(), UUID.randomUUID())))
+                .isFalse();
+    }
+
+    /** The review as a mentor seal leaves it: pinned to {@code producer}, sealed and complete. */
+    private void sealForMentor(String producer) {
+        jdbc.update(
+                "UPDATE review SET feedback_producer = ?, sealed_at = now(), status = 'COMPLETE', completed_at = now()"
+                        + " WHERE id = ?",
+                producer,
+                reviewId);
+    }
+
+    private <T> T inTransaction(Supplier<T> work) {
+        return Objects.requireNonNull(new TransactionTemplate(transactionManager).execute(status -> work.get()));
+    }
+
+    /** The work in a transaction that is then rolled back, so it stores nothing. */
+    private <T> T rolledBack(Supplier<T> work) {
+        return Objects.requireNonNull(new TransactionTemplate(transactionManager).execute(status -> {
+            T result = work.get();
+            status.setRollbackOnly();
+            return result;
+        }));
+    }
+
+    private OnWorkFeedback.Reason refusal(Supplier<?> work) {
+        var refused = catchThrowableOfType(OnWorkFeedback.Refused.class, () -> inTransaction(work));
+        return Objects.requireNonNull(refused, "the package was not refused").reason();
+    }
+
+    /** Two problems of the supporting result with their own keys, so an answer to one does not reach the other. */
+    private List<Problem> twoProblems() {
+        var first = problems.findByWorkspaceIdAndResultIdInOrderByResultIdAscPositionAsc(
+                        workspace.getId(), List.of(supportingResult.getId()))
+                .getFirst();
+        jdbc.update("UPDATE problem SET key='concern-a' WHERE id=?", first.getId());
+        var second = problems.saveAndFlush(Problem.builder()
+                .id(UUID.randomUUID())
+                .workspaceId(workspace.getId())
+                .resultId(supportingResult.getId())
+                .position(1)
+                .key("concern-b")
+                .severity(first.getSeverity())
+                .summary("A separate concern")
+                .explanation("This independent concern has its own support.")
+                .citations(first.getCitations())
+                .basis(first.getBasis())
+                .build());
+        return List.of(first, second);
+    }
+
+    /** The developer disagrees with an earlier delivered piece that cited these problems. */
+    private void disagreeWith(Problem... answered) {
+        var prior = piece(FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, AT);
+        for (int ordinal = 0; ordinal < answered.length; ordinal++)
+            basis.saveAndFlush(FeedbackBasis.builder()
+                    .id(FeedbackIds.basis(prior.getId(), supportingResult.getId(), answered[ordinal].getId()))
+                    .workspaceId(workspace.getId())
+                    .feedbackId(prior.getId())
+                    .resultId(supportingResult.getId())
+                    .problemId(answered[ordinal].getId())
+                    .developerId(developerId)
+                    .ordinal(ordinal)
+                    .build());
+        responses.saveAndFlush(FeedbackResponse.builder()
+                .id(UUID.randomUUID())
+                .workspaceId(workspace.getId())
+                .feedbackId(prior.getId())
+                .resolution(FeedbackResolution.DISAGREE)
+                .comment("This concern does not apply to the captured behavior.")
+                .createdAt(AT)
+                .build());
+    }
+
+    /** One line note on each problem, each traced to exactly its own problem. */
+    private FeedbackDraft twoNotes(UUID id, List<Problem> concerns) {
+        var trace = new FeedbackCompositionTrace(
+                IntStream.range(0, 2)
+                        .mapToObj(position -> new FeedbackCompositionTrace.CopySupport(
+                                FeedbackCopyKind.LINE_NOTE,
+                                position,
+                                List.of(new FeedbackCompositionTrace.Support(
+                                        supportingResult.getId(),
+                                        concerns.get(position).getId()))))
+                        .toList(),
+                List.of(),
+                null,
+                null);
+        var notes = IntStream.range(0, 2)
+                .mapToObj(position -> {
+                    UUID copyId = FeedbackIds.copy(id, FeedbackCopyKind.LINE_NOTE, position);
+                    return new FeedbackCopyInput(
+                            copyId,
+                            FeedbackCopyKind.LINE_NOTE,
+                            position,
+                            "Independent note " + position,
+                            "src/A.java",
+                            10 + position,
+                            10 + position,
+                            CitationSide.NEW,
+                            copyId.toString());
+                })
+                .toList();
+        return new FeedbackDraft(
+                id,
+                workspace.getId(),
+                reviewId,
+                itemId,
+                developerId,
+                FeedbackDestination.ON_WORK,
+                FeedbackState.READY,
+                null,
+                null,
+                IntStream.range(0, 2)
+                        .mapToObj(position -> new FeedbackBasisInput(
+                                supportingResult.getId(), concerns.get(position).getId(), position))
+                        .toList(),
+                notes,
+                Map.of(),
+                trace,
+                null);
+    }
+
+    @Test
+    void shouldReplaceQueuedConversationFeedbackAndPreventItsSelection() {
+        var previous = conversation(developerId);
+        store.prepareAll(workspace.getId(), reviewId, List.of(previous));
+        UUID nextId = UUID.randomUUID();
+        UUID copyId = FeedbackIds.copy(nextId, FeedbackCopyKind.CHAT_TURN, 0);
+        var trace = new FeedbackCompositionTrace(
+                List.of(new FeedbackCompositionTrace.CopySupport(
+                        FeedbackCopyKind.CHAT_TURN,
+                        0,
+                        List.of(new FeedbackCompositionTrace.Support(supportingResult.getId(), null)))),
+                List.of(),
+                previous.id(),
+                supportingResult.getId());
+        var next = new FeedbackDraft(
+                nextId,
+                workspace.getId(),
+                reviewId,
+                itemId,
+                developerId,
+                FeedbackDestination.CONVERSATION,
+                FeedbackState.READY,
+                null,
+                "Discuss the token boundary.",
+                previous.basis(),
+                List.of(new FeedbackCopyInput(
+                        copyId, FeedbackCopyKind.CHAT_TURN, 0, null, null, null, null, null, copyId.toString())),
+                Map.of(),
+                trace,
+                null);
+        store.prepareAll(workspace.getId(), reviewId, List.of(next));
+        assertThat(feedback.findById(previous.id()).orElseThrow().getState()).isEqualTo(FeedbackState.REPLACED);
+        assertThat(feedback.findById(nextId).orElseThrow().getReplacesId()).isEqualTo(previous.id());
+        assertThat(conversationClaims.claimConversationCopy(
+                        workspace.getId(), developerId, previous.id(), runningTurn(developerId), 1))
+                .isEmpty();
+        var retained = reviews.findById(reviewId)
+                .orElseThrow()
+                .getChecks()
+                .path("feedbackComposition")
+                .path(nextId.toString());
+        assertThat(retained.path("replacesId").asString())
+                .isEqualTo(previous.id().toString());
+        assertThat(store.prepareAll(workspace.getId(), reviewId, List.of(next)).pieces())
+                .hasSize(1);
+    }
+
+    @Test
+    void shouldRecordThePeopleOfEachPieceOfAPackageOnItsOwn() {
+        var first = new PersonCopyIdentity("GITHUB", "https://github.com", "71", null);
+        var second = new PersonCopyIdentity("SLACK", "https://slack.com", "U72", "T1");
+        var onWork = draft(false).withCopiedPeople(List.of(first));
+        var conversation = conversation(developerId).withCopiedPeople(List.of(second, second));
+
+        store.prepareAll(workspace.getId(), reviewId, List.of(onWork, conversation));
+        // A replay finds the stored pieces, so it changes no record.
+        store.prepareAll(workspace.getId(), reviewId, List.of(onWork.withCopiedPeople(List.of()), conversation));
+
+        assertThat(copiedIdentities.recorded(workspace.getId(), List.of(onWork.id(), conversation.id())))
+                .isEqualTo(Map.of(onWork.id(), List.of(first), conversation.id(), List.of(second)));
+        assertThat(feedback.findAllById(List.of(onWork.id(), conversation.id())))
+                .hasSize(2)
+                .allMatch(Feedback::isCopiedIdentitiesRecorded);
+    }
+
+    @Test
+    void shouldTellNobodysWordsFromPeopleThatAreNotKnown() {
+        var nobody = draft(false).withCopiedPeople(List.of());
+        var unknown = conversation(developerId);
+
+        store.prepareAll(workspace.getId(), reviewId, List.of(nobody, unknown));
+
+        assertThat(copiedIdentities.recorded(workspace.getId(), List.of(nobody.id(), unknown.id())))
+                .isEmpty();
+        assertThat(feedback.findById(nobody.id()).orElseThrow().isCopiedIdentitiesRecorded())
+                .isTrue();
+        assertThat(feedback.findById(unknown.id()).orElseThrow().isCopiedIdentitiesRecorded())
+                .isFalse();
+    }
+
+    @Test
+    void shouldKeepAnAcceptedPublicPackageWhenAPrivatePackageIsRefused() {
+        var publicReceipt = store.prepareAll(workspace.getId(), reviewId, List.of(draft(false)));
+        assertThatThrownBy(() -> store.prepareAll(workspace.getId(), reviewId, List.of(conversation(developerId + 1))))
+                .isInstanceOf(RuntimeException.class);
+        assertThat(feedback.findById(feedbackId)).isPresent();
+        assertThat(store.prepareAll(workspace.getId(), reviewId, List.of(draft(false))))
+                .isEqualTo(publicReceipt);
+    }
+
+    @Test
+    void shouldRetainQuietWitnessesBesideRaisedFeedbackAndRejectChangedDecisionsOnReplay() {
+        var quiet = negativeResult();
+        var original = draft(false);
+        var exact = new FeedbackCompositionTrace(
+                List.of(new FeedbackCompositionTrace.CopySupport(
+                        FeedbackCopyKind.SUMMARY,
+                        0,
+                        List.of(new FeedbackCompositionTrace.Support(supportingResult.getId(), null)))),
+                List.of(new FeedbackCompositionTrace.QuietDecision(
+                        List.of(new FeedbackCompositionTrace.Support(quiet.getId(), null)),
+                        "ALREADY_SAID",
+                        List.of("github:review-comment:7"))),
+                null,
+                null);
+        var proposal = new FeedbackDraft(
+                original.id(),
+                original.workspaceId(),
+                original.reviewId(),
+                original.itemId(),
+                original.developerId(),
+                original.destination(),
+                original.state(),
+                original.stopReason(),
+                original.body(),
+                original.basis(),
+                original.copies(),
+                original.checks(),
+                exact,
+                null);
+        store.prepareAll(workspace.getId(), reviewId, List.of(proposal));
+        var retained = reviews.findById(reviewId)
+                .orElseThrow()
+                .getChecks()
+                .path("feedbackComposition")
+                .path(proposal.id().toString());
+        assertThat(retained.path("withheld")
+                        .required(0)
+                        .path("witnessIds")
+                        .required(0)
+                        .asString())
+                .isEqualTo("github:review-comment:7");
+        var changed = new FeedbackDraft(
+                original.id(),
+                original.workspaceId(),
+                original.reviewId(),
+                original.itemId(),
+                original.developerId(),
+                original.destination(),
+                original.state(),
+                original.stopReason(),
+                original.body(),
+                original.basis(),
+                original.copies(),
+                original.checks(),
+                new FeedbackCompositionTrace(exact.copies(), List.of(), null, null),
+                null);
+        assertThatThrownBy(() -> store.prepareAll(workspace.getId(), reviewId, List.of(changed)))
+                .isInstanceOf(RuntimeException.class);
+        assertThat(feedback.findById(proposal.id()).orElseThrow().getState()).isEqualTo(FeedbackState.READY);
+    }
+
+    @Test
+    void shouldProjectTheReportedCardFieldsThroughPreparationIntoThePracticePageDto() throws IOException {
+        var fixture = cardFixture();
+        UUID proposal = preparedCard(fixture);
+        var card = pageCards(workspace.getId()).stream()
+                .filter(row -> row.id().equals(proposal))
+                .findFirst()
+                .orElseThrow();
+        assertThat(card.headline())
+                .isEqualTo(fixture.path("reported").path("title").asString());
+        assertThat(card.body()).isEqualTo(fixture.path("reported").path("body").asString());
+        assertThat(card.nextStep())
+                .isEqualTo(fixture.path("reported").path("nextStep").asString());
+    }
+
+    @Test
+    void shouldHideAReadCardWhileItsPracticeIsOnRequestAndShowItAgainAfterTheSwitchBack() throws IOException {
+        UUID card = preparedCard(cardFixture());
+        assertThat(ownCardIds()).contains(card);
+        assertThat(feedback.findById(card).orElseThrow().getDeliveredAt()).isNotNull();
+
+        practiceFeedbackMode("ON_REQUEST");
+        assertThat(ownCardIds()).doesNotContain(card);
+
+        practiceFeedbackMode("AUTOMATIC");
+        assertThat(ownCardIds()).contains(card);
+    }
+
+    private JsonNode cardFixture() throws IOException {
+        try (var input = Objects.requireNonNull(getClass().getResourceAsStream("/agent/composer-card.json"))) {
+            return mapper.readTree(new String(input.readAllBytes(), StandardCharsets.UTF_8)
+                    .replace(
+                            "30000000-0000-4000-8000-000000000001",
+                            supportingResult.getId().toString()));
+        }
+    }
+
+    /** Prepares the fixture's card for the developer and lets the developer read the page. */
+    private UUID preparedCard(JsonNode fixture) {
+        var composed = mapper.treeToValue(fixture.path("prepared"), ComposedFeedback.class);
+        var candidate = mock(ResultCandidate.class);
+        when(candidate.developerId()).thenReturn(developerId);
+        when(candidate.practiceId()).thenReturn(supportingResult.getPracticeId());
+        var job = new ReviewJob();
+        job.setId(UUID.randomUUID());
+        job.setWorkspaceId(workspace.getId());
+        job.setReviewId(reviewId);
+        job.setInput(new ReviewJobInput(itemId, List.of()));
+        var proposal = FeedbackDraftBuilder.build(
+                        job,
+                        new FeedbackPackage(
+                                List.copyOf(Set.of(supportingResult.getId())), List.of(composed), false, null),
+                        List.of(new AdmittedResultSnapshot(supportingResult.getId(), candidate, List.of())),
+                        List.of(),
+                        Map.of())
+                .getFirst();
+        // Pattern eligibility has separate coverage. This seam exercises preparation and the visible card fields.
+        when(pageRouter.supportsPattern(any(), anyList())).thenReturn(true);
+        store.prepareAll(workspace.getId(), reviewId, List.of(proposal));
+        when(currentDeveloper.currentDeveloperId()).thenReturn(Optional.of(developerId));
+        when(resultVisibility.permitsShown(
+                        eq(workspace.getId()), anyList(), eq(SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY)))
+                .thenReturn(Set.of(supportingResult.getId()));
+        return proposal.id();
+    }
+
+    /** The cards of the person's practice page that show the words of their feedback. */
+    private List<PracticePageFeedbackDTO> pageCards(long workspaceId) {
+        return page.getOwnPracticePageFeedback(workspaceId).stream()
+                .filter(PracticePageFeedbackDTO.class::isInstance)
+                .map(PracticePageFeedbackDTO.class::cast)
+                .toList();
+    }
+
+    private List<UUID> ownCardIds() {
+        return pageCards(workspace.getId()).stream().map(row -> row.id()).toList();
+    }
+
+    private void practiceFeedbackMode(String mode) {
+        jdbc.update(
+                "UPDATE practice SET feedback_mode = ? WHERE workspace_id = ? AND id = ?",
+                mode,
+                workspace.getId(),
+                supportingResult.getPracticeId());
+    }
+
+    @Test
+    void shouldProjectWhatPreparedPrivatePiecesDecideAndTheRoomTheirComposedIntentUses() {
+        when(pageRouter.supportsPattern(any(), anyList())).thenReturn(true);
+        var named = supportingResult;
+        var grouped = negativeResult();
+        var carded = negativeResult();
+        var job = new ReviewJob();
+        job.setId(UUID.randomUUID());
+        job.setWorkspaceId(workspace.getId());
+        job.setReviewId(reviewId);
+        job.setInput(new ReviewJobInput(itemId, List.of()));
+        var admitted = List.of(snapshot(named), snapshot(grouped), snapshot(carded));
+        // One conversation rests on two practices; a composer's page withholding and a card follow.
+        var conversation = new ComposedFeedback(
+                FeedbackDestination.CONVERSATION,
+                List.of(named.getId(), grouped.getId()),
+                "Discuss the shared failure handling.",
+                List.of(),
+                null,
+                new FeedbackCompositionTrace(
+                        List.of(new FeedbackCompositionTrace.CopySupport(
+                                FeedbackCopyKind.CHAT_TURN, 0, support(named, grouped))),
+                        List.of(),
+                        null,
+                        null),
+                null);
+        var withheld = new ComposedFeedback(
+                FeedbackDestination.PRACTICE_PAGE,
+                List.of(grouped.getId()),
+                null,
+                List.of(),
+                FeedbackStopReason.COMPOSER_WITHHELD,
+                new FeedbackCompositionTrace(
+                        List.of(),
+                        List.of(new FeedbackCompositionTrace.QuietDecision(support(grouped), "BELOW_BAR", List.of())),
+                        null,
+                        null),
+                null);
+        var card = new ComposedFeedback(
+                FeedbackDestination.PRACTICE_PAGE,
+                List.of(carded.getId()),
+                null,
+                List.of(),
+                null,
+                new FeedbackCompositionTrace(
+                        List.of(new FeedbackCompositionTrace.CopySupport(FeedbackCopyKind.SUMMARY, 0, support(carded))),
+                        List.of(),
+                        null,
+                        null),
+                new ComposedFeedback.Page(
+                        "Keep failure context",
+                        "Failures lose their context across these changes.",
+                        "Check that the context reaches the caller."));
+        var drafts = FeedbackDraftBuilder.build(
+                job,
+                new FeedbackPackage(
+                        List.of(named.getId(), grouped.getId(), carded.getId()),
+                        List.of(conversation, withheld, card),
+                        false,
+                        null),
+                admitted,
+                List.of(),
+                Map.of());
+        for (var draft : drafts) store.prepareAll(workspace.getId(), reviewId, List.of(draft));
+        // The server withholds the card after it was composed to be delivered; its room stays used.
+        var cardId = drafts.getLast().id();
+        store.withhold(feedback.findById(cardId).orElseThrow(), FeedbackStopReason.RESULT_MARKED_INCORRECT);
+        assertThat(feedback.findById(cardId).orElseThrow().getState()).isEqualTo(FeedbackState.WITHHELD);
+        var everything = List.of(named.getId(), grouped.getId(), carded.getId());
+
+        var progress = store.privateProgress(workspace.getId(), reviewId, developerId, everything);
+        assertThat(progress.decidedResultIds()).containsExactlyInAnyOrderElementsOf(everything);
+        assertThat(progress.practicePageDeliveries()).isEqualTo(1);
+        assertThat(progress.conversationDeliveries()).isEqualTo(1);
+
+        // An exact replay changes nothing; a changed piece under the same identity is refused.
+        store.prepareAll(workspace.getId(), reviewId, List.of(drafts.getFirst()));
+        var changed = drafts.getFirst();
+        assertThatThrownBy(() -> store.prepareAll(
+                        workspace.getId(),
+                        reviewId,
+                        List.of(new FeedbackDraft(
+                                changed.id(),
+                                changed.workspaceId(),
+                                changed.reviewId(),
+                                changed.itemId(),
+                                changed.developerId(),
+                                changed.destination(),
+                                changed.state(),
+                                changed.stopReason(),
+                                "Different words for the same piece.",
+                                changed.basis(),
+                                changed.copies(),
+                                changed.checks(),
+                                changed.composition(),
+                                changed.page()))))
+                .isInstanceOf(RuntimeException.class);
+        assertThat(store.privateProgress(workspace.getId(), reviewId, developerId, everything))
+                .isEqualTo(progress);
+
+        // Only the admitted results asked about count, and only for this review's developer.
+        var withoutCard = store.privateProgress(
+                workspace.getId(), reviewId, developerId, List.of(named.getId(), grouped.getId()));
+        assertThat(withoutCard.decidedResultIds()).containsExactlyInAnyOrder(named.getId(), grouped.getId());
+        assertThat(withoutCard.practicePageDeliveries()).isZero();
+        assertThat(withoutCard.conversationDeliveries()).isEqualTo(1);
+        assertThat(store.privateProgress(workspace.getId(), reviewId, developerId + 1, everything))
+                .isEqualTo(PrivateFeedbackProgress.NONE);
+        assertThat(store.privateProgress(workspace.getId(), UUID.randomUUID(), developerId, everything))
+                .isEqualTo(PrivateFeedbackProgress.NONE);
+    }
+
+    /**
+     * Label mapping only: visibility, the current developer and pattern support are controlled as in the card
+     * projection test above, so this proves what the page names the work, not who may read it.
+     */
+    @Test
+    void shouldNameTheCardEvidenceByTheProvidersOwnLabelAndFallBackToTheKindsDisplayName() {
+        when(pageRouter.supportsPattern(any(), anyList())).thenReturn(true);
+        var job = new ReviewJob();
+        job.setId(UUID.randomUUID());
+        job.setWorkspaceId(workspace.getId());
+        job.setReviewId(reviewId);
+        job.setInput(new ReviewJobInput(itemId, List.of()));
+        var composed = new ComposedFeedback(
+                FeedbackDestination.PRACTICE_PAGE,
+                List.of(supportingResult.getId()),
+                null,
+                List.of(),
+                null,
+                new FeedbackCompositionTrace(
+                        List.of(new FeedbackCompositionTrace.CopySupport(
+                                FeedbackCopyKind.SUMMARY, 0, support(supportingResult))),
+                        List.of(),
+                        null,
+                        null),
+                new ComposedFeedback.Page(
+                        "Cover the failure case",
+                        "The failure case has no test.",
+                        "Add a test that reaches the failure case."));
+        var draft = FeedbackDraftBuilder.build(
+                        job,
+                        new FeedbackPackage(List.of(supportingResult.getId()), List.of(composed), false, null),
+                        List.of(snapshot(supportingResult)),
+                        List.of(),
+                        Map.of())
+                .getFirst();
+        store.prepareAll(workspace.getId(), reviewId, List.of(draft));
+        when(currentDeveloper.currentDeveloperId()).thenReturn(Optional.of(developerId));
+        when(resultVisibility.permitsShown(
+                        eq(workspace.getId()), anyList(), eq(SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY)))
+                .thenReturn(Set.of(supportingResult.getId()));
+
+        // The provider's own name for the work, never the kind's noun shared by every pull request.
+        String url = "https://github.com/ls1intum/hephaestus/pull/21";
+        when(itemLabels.labels(eq(workspace.getId()), anyCollection()))
+                .thenReturn(Map.of(
+                        itemId,
+                        new ItemLabel(
+                                itemId,
+                                "#21",
+                                "Explain the change",
+                                "pull request",
+                                21,
+                                "ls1intum/hephaestus",
+                                url,
+                                IntegrationKind.GITHUB)));
+        var named = evidenceItem(draft.id());
+        assertThat(named.label()).isEqualTo("#21");
+        assertThat(named.title()).isEqualTo("Explain the change");
+        assertThat(named.url()).isEqualTo(url);
+        assertThat(named.provider()).isEqualTo(IntegrationKind.GITHUB);
+        assertThat(named.removedAt()).isNull();
+
+        // Removed work may keep its name while its address is gone; the removal stays on the reference.
+        jdbc.update(
+                "UPDATE item SET removed_at=? WHERE workspace_id=? AND id=?",
+                Timestamp.from(AT.plusSeconds(60)),
+                workspace.getId(),
+                itemId);
+        when(itemLabels.labels(eq(workspace.getId()), anyCollection()))
+                .thenReturn(Map.of(
+                        itemId,
+                        new ItemLabel(
+                                itemId,
+                                "#21",
+                                "Explain the change",
+                                "pull request",
+                                21,
+                                "ls1intum/hephaestus",
+                                null,
+                                IntegrationKind.GITHUB)));
+        var removed = evidenceItem(draft.id());
+        assertThat(removed.label()).isEqualTo("#21");
+        assertThat(removed.url()).isNull();
+        assertThat(removed.removedAt()).isEqualTo(AT.plusSeconds(60));
+
+        // With no label at all, the kind's human name stands in, and nothing about the provider is invented.
+        when(itemLabels.labels(eq(workspace.getId()), anyCollection())).thenReturn(Map.of());
+        var unnamed = evidenceItem(draft.id());
+        assertThat(unnamed.label()).isEqualTo("Pull or merge request");
+        assertThat(unnamed.kind()).isEqualTo("scm.pull_request");
+        assertThat(unnamed.provider()).isNull();
+        assertThat(unnamed.title()).isNull();
+        assertThat(unnamed.url()).isNull();
+    }
+
+    private ItemRefDTO evidenceItem(UUID feedbackId) {
+        var card = pageCards(workspace.getId()).stream()
+                .filter(row -> row.id().equals(feedbackId))
+                .findFirst()
+                .orElseThrow();
+        assertThat(card.evidence()).hasSize(1);
+        return card.evidence().getFirst().item();
+    }
+
+    private AdmittedResultSnapshot snapshot(Result result) {
+        var candidate = mock(ResultCandidate.class);
+        when(candidate.developerId()).thenReturn(developerId);
+        when(candidate.practiceId()).thenReturn(result.getPracticeId());
+        return new AdmittedResultSnapshot(result.getId(), candidate, List.of());
+    }
+
+    private static List<FeedbackCompositionTrace.Support> support(Result... results) {
+        return Arrays.stream(results)
+                .map(result -> new FeedbackCompositionTrace.Support(result.getId(), null))
+                .toList();
+    }
+
+    /** A running first attempt of a Hephaestus turn in the developer's main conversation. */
+    private UUID runningTurn(long developer) {
+        UUID conversationId = UUID.randomUUID(), turnId = UUID.randomUUID();
+        jdbc.update(
+                "INSERT INTO conversation(id,workspace_id,account_id,created_at,last_activity_at)"
+                        + " VALUES (?,?,?,now(),now())",
+                conversationId,
+                workspace.getId(),
+                developer);
+        UUID run = UUID.randomUUID();
+        jdbc.update(ConversationTurnRunRows.insert(run, workspace.getId(), conversationId, "RUNNING", 1));
+        jdbc.update(
+                "INSERT INTO conversation_turn(id,workspace_id,conversation_id,account_id,request_id,status,surface,"
+                        + "attempt,run_id,started_at,created_at) VALUES (?,?,?,?,?,'RUNNING','APP',1,?,now(),now())",
+                turnId,
+                workspace.getId(),
+                conversationId,
+                developer,
+                turnId.toString(),
+                run);
+        return turnId;
+    }
+
+    private FeedbackDraft conversation(long developer) {
+        UUID id = FeedbackIds.conversation(workspace.getId(), reviewId, developer, List.of(supportingResult.getId()));
+        UUID copyId = FeedbackIds.copy(id, FeedbackCopyKind.CHAT_TURN, 0);
+        return new FeedbackDraft(
+                id,
+                workspace.getId(),
+                reviewId,
+                itemId,
+                developer,
+                FeedbackDestination.CONVERSATION,
+                FeedbackState.READY,
+                null,
+                "Discuss a focused regression test.",
+                List.of(new FeedbackBasisInput(supportingResult.getId(), null, 0)),
+                List.of(new FeedbackCopyInput(
+                        copyId, FeedbackCopyKind.CHAT_TURN, 0, null, null, null, null, null, copyId.toString())),
+                Map.of(),
+                null,
+                null);
+    }
+}

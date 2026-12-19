@@ -1,7 +1,3 @@
-/**
- * Hephaestus as the authorization server of the workspace MCP endpoint (ADR 0110): client ID metadata
- * documents, the consent flow, the workspace-owned grant, and the OAuth endpoints over the installed-client
- * session of ADR 0048.
- */
+/** The grant that a call to the workspace MCP endpoint carries (ADR 0110). Accounts owns the authorization server. */
 @org.jspecify.annotations.NullMarked
 package de.tum.cit.aet.hephaestus.core.auth.mcp;

@@ -34,7 +34,7 @@ class MentorCoreArchTest extends HephaestusArchitectureTest {
     private static final Pattern PROVIDER = Pattern.compile("(?i).*(?:slack|github|gitlab|outline|figma|apollon).*");
 
     private static final String MENTOR = BASE_PACKAGE + ".mentor";
-    private static final String CONVERSATION = BASE_PACKAGE + ".conversation";
+    private static final String CONVERSATION = BASE_PACKAGE + ".mentor.conversation";
 
     /** The ledger of the Mentor's effects. It alone hands an effect to the outbox. */
     private static final String EFFECT_LEDGER = MENTOR + ".runtime.MentorEffects";
@@ -59,8 +59,14 @@ class MentorCoreArchTest extends HephaestusArchitectureTest {
     void shouldLetAnEffectLeaveOnlyThroughTheEffectLedger() {
         LegacyBoundaryBaseline.assertRuleMatches(
                 "mentor-action-dependencies",
-                effectsLeaveThroughTheLedger(
-                        DescribedPredicate.describe("mentor classes", type -> within(type, MENTOR))),
+                effectsLeaveThroughTheLedger(DescribedPredicate.describe(
+                        "mentor classes",
+                        type -> (within(type, MENTOR)
+                                && !within(type, BASE_PACKAGE + ".mentor.agent")
+                                && !within(type, BASE_PACKAGE + ".mentor.conversation")
+                                && !within(type, BASE_PACKAGE + ".mentor.integration")
+                                && !within(type, BASE_PACKAGE + ".mentor.practices")
+                                && !within(type, BASE_PACKAGE + ".mentor.relationship")))),
                 classes,
                 "Record effects through MentorEffects. Only delivery key construction predates this rule");
     }
@@ -129,7 +135,12 @@ class MentorCoreArchTest extends HephaestusArchitectureTest {
     }
 
     private static boolean inMentorOrConversation(JavaClass type) {
-        return within(type, MENTOR)
+        return (within(type, MENTOR)
+                        && !within(type, BASE_PACKAGE + ".mentor.agent")
+                        && !within(type, BASE_PACKAGE + ".mentor.conversation")
+                        && !within(type, BASE_PACKAGE + ".mentor.integration")
+                        && !within(type, BASE_PACKAGE + ".mentor.practices")
+                        && !within(type, BASE_PACKAGE + ".mentor.relationship"))
                 || within(type, CONVERSATION)
                 || within(type, BASE_PACKAGE + ".operations.conversation");
     }

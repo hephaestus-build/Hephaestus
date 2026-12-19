@@ -4,8 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaMethod;
-import de.tum.cit.aet.hephaestus.agent.gateway.SandboxRun;
-import de.tum.cit.aet.hephaestus.agent.run.ReadsContext;
+import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRun;
+import de.tum.cit.aet.hephaestus.agentruns.run.ReadsContext;
 import java.util.Arrays;
 import java.util.Map;
 import java.util.TreeSet;

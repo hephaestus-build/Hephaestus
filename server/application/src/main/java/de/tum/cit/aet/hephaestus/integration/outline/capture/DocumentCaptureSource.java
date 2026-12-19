@@ -1,11 +1,11 @@
 package de.tum.cit.aet.hephaestus.integration.outline.capture;
 
-import de.tum.cit.aet.hephaestus.conversation.spi.ConversationMessageQuery;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.evidence.capture.ContentSource;
-import de.tum.cit.aet.hephaestus.evidence.capture.ConversationContextRequest;
-import de.tum.cit.aet.hephaestus.integration.docs.item.DocumentProjection;
-import de.tum.cit.aet.hephaestus.integration.docs.item.DocumentProjection.ProjectedDocument;
+import de.tum.cit.aet.hephaestus.mentor.conversation.spi.ConversationMessageQuery;
+import de.tum.cit.aet.hephaestus.work.evidence.capture.ContentSource;
+import de.tum.cit.aet.hephaestus.work.evidence.capture.ConversationContextRequest;
+import de.tum.cit.aet.hephaestus.work.integration.docs.item.DocumentProjection;
+import de.tum.cit.aet.hephaestus.work.integration.docs.item.DocumentProjection.ProjectedDocument;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;

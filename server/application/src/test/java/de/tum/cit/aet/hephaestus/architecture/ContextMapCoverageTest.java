@@ -34,8 +34,8 @@ class ContextMapCoverageTest {
 
     @Test
     void shouldGenerateTheContextMapFromVerifiedModules() throws Exception {
+        ModulithVerificationTest.verify();
         var modules = ModulithVerificationTest.applicationModules();
-        modules.verify();
         Files.createDirectories(OUTPUT);
         var stale = OUTPUT.resolve("obsolete-module.puml");
         Files.writeString(stale, "A module that no longer exists");

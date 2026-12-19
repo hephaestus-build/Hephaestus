@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.integration.scm.feedback;
 
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.integration.core.spi.MirroredThreadStateQuery;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.MirroredThreadStateQuery;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;

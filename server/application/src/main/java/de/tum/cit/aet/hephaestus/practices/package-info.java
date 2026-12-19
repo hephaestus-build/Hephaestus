@@ -1,12 +1,15 @@
+/**
+ * Definitions and versions of practices.
+ */
 @org.springframework.modulith.ApplicationModule(
         displayName = "Practices",
         allowedDependencies = {
             "core",
+            "workspaces::review",
+            "workspaces::practices-spi",
             "core::action",
             "accounts::auth-dto",
             "accounts::auth-reference",
-            "accounts::auth-spi",
-            "core::auth-spi",
             "accounts::auth-types",
             "core::config-audit-spi",
             "core::current-account",
@@ -23,20 +26,21 @@
             "core::team-redaction",
             "core::time",
             "core::web",
-            "evidence",
-            "evidence::capture",
-            "integration.core::events",
+            "work::evidence",
+            "work::evidence-capture",
             "integration.core::framework",
-            "integration.core::items",
+            "work::items",
             // An event review counts a stored record that it cannot read on the review refusal meter.
             "integration.core::review-metrics",
             "integration.core::spi",
-            "workspace",
-            "workspace::authorization",
-            "workspace::context",
-            "workspace::events",
-            "workspace::settings",
-            "workspace::spi",
+            "work::spi",
+            "workspaces::integration-core-spi",
+            "workspaces",
+            "workspaces::authorization",
+            "workspaces::context",
+            "workspaces::events",
+            "workspaces::settings",
+            "workspaces::spi",
         })
 @org.jspecify.annotations.NullMarked
 package de.tum.cit.aet.hephaestus.practices;

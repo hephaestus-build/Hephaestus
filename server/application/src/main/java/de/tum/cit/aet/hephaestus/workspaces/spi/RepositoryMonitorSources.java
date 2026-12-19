@@ -1,0 +1,26 @@
+package de.tum.cit.aet.hephaestus.workspaces.spi;
+
+import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitor;
+import java.util.List;
+import java.util.Optional;
+
+/** Repository monitors by their own id, and the mirrored repositories they read. */
+public interface RepositoryMonitorSources {
+    /** How many monitors of every workspace read the mirrored repository. */
+    long countForRepository(long repositoryId);
+
+    /** A monitor by the id that a read of its workspace returned. */
+    Optional<RepositoryToMonitor> find(long monitorId);
+
+    /** The id of the workspace's one monitor of the repository with this provider-stable id. */
+    Optional<Long> monitorIdOf(long workspaceId, long nativeId);
+
+    /** Whether the monitor still exists, as the database holds it now. */
+    boolean exists(long monitorId);
+
+    /** The mirrored repositories that a monitor reads. */
+    List<Long> sourceRepositoryIds(long monitorId);
+
+    /** The mirrored repositories with the monitor's provider-stable id, also under a name that a rename left. */
+    List<Long> withdrawalRepositoryIds(long monitorId);
+}

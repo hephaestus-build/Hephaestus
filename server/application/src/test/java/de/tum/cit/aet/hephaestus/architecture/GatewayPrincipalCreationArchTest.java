@@ -16,10 +16,11 @@ import org.junit.jupiter.api.Test;
  */
 class GatewayPrincipalCreationArchTest extends HephaestusArchitectureTest {
 
-    private static final String PROXY = "de.tum.cit.aet.hephaestus.agent.proxy.";
-    private static final String IDENTITY = PROXY + "ProxyIdentity";
-    private static final String AUTHENTICATION = PROXY + "JobTokenAuthentication";
-    private static final String PROVIDER = PROXY + "JobTokenAuthenticationProvider";
+    private static final String IDENTITY = "de.tum.cit.aet.hephaestus.aimodels.agent.proxy.ProxyIdentity";
+    private static final String AUTHENTICATION =
+            "de.tum.cit.aet.hephaestus.aimodels.agent.proxy.JobTokenAuthentication";
+    private static final String PROVIDER =
+            "de.tum.cit.aet.hephaestus.aimodels.agent.proxy.JobTokenAuthenticationProvider";
 
     @Test
     void shouldLetOnlyTheProviderCreateTheGatewaysPrincipal() {

@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.operations.productfeedback;
 
-import de.tum.cit.aet.hephaestus.agent.productfeedback.DraftReportRunFixture;
+import de.tum.cit.aet.hephaestus.aimodels.agent.productfeedback.DraftReportRunFixture;
+import de.tum.cit.aet.hephaestus.delivery.notification.email.CapturingMailTestConfiguration;
 import de.tum.cit.aet.hephaestus.integration.scm.spi.ProductFeedbackIssueUpdates;
 import de.tum.cit.aet.hephaestus.integration.scm.spi.ProductFeedbackIssues;
-import de.tum.cit.aet.hephaestus.notification.email.CapturingMailTestConfiguration;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.context.TestPropertySource;

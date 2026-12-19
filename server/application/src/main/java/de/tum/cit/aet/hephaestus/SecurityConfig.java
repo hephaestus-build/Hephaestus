@@ -16,7 +16,7 @@ import de.tum.cit.aet.hephaestus.core.web.ConversationScopeEpoch;
 import de.tum.cit.aet.hephaestus.core.web.ProblemResponse;
 import de.tum.cit.aet.hephaestus.core.web.RequestReference;
 import de.tum.cit.aet.hephaestus.core.webapp.WebAppRequests;
-import de.tum.cit.aet.hephaestus.project.HostSessionAuthenticator;
+import de.tum.cit.aet.hephaestus.workspaces.project.HostSessionAuthenticator;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.Cookie;

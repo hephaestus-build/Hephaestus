@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.integration.scm.github.workspace;
 
-import de.tum.cit.aet.hephaestus.integration.core.spi.InstallationSuspensionTracker;
+import de.tum.cit.aet.hephaestus.connections.integration.core.spi.InstallationSuspensionTracker;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.integration.scm.github.app.GitHubAppTokenService;
 import org.springframework.stereotype.Component;

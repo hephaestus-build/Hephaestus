@@ -1,0 +1,131 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1797584401000-1" author="hephaestus">
+        <sql><![CDATA[
+WITH classes(old_name, new_name) AS (
+    VALUES
+        ('de.tum.cit.aet.hephaestus.activity.ActivityFact', 'de.tum.cit.aet.hephaestus.work.activity.ActivityFact'),
+        ('de.tum.cit.aet.hephaestus.activity.ActivityFactDelivery', 'de.tum.cit.aet.hephaestus.work.activity.ActivityFactDelivery'),
+        ('de.tum.cit.aet.hephaestus.agent.conversation.turn.ConversationReceiptsDue', 'de.tum.cit.aet.hephaestus.mentor.agent.conversation.turn.ConversationReceiptsDue'),
+        ('de.tum.cit.aet.hephaestus.agent.conversation.turn.ConversationTurnCompletion', 'de.tum.cit.aet.hephaestus.mentor.agent.conversation.turn.ConversationTurnCompletion'),
+        ('de.tum.cit.aet.hephaestus.agent.job.CompositionAttemptEnded', 'de.tum.cit.aet.hephaestus.reviews.agent.job.CompositionAttemptEnded'),
+        ('de.tum.cit.aet.hephaestus.agent.job.CompositionInputsRelease', 'de.tum.cit.aet.hephaestus.mentor.agent.job.CompositionInputsRelease'),
+        ('de.tum.cit.aet.hephaestus.agent.job.FeedbackRepairWake', 'de.tum.cit.aet.hephaestus.mentor.agent.job.FeedbackRepairWake'),
+        ('de.tum.cit.aet.hephaestus.agent.job.ReviewJobCompletionService', 'de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobCompletionService'),
+        ('de.tum.cit.aet.hephaestus.conversation.ConversationLedgerEvents$AttemptTakenBack', 'de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLedgerEvents$AttemptTakenBack'),
+        ('de.tum.cit.aet.hephaestus.conversation.ConversationLedgerEvents$EntryChanged', 'de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLedgerEvents$EntryChanged'),
+        ('de.tum.cit.aet.hephaestus.conversation.ConversationSlackReplies', 'de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackReplies'),
+        ('de.tum.cit.aet.hephaestus.integration.core.api.ItemEventRecorded', 'de.tum.cit.aet.hephaestus.work.integration.core.api.ItemEventRecorded'),
+        ('de.tum.cit.aet.hephaestus.integration.core.api.ItemEventVersionRequested', 'de.tum.cit.aet.hephaestus.work.integration.core.api.ItemEventVersionRequested'),
+        ('de.tum.cit.aet.hephaestus.integration.core.api.ItemSourceObserved', 'de.tum.cit.aet.hephaestus.work.integration.core.api.ItemSourceObserved'),
+        ('de.tum.cit.aet.hephaestus.integration.core.connection.ProviderTeardown', 'de.tum.cit.aet.hephaestus.connections.integration.core.connection.ProviderTeardown'),
+        ('de.tum.cit.aet.hephaestus.integration.core.connection.ProviderTeardownRequested', 'de.tum.cit.aet.hephaestus.connections.integration.core.connection.ProviderTeardownRequested'),
+        ('de.tum.cit.aet.hephaestus.integration.core.connection.repair.ProviderResourceRepairDispatcher', 'de.tum.cit.aet.hephaestus.connections.integration.core.connection.repair.ProviderResourceRepairDispatcher'),
+        ('de.tum.cit.aet.hephaestus.integration.core.connection.repair.ProviderResourceRepairRequested', 'de.tum.cit.aet.hephaestus.connections.integration.core.connection.repair.ProviderResourceRepairRequested'),
+        ('de.tum.cit.aet.hephaestus.integration.core.events.ConnectionCredentialsReplacedEvent', 'de.tum.cit.aet.hephaestus.connections.integration.core.events.ConnectionCredentialsReplacedEvent'),
+        ('de.tum.cit.aet.hephaestus.integration.core.events.ConnectionLifecycleEvent$Deactivated', 'de.tum.cit.aet.hephaestus.connections.integration.core.events.ConnectionLifecycleEvent$Deactivated'),
+        ('de.tum.cit.aet.hephaestus.notification.AccountSecurityEmailListener', 'de.tum.cit.aet.hephaestus.delivery.notification.AccountSecurityEmailListener'),
+        ('de.tum.cit.aet.hephaestus.notification.ProductFeedbackEmailListener', 'de.tum.cit.aet.hephaestus.delivery.notification.ProductFeedbackEmailListener'),
+        ('de.tum.cit.aet.hephaestus.notification.ProductFeedbackEmailRequested', 'de.tum.cit.aet.hephaestus.delivery.notification.ProductFeedbackEmailRequested'),
+        ('de.tum.cit.aet.hephaestus.notification.ProductFeedbackUpdateEmailListener', 'de.tum.cit.aet.hephaestus.delivery.notification.ProductFeedbackUpdateEmailListener'),
+        ('de.tum.cit.aet.hephaestus.notification.ProductFeedbackUpdateEmailRequested', 'de.tum.cit.aet.hephaestus.delivery.notification.ProductFeedbackUpdateEmailRequested'),
+        ('de.tum.cit.aet.hephaestus.notification.RoleChangeEmailListener', 'de.tum.cit.aet.hephaestus.delivery.notification.RoleChangeEmailListener'),
+        ('de.tum.cit.aet.hephaestus.notification.RoleChangeEmailRequested', 'de.tum.cit.aet.hephaestus.delivery.notification.RoleChangeEmailRequested'),
+        ('de.tum.cit.aet.hephaestus.notification.WorkspaceAlertEmailListener', 'de.tum.cit.aet.hephaestus.delivery.notification.WorkspaceAlertEmailListener'),
+        ('de.tum.cit.aet.hephaestus.notification.WorkspaceAlertEmailRequested', 'de.tum.cit.aet.hephaestus.delivery.notification.WorkspaceAlertEmailRequested'),
+        ('de.tum.cit.aet.hephaestus.practices.feedback.thread.FeedbackThreadResolver', 'de.tum.cit.aet.hephaestus.mentor.practices.feedback.thread.FeedbackThreadResolver'),
+        ('de.tum.cit.aet.hephaestus.practices.result.ProblemLineageRecorded', 'de.tum.cit.aet.hephaestus.reviews.practices.result.ProblemLineageRecorded'),
+        ('de.tum.cit.aet.hephaestus.practices.review.CommentRequestedReviewEnded', 'de.tum.cit.aet.hephaestus.reviews.practices.review.CommentRequestedReviewEnded'),
+        ('de.tum.cit.aet.hephaestus.practices.review.ItemEventReviewListener', 'de.tum.cit.aet.hephaestus.reviews.practices.review.ItemEventReviewListener'),
+        ('de.tum.cit.aet.hephaestus.practices.review.ReviewCommandListener', 'de.tum.cit.aet.hephaestus.reviews.practices.review.ReviewCommandListener'),
+        ('de.tum.cit.aet.hephaestus.practices.spi.FeedbackReadbackObservedEvent', 'de.tum.cit.aet.hephaestus.delivery.practices.spi.FeedbackReadbackObservedEvent'),
+        ('de.tum.cit.aet.hephaestus.practices.spi.ResultMarkChanged', 'de.tum.cit.aet.hephaestus.reviews.practices.spi.ResultMarkChanged'),
+        ('de.tum.cit.aet.hephaestus.practices.spi.ReviewCancellationRequested', 'de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewCancellationRequested'),
+        ('de.tum.cit.aet.hephaestus.practices.spi.ReviewCompleted', 'de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewCompleted')
+), listeners AS (
+    SELECT ids.listener_id,
+           string_agg(coalesce(c.new_name, part[1]), '' ORDER BY pos) AS new_id
+      FROM (SELECT DISTINCT listener_id FROM event_publication) ids
+     CROSS JOIN LATERAL regexp_matches(ids.listener_id, '(?<![^.,()])de[.]tum[.]cit[.]aet[.]hephaestus(?:[.][a-z][a-z0-9_]*)+[.][A-Z][a-zA-Z0-9_$]*(?![^.,()])|.', 'g')
+           WITH ORDINALITY AS parts(part, pos)
+      LEFT JOIN classes c ON c.old_name = part[1]
+     GROUP BY ids.listener_id
+), changes AS (
+    SELECT p.id, coalesce(c.new_name, p.event_type) AS event_type,
+           coalesce(l.new_id, p.listener_id) AS listener_id
+      FROM event_publication p
+      LEFT JOIN classes c ON c.old_name = p.event_type
+      LEFT JOIN listeners l ON l.listener_id = p.listener_id
+     WHERE c.old_name IS NOT NULL OR l.new_id <> p.listener_id
+)
+UPDATE event_publication p
+   SET event_type = changes.event_type, listener_id = changes.listener_id
+  FROM changes
+ WHERE changes.id = p.id;
+        ]]></sql>
+        <rollback>
+            <sql><![CDATA[
+WITH classes(old_name, new_name) AS (
+    VALUES
+        ('de.tum.cit.aet.hephaestus.connections.integration.core.connection.ProviderTeardown', 'de.tum.cit.aet.hephaestus.integration.core.connection.ProviderTeardown'),
+        ('de.tum.cit.aet.hephaestus.connections.integration.core.connection.ProviderTeardownRequested', 'de.tum.cit.aet.hephaestus.integration.core.connection.ProviderTeardownRequested'),
+        ('de.tum.cit.aet.hephaestus.connections.integration.core.connection.repair.ProviderResourceRepairDispatcher', 'de.tum.cit.aet.hephaestus.integration.core.connection.repair.ProviderResourceRepairDispatcher'),
+        ('de.tum.cit.aet.hephaestus.connections.integration.core.connection.repair.ProviderResourceRepairRequested', 'de.tum.cit.aet.hephaestus.integration.core.connection.repair.ProviderResourceRepairRequested'),
+        ('de.tum.cit.aet.hephaestus.connections.integration.core.events.ConnectionCredentialsReplacedEvent', 'de.tum.cit.aet.hephaestus.integration.core.events.ConnectionCredentialsReplacedEvent'),
+        ('de.tum.cit.aet.hephaestus.connections.integration.core.events.ConnectionLifecycleEvent$Deactivated', 'de.tum.cit.aet.hephaestus.integration.core.events.ConnectionLifecycleEvent$Deactivated'),
+        ('de.tum.cit.aet.hephaestus.delivery.notification.AccountSecurityEmailListener', 'de.tum.cit.aet.hephaestus.notification.AccountSecurityEmailListener'),
+        ('de.tum.cit.aet.hephaestus.delivery.notification.ProductFeedbackEmailListener', 'de.tum.cit.aet.hephaestus.notification.ProductFeedbackEmailListener'),
+        ('de.tum.cit.aet.hephaestus.delivery.notification.ProductFeedbackEmailRequested', 'de.tum.cit.aet.hephaestus.notification.ProductFeedbackEmailRequested'),
+        ('de.tum.cit.aet.hephaestus.delivery.notification.ProductFeedbackUpdateEmailListener', 'de.tum.cit.aet.hephaestus.notification.ProductFeedbackUpdateEmailListener'),
+        ('de.tum.cit.aet.hephaestus.delivery.notification.ProductFeedbackUpdateEmailRequested', 'de.tum.cit.aet.hephaestus.notification.ProductFeedbackUpdateEmailRequested'),
+        ('de.tum.cit.aet.hephaestus.delivery.notification.RoleChangeEmailListener', 'de.tum.cit.aet.hephaestus.notification.RoleChangeEmailListener'),
+        ('de.tum.cit.aet.hephaestus.delivery.notification.RoleChangeEmailRequested', 'de.tum.cit.aet.hephaestus.notification.RoleChangeEmailRequested'),
+        ('de.tum.cit.aet.hephaestus.delivery.notification.WorkspaceAlertEmailListener', 'de.tum.cit.aet.hephaestus.notification.WorkspaceAlertEmailListener'),
+        ('de.tum.cit.aet.hephaestus.delivery.notification.WorkspaceAlertEmailRequested', 'de.tum.cit.aet.hephaestus.notification.WorkspaceAlertEmailRequested'),
+        ('de.tum.cit.aet.hephaestus.delivery.practices.spi.FeedbackReadbackObservedEvent', 'de.tum.cit.aet.hephaestus.practices.spi.FeedbackReadbackObservedEvent'),
+        ('de.tum.cit.aet.hephaestus.mentor.agent.conversation.turn.ConversationReceiptsDue', 'de.tum.cit.aet.hephaestus.agent.conversation.turn.ConversationReceiptsDue'),
+        ('de.tum.cit.aet.hephaestus.mentor.agent.conversation.turn.ConversationTurnCompletion', 'de.tum.cit.aet.hephaestus.agent.conversation.turn.ConversationTurnCompletion'),
+        ('de.tum.cit.aet.hephaestus.mentor.agent.job.CompositionInputsRelease', 'de.tum.cit.aet.hephaestus.agent.job.CompositionInputsRelease'),
+        ('de.tum.cit.aet.hephaestus.mentor.agent.job.FeedbackRepairWake', 'de.tum.cit.aet.hephaestus.agent.job.FeedbackRepairWake'),
+        ('de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLedgerEvents$AttemptTakenBack', 'de.tum.cit.aet.hephaestus.conversation.ConversationLedgerEvents$AttemptTakenBack'),
+        ('de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLedgerEvents$EntryChanged', 'de.tum.cit.aet.hephaestus.conversation.ConversationLedgerEvents$EntryChanged'),
+        ('de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackReplies', 'de.tum.cit.aet.hephaestus.conversation.ConversationSlackReplies'),
+        ('de.tum.cit.aet.hephaestus.mentor.practices.feedback.thread.FeedbackThreadResolver', 'de.tum.cit.aet.hephaestus.practices.feedback.thread.FeedbackThreadResolver'),
+        ('de.tum.cit.aet.hephaestus.reviews.agent.job.CompositionAttemptEnded', 'de.tum.cit.aet.hephaestus.agent.job.CompositionAttemptEnded'),
+        ('de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobCompletionService', 'de.tum.cit.aet.hephaestus.agent.job.ReviewJobCompletionService'),
+        ('de.tum.cit.aet.hephaestus.reviews.practices.result.ProblemLineageRecorded', 'de.tum.cit.aet.hephaestus.practices.result.ProblemLineageRecorded'),
+        ('de.tum.cit.aet.hephaestus.reviews.practices.review.CommentRequestedReviewEnded', 'de.tum.cit.aet.hephaestus.practices.review.CommentRequestedReviewEnded'),
+        ('de.tum.cit.aet.hephaestus.reviews.practices.review.ItemEventReviewListener', 'de.tum.cit.aet.hephaestus.practices.review.ItemEventReviewListener'),
+        ('de.tum.cit.aet.hephaestus.reviews.practices.review.ReviewCommandListener', 'de.tum.cit.aet.hephaestus.practices.review.ReviewCommandListener'),
+        ('de.tum.cit.aet.hephaestus.reviews.practices.spi.ResultMarkChanged', 'de.tum.cit.aet.hephaestus.practices.spi.ResultMarkChanged'),
+        ('de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewCancellationRequested', 'de.tum.cit.aet.hephaestus.practices.spi.ReviewCancellationRequested'),
+        ('de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewCompleted', 'de.tum.cit.aet.hephaestus.practices.spi.ReviewCompleted'),
+        ('de.tum.cit.aet.hephaestus.work.activity.ActivityFact', 'de.tum.cit.aet.hephaestus.activity.ActivityFact'),
+        ('de.tum.cit.aet.hephaestus.work.activity.ActivityFactDelivery', 'de.tum.cit.aet.hephaestus.activity.ActivityFactDelivery'),
+        ('de.tum.cit.aet.hephaestus.work.integration.core.api.ItemEventRecorded', 'de.tum.cit.aet.hephaestus.integration.core.api.ItemEventRecorded'),
+        ('de.tum.cit.aet.hephaestus.work.integration.core.api.ItemEventVersionRequested', 'de.tum.cit.aet.hephaestus.integration.core.api.ItemEventVersionRequested'),
+        ('de.tum.cit.aet.hephaestus.work.integration.core.api.ItemSourceObserved', 'de.tum.cit.aet.hephaestus.integration.core.api.ItemSourceObserved')
+), listeners AS (
+    SELECT ids.listener_id,
+           string_agg(coalesce(c.new_name, part[1]), '' ORDER BY pos) AS new_id
+      FROM (SELECT DISTINCT listener_id FROM event_publication) ids
+     CROSS JOIN LATERAL regexp_matches(ids.listener_id, '(?<![^.,()])de[.]tum[.]cit[.]aet[.]hephaestus(?:[.][a-z][a-z0-9_]*)+[.][A-Z][a-zA-Z0-9_$]*(?![^.,()])|.', 'g')
+           WITH ORDINALITY AS parts(part, pos)
+      LEFT JOIN classes c ON c.old_name = part[1]
+     GROUP BY ids.listener_id
+), changes AS (
+    SELECT p.id, coalesce(c.new_name, p.event_type) AS event_type,
+           coalesce(l.new_id, p.listener_id) AS listener_id
+      FROM event_publication p
+      LEFT JOIN classes c ON c.old_name = p.event_type
+      LEFT JOIN listeners l ON l.listener_id = p.listener_id
+     WHERE c.old_name IS NOT NULL OR l.new_id <> p.listener_id
+)
+UPDATE event_publication p
+   SET event_type = changes.event_type, listener_id = changes.listener_id
+  FROM changes
+ WHERE changes.id = p.id;
+            ]]></sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.operations.practices.research;
 
 import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
-import de.tum.cit.aet.hephaestus.practices.review.TeamAudience;
+import de.tum.cit.aet.hephaestus.reviews.practices.review.TeamAudience;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;

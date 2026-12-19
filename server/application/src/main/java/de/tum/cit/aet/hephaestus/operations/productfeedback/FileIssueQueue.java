@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.operations.productfeedback;
 
-import de.tum.cit.aet.hephaestus.agent.productfeedback.drafting.ProductFeedbackDrafts;
+import de.tum.cit.aet.hephaestus.aimodels.agent.productfeedback.drafting.ProductFeedbackDrafts;
 import de.tum.cit.aet.hephaestus.core.action.AgentActions;
 import java.time.Duration;
 import java.time.Instant;

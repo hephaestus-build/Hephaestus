@@ -1,16 +1,21 @@
 package de.tum.cit.aet.hephaestus.architecture;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.fail;
 
+import de.tum.cit.aet.hephaestus.agentruns.AgentCapacityProperties;
+import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.LlmModel;
+import de.tum.cit.aet.hephaestus.mentor.agent.composer.ComposerTranscript;
+import de.tum.cit.aet.hephaestus.mentor.agent.job.FeedbackRepairWake;
+import de.tum.cit.aet.hephaestus.reviews.agent.adapter.ReviewJobService;
+import de.tum.cit.aet.hephaestus.work.agent.context.PreparedEvidence;
 import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.regex.Matcher;
+import java.util.Objects;
 import java.util.regex.Pattern;
-import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -74,20 +79,10 @@ class AgentSlackReadPathBoundaryTest extends HephaestusArchitectureTest {
 
     @Test
     @DisplayName("no agent source names a slack_* table in a raw SQL string")
-    void agentSourcesDoNotNameSlackTablesInSql() {
-        Path agentDir = Path.of("src/main/java/de/tum/cit/aet/hephaestus/agent");
-        if (!Files.isDirectory(agentDir)) {
-            fail("Could not locate the agent source directory at %s (cwd=%s)"
-                    .formatted(agentDir, Path.of("").toAbsolutePath()));
-        }
-        List<String> offenders;
-        try (Stream<Path> paths = Files.walk(agentDir)) {
-            offenders = paths.filter(p -> p.toString().endsWith(".java"))
-                    .filter(AgentSlackReadPathBoundaryTest::namesSlackTableInSql)
-                    .map(Path::toString)
-                    .toList();
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
+    void agentSourcesDoNotNameSlackTablesInSql() throws IOException {
+        var offenders = new ArrayList<Path>();
+        for (Path source : agentSources()) {
+            if (SLACK_TABLE_IN_SQL.matcher(Files.readString(source)).find()) offenders.add(source);
         }
         assertThat(offenders)
                 .as("agent source files must not embed raw SQL against Slack's private tables "
@@ -96,13 +91,31 @@ class AgentSlackReadPathBoundaryTest extends HephaestusArchitectureTest {
                 .isEmpty();
     }
 
-    private static boolean namesSlackTableInSql(Path javaFile) {
-        try {
-            String content = Files.readString(javaFile);
-            Matcher m = SLACK_TABLE_IN_SQL.matcher(content);
-            return m.find();
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
+    /** Both SQL guards cover the runtime and each owner's agent subtree. Shared roots need only one walk. */
+    static List<Path> agentSources() throws IOException {
+        Path sources = Path.of("src/main/java");
+        var roots = new LinkedHashSet<Path>();
+        for (Class<?> marker : List.of(
+                AgentCapacityProperties.class,
+                ReviewJobService.class,
+                LlmModel.class,
+                ComposerTranscript.class,
+                PreparedEvidence.class,
+                FeedbackRepairWake.class)) {
+            Path directory = sources.resolve(marker.getPackageName().replace('.', '/'));
+            assertThat(directory.resolve(marker.getSimpleName() + ".java")).isRegularFile();
+            // The runtime marker is at the root. The other markers are one package below it.
+            Path root =
+                    marker == AgentCapacityProperties.class ? directory : Objects.requireNonNull(directory.getParent());
+            roots.add(root);
         }
+        var result = new ArrayList<Path>();
+        for (Path root : roots) {
+            try (var files = Files.walk(root)) {
+                files.filter(path -> path.toString().endsWith(".java")).forEach(result::add);
+            }
+        }
+        assertThat(result).as("agent sources under %s", roots).isNotEmpty();
+        return result;
     }
 }

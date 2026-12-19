@@ -2,8 +2,8 @@
 
 Spring Boot 4 / Java 25 / Spring Modulith 2. Liquibase owns the schema. The OpenAPI spec and the
 GraphQL clients are generated. Package layout under
-`application/src/main/java/de/tum/cit/aet/hephaestus/` follows the domain (`core/`, `workspace/`, `agent/`,
-`practices/`, `integration/`, `conversation/`, …) — read it rather than a copy of it here.
+`application/src/main/java/de/tum/cit/aet/hephaestus/` follows the domain (`core/`, `workspaces/`, `reviews/`,
+`mentor/`, `integration/`, …) — read it rather than a copy of it here.
 
 This file is the gotchas. Spring, JPA and Lombok idioms that the surrounding code already shows you
 are not here: write code that reads like the file you are editing.

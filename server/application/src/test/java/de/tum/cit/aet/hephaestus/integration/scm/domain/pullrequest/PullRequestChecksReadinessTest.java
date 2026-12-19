@@ -2,8 +2,8 @@ package de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.integration.core.spi.ItemChecks;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.ItemChecks;
 import java.time.Instant;
 import java.util.List;
 import org.jspecify.annotations.Nullable;

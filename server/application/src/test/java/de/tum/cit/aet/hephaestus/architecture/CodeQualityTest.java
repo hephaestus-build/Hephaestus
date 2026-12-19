@@ -52,11 +52,11 @@ import org.springframework.web.bind.annotation.RestController;
  */
 class CodeQualityTest extends HephaestusArchitectureTest {
     private static final Map<String, Integer> CONTRACT_INTERFACE_METHODS = Map.of(
-            "de.tum.cit.aet.hephaestus.integration.core.spi.ItemDescriptor",
+            "de.tum.cit.aet.hephaestus.work.integration.core.spi.ItemDescriptor",
             9,
             // Main's sync contract moved across the Workspaces/Work boundary one to one; cycle cut B8b. The debt is
             // SyncTargetProvider, a composite of about 30 methods that this port serves.
-            "de.tum.cit.aet.hephaestus.workspace.spi.RepositorySyncScope",
+            "de.tum.cit.aet.hephaestus.workspaces.spi.RepositorySyncScope",
             32);
 
     // Exact counts: a contracted bean can only shrink.

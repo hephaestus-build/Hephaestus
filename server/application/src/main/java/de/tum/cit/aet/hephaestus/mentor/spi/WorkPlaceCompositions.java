@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.spi;
 
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonCopyIdentity;
-import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDraft;
+import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackDraft;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;

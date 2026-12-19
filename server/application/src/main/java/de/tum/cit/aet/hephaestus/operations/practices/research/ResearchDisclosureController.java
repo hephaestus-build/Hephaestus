@@ -11,7 +11,7 @@ import de.tum.cit.aet.hephaestus.core.auth.web.CurrentAccount;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.operations.practices.research.ResearchDisclosure.Closure;
 import de.tum.cit.aet.hephaestus.operations.practices.research.ResearchDisclosureSubject.RemovalReason;
-import de.tum.cit.aet.hephaestus.workspace.context.WorkspaceContextResolver;
+import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextResolver;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;

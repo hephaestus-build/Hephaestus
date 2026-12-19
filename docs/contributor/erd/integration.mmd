@@ -59,63 +59,6 @@ erDiagram
         BIGINT pull_request_id PK,FK
     }
 
-    Connection {
-        BIGINT id PK,UK
-        BIGINT workspace_id FK,UK "NOT NULL"
-        VARCHAR(48) kind UK "NOT NULL"
-        VARCHAR(128) instance_key UK
-        VARCHAR(256) display_name
-        VARCHAR(32) state "NOT NULL"
-        VARCHAR(512) state_reason
-        JSONB config "NOT NULL"
-        BYTEA credentials_encrypted
-        VARCHAR(64) credentials_alg
-        TIMESTAMPTZ created_at "NOT NULL"
-        TIMESTAMPTZ updated_at "NOT NULL"
-        BIGINT version "NOT NULL"
-        INTEGER credentials_key_version
-        TIMESTAMPTZ credentials_rotation_failed_at
-        VARCHAR(32) attention_problem
-        BIGINT attention_revision "NOT NULL"
-        BIGINT credentials_generation "NOT NULL"
-        TIMESTAMPTZ provider_teardown_requested_at
-        BIGINT lifecycle_generation "NOT NULL"
-        BIGINT provider_repair_capture_generation
-        VARCHAR(512) outline_origin
-    }
-
-    ConnectionActivity {
-        BIGINT connection_id PK,FK
-        BIGINT workspace_id FK "NOT NULL"
-        TIMESTAMPTZ last_event_at
-        VARCHAR(128) last_event_type
-    }
-
-    ConnectionAudit {
-        BIGINT id PK
-        BIGINT connection_id FK "NOT NULL"
-        VARCHAR(48) event_type "NOT NULL"
-        VARCHAR(32) from_state
-        VARCHAR(32) to_state
-        VARCHAR(32) actor_kind "NOT NULL"
-        VARCHAR(256) actor_ref
-        VARCHAR(64) correlation_id
-        TEXT detail
-        TIMESTAMPTZ occurred_at "NOT NULL"
-        BIGINT actor_account_id FK
-        BIGINT workspace_id FK "NOT NULL"
-    }
-
-    ConnectionProviderRepair {
-        UUID id PK
-        BIGINT workspace_id FK,UK "NOT NULL"
-        BIGINT connection_id FK,UK "NOT NULL"
-        UUID repair_id FK,UK "NOT NULL"
-        BIGINT credentials_generation "NOT NULL"
-        BIGINT lifecycle_generation "NOT NULL"
-        BIGINT connection_version "NOT NULL"
-    }
-
     GitCommit {
         BIGINT id PK
         VARCHAR(40) sha UK "NOT NULL"
@@ -163,14 +106,6 @@ erDiagram
     GithubWebhookRedeliveryPosition {
         BIGINT id PK
         TIMESTAMPTZ read_from "NOT NULL"
-    }
-
-    IdentityProvider {
-        BIGINT id PK
-        VARCHAR(10) type UK "NOT NULL"
-        VARCHAR(512) server_url UK "NOT NULL"
-        TIMESTAMPTZ created_at "NOT NULL"
-        VARCHAR(512) outline_origin
     }
 
     Issue {
@@ -264,38 +199,6 @@ erDiagram
         VARCHAR(128) native_id UK "NOT NULL"
     }
 
-    Item {
-        BIGINT id PK,UK
-        BIGINT workspace_id FK,UK "NOT NULL"
-        VARCHAR(64) kind "NOT NULL"
-        BIGINT parent_id FK
-        BIGINT source_id
-        TEXT path
-        TIMESTAMPTZ created_at "NOT NULL"
-        TIMESTAMPTZ removed_at
-    }
-
-    ItemEvent {
-        UUID id PK,UK
-        BIGINT workspace_id FK,UK "NOT NULL"
-        BIGINT item_id FK,UK "NOT NULL"
-        VARCHAR(128) name UK "NOT NULL"
-        TEXT item_version
-        TIMESTAMPTZ occurred_at "NOT NULL"
-        VARCHAR(16) found_by "NOT NULL"
-        BIGINT actor_user_id FK
-        BIGINT requested_by_id FK
-        VARCHAR(16) state "NOT NULL"
-        VARCHAR(48) reason
-        TIMESTAMPTZ decided_at "NOT NULL"
-        TIMESTAMPTZ last_attempted_at
-        TIMESTAMPTZ retry_at
-        VARCHAR(1024) pending_fence
-        JSONB evidence
-        TIMESTAMPTZ evidence_expires_at
-        VARCHAR(512) source_key UK
-    }
-
     Label {
         BIGINT id PK
         VARCHAR(255) color
@@ -327,17 +230,6 @@ erDiagram
         TIMESTAMPTZ last_sync_at
         BIGINT native_id UK "NOT NULL"
         BIGINT provider_id FK,UK "NOT NULL"
-    }
-
-    OauthStateNonce {
-        VARCHAR(32) nonce PK
-        BIGINT workspace_id FK "NOT NULL"
-        VARCHAR(48) kind "NOT NULL"
-        TIMESTAMPTZ issued_at "NOT NULL"
-        TIMESTAMPTZ consumed_at
-        BIGINT actor_account_id FK
-        BIGINT connection_id FK "NOT NULL"
-        BIGINT lifecycle_generation "NOT NULL"
     }
 
     Organization {
@@ -446,27 +338,6 @@ erDiagram
         BIGINT event_id PK,FK
         VARCHAR(200) step_name PK
         TIMESTAMPTZ processed_at "NOT NULL"
-    }
-
-    ProviderResourceRepair {
-        UUID id PK
-        VARCHAR(64) identity_hash UK "NOT NULL"
-        VARCHAR(48) kind "NOT NULL"
-        VARCHAR(2048) origin "NOT NULL"
-        VARCHAR(32) resource_type "NOT NULL"
-        VARCHAR(256) parent_id "NOT NULL"
-        VARCHAR(256) resource_id "NOT NULL"
-        VARCHAR(96) ownership_hash
-        VARCHAR(32) state "NOT NULL"
-        TIMESTAMPTZ created_at "NOT NULL"
-        TIMESTAMPTZ updated_at "NOT NULL"
-        TIMESTAMPTZ next_attempt_at "NOT NULL"
-        BIGINT version "NOT NULL"
-        BIGINT attempt_epoch "NOT NULL"
-        BIGINT removal_attempts "NOT NULL"
-        VARCHAR(256) observed_team_id
-        VARCHAR(256) observed_bot_user_id
-        VARCHAR(64) observed_token_fingerprint
     }
 
     PullRequestClosingIssue {
@@ -582,14 +453,6 @@ erDiagram
         VARCHAR(32) permission "NOT NULL"
     }
 
-    SlackBindingGuard {
-        BIGINT connection_id PK,FK
-        BIGINT workspace_id FK "NOT NULL"
-        VARCHAR(64) team_id
-        BOOLEAN active "NOT NULL"
-        BIGINT generation "NOT NULL"
-    }
-
     SlackChannelConsentEvent {
         BIGINT id PK,UK
         BIGINT workspace_id FK,UK "NOT NULL"
@@ -678,26 +541,6 @@ erDiagram
         VARCHAR(32) last_reviewed_ts
     }
 
-    SyncJob {
-        BIGINT id PK
-        BIGINT workspace_id FK "NOT NULL"
-        BIGINT connection_id FK "NOT NULL"
-        VARCHAR(48) kind "NOT NULL"
-        VARCHAR(32) type "NOT NULL"
-        VARCHAR(32) trigger_source "NOT NULL"
-        VARCHAR(32) status "NOT NULL"
-        BOOLEAN cancel_requested "NOT NULL"
-        TIMESTAMPTZ started_at
-        TIMESTAMPTZ finished_at
-        TIMESTAMPTZ created_at "NOT NULL"
-        TIMESTAMPTZ heartbeat_at
-        INTEGER items_processed
-        INTEGER items_total
-        JSONB progress
-        TEXT error_summary
-        BIGINT triggered_by_account_id
-    }
-
     Team {
         BIGINT id PK
         VARCHAR(255) name
@@ -714,95 +557,16 @@ erDiagram
         VARCHAR(512) slug UK
     }
 
-    TeamContext {
-        UUID id PK
-        BIGINT workspace_id FK,UK "NOT NULL"
-        UUID version_id FK,UK "NOT NULL"
-        TEXT text "NOT NULL"
-        BOOLEAN shared_with_review "NOT NULL"
-    }
-
-    TeamElement {
-        UUID id PK
-        BIGINT workspace_id FK "NOT NULL"
-        UUID snapshot_id FK,UK "NOT NULL"
-        VARCHAR(128) element_id UK "NOT NULL"
-        VARCHAR(64) kind "NOT NULL"
-        TEXT label "NOT NULL"
-        VARCHAR(128) parent_element_id FK
-        TEXT text "NOT NULL"
-        INTEGER first_line UK "NOT NULL"
-        INTEGER last_line "NOT NULL"
-    }
-
-    TeamItem {
-        BIGINT id PK,UK
-        BIGINT workspace_id FK,UK "NOT NULL"
-        UUID team_id FK "NOT NULL"
-        VARCHAR(64) kind "NOT NULL"
-        TIMESTAMPTZ created_at "NOT NULL"
-        TIMESTAMPTZ removed_at
-    }
-
-    TeamItemVersion {
-        UUID id PK,UK
-        BIGINT workspace_id FK,UK "NOT NULL"
-        BIGINT item_id FK,UK "NOT NULL"
-        INTEGER sequence_number UK "NOT NULL"
-        BIGINT submitted_by FK
-        TIMESTAMPTZ submitted_at "NOT NULL"
-        UUID request_key UK "NOT NULL"
-        VARCHAR(16) state "NOT NULL"
-        TIMESTAMPTZ expires_at "NOT NULL"
-        BIGINT created_in_transaction "NOT NULL"
-        VARCHAR(200) title
-    }
-
     TeamMembership {
         VARCHAR(32) role
         BIGINT user_id PK,FK
         BIGINT team_id PK,FK
     }
 
-    TeamProjectWorkEnd {
-        BIGINT workspace_id PK,FK
-        UUID team_id PK,FK
-        DATE ends_on "NOT NULL"
-        TIMESTAMPTZ updated_at "NOT NULL"
-    }
-
     TeamRepositoryPermission {
         VARCHAR(32) permission "NOT NULL"
         BIGINT repository_id PK,FK
         BIGINT team_id PK,FK
-    }
-
-    TeamSnapshot {
-        UUID id PK,UK
-        BIGINT workspace_id FK,UK "NOT NULL"
-        UUID version_id FK,UK "NOT NULL"
-        VARCHAR(64) snapshot_key UK "NOT NULL"
-        VARCHAR(16) role "NOT NULL"
-        VARCHAR(16) entry_route "NOT NULL"
-        BYTEA content "NOT NULL"
-        VARCHAR(100) media_type "NOT NULL"
-        VARCHAR(64) content_sha256 "NOT NULL"
-        BYTEA normalized
-        VARCHAR(64) normalized_sha256
-        VARCHAR(64) normalizer_id
-        INTEGER normalizer_version
-        VARCHAR(8) normalized_by
-        BYTEA preview
-        VARCHAR(16) source_how "NOT NULL"
-        JSONB source_revision
-        TEXT live_link
-        JSONB limitations "NOT NULL"
-    }
-
-    TeamWorkRetention {
-        BIGINT workspace_id PK,FK
-        DATE default_project_ends_on "NOT NULL"
-        TIMESTAMPTZ updated_at "NOT NULL"
     }
 
     User {
@@ -845,17 +609,14 @@ erDiagram
     }
 
     Account["Account · Accounts"]
-    Membership["Membership · Workspace (Tenancy)"]
-    ProjectTeam["ProjectTeam · Project Teams"]
-    Workspace["Workspace · Workspace (Tenancy)"]
+    Connection["Connection · Connections"]
+    IdentityProvider["IdentityProvider · Connections"]
+    Membership["Membership · Workspaces"]
+    Workspace["Workspace · Workspaces"]
 
     %% Relationships
     %% One-to-One relationships
     PullRequestReviewComment ||--|| PullRequestReviewThread : reviewed
-    Connection ||--|| SlackBindingGuard : has
-    TeamItemVersion ||--|| TeamContext : has
-    ProjectTeam ||--|| TeamProjectWorkEnd : has
-    Workspace ||--|| TeamWorkRetention : has
 
     %% One-to-Many relationships
     GitCommit ||--o{ CommitContributor : has
@@ -864,13 +625,6 @@ erDiagram
     Repository ||--o{ CommitIdentityResolution : has
     GitCommit ||--o{ CommitIdentityResolution : has
     CommitContributor ||--o{ CommitIdentityResolution : has
-    Workspace ||--o{ Connection : has
-    Connection ||--o{ ConnectionAudit : connection_id
-    Account ||--o{ ConnectionAudit : has
-    Connection ||--o{ ConnectionAudit : connection_id
-    ProviderResourceRepair ||--o{ ConnectionProviderRepair : has
-    Connection ||--o{ ConnectionProviderRepair : has
-    Workspace ||--o{ ConnectionProviderRepair : has
     User ||--o{ GitCommit : authored_by
     User ||--o{ GitCommit : references
     Repository ||--o{ GitCommit : has
@@ -887,19 +641,11 @@ erDiagram
     IdentityProvider ||--o{ IssueComment : commented_on
     User ||--o{ IssueComment : commented_on
     Organization ||--o{ IssueType : has
-    Item ||--o{ Item : references
-    Workspace ||--o{ Item : has
-    User ||--o{ ItemEvent : has
-    Item ||--o{ ItemEvent : has
-    Account ||--o{ ItemEvent : references
-    Workspace ||--o{ ItemEvent : has
     Repository ||--o{ Label : labeled
     IdentityProvider ||--o{ Label : labeled
     IdentityProvider ||--o{ Milestone : references
     Repository ||--o{ Milestone : has
     User ||--o{ Milestone : created_by
-    Account ||--o{ OauthStateNonce : has
-    Connection ||--o{ OauthStateNonce : has
     IdentityProvider ||--o{ Organization : references
     Connection ||--o{ OutlineCollection : connection_id
     Connection ||--o{ OutlineCollection : connection_id
@@ -932,25 +678,13 @@ erDiagram
     Account ||--o{ SlackPersonalContextGrant : has
     Connection ||--o{ SlackPersonalContextGrant : has
     Workspace ||--o{ SlackThread : has
-    Connection ||--o{ SyncJob : connection_id
-    Connection ||--o{ SyncJob : connection_id
-    Workspace ||--o{ SyncJob : has
     IdentityProvider ||--o{ Team : references
-    TeamElement ||--o{ TeamElement : references
-    TeamSnapshot ||--o{ TeamElement : has
-    ProjectTeam ||--o{ TeamItem : has
-    TeamItem ||--o{ TeamItemVersion : has
-    Account ||--o{ TeamItemVersion : references
-    TeamItemVersion ||--o{ TeamSnapshot : has
     IdentityProvider ||--o{ User : references
     Workspace ||--o{ WorkspaceNamespaceErasureConnection : has
 
     %% Many-to-Many relationships
     GitCommit }o--o{ CommitPullRequest : has
     Issue }o--o{ CommitPullRequest : references
-    Connection }o--o{ ConnectionActivity : connection_id
-    Workspace }o--o{ ConnectionActivity : has
-    Connection }o--o{ ConnectionActivity : connection_id
     User }o--o{ IssueAssignee : assigned_to
     Issue }o--o{ IssueAssignee : assigned_to
     Issue }o--o{ IssueBlocking : blocked_issue_id
@@ -989,8 +723,9 @@ erDiagram
     classDef referenceEntity stroke-dasharray:5 5
 
     class Account referenceEntity
+    class Connection referenceEntity
+    class IdentityProvider referenceEntity
     class Membership referenceEntity
-    class ProjectTeam referenceEntity
     class Workspace referenceEntity
     class Issue primaryEntity
     class IssueAssignee associationEntity

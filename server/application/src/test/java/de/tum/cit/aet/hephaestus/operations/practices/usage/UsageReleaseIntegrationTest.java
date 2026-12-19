@@ -7,9 +7,9 @@ import static org.awaitility.Awaitility.await;
 
 import de.tum.cit.aet.hephaestus.operations.core.settings.spi.UsageFigure;
 import de.tum.cit.aet.hephaestus.operations.core.settings.spi.UsagePeriod;
-import de.tum.cit.aet.hephaestus.practices.review.ReviewIntegrationData;
-import de.tum.cit.aet.hephaestus.practices.review.ReviewIntegrationData.Scenario;
-import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.practices.review.ReviewIntegrationData;
+import de.tum.cit.aet.hephaestus.reviews.practices.review.ReviewIntegrationData.Scenario;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import java.sql.Connection;
 import java.sql.SQLException;

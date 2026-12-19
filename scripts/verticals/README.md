@@ -28,6 +28,12 @@ An unknown path, a tie or a destination collision stops the plan.
 The `targets` entries give each owner's package and intended dependencies.
 For a split named interface, the plan checks which types each production module uses.
 Review changes to the interface and its consumers in the proof.
+When a closed module moves under Mentor, Delivery or Work, the plan maps its existing grants
+to the [named interfaces](nested.ts) of the new owner. A root and its SPI keep separate grants.
+For example, `conversation` becomes `mentor::conversation` and `conversation::spi` becomes `mentor::conversation-spi`.
+The plan removes grants that now point to the caller's own module.
+Only the two evidence grants can follow a caller into Mentor.
+For each grant, the caller must use the contract and its original module must declare the dependency.
 Shared code and resources keep their paths.
 
 ## Resolve names before the move
@@ -59,6 +65,14 @@ Review the inventory on the **old** tree. It includes consumers outside the sele
   A split package can have more than one destination. Resolve its consumers before retrying.
 - The move updates qualified Java types in Javadoc `{@link}` and `{@linkplain}` targets, including in
   `package-info.java`. It keeps labels and member names. The proof rejects a link to a type at its old path.
+- Read each `bare package name`. An architecture test can join such a name to the base package.
+  The plan cannot rewrite it. Update the list in the commit of the move.
+- Read each `package pattern (… gained, … lost)`. The package receives or loses classes in the move.
+  Decide whether the rule or the exemption must cover the new set.
+- Read each `unread package pattern`. The plan cannot rewrite a slice, a set, a wildcard segment,
+  an escaped expression or a prefix that the test joins to another string. Update it in the commit of the move.
+- Read each `unmatched mapping rule`. Its file moved earlier or exists only on another branch.
+  Correct the rule if the file has a new name, because a broader rule then decides its owner.
 - Check the source paths and dotted names in tracked text, including files without an extension.
   The plan projects code ownership, workflow filters, PMD types, service registrations and build selectors.
   A relative source filter must select the same files after the move.
@@ -135,6 +149,30 @@ It creates signed commits on `<local-feature-branch>-over-move` and drops the te
 It preserves the original branch and does not push. A content conflict aborts the rebase.
 Inspect any hook or signing failure on the new branch. Correct the cause and retry from the original history.
 Do not resolve package renames by hand.
+
+## When a list refuses an entry
+
+`vp run gate:architecture-debt` accepts no new entry in a list that can only shrink, with or without a reason.
+The architecture tests refuse the same use when no line lists it. A higher count is also a new use.
+Do not edit the list. Change the code:
+
+1. Read the entry. The type on the right belongs to another module, the owner.
+   The first package below `de.tum.cit.aet.hephaestus` names the owner. For `integration`, the second package is part of the name.
+2. Look for a published type of the owner that does the same.
+   An owner publishes its root package and each package with `@NamedInterface`.
+   Your module's `package-info.java` must name that interface in `allowedDependencies`.
+3. If there is none, add a small one to the owner. Pass an ID or a value, not an entity or a repository.
+4. If your module may not depend on the owner, the owner implements an interface that your module publishes.
+   [ADR 0188](../../docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md) has the permitted dependencies.
+
+For `open-modules.txt` and `moved-cycle-modules.txt`, remove the dependency that opens the module or closes the cycle.
+A new name of a listed type also changes its entry, so the gate refuses the rename.
+Remove the listed use first, or ask the maintainers.
+
+## Remove the tooling
+
+The rules for moved files, [nested.ts](nested.ts) and the evidence grants serve this move and the branches behind it.
+Delete them after the last open branch is rebased across the move.
 
 ## Test the tooling
 
