@@ -43,7 +43,6 @@ import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncMetadata;
 import de.tum.cit.aet.hephaestus.workspaces.framework.SyncSchedulerProperties;
 import java.time.Instant;
-import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -242,9 +241,8 @@ public class GitHubSubIssueSyncService {
             return -1;
         }
 
-        // Get repository names via SPI (consuming module implements this)
-        List<String> repositoryNames = syncTargetProvider.getRepositoryNamesForScope(scopeId);
-        if (repositoryNames.isEmpty()) {
+        var targets = syncTargetProvider.getAvailableSyncTargetsForScope(scopeId);
+        if (targets.isEmpty()) {
             log.debug("No repositories found for scope: scopeId={}", scopeId);
             // Still update timestamp to prevent repeated empty checks
             transactionTemplate.executeWithoutResult(status -> updateSyncTimestamp(scopeId));
@@ -258,12 +256,13 @@ public class GitHubSubIssueSyncService {
         Long providerId = Objects.requireNonNull(provider);
         HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId);
 
-        log.info("Starting sub-issue sync: scopeId={}, repoCount={}", scopeId, repositoryNames.size());
+        log.info("Starting sub-issue sync: scopeId={}, repoCount={}", scopeId, targets.size());
 
         int totalLinked = 0;
         int failedRepoCount = 0;
 
-        for (String repoNameWithOwner : repositoryNames) {
+        for (var target : targets) {
+            String repoNameWithOwner = target.repositoryNameWithOwner();
             // Check if rate limit is critically low before making API calls for next repo
             if (graphQlClientProvider.isRateLimitCritical(scopeId)) {
                 if (!graphQlSyncHelper.waitForRateLimitIfNeeded(scopeId, "sub-issue sync", "scopeId", scopeId, log)) {
@@ -272,7 +271,7 @@ public class GitHubSubIssueSyncService {
             }
 
             Optional<Repository> repoOpt =
-                    repositoryRepository.findByNameWithOwnerAndProviderId(repoNameWithOwner, providerId);
+                    repositoryRepository.findByNativeIdAndProviderId(target.nativeId(), providerId);
             if (repoOpt.isEmpty()) {
                 log.debug(
                         "Skipped sub-issue sync: reason=repositoryNotFound, repoName={}",
@@ -300,7 +299,7 @@ public class GitHubSubIssueSyncService {
         }
 
         // Only update timestamp if at least some repos succeeded
-        if (failedRepoCount < repositoryNames.size()) {
+        if (failedRepoCount < targets.size()) {
             transactionTemplate.executeWithoutResult(status -> updateSyncTimestamp(scopeId));
         }
 
@@ -420,6 +419,16 @@ public class GitHubSubIssueSyncService {
                             log)) {
                         break;
                     }
+                }
+
+                // A different repository can take this name between pages.
+                Object answeredId =
+                        graphQlResponse.field("repository.databaseId").getValue();
+                if (!(answeredId instanceof Number number) || number.longValue() != repository.getNativeId()) {
+                    log.warn(
+                            "Stopped sub-issue sync: reason=repositoryIdNotConfirmed, repositoryId={}",
+                            repository.getId());
+                    break;
                 }
 
                 GHIssueConnection issueConnection =

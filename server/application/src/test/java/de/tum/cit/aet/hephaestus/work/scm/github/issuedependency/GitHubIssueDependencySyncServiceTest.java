@@ -39,7 +39,8 @@ class GitHubIssueDependencySyncServiceTest {
         var clients = mock(GitHubGraphQlClientProvider.class);
         when(targets.getSyncMetadata(1L))
                 .thenReturn(Optional.of(new SyncMetadata(1L, "Workspace", "owner", null, null, null, null)));
-        when(targets.getRepositoryNamesForScope(1L)).thenReturn(List.of("owner/repo"));
+        when(targets.getAvailableSyncTargetsForScope(1L))
+                .thenReturn(List.of(mock(SyncTargetProvider.SyncTarget.class)));
         when(providers.findId(IdentityProviderType.GITHUB, PersonSourceNamespace.GITHUB_DEFAULT_URL))
                 .thenReturn(Optional.empty());
         var service = new GitHubIssueDependencySyncService(

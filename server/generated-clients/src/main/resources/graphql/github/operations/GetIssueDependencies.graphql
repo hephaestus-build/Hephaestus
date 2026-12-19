@@ -19,6 +19,7 @@ query GetIssueDependencies($owner: String!, $name: String!, $first: Int!, $after
         resetAt
     }
     repository(owner: $owner, name: $name) {
+        databaseId
         issues(first: $first, after: $after, filterBy: { states: [OPEN, CLOSED] }) {
             pageInfo {
                 hasNextPage
