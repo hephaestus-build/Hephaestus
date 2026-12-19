@@ -70,7 +70,7 @@ jobs:
       # The browser install runs node and vp, so it starts after the toolchain.
       - uses: ./.github/actions/setup-browsers
       - name: Download the packaged server
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        uses: ./.github/actions/download-artifact-retry
         with:
           name: ${{ env.SERVER_BUILD_ARTIFACT }}
           path: server
@@ -185,7 +185,7 @@ jobs:
       # The browser install runs node and vp, so it starts after the toolchain.
       - uses: ./.github/actions/setup-browsers
       - name: Download the packaged server
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        uses: ./.github/actions/download-artifact-retry
         with:
           name: ${{ env.SERVER_BUILD_ARTIFACT }}
           path: server

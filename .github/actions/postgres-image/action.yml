@@ -49,7 +49,7 @@ runs:
         (
           source="ghcr.io/hephaestus-build/postgres:$BASE_SHA"
           status=0
-          if [ "$IMAGE_CHANGED" != "true" ] && docker pull "$source"; then
+          if [ "$IMAGE_CHANGED" != "true" ] && timeout 2m docker pull "$source"; then
             docker tag "$source" "$TAG" || status=$?
           else
             docker build -t "$TAG" docker/postgres || status=$?

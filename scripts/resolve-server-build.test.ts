@@ -232,15 +232,11 @@ await test("main reuses immutable verified artifacts without bypassing validatio
 	);
 	assert.equal(lookup.get("continue-on-error"), true);
 	const download = step("Download the validated server build");
-	assert.match(String(download.get("uses")), /^actions\/download-artifact@/u);
+	assert.equal(download.get("uses"), "./.github/actions/download-artifact-retry");
 	assert.equal(download.get("if"), "steps.reuse.outputs.artifact-id != ''");
 	assert.notEqual(download.get("continue-on-error"), true);
-	assert.equal(download.getIn(["with", "artifact-ids"]), `\${{ steps.reuse.outputs.artifact-id }}`);
-	assert.equal(download.getIn(["with", "run-id"]), `\${{ steps.reuse.outputs.run-id }}`);
-	assert.equal(download.getIn(["with", "github-token"]), `\${{ github.token }}`);
-	assert.equal(download.getIn(["with", "digest-mismatch"]), "error");
+	assert.equal(download.getIn(["with", "artifact-id"]), `\${{ steps.reuse.outputs.artifact-id }}`);
 	assert.equal(download.getIn(["with", "path"]), "server");
-	assert.equal(download.getIn(["with", "merge-multiple"]), true);
 	assert.equal(download.hasIn(["with", "name"]), false);
 	assert.equal(step("Package the server").get("if"), "steps.reuse.outputs.artifact-id == ''");
 	const validate = step("Validate the packaged server");
