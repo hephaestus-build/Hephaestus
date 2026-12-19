@@ -902,20 +902,18 @@ class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegratio
     @WithAdminUser
     void gitLabWorkspaceLifecycleSuspendAndPurgeWorkCorrectly() {
         User owner = persistUser("lifecycle-owner");
-        Workspace workspace = patWorkspaceService
-                .createWorkspace(
-                        new CreateWorkspaceRequestDTO(
-                                "gitlab-lifecycle",
-                                "Lifecycle Test",
-                                "lifecycle-group",
-                                AccountType.ORG,
-                                IntegrationKind.GITLAB,
-                                "glpat-lifecycle-token",
-                                null,
-                                null,
-                                null),
-                        persistedId(owner.getId()))
-                .row();
+        Workspace workspace = createPatWorkspace(
+                new CreateWorkspaceRequestDTO(
+                        "gitlab-lifecycle",
+                        "Lifecycle Test",
+                        "lifecycle-group",
+                        AccountType.ORG,
+                        IntegrationKind.GITLAB,
+                        "glpat-lifecycle-token",
+                        null,
+                        null,
+                        null),
+                owner);
         ensureOwnerMembership(workspace);
 
         // Verify it's ACTIVE
