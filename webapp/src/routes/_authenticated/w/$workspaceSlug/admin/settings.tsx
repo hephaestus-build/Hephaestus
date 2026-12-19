@@ -12,7 +12,6 @@ import { WorkspaceMcpClientGrantsSection } from "@/components/admin/settings/Wor
 import { WorkspacePasskeyPolicySection } from "@/components/admin/settings/WorkspacePasskeyPolicySection";
 import { WorkspaceSettingsPage } from "@/components/admin/settings/WorkspaceSettingsPage";
 import { WorkspaceSetupSummary } from "@/components/admin/settings/WorkspaceSetupSummary";
-import { WorkspaceSupportResourcesSection } from "@/components/admin/settings/WorkspaceSupportResourcesSection";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
 import { PageBack } from "@/components/layout/PageBack";
 import { PageHeader } from "@/components/layout/PageHeader";
@@ -22,7 +21,6 @@ import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
 import { useWorkspaceDangerZone } from "@/hooks/use-workspace-danger-zone";
 import { useWorkspacePublicActivity } from "@/hooks/use-workspace-public-activity";
 import { useWorkspaceSetup } from "@/hooks/use-workspace-setup";
-import { useWorkspaceSupportResources } from "@/hooks/use-workspace-support-resources";
 import { workspaceAdminHead } from "@/lib/page-title";
 import { problemDetailOf } from "@/lib/problem-detail";
 import { toScmProviderType } from "@/lib/provider/provider-terms";
@@ -129,7 +127,6 @@ function ActiveSettings() {
 	const routeSlug = Route.useParams().workspaceSlug;
 	const passkeys = useWorkspacePasskeySettings({ workspaceSlug: routeSlug });
 	const mcpClients = useWorkspaceMcpClientGrants({ workspaceSlug: routeSlug });
-	const supportResources = useWorkspaceSupportResources({ workspaceSlug: routeSlug });
 	const {
 		adminWorkspaceSlug: workspaceSlug,
 		isLoading: isWorkspaceLoading,
@@ -175,7 +172,6 @@ function ActiveSettings() {
 		settings = (
 			<WorkspaceSettingsPage
 				setupSummary={<WorkspaceSetupSummary workspaceSlug={workspaceSlug} state={setup} />}
-				supportResources={<WorkspaceSupportResourcesSection {...supportResources} />}
 				security={<WorkspacePasskeyPolicySection {...passkeys} />}
 				mcpClients={
 					mcpClients === undefined ? undefined : <WorkspaceMcpClientGrantsSection {...mcpClients} />

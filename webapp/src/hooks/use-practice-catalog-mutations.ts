@@ -39,7 +39,7 @@ import {
 } from "@/hooks/practice-catalog-cache";
 import { refreshPracticeGuidance } from "@/hooks/practice-guidance-cache";
 import { filedUnder, pathString, usePendingMutationIds } from "@/hooks/use-pending-mutation-ids";
-import { problemStatusOf } from "@/lib/problem-detail";
+import { problemDetailOf, problemStatusOf } from "@/lib/problem-detail";
 import { hasText } from "@/lib/text";
 
 const UNASSIGNED = "__unassigned__";
@@ -328,7 +328,15 @@ export function usePracticeCatalogMutations(workspaceSlug: string) {
 			void queryClient.invalidateQueries({ queryKey: adoptionCatalogQueryKey });
 			toast.success("Practice deleted");
 		},
-		onError: () => toast.error("We could not delete the practice. Try again."),
+		onError: (error) => {
+			if (problemStatusOf(error) === 409) {
+				toast.error("We could not delete the practice", {
+					description: `${problemDetailOf(error)} To stop the practice, set Reviewed by to Nobody.`,
+				});
+				return;
+			}
+			toast.error("We could not delete the practice. Try again.");
+		},
 		onSettled: invalidatePracticesAfterLastWrite,
 	});
 

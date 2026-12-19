@@ -89,6 +89,7 @@ export function WorkspacePracticeDefinitionPreview({
 		options.itemTypes.flatMap((type) => type.events).find((event) => event.name === name)?.label ??
 		name;
 	const { guidance, script, scan } = definition;
+	const questions = definition.questions ?? [];
 	const scanSupported = itemType?.scanSupported === true;
 
 	return (
@@ -183,6 +184,19 @@ export function WorkspacePracticeDefinitionPreview({
 								{definition.criteria}
 							</UntrustedMarkdown>
 						</div>
+						{questions.length > 0 && (
+							<div className="mt-4 max-w-2xl space-y-2">
+								<p>
+									Hephaestus asks these questions in order. The first answer that is not yes decides
+									the outcome.
+								</p>
+								<ol aria-label="Questions" className="list-decimal space-y-1 pl-5">
+									{questions.map((question) => (
+										<li key={question.key}>{question.text}</li>
+									))}
+								</ol>
+							</div>
+						)}
 					</AccordionContent>
 				</AccordionItem>
 				{script !== null && (

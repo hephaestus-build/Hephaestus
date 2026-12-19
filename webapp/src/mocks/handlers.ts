@@ -187,9 +187,8 @@ export const handlers = [
 	http.get("*/admin/settings/public-usage", () =>
 		HttpResponse.json({ allowed: false, withdrawals: [] }),
 	),
-	// The operator has said nothing yet, and no workspace has its own support resources.
+	// The operator has said nothing yet.
 	http.get("*/operator", () => HttpResponse.json({ notEmployer: false })),
-	http.get("*/workspaces/:workspaceSlug/support-resources", () => HttpResponse.json({})),
 	http.get("*/admin/settings/operator", () =>
 		HttpResponse.json({ notEmployer: false, etag: '"0"' }, { headers: { ETag: '"0"' } }),
 	),
