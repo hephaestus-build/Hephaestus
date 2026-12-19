@@ -699,6 +699,7 @@ export async function runScope(
 			draft: null,
 			problems: new ProblemDrafts(),
 			requireSubmission: false,
+			recordOnly: false,
 			reads: new SessionReads(
 				cwd,
 				{
@@ -776,17 +777,22 @@ export async function runScope(
 		let unresolvedRefusal = false;
 		opened.session.agent.finishTurn = async (turn, finishSignal) => {
 			const decision = await finishTurn?.(turn, finishSignal);
+			let refused = false;
 			for (const result of turn.toolResults) {
 				if (result.toolName === "submit_result") {
 					unresolvedRefusal = result.isError;
-					if (result.isError) {
-						review.requireSubmission = true;
-						// Schema validation happens before execute; those refusals spend the same allowance.
-						if (!reviewScope.answeredRefusals.delete(result.toolCallId)) {
-							countRefusal(slug);
-						}
+					refused = result.isError;
+					// Schema validation happens before execute; those refusals spend the same allowance.
+					if (result.isError && !reviewScope.answeredRefusals.delete(result.toolCallId)) {
+						countRefusal(slug);
 					}
 				}
+			}
+			// From the response after the request to record. A refused result gets one response that may read, as the
+			// refusal can name something to read: no tool is required of it, and none is refused.
+			review.recordOnly = trace.askedToRecord && !refused;
+			if (refused || trace.askedToRecord) {
+				review.requireSubmission = !refused;
 			}
 			if (refusalLimited(slug)) {
 				return { action: "end" };

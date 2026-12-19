@@ -61,6 +61,30 @@ export function callsLeftText(calls: number, budget: Work): string | null {
 	return calls === 0 || left <= 0 ? null : `${CALLS_LEFT} ${left} of ${budget.modelCalls}.`;
 }
 
+/** The tools that write a result. Once a turn must record, it gets no other. */
+const RECORDING_TOOLS: ReadonlySet<string> = new Set([
+	"submit_result",
+	"upsert_problem",
+	"remove_problem",
+	"read_problem",
+]);
+
+/** What a turn that must record does with what it read and what it did not. */
+export const RECORD_WHAT_WAS_READ =
+	"Submit what the inspected evidence supports for this session's practice with submit_result: each problem that you " +
+	"confirmed, and in evidence.openQuestions what you did not read that the criterion depends on. Answer MET only when " +
+	"what you read decides the criterion, and COULD_NOT_DETERMINE when what you did not read could change the outcome.";
+
+/**
+ * Why a tool call is refused while the turn must record, or undefined. The host holds every model to this: not every
+ * provider can require a tool, and a model that may still read can spend its last calls on reading and record nothing.
+ */
+export function refusedWhileRecording(toolName: string, recordOnly: boolean): string | undefined {
+	return recordOnly && !RECORDING_TOOLS.has(toolName)
+		? `This practice has no calls left for reading, so ${toolName} did not run. ${RECORD_WHAT_WAS_READ}`
+		: undefined;
+}
+
 export function missingSlugs(all: readonly string[], observed: readonly string[]): string[] {
 	const seen = new Set(observed);
 	return all.filter((slug) => !seen.has(slug));

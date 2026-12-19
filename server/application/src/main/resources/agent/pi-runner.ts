@@ -62,6 +62,7 @@ import {
 	type DeclaredSources,
 	declaredSourcesExtension,
 	readableKinds,
+	type ToolCallHook,
 	undeclaredCitedKinds,
 } from "./pi-declared-sources.ts";
 import { loopFindTool } from "./pi-find.ts";
@@ -136,6 +137,8 @@ import {
 	type Work,
 	callBudgetText,
 	callsLeftText,
+	RECORD_WHAT_WAS_READ,
+	refusedWhileRecording,
 	missingSlugs,
 	shouldRecordNow,
 	spent,
@@ -597,6 +600,8 @@ export interface ActiveReview {
 	draft: Candidate | null;
 	problems: ProblemDrafts;
 	requireSubmission: boolean;
+	/** The turn must record, so only the tools that write a result run. */
+	recordOnly: boolean;
 	reads: SessionReads;
 	reader?: EvidenceReader;
 	domainReads: Receipts;
@@ -2691,7 +2696,7 @@ Answer only this question, with ${ANSWER_TOOL}, from the lines of the brief. Quo
 		`Submit the outcome the evidence supports, MET, NOT_MET, DOES_NOT_APPLY, or COULD_NOT_DETERMINE; there is no quota. ` +
 		`Use tools only from this point onward; no planning prose.`;
 
-	const RECORD_NUDGE = `This turn has the work left to write its result and no more. Stop exploring. Submit what the inspected evidence supports for this session's practice with submit_result. ${PERSIST_DISCIPLINE}`;
+	const RECORD_NUDGE = `This turn has the work left to write its result and no more. Stop exploring. ${RECORD_WHAT_WAS_READ} ${PERSIST_DISCIPLINE}`;
 
 	// SandboxLayout owns each exit and what the server does with it; docs/contributor/agent-runs.mdx has the table.
 	// The gateway stayed unreachable until the work ended: the server retries the review.
@@ -3352,6 +3357,15 @@ ${callBudgetText(PER_PRACTICE_WORK)}`;
 				cacheExtension,
 				// A session with no practice reads only what every session reads.
 				declaredSourcesExtension(declaredSourcesOf(practice), CWD),
+				(pi: ToolCallHook) => {
+					pi.on("tool_call", (event) => {
+						const reason = refusedWhileRecording(
+							event.toolName,
+							scope.activeReview?.recordOnly === true,
+						);
+						return reason === undefined ? undefined : { block: true, reason };
+					});
+				},
 				submissionExtension(providerConfig ?? {}, () => {
 					const review = scope.activeReview;
 					if (review?.forcedTool !== undefined) {
