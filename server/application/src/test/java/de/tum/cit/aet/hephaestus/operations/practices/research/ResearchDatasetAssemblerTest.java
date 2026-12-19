@@ -150,15 +150,34 @@ class ResearchDatasetAssemblerTest extends BaseUnitTest {
     }
 
     /**
-     * The receipt and the audit carry only totals of the whole dataset, and no figure splits the participants into
-     * groups. Any new field fails this test, so whoever adds one decides whether it needs ADR 0125 decision 14's cell
-     * rule. The cell rule for the totals themselves is #6211.
+     * ADR 0125 decision 14: the file lists participants and rows, and carries no total. Any new top-level field fails
+     * this test, so whoever adds one decides whether it is a figure under that rule.
      */
     @Test
-    void shouldReceiptOnlyTotalsOfTheWholeDataset() {
-        assertThat(Arrays.stream(ResearchDataset.Counts.class.getRecordComponents())
-                        .map(RecordComponent::getName))
-                .containsExactly("participants", "results", "problems", "feedback", "feedbackExcludedIncompleteBasis");
+    void shouldCarryNoTotalsInTheFile() {
+        assertThat(Arrays.stream(ResearchDataset.class.getRecordComponents()).map(RecordComponent::getName))
+                .containsExactly(
+                        "schema",
+                        "schemaVersion",
+                        "datasetId",
+                        "classification",
+                        "purpose",
+                        "research",
+                        "window",
+                        "cutoff",
+                        "useUntil",
+                        "limitations",
+                        "participants",
+                        "standards",
+                        "practices",
+                        "practiceVersions",
+                        "items",
+                        "reviews",
+                        "results",
+                        "problems",
+                        "feedback");
+        assertThat(assemble(key(1)).dataset().limitations())
+                .contains("NO_TOTALS", "FEEDBACK_WITHOUT_WHOLE_SUPPORT_OMITTED");
     }
 
     @Test
@@ -413,7 +432,6 @@ class ResearchDatasetAssemblerTest extends BaseUnitTest {
         assertThat(dataset.feedback())
                 .as("partial support and the outsider's piece are absent, not trimmed")
                 .hasSize(2);
-        assertThat(dataset.counts().feedbackExcludedIncompleteBasis()).isEqualTo(1);
         var full = dataset.feedback().stream()
                 .filter(f -> f.basis().size() == 2)
                 .findFirst()

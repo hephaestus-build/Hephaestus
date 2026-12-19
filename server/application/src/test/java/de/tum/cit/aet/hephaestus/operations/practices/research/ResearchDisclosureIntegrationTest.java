@@ -642,6 +642,28 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
                 .isZero();
     }
 
+    /**
+     * ADR 0125 decision 14 (#6211): one participant's only result and one left-out piece of feedback would be figures
+     * about one person. The file carries no totals, only the consented rows.
+     */
+    @Test
+    void shouldReleaseNoTotalThatAFigureBelowFivePeopleCouldHide() {
+        long participant = Objects.requireNonNull(course.account().getId());
+        long workspace = Objects.requireNonNull(course.workspace().getId());
+        decide(participant, true, at.minus(10, ChronoUnit.DAYS));
+        Result current = data.result(course, ResultOutcome.NOT_MET, at);
+        Result outside =
+                data.result(forPractice(course.account()), ResultOutcome.NOT_MET, at.minus(5, ChronoUnit.DAYS));
+        feedback(current, "kept");
+        feedback(outside, "left out");
+
+        var released = release(workspace, Instant.now().plus(30, ChronoUnit.DAYS));
+
+        var file = mapper.readTree(released.bytes());
+        assertThat(file.has("counts")).isFalse();
+        assertThat(file.path("feedback").size()).isOne();
+    }
+
     /** ADR 0141 decision 2, at the authorisation cut: below the floor nothing is recorded. */
     @Test
     void shouldRecordNothingWhenTheParticipantsAreFewerThanTheFloor() {
@@ -717,11 +739,8 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
         decide(excludedOnlyId, false, Instant.now());
 
         var released = authorize(snapshot, Instant.now().plus(30, ChronoUnit.DAYS));
-        var dataset = mapper.readValue(released.bytes(), ResearchDataset.class);
         assertThat(released.keys()).containsOnlyKeys(participant);
-        assertThat(dataset.counts().feedbackExcludedIncompleteBasis())
-                .as("the withdrawn person's excluded row")
-                .isZero();
+        assertThat(mapper.readTree(released.bytes()).has("counts")).isFalse();
         assertThat(released.disclosure().getFeedbackExcludedCount()).isZero();
     }
 

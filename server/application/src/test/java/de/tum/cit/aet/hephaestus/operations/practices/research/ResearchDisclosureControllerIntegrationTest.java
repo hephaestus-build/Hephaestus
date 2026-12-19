@@ -101,6 +101,7 @@ class ResearchDisclosureControllerIntegrationTest extends RealAuthIntegrationTes
     private Account admin;
     private LocalDate day;
     private UUID existingDataset;
+    private byte[] existingContent = new byte[0];
     private String participantKey;
     private final List<Account> members = new ArrayList<>();
 
@@ -129,8 +130,9 @@ class ResearchDisclosureControllerIntegrationTest extends RealAuthIntegrationTes
             data.result(forPractice(member), ResultOutcome.NOT_MET, recorded);
         }
         // This is domain fixture setup, not an HTTP allowed-path assurance stand-in.
-        existingDataset =
-                service.release(workspaceId(), day, day, useUntil(), adminId()).datasetId();
+        var released = service.release(workspaceId(), day, day, useUntil(), adminId());
+        existingDataset = released.datasetId();
+        existingContent = released.content();
         participantKey = subjects.findForDisclosure(workspaceId(), existingDataset).stream()
                 .filter(subject ->
                         Objects.equals(subject.getAccountId(), course.account().getId()))
@@ -204,6 +206,25 @@ class ResearchDisclosureControllerIntegrationTest extends RealAuthIntegrationTes
         assertThatThrownBy(() -> service.release(workspaceId(), otherDay, otherDay, useUntil(), adminId()))
                 .isInstanceOf(ResearchTooFewParticipantsException.class);
         assertThat(releasedIn(workspaceId())).isEqualTo(before);
+    }
+
+    /**
+     * ADR 0125 decision 14: no exact figure leaves a release (#6211). The file carries no totals; the instance admin
+     * reads it from the file. The audit says only which minimum held, and no route returns the counts of the receipt row.
+     */
+    @Test
+    void shouldKeepExactCountsOutOfTheFileAndTheAudit() {
+        assertThat(mapper.readTree(existingContent).has("counts")).isFalse();
+        assertThat(mapper.readTree(existingContent).path("schemaVersion").asInt())
+                .isEqualTo(2);
+        var details =
+                mapper.readTree(jdbc.queryForObject("""
+                SELECT details FROM auth_event WHERE workspace_id=? AND event_type='RESEARCH_DATASET_RELEASED'
+                 AND CAST(details AS jsonb)->>'disclosureId'=?
+                """, String.class, workspaceId(), existingDataset.toString()));
+        assertThat(details.has("participants") || details.has("results") || details.has("feedback"))
+                .isFalse();
+        assertThat(details.path("minimumParticipants").asInt()).isEqualTo(FLOOR);
     }
 
     private long releasedIn(long workspaceId) {

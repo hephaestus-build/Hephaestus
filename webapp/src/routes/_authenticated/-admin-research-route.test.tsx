@@ -40,19 +40,12 @@ const course: Wire<AdminWorkspaceView> = {
 
 const fileHeader = {
 	schema: "hephaestus.research-dataset",
-	schemaVersion: 1,
+	schemaVersion: 2,
 	datasetId: DATASET,
 	classification: "PSEUDONYMOUS_PERSONAL_DATA",
 	purpose: "RESEARCH_PARTICIPATION",
 	window: { from: "2026-04-01", to: "2026-10-01" },
 	useUntil: "2027-10-01",
-	counts: {
-		participants: 12,
-		results: 340,
-		problems: 81,
-		feedback: 57,
-		feedbackExcludedIncompleteBasis: 0,
-	},
 	participants: [{ key: KEY }],
 };
 
