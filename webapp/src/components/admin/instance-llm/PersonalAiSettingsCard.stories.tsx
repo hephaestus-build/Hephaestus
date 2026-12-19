@@ -177,7 +177,7 @@ export const ChangedElsewhere = meta.story({
 	},
 });
 
-/** Keeping the edit starts it from the new version: the save names that version, and the keyboard stays in the card. */
+/** Keeping the edit keeps only what this admin changed, so the save names the new version and leaves the pause in place. */
 export const ChangedElsewhereKeepEditing = meta.story({
 	...ChangedElsewhere.input,
 	play: async (context) => {
@@ -191,9 +191,27 @@ export const ChangedElsewhereKeepEditing = meta.story({
 		);
 		await userEvent.click(canvas.getByRole("button", { name: "Save settings" }));
 		await expect(onSave).toHaveBeenLastCalledWith(
-			{ inHouseModelId: 1, cloudModelId: 2, monthlyBudgetUsd: 200, personMonthlyBudgetUsd: 7.5 },
+			{ inHouseModelId: 1, cloudModelId: 2, monthlyBudgetUsd: 0, personMonthlyBudgetUsd: 7.5 },
 			'"2"',
 		);
+	},
+});
+
+/** A save that failed is over: another admin's equal change still meets the newer edit as a conflict. */
+export const ChangedElsewhereAfterFailedSave = meta.story({
+	render: () => <WithAnotherAdmin />,
+	play: async ({ canvas }) => {
+		const everyone = canvas.getByRole("textbox", { name: "Monthly budget for everyone (USD)" });
+		await userEvent.clear(everyone);
+		await userEvent.type(everyone, "0");
+		await userEvent.click(canvas.getByRole("button", { name: "Save settings" }));
+		await userEvent.clear(everyone);
+		await userEvent.type(everyone, "150");
+		await userEvent.click(canvas.getByRole("button", { name: "Another admin saves" }));
+		await expect(await canvas.findByRole("alert")).toHaveTextContent(
+			"These settings changed elsewhere",
+		);
+		await expect(everyone).toHaveValue("150");
 	},
 });
 

@@ -62,7 +62,12 @@ import {
 	saveAdminLlmModelSafely,
 } from "@/lib/admin-llm-model-save";
 import { instanceAdminHead } from "@/lib/page-title";
-import { problemDetailOf, type StepUpChallenge, stepUpChallengeOf } from "@/lib/problem-detail";
+import {
+	problemDetailOf,
+	problemStatusOf,
+	type StepUpChallenge,
+	stepUpChallengeOf,
+} from "@/lib/problem-detail";
 
 export const Route = createFileRoute("/_authenticated/admin/models")({
 	head: instanceAdminHead("AI models"),
@@ -601,6 +606,10 @@ function PersonalAiSettingsSection() {
 	const personalQuery = useQuery(adminGetPersonalAiSettingsOptions());
 	const updatePersonal = useMutation({
 		...adminUpdatePersonalAiSettingsMutation(),
+		// A read that started before the save must not put the old settings back after it.
+		onMutate: async () => {
+			await queryClient.cancelQueries({ queryKey: adminGetPersonalAiSettingsQueryKey() });
+		},
 		onSuccess: (saved) => {
 			queryClient.setQueryData(adminGetPersonalAiSettingsQueryKey(), saved);
 			toast.success("Settings saved");
@@ -608,7 +617,12 @@ function PersonalAiSettingsSection() {
 		onError: (error) => {
 			// A newer version (412) or a model that changed (409): the form shows what is saved now, beside the edit.
 			void queryClient.invalidateQueries({ queryKey: adminGetPersonalAiSettingsQueryKey() });
-			toast.error("We could not save settings", { description: problemDetailOf(error) });
+			toast.error("We could not save settings", {
+				description:
+					problemStatusOf(error) === 412
+						? "They changed since you opened them. Your changes are still in the form."
+						: problemDetailOf(error),
+			});
 		},
 	});
 

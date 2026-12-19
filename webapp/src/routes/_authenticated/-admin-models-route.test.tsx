@@ -774,10 +774,11 @@ describe("instance AI models route", () => {
 			expect(screen.queryByText("These settings changed elsewhere")).toBeNull();
 		});
 
-		it("shows another admin's pause beside the edit, and saves over it only when asked again", async () => {
+		it("shows another admin's pause beside the edit, and keeps the pause when the edit is saved", async () => {
 			const user = userEvent.setup();
 			const paused = { ...PERSONAL, monthlyBudgetUsd: 0, etag: '"2"' };
 			const from: (string | null)[] = [];
+			const bodies: unknown[] = [];
 			mockPage();
 			server.use(
 				http.put(
@@ -792,8 +793,9 @@ describe("instance AI models route", () => {
 					},
 					{ once: true },
 				),
-				http.put("*/admin/llm/personal", ({ request }) => {
+				http.put("*/admin/llm/personal", async ({ request }) => {
 					from.push(request.headers.get("If-Match"));
+					bodies.push(await request.json());
 					return HttpResponse.json({ ...paused, personMonthlyBudgetUsd: undefined, etag: '"3"' });
 				}),
 			);
@@ -802,6 +804,7 @@ describe("instance AI models route", () => {
 			await clearPersonBudgetAndSave(user);
 
 			await screen.findByText("These settings changed elsewhere");
+			screen.getByText("They changed since you opened them. Your changes are still in the form.");
 			screen.getByText("Paused: a budget is 0.");
 			expect(personBudget().value).toBe("");
 			await user.click(saveButton());
@@ -812,6 +815,47 @@ describe("instance AI models route", () => {
 
 			await screen.findByText("Not set up: a budget is missing.");
 			expect(from).toStrictEqual(['"1"', '"2"']);
+			expect(bodies).toStrictEqual([
+				{
+					inHouseModelId: null,
+					cloudModelId: 7,
+					monthlyBudgetUsd: 0,
+					personMonthlyBudgetUsd: null,
+				},
+			]);
+		});
+
+		it("keeps an edit made while the save runs, and saves it from the version that the save stored", async () => {
+			const user = userEvent.setup();
+			const slowSave = deferred();
+			const from: (string | null)[] = [];
+			mockPage();
+			server.use(
+				http.put("*/admin/llm/personal", async ({ request }) => {
+					from.push(request.headers.get("If-Match"));
+					await slowSave.promise;
+					return HttpResponse.json({ ...PERSONAL, personMonthlyBudgetUsd: undefined, etag: '"2"' });
+				}),
+			);
+
+			// A failed assertion must still answer the held save, or cleanup waits on it.
+			try {
+				await renderModelsRoute();
+				await clearPersonBudgetAndSave(user);
+				await waitFor(() => expect(from).toStrictEqual(['"1"']));
+				await user.type(personBudget(), "9");
+				await act(async () => {
+					slowSave.resolve();
+				});
+
+				await screen.findByText("Not set up: a budget is missing.");
+				expect(screen.queryByText("These settings changed elsewhere")).toBeNull();
+				expect(personBudget().value).toBe("9");
+				await user.click(saveButton());
+				await waitFor(() => expect(from).toStrictEqual(['"1"', '"2"']));
+			} finally {
+				slowSave.resolve();
+			}
 		});
 
 		it("keeps a refused edit on screen and says why the server refused it", async () => {

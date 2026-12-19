@@ -181,6 +181,30 @@ class PersonalAiSettingsControllerIntegrationTest extends AbstractWorkspaceInteg
     }
 
     @Test
+    void shouldRefuseAStaleFormAfterAModelChangeAndKeepItOutOfTheAuditLog() {
+        LlmModel first = model(LlmDataOperator.PROVIDER, PricingMode.PRICED);
+        LlmModel second = model(LlmDataOperator.PROVIDER, PricingMode.PRICED);
+        String loaded = saved(new UpdatePersonalAiSettingsRequestDTO(null, first.getId(), SHARED, EACH))
+                .etag();
+        saved(new UpdatePersonalAiSettingsRequestDTO(null, second.getId(), SHARED, EACH));
+
+        put(ADMIN, loaded, new UpdatePersonalAiSettingsRequestDTO(null, first.getId(), SHARED, EACH))
+                .expectStatus()
+                .isEqualTo(HttpStatus.PRECONDITION_FAILED)
+                .expectBody(Void.class);
+
+        assertThat(read().cloudModelId()).isEqualTo(second.getId());
+        assertThat(jdbc.queryForList(
+                        "SELECT (details::jsonb ->> 'personalCloudModelId')::bigint FROM auth_event"
+                                + " WHERE event_type = 'LLM_SETTINGS_CHANGED'"
+                                + " AND (details::jsonb ->> 'personalCloudModelId')::bigint IN (?, ?)",
+                        Long.class,
+                        first.getId(),
+                        second.getId()))
+                .containsExactlyInAnyOrder(first.getId(), second.getId());
+    }
+
+    @Test
     void shouldNameOneRevisionInTheHeaderTheBodyAndTheNextRead() {
         PersonalAiSettingsDTO written = saved(new UpdatePersonalAiSettingsRequestDTO(null, null, SHARED, EACH));
 

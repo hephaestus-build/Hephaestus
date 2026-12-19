@@ -85,8 +85,9 @@ public class LlmCatalogAuditAdapter implements LlmConnectionAudit, LlmModelAudit
             @Nullable Long cloudModelId,
             @Nullable BigDecimal monthlyBudgetUsd,
             @Nullable BigDecimal personMonthlyBudgetUsd) {
-        // In the caller's transaction, so the log never names a budget or a model that a rollback undid.
-        event(
+        // In the caller's transaction, so the log never names a budget or a model that a rollback undid, and a change
+        // that cannot be audited does not commit.
+        boolean staged = event(
                         AuthEvent.EventType.LLM_SETTINGS_CHANGED,
                         details(
                                 "personalInHouseModelId", inHouseModelId,
@@ -94,6 +95,7 @@ public class LlmCatalogAuditAdapter implements LlmConnectionAudit, LlmModelAudit
                                 "personalMonthlyBudgetUsd", monthlyBudgetUsd,
                                 "personalPersonMonthlyBudgetUsd", personMonthlyBudgetUsd))
                 .recordInCurrentTransaction();
+        if (!staged) throw new IllegalStateException("The audit event of a personal AI change could not be recorded");
     }
 
     @Override

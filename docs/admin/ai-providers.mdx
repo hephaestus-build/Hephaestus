@@ -65,7 +65,7 @@ Past usage keeps the rates that it was charged at.
 A workspace admin then assigns the model, as [Assign models](/user/ai-models#assign-models) describes.
 [Shared models and your own provider](/user/ai-models#shared-models-and-your-own-provider) lists what the workspace sees of the model.
 
-A reduced workspace access or a turned-off connection stops every assignment to the model at once.
+A reduced workspace access or a turned-off connection stops every workspace assignment to the model at once.
 The assignment stays and reads **Not ready**.
 
 ## Control workspace providers
@@ -83,13 +83,14 @@ People cannot ask such a question yet. This page prepares the models and the bud
 Each person must also confirm in their own settings that their AI choice covers these questions.
 
 1. Open **Instance administration → AI models**, and find **Questions outside a workspace**.
-2. Select an **In-house model**, a **Cloud model**, or both. A model that cannot answer shows the reason in the list, and you cannot select it.
+2. Select an **In-house model**, a **Cloud model**, or both. A list shows only the models that **Data handling** declares for it. A model that cannot answer shows the reason, and you cannot select it.
 3. Enter the **Monthly budget for everyone (USD)** and the **Monthly budget for each person (USD)**. There is no default. A month is a calendar month in UTC.
 4. Select **Save settings**.
 
 A model can answer when all of these are true:
 
 - The model and its connection are active.
+- Its **Data handling** says who operates it.
 - Its context window and its output limit are known.
 - It has all four rates, or **No metered API cost**.
 
@@ -98,7 +99,7 @@ A person who also allows cloud models gets the cloud model, or the in-house mode
 
 To pause these questions, set a budget to 0.
 To turn them off, clear a budget, or select **No model** in both lists.
-If another admin saves these settings while you edit them, the page shows what they saved and keeps your changes. Select **Discard my changes** or **Keep editing my changes**.
+If another admin saves these settings while you edit them, the page shows what they saved. **Keep editing my changes** keeps only the values that you changed. **Discard my changes** shows the saved values.
 
 ## Check that it worked
 

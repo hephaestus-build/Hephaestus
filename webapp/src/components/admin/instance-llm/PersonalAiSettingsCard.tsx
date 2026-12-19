@@ -131,6 +131,24 @@ function sameValues(one: Values, other: Values): boolean {
 	);
 }
 
+/** The edit on top of newer saved settings: a value that the admin did not change follows what is saved. */
+function rebased(draft: Values, base: Values, saved: Values): Values {
+	return {
+		inHouseModelId:
+			draft.inHouseModelId === base.inHouseModelId ? saved.inHouseModelId : draft.inHouseModelId,
+		cloudModelId:
+			draft.cloudModelId === base.cloudModelId ? saved.cloudModelId : draft.cloudModelId,
+		monthlyBudgetUsd:
+			draft.monthlyBudgetUsd === base.monthlyBudgetUsd
+				? saved.monthlyBudgetUsd
+				: draft.monthlyBudgetUsd,
+		personMonthlyBudgetUsd:
+			draft.personMonthlyBudgetUsd === base.personMonthlyBudgetUsd
+				? saved.personMonthlyBudgetUsd
+				: draft.personMonthlyBudgetUsd,
+	};
+}
+
 /**
  * One form for the life of the card, so focus stays on Save and an edit survives a later read. `base`
  * is the saved state that the edit started from. Another admin's change is a conflict only when it
@@ -164,7 +182,13 @@ function PersonalAiSettingsForm({
 		budgetError(draft.monthlyBudgetUsd) !== null ||
 		budgetError(draft.personMonthlyBudgetUsd) !== null;
 	const canSave = !invalid && !conflict && !sameValues(draft, saved);
-	const change = (values: Partial<Values>) => setDraft((current) => ({ ...current, ...values }));
+	const change = (values: Partial<Values>) => {
+		setDraft((current) => ({ ...current, ...values }));
+		// A save that failed must not make a later change elsewhere count as this admin's own.
+		if (!pending) {
+			setSent(undefined);
+		}
+	};
 
 	const handleSubmit = (event: SubmitEvent<HTMLFormElement>) => {
 		event.preventDefault();
@@ -220,7 +244,10 @@ function PersonalAiSettingsForm({
 									type="button"
 									variant="outline"
 									size="sm"
-									onClick={() => setBase(settings)}
+									onClick={() => {
+										setBase(settings);
+										setDraft(rebased(draft, valuesOf(base), saved));
+									}}
 								>
 									Keep editing my changes
 								</Button>
