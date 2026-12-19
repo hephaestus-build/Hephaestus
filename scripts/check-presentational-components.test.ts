@@ -55,6 +55,19 @@ await test("component boundaries reject extension IPC, aliased queries and netwo
 		await writeFile(webappComponent, "export function Example() { return null; }\n");
 		await writeFile(component, 'import type { WorkFeedback } from "~/shared/review-context";\n');
 		assert.equal(run().status, 0, "types are props, not effects");
+		const fetches = 'import { useQuery } from "@tanstack/react-query";\n';
+		const area = path.join(root, "webapp/src/areas/accounts");
+		for (const directory of ["settings", "hooks"]) {
+			await mkdir(path.join(area, directory), { recursive: true });
+		}
+		await writeFile(path.join(area, "hooks/use-sessions.ts"), fetches);
+		assert.equal(run().status, 0, "an area's hook fetches");
+		await writeFile(path.join(area, "settings/Sessions.tsx"), fetches);
+		const inArea = run();
+		assert.equal(inArea.status, 1, "an area's component takes props");
+		assert.match(inArea.stderr, /webapp\/src\/areas\/accounts\/settings\/Sessions\.tsx/u);
+		assert.doesNotMatch(inArea.stderr, /use-sessions/u);
+		await rm(area, { recursive: true });
 		await writeFile(story, 'import { http } from "msw";\n');
 		const mocked = run();
 		assert.equal(mocked.status, 1);

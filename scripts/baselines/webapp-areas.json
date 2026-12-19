@@ -1,0 +1,614 @@
+[
+	{
+		"id": "accounts>conversation:ConsentPage>HephaestusSays",
+		"owner": "accounts",
+		"reason": "A product module of accounts uses HephaestusSays from conversation.",
+		"removeWhen": "HephaestusSays moves to the shared base."
+	},
+	{
+		"id": "accounts>conversation:SupportSharesSection.stories>fixtures",
+		"owner": "accounts",
+		"reason": "A story, test or fixture of accounts uses fixtures from conversation.",
+		"removeWhen": "SupportSharesSection.stories no longer renders or reads fixtures."
+	},
+	{
+		"id": "accounts>conversation:SupportSharesSection>support-share-words",
+		"owner": "accounts",
+		"reason": "A product module of accounts uses support-share-words from conversation.",
+		"removeWhen": "support-share-words moves to the shared base."
+	},
+	{
+		"id": "accounts>operations:account-labels.test>research-labels",
+		"owner": "accounts",
+		"reason": "A story, test or fixture of accounts uses research-labels from operations.",
+		"removeWhen": "account-labels.test no longer renders or reads research-labels."
+	},
+	{
+		"id": "accounts>site:LoginDialog>feedback-trust",
+		"owner": "accounts",
+		"reason": "A product module of accounts uses feedback-trust from site.",
+		"removeWhen": "feedback-trust moves to the shared base."
+	},
+	{
+		"id": "accounts>site:LoginPage>FeedbackTrustNote",
+		"owner": "accounts",
+		"reason": "A product module of accounts uses FeedbackTrustNote from site.",
+		"removeWhen": "FeedbackTrustNote moves to the shared base."
+	},
+	{
+		"id": "accounts>workspaces:AiChoiceSection>AiChoiceCards",
+		"owner": "accounts",
+		"reason": "A product module of accounts uses AiChoiceCards from workspaces.",
+		"removeWhen": "AiChoiceCards moves to accounts."
+	},
+	{
+		"id": "ai-models:admin/usage<>admin/workspace-llm",
+		"owner": "ai-models",
+		"reason": "The two folders import each other.",
+		"removeWhen": "BudgetExhaustedAlert moves to admin/usage."
+	},
+	{
+		"id": "ai-models>accounts:LlmModelFields>FactList",
+		"owner": "ai-models",
+		"reason": "A product module of ai-models uses FactList from accounts.",
+		"removeWhen": "FactList moves to the shared base."
+	},
+	{
+		"id": "base>accounts:data-handling-defs>FactList",
+		"owner": "base",
+		"reason": "A product module of the shared base uses FactList from accounts.",
+		"removeWhen": "FactList moves to the shared base."
+	},
+	{
+		"id": "base>accounts:open-enum-registries.test>account-labels",
+		"owner": "base",
+		"reason": "A story, test or fixture of the shared base uses account-labels from accounts.",
+		"removeWhen": "account-labels moves to the shared base."
+	},
+	{
+		"id": "base>accounts:use-workspace-access>account-labels",
+		"owner": "base",
+		"reason": "A product module of the shared base uses account-labels from accounts.",
+		"removeWhen": "account-labels moves to the shared base."
+	},
+	{
+		"id": "base>connections:open-enum-registries.test>WorkspaceIntegrationOverviewCard",
+		"owner": "base",
+		"reason": "A story, test or fixture of the shared base uses WorkspaceIntegrationOverviewCard from connections.",
+		"removeWhen": "open-enum-registries.test no longer renders or reads WorkspaceIntegrationOverviewCard."
+	},
+	{
+		"id": "base>connections:open-enum-registries.test>sync-format",
+		"owner": "base",
+		"reason": "A story, test or fixture of the shared base uses sync-format from connections.",
+		"removeWhen": "open-enum-registries.test no longer renders or reads sync-format."
+	},
+	{
+		"id": "base>conversation:Header.stories>ConversationPanel",
+		"owner": "base",
+		"reason": "A story, test or fixture of the shared base uses ConversationPanel from conversation.",
+		"removeWhen": "Header.stories no longer renders or reads ConversationPanel."
+	},
+	{
+		"id": "base>conversation:open-enum-registries.test>timeline-rows",
+		"owner": "base",
+		"reason": "A story, test or fixture of the shared base uses timeline-rows from conversation.",
+		"removeWhen": "open-enum-registries.test no longer renders or reads timeline-rows."
+	},
+	{
+		"id": "base>operations:Header.stories>ProductFeedbackButton",
+		"owner": "base",
+		"reason": "A story, test or fixture of the shared base uses ProductFeedbackButton from operations.",
+		"removeWhen": "Header.stories no longer renders or reads ProductFeedbackButton."
+	},
+	{
+		"id": "base>operations:open-enum-registries.test>configuration-status-defs",
+		"owner": "base",
+		"reason": "A story, test or fixture of the shared base uses configuration-status-defs from operations.",
+		"removeWhen": "open-enum-registries.test no longer renders or reads configuration-status-defs."
+	},
+	{
+		"id": "base>operations:open-enum-registries.test>release-check-status-defs",
+		"owner": "base",
+		"reason": "A story, test or fixture of the shared base uses release-check-status-defs from operations.",
+		"removeWhen": "open-enum-registries.test no longer renders or reads release-check-status-defs."
+	},
+	{
+		"id": "base>operations:open-enum-registries.test>research-labels",
+		"owner": "base",
+		"reason": "A story, test or fixture of the shared base uses research-labels from operations.",
+		"removeWhen": "open-enum-registries.test no longer renders or reads research-labels."
+	},
+	{
+		"id": "base>practices:palette-pages>practice-search",
+		"owner": "base",
+		"reason": "A product module of the shared base uses practice-search from practices.",
+		"removeWhen": "practiceSetupLevelFor moves to the shared base."
+	},
+	{
+		"id": "base>practices:unknown-wire-values.test>review-events",
+		"owner": "base",
+		"reason": "A story, test or fixture of the shared base uses review-events from practices.",
+		"removeWhen": "unknown-wire-values.test no longer renders or reads review-events."
+	},
+	{
+		"id": "base>reviews:RecordTable>review-groups",
+		"owner": "base",
+		"reason": "A product module of the shared base uses review-groups from reviews.",
+		"removeWhen": "review-groups moves to the shared base."
+	},
+	{
+		"id": "base>reviews:coverage-mark-defs>coverage-tree",
+		"owner": "base",
+		"reason": "A product module of the shared base uses coverage-tree from reviews.",
+		"removeWhen": "CoverageMark moves to the shared base."
+	},
+	{
+		"id": "base>reviews:delivery-family-defs.test>review-outcomes",
+		"owner": "base",
+		"reason": "A story, test or fixture of the shared base uses review-outcomes from reviews.",
+		"removeWhen": "delivery-family-defs.test no longer renders or reads review-outcomes."
+	},
+	{
+		"id": "base>reviews:feedback-send-defs.test>fixtures",
+		"owner": "base",
+		"reason": "A story, test or fixture of the shared base uses fixtures from reviews.",
+		"removeWhen": "feedback-send-defs.test no longer renders or reads fixtures."
+	},
+	{
+		"id": "base>reviews:open-enum-registries.test>FeedbackLevel",
+		"owner": "base",
+		"reason": "A story, test or fixture of the shared base uses FeedbackLevel from reviews.",
+		"removeWhen": "open-enum-registries.test no longer renders or reads FeedbackLevel."
+	},
+	{
+		"id": "base>reviews:open-enum-registries.test>TraceStepFacts",
+		"owner": "base",
+		"reason": "A story, test or fixture of the shared base uses TraceStepFacts from reviews.",
+		"removeWhen": "open-enum-registries.test no longer renders or reads TraceStepFacts."
+	},
+	{
+		"id": "base>reviews:open-enum-registries.test>lineage-story",
+		"owner": "base",
+		"reason": "A story, test or fixture of the shared base uses lineage-story from reviews.",
+		"removeWhen": "open-enum-registries.test no longer renders or reads lineage-story."
+	},
+	{
+		"id": "base>reviews:open-enum-registries.test>review-outcomes",
+		"owner": "base",
+		"reason": "A story, test or fixture of the shared base uses review-outcomes from reviews.",
+		"removeWhen": "open-enum-registries.test no longer renders or reads review-outcomes."
+	},
+	{
+		"id": "base>reviews:open-enum-registries.test>trace-verdict",
+		"owner": "base",
+		"reason": "A story, test or fixture of the shared base uses trace-verdict from reviews.",
+		"removeWhen": "open-enum-registries.test no longer renders or reads trace-verdict."
+	},
+	{
+		"id": "base>reviews:palette-pages>practice-profile-search",
+		"owner": "base",
+		"reason": "A product module of the shared base uses practice-profile-search from reviews.",
+		"removeWhen": "practiceLevel moves to the shared base."
+	},
+	{
+		"id": "base>reviews:review-status-defs.test>scan-display",
+		"owner": "base",
+		"reason": "A story, test or fixture of the shared base uses scan-display from reviews.",
+		"removeWhen": "review-status-defs.test no longer renders or reads scan-display."
+	},
+	{
+		"id": "base>reviews:unknown-wire-values.test>AppliedFacetPills",
+		"owner": "base",
+		"reason": "A story, test or fixture of the shared base uses AppliedFacetPills from reviews.",
+		"removeWhen": "AppliedFacetPills moves to the shared base."
+	},
+	{
+		"id": "base>reviews:use-detail-stack.test>practice-focus",
+		"owner": "base",
+		"reason": "A story, test or fixture of the shared base uses practice-focus from reviews.",
+		"removeWhen": "use-detail-stack.test no longer renders or reads practice-focus."
+	},
+	{
+		"id": "base>site:resolve-legal-content>legal",
+		"owner": "base",
+		"reason": "A product module of the shared base uses legal from site.",
+		"removeWhen": "resolve-legal-content moves to site."
+	},
+	{
+		"id": "base>work:RangeControls.stories>activity-period",
+		"owner": "base",
+		"reason": "A story, test or fixture of the shared base uses activity-period from work.",
+		"removeWhen": "RangeControls.stories no longer renders or reads activity-period."
+	},
+	{
+		"id": "base>work:RangeControls.test>activity-period",
+		"owner": "base",
+		"reason": "A story, test or fixture of the shared base uses activity-period from work.",
+		"removeWhen": "RangeControls.test no longer renders or reads activity-period."
+	},
+	{
+		"id": "base>work:status-def.test>activity-kind-defs",
+		"owner": "base",
+		"reason": "A story, test or fixture of the shared base uses activity-kind-defs from work.",
+		"removeWhen": "status-def.test no longer renders or reads activity-kind-defs."
+	},
+	{
+		"id": "base>workspaces:open-enum-registries.test>AdminWorkspacesTable",
+		"owner": "base",
+		"reason": "A story, test or fixture of the shared base uses AdminWorkspacesTable from workspaces.",
+		"removeWhen": "open-enum-registries.test no longer renders or reads AdminWorkspacesTable."
+	},
+	{
+		"id": "conversation>reviews:WeeklyDigestCard>compose-overview",
+		"owner": "conversation",
+		"reason": "A product module of conversation uses compose-overview from reviews.",
+		"removeWhen": "A route passes the part of reviews in, or compose-overview moves to the shared base."
+	},
+	{
+		"id": "conversation>reviews:WeeklyDigestCard>practice-profile-search",
+		"owner": "conversation",
+		"reason": "A product module of conversation uses practice-profile-search from reviews.",
+		"removeWhen": "practiceLevel moves to the shared base."
+	},
+	{
+		"id": "operations:admin/product-feedback<>product-feedback",
+		"owner": "operations",
+		"reason": "The two folders import each other.",
+		"removeWhen": "feedback-kind-defs moves to product-feedback."
+	},
+	{
+		"id": "practices:admin/practice-editor<>admin/practices",
+		"owner": "practices",
+		"reason": "The two folders import each other.",
+		"removeWhen": "CatalogOriginNote and currentDefinition move to admin/practice-editor."
+	},
+	{
+		"id": "practices>accounts:use-practice-repository>ConfirmAccessDialog",
+		"owner": "practices",
+		"reason": "A product module of practices uses ConfirmAccessDialog from accounts.",
+		"removeWhen": "ConfirmAccessDialog moves to the shared base."
+	},
+	{
+		"id": "practices>reviews:PracticeIntro>practice-profile-blocks",
+		"owner": "practices",
+		"reason": "A product module of practices uses practice-profile-blocks from reviews.",
+		"removeWhen": "LabelledBlock and LevelLead move to the shared base."
+	},
+	{
+		"id": "practices>reviews:WorkspacePracticeDefinitionPreview>practice-profile-blocks",
+		"owner": "practices",
+		"reason": "A product module of practices uses practice-profile-blocks from reviews.",
+		"removeWhen": "LabelledBlock moves to the shared base."
+	},
+	{
+		"id": "practices>reviews:bundled-practices.stories>practice-profile-blocks",
+		"owner": "practices",
+		"reason": "A story, test or fixture of practices uses practice-profile-blocks from reviews.",
+		"removeWhen": "LevelLead moves to the shared base."
+	},
+	{
+		"id": "reviews:admin/practice-reviews<>practice-trace",
+		"owner": "reviews",
+		"reason": "The two folders import each other.",
+		"removeWhen": "AppliedFacetPills moves to the shared base, and ReviewDayTime and reviewLevel move to practice-trace."
+	},
+	{
+		"id": "reviews>accounts:FeedbackLevel>account-labels",
+		"owner": "reviews",
+		"reason": "A product module of reviews uses account-labels from accounts.",
+		"removeWhen": "account-labels moves to the shared base."
+	},
+	{
+		"id": "reviews>accounts:ResultLevel>account-labels",
+		"owner": "reviews",
+		"reason": "A product module of reviews uses account-labels from accounts.",
+		"removeWhen": "account-labels moves to the shared base."
+	},
+	{
+		"id": "reviews>accounts:scan-display>account-labels",
+		"owner": "reviews",
+		"reason": "A product module of reviews uses account-labels from accounts.",
+		"removeWhen": "account-labels moves to the shared base."
+	},
+	{
+		"id": "reviews>ai-models:ReviewLevel>usage-utils",
+		"owner": "reviews",
+		"reason": "A product module of reviews uses usage-utils from ai-models.",
+		"removeWhen": "formatTokens moves to the shared base."
+	},
+	{
+		"id": "reviews>practices:PracticeDetailLevel.stories>PracticeIntro",
+		"owner": "reviews",
+		"reason": "A story, test or fixture of reviews uses PracticeIntro from practices.",
+		"removeWhen": "PracticeDetailLevel.stories no longer renders or reads PracticeIntro."
+	},
+	{
+		"id": "reviews>practices:PracticeDetailLevel>PracticeGuideMarkdown",
+		"owner": "reviews",
+		"reason": "A product module of reviews uses PracticeGuideMarkdown from practices.",
+		"removeWhen": "A route passes the part of practices in, or PracticeGuideMarkdown moves to the shared base."
+	},
+	{
+		"id": "reviews>practices:PracticeDetailLevel>PracticeIntro",
+		"owner": "reviews",
+		"reason": "A product module of reviews uses PracticeIntro from practices.",
+		"removeWhen": "A route passes the part of practices in, or PracticeIntro moves to the shared base."
+	},
+	{
+		"id": "reviews>practices:PracticeDetailLevel>read-time",
+		"owner": "reviews",
+		"reason": "A product module of reviews uses read-time from practices.",
+		"removeWhen": "A route passes the part of practices in, or read-time moves to the shared base."
+	},
+	{
+		"id": "reviews>practices:PracticeLevel>PracticeSkeletons",
+		"owner": "reviews",
+		"reason": "A product module of reviews uses PracticeSkeletons from practices.",
+		"removeWhen": "A route passes the part of practices in, or PracticeSkeletons moves to the shared base."
+	},
+	{
+		"id": "reviews>practices:PracticeLevel>WorkspacePracticeDefinition",
+		"owner": "reviews",
+		"reason": "A product module of reviews uses WorkspacePracticeDefinition from practices.",
+		"removeWhen": "A route passes the part of practices in, or WorkspacePracticeDefinition moves to the shared base."
+	},
+	{
+		"id": "reviews>practices:PracticeLevel>practice-definition-fields",
+		"owner": "reviews",
+		"reason": "A product module of reviews uses practice-definition-fields from practices.",
+		"removeWhen": "A route passes the part of practices in, or practice-definition-fields moves to the shared base."
+	},
+	{
+		"id": "reviews>practices:PracticeLevel>practice-search",
+		"owner": "reviews",
+		"reason": "A product module of reviews uses practice-search from practices.",
+		"removeWhen": "practiceSetupLevelFor moves to the shared base."
+	},
+	{
+		"id": "reviews>practices:PracticeResultsSummary>practice-search",
+		"owner": "reviews",
+		"reason": "A product module of reviews uses practice-search from practices.",
+		"removeWhen": "practiceSetupLevel and practiceSetupLevelFor move to the shared base."
+	},
+	{
+		"id": "reviews>practices:PracticeReviewOverviewPage.stories>ReviewReadinessBanner",
+		"owner": "reviews",
+		"reason": "A story, test or fixture of reviews uses ReviewReadinessBanner from practices.",
+		"removeWhen": "PracticeReviewOverviewPage.stories no longer renders or reads ReviewReadinessBanner."
+	},
+	{
+		"id": "reviews>practices:PracticeScriptFixLink>practice-search",
+		"owner": "reviews",
+		"reason": "A product module of reviews uses practice-search from practices.",
+		"removeWhen": "practiceSetupLevelFor moves to the shared base."
+	},
+	{
+		"id": "reviews>practices:RefusalFixLink>review-sections",
+		"owner": "reviews",
+		"reason": "A product module of reviews uses review-sections from practices.",
+		"removeWhen": "DEFAULT_REVIEW_SECTION moves to the shared base."
+	},
+	{
+		"id": "reviews>practices:ReviewPracticeLink.stories>practice-definition-fields",
+		"owner": "reviews",
+		"reason": "A story, test or fixture of reviews uses practice-definition-fields from practices.",
+		"removeWhen": "ReviewPracticeLink.stories no longer renders or reads practice-definition-fields."
+	},
+	{
+		"id": "reviews>practices:ReviewPracticeLink>WorkspacePracticeDetailHoverCard",
+		"owner": "reviews",
+		"reason": "A product module of reviews uses WorkspacePracticeDetailHoverCard from practices.",
+		"removeWhen": "A route passes the part of practices in, or WorkspacePracticeDetailHoverCard moves to the shared base."
+	},
+	{
+		"id": "reviews>practices:ReviewPracticeScriptTable.stories>practice-definition-fields",
+		"owner": "reviews",
+		"reason": "A story, test or fixture of reviews uses practice-definition-fields from practices.",
+		"removeWhen": "ReviewPracticeScriptTable.stories no longer renders or reads practice-definition-fields."
+	},
+	{
+		"id": "reviews>practices:fixtures>fixtures",
+		"owner": "reviews",
+		"reason": "A story, test or fixture of reviews uses fixtures from practices.",
+		"removeWhen": "fixtures no longer renders or reads fixtures."
+	},
+	{
+		"id": "reviews>practices:fixtures>fixtures#2",
+		"owner": "reviews",
+		"reason": "A story, test or fixture of reviews uses fixtures from practices.",
+		"removeWhen": "fixtures no longer renders or reads fixtures."
+	},
+	{
+		"id": "reviews>practices:trace-format>review-sections",
+		"owner": "reviews",
+		"reason": "A product module of reviews uses review-sections from practices.",
+		"removeWhen": "ReviewSectionId moves to the shared base."
+	},
+	{
+		"id": "reviews>practices:use-practice-group-detail>PracticeIntro",
+		"owner": "reviews",
+		"reason": "A product module of reviews uses PracticeIntro from practices.",
+		"removeWhen": "A route passes the part of practices in, or PracticeIntro moves to the shared base."
+	},
+	{
+		"id": "reviews>work:PracticeCountsTable>activity-tones",
+		"owner": "reviews",
+		"reason": "A product module of reviews uses activity-tones from work.",
+		"removeWhen": "STALE moves to the shared base."
+	},
+	{
+		"id": "reviews>work:PracticeResultsSummary>activity-tones",
+		"owner": "reviews",
+		"reason": "A product module of reviews uses activity-tones from work.",
+		"removeWhen": "STALE moves to the shared base."
+	},
+	{
+		"id": "reviews>work:ReviewPerson>MemberAvatar",
+		"owner": "reviews",
+		"reason": "A product module of reviews uses MemberAvatar from work.",
+		"removeWhen": "MemberAvatar moves to the shared base."
+	},
+	{
+		"id": "reviews>work:ReviewPipeline>BucketBars",
+		"owner": "reviews",
+		"reason": "A product module of reviews uses BucketBars from work.",
+		"removeWhen": "A route passes the part of work in, or BucketBars moves to the shared base."
+	},
+	{
+		"id": "reviews>work:ReviewPipeline>activity-buckets",
+		"owner": "reviews",
+		"reason": "A product module of reviews uses activity-buckets from work.",
+		"removeWhen": "A route passes the part of work in, or activity-buckets moves to the shared base."
+	},
+	{
+		"id": "reviews>work:ReviewPipeline>activity-tones",
+		"owner": "reviews",
+		"reason": "A product module of reviews uses activity-tones from work.",
+		"removeWhen": "STALE moves to the shared base."
+	},
+	{
+		"id": "reviews>work:ReviewTimeCard>activity-tones",
+		"owner": "reviews",
+		"reason": "A product module of reviews uses activity-tones from work.",
+		"removeWhen": "STALE moves to the shared base."
+	},
+	{
+		"id": "reviews>work:WorkspaceTiles>activity-tones",
+		"owner": "reviews",
+		"reason": "A product module of reviews uses activity-tones from work.",
+		"removeWhen": "STALE moves to the shared base."
+	},
+	{
+		"id": "teams>conversation:TeamAnswerUse>AnswerUseDisclosure",
+		"owner": "teams",
+		"reason": "A product module of teams uses AnswerUseDisclosure from conversation.",
+		"removeWhen": "A route passes the part of conversation in, or AnswerUseDisclosure moves to the shared base."
+	},
+	{
+		"id": "teams>conversation:TeamMemberMessage.stories>MessageStatus",
+		"owner": "teams",
+		"reason": "A story, test or fixture of teams uses MessageStatus from conversation.",
+		"removeWhen": "TeamMemberMessage.stories no longer renders or reads MessageStatus."
+	},
+	{
+		"id": "teams>conversation:TeamMemberMessage>ConversationMessage",
+		"owner": "teams",
+		"reason": "A product module of teams uses ConversationMessage from conversation.",
+		"removeWhen": "A route passes the part of conversation in, or ConversationMessage moves to the shared base."
+	},
+	{
+		"id": "teams>conversation:TeamMentorMessage>ConversationMessage",
+		"owner": "teams",
+		"reason": "A product module of teams uses ConversationMessage from conversation.",
+		"removeWhen": "A route passes the part of conversation in, or ConversationMessage moves to the shared base."
+	},
+	{
+		"id": "teams>practices:OfferReviewSetupDialog>reviewed-by",
+		"owner": "teams",
+		"reason": "A product module of teams uses reviewed-by from practices.",
+		"removeWhen": "REVIEWED_BY_LABELS moves to the shared base."
+	},
+	{
+		"id": "teams>practices:TeamReviewSetup>reviewed-by",
+		"owner": "teams",
+		"reason": "A product module of teams uses reviewed-by from practices.",
+		"removeWhen": "REVIEWED_BY_LABELS moves to the shared base."
+	},
+	{
+		"id": "work>accounts:CheckInsSection>TimeZoneCombobox",
+		"owner": "work",
+		"reason": "A product module of work uses TimeZoneCombobox from accounts.",
+		"removeWhen": "TimeZoneCombobox moves to the shared base."
+	},
+	{
+		"id": "workspaces>accounts:WorkspaceDangerZoneSettings>ConfirmAccessDialog",
+		"owner": "workspaces",
+		"reason": "A product module of workspaces uses ConfirmAccessDialog from accounts.",
+		"removeWhen": "ConfirmAccessDialog moves to the shared base."
+	},
+	{
+		"id": "workspaces>accounts:WorkspaceMembersTable>account-labels",
+		"owner": "workspaces",
+		"reason": "A product module of workspaces uses account-labels from accounts.",
+		"removeWhen": "account-labels moves to the shared base."
+	},
+	{
+		"id": "workspaces>accounts:WorkspaceOnboardingPage>LegalLinks",
+		"owner": "workspaces",
+		"reason": "A product module of workspaces uses LegalLinks from accounts.",
+		"removeWhen": "LegalLinks moves to the shared base."
+	},
+	{
+		"id": "workspaces>accounts:WorkspaceOnboardingPage>StepMarker",
+		"owner": "workspaces",
+		"reason": "A product module of workspaces uses StepMarker from accounts.",
+		"removeWhen": "StepMarker moves to the shared base."
+	},
+	{
+		"id": "workspaces>accounts:use-workspace-mcp-client-grants>account-labels",
+		"owner": "workspaces",
+		"reason": "A product module of workspaces uses account-labels from accounts.",
+		"removeWhen": "account-labels moves to the shared base."
+	},
+	{
+		"id": "workspaces>accounts:workspace-members>account-labels",
+		"owner": "workspaces",
+		"reason": "A product module of workspaces uses account-labels from accounts.",
+		"removeWhen": "account-labels moves to the shared base."
+	},
+	{
+		"id": "workspaces>conversation:WorkspaceOnboardingPage>HephaestusSays",
+		"owner": "workspaces",
+		"reason": "A product module of workspaces uses HephaestusSays from conversation.",
+		"removeWhen": "HephaestusSays moves to the shared base."
+	},
+	{
+		"id": "workspaces>practices:use-workspace-setup>review-readiness",
+		"owner": "workspaces",
+		"reason": "A product module of workspaces uses review-readiness from practices.",
+		"removeWhen": "A route passes the part of practices in, or review-readiness moves to the shared base."
+	},
+	{
+		"id": "workspaces>reviews:FeedbackExamplePage>ReviewResultRow",
+		"owner": "workspaces",
+		"reason": "A product module of workspaces uses ReviewResultRow from reviews.",
+		"removeWhen": "A route passes the part of reviews in, or ReviewResultRow moves to the shared base."
+	},
+	{
+		"id": "workspaces>reviews:GetStarted.stories>ProfileFirstRun",
+		"owner": "workspaces",
+		"reason": "A story, test or fixture of workspaces uses ProfileFirstRun from reviews.",
+		"removeWhen": "GetStarted.stories no longer renders or reads ProfileFirstRun."
+	},
+	{
+		"id": "workspaces>reviews:get-started-rows.test>ProfileFirstRun",
+		"owner": "workspaces",
+		"reason": "A story, test or fixture of workspaces uses ProfileFirstRun from reviews.",
+		"removeWhen": "get-started-rows.test no longer renders or reads ProfileFirstRun."
+	},
+	{
+		"id": "workspaces>reviews:get-started-rows>ProfileFirstRun",
+		"owner": "workspaces",
+		"reason": "A product module of workspaces uses ProfileFirstRun from reviews.",
+		"removeWhen": "A route passes the part of reviews in, or ProfileFirstRun moves to the shared base."
+	},
+	{
+		"id": "workspaces>reviews:use-get-started-state>ProfileFirstRun",
+		"owner": "workspaces",
+		"reason": "A product module of workspaces uses ProfileFirstRun from reviews.",
+		"removeWhen": "A route passes the part of reviews in, or ProfileFirstRun moves to the shared base."
+	},
+	{
+		"id": "workspaces>reviews:use-get-started-state>first-run-links",
+		"owner": "workspaces",
+		"reason": "A product module of workspaces uses first-run-links from reviews.",
+		"removeWhen": "A route passes the part of reviews in, or first-run-links moves to the shared base."
+	},
+	{
+		"id": "workspaces>work:WorkspaceHiddenPeopleSettings>MemberAvatar",
+		"owner": "workspaces",
+		"reason": "A product module of workspaces uses MemberAvatar from work.",
+		"removeWhen": "MemberAvatar moves to the shared base."
+	}
+]

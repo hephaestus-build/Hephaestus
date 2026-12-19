@@ -360,6 +360,8 @@ export default defineConfig({
 			"gate:components": run([
 				"node scripts/check-presentational-components.ts",
 				"node --test scripts/check-presentational-components.test.ts",
+				"node scripts/check-webapp-areas.ts",
+				"node --test scripts/check-webapp-areas.test.ts",
 				"node scripts/check-theme-tokens.ts",
 				"node --test scripts/check-theme-tokens.test.ts",
 				"node scripts/owned-interaction-ledger.ts --check",
