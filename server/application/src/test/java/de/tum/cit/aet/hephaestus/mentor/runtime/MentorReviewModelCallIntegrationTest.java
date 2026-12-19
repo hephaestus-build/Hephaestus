@@ -676,12 +676,10 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
         return failure(503);
     }
 
-    /** An error answer. It asks for a longer pause than the gateway absorbs, so the call ends with it at once. */
     private static MockResponse failure(int status) {
         return new MockResponse.Builder()
                 .code(status)
                 .addHeader("Content-Type", "application/json")
-                .addHeader("Retry-After", "3600")
                 .body("{\"error\":{\"message\":\"overloaded\"}}")
                 .build();
     }

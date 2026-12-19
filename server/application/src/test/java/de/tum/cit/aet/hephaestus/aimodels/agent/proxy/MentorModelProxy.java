@@ -1,6 +1,8 @@
 package de.tum.cit.aet.hephaestus.aimodels.agent.proxy;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -121,7 +123,11 @@ public final class MentorModelProxy {
             RunModelRouteReader routes,
             Supplier<@Nullable ProxyRefusal> policy) {
         var permits = mock(LlmCallPermits.class);
-        when(permits.learning()).thenReturn(mock(LlmPoolLearning.class));
+        var learning = mock(LlmPoolLearning.class);
+        // No pool slows down, so the gateway never waits out a provider's refusal: the caller hears it at once. An
+        // unanswered mock would say "wait no time", and the gateway would ask again.
+        when(learning.throttled(any(), anyInt(), any(), anyBoolean())).thenReturn(null);
+        when(permits.learning()).thenReturn(learning);
         var permit = mock(LlmCallPermits.Permit.class);
         when(permit.revoked()).thenReturn(Mono.never());
         when(permits.acquire(anyLong(), any(), any(), any(), any())).thenReturn(permit);
