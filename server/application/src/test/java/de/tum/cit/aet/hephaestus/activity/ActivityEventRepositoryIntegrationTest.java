@@ -130,9 +130,9 @@ class ActivityEventRepositoryIntegrationTest extends BaseIntegrationTest {
                         + UUID.randomUUID())
                 .eventType(ActivityEventType.COMMIT_CREATED)
                 .occurredAt(occurredAt)
-                .actor(actor)
-                .workspace(workspace)
-                .repository(commit.getRepository())
+                .actorId(actor != null ? actor.getId() : null)
+                .workspaceId(workspace.getId())
+                .repositoryId(commit.getRepository().getId())
                 .targetType(ActivityTargetType.COMMIT.getValue())
                 .targetId(commit.getId())
                 .ingestedAt(Instant.now())
@@ -154,8 +154,7 @@ class ActivityEventRepositoryIntegrationTest extends BaseIntegrationTest {
         assertThat(updated).isEqualTo(1);
         ActivityEvent refreshed =
                 activityEventRepository.findById(persisted.getId()).orElseThrow();
-        assertThat(refreshed.getActor()).isNotNull();
-        assertThat(refreshed.getActor().getId()).isEqualTo(author.getId());
+        assertThat(refreshed.getActorId()).isEqualTo(author.getId());
     }
 
     @Test
@@ -179,8 +178,7 @@ class ActivityEventRepositoryIntegrationTest extends BaseIntegrationTest {
         assertThat(updated).isZero();
         ActivityEvent refreshed =
                 activityEventRepository.findById(persisted.getId()).orElseThrow();
-        assertThat(refreshed.getActor()).isNotNull();
-        assertThat(refreshed.getActor().getId()).isEqualTo(author.getId());
+        assertThat(refreshed.getActorId()).isEqualTo(author.getId());
     }
 
     @Test
@@ -202,9 +200,8 @@ class ActivityEventRepositoryIntegrationTest extends BaseIntegrationTest {
                 activityEventRepository.findById(targetEvent.getId()).orElseThrow();
         ActivityEvent refreshedOther =
                 activityEventRepository.findById(otherEvent.getId()).orElseThrow();
-        assertThat(refreshedTarget.getActor()).isNotNull();
-        assertThat(refreshedTarget.getActor().getId()).isEqualTo(author.getId());
-        assertThat(refreshedOther.getActor()).isNull();
+        assertThat(refreshedTarget.getActorId()).isEqualTo(author.getId());
+        assertThat(refreshedOther.getActorId()).isNull();
     }
 
     @Test
@@ -221,13 +218,13 @@ class ActivityEventRepositoryIntegrationTest extends BaseIntegrationTest {
         assertThat(activityEventRepository
                         .findById(targetEvent.getId())
                         .orElseThrow()
-                        .getActor())
+                        .getActorId())
                 .isNull();
         assertThat(activityEventRepository
                         .findById(otherEvent.getId())
                         .orElseThrow()
-                        .getActor())
-                .isEqualTo(other);
+                        .getActorId())
+                .isEqualTo(other.getId());
         assertThat(activityEventService.backfillCommitActors(targetRepository.getId()))
                 .isZero();
     }
@@ -240,9 +237,9 @@ class ActivityEventRepositoryIntegrationTest extends BaseIntegrationTest {
                 .eventKey(ActivityEventType.PULL_REQUEST_OPENED.getValue() + ":42:" + occurredAt.toEpochMilli())
                 .eventType(ActivityEventType.PULL_REQUEST_OPENED)
                 .occurredAt(occurredAt)
-                .actor(null)
-                .workspace(workspace)
-                .repository(targetRepository)
+                .actorId(null)
+                .workspaceId(workspace.getId())
+                .repositoryId(targetRepository.getId())
                 .targetType(ActivityTargetType.PULL_REQUEST.getValue())
                 .targetId(42L)
                 .ingestedAt(Instant.now())
@@ -254,6 +251,6 @@ class ActivityEventRepositoryIntegrationTest extends BaseIntegrationTest {
         assertThat(updated).isZero();
         ActivityEvent refreshed =
                 activityEventRepository.findById(prEvent.getId()).orElseThrow();
-        assertThat(refreshed.getActor()).isNull();
+        assertThat(refreshed.getActorId()).isNull();
     }
 }
