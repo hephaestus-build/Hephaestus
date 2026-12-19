@@ -370,9 +370,7 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
                     WHERE m.workspace_id = :workspace AND
                     """ + MONITOR_AUTHORITY + " AND (:publicOnly = false OR ("
                     + PUBLIC_REPOSITORY_CONDITION + " AND " + PUBLIC_MONITOR + """
-                    )) AND (:readersListed = false OR (m.unavailable_since IS NULL
-                      AND r.readers_listed_at > statement_timestamp() - make_interval(secs => :visibilityMaxAgeSeconds)
-                      AND r.readers_listed_at <= statement_timestamp())) AND (:readersListed = true OR EXISTS (
+                    )) AND (EXISTS (
                         SELECT 1 FROM workspace w JOIN organization o ON o.id = w.organization_id
                         WHERE w.id = :workspace AND o.provider_id = r.provider_id) OR EXISTS (
                         SELECT 1 FROM activity_event e WHERE e.workspace_id = :workspace AND e.repository_id = r.id))
@@ -382,23 +380,14 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
     List<RepositoryRow> findRepositories(
             @Param("workspace") long workspace,
             @Param("publicOnly") boolean publicOnly,
-            @Param("readersListed") boolean readersListed,
             @Param("visibilityMaxAgeSeconds") double visibilityMaxAgeSeconds);
 
     default List<ActivityRepositoryDTO> repositories(long workspace) {
-        return dtos(findRepositories(workspace, false, false, 0));
+        return dtos(findRepositories(workspace, false, 0));
     }
 
     default List<ActivityRepositoryDTO> publicRepositories(long workspace, double visibilityMaxAgeSeconds) {
-        return dtos(findRepositories(workspace, true, false, visibilityMaxAgeSeconds));
-    }
-
-    /**
-     * The monitored repositories whose last collaborator listing completed within the bound. Stored collaborators of
-     * any other repository may be stale, so they prove nothing about who reads it.
-     */
-    default List<ActivityRepositoryDTO> readersListedRepositories(long workspace, double maxAgeSeconds) {
-        return dtos(findRepositories(workspace, false, true, maxAgeSeconds));
+        return dtos(findRepositories(workspace, true, visibilityMaxAgeSeconds));
     }
 
     private static List<ActivityRepositoryDTO> dtos(List<RepositoryRow> rows) {

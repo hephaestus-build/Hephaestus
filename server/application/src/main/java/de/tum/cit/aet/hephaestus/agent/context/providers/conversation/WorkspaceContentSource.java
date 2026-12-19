@@ -99,6 +99,7 @@ public class WorkspaceContentSource implements ContentSource {
             root.put("reason", reach.unknownReason());
             return root;
         }
+        root.put("coverage", ConversationWorkQuery.CONFIRMED_ONLY);
         // Each sub-context is independent and best-effort: a failing query degrades only its own
         // section to an empty array, never blanking the whole workspace context. The real cause is
         // logged here so an unavailable section does not hide the cause.

@@ -6,7 +6,6 @@ import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -29,13 +28,6 @@ public interface ActivityScmFacts {
     Optional<User> member(long workspaceId, String login, long providerId);
 
     List<Team> organizationTeams(String organization, long providerId);
-
-    /**
-     * The repositories among {@code repositoryIds} that every account in {@code accountIds} may read: each account has
-     * an enabled link to the repository's provider, and the last collaborator sync listed that user with a known role.
-     * An account without such a link leaves out every repository of that provider.
-     */
-    Set<Long> readByAll(Collection<Long> repositoryIds, Collection<Long> accountIds);
 
     /**
      * Who resolved a review thread, who opened its pull request, and in which repository; empty when the mirror has no

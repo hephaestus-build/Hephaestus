@@ -8,6 +8,12 @@ A document with `status: UNAVAILABLE` has no lists or counts: that work is unkno
 `⟦U+XXXX⟧` in a document's text stands for a character that does not show in the original, such as a
 zero-width space or a direction control. Quote it as written.
 
+Other people's work comes only from repositories that the developer is confirmed to read: review requests, assigned
+issues, the work they reviewed or commented on, and the issues and pull requests related to an issue or a pull request.
+A list or a count there can be too low, and an empty list or a zero does not prove that nothing exists. Say that you
+found none in the repositories you can see for them, never that nothing waits for them or that they did not review.
+Never compare such counts between weeks. Their own pull requests, issues and commits need no confirmation.
+
 ## inputs/context/user.json
 
 Week-over-week activity summary with insights and suggested reflection topics.
@@ -73,6 +79,9 @@ plus the `description` and the `closingIssues` the provider records it closing. 
 `WORK_AUTHOR` (the developer's own reply), `OTHER_PARTICIPANT` or `UNKNOWN`; `bot` marks an automated account. A
 comment is not a review: only `latestReviews` approve or ask for changes, and a thread's `RESOLVED` state or
 `repliesToHephaestusNote` says nothing about who agreed with what.
+
+`closingIssuesStatus: UNKNOWN` means that they are not confirmed to read the repository: an issue that someone else
+wrote is left out, so say that the list may miss one.
 
 A closing issue is one the provider would close when the pull request merges. It does not show where that link came
 from, that the description contains a closing keyword, or that the issue's conditions are met, and an empty list does

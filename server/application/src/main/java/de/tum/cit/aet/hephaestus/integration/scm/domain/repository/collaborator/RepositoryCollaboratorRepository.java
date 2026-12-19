@@ -23,7 +23,7 @@ public interface RepositoryCollaboratorRepository
 
     List<RepositoryCollaborator> findByRepository_Id(Long repositoryId);
 
-    @WorkspaceAgnostic("Activity passes repository ids that it took from the workspace's monitored scope")
+    @WorkspaceAgnostic("RepositoryReadAccess passes repository ids that it took from the workspace's monitored scope")
     @Query("""
             SELECT c.repository.id FROM RepositoryCollaborator c
             WHERE c.repository.id IN :repositoryIds

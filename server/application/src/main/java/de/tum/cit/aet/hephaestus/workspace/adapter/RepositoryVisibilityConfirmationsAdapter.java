@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.workspace.adapter;
 import de.tum.cit.aet.hephaestus.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspace.spi.PublicRepositoryVisibility;
 import de.tum.cit.aet.hephaestus.workspace.spi.RepositoryVisibilityConfirmations;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -23,5 +24,12 @@ class RepositoryVisibilityConfirmationsAdapter implements RepositoryVisibilityCo
         return monitors.findOneByWorkspaceIdAndNativeId(workspaceId, nativeId)
                 .map(monitor -> monitors.confirmedPublic(workspaceId, monitor.getId(), visibility.maxAgeSeconds()))
                 .orElse(false);
+    }
+
+    @Override
+    public List<AvailableMonitor> availableMonitors(long workspaceId) {
+        return monitors.findAvailable(workspaceId, visibility.maxAgeSeconds()).stream()
+                .map(monitor -> new AvailableMonitor(monitor.getNativeId(), monitor.getConfirmedPublic()))
+                .toList();
     }
 }

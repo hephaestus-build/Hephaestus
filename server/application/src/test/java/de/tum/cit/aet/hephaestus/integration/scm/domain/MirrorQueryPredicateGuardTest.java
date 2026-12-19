@@ -63,6 +63,20 @@ class MirrorQueryPredicateGuardTest extends BaseUnitTest {
     class ConversationContext {
 
         /**
+         * How many monitored ranges of a query read only work that the developer authored, or what others did on it.
+         * Every other range can name someone else's work and needs {@code :confirmed}.
+         */
+        private static final Map<String, Integer> OWN_WORK_RANGES = Map.of(
+                "fetchUserCounts", 6,
+                "findRecentAuthoredPullRequests", 1,
+                "findRecentAuthoredIssues", 1,
+                "findOpenAuthoredPullRequestsOnInstance", 1,
+                "findAuthoredPullRequestOnInstance", 1,
+                "findAuthoredPullRequestsActiveSince", 1,
+                "findAuthoredIssuesActiveSince", 1,
+                "findCommitsAuthoredSince", 1);
+
+        /**
          * Hephaestus answers about the developer's own work, so a pull request or issue deleted upstream must
          * not reach it — the conversation would describe something the developer cannot open.
          *
@@ -80,7 +94,9 @@ class MirrorQueryPredicateGuardTest extends BaseUnitTest {
         /**
          * The monitor matches a repository by path alone, so each monitored range also needs the connected
          * instance, or a same-path project on another instance reaches Hephaestus. A repository a team hides from
-         * contributions stays out of every list, as it does in Activity and the review history.
+         * contributions stays out of every list, as it does in Activity and the review history. Other people's work
+         * comes only from a repository the developer is confirmed to read, so a range may miss that predicate only when
+         * {@link #OWN_WORK_RANGES} counts it as the developer's own work.
          */
         @Test
         void everyMonitoredConversationRangeIsOnTheConnectedInstanceAndNotHidden() {
@@ -96,12 +112,17 @@ class MirrorQueryPredicateGuardTest extends BaseUnitTest {
                     offenders.put(method.getName(), "the hidden-repository exclusion");
                 } else if (countOccurrences(jpql, ".provider.id = :providerId") < monitors) {
                     offenders.put(method.getName(), "the connected-instance predicate");
+                } else if (countOccurrences(jpql, ".id IN :confirmed")
+                        != monitors - OWN_WORK_RANGES.getOrDefault(method.getName(), 0)) {
+                    offenders.put(method.getName(), "the confirmed repository");
                 }
             }
 
             assertThat(offenders)
-                    .as("every monitored conversation range must be on the connected instance and not hidden. "
-                            + "Offending method -> the predicate it is missing")
+                    .as(
+                            "every monitored conversation range must be on the connected instance, not hidden, and confirmed"
+                                    + " for the developer unless it reads only their own work. "
+                                    + "Offending method -> the predicate it is missing")
                     .isEmpty();
         }
     }

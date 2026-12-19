@@ -135,8 +135,6 @@ class UserContentSourceTest extends BaseUnitTest {
                 /* openPRs */ 0,
                 /* mergedThisWeek */ 5,
                 /* mergedLastWeek */ 2,
-                /* reviewsGivenThisWeek */ 3,
-                /* reviewsGivenLastWeek */ 3,
                 /* pendingReviewRequests */ 0,
                 /* unresolvedThreads */ 0);
         assertThat(insights.insights()).anyMatch(s -> s.contains("velocity increased"));
@@ -149,8 +147,6 @@ class UserContentSourceTest extends BaseUnitTest {
                 /* openPRs */ 0,
                 /* mergedThisWeek */ 1,
                 /* mergedLastWeek */ 5,
-                /* reviewsGivenThisWeek */ 3,
-                /* reviewsGivenLastWeek */ 3,
                 /* pendingReviewRequests */ 0,
                 /* unresolvedThreads */ 0);
         assertThat(insights.insights()).anyMatch(s -> s.contains("Shipping slowed"));
@@ -166,8 +162,6 @@ class UserContentSourceTest extends BaseUnitTest {
                 /* openPRs */ 0,
                 /* mergedThisWeek */ 2,
                 /* mergedLastWeek */ 5,
-                /* reviewsGivenThisWeek */ 3,
-                /* reviewsGivenLastWeek */ 3,
                 /* pendingReviewRequests */ 0,
                 /* unresolvedThreads */ 0);
         assertThat(insights.insights()).noneMatch(s -> s.contains("velocity increased"));
@@ -180,40 +174,22 @@ class UserContentSourceTest extends BaseUnitTest {
                 /* openPRs */ 10,
                 /* mergedThisWeek */ 0,
                 /* mergedLastWeek */ 0,
-                /* reviewsGivenThisWeek */ 0,
-                /* reviewsGivenLastWeek */ 0,
                 /* pendingReviewRequests */ 0,
                 /* unresolvedThreads */ 0);
         assertThat(insights.insights()).anyMatch(s -> s.contains("open PRs"));
         assertThat(insights.reflectionTopics()).anyMatch(s -> s.contains("merge-ready"));
     }
 
+    /** Counts of other people's work can be too low, so no sentence may call the week quiet, steady or without reviews. */
     @Test
-    @DisplayName("insights: empty signal falls back to steady-week message")
-    void steadyFallback() {
+    void shouldSayNothingAboutAWeekWhoseCountsAreZero() {
         ActivityInsights insights = UserContentSource.generateInsights(
                 /* openPRs */ 0,
                 /* mergedThisWeek */ 0,
                 /* mergedLastWeek */ 0,
-                /* reviewsGivenThisWeek */ 0,
-                /* reviewsGivenLastWeek */ 0,
                 /* pendingReviewRequests */ 0,
                 /* unresolvedThreads */ 0);
-        assertThat(insights.insights()).containsExactly("Steady week with consistent activity.");
+        assertThat(insights.insights()).isEmpty();
         assertThat(insights.reflectionTopics()).isEmpty();
-    }
-
-    @Test
-    @DisplayName("insights: no reviews this week when active last week surfaces nudge")
-    void reviewDrop() {
-        ActivityInsights insights = UserContentSource.generateInsights(
-                /* openPRs */ 0,
-                /* mergedThisWeek */ 0,
-                /* mergedLastWeek */ 0,
-                /* reviewsGivenThisWeek */ 0,
-                /* reviewsGivenLastWeek */ 3,
-                /* pendingReviewRequests */ 0,
-                /* unresolvedThreads */ 0);
-        assertThat(insights.insights()).anyMatch(s -> s.contains("No reviews given this week"));
     }
 }

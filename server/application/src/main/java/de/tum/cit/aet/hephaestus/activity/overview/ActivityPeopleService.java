@@ -24,7 +24,7 @@ import de.tum.cit.aet.hephaestus.core.security.CurrentScmIdentityHolder;
 import de.tum.cit.aet.hephaestus.core.time.TimeRange;
 import de.tum.cit.aet.hephaestus.core.web.CursorPageDTO;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.Issue.State;
-import de.tum.cit.aet.hephaestus.integration.scm.spi.ActivityScmFacts;
+import de.tum.cit.aet.hephaestus.integration.scm.spi.RepositoryReadAccess;
 import de.tum.cit.aet.hephaestus.workspace.spi.PublicRepositoryVisibility;
 import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceMemberships;
 import java.time.Clock;
@@ -37,7 +37,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -55,7 +54,7 @@ public class ActivityPeopleService {
     private final PublicRepositoryVisibility visibility;
     private final PublicActivityWorkQueryRepository publicWork;
     private final WorkspaceMemberships memberships;
-    private final ActivityScmFacts scm;
+    private final RepositoryReadAccess access;
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public ActivityPeopleDTO people(
@@ -78,12 +77,10 @@ public class ActivityPeopleService {
 
     /**
      * The repositories among {@code repositoryIds} that every current member may read on the provider (ADR 0125
-     * decision 11). The provider recently confirmed the repository public, or a recent complete collaborator listing
-     * gave each member's link to its provider a role that reads code. A repository the server cannot prove this for,
-     * for example after a listing failed or with a member who has no link to that provider, is left out.
+     * decision 11), as {@link RepositoryReadAccess} confirms it.
      */
     Set<Long> readable(long workspace, Collection<Long> repositoryIds) {
-        return readable(workspace, repositoryIds, () -> memberships.currentAccountIds(workspace));
+        return access.confirmedForAll(workspace, repositoryIds, () -> memberships.currentAccountIds(workspace));
     }
 
     /**
@@ -91,24 +88,7 @@ public class ActivityPeopleService {
      * {@link #readable(long, Collection)}. Only for what that account alone is shown: other members can lack access.
      */
     Set<Long> readableBy(long workspace, Collection<Long> repositoryIds, long accountId) {
-        return readable(workspace, repositoryIds, () -> List.of(accountId));
-    }
-
-    private Set<Long> readable(long workspace, Collection<Long> repositoryIds, Supplier<List<Long>> readers) {
-        Set<Long> candidates = Set.copyOf(repositoryIds);
-        Set<Long> readable = ids(queries.publicRepositories(workspace, visibility.maxAgeSeconds()), candidates);
-        if (readable.size() == candidates.size()) return readable;
-        var listed = ids(queries.readersListedRepositories(workspace, visibility.maxAgeSeconds()), candidates);
-        listed.removeAll(readable);
-        if (!listed.isEmpty()) readable.addAll(scm.readByAll(listed, readers.get()));
-        return readable;
-    }
-
-    private static Set<Long> ids(List<ActivityRepositoryDTO> repositories, Set<Long> candidates) {
-        return repositories.stream()
-                .map(ActivityRepositoryDTO::id)
-                .filter(candidates::contains)
-                .collect(Collectors.toCollection(HashSet::new));
+        return access.confirmedForAll(workspace, repositoryIds, () -> List.of(accountId));
     }
 
     /** What {@link #people} lists to narrow by, without counting anyone. No period or scope changes it. */
