@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.agentruns.gateway;
 
+import de.tum.cit.aet.hephaestus.agentruns.proxy.ProxyAttempt;
 import de.tum.cit.aet.hephaestus.agentruns.run.StaleRunException;
-import de.tum.cit.aet.hephaestus.aimodels.agent.proxy.JobTokenAuthenticationFilter;
 import de.tum.cit.aet.hephaestus.core.authority.AuthorityRefusedException;
 import de.tum.cit.aet.hephaestus.core.exception.GlobalControllerAdvice;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnAgentRuntime;
@@ -44,7 +44,7 @@ public class AgentGatewayErrors {
      */
     @ExceptionHandler(StaleRunException.class)
     ProblemDetail stale(StaleRunException stale) {
-        var problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, JobTokenAuthenticationFilter.ATTEMPT_ENDED);
+        var problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ProxyAttempt.ATTEMPT_ENDED);
         problem.setTitle("Lease lost");
         return problem;
     }
@@ -55,7 +55,7 @@ public class AgentGatewayErrors {
      */
     @ExceptionHandler(AuthorityRefusedException.class)
     ProblemDetail authorityRefused(AuthorityRefusedException refused) {
-        var problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, JobTokenAuthenticationFilter.ATTEMPT_ENDED);
+        var problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ProxyAttempt.ATTEMPT_ENDED);
         problem.setTitle("Authority changed");
         problem.setProperty("boundary", refused.refusal().boundary().name());
         problem.setProperty("reason", refused.refusal().reason().name());

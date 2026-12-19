@@ -27,6 +27,7 @@ import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptJwt;
 import de.tum.cit.aet.hephaestus.agentruns.catalog.LlmApiProtocol;
 import de.tum.cit.aet.hephaestus.agentruns.config.ModelAssignmentLimits;
 import de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics;
+import de.tum.cit.aet.hephaestus.agentruns.proxy.ProxyAttempt;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunBand;
 import de.tum.cit.aet.hephaestus.agentruns.usage.ModelCallFailure;
 import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
@@ -239,7 +240,7 @@ class LlmProxyServiceTest extends BaseUnitTest {
                 jsonBody()));
         assertThat(result.getStatusCode().value()).isEqualTo(409);
         assertThat(result.getHeaders().getFirst(LlmProxyService.REFUSAL_HEADER)).isEqualTo("TEAM_AI_NOT_PERMITTED");
-        assertThat(result.getBody()).isEqualTo(JobTokenAuthenticationFilter.ATTEMPT_ENDED);
+        assertThat(result.getBody()).isEqualTo(ProxyAttempt.ATTEMPT_ENDED);
         verify(requestPolicy).endTeamRefusedJob(routing);
         assertThat(meterRegistry
                         .get(AgentMetrics.LLM_PROXY_REFUSED)
@@ -1272,7 +1273,7 @@ class LlmProxyServiceTest extends BaseUnitTest {
             when(requestPolicy.refusal(any())).thenReturn(null, ProxyRefusal.TEAM_AI_NOT_PERMITTED);
             var answer = proxyPooledStream(upstream.url("/v1").toString(), permit);
             assertThat(answer.status()).isEqualTo(409);
-            assertThat(answer.body()).isEqualTo(JobTokenAuthenticationFilter.ATTEMPT_ENDED);
+            assertThat(answer.body()).isEqualTo(ProxyAttempt.ATTEMPT_ENDED);
             assertThat(upstream.getRequestCount()).isZero();
             verify(callLedger, never()).open(any(), any(), any(), any());
         }

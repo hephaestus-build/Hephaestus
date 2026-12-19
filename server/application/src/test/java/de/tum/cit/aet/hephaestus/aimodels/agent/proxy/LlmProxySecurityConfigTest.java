@@ -820,7 +820,7 @@ class LlmProxySecurityConfigTest extends BaseUnitTest {
         if (response.getStatus() == 409) {
             assertThat(response.getContentAsString())
                     .as("an attempt that no longer runs learns only that")
-                    .isEqualTo(JobTokenAuthenticationFilter.ATTEMPT_ENDED);
+                    .isEqualTo(ProxyAttempt.ATTEMPT_ENDED);
         } else if (response.getStatus() != 429) {
             assertThat(response.getContentAsByteArray())
                     .as("a hidden route reveals nothing in its body")

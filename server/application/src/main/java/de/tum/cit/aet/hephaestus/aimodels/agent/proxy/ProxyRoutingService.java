@@ -264,7 +264,7 @@ class ProxyRoutingService {
 
     /** The refusal that the authentication filter also gives an attempt that no longer runs, so its runner stops. */
     static ResponseStatusException attemptEnded() {
-        return new ResponseStatusException(HttpStatus.CONFLICT, JobTokenAuthenticationFilter.ATTEMPT_ENDED);
+        return new ResponseStatusException(HttpStatus.CONFLICT, ProxyAttempt.ATTEMPT_ENDED);
     }
 
     /**
