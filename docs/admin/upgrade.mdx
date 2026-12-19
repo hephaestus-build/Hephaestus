@@ -554,6 +554,27 @@ Before you start, rehearse this procedure on an isolated staging installation.
 
    If `replacement.txt` already exists after an interruption, [resume the replacement](#resume-an-interrupted-database-replacement).
    For a new replacement, [check for erasures before recovery](#check-for-erasures-before-recovery).
+
+   The archive can hold grants to the [diagnosis login](./monitoring#give-read-access-for-diagnosis), and a new cluster does not have that role.
+   The restore then stops. This block creates the role without a login, if the archive needs it:
+
+   ```bash
+   (
+     set +x
+     set -euo pipefail
+     umask 077
+     cd -- "$work"
+     pg_restore --schema-only --file=schema.sql final.dump
+     grep -q ' TO hephaestus_reader;$' schema.sql || exit 0
+     with_tunnel admin_pg psql -X -w -v ON_ERROR_STOP=1 "$pg_host dbname=$maintenance_database" -f - <<'SQL'
+   SELECT 'CREATE ROLE hephaestus_reader NOLOGIN NOINHERIT'
+   WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'hephaestus_reader')
+   \gexec
+   SQL
+   )
+   ```
+
+   To let a person sign in again, run `database-reader.sh` after the restore.
 2. Verify the SHA-256.
    Check that the archive names the selected database.
    Do both checks before you change the live database.
@@ -1024,6 +1045,25 @@ postgres_statefulset=$(kubectl --namespace "$namespace" get statefulset \
   -o jsonpath='{.items[0].metadata.name}')
 ```
 
+Make sure that PostgreSQL can move and delete the directory of its cluster.
+The way back after a link and the removal of the old cluster need this:
+
+```bash
+kubectl --namespace "$namespace" exec "$postgres_statefulset-0" -c postgresql -- \
+  sh -c 'test -w /var/lib/postgresql/18 && echo "PostgreSQL can move 18"'
+```
+
+If the line is missing, another user owns that directory. This occurs on volumes that are a directory on the host.
+Then change its owner on the host before the window. Do not change the files in it. PostgreSQL keeps running:
+
+```bash
+volume=$(kubectl --namespace "$namespace" get pvc "data-$postgres_statefulset-0" -o jsonpath='{.spec.volumeName}')
+directory=$(kubectl get pv "$volume" -o jsonpath='{.spec.local.path}{.spec.hostPath.path}')
+test -d "$directory/18/docker" && sudo chown 999 "$directory/18"
+```
+
+Run the first command again, and require its line.
+
 1. Pause deployment automation that can change the release.
 2. Do phase 1. The downtime starts here.
    Remove the remaining sandbox workloads, as step 4 of [Planned node maintenance](./maintenance#planned-node-maintenance) describes.
@@ -1260,6 +1300,8 @@ It changes nothing, and its log gives the reason.
    on_volume "to=aside-$major-$(date -u +%Y%m%dT%H%M%SZ); mkdir \$to && mv $major \$to/ && ls -d \$to/*"
    ```
 
+   If `mv` says `Permission denied`, change the owner of that directory on the host, as [Do the upgrade](#do-the-upgrade) describes before step 1.
+
 5. Apply the release of the current cluster, with `server.stopped=true`, `migration.enabled=false` and without `postgresql.upgradeMode`:
 
    - For 19: the new release, with `postgresql.majorVersion=19`.
@@ -1342,6 +1384,8 @@ The way back is a new PostgreSQL 18 cluster and a restore of the final archive:
    ```
 
    Require `18`, `19` and `hephaestus-major` in the listing.
+   If `mv` says `Permission denied`, change the owner of that directory on the host, as [Do the upgrade](#do-the-upgrade) describes before step 1.
+   Then run the block again.
 3. Make sure that the file system holds the restore.
    From the free space, subtract the three `way back` items that the space check printed.
    The result must stay above 15 % of the file system.
