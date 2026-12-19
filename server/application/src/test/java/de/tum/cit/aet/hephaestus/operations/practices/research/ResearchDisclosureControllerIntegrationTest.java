@@ -47,6 +47,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.web.ErrorResponseException;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /** Real signed browser/client tokens, native assurance and the actual disclosure/consent database. */
@@ -225,6 +226,50 @@ class ResearchDisclosureControllerIntegrationTest extends RealAuthIntegrationTes
         assertThat(details.has("participants") || details.has("results") || details.has("feedback"))
                 .isFalse();
         assertThat(details.path("minimumParticipants").asInt()).isEqualTo(FLOOR);
+    }
+
+    /**
+     * ADR 0125 decision 14: the staff audit carries no figure of fewer than 5 people. Recording the removal of one
+     * participant must not write that the removal concerned one person.
+     */
+    @Test
+    void shouldAuditARemovalWithoutCountingThePeopleItConcerns() {
+        withdraw();
+        assertThat(service.removalManifest())
+                .anySatisfy(open -> assertThat(open.removals()).isNotEmpty());
+
+        assertThat(service.recordRemoved(existingDataset, List.of(participantKey), adminId()))
+                .isOne();
+
+        var details = researchAuditDetails(existingDataset);
+        assertThat(details).singleElement().satisfies(entry -> {
+            assertThat(entry.propertyNames()).containsExactlyInAnyOrder("disclosureId", "closure");
+            assertThat(entry.path("closure").isNull()).isTrue();
+        });
+    }
+
+    /**
+     * ADR 0125 decision 14: closing a dataset must not audit its exact number of participants, which two closures of
+     * overlapping windows could subtract.
+     */
+    @Test
+    void shouldAuditAClosureWithoutTheDatasetsExactParticipantTotal() {
+        service.close(existingDataset, ResearchDisclosure.Closure.DESTROYED, adminId());
+
+        var details = researchAuditDetails(existingDataset);
+        assertThat(details).singleElement().satisfies(entry -> {
+            assertThat(entry.propertyNames()).containsExactlyInAnyOrder("disclosureId", "closure");
+            assertThat(entry.path("closure").asString()).isEqualTo("DESTROYED");
+        });
+    }
+
+    private List<JsonNode> researchAuditDetails(UUID datasetId) {
+        return jdbc.queryForList("""
+                        SELECT details FROM auth_event WHERE workspace_id=? AND event_type='RESEARCH_REMOVAL_RECORDED'
+                         AND CAST(details AS jsonb)->>'disclosureId'=?
+                        """, String.class, workspaceId(), datasetId.toString()).stream()
+                .map(mapper::readTree)
+                .toList();
     }
 
     private long releasedIn(long workspaceId) {
