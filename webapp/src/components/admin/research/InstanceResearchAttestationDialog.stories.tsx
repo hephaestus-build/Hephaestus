@@ -34,7 +34,7 @@ export const RemovalNeedsAStatement = meta.story({
 		await expect(args.onConfirm).not.toHaveBeenCalled();
 		await waitFor(async () =>
 			expect(
-				dialog.getByRole("checkbox", { name: /The research team confirmed/u }),
+				dialog.getByRole("checkbox", { name: /removed these participants’ data from every copy/u }),
 			).toHaveAccessibleDescription("Confirm this before you record it."),
 		);
 

@@ -129,7 +129,7 @@ class ResearchDisclosureControllerIntegrationTest extends RealAuthIntegrationTes
             grant(member, true);
             data.result(forPractice(member), ResultOutcome.NOT_MET, recorded);
         }
-        // This is domain fixture setup, not an HTTP allowed-path assurance stand-in.
+
         var released = service.release(workspaceId(), day, day, useUntil(), adminId());
         existingDataset = released.datasetId();
         participantKey = subjects.findForDisclosure(workspaceId(), existingDataset).stream()
@@ -138,6 +138,16 @@ class ResearchDisclosureControllerIntegrationTest extends RealAuthIntegrationTes
                 .findFirst()
                 .orElseThrow()
                 .getParticipantKey();
+    }
+
+    /** A second release needs its own day, including for the HTTP success paths. */
+    private void prepareAdjacentDay() {
+        day = day.minusDays(1);
+        Instant recorded = day.atStartOfDay(ZoneOffset.UTC).toInstant().plusSeconds(60);
+        data.result(forPractice(course.account()), ResultOutcome.NOT_MET, recorded);
+        for (var member : members) {
+            data.result(forPractice(member), ResultOutcome.NOT_MET, recorded);
+        }
     }
 
     private Scenario forPractice(Account developer) {
@@ -213,6 +223,7 @@ class ResearchDisclosureControllerIntegrationTest extends RealAuthIntegrationTes
      */
     @Test
     void shouldKeepDatasetTotalsOutOfTheFileAndTheAudit() {
+        prepareAdjacentDay();
         Account oneMore = data.member(workspaceId());
         grant(oneMore, true);
         data.result(
@@ -225,7 +236,7 @@ class ResearchDisclosureControllerIntegrationTest extends RealAuthIntegrationTes
         var file = mapper.readTree(released.content());
         assertThat(file.path("participants").size()).isEqualTo(FLOOR + 1);
         assertThat(file.has("counts")).isFalse();
-        assertThat(file.path("schemaVersion").asInt()).isEqualTo(2);
+        assertThat(file.path("schemaVersion").asInt()).isEqualTo(3);
         assertThat(file.path("minimumParticipants").asInt()).isEqualTo(FLOOR);
         var details = mapper.readTree(jdbc.queryForObject(
                 """
@@ -372,6 +383,7 @@ class ResearchDisclosureControllerIntegrationTest extends RealAuthIntegrationTes
 
     @Test
     void shouldDownloadOnlyTheSelectedWorkspacesConsentedDataWithAnAtomicReceiptAndAudit() {
+        prepareAdjacentDay();
         Account nonParticipant = data.member(workspaceId());
         grant(nonParticipant, false);
         var unconsented = data.result(
@@ -429,7 +441,25 @@ class ResearchDisclosureControllerIntegrationTest extends RealAuthIntegrationTes
     }
 
     @Test
+    void shouldReturnConflictWithoutAnAttachmentOrAnotherReceiptForAnOverlappingWindow() {
+        long before = researchAuditCount();
+        request(Entry.RELEASE, token(admin, Instant.now()))
+                .bodyValue(new ReleaseResearchDatasetDTO(
+                        Long.toString(workspaceId()), day.minusDays(1), day.plusDays(1), useUntil()))
+                .exchange()
+                .expectStatus()
+                .isEqualTo(409)
+                .expectHeader()
+                .doesNotExist(HttpHeaders.CONTENT_DISPOSITION)
+                .expectBody()
+                .jsonPath("$.type")
+                .isEqualTo(ProblemType.RESEARCH_WINDOW_OVERLAP.uri().toString());
+        assertUnchanged(before);
+    }
+
+    @Test
     void shouldRequireCsrfForAFreshCookieSessionAndAllowTheProtectedDownload() {
+        prepareAdjacentDay();
         String token = token(admin, Instant.now());
         long before = disclosureCount();
         var noCsrf = client.post()

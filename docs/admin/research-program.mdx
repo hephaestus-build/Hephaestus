@@ -34,6 +34,11 @@ The research consent does not name disagreements, so do not collect them in anot
 6. Select **Export and download**.
 7. Save the file and note its dataset ID.
 
+Choose days that no earlier export of this workspace includes.
+Even one day in common stops the export, including when you closed the earlier dataset or used an older file format.
+For example, if the last export covered May 1 through May 7, the next one can start on May 8.
+Wait until you have all the records that you need for a day before you include it.
+
 A dataset needs at least 20 participants.
 The minimum comes from `config.researchMinPeople` in the chart (`HEPHAESTUS_RESEARCH_MIN_PEOPLE`). You can raise it, but not set it below 20: the chart and the server refuse a lower value.
 The minimum counts the participants in the final dataset, after every filter.
@@ -42,11 +47,13 @@ It does not say how many participants there are.
 
 After the export, the page shows the dataset ID, the days, and the use date.
 For the participants, it shows only the configured minimum, for example "20 or more".
-It shows no exact counts, and the file carries no totals for the whole dataset: a total can describe fewer than five people.
-The file lists its participants and rows, so the research team counts the rows itself.
+The page shows no exact counts.
+The file lists each participant who has a result or feedback in it.
+It gives no totals for the dataset, assignment counts, item counts or model usage for a review.
+It does not say whether other people on a review agreed to research use.
 
 Hephaestus records the export and a protected link to its participants, but keeps no copy of the file.
-You cannot download it again. A new export creates a new dataset.
+You cannot download it again or export the same days again, even if the transfer fails after Hephaestus records the export.
 The export cannot change the research purpose, the organization, or the notice version.
 
 ## Record a removal
@@ -55,7 +62,9 @@ Before each new analysis, check whether you owe a removal.
 
 1. Under **Open datasets**, select **Check open datasets**.
 2. Read the participants under **Why removal is owed**, for example **Withdrew consent** or **Account erased**.
-3. Remove each listed participant key's rows from every copy that is not anonymized. Also remove each review fact that lists the key. If you cannot, delete the copy.
+3. Remove each listed participant key and its results, problems and feedback from every copy that is not anonymized.
+   Remove any rows that refer to the removed data or that only the removed data used.
+   If you cannot do this, delete the copy.
 4. Select **Record removal**, choose the participants under **Participants removed**, and confirm.
 
 The list shows every removal that you owe, also when it is only one, because you must act on each participant key. It is not a released figure.

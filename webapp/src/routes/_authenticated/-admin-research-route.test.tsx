@@ -40,7 +40,7 @@ const course: Wire<AdminWorkspaceView> = {
 
 const fileHeader = {
 	schema: "hephaestus.research-dataset",
-	schemaVersion: 2,
+	schemaVersion: 3,
 	datasetId: DATASET,
 	classification: "PSEUDONYMOUS_PERSONAL_DATA",
 	purpose: "RESEARCH_PARTICIPATION",
@@ -237,6 +237,34 @@ describe("research datasets route", () => {
 		// The page lets go of the file's address once, when its timer runs.
 		await vi.advanceTimersByTimeAsync(40_000);
 		expect(revoked).toStrictEqual(["blob:research-1"]);
+	});
+
+	it("asks for unused days when a release overlaps an earlier export", async () => {
+		serveResearch({ organization: "TUM AET", open: [] });
+		server.use(
+			http.post("*/admin/research-disclosures", () =>
+				HttpResponse.json(
+					{
+						type: problemType("research-window-overlap"),
+						status: 409,
+						detail: "An earlier export includes one or more of these days.",
+					},
+					{ status: 409 },
+				),
+			),
+		);
+		const { downloads } = captureDownloads();
+		const user = userEvent.setup();
+		renderRouteAt("/admin/research");
+		await screen.findByText("TUM AET", undefined, ROUTE_RENDER_WAIT);
+		await fillRelease(user);
+		await user.click(
+			screen.getByRole("checkbox", { name: /I give this file only to the research team/u }),
+		);
+		await user.click(screen.getByRole("button", { name: "Export and download" }));
+		await screen.findByText(/Choose days that no earlier export/u);
+		expect(screen.queryByText(/Check open datasets before you export again/u)).toBeNull();
+		expect(downloads).toStrictEqual([]);
 	});
 
 	it("never retries a failed release and points to the open datasets instead", async () => {

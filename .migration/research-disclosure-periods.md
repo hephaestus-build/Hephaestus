@@ -1,0 +1,10 @@
+#### 🔴 Update research file readers and check earlier copies
+
+- **When:** before the window, after the upgrade
+- **Action:** Update file readers for schema version 3. Delete earlier copies and close their datasets. Choose unused UTC days for each new export.
+
+Before the upgrade, stop research exports. Earlier files can show private responses or another person's participation. Delete all copies and record closure under **Research datasets**. The upgrade cannot change downloaded files.
+
+Schema version 3 replaces `counts` with `minimumParticipants`, the configured minimum. A review has no `subjectScope`, `subjectParticipants` or `usage`. Its practices omit `itemsListed`, `listingComplete` and `assignments`. Practice versions omit `number`. The cutoff is a UTC date.
+
+After the upgrade, each workspace can export a UTC day only once. This includes days in earlier exports, even after closure. Save the file when you export it. Once the server records the export, it cannot issue another file for those days.

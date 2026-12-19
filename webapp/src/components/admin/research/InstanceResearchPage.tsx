@@ -170,6 +170,43 @@ function PasskeyCard({ passkey }: { passkey: ResearchPasskeyState }) {
 	);
 }
 
+function ReleaseError({ error }: { error: unknown }) {
+	if (isProblemType(error, "research-window-overlap")) {
+		return (
+			<Alert variant="destructive">
+				<AlertTitle>These days overlap an earlier export</AlertTitle>
+				<AlertDescription>
+					Choose days that no earlier export of this workspace includes. Closing a dataset does not
+					make its days available again.
+				</AlertDescription>
+			</Alert>
+		);
+	}
+	if (isProblemType(error, "research-too-few-participants")) {
+		return (
+			<Alert variant="destructive">
+				<AlertTitle>We could not export the dataset</AlertTitle>
+				<AlertDescription>
+					{problemDetailOf(
+						error,
+						"This dataset has too few participants to export. Nothing was exported.",
+					)}{" "}
+					Choose a longer window or another workspace.
+				</AlertDescription>
+			</Alert>
+		);
+	}
+	return (
+		<>
+			<QueryErrorAlert error={error} title="The dataset was not delivered to this browser" />
+			<p className="text-sm text-muted-foreground">
+				The export may have been recorded before the download failed. Check open datasets before you
+				export again. A recorded export appears there and can be closed.
+			</p>
+		</>
+	);
+}
+
 function ReleaseCard({
 	program,
 	workspaces,
@@ -241,30 +278,7 @@ function ReleaseCard({
 						)}
 					</>
 				)}
-				{release.error !== undefined &&
-					(isProblemType(release.error, "research-too-few-participants") ? (
-						<Alert variant="destructive">
-							<AlertTitle>We could not export the dataset</AlertTitle>
-							<AlertDescription>
-								{problemDetailOf(
-									release.error,
-									"This dataset has too few participants to export. Nothing was exported.",
-								)}{" "}
-								Choose a longer window or another workspace.
-							</AlertDescription>
-						</Alert>
-					) : (
-						<>
-							<QueryErrorAlert
-								error={release.error}
-								title="The dataset was not delivered to this browser"
-							/>
-							<p className="text-sm text-muted-foreground">
-								The export may have been recorded before the download failed. Check open datasets
-								before you export again. A recorded export appears there and can be closed.
-							</p>
-						</>
-					))}
+				{release.error !== undefined && <ReleaseError error={release.error} />}
 				<AlertRegion>
 					{release.outcome?.kind === "downloaded" && (
 						<Alert>
@@ -295,18 +309,19 @@ function ReleaseDuties() {
 						outcomes can still identify people.
 					</li>
 					<li>
-						It includes every member with a current research grant for this question, and only them.
-						You cannot pick people.
+						Each person in the file agreed to research use and has a result or feedback in the
+						selected days. You cannot pick people.
 					</li>
 					<li>
-						It holds structured observations, problems, feedback states and usage. It holds nothing
-						that participants or models wrote, and no code, quotes or conversations. Its only text
-						is the public criteria of practices shipped with Hephaestus, where a version matches
-						them. Older observations say where their record is incomplete.
+						It holds structured observations, problems and feedback states. It holds nothing that
+						participants or models wrote, and no code, quotes or conversations. Its only text is the
+						public criteria of practices shipped with Hephaestus, where a version matches them.
+						Older observations say where their record is incomplete.
 					</li>
 					<li>
-						Hephaestus does not keep the file. Give it only to the research team, store it where
-						only they can reach it, and delete the browser download.
+						You can export each day only once per workspace. Hephaestus does not keep the file. Give
+						it only to the research team, store it where only they can reach it, and delete the
+						browser download.
 					</li>
 					<li>
 						Check open datasets before the team uses the data again, and close the dataset when

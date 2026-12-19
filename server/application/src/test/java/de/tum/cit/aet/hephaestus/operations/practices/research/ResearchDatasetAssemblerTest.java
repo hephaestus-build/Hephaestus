@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
 import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.ResearchParticipationQuery.ResearchQuestion;
-import de.tum.cit.aet.hephaestus.agentruns.integration.core.spi.UsagePricingState;
 import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.operations.practices.research.ResearchDatasetAssembler.ReviewDisclosure;
 import de.tum.cit.aet.hephaestus.operations.practices.research.ResearchDatasetAssembler.ReviewEvent;
@@ -20,14 +19,10 @@ import de.tum.cit.aet.hephaestus.operations.practices.research.ResearchSnapshot.
 import de.tum.cit.aet.hephaestus.operations.practices.research.ResearchSnapshot.ResultRow;
 import de.tum.cit.aet.hephaestus.operations.practices.research.ResearchSnapshot.ReviewPracticeRow;
 import de.tum.cit.aet.hephaestus.operations.practices.research.ResearchSnapshot.ReviewRow;
-import de.tum.cit.aet.hephaestus.operations.practices.research.ResearchSnapshot.ReviewSubjectRow;
 import de.tum.cit.aet.hephaestus.practices.BundledStandards;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ResultOutcome;
-import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewUsageAttempt;
-import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewUsageSnapshot;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.lang.reflect.RecordComponent;
-import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
@@ -36,7 +31,6 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
 import org.assertj.core.groups.Tuple;
 import org.jspecify.annotations.Nullable;
@@ -79,7 +73,6 @@ class ResearchDatasetAssemblerTest extends BaseUnitTest {
     private final UUID partial = UUID.randomUUID();
     private final UUID unsupported = UUID.randomUUID();
     private final UUID outsiderFeedback = UUID.randomUUID();
-    private final UUID job = UUID.randomUUID();
 
     @ParameterizedTest
     @CsvSource({
@@ -195,13 +188,19 @@ class ResearchDatasetAssemblerTest extends BaseUnitTest {
     void shouldOmitWholeReviewFiguresAndParticipationLabelsEvenWhenBothPeopleConsent() {
         var dataset = assemble(key(1)).dataset();
         assertThat(dataset.participants()).hasSize(2);
+        assertThat(dataset.cutoff()).isEqualTo("2026-10-20");
         var file = JsonMapper.builder().build().valueToTree(dataset);
+        for (var version : file.path("practiceVersions")) {
+            assertThat(version.has("number")).isFalse();
+        }
         assertThat(file.path("reviews").size()).isPositive();
         for (var reviewRow : file.path("reviews")) {
             assertThat(reviewRow.propertyNames())
-                    .containsExactlyInAnyOrder("key", "kind", "origin", "status", "orderedDate", "completedDate", "practices");
+                    .containsExactlyInAnyOrder(
+                            "key", "kind", "origin", "status", "orderedDate", "completedDate", "practices");
             for (var run : reviewRow.path("practices")) {
-                assertThat(run.propertyNames()).containsExactlyInAnyOrder("practice", "practiceVersion", "status", "reason");
+                assertThat(run.propertyNames())
+                        .containsExactlyInAnyOrder("practice", "practiceVersion", "status", "reason");
             }
         }
     }
@@ -245,13 +244,12 @@ class ResearchDatasetAssemblerTest extends BaseUnitTest {
                         """.formatted(keys.key(Kind.REVIEW, review), keys.key(Kind.PARTICIPANT, PARTICIPANT))));
     }
 
-    private ResearchSnapshot snapshot(Map<UUID, ReviewUsageSnapshot> usage) {
-        return snapshot(usage, List.of(new ResponseRow(complete, "DISAGREE", null, AT)), "NOTHING_NEW");
+    private ResearchSnapshot snapshot() {
+        return snapshot(List.of(new ResponseRow(complete, "DISAGREE", null, AT)), "NOTHING_NEW");
     }
 
     /** The fixture, with these responses to the complete piece in the order the person gave them. */
-    private ResearchSnapshot snapshot(
-            Map<UUID, ReviewUsageSnapshot> usage, List<ResponseRow> responses, String withheldReason) {
+    private ResearchSnapshot snapshot(List<ResponseRow> responses, String withheldReason) {
         return new ResearchSnapshot(
                 41L,
                 Instant.parse("2026-10-20T06:00:00Z"),
@@ -346,25 +344,15 @@ class ResearchDatasetAssemblerTest extends BaseUnitTest {
                         new ReviewRow(mixedReview, "SCAN", "SCHEDULE", "COMPLETE", AT, AT),
                         new ReviewRow(legacyReview, "ITEM", "BACKFILL", "COMPLETE", AT, null)),
                 List.of(
-                        // Two consenting subjects, every assignment judged: whole-review facts are shared, not
-                        // allocated.
-                        new ReviewSubjectRow(review, 2, 0, 0, Set.of(PARTICIPANT, SECOND)),
-                        new ReviewSubjectRow(mixedReview, 3, 0, 0, Set.of(PARTICIPANT, OUTSIDER)),
-                        new ReviewSubjectRow(legacyReview, 0, 0, 0, Set.of(PARTICIPANT))),
-                List.of(
-                        new ReviewPracticeRow(review, 11L, 31L, "DONE", null, 1, true, 2, 0, 2, 0, 0),
-                        new ReviewPracticeRow(
-                                mixedReview, 12L, 32L, "WITHHELD", "free text, not a code", 3, true, 3, 0, 3, 0, 0),
-                        new ReviewPracticeRow(
-                                mixedReview, 11L, 31L, "WITHHELD", "CONSENT_WITHHELD", 3, true, 3, 1, 2, 0, 0),
-                        new ReviewPracticeRow(
-                                legacyReview, 11L, 31L, "WITHHELD", "NO_RECORDED_RESULT", null, null, 0, 0, 0, 0, 0)),
-                usage,
+                        new ReviewPracticeRow(review, 11L, 31L, "DONE", null),
+                        new ReviewPracticeRow(mixedReview, 12L, 32L, "WITHHELD", "free text, not a code"),
+                        new ReviewPracticeRow(mixedReview, 11L, 31L, "WITHHELD", "CONSENT_WITHHELD"),
+                        new ReviewPracticeRow(legacyReview, 11L, 31L, "WITHHELD", "NO_RECORDED_RESULT")),
                 List.of(new ItemRow(21L, "scm.pull_request"), new ItemRow(22L, "scm.pull_request")),
                 List.of(new PracticeRow(11L, "small-pull-requests"), new PracticeRow(12L, "private-custom")),
                 List.of(
-                        new PracticeVersionRow(31L, 11L, 3, BUNDLED_DIGEST),
-                        new PracticeVersionRow(32L, 12L, 1, CUSTOM_DIGEST)),
+                        new PracticeVersionRow(31L, 11L, BUNDLED_DIGEST),
+                        new PracticeVersionRow(32L, 12L, CUSTOM_DIGEST)),
                 List.of(
                         new FeedbackRow(complete, review, 21L, PARTICIPANT, "ON_WORK", "DELIVERED", null, AT, AT, null),
                         new FeedbackRow(
@@ -401,10 +389,6 @@ class ResearchDatasetAssemblerTest extends BaseUnitTest {
                 responses);
     }
 
-    private ResearchDatasetAssembler.Assembled assemble(ResearchPseudonyms keys, Map<UUID, ReviewUsageSnapshot> usage) {
-        return assemble(keys, snapshot(usage));
-    }
-
     private static ResearchDatasetAssembler.Assembled assemble(ResearchPseudonyms keys, ResearchSnapshot snapshot) {
         return ResearchDatasetAssembler.assemble(
                 snapshot,
@@ -419,20 +403,13 @@ class ResearchDatasetAssemblerTest extends BaseUnitTest {
     }
 
     private ResearchDatasetAssembler.Assembled assemble(ResearchPseudonyms keys) {
-        return assemble(keys, Map.of());
+        return assemble(keys, snapshot());
     }
 
     private static ResearchPseudonyms key(int seed) {
         byte[] bytes = new byte[32];
         Arrays.fill(bytes, (byte) seed);
         return ResearchPseudonyms.withKey(bytes);
-    }
-
-    private static ResearchDataset.Review reviewWithScope(ResearchDataset dataset, ReviewSubjectScope scope) {
-        return dataset.reviews().stream()
-                .filter(r -> r.subjectScope().equals(scope.name()))
-                .findFirst()
-                .orElseThrow();
     }
 
     @Test
@@ -534,7 +511,6 @@ class ResearchDatasetAssemblerTest extends BaseUnitTest {
         var dataset = assemble(
                         key(1),
                         snapshot(
-                                Map.of(),
                                 List.of(
                                         new ResponseRow(complete, "ADDRESSED", null, AT),
                                         new ResponseRow(unsupported, "ADDRESSED", null, AT)),
@@ -557,7 +533,7 @@ class ResearchDatasetAssemblerTest extends BaseUnitTest {
     }
 
     private List<ResearchDataset.Response> responsesOf(ResponseRow... rows) {
-        return assemble(key(1), snapshot(Map.of(), List.of(rows), "NOTHING_NEW")).dataset().feedback().stream()
+        return assemble(key(1), snapshot(List.of(rows), "NOTHING_NEW")).dataset().feedback().stream()
                 .filter(f -> f.basis().size() == 2)
                 .findFirst()
                 .orElseThrow()
@@ -592,7 +568,7 @@ class ResearchDatasetAssemblerTest extends BaseUnitTest {
     }
 
     private @Nullable String exportedStopReason(String stored) {
-        return assemble(key(1), snapshot(Map.of(), List.of(), stored)).dataset().feedback().stream()
+        return assemble(key(1), snapshot(List.of(), stored)).dataset().feedback().stream()
                 .filter(f -> f.state().equals("WITHHELD"))
                 .findFirst()
                 .orElseThrow()
@@ -600,147 +576,10 @@ class ResearchDatasetAssemblerTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldReportWholeReviewUsageAsTheOwnerGaveItWithZeroAndNullPricingKeptApart() {
-        var usage = new ReviewUsageSnapshot(
-                new BigDecimal("0.0000"),
-                true,
-                5,
-                1_000,
-                400,
-                List.of(
-                        new ReviewUsageAttempt(
-                                job,
-                                0,
-                                3,
-                                600,
-                                250,
-                                90,
-                                100,
-                                0,
-                                new BigDecimal("0.0000"),
-                                UsagePricingState.NO_CHARGE,
-                                false),
-                        new ReviewUsageAttempt(
-                                job,
-                                1,
-                                2,
-                                400,
-                                150,
-                                40,
-                                0,
-                                10,
-                                new BigDecimal("0.0000"),
-                                UsagePricingState.NO_CHARGE,
-                                false)));
-        var dataset =
-                assemble(key(1), Map.of(review, usage, mixedReview, usage)).dataset();
-
-        var shared = reviewWithScope(dataset, ReviewSubjectScope.ALL_SUBJECTS_PARTICIPATING)
-                .usage();
-        assertThat(shared.state()).isEqualTo("RETAINED");
-        assertThat(shared.allocation()).isEqualTo("WHOLE_REVIEW_NOT_ALLOCATED");
-        assertThat(shared.measurementCoverage()).isEqualTo("NOT_RECORDED");
-        assertThat(shared.priced()).isTrue();
-        assertThat(shared.costUsd()).as("measured no-charge, not missing").isEqualTo("0.0000");
-        assertThat(shared.outputTokens())
-                .as("the owner's total; reasoning is not added again")
-                .isEqualTo(400L);
-        assertThat(shared.attempts())
-                .extracting(ResearchDataset.UsageAttempt::attempt)
-                .containsExactly(0, 1);
-        assertThat(shared.attempts())
-                .extracting(ResearchDataset.UsageAttempt::job)
-                .doesNotContain(job.toString());
-
-        var mixedUsage = reviewWithScope(dataset, ReviewSubjectScope.INCLUDES_NON_PARTICIPANT)
-                .usage();
-        assertThat(mixedUsage.state()).isEqualTo("UNAVAILABLE");
-        assertThat(mixedUsage.unavailableReason()).isEqualTo("INCLUDES_NON_PARTICIPANT");
-        assertThat(mixedUsage.costUsd()).isNull();
-        assertThat(mixedUsage.calls()).isNull();
-        assertThat(mixedUsage.attempts()).isEmpty();
-
-        var legacyUsage = reviewWithScope(dataset, ReviewSubjectScope.ASSIGNMENTS_NOT_RECORDED)
-                .usage();
-        assertThat(legacyUsage.unavailableReason()).isEqualTo("ASSIGNMENTS_NOT_RECORDED");
-    }
-
-    @Test
-    void shouldKeepUnpricedUsageNullAndAbsentLedgerRowsDistinctFromZero() {
-        var unpriced = new ReviewUsageSnapshot(
-                null,
-                false,
-                2,
-                300,
-                120,
-                List.of(
-                        new ReviewUsageAttempt(
-                                job, 0, 1, 100, 60, 0, 0, 0, new BigDecimal("0.0100"), UsagePricingState.PRICED, false),
-                        new ReviewUsageAttempt(job, 1, 1, 200, 60, 0, 0, 0, null, UsagePricingState.UNPRICED, false)));
-
-        var priced = reviewWithScope(
-                        assemble(key(1), Map.of(review, unpriced)).dataset(),
-                        ReviewSubjectScope.ALL_SUBJECTS_PARTICIPATING)
-                .usage();
-        assertThat(priced.priced()).isFalse();
-        assertThat(priced.costUsd()).isNull();
-        assertThat(priced.attempts())
-                .extracting(ResearchDataset.UsageAttempt::costUsd)
-                .containsExactly("0.0100", null);
-        assertThat(priced.attempts())
-                .extracting(ResearchDataset.UsageAttempt::pricingState)
-                .containsExactly("PRICED", "UNPRICED");
-
-        var absent = reviewWithScope(assemble(key(1)).dataset(), ReviewSubjectScope.ALL_SUBJECTS_PARTICIPATING)
-                .usage();
-        assertThat(absent.state()).isEqualTo("NO_RETAINED_LEDGER_ROWS");
-        assertThat(absent.calls()).isNull();
-        assertThat(absent.priced()).isNull();
-    }
-
-    @Test
-    void shouldClassifyReviewSubjectsFromAssignmentAndResultFacts() {
-        Set<Long> participants = Set.of(PARTICIPANT, SECOND);
-
-        assertThat(ReviewSubjectScope.of(new ReviewSubjectRow(review, 2, 0, 0, Set.of(PARTICIPANT)), participants))
-                .isEqualTo(ReviewSubjectScope.ALL_SUBJECTS_PARTICIPATING);
-        assertThat(ReviewSubjectScope.of(new ReviewSubjectRow(review, 2, 1, 0, Set.of(PARTICIPANT)), participants))
-                .as("a listed but unjudged assignment may be about someone else")
-                .isEqualTo(ReviewSubjectScope.ATTRIBUTION_UNKNOWN);
-        assertThat(ReviewSubjectScope.of(new ReviewSubjectRow(review, 2, 0, 1, Set.of(PARTICIPANT)), participants))
-                .isEqualTo(ReviewSubjectScope.ATTRIBUTION_UNKNOWN);
-        assertThat(ReviewSubjectScope.of(
-                        new ReviewSubjectRow(review, 2, 0, 0, Set.of(PARTICIPANT, OUTSIDER)), participants))
-                .isEqualTo(ReviewSubjectScope.INCLUDES_NON_PARTICIPANT);
-        assertThat(ReviewSubjectScope.of(new ReviewSubjectRow(review, 0, 0, 0, Set.of(PARTICIPANT)), participants))
-                .isEqualTo(ReviewSubjectScope.ASSIGNMENTS_NOT_RECORDED);
-        assertThat(ReviewSubjectScope.of(null, participants)).isEqualTo(ReviewSubjectScope.ASSIGNMENTS_NOT_RECORDED);
-    }
-
-    @Test
-    void shouldWithholdWholeReviewCountsUnlessEverySubjectParticipatesAndOnlyExportRecordedCodes() {
-        var dataset = assemble(key(1)).dataset();
-
-        var shared = reviewWithScope(dataset, ReviewSubjectScope.ALL_SUBJECTS_PARTICIPATING);
-        assertThat(shared.practices()).singleElement().satisfies(run -> {
-            assertThat(run.status()).isEqualTo("DONE");
-            assertThat(run.itemsListed()).isEqualTo(1);
-            assertThat(run.assignments()).isEqualTo(new ResearchDataset.Assignments(true, 0, 2, 0, 0));
-        });
-        assertThat(reviewWithScope(dataset, ReviewSubjectScope.INCLUDES_NON_PARTICIPANT)
-                        .practices())
-                .allSatisfy(run -> {
-                    assertThat(run.itemsListed()).isNull();
-                    assertThat(run.assignments()).isNull();
-                })
+    void shouldExportOnlyRecordedCodesAndKeepPersonalSettingsPrivate() {
+        assertThat(assemble(key(1)).dataset().reviews().stream().flatMap(reviewRow -> reviewRow.practices().stream()))
                 .extracting(ResearchDataset.ReviewPractice::reason)
-                .as("a setting of a person reads as a role that no eligible person holds")
-                .containsExactlyInAnyOrder("UNLISTED_CODE", "ROLE_UNAVAILABLE");
-        var legacyRun = reviewWithScope(dataset, ReviewSubjectScope.ASSIGNMENTS_NOT_RECORDED)
-                .practices()
-                .getFirst();
-        assertThat(legacyRun.reason()).isEqualTo("NO_RECORDED_RESULT");
-        assertThat(legacyRun.assignments()).isNull();
+                .containsExactlyInAnyOrder(null, "UNLISTED_CODE", "ROLE_UNAVAILABLE", "NO_RECORDED_RESULT");
     }
 
     @Test
@@ -768,7 +607,7 @@ class ResearchDatasetAssemblerTest extends BaseUnitTest {
 
         // An older or edited version of a shipped practice is not presumed public.
         var drifted = ResearchDatasetAssembler.assemble(
-                snapshot(Map.of()),
+                snapshot(),
                 UUID.randomUUID(),
                 FROM,
                 TO,
@@ -800,7 +639,6 @@ class ResearchDatasetAssemblerTest extends BaseUnitTest {
                 partial,
                 unsupported,
                 outsiderFeedback,
-                job,
                 PARTICIPANT,
                 OUTSIDER,
                 77_001L,
@@ -812,147 +650,6 @@ class ResearchDatasetAssemblerTest extends BaseUnitTest {
         assertThat(json).contains("\"classification\":\"PSEUDONYMOUS_PERSONAL_DATA\"");
         assertThat(json).contains("\"severity\":null");
         assertThat(assembled.participantKeys()).containsOnlyKeys(PARTICIPANT, SECOND);
-    }
-
-    /** One review shared by A (result in the window) and B (support outside it, or an unjudged assignment). */
-    private ResearchDatasetAssembler.Assembled sharedReview(Map<Long, Long> grants, ReviewSubjectRow subjectsOfReview) {
-        var snapshot = new ResearchSnapshot(
-                41L,
-                Instant.parse("2026-10-20T06:00:00Z"),
-                new ResearchQuestion("2026-10-04", "AET"),
-                grants,
-                List.of(new ResultRow(
-                        bound,
-                        review,
-                        11L,
-                        31L,
-                        21L,
-                        PARTICIPANT,
-                        "MET",
-                        null,
-                        (short) 1,
-                        true,
-                        true,
-                        AT,
-                        null,
-                        null,
-                        null)),
-                List.of(),
-                List.of(new ReviewRow(review, "ITEM", "EVENT", "COMPLETE", AT, AT)),
-                List.of(subjectsOfReview),
-                List.of(new ReviewPracticeRow(review, 11L, 31L, "DONE", null, 1, true, 2, 1, 1, 0, 0)),
-                Map.of(
-                        review,
-                        new ReviewUsageSnapshot(
-                                new BigDecimal("0.0100"),
-                                true,
-                                1,
-                                10,
-                                5,
-                                List.of(new ReviewUsageAttempt(
-                                        job,
-                                        0,
-                                        1,
-                                        10,
-                                        5,
-                                        0,
-                                        0,
-                                        0,
-                                        new BigDecimal("0.0100"),
-                                        UsagePricingState.PRICED,
-                                        false)))),
-                List.of(new ItemRow(21L, "scm.pull_request")),
-                List.of(new PracticeRow(11L, null)),
-                List.of(new PracticeVersionRow(31L, 11L, 1, CUSTOM_DIGEST)),
-                List.of(),
-                List.of(),
-                List.of(),
-                List.of());
-        return ResearchDatasetAssembler.assemble(
-                snapshot,
-                UUID.randomUUID(),
-                FROM,
-                TO,
-                Instant.parse("2036-10-01T00:00:00Z"),
-                MINIMUM,
-                Map.of(),
-                SOURCE,
-                key(1));
-    }
-
-    @Test
-    void shouldBindEverySubjectOfSharedReviewFactsEvenWithoutOwnRowsInTheWindow() {
-        var assembled = sharedReview(
-                Map.of(PARTICIPANT, 77_001L, SECOND, 77_003L),
-                new ReviewSubjectRow(review, 2, 0, 0, Set.of(PARTICIPANT, SECOND)));
-        var dataset = assembled.dataset();
-
-        assertThat(dataset.results()).as("only A has a row in the window").hasSize(1);
-        assertThat(assembled.participantKeys())
-                .as("B is in the protected mapping and the final grant check")
-                .containsOnlyKeys(PARTICIPANT, SECOND);
-        assertThat(dataset.participants()).hasSize(2);
-        assertThat(dataset.reviews()).singleElement().satisfies(r -> {
-            assertThat(r.subjectScope()).isEqualTo("ALL_SUBJECTS_PARTICIPATING");
-            assertThat(r.subjectParticipants())
-                    .containsExactlyInAnyOrder(
-                            assembled.participantKeys().get(PARTICIPANT),
-                            assembled.participantKeys().get(SECOND));
-            assertThat(r.usage().state()).isEqualTo("RETAINED");
-            assertThat(r.usage().allocation()).isEqualTo("WHOLE_REVIEW_NOT_ALLOCATED");
-        });
-    }
-
-    @Test
-    void shouldExposeNoOtherKeyAndNoSharedFactWhenASubjectIsNotAuthorisedOrUnknown() {
-        var nonParticipant = sharedReview(
-                Map.of(PARTICIPANT, 77_001L), new ReviewSubjectRow(review, 2, 0, 0, Set.of(PARTICIPANT, SECOND)));
-        assertThat(nonParticipant.participantKeys()).containsOnlyKeys(PARTICIPANT);
-        assertThat(nonParticipant.dataset().reviews()).singleElement().satisfies(r -> {
-            assertThat(r.subjectScope()).isEqualTo("INCLUDES_NON_PARTICIPANT");
-            assertThat(r.subjectParticipants()).isEmpty();
-            assertThat(r.usage().calls()).isNull();
-            assertThat(r.practices().getFirst().assignments()).isNull();
-        });
-
-        // An unjudged assignment with no usable recorded developer: unknown, never filled in.
-        var unknown = sharedReview(
-                Map.of(PARTICIPANT, 77_001L, SECOND, 77_003L),
-                new ReviewSubjectRow(review, 2, 1, 0, Set.of(PARTICIPANT)));
-        assertThat(unknown.participantKeys()).containsOnlyKeys(PARTICIPANT);
-        assertThat(unknown.dataset().reviews()).singleElement().satisfies(r -> {
-            assertThat(r.subjectScope()).isEqualTo("ATTRIBUTION_UNKNOWN");
-            assertThat(r.subjectParticipants()).isEmpty();
-            assertThat(r.usage().state()).isEqualTo("UNAVAILABLE");
-        });
-    }
-
-    /**
-     * B is no participant and gets no key, so a withdrawal by B after the release can owe no removal. The label must
-     * therefore read the same with and without a grant of B.
-     */
-    @ParameterizedTest
-    @CsvSource({"0, 0, 0, ASSIGNMENTS_NOT_RECORDED", "2, 1, 0, ATTRIBUTION_UNKNOWN", "2, 0, 1, ATTRIBUTION_UNKNOWN"})
-    void shouldLabelAReviewOfUnknownPeopleWithoutRelyingOnAnybodysGrant(
-            int assignments, int unattributedAssignments, int unattributedResults, ReviewSubjectScope scope) {
-        for (Map<Long, Long> grants :
-                List.of(Map.of(PARTICIPANT, 77_001L, SECOND, 77_003L), Map.of(PARTICIPANT, 77_001L))) {
-            var assembled = sharedReview(
-                    grants,
-                    new ReviewSubjectRow(
-                            review,
-                            assignments,
-                            unattributedAssignments,
-                            unattributedResults,
-                            Set.of(PARTICIPANT, SECOND)));
-
-            assertThat(assembled.dataset().reviews()).singleElement().satisfies(r -> {
-                assertThat(r.subjectScope()).isEqualTo(scope.name());
-                assertThat(r.usage().unavailableReason()).isEqualTo(scope.name());
-                assertThat(r.practices().getFirst().assignments()).isNull();
-            });
-            assertThat(assembled.participantKeys()).containsOnlyKeys(PARTICIPANT);
-        }
     }
 
     @Test
