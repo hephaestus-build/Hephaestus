@@ -157,7 +157,7 @@ describe("key caps and aria-keyshortcuts", () => {
 	});
 
 	it("lists both command keys where both work, and only the platform's elsewhere", () => {
-		expect(shortcutAria(SIDEBAR_SHORTCUT, true)).toBe("Control+B Meta+B");
+		expect(shortcutAria(SIDEBAR_SHORTCUT, true)).toBe("Meta+B Control+B");
 		expect(shortcutAria(SIDEBAR_SHORTCUT, false)).toBe("Control+B Meta+B");
 		expect(shortcutAria(COMMAND_PALETTE_SHORTCUT, true)).toBe("Meta+K");
 		expect(shortcutAria(COMMAND_PALETTE_SHORTCUT, false)).toBe("Control+K");

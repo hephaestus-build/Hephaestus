@@ -1,8 +1,9 @@
 import { mergeProps, renderElement } from "@ui-sdk/react/primitive";
+import { useShortcut } from "@ui-sdk/react/shortcuts";
 import { cva, type VariantProps } from "class-variance-authority";
 import { PanelLeftIcon } from "lucide-react";
 import type * as React from "react";
-import { createContext, useContext, useEffect, useEffectEvent, useState } from "react";
+import { createContext, useContext, useRef, useState } from "react";
 
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
@@ -19,7 +20,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useIsMobile } from "@/hooks/use-mobile";
-import { isShortcut, SIDEBAR_SHORTCUT } from "@/lib/keyboard-shortcuts";
+import { SIDEBAR_SHORTCUT } from "@/lib/keyboard-shortcuts";
 
 /**
  * ⚠️ Diverges from the shadcn registry — `shadcn add sidebar` restores the following; re-apply.
@@ -93,30 +94,7 @@ function SidebarProvider({
 	const toggleSidebar = () =>
 		isMobile ? setOpenMobile((wasOpen) => !wasOpen) : setOpen((wasOpen) => !wasOpen);
 
-	// Keeps the effect below off `toggleSidebar`, so the `window` listener is bound once rather than
-	// re-subscribed on every open and close.
-	const onShortcut = useEffectEvent(() => {
-		toggleSidebar();
-	});
-
-	// Adds a keyboard shortcut to toggle the sidebar.
-	useEffect(() => {
-		const handleKeyDown = (event: KeyboardEvent) => {
-			if (
-				isShortcut(event, SIDEBAR_SHORTCUT) &&
-				!(
-					event.target instanceof Element &&
-					event.target.closest("input, textarea, select, [contenteditable]") !== null
-				)
-			) {
-				event.preventDefault();
-				onShortcut();
-			}
-		};
-
-		window.addEventListener("keydown", handleKeyDown);
-		return () => window.removeEventListener("keydown", handleKeyDown);
-	}, []);
+	useShortcut(SIDEBAR_SHORTCUT.keys[0], toggleSidebar, { allowInInput: false });
 
 	// We add a state so that we can do data-state="expanded" or "collapsed".
 	// This makes it easier to style the sidebar with Tailwind classes.
@@ -167,6 +145,16 @@ function Sidebar({
 	collapsible?: "offcanvas" | "icon" | "none";
 }) {
 	const { isMobile, state, openMobile, setOpenMobile } = useSidebar();
+	const sheet = useRef<HTMLDivElement>(null);
+	// The open sheet is modal and pauses page shortcuts, so the keys that opened it close it from there.
+	useShortcut(
+		isMobile && openMobile ? SIDEBAR_SHORTCUT.keys[0] : null,
+		() => setOpenMobile(false),
+		{
+			layer: () => sheet.current,
+			allowInInput: false,
+		},
+	);
 
 	if (collapsible === "none") {
 		return (
@@ -189,6 +177,7 @@ function Sidebar({
 		return (
 			<Sheet open={openMobile} onOpenChange={setOpenMobile} {...props}>
 				<SheetContent
+					ref={sheet}
 					dir={dir}
 					data-sidebar="sidebar"
 					data-slot="sidebar"

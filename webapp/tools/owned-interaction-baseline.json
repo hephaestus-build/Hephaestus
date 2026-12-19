@@ -54,7 +54,7 @@
 	"src/components/ui/button.tsx": { "keydown": 2, "part": 1 },
 	"src/components/ui/combobox.tsx": { "focus": 1 },
 	"src/components/ui/input-group.tsx": { "focus": 1 },
-	"src/components/ui/sidebar.tsx": { "keydown": 1, "aria": 1 },
+	"src/components/ui/sidebar.tsx": { "aria": 1 },
 	"src/components/ui/tree.tsx": { "part": 1 },
 	"src/lib/commands/use-plain-key-shortcuts.ts": { "keydown": 1 },
 	"src/routes/-GetStartedOfferContainer.tsx": { "focus": 1 },

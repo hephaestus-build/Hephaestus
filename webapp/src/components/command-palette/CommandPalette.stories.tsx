@@ -130,7 +130,7 @@ export const Default = meta.story({
 		);
 		await expect(screen.getByRole("option", { name: "Toggle sidebar" })).toHaveAttribute(
 			"aria-keyshortcuts",
-			"Control+B Meta+B",
+			APPLE ? "Meta+B Control+B" : "Control+B Meta+B",
 		);
 	},
 });
