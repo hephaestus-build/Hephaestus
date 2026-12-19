@@ -751,6 +751,7 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
 
         ReviewJob ended = jobRepository.findById(jobId).orElseThrow();
         assertThat(ended.getStatus()).isEqualTo(ReviewJobStatus.COMPLETED);
+        assertThat(RuntimeJobTestData.runState(jdbc, ended)).isEqualTo("ENDED");
         assertThat(unrecorded.count()).isEqualTo(unrecordedBefore);
         assertThat(practiceResultRepository.findById(observed.getId())).isPresent();
         assertThat(jdbc.queryForObject(
@@ -758,6 +759,39 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
                         String.class,
                         ended.getReviewId()))
                 .isEqualTo("COMPLETE/-");
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldFinishASealedTrialWhenItsNextClaimOrDeadlineEndsTheRun(boolean deadline) {
+        UUID jobId = runningJobOwnedBy("trial-owner", Instant.now(), 0);
+        ReviewJob job = jobRepository.findById(jobId).orElseThrow();
+        jdbc.update("UPDATE review SET origin='TRIAL',audience='OPERATIONAL' WHERE id=?", job.getReviewId());
+        jdbc.update("UPDATE review_item SET state='TRIED',job_id=? WHERE review_id=?", jobId, job.getReviewId());
+        jdbc.update("UPDATE review_job SET admission_attempt=0,admission_digest='trial' WHERE id=?", jobId);
+        expireLeasesOf("trial-owner");
+        reaper.reap();
+        assertThat(RuntimeJobTestData.runState(jdbc, job)).isEqualTo("QUEUED");
+
+        if (deadline) {
+            jdbc.update("UPDATE agent_run SET deadline=now()-interval '1 second' WHERE id=?", job.getRunId());
+            reaper.reap();
+        } else {
+            fastForwardAvailableAt(jobId);
+            String subject = requireNonNull(jdbc.queryForObject(
+                    "SELECT concurrency_key FROM agent_run WHERE id=?", String.class, job.getRunId()));
+            var claims = reviewClaims();
+            transactionTemplate.executeWithoutResult(status -> {
+                var lease = agentRuns.claimSubject(workspace.getId(), subject, Set.of(AgentRunKind.REVIEW));
+                assertThat(claims.claimLeased(lease.orElseThrow().fence())).isEmpty();
+            });
+        }
+        settle();
+
+        assertThat(RuntimeJobTestData.runState(jdbc, job)).isEqualTo("ENDED");
+        assertThat(jobRepository.findById(jobId).orElseThrow().getStatus()).isEqualTo(ReviewJobStatus.COMPLETED);
+        assertThat(jdbc.queryForObject("SELECT status FROM review WHERE id=?", String.class, job.getReviewId()))
+                .isEqualTo("COMPLETE");
     }
 
     @Test
@@ -1172,7 +1206,7 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
         // Its composition run, as its sandbox's pull and end drive it.
         String subject = Objects.requireNonNull(jdbc.queryForObject(
                 "SELECT concurrency_key FROM agent_run WHERE id=?", String.class, waiting.getRunId()));
-        var claims = composeClaims();
+        var claims = reviewClaims();
         var terminal = SandboxReviewClaims.terminal(context);
         var claimed = Objects.requireNonNull(transactionTemplate.execute(status -> {
             var lease = agentRuns.claimSubject(workspace.getId(), subject, Set.of(AgentRunKind.REVIEW_COMPOSE));
@@ -1215,7 +1249,7 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
         UUID composeRun = jobRepository.findById(jobId).orElseThrow().getRunId();
         String subject = Objects.requireNonNull(
                 jdbc.queryForObject("SELECT concurrency_key FROM agent_run WHERE id=?", String.class, composeRun));
-        var claims = composeClaims();
+        var claims = reviewClaims();
         var claimed = Objects.requireNonNull(transactionTemplate.execute(status -> {
             var lease = agentRuns.claimSubject(workspace.getId(), subject, Set.of(AgentRunKind.REVIEW_COMPOSE));
             return claims.claimLeased(lease.orElseThrow().fence());
@@ -1260,10 +1294,10 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * The claim of a composition run, as the review sandbox's kind makes it, for a developer who allows AI reviews. The
+     * The claim of a review or composition run, as the review sandbox's kind makes it, for a developer who allows AI reviews. The
      * fixture freezes no assignment rows, so the claim reads the review's one assignment from a stub.
      */
-    private ReviewJobClaimService composeClaims() {
+    private ReviewJobClaimService reviewClaims() {
         var policy = mock(ReviewMemberAiPolicy.class);
         when(policy.permitsReview(any(), any())).thenReturn(true);
         when(policy.route(any(), any()))
