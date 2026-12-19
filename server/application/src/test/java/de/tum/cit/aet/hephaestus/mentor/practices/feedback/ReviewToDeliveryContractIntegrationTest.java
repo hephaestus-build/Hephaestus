@@ -128,6 +128,7 @@ import de.tum.cit.aet.hephaestus.practices.PracticeQuestion;
 import de.tum.cit.aet.hephaestus.practices.PracticeReadSource;
 import de.tum.cit.aet.hephaestus.practices.PracticeReads;
 import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
+import de.tum.cit.aet.hephaestus.practices.model.Practice;
 import de.tum.cit.aet.hephaestus.practices.spi.ReadNeed;
 import de.tum.cit.aet.hephaestus.reviews.agent.composer.CompositionStop;
 import de.tum.cit.aet.hephaestus.reviews.agent.context.AttemptCopyReceipts;
@@ -3647,6 +3648,71 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
         }
     }
 
+    /** A quote that the capture does not hold supports no outcome, so nothing of that practice can reach the work. */
+    @Test
+    void shouldWithholdAQuoteThatTheCaptureDoesNotHoldAndComposeOnlyTheValidSibling() {
+        try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
+            var sibling = sibling(review, "quoted-sibling", DefinitionTestFixtures.definition());
+            var valid = request(review).results().getFirst();
+            var misquoted = valid.candidate().deepCopy();
+            ((ObjectNode) misquoted.path("problems").path(0).path("citations").path(0))
+                    .put("quote", "The handler ignores every failed export.");
+            var request = new AdmissionRequestDTO(
+                    3,
+                    review.reviewId(),
+                    review.identity().jobId(),
+                    review.identity().attempt(),
+                    List.of(
+                            new SubmittedResultDTO(
+                                    valid.practiceSlug(),
+                                    valid.itemId(),
+                                    valid.itemVersion(),
+                                    misquoted,
+                                    valid.readReceipts()),
+                            new SubmittedResultDTO(
+                                    sibling.getSlug(),
+                                    valid.itemId(),
+                                    valid.itemVersion(),
+                                    valid.candidate(),
+                                    valid.readReceipts())),
+                    List.of(),
+                    null);
+
+            var response = admitStaged(review.identity(), request);
+
+            assertThat(response.withheld()).singleElement().satisfies(withheld -> {
+                assertThat(withheld.practiceSlug()).isEqualTo(review.practiceSlug());
+                assertThat(withheld.reason()).isEqualTo("quote_unverified");
+            });
+            assertThat(reviewItems.findByWorkspaceIdAndReviewIdAndPracticeIdAndItemId(
+                            review.workspaceId(),
+                            review.reviewId(),
+                            review.practiceId(),
+                            review.item().itemId()))
+                    .hasValueSatisfying(member -> {
+                        assertThat(member.getState()).isEqualTo(ReviewItemState.WITHHELD);
+                        assertThat(member.getReason()).isEqualTo("quote_unverified");
+                        assertThat(member.getResultId()).isNull();
+                    });
+            var admitted = results.findByWorkspaceIdAndReviewIdOrderByRecordedAtAscIdAsc(
+                    review.workspaceId(), review.reviewId());
+            assertThat(admitted).extracting(Result::getPracticeId).containsExactly(sibling.getId());
+
+            var context = compositionAdmissions
+                    .publicFeedbackHistory(review.identity())
+                    .publicationContext();
+            compositionAdmissions.publishPackage(review.identity(), composition(response, SUMMARY, context));
+
+            var prepared = feedback.findByWorkspaceIdAndReviewIdOrderByCreatedAtAscIdAsc(
+                    review.workspaceId(), review.reviewId());
+            assertThat(prepared).hasSize(1);
+            assertThat(basis.findByWorkspaceIdAndFeedbackIdOrderByOrdinalAscIdAsc(
+                            review.workspaceId(), prepared.getFirst().getId()))
+                    .extracting(row -> row.getResultId())
+                    .containsExactly(admitted.getFirst().getId());
+        }
+    }
+
     @Test
     void shouldWithholdAnUndeclaredSourceAndComposeOnlyTheValidSibling() {
         var d = DefinitionTestFixtures.definition();
@@ -3666,20 +3732,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                 d.guidance(),
                 null);
         try (var review = claimedReview(FeedbackMode.AUTOMATIC, definition)) {
-            var scenario = review.pending().scenario();
-            var sibling = versions.create(new PracticeVersionService.NewPractice(
-                    scenario.workspace().getId(),
-                    "declared-sibling",
-                    scenario.item().getKind(),
-                    d,
-                    null,
-                    1,
-                    review.developerId()));
-            jdbc.update(
-                    "UPDATE practice SET feedback_mode='AUTOMATIC' WHERE workspace_id=? AND id=?",
-                    review.workspaceId(),
-                    sibling.getId());
-            admissions.assigned(review.pending(), sibling);
+            var sibling = sibling(review, "declared-sibling", d);
             var job = jobs.findById(review.identity().jobId()).orElseThrow();
             var original = request(review);
             var sent = original.results().getFirst();
@@ -6734,6 +6787,25 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                 identity,
                 new SealResultsRequestDTO(3, request.reviewId(), request.jobId(), request.attempt()),
                 () -> {});
+    }
+
+    /** A second practice of the same review whose feedback is sent automatically. */
+    private Practice sibling(ClaimedReview review, String slug, PracticeDefinition definition) {
+        var scenario = review.pending().scenario();
+        var sibling = versions.create(new PracticeVersionService.NewPractice(
+                scenario.workspace().getId(),
+                slug,
+                scenario.item().getKind(),
+                definition,
+                null,
+                1,
+                review.developerId()));
+        jdbc.update(
+                "UPDATE practice SET feedback_mode='AUTOMATIC' WHERE workspace_id=? AND id=?",
+                review.workspaceId(),
+                sibling.getId());
+        admissions.assigned(review.pending(), sibling);
+        return sibling;
     }
 
     private AdmissionRequestDTO request(ClaimedReview review) {
