@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.operations.productfeedback;
 
-import de.tum.cit.aet.hephaestus.agent.productfeedback.drafting.ProductFeedbackDrafts;
-import de.tum.cit.aet.hephaestus.agent.proxy.drafting.ProductFeedbackDraftCalls;
+import de.tum.cit.aet.hephaestus.aimodels.agent.productfeedback.drafting.ProductFeedbackDrafts;
+import de.tum.cit.aet.hephaestus.aimodels.agent.proxy.drafting.ProductFeedbackDraftCalls;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import java.time.Clock;
 import java.time.Duration;

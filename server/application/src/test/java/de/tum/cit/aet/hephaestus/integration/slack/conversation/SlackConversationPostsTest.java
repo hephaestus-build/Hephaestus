@@ -4,12 +4,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.slack.api.model.Message;
 import com.slack.api.model.block.MarkdownBlock;
-import de.tum.cit.aet.hephaestus.conversation.ConversationEntry;
-import de.tum.cit.aet.hephaestus.conversation.ConversationEntryDTO;
-import de.tum.cit.aet.hephaestus.conversation.ConversationLinkDTO;
 import de.tum.cit.aet.hephaestus.core.ModelLinks;
 import de.tum.cit.aet.hephaestus.core.action.DeliveryKeys.SlackKind;
 import de.tum.cit.aet.hephaestus.core.action.DeliveryKeys.SlackPayload;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntry;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryDTO;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLinkDTO;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Instant;
 import java.util.ArrayList;

@@ -2,8 +2,8 @@ package de.tum.cit.aet.hephaestus.core.privacy;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.workspace.AbstractWorkspaceIntegrationTest;
-import de.tum.cit.aet.hephaestus.workspace.AccountType;
+import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
+import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;

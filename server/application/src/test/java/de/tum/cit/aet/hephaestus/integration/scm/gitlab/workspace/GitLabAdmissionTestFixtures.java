@@ -5,8 +5,8 @@ import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 
-import de.tum.cit.aet.hephaestus.integration.core.spi.RepositoryReadersProvider.RepositoryReads;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.Repository;
+import de.tum.cit.aet.hephaestus.workspaces.integration.core.spi.RepositoryReadersProvider.RepositoryReads;
 import java.time.Instant;
 import java.util.Map;
 import java.util.Objects;

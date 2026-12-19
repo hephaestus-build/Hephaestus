@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.integration.core.handler;
 
-import de.tum.cit.aet.hephaestus.integration.core.spi.EventTypeKey;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.EventTypeKey;
 
 /**
  * Unified, vendor-neutral message-handler contract.

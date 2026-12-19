@@ -2,11 +2,7 @@ package de.tum.cit.aet.hephaestus.practices.curated;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.evidence.ClasspathSourceCatalogRegistry;
-import de.tum.cit.aet.hephaestus.evidence.SourceKind;
-import de.tum.cit.aet.hephaestus.integration.chat.item.ThreadItemDescriptor;
 import de.tum.cit.aet.hephaestus.integration.core.framework.ItemDescriptorRegistry;
-import de.tum.cit.aet.hephaestus.integration.docs.item.DocumentItemDescriptor;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.item.FileItemDescriptor;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.item.IssueItemDescriptor;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.item.PullRequestItemDescriptor;
@@ -16,6 +12,10 @@ import de.tum.cit.aet.hephaestus.practices.PracticeDefinitionValidator;
 import de.tum.cit.aet.hephaestus.practices.PracticeItemOptions;
 import de.tum.cit.aet.hephaestus.practices.spi.ReadNeed;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
+import de.tum.cit.aet.hephaestus.work.integration.chat.item.ThreadItemDescriptor;
+import de.tum.cit.aet.hephaestus.work.integration.docs.item.DocumentItemDescriptor;
 import java.time.Clock;
 import java.util.List;
 import java.util.Objects;

@@ -3,8 +3,8 @@ package de.tum.cit.aet.hephaestus.operations.conversation.support;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
-import de.tum.cit.aet.hephaestus.workspace.AbstractWorkspaceIntegrationTest;
-import de.tum.cit.aet.hephaestus.workspace.AccountType;
+import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
+import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.sql.Timestamp;
 import java.time.Duration;

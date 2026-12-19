@@ -96,7 +96,7 @@ function workspaceHostRedirect(file: string, source: string, statement: string):
 	const redirect = "response.setStatus(HttpServletResponse.SC_PERMANENT_REDIRECT);";
 	return (
 		file ===
-			"server/application/src/main/java/de/tum/cit/aet/hephaestus/workspace/WorkspaceHostGuardConfiguration.java" &&
+			"server/application/src/main/java/de/tum/cit/aet/hephaestus/workspaces/WorkspaceHostGuardConfiguration.java" &&
 		statement === redirect &&
 		source.split(redirect).length === 2 &&
 		source.includes('!host.endsWith("." + baseDomain)') &&
@@ -112,7 +112,7 @@ function renamedSlugRedirect(file: string, source: string, statement: string): b
 	const redirect = "response.setStatus(HttpStatus.PERMANENT_REDIRECT.value());";
 	return (
 		file ===
-			"server/application/src/main/java/de/tum/cit/aet/hephaestus/workspace/context/WorkspaceContextFilter.java" &&
+			"server/application/src/main/java/de/tum/cit/aet/hephaestus/workspaces/context/WorkspaceContextFilter.java" &&
 		statement === redirect &&
 		source.split(redirect).length === 2 &&
 		source.includes("workspaceSlugHistoryRepository.findFirstByOldSlugOrderByChangedAtDesc(")

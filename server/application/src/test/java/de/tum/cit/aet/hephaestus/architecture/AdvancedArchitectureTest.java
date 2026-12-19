@@ -373,7 +373,7 @@ class AdvancedArchitectureTest extends HephaestusArchitectureTest {
         @Test
         void integrationTestsExtendBaseClasses() {
             Set<String> validBaseClasses = Set.of(
-                    "de.tum.cit.aet.hephaestus.workspace.AbstractWorkspaceIntegrationTest",
+                    "de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest",
                     "de.tum.cit.aet.hephaestus.integration.scm.github.AbstractGitHubLiveSyncIntegrationTest",
                     "de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest",
                     "de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest");

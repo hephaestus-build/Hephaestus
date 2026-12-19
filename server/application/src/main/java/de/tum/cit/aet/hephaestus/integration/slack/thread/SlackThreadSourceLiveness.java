@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.integration.slack.thread;
 
-import de.tum.cit.aet.hephaestus.integration.core.spi.ThreadSourceLiveness;
 import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackThreadRepository;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.ThreadSourceLiveness;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.Set;

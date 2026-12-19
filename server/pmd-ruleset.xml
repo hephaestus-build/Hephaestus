@@ -51,7 +51,7 @@
                           matches(@MethodName, '(login|username|email|workspaceslug|scopeslug)$', 'i')
 
                         ]
-                        or self::MethodCall[@MethodName = 'slug'][*[1][pmd-java:typeIs('de.tum.cit.aet.hephaestus.integration.core.spi.SyncTargetProvider.SyncSession') or pmd-java:typeIs('de.tum.cit.aet.hephaestus.workspace.context.WorkspaceContext')]]
+                        or self::MethodCall[@MethodName = 'slug'][*[1][pmd-java:typeIs('de.tum.cit.aet.hephaestus.work.integration.core.spi.SyncTargetProvider.SyncSession') or pmd-java:typeIs('de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext')]]
                         or self::VariableAccess[
                           matches(@Name, '(^login$|^username$|^email$|Login$|Username$|Email$|WorkspaceSlug$|ScopeSlug$|^slug$|^safeSlug$|^oldSlug$|^newSlug$)', 'i')
                         ]

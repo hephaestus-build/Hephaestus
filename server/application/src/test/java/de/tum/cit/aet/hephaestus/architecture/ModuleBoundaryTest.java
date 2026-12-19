@@ -77,7 +77,7 @@ class ModuleBoundaryTest extends HephaestusArchitectureTest {
         void workspaceAdaptersImplementSpis() {
             ArchRule rule = classes()
                     .that()
-                    .resideInAPackage("..workspace.adapter..")
+                    .resideInAPackage("[..workspace.adapter..|de.tum.cit.aet.hephaestus.workspaces.adapter..]")
                     .and()
                     .areNotInterfaces()
                     .and()
@@ -141,7 +141,7 @@ class ModuleBoundaryTest extends HephaestusArchitectureTest {
                     .resideInAPackage("de.tum.cit.aet.hephaestus.integration.scm.domain..")
                     .should()
                     .dependOnClassesThat()
-                    .resideInAPackage("de.tum.cit.aet.hephaestus.workspace..")
+                    .resideInAPackage("de.tum.cit.aet.hephaestus.[work.workspace..|workspaces|workspaces.adapter..|workspaces.audit..|workspaces.authorization..|workspaces.context..|workspaces.dto..|workspaces.events..|workspaces.exception..|workspaces.mcp..|workspaces.metrics..|workspaces.onboarding..|workspaces.settings..|workspaces.spi..|workspaces.validation..]")
                     .because("Vendor-neutral SCM domain must depend on SPIs, not workspace implementation. "
                             + "Vendor adapters (scm.github/scm.gitlab) are exempt — they bridge workspace concerns.");
             rule.check(classes);
@@ -172,9 +172,9 @@ class ModuleBoundaryTest extends HephaestusArchitectureTest {
                     .resideInAnyPackage(
                             "..activity..",
                             "..conversation..",
-                            "..notification..",
+                            "..delivery.notification..",
                             "[de.tum.cit.aet.hephaestus.accounts|de.tum.cit.aet.hephaestus.accounts.adapter..|de.tum.cit.aet.hephaestus.accounts.spi..]",
-                            "..contributors..")
+                            "..work.contributors..")
                     .because("Vendor-neutral SCM domain must be isolated - use domain events for cross-cutting"
                             + " concerns");
             rule.check(classes);
@@ -345,7 +345,7 @@ class ModuleBoundaryTest extends HephaestusArchitectureTest {
         void activityDoesNotDependOnScmSync() {
             ArchRule rule = noClasses()
                     .that()
-                    .resideInAPackage(BASE_PACKAGE + ".activity..")
+                    .resideInAPackage(BASE_PACKAGE + ".work.activity..")
                     .should()
                     .dependOnClassesThat()
                     .resideInAPackage("..integration.scm.sync..")
@@ -369,7 +369,7 @@ class ModuleBoundaryTest extends HephaestusArchitectureTest {
                     .resideInAPackage("..conversation..")
                     .should()
                     .dependOnClassesThat()
-                    .resideInAnyPackage("..activity..", "..notification..")
+                    .resideInAnyPackage("..activity..", "..delivery.notification..")
                     .because("Conversation should be isolated from other feature modules");
             rule.check(classes);
         }

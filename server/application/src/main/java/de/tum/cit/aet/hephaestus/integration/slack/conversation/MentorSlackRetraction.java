@@ -1,11 +1,11 @@
 package de.tum.cit.aet.hephaestus.integration.slack.conversation;
 
+import de.tum.cit.aet.hephaestus.connections.integration.core.connection.CredentialUnreadableException;
 import de.tum.cit.aet.hephaestus.core.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.core.action.ActionResult;
 import de.tum.cit.aet.hephaestus.core.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.core.action.CheckResult;
 import de.tum.cit.aet.hephaestus.core.security.MissingCredentialKeyException;
-import de.tum.cit.aet.hephaestus.integration.core.connection.CredentialUnreadableException;
 import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackTs;
 import de.tum.cit.aet.hephaestus.integration.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.integration.slack.messaging.SlackSendException;

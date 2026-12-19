@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.practices.catalog;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
-import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.practices.ClosedPracticeInput;
 import de.tum.cit.aet.hephaestus.practices.PracticeDefinition;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.ItemKind;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 

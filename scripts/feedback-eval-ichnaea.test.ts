@@ -317,9 +317,9 @@ void test("a code change whose arms run different models is INVALID, never decid
 
 // Whole paths, so that a package move can follow each file.
 const COMPOSITION_SESSIONS =
-	"server/application/src/main/java/de/tum/cit/aet/hephaestus/agent/composer/CompositionSessions.java";
+	"server/application/src/main/java/de/tum/cit/aet/hephaestus/mentor/agent/composer/CompositionSessions.java";
 const COMPOSER_REQUESTS =
-	"server/application/src/main/java/de/tum/cit/aet/hephaestus/agent/composer/ComposerRequests.java";
+	"server/application/src/main/java/de/tum/cit/aet/hephaestus/mentor/agent/composer/ComposerRequests.java";
 
 void test("each changed path declares what it varies, and every change keeps the code trigger", () => {
 	const [prompt, other] = PROMPT_FILES;

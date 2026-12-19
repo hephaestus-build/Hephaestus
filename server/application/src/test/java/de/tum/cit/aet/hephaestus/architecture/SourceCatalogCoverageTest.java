@@ -4,9 +4,9 @@ import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAnyP
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.tngtech.archunit.core.domain.JavaClass;
-import de.tum.cit.aet.hephaestus.evidence.ClasspathSourceCatalogRegistry;
-import de.tum.cit.aet.hephaestus.evidence.SourceContract;
-import de.tum.cit.aet.hephaestus.evidence.SourceKind;
+import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceContract;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import java.time.Clock;
@@ -32,7 +32,7 @@ class SourceCatalogCoverageTest {
         // architecture JVM next to the shared ones.
         return HephaestusArchitectureTest.classesWithTests
                 .that(resideInAnyPackage(
-                        "de.tum.cit.aet.hephaestus.integration..", "de.tum.cit.aet.hephaestus.agent.context.."))
+                        "de.tum.cit.aet.hephaestus.[agentruns.integration|connections.integration|delivery.integration|integration|mentor.integration|reviews.integration|work.integration|workspaces.integration]..", "de.tum.cit.aet.hephaestus.[agentruns.context|mentor.agent.context|reviews.agent.context|work.agent.context].."))
                 .stream()
                 .map(JavaClass::reflect)
                 .filter(type -> !type.isInterface() && !Modifier.isAbstract(type.getModifiers()))

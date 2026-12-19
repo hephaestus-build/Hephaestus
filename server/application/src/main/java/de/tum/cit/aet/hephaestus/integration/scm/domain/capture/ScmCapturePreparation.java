@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.integration.scm.domain.capture;
 
-import de.tum.cit.aet.hephaestus.evidence.SourceAbsenceReason;
-import de.tum.cit.aet.hephaestus.integration.core.spi.ItemCaptureCode;
-import de.tum.cit.aet.hephaestus.integration.core.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.workdir.GitRepositoryManager;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceAbsenceReason;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.ItemCaptureCode;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.ItemCaptureException;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;

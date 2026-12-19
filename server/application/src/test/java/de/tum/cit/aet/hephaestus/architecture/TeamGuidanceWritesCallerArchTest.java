@@ -5,7 +5,7 @@ import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.BASE_PACKAGE;
 
 import com.tngtech.archunit.core.domain.JavaMethodCall;
-import de.tum.cit.aet.hephaestus.practices.spi.TeamGuidanceWrites;
+import de.tum.cit.aet.hephaestus.mentor.practices.spi.TeamGuidanceWrites;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 

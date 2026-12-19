@@ -1,0 +1,196 @@
+package de.tum.cit.aet.hephaestus.workspaces;
+
+import de.tum.cit.aet.hephaestus.integration.core.framework.SyncSchedulerProperties;
+import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
+import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextHolder;
+import de.tum.cit.aet.hephaestus.workspaces.integration.core.spi.WorkspaceDataSyncTrigger;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSourceConnection;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSourceConnection.SyncCredential;
+import java.util.EnumMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.core.task.AsyncTaskExecutor;
+import org.springframework.stereotype.Service;
+
+/**
+ * Activates workspaces on application startup: metadata population, sync orchestration,
+ * and inbox consumer initialization.
+ */
+@Service
+public class WorkspaceActivationService {
+
+    private static final Logger log = LoggerFactory.getLogger(WorkspaceActivationService.class);
+
+    private final SyncSchedulerProperties syncSchedulerProperties;
+
+    private final WorkspaceRepository workspaceRepository;
+
+    private final WorkspaceScopeFilter workspaceScopeFilter;
+    private final WorkspaceSourceConnection sourceConnection;
+
+    /**
+     * Per-kind sync triggers, collected through the SPI so workspace activation never
+     * imports a specific provider's sync service. An unmapped {@link IntegrationKind} is
+     * treated as "no sync needed" rather than throwing.
+     */
+    private final Map<IntegrationKind, WorkspaceDataSyncTrigger> dataSyncTriggers;
+
+    private final AsyncTaskExecutor monitoringExecutor;
+
+    public WorkspaceActivationService(
+            SyncSchedulerProperties syncSchedulerProperties,
+            WorkspaceRepository workspaceRepository,
+            WorkspaceScopeFilter workspaceScopeFilter,
+            WorkspaceSourceConnection sourceConnection,
+            List<WorkspaceDataSyncTrigger> dataSyncTriggerList,
+            @Qualifier("monitoringExecutor") AsyncTaskExecutor monitoringExecutor) {
+        this.syncSchedulerProperties = syncSchedulerProperties;
+        this.workspaceRepository = workspaceRepository;
+        this.workspaceScopeFilter = workspaceScopeFilter;
+        this.sourceConnection = sourceConnection;
+        Map<IntegrationKind, WorkspaceDataSyncTrigger> map = new EnumMap<>(IntegrationKind.class);
+        for (WorkspaceDataSyncTrigger t : dataSyncTriggerList) {
+            map.put(t.kind(), t);
+        }
+        this.dataSyncTriggers = map;
+        this.monitoringExecutor = monitoringExecutor;
+    }
+
+    /**
+     * Prepare every workspace and start monitoring/sync routines for those that are ready.
+     * Runs after provisioning so the workspace catalog is populated; the installation
+     * consumer is already running by then (it only needs workspaces to exist, not the full sync).
+     */
+    public void activateAllWorkspaces() {
+        List<Workspace> workspaces = workspaceRepository.findAllByKind(WorkspaceKind.TEAM);
+        if (workspaces.isEmpty()) {
+            log.info("No workspaces found on startup; waiting for GitHub App backfill or manual provisioning.");
+            return;
+        }
+
+        List<Workspace> workspacesToActivate = workspaces.stream()
+                .filter(workspace -> !shouldSkipActivation(workspace))
+                .toList();
+
+        if (workspacesToActivate.isEmpty()) {
+            log.info("No workspaces to activate after filtering");
+            return;
+        }
+
+        log.info("Activating workspaces: count={}", workspacesToActivate.size());
+
+        List<CompletableFuture<Void>> activationFutures = workspacesToActivate.stream()
+                .map(workspace -> CompletableFuture.runAsync(() -> activateWorkspace(workspace), monitoringExecutor)
+                        .exceptionally(ex -> {
+                            // Catches errors outside activateWorkspace itself, e.g. thread pool rejection.
+                            log.error(
+                                    "Unexpected error during workspace activation: workspaceId={}",
+                                    workspace.getId(),
+                                    ex);
+                            return null;
+                        }))
+                .toList();
+
+        CompletableFuture.allOf(activationFutures.toArray(CompletableFuture[]::new))
+                .thenRun(() -> log.info("Completed workspace activations: count={}", workspacesToActivate.size()))
+                .exceptionally(ex -> {
+                    log.error("Workspace activation completed with errors", ex);
+                    return null;
+                });
+    }
+
+    /**
+     * Checks if a workspace should skip activation based on its configuration and status.
+     *
+     * <p>The PAT-bearing variants (GitHub PAT, GitLab PAT) require a bearer credential blob;
+     * the GitHub App variant mints installation tokens on demand, so its credential blob is
+     * intentionally empty and must not gate activation.
+     */
+    private boolean shouldSkipActivation(Workspace workspace) {
+        if (workspace.getStatus() != Workspace.WorkspaceStatus.ACTIVE) {
+            log.info(
+                    "Skipped workspace activation: reason=notActive, workspaceId={}, status={}",
+                    workspace.getId(),
+                    workspace.getStatus());
+            return true;
+        }
+
+        return switch (sourceConnection.syncCredential(workspace.getId())) {
+            case SyncCredential.NotNeeded _, SyncCredential.Present _ -> false;
+            case SyncCredential.Missing missing -> {
+                log.info(
+                        "Skipped workspace activation: reason=patModeWithoutToken, workspaceId={}, kind={}",
+                        workspace.getId(),
+                        missing.kind());
+                yield true;
+            }
+            case SyncCredential.Unreadable unreadable -> {
+                log.error(
+                        "Skipped workspace activation: reason=credentialUnreadable, workspaceId={}, connectionId={}, kind={}",
+                        workspace.getId(),
+                        unreadable.connectionId(),
+                        unreadable.kind());
+                yield true;
+            }
+        };
+    }
+
+    /**
+     * Activate a single workspace: start its inbox consumer scope from the persisted routing, then run the
+     * startup sync. Webhook events are processed while the sync runs, and a sync that discovers
+     * repositories reconciles the scope's filter. The startup sync always runs; the startup full-sync
+     * setting decides only whether it includes the full data sync.
+     */
+    public void activateWorkspace(Workspace workspace) {
+        if (workspace.getStatus() != Workspace.WorkspaceStatus.ACTIVE) {
+            log.debug(
+                    "Skipped workspace activation: reason=notActive, workspaceId={}, status={}",
+                    workspace.getId(),
+                    workspace.getStatus());
+            return;
+        }
+
+        if (!workspaceScopeFilter.isWorkspaceAllowed(workspace)) {
+            log.info("Skipped workspace activation: reason=filteredByScope, workspaceId={}", workspace.getId());
+            return;
+        }
+
+        boolean fullSync = syncSchedulerProperties.runOnStartup();
+        log.info("Starting monitoring on startup: workspaceId={}, fullSync={}", workspace.getId(), fullSync);
+
+        // Set workspace context for the sync operations (enables MDC logging).
+        Long installationId =
+                sourceConnection.appInstallationId(workspace.getId()).orElse(null);
+        WorkspaceContext workspaceContext = WorkspaceContext.fromWorkspace(workspace, Set.of(), installationId);
+        WorkspaceContextHolder.setContext(workspaceContext);
+        try {
+            IntegrationKind kind =
+                    sourceConnection.activeKind(workspace.getId()).orElse(IntegrationKind.GITHUB);
+            WorkspaceDataSyncTrigger trigger = dataSyncTriggers.get(kind);
+            if (trigger == null) {
+                log.debug(
+                        "Skipped startup sync: reason=noTriggerForKind, workspaceId={}, kind={}",
+                        workspace.getId(),
+                        kind);
+            } else {
+                trigger.syncOnStartup(workspace.getId(), fullSync);
+            }
+
+            log.info("Completed monitoring on startup: workspaceId={}", workspace.getId());
+        } catch (Exception e) {
+            log.error(
+                    "Failed monitoring on startup: workspaceId={}, errorType={}",
+                    workspace.getId(),
+                    e.getClass().getName(),
+                    e);
+        } finally {
+            WorkspaceContextHolder.clearContext();
+        }
+    }
+}

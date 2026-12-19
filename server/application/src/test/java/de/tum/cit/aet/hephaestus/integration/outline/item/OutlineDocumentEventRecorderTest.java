@@ -6,12 +6,12 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.integration.core.api.ItemIndexService;
-import de.tum.cit.aet.hephaestus.integration.core.spi.FoundBy;
-import de.tum.cit.aet.hephaestus.integration.core.spi.ItemRef;
-import de.tum.cit.aet.hephaestus.integration.docs.item.DocumentEvents;
 import de.tum.cit.aet.hephaestus.integration.outline.domain.OutlineDocumentSnapshot;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.integration.core.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.FoundBy;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.work.integration.docs.item.DocumentEvents;
 import java.time.Instant;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;

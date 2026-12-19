@@ -2,18 +2,8 @@ package de.tum.cit.aet.hephaestus.integration.scm.gitlab.sync.backfill;
 
 import static de.tum.cit.aet.hephaestus.core.LoggingUtils.sanitizeForLog;
 
-import de.tum.cit.aet.hephaestus.activity.spi.ActivityLedgerRepair;
 import de.tum.cit.aet.hephaestus.integration.core.framework.SyncSchedulerProperties;
-import de.tum.cit.aet.hephaestus.integration.core.spi.BackfillRestartProvider;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.integration.core.spi.SyncCursorKind;
-import de.tum.cit.aet.hephaestus.integration.core.spi.SyncExecutionHandle;
-import de.tum.cit.aet.hephaestus.integration.core.spi.SyncPhase;
-import de.tum.cit.aet.hephaestus.integration.core.spi.SyncProgress;
-import de.tum.cit.aet.hephaestus.integration.core.spi.SyncTargetProvider;
-import de.tum.cit.aet.hephaestus.integration.core.spi.SyncTargetProvider.SyncPass;
-import de.tum.cit.aet.hephaestus.integration.core.spi.SyncTargetProvider.SyncSession;
-import de.tum.cit.aet.hephaestus.integration.core.spi.SyncTargetProvider.SyncTarget;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.Repository;
@@ -22,7 +12,17 @@ import de.tum.cit.aet.hephaestus.integration.scm.gitlab.issue.GitLabIssueSyncSer
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.pullrequest.GitLabMergeRequestSyncService;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.integration.scm.sync.status.BackfillTally;
-import de.tum.cit.aet.hephaestus.workspace.WorkspaceActorSelector;
+import de.tum.cit.aet.hephaestus.work.activity.spi.ActivityLedgerRepair;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.BackfillRestartProvider;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.SyncCursorKind;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.SyncExecutionHandle;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.SyncPhase;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.SyncProgress;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.SyncTargetProvider;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.SyncTargetProvider.SyncPass;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.SyncTargetProvider.SyncSession;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.SyncTargetProvider.SyncTarget;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceActorSelector;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;

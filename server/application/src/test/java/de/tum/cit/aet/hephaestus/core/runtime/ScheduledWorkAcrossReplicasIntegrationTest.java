@@ -3,11 +3,11 @@ package de.tum.cit.aet.hephaestus.core.runtime;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.Application;
-import de.tum.cit.aet.hephaestus.agent.handler.AgentHandlerTestDoubles;
-import de.tum.cit.aet.hephaestus.integration.core.oauth.state.OAuthStateNonceCleanupJob;
-import de.tum.cit.aet.hephaestus.integration.core.oauth.state.OAuthStateNonceStore;
+import de.tum.cit.aet.hephaestus.connections.integration.core.oauth.state.OAuthStateNonceCleanupJob;
+import de.tum.cit.aet.hephaestus.connections.integration.core.oauth.state.OAuthStateNonceStore;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.integration.scm.github.app.GitHubWebhookRedelivery;
+import de.tum.cit.aet.hephaestus.reviews.agent.handler.AgentHandlerTestDoubles;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.testconfig.SharedTestDoubles;
@@ -15,7 +15,7 @@ import de.tum.cit.aet.hephaestus.testconfig.StubInstallationRepositoryEnumerator
 import de.tum.cit.aet.hephaestus.testconfig.TestAsyncConfiguration;
 import de.tum.cit.aet.hephaestus.testconfig.TestSecurityConfig;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;

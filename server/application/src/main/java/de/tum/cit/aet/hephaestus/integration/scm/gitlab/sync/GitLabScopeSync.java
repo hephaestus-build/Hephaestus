@@ -1,15 +1,6 @@
 package de.tum.cit.aet.hephaestus.integration.scm.gitlab.sync;
 
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.integration.core.spi.SyncContextProvider;
-import de.tum.cit.aet.hephaestus.integration.core.spi.SyncExecutionHandle;
-import de.tum.cit.aet.hephaestus.integration.core.spi.SyncPhase;
-import de.tum.cit.aet.hephaestus.integration.core.spi.SyncResult;
-import de.tum.cit.aet.hephaestus.integration.core.spi.SyncTargetProvider;
-import de.tum.cit.aet.hephaestus.integration.core.spi.SyncTargetProvider.SyncPass;
-import de.tum.cit.aet.hephaestus.integration.core.spi.SyncTargetProvider.SyncSession;
-import de.tum.cit.aet.hephaestus.integration.core.sync.SyncJobService;
-import de.tum.cit.aet.hephaestus.integration.core.sync.SyncJobType;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.issuetype.GitLabIssueTypeSyncService;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.organization.GitLabGroupMemberSyncService;
@@ -20,7 +11,16 @@ import de.tum.cit.aet.hephaestus.integration.scm.gitlab.team.GitLabTeamSyncServi
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.workspace.GitLabRepositoryMonitors;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.workspace.GitLabWorkspaceInitializationService;
-import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceLookup;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.SyncExecutionHandle;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.SyncPhase;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.SyncResult;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.SyncTargetProvider;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.SyncTargetProvider.SyncPass;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.SyncTargetProvider.SyncSession;
+import de.tum.cit.aet.hephaestus.work.integration.core.sync.SyncJobService;
+import de.tum.cit.aet.hephaestus.work.integration.core.sync.SyncJobType;
+import de.tum.cit.aet.hephaestus.workspaces.integration.core.spi.SyncContextProvider;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLookup;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;

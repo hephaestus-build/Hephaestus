@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.operations.conversation.support;
 
-import de.tum.cit.aet.hephaestus.conversation.ConversationSupportQuery;
-import de.tum.cit.aet.hephaestus.conversation.ConversationTurn.FailureReason;
-import de.tum.cit.aet.hephaestus.conversation.ConversationTurn.Status;
-import de.tum.cit.aet.hephaestus.conversation.ConversationTurn.Surface;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSupportQuery;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurn.FailureReason;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurn.Status;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurn.Surface;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.media.Schema.RequiredMode;
 import java.time.Instant;

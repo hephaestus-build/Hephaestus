@@ -98,7 +98,7 @@ class IntegrationSpiBoundariesTest extends HephaestusArchitectureTest {
     void agentDoesNotReadProviderEnumConstants() {
         ArchRule rule = classes()
                 .that()
-                .resideInAPackage("..agent..")
+                .resideInAPackage("[..agent..|de.tum.cit.aet.hephaestus.agentruns|de.tum.cit.aet.hephaestus.agentruns.adapter..|de.tum.cit.aet.hephaestus.agentruns.attempt..|de.tum.cit.aet.hephaestus.agentruns.catalog..|de.tum.cit.aet.hephaestus.agentruns.config..|de.tum.cit.aet.hephaestus.agentruns.context..|de.tum.cit.aet.hephaestus.agentruns.conversation..|de.tum.cit.aet.hephaestus.agentruns.gateway..|de.tum.cit.aet.hephaestus.agentruns.job..|de.tum.cit.aet.hephaestus.agentruns.metrics..|de.tum.cit.aet.hephaestus.agentruns.practice..|de.tum.cit.aet.hephaestus.agentruns.proxy..|de.tum.cit.aet.hephaestus.agentruns.run..|de.tum.cit.aet.hephaestus.agentruns.runtime..|de.tum.cit.aet.hephaestus.agentruns.sandbox..|de.tum.cit.aet.hephaestus.agentruns.task..|de.tum.cit.aet.hephaestus.agentruns.usage..]")
                 // Bites for both enums: no constant reads of IntegrationKind, and no dependency at all
                 // on the legacy IdentityProviderType (whose only legitimate agent-side use would itself be a
                 // branch-on-provider). Reading a IdentityProviderType constant is caught by the same

@@ -1,15 +1,15 @@
 package de.tum.cit.aet.hephaestus.integration.scm.workspace.adapter;
 
 import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.AccountIdentityQuery;
+import de.tum.cit.aet.hephaestus.connections.integration.core.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.integration.core.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.collaborator.RepositoryCollaborator.Permission;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.collaborator.RepositoryCollaboratorRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.spi.RepositoryReadAccess;
-import de.tum.cit.aet.hephaestus.workspace.spi.PublicRepositoryVisibility;
-import de.tum.cit.aet.hephaestus.workspace.spi.RepositoryVisibilityConfirmations;
-import de.tum.cit.aet.hephaestus.workspace.spi.RepositoryVisibilityConfirmations.AvailableMonitor;
+import de.tum.cit.aet.hephaestus.workspaces.spi.PublicRepositoryVisibility;
+import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryVisibilityConfirmations;
+import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryVisibilityConfirmations.AvailableMonitor;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;

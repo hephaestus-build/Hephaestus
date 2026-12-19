@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.operations.core.release.kubernetes;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import de.tum.cit.aet.hephaestus.agent.sandbox.kubernetes.NoRequestRetries;
+import de.tum.cit.aet.hephaestus.agentruns.sandbox.kubernetes.NoRequestRetries;
 import de.tum.cit.aet.hephaestus.operations.core.release.Rollout;
 import io.fabric8.kubernetes.api.model.Pod;
 import io.fabric8.kubernetes.api.model.PodBuilder;

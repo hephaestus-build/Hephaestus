@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.integration.core.framework;
 
-import de.tum.cit.aet.hephaestus.integration.core.spi.ProofReason;
-import de.tum.cit.aet.hephaestus.integration.core.spi.ProofState;
-import de.tum.cit.aet.hephaestus.integration.core.spi.VisibilityClass;
+import de.tum.cit.aet.hephaestus.workspaces.integration.core.spi.ProofReason;
+import de.tum.cit.aet.hephaestus.workspaces.integration.core.spi.ProofState;
+import de.tum.cit.aet.hephaestus.workspaces.integration.core.spi.VisibilityClass;
 import jakarta.persistence.Column;
 import jakarta.persistence.Embeddable;
 import jakarta.persistence.EnumType;

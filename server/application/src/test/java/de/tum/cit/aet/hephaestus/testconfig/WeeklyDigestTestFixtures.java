@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.testconfig;
 
-import de.tum.cit.aet.hephaestus.conversation.ConversationEntry;
-import de.tum.cit.aet.hephaestus.conversation.ConversationEntryDraft;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntry;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryDraft;
 import tools.jackson.databind.JsonNode;
 
 /** Historical digest entries predate proactive runs and remain readable after the cutover. */

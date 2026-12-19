@@ -4,16 +4,16 @@ import static de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabSync
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import de.tum.cit.aet.hephaestus.connections.integration.core.connection.identity.GitLabWorkspaceInstance;
+import de.tum.cit.aet.hephaestus.connections.integration.core.spi.RepositoryIdentityLookup.RepositoryIdentity;
+import de.tum.cit.aet.hephaestus.connections.integration.core.spi.SelectedRepositoryVerifier;
 import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.core.security.ScmServerEndpointPolicy;
 import de.tum.cit.aet.hephaestus.core.web.CursorPageDTO;
-import de.tum.cit.aet.hephaestus.integration.core.connection.identity.GitLabWorkspaceInstance;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.integration.core.spi.RepositoryIdentityLookup.RepositoryIdentity;
-import de.tum.cit.aet.hephaestus.integration.core.spi.SelectedRepositoryVerifier;
-import de.tum.cit.aet.hephaestus.workspace.dto.GitLabGroupDTO;
-import de.tum.cit.aet.hephaestus.workspace.dto.GitLabPreflightResponseDTO;
-import de.tum.cit.aet.hephaestus.workspace.dto.GitLabProjectDTO;
+import de.tum.cit.aet.hephaestus.workspaces.dto.GitLabGroupDTO;
+import de.tum.cit.aet.hephaestus.workspaces.dto.GitLabPreflightResponseDTO;
+import de.tum.cit.aet.hephaestus.workspaces.dto.GitLabProjectDTO;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collection;

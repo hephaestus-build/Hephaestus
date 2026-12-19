@@ -157,7 +157,7 @@ await it("a route redirect cannot hide behind an import name or expression body"
 });
 
 const hostGuard =
-	"server/application/src/main/java/de/tum/cit/aet/hephaestus/workspace/WorkspaceHostGuardConfiguration.java";
+	"server/application/src/main/java/de/tum/cit/aet/hephaestus/workspaces/WorkspaceHostGuardConfiguration.java";
 await it("a second permanent redirect in the workspace host guard cannot use its exemption", () => {
 	const original = readFileSync(path.join(import.meta.dirname, "../", hostGuard), "utf8");
 	assert.deepEqual(findings(hostGuard, original), []);
@@ -244,7 +244,7 @@ await it("keeps released docs addresses only through the one redirect map", () =
 
 await it("only the renamed-slug redirect of the workspace filter is a current flow", () => {
 	const file =
-		"server/application/src/main/java/de/tum/cit/aet/hephaestus/workspace/context/WorkspaceContextFilter.java";
+		"server/application/src/main/java/de/tum/cit/aet/hephaestus/workspaces/context/WorkspaceContextFilter.java";
 	const original = readFileSync(path.join(import.meta.dirname, "../", file), "utf8");
 	const redirect = "response.setStatus(HttpStatus.PERMANENT_REDIRECT.value());";
 	assert.deepEqual(findings(file, original), []);

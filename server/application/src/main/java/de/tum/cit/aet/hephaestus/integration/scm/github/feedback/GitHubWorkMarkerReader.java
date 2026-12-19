@@ -7,8 +7,8 @@ import static de.tum.cit.aet.hephaestus.integration.scm.spi.WorkMarkerPages.page
 import static de.tum.cit.aet.hephaestus.integration.scm.spi.WorkMarkerPages.request;
 import static de.tum.cit.aet.hephaestus.integration.scm.spi.WorkMarkerPages.string;
 
+import de.tum.cit.aet.hephaestus.connections.integration.core.connection.ActiveScmConnections.ActiveScm;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.integration.core.connection.ActiveScmConnections.ActiveScm;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.integration.scm.spi.WorkMarkerReader;

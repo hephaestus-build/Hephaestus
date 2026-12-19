@@ -1,17 +1,17 @@
 package de.tum.cit.aet.hephaestus.integration.scm.domain.item;
 
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.evidence.CitationSide;
-import de.tum.cit.aet.hephaestus.integration.core.spi.BasisToCheck;
-import de.tum.cit.aet.hephaestus.integration.core.spi.CandidateRefusal;
-import de.tum.cit.aet.hephaestus.integration.core.spi.CitationCheck;
-import de.tum.cit.aet.hephaestus.integration.core.spi.CitationRefusal;
-import de.tum.cit.aet.hephaestus.integration.core.spi.CitationToCheck;
-import de.tum.cit.aet.hephaestus.integration.core.spi.CitationVerdict;
-import de.tum.cit.aet.hephaestus.integration.core.spi.CitationVerifier;
-import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.capture.PullRequestContentSource;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.capture.RepositoryTreeContentSource;
+import de.tum.cit.aet.hephaestus.reviews.integration.core.spi.BasisToCheck;
+import de.tum.cit.aet.hephaestus.reviews.integration.core.spi.CandidateRefusal;
+import de.tum.cit.aet.hephaestus.reviews.integration.core.spi.CitationCheck;
+import de.tum.cit.aet.hephaestus.reviews.integration.core.spi.CitationRefusal;
+import de.tum.cit.aet.hephaestus.reviews.integration.core.spi.CitationToCheck;
+import de.tum.cit.aet.hephaestus.reviews.integration.core.spi.CitationVerdict;
+import de.tum.cit.aet.hephaestus.reviews.integration.core.spi.CitationVerifier;
+import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.ItemKind;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;

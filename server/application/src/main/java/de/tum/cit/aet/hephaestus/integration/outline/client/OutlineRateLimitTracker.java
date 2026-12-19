@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.integration.outline.client;
 
+import de.tum.cit.aet.hephaestus.connections.integration.core.spi.RateLimitSnapshot;
 import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
-import de.tum.cit.aet.hephaestus.integration.core.spi.RateLimitSnapshot;
 import de.tum.cit.aet.hephaestus.integration.outline.metrics.OutlineMetrics;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.Meter;

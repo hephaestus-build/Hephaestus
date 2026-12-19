@@ -1,15 +1,15 @@
 package de.tum.cit.aet.hephaestus.integration.scm.workspace.adapter;
 
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.integration.core.spi.TeamMembershipListener;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.team.membership.TeamMembershipRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.workspace.WorkspaceOrganizationLookup;
-import de.tum.cit.aet.hephaestus.workspace.MembershipService;
-import de.tum.cit.aet.hephaestus.workspace.ProviderSync;
-import de.tum.cit.aet.hephaestus.workspace.ProviderSyncLocks;
-import de.tum.cit.aet.hephaestus.workspace.Workspace;
-import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceLookup;
+import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
+import de.tum.cit.aet.hephaestus.workspaces.ProviderSync;
+import de.tum.cit.aet.hephaestus.workspaces.ProviderSyncLocks;
+import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.workspaces.integration.core.spi.TeamMembershipListener;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLookup;
 import java.util.HashSet;
 import java.util.Optional;
 import java.util.Set;

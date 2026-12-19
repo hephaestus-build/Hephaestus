@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.integration.scm.github.sync.backfill;
 
-import de.tum.cit.aet.hephaestus.integration.core.spi.SyncPhase;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.SyncPhase;
 
 /**
  * Per-vendor-page callback a backfill service invokes so its driving runner can report progress at the

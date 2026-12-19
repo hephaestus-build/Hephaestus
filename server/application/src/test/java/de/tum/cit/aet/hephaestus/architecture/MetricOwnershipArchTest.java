@@ -52,7 +52,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 class MetricOwnershipArchTest {
 
     private static final Path PRODUCTION_SOURCES = Path.of("src/main/java/de/tum/cit/aet/hephaestus");
-    private static final Set<String> FIXTURE_CATALOGS = Set.of("de.tum.cit.aet.hephaestus.agent.metrics.AgentMetrics");
+    private static final Set<String> FIXTURE_CATALOGS = Set.of("de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics");
 
     @Test
     void shouldNameOnlyExistingClassesInFixtureCatalogs() {
@@ -183,7 +183,7 @@ class MetricOwnershipArchTest {
                 "import de.tum.cit.aet.hephaestus.integration.core.metrics.*;",
                 "class Fixture { String name = " + catalog + ".COUNT; }")) {
             assertThat(ownershipViolations(
-                            parse("package de.tum.cit.aet.hephaestus.agent; " + reference), Set.of(catalog)))
+                            parse("package de.tum.cit.aet.hephaestus.agentruns; " + reference), Set.of(catalog)))
                     .hasSize(1);
             assertThat(ownershipViolations(
                             parse("package de.tum.cit.aet.hephaestus.integration.core.spi; " + reference),
@@ -194,10 +194,10 @@ class MetricOwnershipArchTest {
 
     @Test
     void shouldPermitTheSharedMentoringRecorderAcrossModules() throws IOException {
-        String catalog = "de.tum.cit.aet.hephaestus.relationship.metrics.MentoringMetrics";
+        String catalog = "de.tum.cit.aet.hephaestus.mentor.relationship.metrics.MentoringMetrics";
         String sourcePackage = "package de.tum.cit.aet.hephaestus.mentor; ";
         assertThat(ownershipViolations(
-                        parse(sourcePackage + "import de.tum.cit.aet.hephaestus.relationship.MentoringEventMetrics;"),
+                        parse(sourcePackage + "import de.tum.cit.aet.hephaestus.mentor.relationship.MentoringEventMetrics;"),
                         Set.of(catalog)))
                 .isEmpty();
         assertThat(ownershipViolations(parse(sourcePackage + "import " + catalog + ";"), Set.of(catalog)))

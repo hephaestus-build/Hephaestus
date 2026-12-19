@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.spi;
 
-import de.tum.cit.aet.hephaestus.workspace.spi.DataHandlingTier;
+import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
 
 /**
  * The frozen route of a personal attempt, as plain values. The instance's personal purse pays for it. {@code priceId}

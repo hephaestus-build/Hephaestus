@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.operations.core.release;
 import static de.tum.cit.aet.hephaestus.operations.core.release.ReleaseFixtures.running;
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.workspace.AbstractWorkspaceIntegrationTest;
+import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;

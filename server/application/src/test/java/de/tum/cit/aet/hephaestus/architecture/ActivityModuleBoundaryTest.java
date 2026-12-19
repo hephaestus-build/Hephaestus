@@ -41,7 +41,7 @@ class ActivityModuleBoundaryTest extends HephaestusArchitectureTest {
                     .resideInAPackage("..activity..")
                     .should()
                     .dependOnClassesThat()
-                    .resideInAPackage("..notification..")
+                    .resideInAPackage("..delivery.notification..")
                     .because("Activity should use domain events to trigger notifications");
             rule.check(classes);
         }
@@ -50,7 +50,7 @@ class ActivityModuleBoundaryTest extends HephaestusArchitectureTest {
         void activityOverviewDoesNotDependOnPractices() {
             ArchRule rule = noClasses()
                     .that()
-                    .resideInAPackage("..activity.overview..")
+                    .resideInAPackage("..work.activity.overview..")
                     .should()
                     .dependOnClassesThat()
                     .resideInAPackage("..practices..")
@@ -65,7 +65,7 @@ class ActivityModuleBoundaryTest extends HephaestusArchitectureTest {
                     .resideInAPackage("..activity..")
                     .should()
                     .dependOnClassesThat()
-                    .resideInAPackage("..contributors..")
+                    .resideInAPackage("..work.contributors..")
                     .because("Activity should not depend on contributors");
             rule.check(classes);
         }

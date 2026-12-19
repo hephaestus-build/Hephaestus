@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.mentor.runtime;
 
-import de.tum.cit.aet.hephaestus.conversation.spi.TeamPost;
 import de.tum.cit.aet.hephaestus.core.StorableText;
+import de.tum.cit.aet.hephaestus.mentor.conversation.spi.TeamPost;
+import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackDraft;
 import de.tum.cit.aet.hephaestus.mentor.spi.BasisRef;
-import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDraft;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
 

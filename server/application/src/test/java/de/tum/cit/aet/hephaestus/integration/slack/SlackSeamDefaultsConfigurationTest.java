@@ -2,9 +2,9 @@ package de.tum.cit.aet.hephaestus.integration.slack;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.conversation.ConversationAudience;
-import de.tum.cit.aet.hephaestus.conversation.ConversationTurnContextStore;
 import de.tum.cit.aet.hephaestus.integration.slack.events.SlackConversationInputGuard;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationAudience;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnContextStore;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;

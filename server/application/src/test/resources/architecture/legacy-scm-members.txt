@@ -1,11 +1,11 @@
 # debt: shrink-only
-activity.ActivityEventListener -> integration.scm.domain.pullrequestreview.PullRequestReview$State | The activity projection uses the shared PullRequestReview contract while the mirror is open.
-activity.overview.ActivityPeopleService -> integration.scm.domain.issue.Issue$State | The activity projection uses the shared Issue contract while the mirror is open.
-activity.overview.OpenWorkService -> integration.scm.domain.pullrequest.RequestedReviewer$ReviewState | The activity projection uses the shared RequestedReviewer contract while the mirror is open.
-activity.overview.OpenWorkService -> integration.scm.domain.pullrequestreview.PullRequestReview$State | The activity projection uses the shared PullRequestReview contract while the mirror is open.
-activity.overview.WorkItemQueryRepository -> integration.scm.domain.pullrequestreview.PullRequestReview$State | The activity projection uses the shared PullRequestReview contract while the mirror is open.
-activity.overview.dto.PublicActivityWorkDTO -> integration.scm.domain.issue.Issue$State | The activity projection uses the shared Issue contract while the mirror is open.
-activity.overview.dto.WorkItemDTO -> integration.scm.domain.issue.Issue$State | The activity projection uses the shared Issue contract while the mirror is open.
+work.activity.ActivityEventListener -> integration.scm.domain.pullrequestreview.PullRequestReview$State | The activity projection uses the shared PullRequestReview contract while the mirror is open.
+work.activity.overview.ActivityPeopleService -> integration.scm.domain.issue.Issue$State | The activity projection uses the shared Issue contract while the mirror is open.
+work.activity.overview.OpenWorkService -> integration.scm.domain.pullrequest.RequestedReviewer$ReviewState | The activity projection uses the shared RequestedReviewer contract while the mirror is open.
+work.activity.overview.OpenWorkService -> integration.scm.domain.pullrequestreview.PullRequestReview$State | The activity projection uses the shared PullRequestReview contract while the mirror is open.
+work.activity.overview.WorkItemQueryRepository -> integration.scm.domain.pullrequestreview.PullRequestReview$State | The activity projection uses the shared PullRequestReview contract while the mirror is open.
+work.activity.overview.dto.PublicActivityWorkDTO -> integration.scm.domain.issue.Issue$State | The activity projection uses the shared Issue contract while the mirror is open.
+work.activity.overview.dto.WorkItemDTO -> integration.scm.domain.issue.Issue$State | The activity projection uses the shared Issue contract while the mirror is open.
 integration.scm.github.check.GitHubCommitCheckRuns -> integration.scm.domain.pullrequest.HeadCheckRuns$Run | GitHub uses the shared HeadCheckRuns contract while the mirror is open.
 integration.scm.github.check.GitHubHeadCheckRunsReread -> integration.scm.domain.issue.Issue$State | GitHub uses the shared Issue contract while the mirror is open.
 integration.scm.github.commit.CommitAuthorEnrichmentService -> integration.scm.domain.user.User$Type | GitHub uses the shared User contract while the mirror is open.

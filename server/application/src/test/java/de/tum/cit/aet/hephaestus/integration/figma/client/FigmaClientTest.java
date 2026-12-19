@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.integration.figma.client;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.integration.core.spi.ProviderReply;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.ProviderReply;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;

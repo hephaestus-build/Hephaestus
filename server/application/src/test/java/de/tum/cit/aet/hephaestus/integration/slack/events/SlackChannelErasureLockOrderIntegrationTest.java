@@ -2,13 +2,13 @@ package de.tum.cit.aet.hephaestus.integration.slack.events;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.conversation.ConversationErasureInterleavings;
-import de.tum.cit.aet.hephaestus.conversation.ConversationErasureInterleavings.Order;
-import de.tum.cit.aet.hephaestus.conversation.spi.ConversationAccess;
 import de.tum.cit.aet.hephaestus.integration.slack.retention.SlackWorkspaceContentEraser;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationErasureInterleavings;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationErasureInterleavings.Order;
+import de.tum.cit.aet.hephaestus.mentor.conversation.spi.ConversationAccess;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.workspace.AbstractWorkspaceIntegrationTest;
-import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.time.Instant;
 import java.util.Objects;
 import java.util.UUID;

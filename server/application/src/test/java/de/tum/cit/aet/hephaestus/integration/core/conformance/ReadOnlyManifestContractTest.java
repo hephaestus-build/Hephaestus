@@ -2,8 +2,8 @@ package de.tum.cit.aet.hephaestus.integration.core.conformance;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.integration.core.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationManifest;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.CopyCapability;
 import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.Test;

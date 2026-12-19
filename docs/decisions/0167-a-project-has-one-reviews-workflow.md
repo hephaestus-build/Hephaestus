@@ -202,17 +202,17 @@ A withheld part can also withhold the total that the API names for that part.
 The same review access rule applies when a reader compares rows in one response, including practices that share reviews and a count alongside the exact live `waitingLong`.
 Each review that contributes to an outcome, feedback or timing figure is one that the same reader can open with content.
 
-- A review shows its content when the reader has access to its audience and the review's version has not ended. [`TeamContent.shows`](https://github.com/hephaestus-build/Hephaestus/blob/main/server/application/src/main/java/de/tum/cit/aet/hephaestus/practices/review/TeamContent.java#L37-L38)
-- The outcome, feedback, and marked incorrect queries apply the team and ended-review filters. [`ReviewOverviewRepository`](https://github.com/hephaestus-build/Hephaestus/blob/main/server/application/src/main/java/de/tum/cit/aet/hephaestus/practices/review/ReviewOverviewRepository.java)
-- The timing query leaves out hidden reviews, and the timing service leaves out ended reviews. [`ReviewTimingRepository`](https://github.com/hephaestus-build/Hephaestus/blob/main/server/application/src/main/java/de/tum/cit/aet/hephaestus/practices/review/ReviewTimingRepository.java) and [`ReviewTimingFactsQueryService.window`](https://github.com/hephaestus-build/Hephaestus/blob/main/server/application/src/main/java/de/tum/cit/aet/hephaestus/practices/review/ReviewTimingFactsQueryService.java)
-- `waitingLong` is operational status. A `HIDDEN` review already shows its operational status. [`ReviewContentState`](https://github.com/hephaestus-build/Hephaestus/blob/main/server/application/src/main/java/de/tum/cit/aet/hephaestus/practices/review/dto/ReviewContentState.java)
+- A review shows its content when the reader has access to its audience and the review's version has not ended. [`TeamContent.shows`](https://github.com/hephaestus-build/Hephaestus/blob/main/server/application/src/main/java/de/tum/cit/aet/hephaestus/reviews/practices/review/TeamContent.java#L37-L38)
+- The outcome, feedback, and marked incorrect queries apply the team and ended-review filters. [`ReviewOverviewRepository`](https://github.com/hephaestus-build/Hephaestus/blob/main/server/application/src/main/java/de/tum/cit/aet/hephaestus/reviews/practices/review/ReviewOverviewRepository.java)
+- The timing query leaves out hidden reviews, and the timing service leaves out ended reviews. [`ReviewTimingRepository`](https://github.com/hephaestus-build/Hephaestus/blob/main/server/application/src/main/java/de/tum/cit/aet/hephaestus/reviews/practices/review/ReviewTimingRepository.java) and [`ReviewTimingFactsQueryService.window`](https://github.com/hephaestus-build/Hephaestus/blob/main/server/application/src/main/java/de/tum/cit/aet/hephaestus/reviews/practices/review/ReviewTimingFactsQueryService.java)
+- `waitingLong` is operational status. A `HIDDEN` review already shows its operational status. [`ReviewContentState`](https://github.com/hephaestus-build/Hephaestus/blob/main/server/application/src/main/java/de/tum/cit/aet/hephaestus/reviews/practices/review/dto/ReviewContentState.java)
 
 ## Update — 2026-12-15: counts by location and by reason
 
 The counts of feedback by location (`/practices/reviews/feedback/locations`) and by reason (`/practices/reviews/feedback/reasons`) stay exact, also for fewer than 5 reviews.
 The [practice review figures rule](0125-hephaestus-is-never-a-performance-instrument.md#update--2026-12-12-practice-review-figures) does not withhold them.
 
-- Each count groups the rows of the feedback list, with the same filter and for the same reader. The list total with that filter gives the same number. [`FeedbackQueryRepository.counts`](https://github.com/hephaestus-build/Hephaestus/blob/main/server/application/src/main/java/de/tum/cit/aet/hephaestus/practices/feedback/FeedbackQueryRepository.java)
+- Each count groups the rows of the feedback list, with the same filter and for the same reader. The list total with that filter gives the same number. [`FeedbackQueryRepository.counts`](https://github.com/hephaestus-build/Hephaestus/blob/main/server/application/src/main/java/de/tum/cit/aet/hephaestus/mentor/practices/feedback/FeedbackQueryRepository.java)
 - A floor on these counts would thus hide nothing from the reader.
 - In the API, an exact count can stand beside an overview total that the floor withholds. The overview page then shows **Not shown** in place of the rows of that total.
 - If the list stops showing a row to a reader, these counts must also leave it out, or get the floor.
@@ -226,7 +226,7 @@ This includes current members and staff.
 Decision 3 then gives every reader the answer for a review that does not exist.
 Nothing is deleted. When team mentoring is on again, each reader reads as before.
 
-- The content audience guard holds this rule, beside the current-member check. [`ContentAudienceGuardAdapter`](https://github.com/hephaestus-build/Hephaestus/blob/main/server/application/src/main/java/de/tum/cit/aet/hephaestus/practices/adapter/ContentAudienceGuardAdapter.java)
+- The content audience guard holds this rule, beside the current-member check. [`ContentAudienceGuardAdapter`](https://github.com/hephaestus-build/Hephaestus/blob/main/server/application/src/main/java/de/tum/cit/aet/hephaestus/reviews/practices/adapter/ContentAudienceGuardAdapter.java)
 - The person's own export of decision 3 does not read the guard. It still holds what a `TEAM` review addressed to the person, and what the person wrote.
 - The guard answers one question without the setting: whether a person is in the audience of their own words. Outside the guard, which adds the setting to it for every read, only the withdrawal of the person's own question asks it. That answer reads no content.
 - A member's own conversation stays readable, as their export does.

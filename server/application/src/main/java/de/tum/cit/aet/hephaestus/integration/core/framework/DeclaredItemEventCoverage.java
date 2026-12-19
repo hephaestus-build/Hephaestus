@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.integration.core.framework;
 
-import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionService;
+import de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationManifest;
-import de.tum.cit.aet.hephaestus.integration.core.spi.ItemEventCoverage;
-import de.tum.cit.aet.hephaestus.integration.core.spi.ItemEventName;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.ItemEventCoverage;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.ItemEventName;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.stream.Collectors;

@@ -3,9 +3,9 @@
         displayName = "Operations",
         allowedDependencies = {
             "accounts::auth-spi",
-            "agent::draft-calls",
-            "agent::drafts",
-            "conversation",
+            "aimodels::draft-calls",
+            "aimodels::drafts",
+            "mentor::conversation",
             "core",
             "core::action",
             "core::auth-audit",
@@ -22,14 +22,13 @@
             "core::silent-mode",
             "core::web",
             "core::webapp-config",
-            "integration.core::spi",
             "integration.scm::spi",
-            "notification::reports",
+            "delivery::notification-reports",
             "practices",
-            "practices::model",
-            "practices::spi",
-            "workspace::context",
-            "workspace::spi",
+            "reviews::model",
+            "reviews::spi",
+            "workspaces::context",
+            "workspaces::spi",
         })
 @org.jspecify.annotations.NullMarked
 package de.tum.cit.aet.hephaestus.operations;

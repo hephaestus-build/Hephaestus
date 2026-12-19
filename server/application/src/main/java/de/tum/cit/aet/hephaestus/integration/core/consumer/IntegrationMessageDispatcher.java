@@ -2,9 +2,9 @@ package de.tum.cit.aet.hephaestus.integration.core.consumer;
 
 import de.tum.cit.aet.hephaestus.integration.core.handler.IntegrationMessageHandler;
 import de.tum.cit.aet.hephaestus.integration.core.handler.IntegrationMessageHandlerRegistry;
-import de.tum.cit.aet.hephaestus.integration.core.spi.EventTypeKey;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.integration.core.spi.SubjectParser;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.EventTypeKey;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.SubjectParser;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;

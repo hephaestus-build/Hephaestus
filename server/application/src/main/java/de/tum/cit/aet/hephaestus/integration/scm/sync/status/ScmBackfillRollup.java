@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.integration.scm.sync.status;
 
-import de.tum.cit.aet.hephaestus.integration.core.spi.BackfillSummary;
-import de.tum.cit.aet.hephaestus.integration.core.spi.RepoBackfillProgress;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.BackfillSummary;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.RepoBackfillProgress;
 import java.util.List;
 
 /**

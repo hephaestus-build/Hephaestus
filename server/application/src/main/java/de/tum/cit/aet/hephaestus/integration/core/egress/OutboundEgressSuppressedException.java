@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.integration.core.egress;
 
-import de.tum.cit.aet.hephaestus.integration.core.spi.FeedbackDeliveryException;
+import de.tum.cit.aet.hephaestus.delivery.integration.core.spi.FeedbackDeliveryException;
 import java.io.Serial;
 
 public class OutboundEgressSuppressedException extends FeedbackDeliveryException {

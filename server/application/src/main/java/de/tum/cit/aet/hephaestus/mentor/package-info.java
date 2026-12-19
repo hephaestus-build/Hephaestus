@@ -5,6 +5,8 @@
 @ApplicationModule(
         displayName = "Mentor",
         allowedDependencies = {
+            "work::evidence",
+            "work::evidence-capture",
             // The goal that a check-in follows up and that an answer read, by its id only.
             "accounts::spi",
             "core",
@@ -24,13 +26,15 @@
             "core::team-redaction",
             // A team review's ending posts its fixed line, and an answer's receipt reads its sources, through the
             // conversation's ports.
-            "conversation::spi",
             // The review keys point at practices: sfk_mentor_event_review and sfk_mentor_request_review.
+            "agentruns::spi",
+            "delivery::spi",
             "practices::spi",
-            "project::spi",
+            "reviews::spi",
+            "workspaces::practices-spi",
+            "workspaces::project-teams",
             // The typed log admits only declared fields and filters the caller's context.
-            "relationship",
-            "workspace::spi"
+            "workspaces::spi"
         })
 @NullMarked
 package de.tum.cit.aet.hephaestus.mentor;

@@ -22,7 +22,7 @@ class ExternalVendorImportAllowlistTest extends HephaestusArchitectureTest {
     @DisplayName("only a provider adapter imports an adapter package or a provider SDK")
     void noExternalVendorImporter() {
         ArchRule rule = noClasses()
-                .that(not(resideInAPackage(INTEGRATION + ".."))
+                .that(not(resideInAPackage("[de.tum.cit.aet.hephaestus.integration|de.tum.cit.aet.hephaestus.mentor.integration.submission|de.tum.cit.aet.hephaestus.reviews.integration.submission|de.tum.cit.aet.hephaestus.work.integration.chat|de.tum.cit.aet.hephaestus.work.integration.docs|de.tum.cit.aet.hephaestus.work.integration.submission].."))
                         .or(resideInAnyPackage(INTEGRATION, INTEGRATION + ".core..", INTEGRATION + ".identity..")))
                 .should()
                 .dependOnClassesThat()

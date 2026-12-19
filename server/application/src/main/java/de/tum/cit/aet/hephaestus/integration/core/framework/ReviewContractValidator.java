@@ -2,10 +2,10 @@ package de.tum.cit.aet.hephaestus.integration.core.framework;
 
 import de.tum.cit.aet.hephaestus.integration.core.handler.IntegrationMessageHandlerRegistry;
 import de.tum.cit.aet.hephaestus.integration.core.spi.Capability;
-import de.tum.cit.aet.hephaestus.integration.core.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationManifest;
-import de.tum.cit.aet.hephaestus.integration.core.spi.ItemDescriptor;
-import de.tum.cit.aet.hephaestus.integration.core.spi.ItemEventDefinition;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.CopyCapability;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.ItemDescriptor;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.ItemEventDefinition;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;

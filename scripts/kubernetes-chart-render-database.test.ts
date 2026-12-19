@@ -1062,10 +1062,10 @@ await test("the database budget holds the runtime pools, rollout, listeners and 
 	];
 
 	const loads = javaCapacityConstant(
-		"agent/conversation/sandbox/TurnContextLoads.java",
+		"mentor/agent/conversation/sandbox/TurnContextLoads.java",
 		"LOADS_AT_ONCE",
 	);
-	const permits = javaCapacityConstant("agent/proxy/LlmCallPermits.java", "MAINTENANCE_THREADS");
+	const permits = javaCapacityConstant("aimodels/agent/proxy/LlmCallPermits.java", "MAINTENANCE_THREADS");
 	const monitorSql = readFileSync(path.join(chart, "files/database-monitor.sql"), "utf8");
 	const monitorLimit = /CONNECTION LIMIT (?<count>\d+)/u.exec(monitorSql)?.groups?.count;
 	assert.ok(monitorLimit !== undefined, "the exporter must have a cluster-wide connection bound");

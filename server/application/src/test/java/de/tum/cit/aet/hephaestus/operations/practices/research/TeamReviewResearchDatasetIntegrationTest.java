@@ -2,9 +2,9 @@ package de.tum.cit.aet.hephaestus.operations.practices.research;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.practices.review.ReviewIntegrationData;
-import de.tum.cit.aet.hephaestus.practices.review.TeamReviewRows;
-import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.practices.review.ReviewIntegrationData;
+import de.tum.cit.aet.hephaestus.reviews.practices.review.TeamReviewRows;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import java.time.Instant;
 import java.util.Objects;

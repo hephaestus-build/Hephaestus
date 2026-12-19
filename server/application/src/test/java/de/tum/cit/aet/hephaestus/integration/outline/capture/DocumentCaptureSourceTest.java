@@ -8,12 +8,12 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.conversation.spi.ConversationMessageQuery;
-import de.tum.cit.aet.hephaestus.evidence.capture.ConversationContextRequest;
-import de.tum.cit.aet.hephaestus.evidence.capture.ConversationContextRequest.Access;
-import de.tum.cit.aet.hephaestus.integration.docs.item.DocumentProjection;
-import de.tum.cit.aet.hephaestus.integration.docs.item.DocumentProjection.ProjectedDocument;
+import de.tum.cit.aet.hephaestus.mentor.conversation.spi.ConversationMessageQuery;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.evidence.capture.ConversationContextRequest;
+import de.tum.cit.aet.hephaestus.work.evidence.capture.ConversationContextRequest.Access;
+import de.tum.cit.aet.hephaestus.work.integration.docs.item.DocumentProjection;
+import de.tum.cit.aet.hephaestus.work.integration.docs.item.DocumentProjection.ProjectedDocument;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;

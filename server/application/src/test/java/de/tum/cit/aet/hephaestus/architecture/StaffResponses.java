@@ -5,9 +5,9 @@ import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.B
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaClasses;
 import de.tum.cit.aet.hephaestus.core.RequireInstanceAdmin;
-import de.tum.cit.aet.hephaestus.workspace.authorization.RequireAtLeastWorkspaceAdmin;
-import de.tum.cit.aet.hephaestus.workspace.authorization.RequireWorkspaceAdminMembership;
-import de.tum.cit.aet.hephaestus.workspace.authorization.RequireWorkspaceOwner;
+import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireAtLeastWorkspaceAdmin;
+import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireWorkspaceAdminMembership;
+import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireWorkspaceOwner;
 import java.lang.reflect.AnnotatedElement;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;

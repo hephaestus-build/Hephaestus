@@ -1,16 +1,16 @@
 package de.tum.cit.aet.hephaestus.integration.scm.domain.item;
 
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.integration.core.spi.ItemExclusionReason;
-import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.integration.core.spi.ItemListRequest;
-import de.tum.cit.aet.hephaestus.integration.core.spi.ItemLister;
-import de.tum.cit.aet.hephaestus.integration.core.spi.ItemPage;
-import de.tum.cit.aet.hephaestus.integration.core.spi.ItemRef;
-import de.tum.cit.aet.hephaestus.integration.core.spi.ItemRegistration;
-import de.tum.cit.aet.hephaestus.integration.core.spi.ItemSnapshot;
-import de.tum.cit.aet.hephaestus.integration.core.spi.ListedItem;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.workdir.RepositoryKey;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.ItemExclusionReason;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.ItemListRequest;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.ItemLister;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.ItemPage;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.ItemRegistration;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.ItemSnapshot;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.ListedItem;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 import java.util.List;

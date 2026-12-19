@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.integration.scm.gitlab.sync;
 
-import de.tum.cit.aet.hephaestus.integration.core.spi.SyncExecutionHandle;
-import de.tum.cit.aet.hephaestus.integration.core.spi.SyncPhase;
-import de.tum.cit.aet.hephaestus.integration.core.spi.SyncProgress;
-import de.tum.cit.aet.hephaestus.integration.core.spi.SyncResult;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.SyncExecutionHandle;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.SyncPhase;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.SyncProgress;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.SyncResult;
 import org.jspecify.annotations.Nullable;
 
 /** What a GitLab sync reports on its job's handle: a phase's warning, and the one cancellation that stopped it. */

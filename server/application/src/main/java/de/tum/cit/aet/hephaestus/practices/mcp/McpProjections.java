@@ -1,12 +1,12 @@
 package de.tum.cit.aet.hephaestus.practices.mcp;
 
-import de.tum.cit.aet.hephaestus.integration.core.api.ItemRefDTO;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.practices.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.dto.FeedbackModeAssignmentDTO;
 import de.tum.cit.aet.hephaestus.practices.dto.PracticeDTO;
 import de.tum.cit.aet.hephaestus.practices.dto.PracticeFileProblemDTO;
 import de.tum.cit.aet.hephaestus.practices.dto.PracticeRepositorySyncDTO;
+import de.tum.cit.aet.hephaestus.work.integration.core.api.ItemRefDTO;
 import java.time.Instant;
 import java.util.List;
 import java.util.regex.Matcher;

@@ -3,12 +3,12 @@ package de.tum.cit.aet.hephaestus.integration.apollon.adapter;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.integration.core.spi.SnapshotIndex;
-import de.tum.cit.aet.hephaestus.integration.core.spi.SnapshotIndexer;
-import de.tum.cit.aet.hephaestus.integration.core.spi.SnapshotRefusal;
-import de.tum.cit.aet.hephaestus.integration.core.spi.SnapshotRefusedException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.SnapshotIndex;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.SnapshotIndexer;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.SnapshotRefusal;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.SnapshotRefusedException;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;

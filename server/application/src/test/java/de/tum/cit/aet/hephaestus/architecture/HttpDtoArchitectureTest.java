@@ -4,8 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.tngtech.archunit.base.DescribedPredicate;
 import com.tngtech.archunit.core.domain.JavaClass;
-import de.tum.cit.aet.hephaestus.workspace.WorkspaceSlugReservation;
-import de.tum.cit.aet.hephaestus.workspace.context.WorkspaceScopedController;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceSlugReservation;
+import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceScopedController;
 import jakarta.persistence.Entity;
 import java.lang.reflect.Method;
 import java.util.Arrays;

@@ -4,8 +4,8 @@ import static com.tngtech.archunit.base.DescribedPredicate.describe;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 
 import com.tngtech.archunit.core.domain.JavaMethodCall;
-import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackOutcomes;
-import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackRepository;
+import de.tum.cit.aet.hephaestus.mentor.practices.feedback.FeedbackOutcomes;
+import de.tum.cit.aet.hephaestus.mentor.practices.feedback.FeedbackRepository;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 

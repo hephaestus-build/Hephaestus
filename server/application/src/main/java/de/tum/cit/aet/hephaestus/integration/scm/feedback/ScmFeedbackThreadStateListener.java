@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.integration.scm.feedback;
 
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.integration.core.spi.WorkFeedbackThreadChangedEvent;
+import de.tum.cit.aet.hephaestus.delivery.integration.core.spi.WorkFeedbackThreadChangedEvent;
 import de.tum.cit.aet.hephaestus.integration.scm.events.ScmDomainEvent;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;

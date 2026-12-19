@@ -41,7 +41,7 @@ class PinnedParksTest {
     @Test
     void aWaitForOneOfOurClassInitializersCounts() {
         assertThat(PinnedParks.shortLibraryInitializationWait(
-                        "Waited for initialization of de.tum.cit.aet.hephaestus.notification.email.EmailAdapter by"
+                        "Waited for initialization of de.tum.cit.aet.hephaestus.delivery.notification.email.EmailAdapter by"
                                 + " another thread",
                         Duration.ofMillis(25)))
                 .isFalse();

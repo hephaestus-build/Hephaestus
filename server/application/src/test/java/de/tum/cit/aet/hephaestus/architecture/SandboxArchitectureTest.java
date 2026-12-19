@@ -25,7 +25,7 @@ class SandboxArchitectureTest extends HephaestusArchitectureTest {
         void spiShouldNotDependOnSpring() {
             noClasses()
                     .that()
-                    .resideInAPackage("..agent.sandbox.spi..")
+                    .resideInAPackage("..agentruns.sandbox.spi..")
                     .should()
                     .dependOnClassesThat()
                     .resideInAPackage("org.springframework..")
@@ -42,7 +42,7 @@ class SandboxArchitectureTest extends HephaestusArchitectureTest {
             noClasses()
                     .that()
                     .resideOutsideOfPackages(
-                            "..agent.sandbox.kubernetes..",
+                            "..agentruns.sandbox.kubernetes..",
                             "..core.database.backup.kubernetes..",
                             "..operations.core.release.kubernetes..")
                     .should()
@@ -69,10 +69,10 @@ class SandboxArchitectureTest extends HephaestusArchitectureTest {
         void kubernetesImplNotImportedOutside() {
             noClasses()
                     .that()
-                    .resideOutsideOfPackage("..agent.sandbox..")
+                    .resideOutsideOfPackage("..agentruns.sandbox..")
                     .should()
                     .dependOnClassesThat()
-                    .resideInAPackage("..agent.sandbox.kubernetes..")
+                    .resideInAPackage("..agentruns.sandbox.kubernetes..")
                     .because("Only the SPI should be used outside the sandbox package")
                     .check(classes);
         }

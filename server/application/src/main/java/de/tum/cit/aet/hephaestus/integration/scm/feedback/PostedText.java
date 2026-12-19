@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.integration.scm.feedback;
 
-import de.tum.cit.aet.hephaestus.integration.core.spi.SummaryContent;
+import de.tum.cit.aet.hephaestus.delivery.integration.core.spi.SummaryContent;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;

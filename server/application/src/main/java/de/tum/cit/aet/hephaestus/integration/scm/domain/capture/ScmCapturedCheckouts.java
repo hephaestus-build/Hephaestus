@@ -1,15 +1,15 @@
 package de.tum.cit.aet.hephaestus.integration.scm.domain.capture;
 
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.evidence.capture.CheckoutKey;
-import de.tum.cit.aet.hephaestus.integration.core.spi.CapturedCheckouts;
-import de.tum.cit.aet.hephaestus.integration.core.spi.CheckoutUnverifiedException;
-import de.tum.cit.aet.hephaestus.integration.core.spi.CheckoutUnverifiedException.Reason;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.workdir.GitCloneUrl;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.workdir.GitRepositoryManager;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.workdir.GitTreeSnapshots;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.workdir.RepositoryKey;
 import de.tum.cit.aet.hephaestus.integration.scm.metrics.ScmMetrics;
+import de.tum.cit.aet.hephaestus.work.evidence.capture.CheckoutKey;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.CapturedCheckouts;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.CheckoutUnverifiedException;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.CheckoutUnverifiedException.Reason;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.io.IOException;

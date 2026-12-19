@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.integration.figma.client;
 
-import de.tum.cit.aet.hephaestus.integration.core.spi.ProviderReply;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.ProviderReply;
 import org.jspecify.annotations.Nullable;
 
 public sealed interface FigmaReply<T> {

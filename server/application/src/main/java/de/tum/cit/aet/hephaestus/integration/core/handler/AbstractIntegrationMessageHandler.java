@@ -3,8 +3,8 @@ package de.tum.cit.aet.hephaestus.integration.core.handler;
 import static de.tum.cit.aet.hephaestus.core.LoggingUtils.sanitizeForLog;
 
 import de.tum.cit.aet.hephaestus.integration.core.consumer.DeliveryInbox;
-import de.tum.cit.aet.hephaestus.integration.core.spi.EventTypeKey;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.EventTypeKey;
 import java.io.IOException;
 import java.time.Instant;
 import org.jspecify.annotations.Nullable;

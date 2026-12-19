@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.integration.slack.messaging;
 
+import de.tum.cit.aet.hephaestus.connections.integration.core.connection.CredentialUnreadableException;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.SlackReplyDeletion;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.core.security.MissingCredentialKeyException;
-import de.tum.cit.aet.hephaestus.integration.core.connection.CredentialUnreadableException;
 import java.time.Duration;
 import java.util.Set;
 import java.util.function.BooleanSupplier;

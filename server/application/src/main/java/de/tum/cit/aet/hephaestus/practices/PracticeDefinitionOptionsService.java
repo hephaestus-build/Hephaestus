@@ -1,11 +1,5 @@
 package de.tum.cit.aet.hephaestus.practices;
 
-import de.tum.cit.aet.hephaestus.evidence.ClasspathSourceCatalogRegistry;
-import de.tum.cit.aet.hephaestus.evidence.EvidenceCollection;
-import de.tum.cit.aet.hephaestus.integration.core.spi.AboutRole;
-import de.tum.cit.aet.hephaestus.integration.core.spi.CopyCapability;
-import de.tum.cit.aet.hephaestus.integration.core.spi.ItemDescriptor;
-import de.tum.cit.aet.hephaestus.integration.core.spi.ItemEventCoverage;
 import de.tum.cit.aet.hephaestus.practices.dto.ItemEventOptionDTO;
 import de.tum.cit.aet.hephaestus.practices.dto.PracticeDefinitionOptionsDTO;
 import de.tum.cit.aet.hephaestus.practices.dto.PracticeItemTypeOptionDTO;
@@ -13,6 +7,12 @@ import de.tum.cit.aet.hephaestus.practices.dto.ReadSourceOptionDTO;
 import de.tum.cit.aet.hephaestus.practices.dto.StateDimensionDTO;
 import de.tum.cit.aet.hephaestus.practices.spi.ApplicabilityClauseKind;
 import de.tum.cit.aet.hephaestus.practices.spi.ReadNeed;
+import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
+import de.tum.cit.aet.hephaestus.work.evidence.EvidenceCollection;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.CopyCapability;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.ItemDescriptor;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.ItemEventCoverage;
+import de.tum.cit.aet.hephaestus.workspaces.integration.core.spi.AboutRole;
 import java.util.Arrays;
 import java.util.List;
 import lombok.RequiredArgsConstructor;

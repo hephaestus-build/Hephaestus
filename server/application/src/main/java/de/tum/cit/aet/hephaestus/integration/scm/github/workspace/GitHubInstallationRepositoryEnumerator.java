@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.integration.scm.github.workspace;
 
-import de.tum.cit.aet.hephaestus.integration.core.spi.InstallationRepositoryEnumerator;
+import de.tum.cit.aet.hephaestus.connections.integration.core.spi.InstallationRepositoryEnumerator;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.integration.scm.github.installation.GitHubInstallationRepositoryEnumerationService;
 import java.util.List;

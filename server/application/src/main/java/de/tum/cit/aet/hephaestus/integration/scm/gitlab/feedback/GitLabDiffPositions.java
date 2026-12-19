@@ -2,8 +2,8 @@ package de.tum.cit.aet.hephaestus.integration.scm.gitlab.feedback;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
-import de.tum.cit.aet.hephaestus.evidence.CitationSide;
-import de.tum.cit.aet.hephaestus.integration.core.spi.FeedbackAnchor;
+import de.tum.cit.aet.hephaestus.delivery.integration.core.spi.FeedbackAnchor;
+import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;

@@ -10,12 +10,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.tngtech.archunit.base.DescribedPredicate;
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.lang.ArchRule;
-import de.tum.cit.aet.hephaestus.integration.chat.item.ThreadEvents;
 import de.tum.cit.aet.hephaestus.integration.core.events.BotCommandReceivedEvent;
-import de.tum.cit.aet.hephaestus.integration.core.item.Item;
-import de.tum.cit.aet.hephaestus.integration.core.spi.RepositoryCheckouts;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SourceControlContract;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.item.ScmPullRequestItems;
+import de.tum.cit.aet.hephaestus.work.integration.chat.item.ThreadEvents;
+import de.tum.cit.aet.hephaestus.work.integration.core.item.Item;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.RepositoryCheckouts;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -33,8 +33,8 @@ class DomainNeutralityArchTest extends HephaestusArchitectureTest {
      * {@code integration.chat}, and host adapters such as {@code integration.figma}. Their vendor libraries too.
      */
     private static final DescribedPredicate<JavaClass> PROVIDER_CODE = resideInAnyPackage(
-                    BASE_PACKAGE + ".integration..", "org.kohsuke.github..", "org.gitlab4j..", "com.slack.api..")
-            .and(not(resideInAPackage(BASE_PACKAGE + ".integration.core..")))
+                    BASE_PACKAGE + ".[agentruns.integration|connections.integration|delivery.integration|integration|mentor.integration|reviews.integration|work.integration|workspaces.integration]..", "org.kohsuke.github..", "org.gitlab4j..", "com.slack.api..")
+            .and(not(resideInAPackage(BASE_PACKAGE + ".[agentruns.integration.core|connections.integration.core|delivery.integration.core|integration.core|reviews.integration.core|work.integration.core|workspaces.integration.core]..")))
             .as("provider adapters, provider families and their vendor libraries");
 
     @Test

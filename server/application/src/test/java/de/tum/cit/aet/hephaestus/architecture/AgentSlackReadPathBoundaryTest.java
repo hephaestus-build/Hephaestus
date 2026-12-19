@@ -2,12 +2,12 @@ package de.tum.cit.aet.hephaestus.architecture;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.agent.AgentCapacityProperties;
-import de.tum.cit.aet.hephaestus.agent.adapter.ReviewJobService;
-import de.tum.cit.aet.hephaestus.agent.catalog.LlmModel;
-import de.tum.cit.aet.hephaestus.agent.composer.ComposerTranscript;
-import de.tum.cit.aet.hephaestus.agent.context.PreparedEvidence;
-import de.tum.cit.aet.hephaestus.agent.job.FeedbackRepairWake;
+import de.tum.cit.aet.hephaestus.agentruns.AgentCapacityProperties;
+import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.LlmModel;
+import de.tum.cit.aet.hephaestus.mentor.agent.composer.ComposerTranscript;
+import de.tum.cit.aet.hephaestus.mentor.agent.job.FeedbackRepairWake;
+import de.tum.cit.aet.hephaestus.reviews.agent.adapter.ReviewJobService;
+import de.tum.cit.aet.hephaestus.work.agent.context.PreparedEvidence;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;

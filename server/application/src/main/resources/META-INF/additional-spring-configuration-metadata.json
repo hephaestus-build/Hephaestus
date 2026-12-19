@@ -149,13 +149,13 @@
       "name": "hephaestus.workspace.default.login",
       "type": "java.lang.String",
       "description": "GitHub organization or user login that the startup PAT workspace syncs. Required when hephaestus.workspace.init-default turns on the startup workspace.",
-      "sourceType": "de.tum.cit.aet.hephaestus.workspace.WorkspaceProperties$DefaultProperties"
+      "sourceType": "de.tum.cit.aet.hephaestus.workspaces.WorkspaceProperties$DefaultProperties"
     },
     {
       "name": "hephaestus.workspace.default.token",
       "type": "java.lang.String",
       "description": "GitHub personal access token for the startup PAT workspace. Required when hephaestus.workspace.init-default turns on the startup workspace.",
-      "sourceType": "de.tum.cit.aet.hephaestus.workspace.WorkspaceProperties$DefaultProperties"
+      "sourceType": "de.tum.cit.aet.hephaestus.workspaces.WorkspaceProperties$DefaultProperties"
     },
     {
       "name": "hephaestus.database.allow-insecure-remote",
@@ -173,7 +173,7 @@
       "name": "hephaestus.fabric.root",
       "type": "java.lang.String",
       "description": "Local directory for the bare Git mirrors and the evidence folders of running reviews. The process must be able to write to it. Its contents are not durable application state.",
-      "sourceType": "de.tum.cit.aet.hephaestus.integration.core.fabric.FabricLayout"
+      "sourceType": "de.tum.cit.aet.hephaestus.work.integration.core.fabric.FabricLayout"
     },
     {
       "name": "hephaestus.public-activity.enabled",
@@ -191,7 +191,7 @@
       "name": "hephaestus.public-activity.repository-visibility-max-age",
       "type": "java.time.Duration",
       "description": "How recently a sync, or on GitLab a system hook, must have confirmed that a repository is public for its work to appear on public activity pages and for a scan of it to export as SARIF. Must be positive. Accepts 48h, 2d, PT48H.",
-      "sourceType": "de.tum.cit.aet.hephaestus.workspace.spi.PublicRepositoryVisibility"
+      "sourceType": "de.tum.cit.aet.hephaestus.workspaces.spi.PublicRepositoryVisibility"
     },
     {
       "name": "spring.datasource.hikari.maximum-pool-size",

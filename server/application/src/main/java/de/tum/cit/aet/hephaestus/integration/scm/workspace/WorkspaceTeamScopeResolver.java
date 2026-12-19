@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.integration.scm.workspace;
 
-import de.tum.cit.aet.hephaestus.workspace.Workspace;
-import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceQueries.OrganizationScope;
+import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries.OrganizationScope;
 import java.util.Objects;
 import java.util.Optional;
 import org.springframework.stereotype.Service;

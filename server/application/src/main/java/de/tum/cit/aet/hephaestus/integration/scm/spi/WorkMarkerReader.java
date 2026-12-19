@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.integration.scm.spi;
 
-import de.tum.cit.aet.hephaestus.integration.core.connection.ActiveScmConnections.ActiveScm;
+import de.tum.cit.aet.hephaestus.connections.integration.core.connection.ActiveScmConnections.ActiveScm;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
 import java.io.Serial;
 import java.util.function.Consumer;
