@@ -30,8 +30,7 @@ import org.springframework.web.method.HandlerTypePredicate;
 
 /**
  * The gateway advice answers every route a sandbox calls and no other route. It selects them without naming a
- * controller of another owner, so the owners of Hephaestus's turn, the review runtime, result admission and the model
- * proxy mark their own controllers with {@link SandboxRoute}.
+ * controller or a package, so each owner marks its own controllers with {@link SandboxRoute}.
  */
 class AgentGatewayErrorsScopeTest extends BaseUnitTest {
 

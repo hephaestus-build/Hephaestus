@@ -20,16 +20,17 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import de.tum.cit.aet.hephaestus.agent.AgentControllerAdvice;
 import de.tum.cit.aet.hephaestus.agent.attempt.AttemptKeyFixtures;
 import de.tum.cit.aet.hephaestus.agent.attempt.AttemptSigningKey;
 import de.tum.cit.aet.hephaestus.agent.attempt.AttemptTokenIssuer;
 import de.tum.cit.aet.hephaestus.agent.attempt.AttemptTokenVerifier;
+import de.tum.cit.aet.hephaestus.agent.conversation.ConversationControllerAdvice;
 import de.tum.cit.aet.hephaestus.agent.conversation.sandbox.TurnAttempt;
 import de.tum.cit.aet.hephaestus.agent.conversation.turn.ConversationTurnCompletion;
 import de.tum.cit.aet.hephaestus.agent.conversation.turn.ConversationTurnEvidence;
 import de.tum.cit.aet.hephaestus.agent.conversation.turn.ConversationTurnStarts;
 import de.tum.cit.aet.hephaestus.agent.conversation.turn.TurnRunsAdapter;
+import de.tum.cit.aet.hephaestus.agent.gateway.AgentConcurrentWriteAdvice;
 import de.tum.cit.aet.hephaestus.agent.gateway.AgentGatewayErrorFixtures;
 import de.tum.cit.aet.hephaestus.agent.gateway.AgentRunController;
 import de.tum.cit.aet.hephaestus.agent.gateway.SandboxGatewayConnector;
@@ -257,7 +258,8 @@ class ConversationTurnControllerIntegrationTest extends AbstractWorkspaceIntegra
                         .header(SandboxRunArgumentResolver.EPOCH_HEADER, turn.getAttempt()))
                 .setControllerAdvice(
                         AgentGatewayErrorFixtures.errors(),
-                        new AgentControllerAdvice(),
+                        new AgentConcurrentWriteAdvice(),
+                        new ConversationControllerAdvice(),
                         problemDetails(),
                         new GlobalControllerAdvice())
                 .setMessageConverters(new JacksonJsonHttpMessageConverter(mapper))

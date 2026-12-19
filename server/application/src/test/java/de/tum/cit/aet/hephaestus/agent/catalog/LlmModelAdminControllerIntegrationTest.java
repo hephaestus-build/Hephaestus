@@ -597,7 +597,7 @@ class LlmModelAdminControllerIntegrationTest extends AbstractWorkspaceIntegratio
         // The status is asserted because @ResponseStatus(CONFLICT) on the exception cannot deliver it:
         // GlobalControllerAdvice's @ExceptionHandler(Exception.class) already matches, so
         // ExceptionHandlerExceptionResolver wins and ResponseStatusExceptionResolver never runs. Without
-        // an explicit handler in AgentControllerAdvice this answers 500 while OpenAPI promises 409.
+        // an explicit handler in ModelControllerAdvice this answers 500 while OpenAPI promises 409.
         LlmConnection connection = seedConnection();
         createModel(connection.getId(), "dup-first");
 

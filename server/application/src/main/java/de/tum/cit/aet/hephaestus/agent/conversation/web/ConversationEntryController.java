@@ -30,6 +30,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 
 /** What the developer does to one message: rate one of Hephaestus's messages, or delete one they wrote. */
+@ConversationRoute
 @WorkspaceScopedController
 @TeamOnly
 @RequestMapping("/conversation")

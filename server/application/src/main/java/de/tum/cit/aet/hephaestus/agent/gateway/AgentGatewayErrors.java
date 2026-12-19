@@ -32,7 +32,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
  * The answers that every route a sandbox calls gives the same way: the gateway, Hephaestus's turn, the review runtime, result
  * admission and the model proxy. It comes before the global advice, which would answer {@code 409} or {@code 500}.
  */
-@RestControllerAdvice(basePackageClasses = AgentRunController.class, annotations = SandboxRoute.class)
+@RestControllerAdvice(annotations = SandboxRoute.class)
 @Order(Ordered.HIGHEST_PRECEDENCE)
 @ConditionalOnAgentRuntime
 public class AgentGatewayErrors {

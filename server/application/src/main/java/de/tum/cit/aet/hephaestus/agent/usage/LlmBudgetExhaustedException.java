@@ -9,7 +9,7 @@ import java.io.Serial;
  *
  * <p>Deliberately not an HTTP exception: it is caught inside the conversation turn and never unwinds to a
  * controller, so a {@code @ResponseStatus} would suggest a status code no client can observe. An
- * enforcement point on a synchronous request path would need a mapping in {@code AgentControllerAdvice}.
+ * enforcement point on a synchronous request path would need a mapping in its controller's advice.
  */
 public class LlmBudgetExhaustedException extends RuntimeException {
 

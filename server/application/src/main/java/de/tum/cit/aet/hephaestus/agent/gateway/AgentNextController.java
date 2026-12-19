@@ -30,6 +30,7 @@ import org.springframework.web.bind.annotation.RestController;
  * The pull of a sandbox: it asks for its subject's next run, and the gateway leases it to the sandbox (ADR 0079 §
  * Gateway API). The sandbox is the run's only writer from here on; every later call names the run and its epoch.
  */
+@SandboxRoute
 @RestController
 @RequestMapping("/internal/agent")
 @PreAuthorize("isAuthenticated()")

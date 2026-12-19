@@ -35,6 +35,7 @@ import tools.jackson.databind.JsonNode;
  * a {@link SandboxRun}, so it answers only the sandbox of the run's own subject. The sandbox is the run's only writer:
  * nothing else renews its lease.
  */
+@SandboxRoute
 @RestController
 @RequestMapping("/internal/agent/runs/{runId}")
 @PreAuthorize("isAuthenticated()")

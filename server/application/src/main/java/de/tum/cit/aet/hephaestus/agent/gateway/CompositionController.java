@@ -51,6 +51,7 @@ import tools.jackson.databind.JsonNode;
  * only model requests made of them. A tool call runs only when the claim's model wrote it, and only once. Any other
  * tool call answers {@code 403} and runs nothing.
  */
+@SandboxRoute
 @RestController
 @RequestMapping("/internal/agent/runs/{runId}/composition")
 @PreAuthorize("isAuthenticated()")
