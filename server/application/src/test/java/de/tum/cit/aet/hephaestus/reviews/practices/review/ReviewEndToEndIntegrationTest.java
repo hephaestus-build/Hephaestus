@@ -34,7 +34,6 @@ import de.tum.cit.aet.hephaestus.practices.PracticeRepository;
 import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.practices.model.Practice;
 import de.tum.cit.aet.hephaestus.practices.spi.ReadNeed;
-import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobCompletionService;
 import de.tum.cit.aet.hephaestus.reviews.practices.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.practices.result.ResultFreshness;
 import de.tum.cit.aet.hephaestus.reviews.practices.result.ResultRepository;
@@ -49,7 +48,6 @@ import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewService;
-import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
@@ -202,9 +200,6 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
     private ReviewService reviews;
-
-    @Autowired
-    private ReviewJobCompletionService completion;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -478,7 +473,7 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
         });
         int calls = runtime.modelRequests();
 
-        settle(review);
+        runtime.settle(review);
 
         assertThat(runtime.modelRequests()).isEqualTo(calls);
         assertThat(sandbox.calls.stream().map(ReviewSandboxStub.Call::path)).contains("start-practice");
@@ -554,7 +549,7 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .isEqualTo(PracticeStartCheck.current()));
         int calls = runtime.modelRequests();
 
-        settle(review);
+        runtime.settle(review);
 
         assertThat(runtime.modelRequests() - calls).isEqualTo(1);
         assertThat(jdbc.queryForList(
@@ -586,7 +581,7 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var other = work(IdentityProviderType.GITHUB);
         sandbox.prepare(() -> {});
         UUID otherReview = requested(other, practice(other.workspace(), Reads.THE_WORK));
-        settle(otherReview);
+        runtime.settle(otherReview);
         var recorded = recorded(otherReview);
         assertThat(recorded).anySatisfy(row -> assertThat(row).containsEntry("outcome", "MET"));
         double refused = TenancyViolations.count(meters);
@@ -866,7 +861,7 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .isEqualTo(1);
         assertThat(runs(work)).isEqualTo(1);
 
-        settle(reviewId);
+        runtime.settle(reviewId);
 
         assertThat(sandbox.calls)
                 .as("only the ready practice starts")
@@ -892,7 +887,7 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
         int providerRequests = runtime.modelRequests();
 
         UUID reviewId = requested(work, whole);
-        settle(reviewId);
+        runtime.settle(reviewId);
 
         assertCompletedWithoutMeasurement(reviewId, 0);
         assertThat(runtime.modelRequests()).isEqualTo(providerRequests);
@@ -914,7 +909,7 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
         sandbox.prepare(() -> {});
 
         UUID reviewId = requested(work, assignee, whole);
-        settle(reviewId);
+        runtime.settle(reviewId);
 
         assertCompletedWithoutMeasurement(reviewId, 0);
         assertThat(membership(reviewId, assignee))
@@ -965,7 +960,7 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .extracting(member -> member.get("state"))
                 .containsExactlyInAnyOrder("STAGED", "LISTED");
 
-        settle(reviewId);
+        runtime.settle(reviewId);
 
         assertThat(reviewRow(reviewId))
                 .as("the continuation measures the practice that the deadline left open")
@@ -989,7 +984,7 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
         UUID reviewId = requested(work, first, second);
         sandbox.reachDeadlineAfterNextStage(() -> {});
 
-        settle(reviewId);
+        runtime.settle(reviewId);
 
         assertThat(reviewRow(reviewId)).containsEntry("status", "COMPLETE").containsEntry("stop_reason", null);
         assertThat(jdbc.queryForList("SELECT status FROM review_practice WHERE review_id = ?", String.class, reviewId))
@@ -1022,7 +1017,7 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 "c".repeat(40),
                 work.pull().getId()));
 
-        settle(reviewId);
+        runtime.settle(reviewId);
 
         assertThat(jdbc.queryForList(
                         "SELECT status FROM review_practice WHERE review_id = ? ORDER BY status",
@@ -1067,7 +1062,7 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
         sandbox.prepare(() ->
                 remark(work.pull(), work.developer(), "A remark at the continuation's start", "2026-10-01T12:05:00Z"));
 
-        settle(reviewId);
+        runtime.settle(reviewId);
 
         assertThat(runtime.modelRequests())
                 .as("the continuation asks the model nothing about the moved practice")
@@ -1093,7 +1088,7 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
         int providerRequests = runtime.modelRequests();
 
         UUID reviewId = requested(work, practice);
-        settle(reviewId);
+        runtime.settle(reviewId);
 
         assertComposedWithoutMeasurement(reviewId, work);
         assertThat(membership(reviewId, practice)).containsEntry("state", "JUDGED");
@@ -1120,7 +1115,7 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
         });
 
         UUID reviewId = requested(work, practice);
-        settle(reviewId);
+        runtime.settle(reviewId);
 
         assertComposedWithoutMeasurement(reviewId, work);
         assertThat(membership(reviewId, practice)).containsEntry("state", "JUDGED");
@@ -1163,7 +1158,7 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
         });
 
         UUID reviewId = requested(work, practice, merged);
-        settle(reviewId);
+        runtime.settle(reviewId);
 
         assertThat(jdbc.queryForList(
                         "SELECT kind || '/' || state || '/' || coalesce(stop_reason, '') FROM agent_run"
@@ -1199,7 +1194,7 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
         sandbox.prepare(() -> {});
 
         UUID reviewId = requested(work, merged);
-        settle(reviewId);
+        runtime.settle(reviewId);
 
         assertThat(jdbc.queryForList(
                         "SELECT kind || '/' || state || '/' || coalesce(stop_reason, '') FROM agent_run"
@@ -1233,7 +1228,7 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
         int providerRequests = runtime.modelRequests();
 
         UUID reviewId = requested(work, first, second);
-        settle(reviewId);
+        runtime.settle(reviewId);
 
         assertComposedWithoutMeasurement(reviewId, work);
         assertThat(List.of(membership(reviewId, first), membership(reviewId, second)))
@@ -1262,7 +1257,7 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
         int providerRequests = runtime.modelRequests();
 
         UUID reviewId = requested(work, practice);
-        settle(reviewId);
+        runtime.settle(reviewId);
 
         assertThat(sandbox.calls)
                 .as("the first attempt starts the practice, and the start withholds it")
@@ -1451,7 +1446,7 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         UUID reviewId =
                 asked == Asked.BY_EVENT ? opened(workspace, item, pull, type, developer) : requested(work, practice);
-        settle(reviewId);
+        runtime.settle(reviewId);
         return new Reviewed(
                 jdbc.queryForMap("SELECT status, stop_reason FROM review WHERE id = ?", reviewId),
                 jdbc.queryForMap(
@@ -1480,34 +1475,6 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         .values()),
                 runtime.modelRequests() - providerRequests,
                 sandbox.calls.toString());
-    }
-
-    /**
-     * The dispatch starts the review's sandbox, the sandbox measures and ends its run, and the server's completion
-     * settles each practice of the review: each pass here does what a scheduler does outside the test profile.
-     */
-    private void settle(UUID reviewId) {
-        try {
-            await().atMost(Duration.ofMinutes(2))
-                    .pollInterval(Duration.ofMillis(250))
-                    .until(() -> {
-                        dispatcher.dispatch();
-                        sandbox.drive();
-                        runtime.composeQueued(reviewId);
-                        ScheduledLocks.free(jdbc, ReviewJobCompletionService.class, "tick");
-                        completion.tick();
-                        // A practice withheld at its start is final before the review that held it ends.
-                        return !jdbc.queryForList(
-                                        "SELECT p.status FROM review_practice p JOIN review r ON r.id = p.review_id"
-                                                + " WHERE p.review_id = ? AND p.status IN ('DONE', 'WITHHELD', 'FAILED')"
-                                                + " AND r.status NOT IN ('QUEUED', 'RUNNING')",
-                                        String.class,
-                                        reviewId)
-                                .isEmpty();
-                    });
-        } catch (ConditionTimeoutException timeout) {
-            throw new AssertionError("The review did not settle: " + state(reviewId) + " " + sandbox.calls, timeout);
-        }
     }
 
     private UUID requested(Work work, Practice... practices) {
@@ -1585,15 +1552,6 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
                                     item.itemId()),
                     timeout);
         }
-    }
-
-    private String state(UUID reviewId) {
-        return jdbc.queryForList("""
-                        SELECT j.status, j.processing_status, j.exit_code, j.error_message, r.state, r.stop_reason,
-                            v.status AS review_status, v.stop_reason AS review_stop_reason
-                        FROM review_job j JOIN agent_run r ON r.id = j.run_id JOIN review v ON v.id = j.review_id
-                        WHERE j.review_id = ?
-                        """, reviewId).toString();
     }
 
     private Workspace workspace(User developer, IdentityProvider provider) {
