@@ -39,14 +39,15 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Chooses the producer of a sealed item review once, and pins it on the review (ADR 0160). Every later seal of the
- * review takes the pin. The mentor produces only for a pull or merge request whose practices are all about its author,
- * and only when that author qualifies; another such review goes to its work place, whose mentor inbox gets the review's
- * one reference (ADR 0160, amendment of 2026-12-08). A scan, a backfill, and a review of a file, a repository, a chat
- * thread or a document get only their observations (ADR 0160, amendment of 2026-12-14). Every other review of a
- * person's work stays LEGACY until its route ships.
- * The author qualifies with a linked, active account that made an explicit AI choice, a current, visible membership,
- * and a write fence that admits them. Comments on the work do not count: the feedback gate applies them to the mentor's
- * copy on the work.
+ * review takes the pin. The mentor produces for the one person whom all practices of the review concern, when that
+ * person qualifies: the author of a pull or merge request or of an issue, or the reviewer of a pull request review. For
+ * an issue and a pull request review it writes only that person's private feedback. Any other review of a pull or merge
+ * request goes to its work place, whose mentor inbox gets the review's one reference (ADR 0160, amendment of
+ * 2026-12-08). Any other review of an issue or a pull request review gets only its observations. A scan, a backfill,
+ * and a review of a file, a repository, a chat thread or a document get only their observations (ADR 0160, amendment of
+ * 2026-12-14). Every other review of a person's work stays LEGACY until its route ships. That person qualifies with a
+ * linked, active account that made an explicit AI choice, a current, visible membership, and a write fence that admits
+ * them. Comments on the work do not count: the feedback gate applies them to the mentor's copy on the work.
  *
  * <p>Team work never takes a producer of ADR 0160 (ADR 0165). The team mentor produces only for a requested review for
  * the work's own team, in a workspace with the team mentor on whose course rule permits team work to reach a model (ADR
@@ -60,6 +61,13 @@ public class FeedbackProducerSelection {
     private static final Logger log = LoggerFactory.getLogger(FeedbackProducerSelection.class);
     /** The one item kind with a work place in 1.0: a GitHub pull request or a GitLab merge request. */
     public static final ItemKind PULL_REQUEST = new ItemKind("scm.pull_request");
+
+    private static final ItemKind PULL_REQUEST_REVIEW = new ItemKind("scm.pull_request_review");
+
+    private static final ItemKind ISSUE = new ItemKind("scm.issue");
+
+    /** The item kinds of a person's own work, whose review that person's mentor can take. */
+    private static final Set<ItemKind> MENTOR_KINDS = Set.of(PULL_REQUEST, PULL_REQUEST_REVIEW, ISSUE);
 
     public record Choice(FeedbackProducer producer, FeedbackProducerReason reason) {}
 
@@ -248,10 +256,8 @@ public class FeedbackProducerSelection {
      * The item kinds of a person's own work, which skip the team rule. Any other kind, such as a team's submitted
      * version (ADR 0165), fails closed: it gets only its sealed observations until the team's mentor can produce for it.
      */
-    private static final Set<ItemKind> PERSON_WORK_KINDS = Stream.concat(
-                    Stream.of(PULL_REQUEST, new ItemKind("scm.pull_request_review"), new ItemKind("scm.issue")),
-                    OBSERVATIONS_KINDS.stream())
-            .collect(Collectors.toUnmodifiableSet());
+    private static final Set<ItemKind> PERSON_WORK_KINDS =
+            Stream.concat(MENTOR_KINDS.stream(), OBSERVATIONS_KINDS.stream()).collect(Collectors.toUnmodifiableSet());
 
     private Choice decideTeam(ReviewJob job, ReviewSnapshot review, String admissionDigest, TeamHold team) {
         return switch (team) {
@@ -292,25 +298,31 @@ public class FeedbackProducerSelection {
         if (!properties.getMentorWorkspaceIds().contains(job.getWorkspaceId()))
             return legacy(FeedbackProducerReason.NOT_SELECTED);
         var assigned = assignments.load(job);
-        // A reviewer's practice has a private destination with no cutover yet, so only author practices may leave it.
-        if (!PULL_REQUEST.equals(review.item().kind())
-                || assigned.stream()
-                        .map(assignment -> assignment.practice().definition().about())
-                        .anyMatch(about -> about != null && about != AboutRole.AUTHOR))
+        var kind = review.item().kind();
+        boolean onWork = PULL_REQUEST.equals(kind);
+        // The review of a pull request review concerns the reviewer, who wrote it. Any other review concerns the
+        // author.
+        var subject = PULL_REQUEST_REVIEW.equals(kind) ? AboutRole.REVIEWER : AboutRole.AUTHOR;
+        // A practice about another role has a private destination with no cutover yet.
+        if (assigned.stream()
+                .map(assignment -> assignment.practice().definition().about())
+                .anyMatch(about -> about != null && about != subject))
             return legacy(FeedbackProducerReason.UNSUPPORTED_ROUTE);
-        var authors = assigned.stream()
-                .filter(assignment -> assignment.practice().definition().about() == AboutRole.AUTHOR)
+        var people = assigned.stream()
+                .filter(assignment -> assignment.practice().definition().about() == subject)
                 .map(assignment -> assignment.developerId())
                 .filter(Objects::nonNull)
                 .distinct()
                 .toList();
-        if (authors.isEmpty()) return workPlace(job, review, admissionDigest, FeedbackProducerReason.NO_LINKED_AUTHOR);
-        if (authors.size() > 1) return workPlace(job, review, admissionDigest, FeedbackProducerReason.SEVERAL_AUTHORS);
+        if (people.isEmpty())
+            return withoutPerson(job, review, admissionDigest, onWork, FeedbackProducerReason.NO_LINKED_AUTHOR);
+        if (people.size() > 1)
+            return withoutPerson(job, review, admissionDigest, onWork, FeedbackProducerReason.SEVERAL_AUTHORS);
         var outcome = intake.admit(new SealedReviewHandoff.SealedReview(
                 job.getWorkspaceId(),
                 job.getReviewId(),
                 job.getId(),
-                authors.getFirst(),
+                people.getFirst(),
                 admissionDigest,
                 Instant.now()));
         return switch (outcome) {
@@ -319,10 +331,25 @@ public class FeedbackProducerSelection {
             // The review has an event for another owner already, so the work place's would mismatch too.
             case SealedReviewHandoff.Outcome.Refused(SealedReviewHandoff.Refusal refusal)
             when refusal == SealedReviewHandoff.Refusal.EVENT_MISMATCH ->
-                new Choice(FeedbackProducer.WORK_PLACE, FeedbackProducerReason.EVENT_MISMATCH);
+                onWork
+                        ? new Choice(FeedbackProducer.WORK_PLACE, FeedbackProducerReason.EVENT_MISMATCH)
+                        : observations(FeedbackProducerReason.EVENT_MISMATCH);
             case SealedReviewHandoff.Outcome.Refused refused ->
-                workPlace(job, review, admissionDigest, reason(refused.reason()));
+                withoutPerson(job, review, admissionDigest, onWork, reason(refused.reason()));
         };
+    }
+
+    /**
+     * A review that no one person's mentor takes. A pull or merge request still has its work place. An issue and a pull
+     * request review take no comment, so such a review has nothing left to write and keeps only its observations.
+     */
+    private Choice withoutPerson(
+            ReviewJob job,
+            ReviewSnapshot review,
+            String admissionDigest,
+            boolean onWork,
+            FeedbackProducerReason reason) {
+        return onWork ? workPlace(job, review, admissionDigest, reason) : observations(reason);
     }
 
     /**

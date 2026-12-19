@@ -1440,11 +1440,17 @@ The seal chooses in this order:
    A backfill records `BACKFILL`, whatever its work is, except a scan, which records `SCAN` because a scan never reaches this rule. A file, a repository, a chat thread or a document records `NO_FEEDBACK_ROUTE`.
 4. `LEGACY` while the gate is closed or the workspace does not select the mentor.
 5. `LEGACY` for every route without a cutover.
-6. `WORK_PLACE` when no author practice names one linked person.
-7. `MENTOR` when the author qualifies, else `WORK_PLACE` with the reason.
+6. `MENTOR` when the practices name one linked person and that person qualifies.
+   The person is the author of the work. For a pull request review, the person is its reviewer.
+7. For a pull or merge request, `WORK_PLACE` with the reason.
+   For an issue or a pull request review, `OBSERVATIONS` with the reason. An issue takes no comment. A pull request review's practices are about its reviewer.
+   Preparation refuses feedback on the work when its practice is not about the author (`PUBLIC_SUBJECT_INELIGIBLE`).
 
-A route without a cutover is an issue, a pull request review, or a practice about another role.
+A route without a cutover is a practice about another role, such as the person who merged or an assignee.
 [ADR 0160, amendment of 2026-12-14](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0160-a-sealed-review-hands-off-to-the-mentor.md#amendment-of-2026-12-14-the-mentor-is-the-only-producer) gives the route of each kind.
+
+For an issue or a pull request review, the mentor writes only that person's private feedback.
+The seal writes no work-place handoff, so the runner makes no work call and the work outcome is `NOT_RUN`.
 
 The author qualifies when all of these are true at seal:
 

@@ -778,7 +778,8 @@ class MentorReviewRunnerTest {
      * silence records its own reason, never that the handoff expired: an obvious pass has nothing to say. A Not met
      * result that names no linked author, or that a feedback setting keeps off the work, is withheld feedback, even in
      * a partial review. A partial review with nothing
-     * public is no pass, as a capture or evidence failure is never a claim about the work.
+     * public is no pass, as a capture or evidence failure is never a claim about the work. An item with no work place,
+     * such as an issue, has no decision about the work at all.
      */
     @ParameterizedTest
     @CsvSource({
@@ -787,7 +788,9 @@ class MentorReviewRunnerTest {
         "NO_LINKED_AUTHOR, COMPLETE, NO_LINKED_AUTHOR",
         "NO_LINKED_AUTHOR, PARTIAL, NO_LINKED_AUTHOR",
         "NOT_ENABLED, COMPLETE, NOT_ENABLED",
-        "NOT_ENABLED, PARTIAL, NOT_ENABLED"
+        "NOT_ENABLED, PARTIAL, NOT_ENABLED",
+        "NO_WORK_PLACE, COMPLETE, NOT_RUN",
+        "NO_WORK_PLACE, PARTIAL, NOT_RUN"
     })
     void shouldRecordWhyAReviewHasNoHandoffWithoutCallingTheModel(
             WorkPlaceCompositions.Silence silence, ReviewStatus status, ReviewOutcome work) {

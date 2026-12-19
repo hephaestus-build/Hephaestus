@@ -566,6 +566,8 @@ class MentorReviewRunner {
     private ReviewOutcome withoutHandoff(SealedReviewRef review) {
         var silence = workPlaces.silence(review).orElse(null);
         if (silence == null) return ReviewOutcome.HANDOFF_EXPIRED;
+        // An issue or a pull request review: only its one person's page is decided.
+        if (silence == WorkPlaceCompositions.Silence.NO_WORK_PLACE) return ReviewOutcome.NOT_RUN;
         if (silence == WorkPlaceCompositions.Silence.NO_LINKED_AUTHOR) return ReviewOutcome.NO_LINKED_AUTHOR;
         if (silence == WorkPlaceCompositions.Silence.NOT_ENABLED) return ReviewOutcome.NOT_ENABLED;
         return partial(review) ? ReviewOutcome.REVIEW_PARTIAL : ReviewOutcome.NOTHING_TO_SAY;

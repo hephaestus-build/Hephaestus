@@ -22,7 +22,8 @@ public interface WorkPlaceCompositions {
     Optional<Session> prompt(SealedReviewRef review);
 
     /**
-     * Why the review's work place has no handoff by the seal's own rule: no admitted public result is Not met. Empty when
+     * Why the review's work place has no handoff by the seal's own rule: the item has no work place, or no admitted
+     * public result is Not met. Empty when
      * the seal had a public Not met result to hand off, so the handoff expired or the seal could not build it. It tells
      * such a review from one whose handoff expired, also after retention deleted it.
      */
@@ -103,7 +104,9 @@ public interface WorkPlaceCompositions {
          * A Not met result of a linked author would reach the work, but its practice's feedback mode or the workspace's
          * work copy setting keeps it off. The feedback is withheld by a setting, never a pass.
          */
-        NOT_ENABLED
+        NOT_ENABLED,
+        /** The reviewed item has no work place, as an issue or a pull request review: no result of it reaches the work. */
+        NO_WORK_PLACE
     }
 
     /** What a check found. */
