@@ -365,10 +365,10 @@ const PROGRAM_HOLDS = {
 		"/usr/lib/postgresql/19/bin/pg_dumpall",
 		'case "$*" in --version | -V) exec /real/pg_dumpall --version ;; esac\necho HELD; exec sleep 600',
 	],
-	// The server has replayed its WAL and runs, so the kill comes before the stop that would leave it clean.
+	// The prompt comes after the replay of the WAL. The open input then keeps the server from its clean stop.
 	"during the recovery of PostgreSQL 18": [
-		"/usr/lib/postgresql/18/bin/pg_ctl",
-		'case "$*" in *" start") /real/pg_ctl -p /usr/lib/postgresql/18/bin/postgres "$@" || exit ;; *) exec /real/pg_ctl "$@" ;; esac\necho HELD; exec sleep 600',
+		"/usr/lib/postgresql/18/bin/postgres",
+		'[ "$1" = --single ] || exec /real/postgres "$@"\nsleep 600 | /real/postgres "$@" | { head -c 1 >/dev/null; echo HELD; exec sleep 600; }',
 	],
 } as const;
 
@@ -389,7 +389,8 @@ async function killedInProgram(
 		docker("cp", `${source}:${program}`, path.join(real, name));
 		docker("rm", "--force", source);
 		// pg_upgrade sends the output of its programs to its own log files, and leaves its progress line open meanwhile.
-		const held = String.raw`printf '\nHELD\n' >/proc/1/fd/1`;
+		// The shell of the upgrade points its own standard output at /dev/null while it recovers the cluster.
+		const held = String.raw`printf '\nHELD\n' >/proc/1/fd/2`;
 		writeFileSync(shimPath, `#!/bin/sh\n${shim.replace("echo HELD", held)}\n`);
 		// The postgres user of the container is not the runner's.
 		for (const entry of [directory, real, shimPath, path.join(real, name)]) {
