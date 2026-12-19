@@ -80,6 +80,9 @@ This is optional.
 
 VictoriaMetrics also serves the [dashboards](#open-the-dashboards).
 
+VictoriaMetrics v1.158.0 changed how it indexes samples.
+After a rollback to a release with an older version, queries do not find the samples that the newer version stored.
+
 Before you turn it on:
 
 1. Write the routes and receivers in a file `alertmanager.yml`.
