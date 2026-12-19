@@ -23,8 +23,8 @@ class OutlineCircuitBreakerTest extends BaseUnitTest {
 
     private static final String SERVER = "https://wiki.example.com";
     private final OutlineResilienceConfig config = new OutlineResilienceConfig();
-    private final CircuitBreaker breaker = config.outlineRestApiCircuitBreaker(CircuitBreakerRegistry.of(
-            CircuitBreakerConfig.custom()
+    private final CircuitBreaker breaker =
+            config.outlineRestApiCircuitBreaker(CircuitBreakerRegistry.of(CircuitBreakerConfig.custom()
                     .minimumNumberOfCalls(2)
                     .recordExceptions(WebClientResponseException.class)
                     .build()));
@@ -32,12 +32,13 @@ class OutlineCircuitBreakerTest extends BaseUnitTest {
     @Test
     void refusedKeyDoesNotBlockAnotherWorkspace() {
         WebClient web = WebClient.builder()
-                .exchangeFunction(request -> Mono.just("Bearer valid".equals(request.headers().getFirst(HttpHeaders.AUTHORIZATION))
-                        ? ClientResponse.create(HttpStatus.OK)
-                                .header(HttpHeaders.CONTENT_TYPE, "application/json")
-                                .body("{\"data\":[]}")
-                                .build()
-                        : ClientResponse.create(HttpStatus.UNAUTHORIZED).build()))
+                .exchangeFunction(request -> Mono.just(
+                        "Bearer valid".equals(request.headers().getFirst(HttpHeaders.AUTHORIZATION))
+                                ? ClientResponse.create(HttpStatus.OK)
+                                        .header(HttpHeaders.CONTENT_TYPE, "application/json")
+                                        .body("{\"data\":[]}")
+                                        .build()
+                                : ClientResponse.create(HttpStatus.UNAUTHORIZED).build()))
                 .build();
         var client = new OutlineApiClient(
                 breaker, config.outlineRestApiRetry(), web, new OutlineOriginPolicy(Set.of(SERVER)));
@@ -69,7 +70,8 @@ class OutlineCircuitBreakerTest extends BaseUnitTest {
     private void recordResponse(int status) {
         var failure = WebClientResponseException.create(status, "test", HttpHeaders.EMPTY, new byte[0], null);
         assertThatThrownBy(() -> breaker.executeRunnable(() -> {
-            throw failure;
-        })).isSameAs(failure);
+                    throw failure;
+                }))
+                .isSameAs(failure);
     }
 }

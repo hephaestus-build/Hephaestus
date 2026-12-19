@@ -42,8 +42,8 @@ public class OutlineResilienceConfig {
     public CircuitBreaker outlineRestApiCircuitBreaker(CircuitBreakerRegistry registry) {
         CircuitBreakerConfig defaults = registry.getDefaultConfig();
         CircuitBreakerConfig config = CircuitBreakerConfig.from(defaults)
-                .ignoreException(defaults.getIgnoreExceptionPredicate().or(error ->
-                        error instanceof WebClientResponseException response
+                .ignoreException(defaults.getIgnoreExceptionPredicate()
+                        .or(error -> error instanceof WebClientResponseException response
                                 && response.getStatusCode().is4xxClientError()))
                 .build();
         CircuitBreaker breaker = registry.circuitBreaker(OUTLINE_REST, config);
