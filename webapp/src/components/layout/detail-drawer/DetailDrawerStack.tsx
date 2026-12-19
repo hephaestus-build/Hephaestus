@@ -73,7 +73,7 @@ export function DetailDrawerStack<TKind extends string>({
 		setClosing(key === undefined ? null : { depth, key });
 	};
 
-	useFocusReturn(stack.length > 0);
+	const opener = useOpener(stack.length > 0);
 
 	// Mounting is the arrival `useArrived` needs; a component left mounted on `null` has already
 	// spent its first render.
@@ -85,6 +85,7 @@ export function DetailDrawerStack<TKind extends string>({
 			// The entry owns the complete level lifecycle, including initial focus and nested arrival.
 			key={keyAt(stack, 0)}
 			depth={0}
+			finalFocus={() => opener.current}
 			parentEntered
 			stack={stack}
 			guardedKinds={guardedKinds}
@@ -100,6 +101,8 @@ export function DetailDrawerStack<TKind extends string>({
 
 interface DetailDrawerLevelViewProps<TKind extends string> extends DetailDrawerStackProps<TKind> {
 	depth: number;
+	/** Where focus goes when the outermost level closes; a nested level returns it to its parent. */
+	finalFocus?: () => HTMLElement | null;
 	parentEntered: boolean;
 	closingDepth: number | null;
 	setClosingDepth: (depth: number) => void;
@@ -108,6 +111,7 @@ interface DetailDrawerLevelViewProps<TKind extends string> extends DetailDrawerS
 /** A component, not a loop, because it owns `useArrived` and each level mounts at a different time. */
 function DetailDrawerLevelView<TKind extends string>({
 	depth,
+	finalFocus,
 	parentEntered,
 	stack,
 	guardedKinds,
@@ -178,6 +182,7 @@ function DetailDrawerLevelView<TKind extends string>({
 		>
 			<DrawerContent
 				size="detail"
+				finalFocus={finalFocus}
 				dimWhenNested={false}
 				covered={child !== undefined && (closingDepth === null || depth + 1 < closingDepth)}
 				data-detail-depth={depth}
@@ -228,17 +233,14 @@ function pressedDepth(event: MouseEvent | undefined): number {
 }
 
 /**
- * Gives focus back to what opened the stack once the last level has gone: the row, link or button
- * the reader left from, so a keyboard reader continues where they were. URL-controlled navigation
- * can blur that control before the popup mounts; this covers that case only when the framework
- * has not already returned focus to a connected target.
+ * What opened the stack: the last element focused outside a level before the first level opened, the
+ * row, link or button the reader left from. A level opened from the address finds that control
+ * already blurred, so the drawer's own "element focused before opening" is the page, not the opener.
  *
- * The opener is the last element focused before the first level opened. Focus while a level is
- * open is never the opener: a Select, menu or popover inside a level is a popup of its own, nested in
- * the level. An opener the page has since removed, or a reader who
- * already moved focus elsewhere, is left alone.
+ * Focus while a level is open is never the opener: a Select, menu or popover inside a level is a
+ * popup of its own, nested in the level.
  */
-function useFocusReturn(open: boolean) {
+function useOpener(open: boolean) {
 	const opener = useRef<HTMLElement | null>(null);
 	const isOpen = useRef(open);
 	useLayoutEffect(() => {
@@ -258,18 +260,5 @@ function useFocusReturn(open: boolean) {
 		document.addEventListener("focusin", remember);
 		return () => document.removeEventListener("focusin", remember);
 	}, []);
-	const wasOpen = useRef(open);
-	useEffect(() => {
-		const closed = wasOpen.current && !open;
-		wasOpen.current = open;
-		if (!closed) {
-			return;
-		}
-		const target = opener.current;
-		const active = document.activeElement;
-		const unclaimed = active === null || active === document.body || !active.isConnected;
-		if (target?.isConnected === true && unclaimed) {
-			target.focus({ preventScroll: true });
-		}
-	}, [open]);
+	return opener;
 }
