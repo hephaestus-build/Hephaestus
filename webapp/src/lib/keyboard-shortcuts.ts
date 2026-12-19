@@ -106,19 +106,6 @@ export function isShortcut(
 }
 
 /**
- * Whether a key without Command, Control or Option belongs to the focused control, so a shortcut must
- * leave it alone: typing, a combobox, an open menu or list, or a dialog that is open over the page.
- */
-export function isKeyForFocusedControl(event: KeyboardEvent): boolean {
-	return (
-		event.target instanceof Element &&
-		event.target.closest(
-			'input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="textbox"], [role="combobox"], [role="listbox"], [role="menu"], [role="menubar"], [role="dialog"], [role="alertdialog"]',
-		) !== null
-	);
-}
-
-/**
  * A modal dialog in the middle of the page. A side panel, such as a detail level, the Ask Hephaestus
  * panel or a sheet, is modal only to keep focus in it: it is a place of its own, and the search may
  * cover it. UI SDK marks a drawer's content with its side, and a sheet sets its own. A positioned
