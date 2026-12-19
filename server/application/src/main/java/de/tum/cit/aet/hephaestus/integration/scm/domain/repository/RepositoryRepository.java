@@ -5,6 +5,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
@@ -146,6 +147,35 @@ public interface RepositoryRepository extends JpaRepository<Repository, Long> {
         ORDER BY r.nameWithOwner
         """)
     List<Repository> findAllByWorkspaceMonitors(@Param("workspaceId") Long workspaceId);
+
+    interface MonitoredRepositoryRow {
+        long getId();
+
+        long getNativeId();
+
+        long getProviderId();
+
+        /** As {@link Repository#isPublicOnProvider}. */
+        boolean getPublicOnProvider();
+
+        @Nullable
+        Instant getReadersListedAt();
+    }
+
+    /** The repositories of {@link #findAllByWorkspaceMonitors}, with what their stored copy says about who reads them. */
+    @Query("""
+        SELECT r.id AS id, r.nativeId AS nativeId, r.provider.id AS providerId,
+            CASE WHEN r.visibility = de.tum.cit.aet.hephaestus.integration.scm.domain.repository.Repository.Visibility.PUBLIC
+                AND r.isPrivate = false THEN true ELSE false END AS publicOnProvider,
+            r.readersListedAt AS readersListedAt
+        FROM Repository r
+        WHERE EXISTS (
+            SELECT 1 FROM RepositoryToMonitor m
+            WHERE m.workspace.id = :workspaceId AND m.nameWithOwner = r.nameWithOwner
+                AND monitor_covers_repository(m.workspace.id, m.nativeId, r.nativeId, r.provider.id) = true
+        )
+        """)
+    List<MonitoredRepositoryRow> findMonitoredReaders(@Param("workspaceId") long workspaceId);
 
     /** The ids of the repositories that {@link #isMonitored} accepts for this workspace. */
     @Query("""

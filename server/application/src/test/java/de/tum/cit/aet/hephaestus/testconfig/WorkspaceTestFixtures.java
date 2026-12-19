@@ -5,13 +5,16 @@ import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationState;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.collaborator.RepositoryCollaborator;
 import de.tum.cit.aet.hephaestus.workspace.AccountType;
 import de.tum.cit.aet.hephaestus.workspace.RepositorySelection;
 import de.tum.cit.aet.hephaestus.workspace.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.workspace.Workspace;
 import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspace.WorkspaceStatusFixture;
+import java.time.Duration;
 import java.util.Collection;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -116,6 +119,24 @@ public final class WorkspaceTestFixtures {
                 WHERE m.workspace_id = ? AND r.name_with_owner = m.name_with_owner AND r.native_id = m.native_id
                   AND NOT (r.id = ANY (CAST(? AS bigint[])))
                 """, workspaceId, excluded);
+    }
+
+    /**
+     * Records a complete collaborator listing of one repository, as a sync stores it: it ended {@code age} ago, it
+     * replaced every stored collaborator, and it named exactly {@code roles}, by mirrored user id.
+     */
+    public static void completeListing(
+            JdbcTemplate jdbc, long repositoryId, Duration age, Map<Long, RepositoryCollaborator.Permission> roles) {
+        jdbc.update("DELETE FROM repository_collaborator WHERE repository_id = ?", repositoryId);
+        roles.forEach((user, role) -> jdbc.update(
+                "INSERT INTO repository_collaborator (repository_id, user_id, permission) VALUES (?, ?, ?)",
+                repositoryId,
+                user,
+                role.name()));
+        jdbc.update(
+                "UPDATE repository SET readers_listed_at = statement_timestamp() - make_interval(secs => ?) WHERE id = ?",
+                (double) age.toSeconds(),
+                repositoryId);
     }
 
     /**

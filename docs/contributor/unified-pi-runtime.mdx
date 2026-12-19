@@ -674,8 +674,10 @@ A loader applies the same visibility rules as the context documents of its integ
 An integration without heavy items contributes documents only.
 
 The SCM integration implements the loader on `RepositoryCheckouts` (`ScmContextLoader`).
-It lists up to 40 repositories that the workspace monitors on its active connection and that no team hides.
-It lists each with its default branch and up to 10 open pull requests or merge requests.
+It lists up to 40 repositories that the workspace monitors on its active connection, that no team hides, and that `RepositoryReadAccess` confirms for the developer.
+A load of any other repository gets the same refusal.
+
+The loader lists each with its default branch and up to 10 open pull requests or merge requests.
 A load resolves the ref, fetches a missing head into the mirror, and builds a checkout as for a review.
 The checkout has the Git history that the resolved commit reaches.
 Without Git mirrors (`GIT_CHECKOUT_ENABLED`), INDEX.md has no `repos/` section.
@@ -968,7 +970,19 @@ Each document obeys these rules:
   Other members' messages in those threads are included and marked as untrusted content.
 - It reads only repositories that the workspace monitors on its connected instance.
 - It reads no repository that a team hides from contributions.
+- It reads the work of other people only from a confirmed repository, with one exception below.
+  `RepositoryReadAccess` confirms a repository if the provider recently reported it as public.
+  It also confirms one if a recent, complete listing gives the developer a role that reads code.
+- It reads the developer's own work from every repository in this scope, without a confirmation.
+  The stored copy cannot prove that access ended.
+  Thus a member who lost access to a repository still sees their own work from it.
+- The exception is a practice result about the developer as a reviewer.
+  It names the reviewed work without a confirmation, because it is feedback about their own review.
+- A list or a count of other people's work can be too low.
+  `coverage` says so, and no document turns a zero into a claim about the developer.
 - It reads a related item, such as the parent of an issue, under the scope of that issue.
+  An item that someone else wrote must also be in a confirmed repository.
+  If the repository of a pull request is not confirmed, `closingIssuesStatus` is `UNKNOWN`.
 - It dates each item and names its repository.
 - The loop writes each time in the developer's time zone with its weekday and offset, for example `Mon 2026-10-12 14:41 +02:00` (`ContextTimes`).
   Hephaestus does not calculate a weekday.

@@ -48,6 +48,7 @@ import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspace.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspace.AccountType;
 import de.tum.cit.aet.hephaestus.workspace.RepositoryToMonitor;
@@ -170,6 +171,7 @@ class MergeReadinessContentSourceIntegrationTest extends AbstractWorkspaceIntegr
         connect(workspace, INSTANCE);
         course = repository(instance, "course/intro");
         monitor(workspace, course);
+        WorkspaceTestFixtures.everyMemberReads(jdbcTemplate, workspace.getId(), Set.of());
     }
 
     @Test
@@ -783,6 +785,7 @@ class MergeReadinessContentSourceIntegrationTest extends AbstractWorkspaceIntegr
         connectionRepository.saveAndFlush(connection);
         Repository app = repository(github, "gh-course/app");
         monitor(team, app);
+        WorkspaceTestFixtures.everyMemberReads(jdbcTemplate, team.getId(), Set.of());
         PullRequest pr = mergeRequest(app, 3, true, MergeStateStatus.CLEAN, CheckState.NONE, HEAD);
         pr.setAuthor(author);
         pr.setBody("Fixes #2");

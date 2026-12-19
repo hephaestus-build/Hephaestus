@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.integration.scm.context;
 import de.tum.cit.aet.hephaestus.evidence.capture.ContentSource;
 import de.tum.cit.aet.hephaestus.evidence.capture.ConversationContextPaths;
 import de.tum.cit.aet.hephaestus.evidence.capture.ConversationContextRequest;
+import de.tum.cit.aet.hephaestus.integration.core.spi.ConversationWorkQuery;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ConversationWorkQuery.Reach;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.commit.Commit;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.Issue;
@@ -19,6 +20,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.PageRequest;
@@ -107,8 +109,10 @@ public class ActivityContentSource implements ContentSource {
             root.put("reason", reach.unknownReason());
             return root;
         }
+        root.put("coverage", ConversationWorkQuery.CONFIRMED_ONLY);
         long providerId = actors.get().providerId();
         List<Long> userIds = actors.get().userIds();
+        Set<Long> confirmed = actors.get().confirmed();
         ArrayNode pullRequests = root.putArray("pullRequests");
         ArrayNode issues = root.putArray("issues");
         ArrayNode reviews = root.putArray("reviewsGiven");
@@ -136,7 +140,7 @@ public class ActivityContentSource implements ContentSource {
             action(actions, "CLOSED", issue.getClosedAt(), since);
         }
         for (PullRequestReview review :
-                queryRepository.findReviewsGivenSince(workspaceId, providerId, userIds, since, rows)) {
+                queryRepository.findReviewsGivenSince(workspaceId, providerId, userIds, confirmed, since, rows)) {
             ObjectNode node = reviews.addObject();
             PullRequest reviewed = Objects.requireNonNull(review.getPullRequest());
             ObjectNode on = workNode(node.putObject("pullRequest"), reviewed);
@@ -149,7 +153,7 @@ public class ActivityContentSource implements ContentSource {
             putWords(node, review.getBody());
         }
         for (IssueComment comment :
-                queryRepository.findCommentsWrittenSince(workspaceId, providerId, userIds, since, rows)) {
+                queryRepository.findCommentsWrittenSince(workspaceId, providerId, userIds, confirmed, since, rows)) {
             ObjectNode node = comments.addObject();
             Issue on = Objects.requireNonNull(comment.getIssue());
             workNode(node.putObject("on"), on).put("kind", on instanceof PullRequest ? "PULL_REQUEST" : "ISSUE");
@@ -158,8 +162,8 @@ public class ActivityContentSource implements ContentSource {
             node.put("url", comment.getHtmlUrl());
             putWords(node, comment.getBody());
         }
-        for (PullRequestReviewComment comment :
-                queryRepository.findInlineCommentsWrittenSince(workspaceId, providerId, userIds, since, rows)) {
+        for (PullRequestReviewComment comment : queryRepository.findInlineCommentsWrittenSince(
+                workspaceId, providerId, userIds, confirmed, since, rows)) {
             ObjectNode node = inline.addObject();
             workNode(node.putObject("pullRequest"), Objects.requireNonNull(comment.getPullRequest()));
             node.put("path", comment.getPath());

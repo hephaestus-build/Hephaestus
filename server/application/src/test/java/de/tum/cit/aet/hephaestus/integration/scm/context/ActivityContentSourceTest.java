@@ -20,6 +20,7 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -43,7 +44,7 @@ class ActivityContentSourceTest extends BaseUnitTest {
 
     @Test
     void shouldSayTheActivityIsUnknownAndListNothingWhenTheAccountIsNotLinked() {
-        when(work.actors(1L, 2L)).thenReturn(Optional.of(new ScmConversationWorkQuery.Actors(5L, List.of())));
+        when(work.actors(1L, 2L)).thenReturn(Optional.of(new ScmConversationWorkQuery.Actors(5L, List.of(), Set.of())));
 
         JsonNode payload = source.buildPayload(1L, 2L);
 
@@ -56,7 +57,8 @@ class ActivityContentSourceTest extends BaseUnitTest {
 
     @Test
     void shouldDropWordsThenTheOldestRowsOfTheLongestListAndNameWhatItLeftOut() {
-        when(work.actors(1L, 2L)).thenReturn(Optional.of(new ScmConversationWorkQuery.Actors(5L, List.of(200L))));
+        when(work.actors(1L, 2L))
+                .thenReturn(Optional.of(new ScmConversationWorkQuery.Actors(5L, List.of(200L), Set.of())));
         Repository repository = new Repository();
         repository.setNameWithOwner("course/intro");
         List<PullRequestReview> reviews = IntStream.range(0, 30)
@@ -65,10 +67,11 @@ class ActivityContentSourceTest extends BaseUnitTest {
         List<IssueComment> comments = IntStream.range(0, 30)
                 .mapToObj(i -> comment(pullRequest(repository, 200 + i), "C".repeat(400)))
                 .toList();
-        when(queries.findReviewsGivenSince(eq(1L), eq(5L), eq(List.of(200L)), any(Instant.class), any(Pageable.class)))
+        when(queries.findReviewsGivenSince(
+                        eq(1L), eq(5L), eq(List.of(200L)), eq(Set.of()), any(Instant.class), any(Pageable.class)))
                 .thenReturn(reviews);
         when(queries.findCommentsWrittenSince(
-                        eq(1L), eq(5L), eq(List.of(200L)), any(Instant.class), any(Pageable.class)))
+                        eq(1L), eq(5L), eq(List.of(200L)), eq(Set.of()), any(Instant.class), any(Pageable.class)))
                 .thenReturn(comments);
 
         JsonNode payload = source.buildPayload(1L, 2L);

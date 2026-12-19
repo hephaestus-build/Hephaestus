@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreview.PullRe
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreview.PullRequestReviewRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.collaborator.RepositoryCollaborator;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -50,6 +51,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 /** Hephaestus's workspace context queries against a real Postgres container. */
 class ConversationContextQueryRepositoryIntegrationTest extends BaseIntegrationTest {
@@ -92,6 +94,9 @@ class ConversationContextQueryRepositoryIntegrationTest extends BaseIntegrationT
 
     @Autowired
     private MembershipService memberships;
+
+    @Autowired
+    private JdbcTemplate jdbc;
 
     private Workspace workspace;
     private User user;
@@ -315,6 +320,11 @@ class ConversationContextQueryRepositoryIntegrationTest extends BaseIntegrationT
             monitor.setNameWithOwner(repository.getNameWithOwner());
             monitor.setNativeId(repository.getNativeId());
             repositoryToMonitorRepository.save(monitor);
+            WorkspaceTestFixtures.completeListing(
+                    jdbc,
+                    repository.getId(),
+                    Duration.ZERO,
+                    Map.of(reader.getId(), RepositoryCollaborator.Permission.WRITE));
             return new Side(scope, repository, reader, person(provider, serverUrl, "author"));
         }
 

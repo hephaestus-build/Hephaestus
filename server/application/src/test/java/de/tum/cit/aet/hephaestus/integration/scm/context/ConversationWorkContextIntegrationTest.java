@@ -35,12 +35,14 @@ import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreview.PullRe
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreview.PullRequestReviewRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.collaborator.RepositoryCollaborator;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.team.Team;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.team.TeamRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.integration.scm.workspace.settings.WorkspaceTeamRepositorySettings;
 import de.tum.cit.aet.hephaestus.integration.scm.workspace.settings.WorkspaceTeamRepositorySettingsRepository;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspace.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspace.AccountType;
 import de.tum.cit.aet.hephaestus.workspace.RepositoryToMonitor;
@@ -65,6 +67,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.NullSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
@@ -100,6 +103,9 @@ class ConversationWorkContextIntegrationTest extends AbstractWorkspaceIntegratio
 
     @Autowired
     private ObjectMapper objectMapper;
+
+    @Autowired
+    private JdbcTemplate jdbc;
 
     @Autowired
     private RepositoryRepository repositoryRepository;
@@ -303,6 +309,7 @@ class ConversationWorkContextIntegrationTest extends AbstractWorkspaceIntegratio
         Workspace other = createWorkspace("other-context", "Other", "other-context", AccountType.ORG, tutor);
         Repository foreign = repository(instance, "context/foreign");
         monitor(other, foreign);
+        listed(foreign, student);
         Issue foreignSub = issue(foreign, 64, tutor, "FOREIGN-SUB");
         foreignSub.setParentIssue(assigned);
         issueRepository.save(foreignSub);
@@ -358,6 +365,7 @@ class ConversationWorkContextIntegrationTest extends AbstractWorkspaceIntegratio
         User colleague =
                 userRepository.save(TestUserFactory.createUser(nativeIds.incrementAndGet(), "colleague", previous));
         Repository samePath = repository(previous, "context/course");
+        listed(samePath, former);
         PullRequest own = pullRequest(samePath, 81, former);
         review(own, colleague, "PREVIOUS-INSTANCE-REVIEW-RECEIVED");
         review(pullRequest(samePath, 82, colleague), former, "PREVIOUS-INSTANCE-REVIEW");
@@ -674,7 +682,17 @@ class ConversationWorkContextIntegrationTest extends AbstractWorkspaceIntegratio
     private Repository monitored(String path) {
         Repository repository = repository(instance, path);
         monitor(workspace, repository);
+        listed(repository, student);
         return repository;
+    }
+
+    /** The repository's last complete listing names {@code reader}, so only the other scope rules decide here. */
+    private void listed(Repository repository, User reader) {
+        WorkspaceTestFixtures.completeListing(
+                jdbc,
+                repository.getId(),
+                Duration.ZERO,
+                Map.of(reader.getId(), RepositoryCollaborator.Permission.WRITE));
     }
 
     private void monitor(Workspace target, Repository repository) {

@@ -109,6 +109,7 @@ A staff read with `@RequireWorkspaceAdminMembership` answers that admin with 403
 The Activity endpoints use this check.
 They read only the monitored repositories that the server can confirm every current member may read on the provider (ADR 0125 decision 11).
 The open-work endpoint is the exception. It reads the monitored repositories that the server can confirm the signed-in reader may read.
+`RepositoryReadAccess` answers both questions, and it is the only home of this rule.
 
 The dedicated public activity controller does not use this context. It resolves publication eligibility and public scope separately.
 No publication setting opens member endpoints to non-members.

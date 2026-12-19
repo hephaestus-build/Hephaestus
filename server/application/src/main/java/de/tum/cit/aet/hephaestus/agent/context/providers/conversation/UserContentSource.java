@@ -100,6 +100,8 @@ public class UserContentSource implements ContentSource {
         ObjectNode userNode = root.putObject("user");
         userNode.put("name", account.displayName());
 
+        root.put("coverage", ConversationWorkQuery.CONFIRMED_ONLY);
+
         ObjectNode thisWeek = root.putObject("thisWeek");
         thisWeek.put("prsMerged", mergedThisWeek);
         thisWeek.put("prsOpen", openPRs);
@@ -113,14 +115,8 @@ public class UserContentSource implements ContentSource {
         lastWeek.put("prsMerged", mergedLastWeek);
         lastWeek.put("reviewsGiven", reviewsGivenLastWeek);
 
-        ActivityInsights insights = generateInsights(
-                openPRs,
-                mergedThisWeek,
-                mergedLastWeek,
-                reviewsGivenThisWeek,
-                reviewsGivenLastWeek,
-                pendingReviewRequests,
-                unresolvedThreads);
+        ActivityInsights insights =
+                generateInsights(openPRs, mergedThisWeek, mergedLastWeek, pendingReviewRequests, unresolvedThreads);
         ArrayNode insightsArray = root.putArray("insights");
         insights.insights().forEach(insightsArray::add);
         ArrayNode reflectionArray = root.putArray("suggestedReflectionTopics");
@@ -131,14 +127,13 @@ public class UserContentSource implements ContentSource {
 
     /**
      * Pure function turning the raw counts into a small set of hand-crafted nudges. Heuristics live
-     * here (not in the agent) so the wire payload is identical across deployments.
+     * here (not in the agent) so the wire payload is identical across deployments. No nudge reads a zero of other
+     * people's work: it can mean that the access is not confirmed ({@link ConversationWorkQuery#CONFIRMED_ONLY}).
      */
     static ActivityInsights generateInsights(
             long openPRs,
             long mergedThisWeek,
             long mergedLastWeek,
-            long reviewsGivenThisWeek,
-            long reviewsGivenLastWeek,
             long pendingReviewRequests,
             long unresolvedThreads) {
         List<String> insights = new ArrayList<>();
@@ -168,14 +163,6 @@ public class UserContentSource implements ContentSource {
 
         if (unresolvedThreads > 0) {
             insights.add(unresolvedThreads + " review threads on your open PRs need attention.");
-        }
-
-        if (reviewsGivenThisWeek == 0 && reviewsGivenLastWeek > 0) {
-            insights.add("No reviews given this week. Reviewing helps the team and your own learning.");
-        }
-
-        if (insights.isEmpty()) {
-            insights.add("Steady week with consistent activity.");
         }
 
         return new ActivityInsights(insights, reflection);

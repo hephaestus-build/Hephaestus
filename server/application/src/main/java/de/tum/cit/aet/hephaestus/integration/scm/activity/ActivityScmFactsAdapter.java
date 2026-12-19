@@ -1,12 +1,8 @@
 package de.tum.cit.aet.hephaestus.integration.scm.activity;
 
-import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.AccountIdentityQuery;
-import de.tum.cit.aet.hephaestus.integration.core.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreviewthread.PullRequestReviewThreadRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.RepositoryRepository;
-import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.collaborator.RepositoryCollaborator;
-import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.collaborator.RepositoryCollaboratorRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.team.Team;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.team.TeamRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
@@ -14,12 +10,8 @@ import de.tum.cit.aet.hephaestus.integration.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.spi.ActivityScmFacts;
 import de.tum.cit.aet.hephaestus.integration.scm.workspace.ScmMemberRepository;
 import java.util.Collection;
-import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -31,9 +23,6 @@ class ActivityScmFactsAdapter implements ActivityScmFacts {
     private final ScmMemberRepository members;
     private final TeamRepository teams;
     private final PullRequestReviewThreadRepository threads;
-    private final RepositoryCollaboratorRepository collaborators;
-    private final AccountIdentityQuery identities;
-    private final IdentityProviderLookup providers;
 
     @Override
     public Optional<User> user(long userId) {
@@ -63,42 +52,6 @@ class ActivityScmFactsAdapter implements ActivityScmFacts {
     @Override
     public List<Team> organizationTeams(String organization, long providerId) {
         return teams.findAllByOrganizationIgnoreCaseAndProviderId(organization, providerId);
-    }
-
-    @Override
-    public Set<Long> readByAll(Collection<Long> repositoryIds, Collection<Long> accountIds) {
-        if (repositoryIds.isEmpty() || accountIds.isEmpty()) return Set.of();
-        Set<Long> accounts = Set.copyOf(accountIds);
-        Map<Long, Map<Long, Long>> usersByProvider = new HashMap<>();
-        identities
-                .activeLinksForAccounts(accounts)
-                .forEach((account, links) -> links.stream()
-                        .filter(link -> link.teamKey().isEmpty())
-                        .forEach(link -> nativeId(link.providerUserKey())
-                                .ifPresent(nativeId -> usersByProvider
-                                        .computeIfAbsent(link.providerId(), _ -> new HashMap<>())
-                                        .put(account, nativeId))));
-        Set<Long> readable = new HashSet<>();
-        usersByProvider.forEach((provider, users) -> {
-            if (!users.keySet().containsAll(accounts)) return;
-            var reading = providers
-                    .findById(provider)
-                    .map(found -> RepositoryCollaborator.Permission.readingWork(found.type()))
-                    .orElse(Set.of());
-            if (reading.isEmpty()) return;
-            Set<Long> nativeIds = Set.copyOf(users.values());
-            readable.addAll(collaborators.findReadByAll(repositoryIds, provider, nativeIds, reading, nativeIds.size()));
-        });
-        return readable;
-    }
-
-    /** A git provider keys its users by a numeric id; any other key names no collaborator. */
-    private static Optional<Long> nativeId(String providerUserKey) {
-        try {
-            return Optional.of(Long.parseLong(providerUserKey));
-        } catch (NumberFormatException _) {
-            return Optional.empty();
-        }
     }
 
     @Override
