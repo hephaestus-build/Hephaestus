@@ -6,7 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.aimodels.agent.usage.LlmUsageEventRepository;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUsage;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.delivery.practices.spi.CopyWriteFence;
 import de.tum.cit.aet.hephaestus.mentor.agent.conversation.turn.ConversationReceiptAnswers;
@@ -121,7 +121,7 @@ class FeedbackRecipientRowSecurityIntegrationTest {
     OwnerScope owners;
 
     @Autowired
-    LlmUsageEventRepository usage;
+    RunModelUsage usage;
 
     @Autowired
     MeterRegistry meters;

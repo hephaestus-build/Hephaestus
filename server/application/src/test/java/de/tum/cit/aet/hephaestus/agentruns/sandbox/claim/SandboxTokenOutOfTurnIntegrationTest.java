@@ -25,8 +25,8 @@ import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunRef;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunState;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunStopReason;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUsage;
 import de.tum.cit.aet.hephaestus.aimodels.agent.proxy.ProxyAccounting;
-import de.tum.cit.aet.hephaestus.aimodels.agent.usage.LlmUsageRecorder;
 import de.tum.cit.aet.hephaestus.core.exception.GlobalControllerAdvice;
 import de.tum.cit.aet.hephaestus.core.runtime.RuntimeRole;
 import de.tum.cit.aet.hephaestus.mentor.agent.composer.ComposerTranscript;
@@ -148,7 +148,7 @@ class SandboxTokenOutOfTurnIntegrationTest extends BaseIntegrationTest {
     private final ConversationTurnContexts turnContexts = mock(ConversationTurnContexts.class);
     private final ConversationTurnCompletion turnCompletion = mock(ConversationTurnCompletion.class);
     private final ConversationTurns turns = mock(ConversationTurns.class);
-    private final LlmUsageRecorder usage = mock(LlmUsageRecorder.class);
+    private final RunModelUsage usage = mock(RunModelUsage.class);
     private final TurnContextLoads contextLoads = mock(TurnContextLoads.class);
 
     @BeforeEach
