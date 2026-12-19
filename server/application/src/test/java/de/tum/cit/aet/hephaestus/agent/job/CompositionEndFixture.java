@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.agent.usage.ModelCallFailure;
 import de.tum.cit.aet.hephaestus.practices.review.PracticeReviewProperties;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackRepair;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewAssignmentStore;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewFeedbackRepairs;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewProducerPin;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewStart;
@@ -71,7 +72,7 @@ public final class CompositionEndFixture {
                 receipts,
                 mapper,
                 reviewStart,
-                repairs,
+                forReviews(repairs),
                 meters,
                 events,
                 mock(ReviewJobLifecycleService.class));
@@ -148,5 +149,20 @@ public final class CompositionEndFixture {
         verify(reviewStart).requeue(job.getWorkspaceId(), job.getReviewId());
         verify(events, never()).publishEvent(any(CompositionAttemptEnded.class));
         verify(bases, never()).deleteForJob(anyLong(), any());
+    }
+
+    /** The review run's view of the repair that the composer uses: production serves both from one service. */
+    static ReviewFeedbackRepairs forReviews(FeedbackRepair repairs) {
+        return new ReviewFeedbackRepairs() {
+            @Override
+            public boolean pending(long workspaceId, UUID reviewId) {
+                return repairs.pending(workspaceId, reviewId);
+            }
+
+            @Override
+            public void stop(long workspaceId, UUID reviewId, String reason) {
+                repairs.stop(workspaceId, reviewId, reason);
+            }
+        };
     }
 }
