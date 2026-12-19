@@ -448,6 +448,77 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldReleaseOnlyTheConsentedSequencesOfATwoPersonReview() {
+        long workspace = Objects.requireNonNull(course.workspace().getId());
+        long first = Objects.requireNonNull(course.account().getId());
+        var second = data.member(workspace);
+        long other = Objects.requireNonNull(second.getId());
+        decide(first, true, at.minus(10, ChronoUnit.DAYS));
+        decide(other, true, at.minus(10, ChronoUnit.DAYS));
+        Result own = data.result(course, ResultOutcome.NOT_MET, at);
+        Result shared = data.result(forPractice(second), ResultOutcome.MET, at.plusSeconds(30),
+                at.plusSeconds(30), Objects.requireNonNull(own.getItemVersion()));
+        reuse(own, shared);
+
+        var released = release(workspace, Instant.now().plus(30, ChronoUnit.DAYS));
+        var file = mapper.readTree(released.bytes());
+        assertThat(released.keys()).containsOnlyKeys(first, other);
+        assertThat(file.path("results").size()).isEqualTo(2);
+        assertThat(file.path("reviews").size()).isPositive();
+        for (var review : file.path("reviews")) {
+            assertThat(review.propertyNames()).doesNotContain("subjectScope", "subjectParticipants", "usage");
+            for (var run : review.path("practices")) {
+                assertThat(run.propertyNames()).doesNotContain("assignments", "itemsListed", "listingComplete");
+            }
+        }
+    }
+
+    @Test
+    void shouldRefuseOverlappingWindowsEvenAfterClosureButAllowAdjacentAndOtherWorkspaceReleases() {
+        long workspace = Objects.requireNonNull(course.workspace().getId());
+        decide(Objects.requireNonNull(course.account().getId()), true, at.minus(10, ChronoUnit.DAYS));
+        data.result(course, ResultOutcome.NOT_MET, at);
+        Instant useUntil = Instant.now().plus(30, ChronoUnit.DAYS);
+        var released = release(workspace, useUntil);
+        var id = released.disclosure().getId();
+        assertThatThrownBy(() -> release(workspace, useUntil))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("409");
+        write(() -> {
+            recorder.close(id, ResearchDisclosure.Closure.DESTROYED, Objects.requireNonNull(course.account().getId()), Instant.now());
+            return true;
+        });
+
+        var other = data.scenario();
+        decide(Objects.requireNonNull(other.account().getId()), true, at.minus(10, ChronoUnit.DAYS));
+        data.result(other, ResultOutcome.MET, at);
+        release(Objects.requireNonNull(other.workspace().getId()), useUntil);
+
+        Instant original = at;
+        at = original.minus(1, ChronoUnit.DAYS);
+        data.result(forPractice(course.account()), ResultOutcome.MET, at);
+        assertThatThrownBy(() -> release(workspace, useUntil))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("409");
+        at = original.minus(2, ChronoUnit.DAYS);
+        data.result(forPractice(course.account()), ResultOutcome.MET, at);
+        var adjacent = release(workspace, useUntil);
+        assertThat(adjacent.disclosure().getWindowTo()).isEqualTo(released.disclosure().getWindowFrom());
+    }
+
+    @Test
+    void shouldCommitOnlyOneOfTwoConcurrentReleasesOfTheSameWindow() throws Exception {
+        long workspace = Objects.requireNonNull(course.workspace().getId());
+        decide(Objects.requireNonNull(course.account().getId()), true, at.minus(10, ChronoUnit.DAYS));
+        data.result(course, ResultOutcome.NOT_MET, at);
+        var snapshot = snapshot(workspace);
+        Instant useUntil = Instant.now().plus(30, ChronoUnit.DAYS);
+        var first = HeldTransaction.holdIn(new TransactionTemplate(transactions), jdbc, () -> authorize(snapshot, useUntil));
+        var second = CompletableFuture.supplyAsync(() -> authorize(snapshot, useUntil));
+        first.commitAfter(second);
+        assertThatThrownBy(second::join).hasCauseInstanceOf(ResponseStatusException.class).hasMessageContaining("409");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM research_disclosure WHERE workspace_id=?", Long.class, workspace)).isOne();
+    }
+
+    @Test
     void shouldRollBackTheReleaseAuditWithTheDisclosureAndProtectedMapping() {
         long participant = Objects.requireNonNull(course.account().getId());
         long workspace = Objects.requireNonNull(course.workspace().getId());

@@ -192,6 +192,21 @@ class ResearchDatasetAssemblerTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldOmitWholeReviewFiguresAndParticipationLabelsEvenWhenBothPeopleConsent() {
+        var dataset = assemble(key(1)).dataset();
+        assertThat(dataset.participants()).hasSize(2);
+        var file = JsonMapper.builder().build().valueToTree(dataset);
+        assertThat(file.path("reviews").size()).isPositive();
+        for (var reviewRow : file.path("reviews")) {
+            assertThat(reviewRow.propertyNames())
+                    .containsExactlyInAnyOrder("key", "kind", "origin", "status", "orderedDate", "completedDate", "practices");
+            for (var run : reviewRow.path("practices")) {
+                assertThat(run.propertyNames()).containsExactlyInAnyOrder("practice", "practiceVersion", "status", "reason");
+            }
+        }
+    }
+
+    @Test
     void shouldSerializeOnlySafeFieldsWhenTheSnapshotContainsUnsafeReviewEvents() {
         var keys = key(1);
         var projection = ResearchDatasetAssembler.projectReviewEvents(
