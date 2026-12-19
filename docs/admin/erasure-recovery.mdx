@@ -190,6 +190,10 @@ Rules for these kinds:
   Without this field, recovery erases the entire message.
   Earlier versions of the server did not record these edits.
   During an upgrade, check which server processed the edit.
+  If the server recorded no fact, check the restricted incident record before you reopen access.
+  Include any later deletion of the question in the same manifest.
+  If you discover the deletion after replaying the edit, restore the backup again and apply the complete manifest.
+  A second replay on the same database can skip answers once the edit has erased the question.
 - `SLACK_MESSAGE_CHANGED`: a stored message that its author edited or deleted in a monitored Slack channel. `change` is `EDITED` or `DELETED`.
 - `SESSION_REVOKED`: `target` is `ACCOUNT`, `SESSION`, `BROWSER_SESSION`, `TOKEN` or `MCP_GRANT`.
   For `SESSION`, `BROWSER_SESSION`, `TOKEN` and `MCP_GRANT`, give `sessionId`, `browserSessionId`, `tokenId` or `grantId`.
