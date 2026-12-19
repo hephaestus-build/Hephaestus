@@ -18,6 +18,9 @@ public interface RunModelRoutes {
      */
     Optional<ModelRoute> routeForPeople(long workspaceId, RunModelUse use, List<@Nullable Long> people);
 
+    /** Whether any assignment of the workspace for this use is ready, whoever it may serve. */
+    boolean hasReadyModel(long workspaceId, RunModelUse use);
+
     /** Whether a person's choice, not an outage, rules out every ready assignment for this use. */
     boolean choiceExcludesEveryReadyModel(long workspaceId, RunModelUse use, List<@Nullable Long> people);
 

@@ -2152,6 +2152,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         var admission = new ReviewPoolAdmission(
                 jobs,
                 pool.pools(),
+                context.getBean(RunModelAdmission.class),
                 context.getBean(ReviewAssignmentProgress.class),
                 agentRuns,
                 context.getBean(ActiveWorkspaceIds.class),

@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.aimodels.agent.proxy;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -44,6 +45,7 @@ public final class LlmCallPermitsTestFixtures {
         when(pools.poolFor(any(ModelTarget.class))).thenReturn(1L);
         when(pools.poolFor(any(LlmModelResolver.ConnectionRef.class))).thenReturn(1L);
         when(pools.poolLabel(anyLong())).thenReturn("test-pool");
+        when(pools.measurementRoom(anyInt(), any())).thenCallRealMethod();
         when(pools.admissionSpacing()).thenReturn(PERMIT_AGING);
         return pools;
     }

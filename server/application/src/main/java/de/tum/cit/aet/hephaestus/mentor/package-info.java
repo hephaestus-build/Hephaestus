@@ -50,7 +50,6 @@
             "agentruns::runs",
             "agentruns::sandbox",
             "agentruns::stage-telemetry",
-            "aimodels",
             "connections::spi",
             "core::auth-spi",
             "core::authority",

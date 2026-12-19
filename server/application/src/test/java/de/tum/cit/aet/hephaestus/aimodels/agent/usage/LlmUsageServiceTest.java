@@ -7,9 +7,9 @@ import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.aimodels.agent.usage.fx.FxRateLookup;
 import de.tum.cit.aet.hephaestus.core.audit.spi.ConfigAuditPort;
-import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewRunKind;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspacePortFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -65,7 +65,7 @@ class LlmUsageServiceTest extends BaseUnitTest {
                 WorkspacePortFixtures.commands(workspaceRepository),
                 budgetService,
                 mock(ConfigAuditPort.class),
-                mock(ReviewRunKind.class),
+                mock(AgentRuns.class),
                 fxRateLookup);
 
         var report = service.getWorkspaceReport(WORKSPACE_ID, YearMonth.now(ZoneOffset.UTC));

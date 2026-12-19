@@ -2,17 +2,6 @@
 # Uses of a type that an open vertical publishes neither in its root package nor in a named interface (ADR 0188).
 # No change can add an entry, with or without a reason. Remove a line when the use goes away.
 
-# AI Models is open and has no interface with aimodels.agent.catalog.LlmCallLimit yet.
-de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewPoolAdmission -> de.tum.cit.aet.hephaestus.aimodels.agent.catalog.LlmCallLimit x2
-
-# AI Models is open and has no interface with aimodels.agent.catalog.LlmModelResolver$ConnectionRef yet.
-de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewPoolAdmission -> de.tum.cit.aet.hephaestus.aimodels.agent.catalog.LlmModelResolver$ConnectionRef x3
-de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewPoolAdmission$ReviewPass -> de.tum.cit.aet.hephaestus.aimodels.agent.catalog.LlmModelResolver$ConnectionRef x1
-
-# AI Models is open and has no interface with aimodels.agent.proxy.LlmCallPools yet.
-de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewPoolAdmission -> de.tum.cit.aet.hephaestus.aimodels.agent.proxy.LlmCallPools x8
-de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewPoolAdmission$ReviewPass -> de.tum.cit.aet.hephaestus.aimodels.agent.proxy.LlmCallPools x2
-
 # Reviews is open and has no interface with reviews.agent.adapter.EvidenceReceipts$CopyUnavailableException yet.
 de.tum.cit.aet.hephaestus.mentor.agent.composer.WorkPlaceCompositionsAdapter -> de.tum.cit.aet.hephaestus.reviews.agent.adapter.EvidenceReceipts$CopyUnavailableException x6
 de.tum.cit.aet.hephaestus.mentor.agent.handler.PublicHistoryReads -> de.tum.cit.aet.hephaestus.reviews.agent.adapter.EvidenceReceipts$CopyUnavailableException x1
@@ -212,8 +201,6 @@ de.tum.cit.aet.hephaestus.mentor.agent.job.ReviewCompositionResume -> de.tum.cit
 de.tum.cit.aet.hephaestus.mentor.agent.composer.ReviewComposeSandboxKind -> de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobTerminal x3
 
 # Reviews is open and has no interface with reviews.agent.job.ReviewRunKind yet.
-de.tum.cit.aet.hephaestus.aimodels.agent.usage.LlmUsageAdminService -> de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewRunKind x3
-de.tum.cit.aet.hephaestus.aimodels.agent.usage.LlmUsageService -> de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewRunKind x3
 de.tum.cit.aet.hephaestus.mentor.agent.composer.ReviewComposeSandboxKind -> de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewRunKind x1
 de.tum.cit.aet.hephaestus.mentor.agent.gateway.CompositionController -> de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewRunKind x1
 de.tum.cit.aet.hephaestus.mentor.agent.handler.CompositionAdmissions -> de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewRunKind x1

@@ -54,7 +54,7 @@ Check the actual grant, scope and destination again at use. An advertised operat
 A tool can supply selected evidence without a connection or a writer.
 The Mentor holds its rows, its rules and the code that hosts its runs. This replaces the split of ADR 0138 rule 3.
 Two parts of that rule still hold. The Mentor never names a provider adapter, and only the modules that `MentoringModules` lists may depend on it.
-The Mentor shares a cycle with AI Models and Reviews until these two modules close.
+The Mentor shares a cycle with Reviews until Reviews closes.
 Keep one database and the migration history. Move one operation with its callers, failure tests and guard.
 
 ## Consequences

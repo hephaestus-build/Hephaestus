@@ -57,7 +57,7 @@ class ArchitectureTest extends HephaestusArchitectureTest {
          * as in Spring Modulith's own check.
          *
          * <p>So this rule does not yet separate Workspaces, Work, Connections and Delivery from the integration
-         * modules, and it does not see Agent Runs, AI Models and Reviews. Each owner leaves the slice or
+         * modules, and it does not see Reviews. Each owner leaves the slice or
          * {@code open-modules.txt} when its cut lands.
          *
          * <p>No frozen baseline — the rule fails on any NEW cycle that pulls an independent module into the platform

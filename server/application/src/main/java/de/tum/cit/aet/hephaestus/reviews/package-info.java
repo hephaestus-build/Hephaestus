@@ -1,10 +1,9 @@
 /**
  * Admission, findings and trial results.
  *
- * <p>Open while it shares a cycle with AI Models and Mentor (ADR 0188).
+ * <p>Open while it shares a cycle with Mentor (ADR 0188).
  *
- * <p>The target map of ADR 0188 has no dependency on AI Models, Delivery and Mentor. Remove these grants with their
- * last callers.
+ * <p>The target map of ADR 0188 has no dependency on Delivery and Mentor. Remove these grants with their last callers.
  */
 @org.springframework.modulith.ApplicationModule(
         displayName = "Reviews",
@@ -26,7 +25,6 @@
             "agentruns::run-call",
             "agentruns::run-model",
             "agentruns::spi",
-            "aimodels",
             "core",
             "core::authority",
             "core::config-audit-spi",

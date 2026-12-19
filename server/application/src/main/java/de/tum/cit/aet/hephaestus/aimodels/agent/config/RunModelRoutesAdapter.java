@@ -35,6 +35,11 @@ class RunModelRoutesAdapter implements RunModelRoutes {
     }
 
     @Override
+    public boolean hasReadyModel(long workspaceId, RunModelUse use) {
+        return routing.hasReadyModel(workspaceId, purpose(use));
+    }
+
+    @Override
     public boolean choiceExcludesEveryReadyModel(long workspaceId, RunModelUse use, List<@Nullable Long> people) {
         return routing.choiceExcludesEveryReadyModel(workspaceId, purpose(use), people);
     }

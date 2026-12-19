@@ -414,15 +414,6 @@ public class ReviewRunKind implements AgentRunHandler {
         return new Continued(next);
     }
 
-    /**
-     * Offers the workspace's jobs that its budget held at once, so a raised cap takes effect on the next claim rather
-     * than up to an hour later. A job released under a lowered cap is held again at its next claim.
-     */
-    @Transactional(propagation = Propagation.MANDATORY)
-    public void releaseBudgetHolds(long workspaceId) {
-        runs.releaseHolds(workspaceId, AgentRunHold.BUDGET);
-    }
-
     private Counter compositionUnconfirmed(AgentRunStopReason reason) {
         return Counter.builder(AgentMetrics.AGENT_JOB_COMPOSITION_STOPPED)
                 .description("Admitted reviews whose runs ended before they confirmed each destination")

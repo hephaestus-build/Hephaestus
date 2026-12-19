@@ -1,5 +1,7 @@
-package de.tum.cit.aet.hephaestus.aimodels.agent.config;
+package de.tum.cit.aet.hephaestus.mentor.agent.adapter;
 
+import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelRoutes;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUse;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonProcessingSuppression;
 import de.tum.cit.aet.hephaestus.mentor.agent.conversation.turn.ConversationAdmission;
 import de.tum.cit.aet.hephaestus.mentor.agent.conversation.turn.ConversationRefusal;
@@ -24,7 +26,7 @@ class MemberAiReadinessAdapter implements MemberAiReadiness {
     private final ConversationAdmission admission;
     private final PersonProcessingSuppression suppression;
     private final MemberAiPreferences preferences;
-    private final MemberAiRoutingAdapter routing;
+    private final RunModelRoutes routes;
 
     @Override
     public Optional<AiRefusalReason> conversationRefusal(long workspaceId, long accountId) {
@@ -36,7 +38,7 @@ class MemberAiReadinessAdapter implements MemberAiReadiness {
     public Optional<AiRefusalReason> practiceReviewRefusal(long workspaceId, long accountId) {
         if (suppression.isAccountSuppressed(accountId)) return Optional.of(AiRefusalReason.PERSON_ERASED);
         if (!preferences.forDeveloper(accountId).permitsAi()) return Optional.of(AiRefusalReason.NO_AI);
-        if (routing.bindingForPeople(workspaceId, ModelPurpose.PRACTICE_REVIEW, List.<@Nullable Long>of(accountId))
+        if (routes.routeForPeople(workspaceId, RunModelUse.PRACTICE_REVIEW, List.<@Nullable Long>of(accountId))
                 .isEmpty()) return Optional.of(AiRefusalReason.UNAVAILABLE);
         return Optional.empty();
     }
