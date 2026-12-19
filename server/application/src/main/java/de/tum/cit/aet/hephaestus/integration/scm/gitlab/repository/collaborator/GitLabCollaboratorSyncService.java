@@ -80,6 +80,7 @@ public class GitLabCollaboratorSyncService {
     private final TransactionTemplate transactionTemplate;
     private final GitLabWorkspaceLinkService workspaceLinkService;
     private final GitLabProjectAdmission admission;
+    private final GitLabProjectUsersClient projectUsers;
 
     public GitLabCollaboratorSyncService(
             RepositoryCollaboratorRepository collaboratorRepository,
@@ -90,7 +91,8 @@ public class GitLabCollaboratorSyncService {
             GitLabProperties gitLabProperties,
             TransactionTemplate transactionTemplate,
             GitLabWorkspaceLinkService workspaceLinkService,
-            GitLabProjectAdmission admission) {
+            GitLabProjectAdmission admission,
+            GitLabProjectUsersClient projectUsers) {
         this.collaboratorRepository = collaboratorRepository;
         this.observations = observations;
         this.graphQlClientProvider = graphQlClientProvider;
@@ -100,6 +102,7 @@ public class GitLabCollaboratorSyncService {
         this.transactionTemplate = transactionTemplate;
         this.workspaceLinkService = workspaceLinkService;
         this.admission = admission;
+        this.projectUsers = projectUsers;
     }
 
     /**
@@ -219,8 +222,9 @@ public class GitLabCollaboratorSyncService {
     /**
      * Who reads the work of a private project, also through an invited group, as the scope's own credential sees it. It
      * names people by GitLab's user id only: an invited group's member is no collaborator, and so joins no team, and
-     * gets no mirrored profile. A refusal is an answer, not a listing that stopped, so it ends what an earlier listing
-     * proved. Only reads.
+     * gets no mirrored profile. A listed member counts only if GitLab also lets that person open the project
+     * ({@link GitLabProjectUsersClient}). A refusal is an answer, not a listing that stopped, so it ends what an earlier
+     * listing proved. Only reads.
      *
      * @throws InterruptedException when the read was interrupted while waiting for the rate limit
      */
@@ -228,13 +232,17 @@ public class GitLabCollaboratorSyncService {
             throws InterruptedException {
         var readingWork = RepositoryCollaborator.Permission.readingWork(IdentityProviderType.GITLAB);
         try {
+            // Read before the members: GitLab lists a member with the role that the project grants only once it has
+            // computed the person's access, and with the role in the invited group until then.
+            Set<Long> withAccess = projectUsers.list(scopeId, projectNativeId);
             return switch (readProjectMembers(scopeId, projectPath, READER_RELATIONS)) {
                 // A project now at this path is another project: its readers prove nothing about this one.
-                case MemberListing.Complete(var listing) when Objects.equals(
-                        listing.projectNativeId(), projectNativeId) ->
+                case MemberListing.Complete(var listing)
+                when Objects.equals(listing.projectNativeId(), projectNativeId) ->
                     new ReaderListing.Listed(listing.members().stream()
                             .filter(member -> readingWork.contains(member.permission()))
                             .map(member -> extractNumericId(member.globalId()))
+                            .filter(withAccess::contains)
                             .collect(Collectors.toSet()));
                 case MemberListing.Complete _, MemberListing.Incomplete _ ->
                     new ReaderListing.Stopped(ProofReason.LISTING_INCOMPLETE);
@@ -242,6 +250,14 @@ public class GitLabCollaboratorSyncService {
             };
         } catch (ProviderReply.ThrottleException throttle) {
             return new ReaderListing.Stopped(ProofReason.RATE_LIMITED);
+        } catch (RuntimeException failure) {
+            log.warn(
+                    "Stopped listing the readers of a project: projectPath={}, error={}",
+                    sanitizeForLog(projectPath),
+                    failure.getClass().getSimpleName());
+            return refused(failure)
+                    ? new ReaderListing.NotListable()
+                    : new ReaderListing.Stopped(ProofReason.LISTING_INCOMPLETE);
         }
     }
 
@@ -372,8 +388,7 @@ public class GitLabCollaboratorSyncService {
             throw e;
         } catch (Exception e) {
             log.warn("Collaborator sync failed: projectPath={}", safeProjectPath, e);
-            var refusal = ProviderReply.refusalOf(e);
-            if (refusal != null && refuses(ProviderReply.signalOf(refusal))) return new MemberListing.Refused();
+            if (refused(e)) return new MemberListing.Refused();
         }
         return new MemberListing.Incomplete();
     }
@@ -388,6 +403,11 @@ public class GitLabCollaboratorSyncService {
                         && response.getErrors().stream()
                                 .allMatch(error -> RESOURCE_ACCESS_ERROR.equals(error.getMessage())))
                 || (!hasMembers(response) && refuses(ProviderReply.graphQlSignal(response, null, error -> false)));
+    }
+
+    private static boolean refused(Exception failure) {
+        var refusal = ProviderReply.refusalOf(failure);
+        return refusal != null && refuses(ProviderReply.signalOf(refusal));
     }
 
     private static boolean hasMembers(ClientGraphQlResponse response) {

@@ -160,6 +160,9 @@ Hephaestus reads the list at each sync with the token of the workspace.
   If not, GitLab can leave out the members of an invited private group, and Hephaestus cannot confirm them.
   A group access token is a member of each project in its group.
 - A person needs the Reporter role or higher. A Guest cannot read code.
+- A person who only asked to join a group does not count. GitLab must have given the person access to the project.
+- The list does not name the members of a group that is shared with the invited group.
+  GitLab gives these people access, but Hephaestus cannot confirm them.
 
 If a listing fails, for example on a timeout, the last complete list counts for up to 48 hours.
 A person who lost access in that time stays confirmed until the next complete list or the end of the 48 hours.
