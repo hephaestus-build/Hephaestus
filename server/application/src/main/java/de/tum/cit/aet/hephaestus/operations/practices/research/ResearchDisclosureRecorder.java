@@ -64,7 +64,7 @@ class ResearchDisclosureRecorder {
             Instant windowTo,
             Instant useUntil,
             String contentSha256,
-            ResearchDataset.Counts counts) {}
+            ResearchDatasetAssembler.ReceiptCounts receiptCounts) {}
 
     /**
      * The authorisation cut. The participants' account rows are share-locked first, as every consent
@@ -112,11 +112,11 @@ class ResearchDisclosureRecorder {
                 .createdByAccountId(adminId)
                 .createdAt(now)
                 .contentSha256(release.contentSha256())
-                .participantCount(release.counts().participants())
-                .resultCount(release.counts().results())
-                .problemCount(release.counts().problems())
-                .feedbackCount(release.counts().feedback())
-                .feedbackExcludedCount(release.counts().feedbackExcludedIncompleteBasis())
+                .participantCount(release.receiptCounts().participants())
+                .resultCount(release.receiptCounts().results())
+                .problemCount(release.receiptCounts().problems())
+                .feedbackCount(release.receiptCounts().feedback())
+                .feedbackExcludedCount(release.receiptCounts().feedbackExcluded())
                 .useUntil(release.useUntil())
                 .build());
         List<ResearchDisclosureSubject> rows = new ArrayList<>();
@@ -129,14 +129,7 @@ class ResearchDisclosureRecorder {
         subjects.saveAll(rows);
         subjects.flush();
         boolean audited = audit.recordRelease(
-                adminId,
-                release.workspaceId(),
-                release.datasetId(),
-                ResearchDataset.VERSION,
-                new ResearchDisclosureAudit.Counts(
-                        release.counts().participants(),
-                        release.counts().results(),
-                        release.counts().feedback()));
+                adminId, release.workspaceId(), release.datasetId(), ResearchDataset.VERSION, research.minPeople());
         if (!audited) {
             throw new ResponseStatusException(
                     HttpStatus.SERVICE_UNAVAILABLE, "The release could not be audited. Nothing was released.");

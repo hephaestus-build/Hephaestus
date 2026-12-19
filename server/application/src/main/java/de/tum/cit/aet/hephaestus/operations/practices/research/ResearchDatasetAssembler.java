@@ -57,8 +57,20 @@ final class ResearchDatasetAssembler {
      * @param labelledBy accounts outside the participants whose grants a released review's scope label relies on:
      *     every developer of a review labelled {@code ATTRIBUTION_UNKNOWN} or {@code ASSIGNMENTS_NOT_RECORDED} had a
      *     grant. The release re-checks them with the participants, but they get no key.
+     * @param receiptCounts exact counts for the receipt row only, never the file, the audit or the console
      */
-    record Assembled(ResearchDataset dataset, Map<Long, String> participantKeys, Set<Long> labelledBy) {}
+    record Assembled(
+            ResearchDataset dataset,
+            Map<Long, String> participantKeys,
+            Set<Long> labelledBy,
+            ReceiptCounts receiptCounts) {}
+
+    /**
+     * Exact counts for the receipt row, whose columns require them. No route, page, file or audit entry shows them. A
+     * left-out piece of feedback counts only when the person it is for is a participant, whose grant the release
+     * re-checks.
+     */
+    record ReceiptCounts(int participants, int results, int problems, int feedback, int feedbackExcluded) {}
 
     enum ReviewDisclosure {
         SAFE,
@@ -202,8 +214,6 @@ final class ResearchDatasetAssembler {
 
         Map<Long, String> participantKeys = new TreeMap<>();
         for (Long account : participants) participantKeys.put(account, keys.key(Kind.PARTICIPANT, account));
-        // Participants only: see ResearchDataset.Counts.
-        int excluded = (int) excludedFor.stream().filter(participants::contains).count();
 
         // Practices and versions: a slug is named only if the exporting bundle carries it, and content
         // only where the version's review digest equals that bundle's.
@@ -354,12 +364,6 @@ final class ResearchDatasetAssembler {
                 snapshot.cutoff().toString(),
                 day(useUntil),
                 ResearchDataset.LIMITATIONS,
-                new ResearchDataset.Counts(
-                        participantKeys.size(),
-                        resultRecords.size(),
-                        problemRecords.size(),
-                        feedbackRecords.size(),
-                        excluded),
                 sortedBy(
                         participantKeys.values().stream()
                                 .map(ResearchDataset.Participant::new)
@@ -373,7 +377,10 @@ final class ResearchDatasetAssembler {
                 sortedBy(resultRecords, ResearchDataset.Result::key),
                 sortedBy(problemRecords, ResearchDataset.Problem::key),
                 sortedBy(feedbackRecords, ResearchDataset.Feedback::key));
-        return new Assembled(dataset, Map.copyOf(participantKeys), Set.copyOf(labelledBy));
+        var receiptCounts = new ReceiptCounts(
+                participantKeys.size(), resultRecords.size(), problemRecords.size(), feedbackRecords.size(), (int)
+                        excludedFor.stream().filter(participants::contains).count());
+        return new Assembled(dataset, Map.copyOf(participantKeys), Set.copyOf(labelledBy), receiptCounts);
     }
 
     /** Derived from the identities actually recorded, not from the evidence-version number alone. */

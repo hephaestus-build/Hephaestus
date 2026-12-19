@@ -18,12 +18,12 @@ public class ResearchDisclosureAuditAdapter implements ResearchDisclosureAudit {
 
     @Override
     public boolean recordRelease(
-            long actingAccountId, long workspaceId, UUID disclosureId, int schemaVersion, Counts counts) {
+            long actingAccountId, long workspaceId, UUID disclosureId, int schemaVersion, int minimumParticipants) {
         return authEventLogger
                 .event(AuthEvent.EventType.RESEARCH_DATASET_RELEASED, AuthEvent.Result.SUCCESS)
                 .actingAccount(actingAccountId)
                 .workspace(workspaceId)
-                .details(releaseDetails(disclosureId, schemaVersion, counts))
+                .details(releaseDetails(disclosureId, schemaVersion, minimumParticipants))
                 .recordInCurrentTransaction();
     }
 
@@ -43,10 +43,9 @@ public class ResearchDisclosureAuditAdapter implements ResearchDisclosureAudit {
     }
 
     // Only a UUID, integers and a closed vocabulary go in, so no escaping is needed.
-    static String releaseDetails(UUID disclosureId, int schemaVersion, Counts counts) {
-        return "{\"disclosureId\":\"" + disclosureId + "\",\"schemaVersion\":" + schemaVersion + ",\"participants\":"
-                + counts.participants() + ",\"results\":" + counts.results() + ",\"feedback\":" + counts.feedback()
-                + "}";
+    static String releaseDetails(UUID disclosureId, int schemaVersion, int minimumParticipants) {
+        return "{\"disclosureId\":\"" + disclosureId + "\",\"schemaVersion\":" + schemaVersion
+                + ",\"minimumParticipants\":" + minimumParticipants + "}";
     }
 
     static String removalDetails(UUID disclosureId, int removedParticipants, @Nullable String closure) {

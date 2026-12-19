@@ -105,13 +105,7 @@ public class ResearchDisclosureService {
         byte[] content = mapper.writeValueAsBytes(assembled.dataset());
         recorder.authorize(
                 new ResearchDisclosureRecorder.Release(
-                        datasetId,
-                        workspaceId,
-                        from,
-                        to,
-                        useUntil,
-                        sha256(content),
-                        assembled.dataset().counts()),
+                        datasetId, workspaceId, from, to, useUntil, sha256(content), assembled.receiptCounts()),
                 snapshot,
                 assembled.participantKeys(),
                 assembled.labelledBy(),

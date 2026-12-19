@@ -207,7 +207,7 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
                         at.plus(1, ChronoUnit.DAYS),
                         useUntil,
                         ResearchDisclosureService.sha256(bytes),
-                        assembled.dataset().counts()),
+                        assembled.receiptCounts()),
                 snapshot,
                 assembled.participantKeys(),
                 assembled.labelledBy(),

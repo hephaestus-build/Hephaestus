@@ -11,13 +11,6 @@ const releaseHeader = z.object({
 	classification: z.literal("PSEUDONYMOUS_PERSONAL_DATA"),
 	window: z.object({ from: z.iso.date(), to: z.iso.date() }),
 	useUntil: z.iso.date(),
-	counts: z.object({
-		participants: z.number().int().nonnegative(),
-		results: z.number().int().nonnegative(),
-		problems: z.number().int().nonnegative(),
-		feedback: z.number().int().nonnegative(),
-		feedbackExcludedIncompleteBasis: z.number().int().nonnegative(),
-	}),
 });
 
 export type ResearchReleaseReceipt = z.infer<typeof releaseHeader>;
