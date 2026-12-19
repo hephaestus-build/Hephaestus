@@ -10068,7 +10068,7 @@ export type UpdateLlmModelSharingRequest = {
 
 export type UpdateLoginProviderRequest = {
 	/**
-	 * Omit to keep it. The issuer of an OpenID Connect provider cannot change.
+	 * Omit this field. The address of a saved login provider cannot change.
 	 */
 	baseUrl?: string;
 	clientId?: string;

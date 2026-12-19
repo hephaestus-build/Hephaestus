@@ -21758,7 +21758,7 @@ export const UpdateLoginProviderRequestSchema = {
 	properties: {
 		baseUrl: {
 			type: "string",
-			description: "Omit to keep it. The issuer of an OpenID Connect provider cannot change.",
+			description: "Omit this field. The address of a saved login provider cannot change.",
 		},
 		clientId: {
 			type: "string",
