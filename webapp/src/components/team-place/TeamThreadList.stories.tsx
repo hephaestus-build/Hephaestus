@@ -67,10 +67,11 @@ export const Error = meta.story({
 	},
 });
 
+/** The title sits right under the page's own, so the outline skips no level. */
 export const Empty = meta.story({
 	args: { state: { status: "ready", threads: [] } },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("heading", { name: "No reviews yet" })).toBeVisible();
+		await expect(canvas.getByRole("heading", { level: 2, name: "No reviews yet" })).toBeVisible();
 	},
 });
 
