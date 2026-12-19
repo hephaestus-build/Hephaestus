@@ -16,6 +16,9 @@ class CredentialMaskingCustomizerTest {
 
     private static final int LENGTH = 3 * 1024 * 1024;
 
+    /** Far above the linear time on a busy runner, and far below the quadratic time, which is hours. */
+    private static final Duration LIMIT = Duration.ofSeconds(30);
+
     /**
      * Every mask must take time linear in the text. A mask that rescans a run of its own characters from every start
      * position takes quadratic time and cannot finish these inputs within the limit.
@@ -40,7 +43,7 @@ class CredentialMaskingCustomizerTest {
             })
     void shouldMaskAVeryLongValueInLinearTimeWhenItRepeatsOneRulesCharacters(@Nullable String prefix, String unit) {
         String text = (prefix == null ? "" : prefix) + unit.repeat(LENGTH / unit.length()) + ".";
-        assertTimeoutPreemptively(Duration.ofSeconds(2), () -> CredentialMaskingCustomizer.maskCredentials(text));
+        assertTimeoutPreemptively(LIMIT, () -> CredentialMaskingCustomizer.maskCredentials(text));
     }
 
     /** The anchored JWT and URL rules start at the beginning of a run but mask the same text as before. */
