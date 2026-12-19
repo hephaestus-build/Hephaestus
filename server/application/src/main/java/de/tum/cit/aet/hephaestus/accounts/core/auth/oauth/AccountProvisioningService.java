@@ -16,6 +16,8 @@ import de.tum.cit.aet.hephaestus.core.event.RoleChangedEvent;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
 import java.time.Clock;
 import java.util.List;
 import java.util.Map;
@@ -52,6 +54,9 @@ public class AccountProvisioningService {
     private final PersonDataWriteFence writeFence;
     private final PeopleRegistryService people;
     private final AuthProperties auth;
+
+    @PersistenceContext
+    private @Nullable EntityManager entityManager;
 
     public AccountProvisioningService(
             AccountRepository accountRepository,
@@ -264,7 +269,10 @@ public class AccountProvisioningService {
                 throw new OAuth2AuthenticationException("identity_processing_suppressed");
             }
             requireActiveAccountForWrite(accountId);
+            // The account was read before its row was locked, and another sign-in can have changed it since.
+            Objects.requireNonNull(entityManager).refresh(account);
             identityRepository.touchLastLogin(link.getId(), clock.instant());
+            if (linkingAccountId == null) saveVerifiedEmail(account, registrationId, principal);
             log.info("auth.success: returning login provider={} accountId={}", registrationId, accountId);
             boolean linkedAuthority = absorbed || (linkingAccountId != null && reactivated);
             if (linkedAuthority) publishIdentityLinked(accountId);
@@ -318,6 +326,26 @@ public class AccountProvisioningService {
                     registrationId);
         }
         return new ProvisionResult(result, null);
+    }
+
+    /**
+     * A member sync creates an account without an address, so the sign-in that finds the account adds it. An address
+     * that was saved unverified becomes verified when the provider verifies exactly that one. No other address replaces
+     * it. Linking an identity is no source of contact data.
+     */
+    private void saveVerifiedEmail(Account account, String registrationId, OAuth2User principal) {
+        if (account.getPrimaryEmailVerifiedAt() != null) return;
+        var resolved = verifiedEmailResolver.resolve(registrationId, principal);
+        String email = resolved.email();
+        if (email == null || !resolved.verified()) return;
+        String stored = account.getPrimaryEmail();
+        if (stored != null && !stored.equals(email)) return;
+        accountRepository.lockContactEmail(email);
+        // Only one account can have an address. The person signs in without it when another account does.
+        if (stored == null && accountRepository.existsByPrimaryEmailIgnoreCase(email)) return;
+        account.setPrimaryEmail(email);
+        account.setPrimaryEmailVerifiedAt(clock.instant());
+        accountRepository.save(account);
     }
 
     /**
