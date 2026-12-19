@@ -24,6 +24,16 @@
 					"alias": ["{{reason}}"],
 					"showLegend": true,
 					"width": 6
+				},
+				{
+					"title": "Results withheld for a capture gap, per day",
+					"description": "By the source that the capture did not hold whole, and what it left out.",
+					"expr": [
+						"sum by (source, gap) (increase(practice_result_source_gaps_total{job=\"hephaestus\"}[1d]))"
+					],
+					"alias": ["{{source}} {{gap}}"],
+					"showLegend": true,
+					"width": 6
 				}
 			]
 		},

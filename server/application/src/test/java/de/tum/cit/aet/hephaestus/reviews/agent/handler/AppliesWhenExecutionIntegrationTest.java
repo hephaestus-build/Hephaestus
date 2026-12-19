@@ -68,6 +68,7 @@ import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.reviews.agent.job.ScriptRunRepository;
 import de.tum.cit.aet.hephaestus.reviews.agent.runtime.PiResultParser;
 import de.tum.cit.aet.hephaestus.reviews.integration.core.spi.CandidateRefusal;
+import de.tum.cit.aet.hephaestus.reviews.practices.metrics.SourceGapMeters;
 import de.tum.cit.aet.hephaestus.reviews.practices.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.practices.review.AbstractResultAdmissionIntegrationTest;
 import de.tum.cit.aet.hephaestus.reviews.practices.review.ReviewAdmissionData;
@@ -520,7 +521,8 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
                                     mapper,
                                     catalogs,
                                     members,
-                                    descriptors))
+                                    descriptors),
+                            new SourceGapMeters(meters))
                     .seal(job, List.of());
         }
         assertThat(results.findByWorkspaceIdAndReviewIdOrderByRecordedAtAscIdAsc(
@@ -606,7 +608,8 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
                         reads,
                         mapper,
                         new ReviewOutputService(
-                                mock(CandidateEvidenceVerifier.class), store, mapper, catalogs, members, descriptors));
+                                mock(CandidateEvidenceVerifier.class), store, mapper, catalogs, members, descriptors),
+                        new SourceGapMeters(meters));
                 var receipt = output.seal(job, List.of());
                 assertThat(receipt.withheldItems()).isEmpty();
                 assertThat(receipt.resultIds()).hasSize(1);
@@ -691,7 +694,8 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
                     reads,
                     mapper,
                     new ReviewOutputService(
-                            mock(CandidateEvidenceVerifier.class), store, mapper, catalogs, members, descriptors));
+                            mock(CandidateEvidenceVerifier.class), store, mapper, catalogs, members, descriptors),
+                        new SourceGapMeters(meters));
             var receipt = output.seal(job, List.of());
             ((ObjectNode) Objects.requireNonNull(job.getCapture())).set("admission", mapper.valueToTree(receipt));
         }

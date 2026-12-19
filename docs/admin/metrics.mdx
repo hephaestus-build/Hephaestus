@@ -168,6 +168,7 @@ A server that stops between the commit and the count loses that count.
 | --- | --- | --- | --- |
 | `practice_review_ended_total` | Counter | `kind`, `status`, `reason` | Reviews that ended |
 | `practice_review_items_ended_total` | Counter | `kind`, `state`, `reason` | The items of the reviews that ended, by their last state |
+| `practice_result_source_gaps_total` | Counter | `item`, `source`, `gap`, `declared` | Results that admission withheld because the capture left out part of a source that the result speaks for |
 
 `kind` is `item` or `scan`.
 `status` is `complete`, `partial`, `failed` or `cancelled`.
@@ -188,6 +189,34 @@ The `review.stop_reason` and `review_item.reason` columns keep the same reasons 
 The server registers each status and stop reason of `practice_review_ended_total` at zero when it starts.
 Thus, `increase()` also counts the first end after a start.
 An item series starts with its first count, so `increase()` does not count the first items of a new state and reason after a start.
+
+### Results withheld for a capture gap
+
+`practice_result_source_gaps_total` splits the withheld reason `source_unavailable` by the gap that caused it.
+The server counts a result when its attempt records it as withheld. It does not count trials.
+
+- `item` is the kind of the reviewed item, for example `scm.pull_request`.
+- `source` is the source that the capture did not hold whole, for example `scm.pull-request.core`.
+- `gap` is the limitation code of the capture in lowercase, for example `retained_body_unknown` or `changed_file_not_captured`. It is `none` when the capture is partial without a code. A code that is not a constant name counts as `other`.
+- `declared` is `true` if the practice declares the source, else `false`.
+
+A result whose capture names two codes counts once for each code.
+Thus, the sum over `gap` can be higher than the number of withheld results.
+A result that cites text the capture never held also has the reason `source_unavailable`. It names no gap, so this counter does not count it.
+A series starts with its first count, so `increase()` does not count the first result of a new series.
+
+A practice is not a label, because each workspace can add practices.
+To compare practices, read the database. The recorded message names the source and the codes, and no text of the work:
+
+```sql
+SELECT i.workspace_id, p.slug, i.detail ->> 'withholdingMessage' AS message, count(*) AS results
+FROM review_item i
+JOIN practice p ON p.workspace_id = i.workspace_id AND p.id = i.practice_id
+WHERE i.state = 'WITHHELD' AND i.reason = 'source_unavailable'
+  AND i.attempted_at > now() - interval '7 days'
+GROUP BY i.workspace_id, p.slug, message
+ORDER BY results DESC;
+```
 
 ## Feedback readback metric
 
