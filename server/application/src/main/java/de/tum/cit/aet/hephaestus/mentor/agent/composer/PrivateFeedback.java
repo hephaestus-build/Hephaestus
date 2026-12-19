@@ -5,15 +5,14 @@ import static de.tum.cit.aet.hephaestus.mentor.agent.composer.Js.listOf;
 import static de.tum.cit.aet.hephaestus.mentor.agent.composer.Js.string;
 
 import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
+import de.tum.cit.aet.hephaestus.mentor.practices.spi.PracticePageCards;
 import java.nio.charset.StandardCharsets;
-import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -1124,11 +1123,13 @@ final class PrivateFeedback {
             if (evidenceError != null) return evidenceError;
             var named = Evidence.named(results);
             if (piece.destination().equals("PRACTICE_PAGE")
-                    && piece.basedOn().stream()
-                            .anyMatch(id -> !Objects.requireNonNull(named.get(id))
-                                    .result()
-                                    .practiceSlug()
-                                    .equals(piece.practiceSlug())))
+                    && !PracticePageCards.addressesOnePractice(
+                            piece.practiceSlug(),
+                            piece.basedOn().stream()
+                                    .map(id -> Objects.requireNonNull(named.get(id))
+                                            .result()
+                                            .practiceSlug())
+                                    .toList()))
                 return "A PRACTICE_PAGE card addresses one practice; basedOn must name only that practice's NOT_MET results or problems. Skipped.";
             if (piece.action().equals("WITHHOLD")) return validateWithhold(piece, named);
             if (piece.title() == null || Js.blank(piece.title()))
@@ -1160,24 +1161,22 @@ final class PrivateFeedback {
             if (piece.nextStep() == null || Js.blank(piece.nextStep()))
                 return piece.destination() + " needs a nextStep; skipped.";
             if (piece.body() == null || Js.blank(piece.body())) return "PRACTICE_PAGE needs a body; skipped.";
-            String normalizedBody = normalizeQuotedText(piece.body());
-            boolean repeats = piece.basedOn().stream().anyMatch(id -> {
+            var quotes = new ArrayList<String>();
+            piece.basedOn().forEach(id -> {
                 var entry = named.get(id);
-                if (entry == null) return false;
+                if (entry == null) return;
                 var result = admission.results().stream()
                         .filter(candidate -> Evidence.text(candidate.path("resultId"))
                                 .equals(entry.ref().resultId()))
                         .findFirst()
                         .orElse(null);
-                if (result == null) return false;
+                if (result == null) return;
                 var citations = new ArrayList<>(listOf(result.path("citations")));
                 listOf(result.path("problems")).forEach(problem -> citations.addAll(listOf(problem.path("citations"))));
-                return citations.stream().anyMatch(citation -> {
-                    String quote = normalizeQuotedText(Objects.requireNonNullElse(string(citation.path("quote")), ""));
-                    return quote.length() >= 12 && normalizedBody.contains(quote);
-                });
+                citations.forEach(
+                        citation -> quotes.add(Objects.requireNonNullElse(string(citation.path("quote")), "")));
             });
-            return repeats
+            return PracticePageCards.copiesCurrentQuote(piece.body(), quotes)
                     ? "PRACTICE_PAGE describes a pattern across items; do not copy a current item quote into it. Skipped."
                     : null;
         }
@@ -1225,13 +1224,5 @@ final class PrivateFeedback {
                         + " for every supported practice on this destination; skipped.";
             return null;
         }
-    }
-
-    private static String normalizeQuotedText(String value) {
-        return Js.trim(Normalizer.normalize(value, Normalizer.Form.NFKC)
-                        .replaceAll("[“”„‟]", "\"")
-                        .replaceAll("[‘’‚‛]", "'")
-                        .replaceAll("(?U)\\s+", " "))
-                .toLowerCase(Locale.ROOT);
     }
 }

@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.mentor.agent.handler.composition;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import de.tum.cit.aet.hephaestus.delivery.integration.core.spi.CopyForm;
+import de.tum.cit.aet.hephaestus.mentor.practices.spi.PracticePageCards;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.work.integration.core.spi.CopyCapability;
@@ -40,7 +41,8 @@ public final class FeedbackCompositionInputs {
                 selected.containsKey(FeedbackDestination.ON_WORK) && copyCapabilities.contains(CopyCapability.LINE_NOTE)
                         ? List.of(CopyForm.FILE_NOTE, CopyForm.LINE_NOTE)
                         : List.<CopyForm>of();
-        return Optional.of(mapper.writeValueAsBytes(new Request(3, selected, 2, forms)));
+        return Optional.of(
+                mapper.writeValueAsBytes(new Request(3, selected, PracticePageCards.MIN_DISTINCT_ITEMS, forms)));
     }
 
     private record DestinationBounds(int maxPieces) {}

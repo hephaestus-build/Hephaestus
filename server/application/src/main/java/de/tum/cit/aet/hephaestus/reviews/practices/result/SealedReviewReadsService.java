@@ -49,11 +49,7 @@ public class SealedReviewReadsService implements SealedReviewReads {
                 .filter(Result::isAdmissibleProof)
                 .toList();
         if (linked.isEmpty()) return List.of();
-        // An active erasure deletes a frozen result in a later step than the rows that name its people (#5223).
-        // Until then no team packet reads it, so one frozen result voids the review, as an ended version does.
-        if (!suppression
-                .suppressedResults(linked.stream().map(Result::getId).toList())
-                .isEmpty()) return List.of();
+        if (erased(workspaceId, linked)) return List.of();
         var itemRows = items.findAll(
                 workspaceId, linked.stream().map(Result::getItemId).distinct().toList());
         Map<UUID, SubmittedVersions.Ref> refs = new HashMap<>();
@@ -95,6 +91,41 @@ public class SealedReviewReadsService implements SealedReviewReads {
                         result.getRecordedAt(),
                         identities.getOrDefault(result.getId(), Map.of()),
                         places.getOrDefault(result.getId(), List.of())))
+                .toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<AdmittedResultSnapshot> forOwner(long workspaceId, UUID reviewId, long accountId) {
+        var owned = results.findOfOwnerReview(workspaceId, reviewId, accountId).stream()
+                .filter(Result::isAdmissibleProof)
+                .toList();
+        if (owned.isEmpty()) return List.of();
+        if (erased(workspaceId, owned)) return List.of();
+        var itemRows = items.findAllIndexed(
+                workspaceId, owned.stream().map(Result::getItemId).distinct().toList());
+        if (owned.stream().anyMatch(result -> {
+            var item = itemRows.get(result.getItemId());
+            return item == null || item.removed();
+        })) return List.of();
+        return snapshots(workspaceId, owned);
+    }
+
+    /**
+     * Whether an erasure froze or already deleted one of the rows, which voids the review as an ended version does. An
+     * active erasure deletes a frozen result in a later step than the rows that name its people (#5223). One that
+     * completed after the rows were read has cleared its selection (#5649), so the rows are looked up again after it.
+     */
+    private boolean erased(long workspaceId, List<Result> rows) {
+        var ids = rows.stream().map(Result::getId).toList();
+        return !suppression.suppressedResults(ids).isEmpty()
+                || results.findStoredIds(workspaceId, ids).size() != ids.size();
+    }
+
+    private List<AdmittedResultSnapshot> snapshots(long workspaceId, List<Result> rows) {
+        var snapshots = proof.snapshots(workspaceId, rows);
+        return rows.stream()
+                .map(result -> Objects.requireNonNull(snapshots.get(result.getId())))
                 .toList();
     }
 
