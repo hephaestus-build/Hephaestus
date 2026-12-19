@@ -76,8 +76,14 @@ Four designs that keep per-revision retention failed review: each row delete rea
 
 ## Confirmation
 
-Not enforced. The retention change (#5263) and the erasure change (#6157) each add the tests that fail when a lineage is deleted in parts.
-Until then, review checks a diff against rules 2 to 6.
+Integration tests fail when a lineage is deleted in parts.
+`FeedbackLineageSql` holds the definition of a lineage, and `FeedbackLineages` locks one before each delete.
+
+- Rules 2 to 4: `FeedbackRetentionIntegrationTest` and `FeedbackRepairIntegrationTest`.
+- Rule 5: `FeedbackRepairIntegrationTest`.
+- Rule 6: `CopiedWordsErasureIntegrationTest` for a person, `ProviderDerivedErasureIntegrationTest` for a disconnected source.
+
+No test finds a new statement that deletes feedback by row. Review checks such a diff against this ADR.
 
 ## Revisit trigger
 

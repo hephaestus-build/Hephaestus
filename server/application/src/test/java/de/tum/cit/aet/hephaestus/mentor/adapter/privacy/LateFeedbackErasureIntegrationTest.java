@@ -65,10 +65,10 @@ class LateFeedbackErasureIntegrationTest extends BaseIntegrationTest {
         person = new PersonScope(scenario.account().getId(), List.of(), List.of());
     }
 
-    /** The locks of the copy check must last until the delete, so a call outside a transaction must not run. */
+    /** The locks of the copy check must last until the caller's delete, so a call outside a transaction must not run. */
     @Test
-    void shouldRefuseToEraseExpiredFeedbackOutsideTheCallersTransaction() {
-        assertThatThrownBy(() -> erasure.eraseExpired(scenario.workspace().getId(), Instant.now(), 1))
+    void shouldRefuseToLockFeedbackForErasureOutsideTheCallersTransaction() {
+        assertThatThrownBy(() -> erasure.lockForErasure(scenario.workspace().getId(), List.of(UUID.randomUUID())))
                 .isInstanceOf(IllegalTransactionStateException.class);
     }
 

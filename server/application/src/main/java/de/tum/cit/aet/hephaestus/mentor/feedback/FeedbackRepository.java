@@ -50,29 +50,57 @@ public interface FeedbackRepository extends JpaRepository<Feedback, UUID>, JpaSp
     List<Long> workspacesWithExpiredFeedback(@Param("cutoff") Instant cutoff);
 
     /**
-     * Expired feedback that can be erased now. A feedback with a copy that may still be written waits for that copy's
-     * cleanup receipt, as {@link FeedbackCopyCleanupCustody} requires of every erasure.
+     * Expired feedback after {@code after}, whose whole lineage can be erased now ({@link FeedbackLineageSql#EXPIRED}).
      */
     @Query(value = """
-        SELECT f.id FROM feedback f WHERE f.workspace_id = :workspaceId
-        AND COALESCE(f.delivered_at, f.created_at) <= :cutoff
-        AND NOT EXISTS(SELECT 1 FROM feedback_copy c WHERE c.workspace_id = f.workspace_id AND c.feedback_id = f.id
-            AND""" + FeedbackCopyRepository.UNRESOLVED + """
-        )
+        SELECT f.id FROM feedback f WHERE f.workspace_id = :workspaceId AND f.id > :after
+        AND COALESCE(f.delivered_at, f.created_at) <= :cutoff AND""" + FeedbackLineageSql.EXPIRED + """
         ORDER BY f.id LIMIT :limit
         """, nativeQuery = true)
     List<UUID> expiredIds(
-            @Param("workspaceId") long workspaceId, @Param("cutoff") Instant cutoff, @Param("limit") int limit);
+            @Param("workspaceId") long workspaceId,
+            @Param("cutoff") Instant cutoff,
+            @Param("after") UUID after,
+            @Param("limit") int limit);
 
-    /** Locks, in id order, the named feedback and the feedback whose basis cites one of these results now. */
+    /** Which of these the rule of {@link #expiredIds} still selects. */
+    @Query(value = """
+        SELECT f.id FROM feedback f WHERE f.workspace_id = :workspaceId AND f.id = ANY(CAST(:ids AS uuid[]))
+        AND""" + FeedbackLineageSql.EXPIRED + "ORDER BY f.id", nativeQuery = true)
+    List<UUID> stillExpired(
+            @Param("workspaceId") long workspaceId, @Param("ids") UUID[] ids, @Param("cutoff") Instant cutoff);
+
+    /** Every revision in the quiet-edit lineages of these, in id order ({@link FeedbackLineageSql}). */
+    @Query(
+            value = "SELECT f.id FROM feedback f WHERE f.workspace_id = :workspaceId AND f.id IN "
+                    + FeedbackLineageSql.OF + "SELECT unnest(CAST(:ids AS uuid[]))" + FeedbackLineageSql.END
+                    + " ORDER BY f.id",
+            nativeQuery = true)
+    List<UUID> lineageIds(@Param("workspaceId") long workspaceId, @Param("ids") UUID[] ids);
+
+    /** Every row that the delete of these writes: these, and each row whose {@code replaces_id} it clears. */
+    @Query(value = """
+        SELECT f.id FROM feedback f WHERE f.workspace_id = :workspaceId
+        AND (f.id = ANY(CAST(:ids AS uuid[])) OR f.replaces_id = ANY(CAST(:ids AS uuid[]))) ORDER BY f.id
+        """, nativeQuery = true)
+    List<UUID> writtenByDeleteOf(@Param("workspaceId") long workspaceId, @Param("ids") UUID[] ids);
+
+    /** Locks these in id order, as every lock of several feedback rows. Returns those that still exist. */
+    @Query(value = """
+        SELECT f.id FROM feedback f WHERE f.workspace_id = :workspaceId AND f.id = ANY(CAST(:ids AS uuid[]))
+        ORDER BY f.id FOR UPDATE
+        """, nativeQuery = true)
+    List<UUID> lockIds(@Param("workspaceId") long workspaceId, @Param("ids") UUID[] ids);
+
+    /** The named feedback and the feedback whose basis cites one of these results now. */
     @Query(value = """
         SELECT f.id FROM feedback f WHERE f.workspace_id = :workspaceId
         AND (f.id = ANY(CAST(:ids AS uuid[]))
             OR EXISTS(SELECT 1 FROM feedback_basis b WHERE b.workspace_id = f.workspace_id AND b.feedback_id = f.id
                 AND b.result_id = ANY(CAST(:resultIds AS uuid[]))))
-        ORDER BY f.id FOR UPDATE
+        ORDER BY f.id
         """, nativeQuery = true)
-    List<UUID> lockNamedOrCitingResults(
+    List<UUID> namedOrCitingResults(
             @Param("workspaceId") long workspaceId, @Param("ids") UUID[] ids, @Param("resultIds") UUID[] resultIds);
 
     /** Its basis, copies, sends, decisions and responses go with it; a newer feedback that replaced it keeps no link. */
@@ -201,6 +229,9 @@ public interface FeedbackRepository extends JpaRepository<Feedback, UUID>, JpaSp
     }
 
     List<Feedback> findByWorkspaceIdAndIdIn(long workspaceId, Collection<UUID> ids);
+
+    List<Feedback> findByWorkspaceIdAndDeveloperIdAndDestinationAndStateOrderByCreatedAtDescIdDesc(
+            long workspaceId, long developerId, FeedbackDestination destination, FeedbackState state);
 
     /**
      * The newest on-work feedback of each of these reviews and the person, such as one that composition withheld under

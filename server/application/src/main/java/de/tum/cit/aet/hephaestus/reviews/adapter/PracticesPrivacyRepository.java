@@ -61,12 +61,8 @@ interface PracticesPrivacyRepository extends Repository<Result, UUID> {
     List<ChatCopy> chatCopiesOf(long ws, UUID[] feedback);
 
     @Modifying
-    @Query(
-            value = "DELETE FROM feedback f WHERE f.workspace_id=:ws AND EXISTS(SELECT 1 FROM feedback_basis b WHERE"
-                    + " b.workspace_id=f.workspace_id AND b.feedback_id=f.id AND b.result_id=ANY(CAST(:ids AS"
-                    + " uuid[])))",
-            nativeQuery = true)
-    int deleteFeedbackForResults(long ws, UUID[] ids);
+    @Query(value = "DELETE FROM feedback WHERE workspace_id=:ws AND id=ANY(CAST(:ids AS uuid[]))", nativeQuery = true)
+    int deleteFeedback(long ws, UUID[] ids);
 
     @Modifying
     @Query(value = "DELETE FROM result WHERE workspace_id=:ws AND id=ANY(CAST(:ids AS uuid[]))", nativeQuery = true)

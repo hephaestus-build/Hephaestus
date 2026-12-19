@@ -37,7 +37,7 @@ class DerivedResultEraser {
     private final PersonFeedbackAnswerRedaction answers;
 
     /**
-     * Erases {@code ids} and the feedback based on them in the caller's transaction; returns the rows erased. The cause
+     * Erases {@code ids} and the feedback based on them, each with its whole quiet-edit lineage, in the caller's transaction; returns the rows erased. The cause
      * tells the conversation side whether the answers that read advice from them go too.
      */
     int erase(long ws, List<UUID> ids, AdviceStaleCause cause) {
@@ -46,11 +46,10 @@ class DerivedResultEraser {
         var selected = ids.toArray(UUID[]::new);
         reports.eraseResultReferences(ws, ids);
         results.lockInIdOrder(ws, selected);
-        var feedback = rows.feedbackForResults(ws, selected);
-        erasure.requireAcknowledged(ws, feedback);
+        var feedback = erasure.lockForErasure(ws, rows.feedbackForResults(ws, selected));
         erasure.beforeResultsDeleted(ws, ids, cause);
         if (cause != AdviceStaleCause.RETENTION && !feedback.isEmpty()) redactChatAnswers(ws, feedback);
-        int erased = rows.deleteFeedbackForResults(ws, selected);
+        int erased = feedback.isEmpty() ? 0 : rows.deleteFeedback(ws, feedback.toArray(UUID[]::new));
         return erased + rows.deleteResults(ws, selected);
     }
 

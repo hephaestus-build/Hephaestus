@@ -207,11 +207,11 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
         var cited = new HashSet<UUID>();
         for (var draft : drafts) {
             draft.basis().forEach(input -> cited.add(input.resultId()));
-            var trace = draft.composition();
-            UUID replaced = trace == null ? null : trace.replacesId();
-            if (replaced != null)
-                basis.findByWorkspaceIdAndFeedbackIdOrderByOrdinalAscIdAsc(workspaceId, replaced)
-                        .forEach(edge -> cited.add(edge.getResultId()));
+            preparation
+                    .replaced(draft)
+                    .ifPresent(replaced -> basis.findByWorkspaceIdAndFeedbackIdOrderByOrdinalAscIdAsc(
+                                    workspaceId, replaced)
+                            .forEach(edge -> cited.add(edge.getResultId())));
         }
         if (!cited.isEmpty()) results.shareKeysInIdOrder(workspaceId, cited.toArray(UUID[]::new));
         Instant acceptedAt = clock.instant().truncatedTo(ChronoUnit.MICROS);

@@ -173,6 +173,12 @@ public class FeedbackPreparationService {
                     break;
                 }
             }
+            if (reason == null && replacesId == null)
+                replacesId = queued(draft)
+                        .filter(queued -> replacements.canReplaceConversation(
+                                draft.workspaceId(), queued.id(), draft.developerId(), queued.practiceId()))
+                        .map(FeedbackSupersession.Queued::id)
+                        .orElse(null);
         }
         // Two requested reviews can point to different notes with the same words.
         boolean notesReply = draft.destination() == FeedbackDestination.ON_WORK
@@ -263,6 +269,28 @@ public class FeedbackPreparationService {
                         draft.edit()),
                 replacesId,
                 omitted);
+    }
+
+    /** The feedback that this piece replaces: the one it names, or else the queued one about its practice. */
+    public Optional<UUID> replaced(FeedbackDraft draft) {
+        var trace = draft.composition();
+        return trace != null && trace.replacesId() != null
+                ? Optional.of(trace.replacesId())
+                : queued(draft).map(FeedbackSupersession.Queued::id);
+    }
+
+    /**
+     * A practice keeps one queued conversation piece across reviews. The composer names the one it replaces, but its
+     * page of the private history can end before an older queued piece, so the server looks for it itself.
+     */
+    private Optional<FeedbackSupersession.Queued> queued(FeedbackDraft draft) {
+        var trace = draft.composition();
+        if (draft.destination() != FeedbackDestination.CONVERSATION
+                || draft.state() != FeedbackState.READY
+                || trace == null
+                || trace.primaryResultId() == null) return Optional.empty();
+        return replacements.queuedConversation(
+                draft.workspaceId(), draft.developerId(), trace.primaryResultId(), draft.reviewId());
     }
 
     private static List<FeedbackBasisInput> withSupport(

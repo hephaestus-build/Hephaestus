@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelectionIncomplete;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopiedIdentities;
@@ -629,6 +630,111 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
                 List.of(),
                 List.of(),
                 List.of(jobsNamingThem));
+    }
+
+    /**
+     * ADR 0184 rule 6: a withdrawal of one revision hides the later ones, so the whole lineage goes (#6157). The export
+     * of the person names a revision that does not name them by its keys alone.
+     */
+    @Test
+    void shouldDeleteTheWholeLineageOfFeedbackThatNamesThePerson() {
+        recorded("{\"complete\":true,\"sourceJobIds\":[\"" + job + "\"]}");
+        UUID naming = feedback();
+        composedFrom(naming, SUBJECT);
+        UUID later = editOf(naming);
+        withdraw(naming);
+        UUID other = feedback();
+        composedFrom(other);
+        var person = person();
+        var frozen = select(person);
+
+        assertThat(exported(frozen, person, "feedback"))
+                .filteredOn(row -> row.path("id").asString().equals(later.toString()))
+                .singleElement()
+                .satisfies(row -> assertThat(row.propertyNames()).containsExactlyInAnyOrder("id", "workspace_id"));
+        assertThat(exported(frozen, person, "feedback"))
+                .filteredOn(row -> row.path("id").asString().equals(naming.toString()))
+                .singleElement()
+                .satisfies(row -> assertThat(row.path("body").asString()).isEqualTo("Keep the cause."));
+
+        eraseInOrder(frozen, person);
+
+        assertThat(feedbackIsKept(naming)).isFalse();
+        assertThat(feedbackIsKept(later)).isFalse();
+        assertThat(feedbackIsKept(other)).isTrue();
+        assertThat(resultIsKept()).isTrue();
+    }
+
+    /** A quiet edit that a review composes after the admission goes with its original, or stops the step for a Resume. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldDeleteAnEditThatCameAfterTheAdmissionUnlessACopyOfItMayBeOutside(boolean outside) {
+        recorded("{\"complete\":true,\"sourceJobIds\":[\"" + job + "\"]}");
+        UUID naming = feedback();
+        composedFrom(naming, SUBJECT);
+        withdraw(naming);
+        var person = person();
+        var frozen = select(person);
+        UUID late = editOf(naming);
+        if (outside)
+            jdbc.update(
+                    "INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,state,write_started_at,"
+                            + "posted_at,external_ref) VALUES(?,?,?,'SUMMARY',0,'POSTED',now(),now(),'late-edit')",
+                    UUID.randomUUID(),
+                    result.getWorkspaceId(),
+                    late);
+
+        if (outside) {
+            assertThatThrownBy(() -> eraseInOrder(frozen, person)).isInstanceOf(PersonDataSelectionIncomplete.class);
+            assertThat(feedbackIsKept(naming))
+                    .as("the withdrawal stays in force")
+                    .isTrue();
+            assertThat(feedbackIsKept(late)).isTrue();
+            assertThat(practices.contributors().stream()
+                            .filter(store -> store.store().equals("feedback_copy"))
+                            .findFirst()
+                            .orElseThrow()
+                            .externalDeliveries(
+                                    Objects.requireNonNull(select(person).get("feedback_copy"))))
+                    .as("the Resume asks for the removal of the late copy")
+                    .extracting(PersonDataContributor.ExternalDelivery::locator)
+                    .containsExactly("late-edit");
+            erase(person);
+        } else assertThat(eraseInOrder(frozen, person).get("feedback")).isEqualTo(2L);
+
+        assertThat(feedbackIsKept(naming)).isFalse();
+        assertThat(feedbackIsKept(late)).isFalse();
+    }
+
+    /** A quiet edit of {@code original} whose own record names another person. */
+    private UUID editOf(UUID original) {
+        UUID id = feedback();
+        composedFrom(id, "another-person");
+        jdbc.update("UPDATE feedback SET destination='ON_WORK' WHERE id IN (?,?)", id, original);
+        jdbc.update(
+                "UPDATE feedback SET replaces_id=?,composition=jsonb_build_object('editOf',CAST(? AS text)) WHERE id=?",
+                original,
+                original.toString(),
+                id);
+        return id;
+    }
+
+    private void withdraw(UUID feedback) {
+        jdbc.update(
+                "INSERT INTO feedback_decision(id,workspace_id,feedback_id,action,reason,content_digest,decided_at)"
+                        + " VALUES(?,?,?,'WITHDRAW','Wrong words.',?,now())",
+                UUID.randomUUID(),
+                result.getWorkspaceId(),
+                feedback,
+                "a".repeat(64));
+    }
+
+    private List<JsonNode> exported(Map<String, PersonDataSelection> frozen, PersonScope person, String store) {
+        return practices.contributors().stream()
+                .filter(candidate -> candidate.store().equals(store))
+                .findFirst()
+                .orElseThrow()
+                .export(Objects.requireNonNull(frozen.get(store)), person);
     }
 
     private void recorded(String custody) {
