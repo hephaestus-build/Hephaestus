@@ -1,11 +1,18 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { describe, test } from "node:test";
+import { fileURLToPath } from "node:url";
 
 import { REUSABLE_LEGS, draftRecord, resolveDraftRun } from "./resolve-draft-run.ts";
 
 const repository = "hephaestus-build/Hephaestus";
 const head = "a".repeat(40);
 const mergeCommit = "b".repeat(40);
+const currentRun = 900;
+const request = { repository, head, mergeCommit, currentRun };
 
 const run = {
 	id: 101,
@@ -25,15 +32,21 @@ const changes = (record = draftRecord(mergeCommit), conclusion = "success") => (
 const passed = (name: string) => ({ name, conclusion: "success" });
 const green = [changes(), passed("Quality / Server"), passed("CI Status Gate")];
 
+const listing = (runs: readonly object[]) => ({ total_count: runs.length, workflow_runs: runs });
+
+const noRuns = async () => listing([]);
+
 /** Resolves against runs that each have one page per entry of `pages`. */
 function resolve(runs: readonly { run: object; pages: readonly (readonly object[])[] }[]) {
 	const requests: string[] = [];
-	const result = resolveDraftRun(repository, head, mergeCommit, async (path) => {
-		requests.push(path);
-		if (path.includes("/workflows/")) {
-			return { workflow_runs: runs.map((entry) => entry.run) };
+	const result = resolveDraftRun(request, async (route) => {
+		requests.push(route);
+		if (route.includes("/workflows/")) {
+			// GitHub lists the run that asks as well, before it has a conclusion.
+			const self = { ...run, id: currentRun, status: "in_progress", conclusion: null };
+			return listing([self, ...runs.map((entry) => entry.run)]);
 		}
-		const id = Number(/\/runs\/(?<id>\d+)\/jobs/u.exec(path)?.groups?.id);
+		const id = Number(/\/runs\/(?<id>\d+)\/jobs/u.exec(route)?.groups?.id);
 		const entry = runs.find((candidate) => "id" in candidate.run && candidate.run.id === id);
 		assert.ok(entry !== undefined);
 		return entry.pages.map((jobs) => ({ jobs }));
@@ -68,7 +81,7 @@ void describe("resolve-draft-run", () => {
 			legs: ["Quality / Server", "Server tests / Unit"],
 		});
 		assert.deepEqual(requests, [
-			`repos/${repository}/actions/workflows/cicd.yml/runs?event=pull_request&head_sha=${head}&status=success&per_page=100`,
+			`repos/${repository}/actions/workflows/cicd.yml/runs?event=pull_request&head_sha=${head}&per_page=100`,
 			`repos/${repository}/actions/runs/101/jobs?filter=latest&per_page=100`,
 		]);
 	});
@@ -92,7 +105,24 @@ void describe("resolve-draft-run", () => {
 		assert.deepEqual(await result, { runId: 101, legs: ["Quality / Server"] });
 	});
 
-	void test("every mismatch of the run rejects it before its jobs are read", async () => {
+	// A leg that failed in one of them must run again, whichever run came first.
+	void test("another run of the head that did not pass stops the reuse", async () => {
+		const source = { run, pages: [green] };
+		for (const change of [
+			{ conclusion: "failure" },
+			{ conclusion: "cancelled" },
+			{ status: "in_progress", conclusion: null },
+		]) {
+			for (const id of [99, 103]) {
+				const other = { run: { ...run, ...change, id }, pages: [green] };
+				const runs = id > run.id ? [other, source] : [source, other];
+				const label = JSON.stringify({ ...change, id });
+				assert.equal(await resolve(runs).result, undefined, label);
+			}
+		}
+	});
+
+	void test("every mismatch of the run stops the reuse before any jobs are read", async () => {
 		for (const change of [
 			{ event: "merge_group" },
 			{ status: "in_progress" },
@@ -122,11 +152,81 @@ void describe("resolve-draft-run", () => {
 	});
 
 	void test("a failed or malformed lookup throws, so the step writes no leg", async () => {
+		await assert.rejects(resolveDraftRun(request, async () => ({ message: "Not Found" })));
+		// A second page could hold a failed run.
 		await assert.rejects(
-			resolveDraftRun(repository, head, mergeCommit, async () => ({ message: "Not Found" })),
+			resolveDraftRun(request, async (route) =>
+				route.includes("/workflows/")
+					? { total_count: 101, workflow_runs: [run] }
+					: [{ jobs: green }],
+			),
 		);
-		await assert.rejects(resolveDraftRun(repository, head, "refs/pull/1/merge", async () => ({})));
+		assert.equal(await resolveDraftRun(request, noRuns), undefined);
+		await assert.rejects(resolveDraftRun({ ...request, mergeCommit: "refs/pull/1/merge" }, noRuns));
+		await assert.rejects(resolveDraftRun({ ...request, currentRun: Number.NaN }, noRuns));
 	});
+
+	// A leg must not skip without its line in the run summary.
+	void test(
+		"the script names each reused leg and its draft run in the summary",
+		{ skip: process.platform === "win32" },
+		(context) => {
+			const directory = mkdtempSync(path.join(tmpdir(), "resolve-draft-run-"));
+			context.after(() => {
+				rmSync(directory, { recursive: true, force: true });
+			});
+			writeFileSync(
+				path.join(directory, "gh"),
+				[
+					"#!/usr/bin/env node",
+					"const jobs = process.argv[3].includes('/jobs?');",
+					"console.log(jobs ? process.env.JOBS : process.env.RUNS);",
+				].join("\n"),
+				{ mode: 0o755 },
+			);
+			const runScript = (name: string, runs: readonly object[], overrides = {}) => {
+				const summary = path.join(directory, `${name}-summary`);
+				const output = path.join(directory, `${name}-output`);
+				writeFileSync(output, "");
+				const { status } = spawnSync(
+					process.execPath,
+					[fileURLToPath(new URL("resolve-draft-run.ts", import.meta.url))],
+					{
+						encoding: "utf8",
+						env: {
+							PATH: `${directory}${path.delimiter}${process.env.PATH ?? ""}`,
+							JOBS: JSON.stringify([{ jobs: green }]),
+							RUNS: JSON.stringify(listing(runs)),
+							GITHUB_REPOSITORY: repository,
+							GITHUB_RUN_ID: String(currentRun),
+							GITHUB_SERVER_URL: "https://github.com",
+							GITHUB_SHA: mergeCommit,
+							GITHUB_OUTPUT: output,
+							GITHUB_STEP_SUMMARY: summary,
+							HEAD_SHA: head,
+							...overrides,
+						},
+					},
+				);
+				return { status, summary, output: readFileSync(output, "utf8") };
+			};
+			const reused = runScript("reused", [run]);
+			assert.equal(reused.status, 0);
+			assert.equal(reused.output, 'legs=["Quality / Server"]\n');
+			const summary = readFileSync(reused.summary, "utf8");
+			assert.match(summary, /^- Quality \/ Server$/mu);
+			assert.ok(
+				summary.includes(`[draft run 101](https://github.com/${repository}/actions/runs/101)`),
+			);
+
+			const none = runScript("none", []);
+			assert.deepEqual([none.status, none.output], [0, ""]);
+			// The summary path is a directory, so the write fails.
+			const unwritten = runScript("unwritten", [run], { GITHUB_STEP_SUMMARY: directory });
+			assert.notEqual(unwritten.status, 0);
+			assert.equal(unwritten.output, "", "no leg skips without its line");
+		},
+	);
 
 	void test("no leg name holds a quote, which separates the names in the conditions", () => {
 		assert.deepEqual(

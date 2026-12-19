@@ -351,6 +351,11 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: node scripts/resolve-draft-run.ts
 
+      # A run that skips legs is shorter than the fast tier, so report:ci-latency leaves it out by this step.
+      - name: Record that this run reuses its draft run
+        if: steps.draft_run.outputs.legs != ''
+        run: echo "This run skips the legs that its draft run passed."
+
       # An unresolved run only means every image is built, so a failed lookup takes that answer.
       - name: Find the exact-commit merge-queue run
         id: queue_run

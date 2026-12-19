@@ -21,7 +21,7 @@ import {
 	step,
 } from "./ci-contract-support.ts";
 import { asArray, asRecord, asString } from "./lib/json.ts";
-import { DRAFT_TIER_STEP } from "./report-ci-latency.ts";
+import { DRAFT_TIER_STEP, REUSED_DRAFT_STEP } from "./report-ci-latency.ts";
 import { REUSABLE_LEGS, draftRecord } from "./resolve-draft-run.ts";
 
 // docs/contributor/ci-cd.mdx § Draft tier owns the reasons for these tests. They evaluate the
@@ -704,8 +704,9 @@ void describe("ci-contract: draft tier", () => {
 	});
 
 	// A leg that reads the tier or the event does other work in the ready run, so its draft run proves less.
-	// The light tier may select a leg: neither a draft run nor a ready run of a stacked layer is reused.
-	void test("no reusable leg reads the draft state, the event's action or a fuller tier", () => {
+	// The merge commit fixes the base commit. The light tier may select a leg: neither a draft run nor a
+	// ready run of a stacked layer is reused.
+	void test("no reusable leg reads the pull request, the event's action or a fuller tier", () => {
 		const jobs = [cicd, ...called.values()].flatMap((workflow) => {
 			const declared = workflow.get("jobs");
 			assert.ok(isMap(declared));
@@ -723,8 +724,8 @@ void describe("ci-contract: draft tier", () => {
 			const found = jobs.filter((entry) => entry.leg === leg);
 			assert.equal(found.length, 1, leg);
 			assert.doesNotMatch(
-				JSON.stringify(found[0]?.job),
-				/(?:draft|queue|database)[_-]tier|full[_-]integration|event\.action|pull_request\.draft/u,
+				JSON.stringify(found[0]?.job).replaceAll("github.event.pull_request.base.sha", ""),
+				/(?:draft|queue|database)[_-]tier|full[_-]integration|github\.event\b/u,
 				leg,
 			);
 		}
@@ -737,6 +738,14 @@ void describe("ci-contract: draft tier", () => {
 			"Find the draft run of this merge commit",
 		);
 		assert.equal(find.get("continue-on-error"), true, "a failed lookup repeats every leg");
+		assert.equal(find.get("id"), "draft_run");
+		assert.equal(find.get("run"), "node scripts/resolve-draft-run.ts");
+		assert.equal(find.getIn(["env", "HEAD_SHA"]), `\${{ github.event.pull_request.head.sha }}`);
+		const reused = namedStep(cicd, ["jobs", "detect-changes"], REUSED_DRAFT_STEP).get("if");
+		for (const outputs of [{}, { legs: '["Server tests / Unit"]' }]) {
+			const steps = { draft_run: { outputs } };
+			assert.equal(evaluate(reused, "pull_request", steps), String("legs" in outputs));
+		}
 		const record = namedStep(
 			cicd,
 			["jobs", "detect-changes"],

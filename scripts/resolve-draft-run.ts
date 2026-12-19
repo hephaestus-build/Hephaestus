@@ -2,7 +2,8 @@
  * Writes `legs`, the JSON list of the reusable legs that a green draft run of this exact merge commit
  * passed, so the run that `ready_for_review` starts does not repeat them, and names them with that run
  * in the summary. GitHub keeps the merge commit of the last push, so both runs check the same files with
- * the same workflow. Any doubt or failed lookup writes nothing, and every leg runs
+ * the same workflow. Any doubt, such as another run of the head that did not pass, or a failed lookup
+ * writes nothing, and every leg runs
  * (docs/contributor/ci-cd.mdx § Reuse of the draft run).
  */
 import { appendFile } from "node:fs/promises";
@@ -12,8 +13,9 @@ import { asArray, asRecord } from "./lib/json.ts";
 import { ghApi } from "./resolve-server-build.ts";
 
 /**
- * The legs that a draft runs in full and that read only the merge commit. Each one names itself in its
- * own condition, and ci-contract-draft-tier.test.ts ties that condition to this list.
+ * The legs that a draft runs in full and that read nothing of the pull request but its merge commit. A
+ * leg that also reads the network or the date passes again only in the merge group. Each one names itself
+ * in its own condition, and ci-contract-draft-tier.test.ts ties that condition to this list.
  * `Webapp stories` is missing because a draft skips its browser checks. Security, Release notes and
  * Server package run again: advisories and the pull request can change, and the ready legs need the package.
  */
@@ -48,13 +50,22 @@ export const REUSABLE_LEGS = [
 export const draftRecord = (mergeCommit: string) =>
 	`Record that this draft run verifies ${mergeCommit}`;
 
-/** The newest green draft run of `mergeCommit`, and the reusable legs that passed in it. */
+/**
+ * The newest draft run of `mergeCommit`, and the reusable legs that passed in it. There is none when any
+ * other run of the head did not pass: a leg that failed once on this commit must run again.
+ */
 export async function resolveDraftRun(
-	repository: string,
-	head: string,
-	mergeCommit: string,
+	{
+		repository,
+		head,
+		mergeCommit,
+		currentRun,
+	}: { repository: string; head: string; mergeCommit: string; currentRun: number },
 	api: (path: string) => Promise<unknown>,
 ): Promise<{ runId: number; legs: string[] } | undefined> {
+	if (!Number.isSafeInteger(currentRun) || currentRun <= 0) {
+		throw new Error("Expected the ID of the current run");
+	}
 	for (const commit of [head, mergeCommit]) {
 		if (!/^[a-f\d]{40}$/u.test(commit)) {
 			throw new Error("Expected an exact commit SHA");
@@ -62,25 +73,32 @@ export async function resolveDraftRun(
 	}
 	const root = `repos/${repository}/actions`;
 	const listing = asRecord(
-		await api(
-			`${root}/workflows/cicd.yml/runs?event=pull_request&head_sha=${head}&status=success&per_page=100`,
-		),
+		await api(`${root}/workflows/cicd.yml/runs?event=pull_request&head_sha=${head}&per_page=100`),
 		"workflow runs",
 	);
-	for (const value of asArray(listing.workflow_runs, "workflow runs")) {
-		const run = asRecord(value, "workflow run");
-		const runId = run.id;
-		if (
-			typeof runId !== "number" ||
-			run.event !== "pull_request" ||
-			run.status !== "completed" ||
-			run.conclusion !== "success" ||
-			run.head_sha !== head ||
-			run.path !== ".github/workflows/cicd.yml" ||
-			asRecord(run.repository, "repository").full_name !== repository ||
-			asRecord(run.head_repository, "head repository").full_name !== repository
-		) {
-			continue;
+	const runs = asArray(listing.workflow_runs, "workflow runs").map((value) =>
+		asRecord(value, "workflow run"),
+	);
+	if (listing.total_count !== runs.length) {
+		throw new Error("Incomplete list of the runs of this head");
+	}
+	const others = runs.filter((run) => run.id !== currentRun);
+	const allPassed = others.every(
+		(run) =>
+			run.event === "pull_request" &&
+			run.status === "completed" &&
+			run.conclusion === "success" &&
+			run.head_sha === head &&
+			run.path === ".github/workflows/cicd.yml" &&
+			asRecord(run.repository, "repository").full_name === repository &&
+			asRecord(run.head_repository, "head repository").full_name === repository,
+	);
+	if (!allPassed) {
+		return undefined;
+	}
+	for (const { id: runId } of others) {
+		if (typeof runId !== "number") {
+			throw new TypeError("A workflow run has no ID");
 		}
 		const pages = asArray(
 			await api(`${root}/runs/${runId}/jobs?filter=latest&per_page=100`),
@@ -111,13 +129,16 @@ if (import.meta.main) {
 	const repository = requiredEnv(process.env, "GITHUB_REPOSITORY");
 	const mergeCommit = requiredEnv(process.env, "GITHUB_SHA");
 	const draft = await resolveDraftRun(
-		repository,
-		requiredEnv(process.env, "HEAD_SHA"),
-		mergeCommit,
+		{
+			repository,
+			head: requiredEnv(process.env, "HEAD_SHA"),
+			mergeCommit,
+			currentRun: Number(requiredEnv(process.env, "GITHUB_RUN_ID")),
+		},
 		ghApi,
 	);
 	if (draft === undefined) {
-		console.log(`No green draft run verified ${mergeCommit}, so this run repeats every leg.`);
+		console.log(`No usable draft run verified ${mergeCommit}, so this run repeats every leg.`);
 	} else {
 		const url = `${requiredEnv(process.env, "GITHUB_SERVER_URL")}/${repository}/actions/runs/${draft.runId}`;
 		// The summary first: a leg must not skip without its line there.
