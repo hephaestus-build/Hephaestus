@@ -349,9 +349,11 @@ class MentorEraserLockOrderIntegrationTest extends BaseIntegrationTest {
                 .isEmpty();
 
         var erasing = CompletableFuture.runAsync(() -> personData.run(erasure));
-        membership.commitAfter(erasing, () -> Awaitility.await()
-                .atMost(Duration.ofSeconds(8))
-                .until(() -> blocksBehindAnother(holderPid.get())));
+        membership.commitAfter(
+                erasing,
+                () -> Awaitility.await()
+                        .atMost(Duration.ofSeconds(8))
+                        .until(() -> blocksBehindAnother(holderPid.get())));
 
         assertThat(purge).succeedsWithin(Duration.ofSeconds(30));
         assertThat(erasing).succeedsWithin(Duration.ofSeconds(30));

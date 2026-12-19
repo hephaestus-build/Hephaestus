@@ -482,8 +482,14 @@ public class PersonDataService implements AccountErasure {
                             activeStore.set(null);
                         } else {
                             // A store that holds its own workspaces meets a purge there. Every other store meets it at
-                            // the administrator's. Never both: two passes would not keep the id order.
-                            holdAdministratorWorkspaces(id);
+                            // the administrator's. Never both: two passes would not keep the id order. Nothing to hold
+                            // without an administrator: a purge does not update the account of the person being erased.
+                            jdbc.query(
+                                            "SELECT administrator_account_id FROM person_data_request WHERE id=? AND"
+                                                    + " state='ERASING' AND administrator_account_id IS NOT NULL",
+                                            (rs, row) -> rs.getLong(1),
+                                            id)
+                                    .forEach(hold::holdWorkspacesOfAdministrator);
                         }
                         PersonDataRequest r = lockAdmittedErasure(id);
                         if (r == null) return false;
@@ -773,16 +779,6 @@ public class PersonDataService implements AccountErasure {
             }
         }
         return selected;
-    }
-
-    /** Nothing to hold without an administrator: a purge does not update the account of the person being erased. */
-    private void holdAdministratorWorkspaces(UUID id) {
-        jdbc.query(
-                        "SELECT administrator_account_id FROM person_data_request WHERE id=? AND state='ERASING'"
-                                + " AND administrator_account_id IS NOT NULL",
-                        (rs, row) -> rs.getLong(1),
-                        id)
-                .forEach(hold::holdWorkspacesOfAdministrator);
     }
 
     private @Nullable PersonDataRequest lockAdmittedErasure(UUID id) {
