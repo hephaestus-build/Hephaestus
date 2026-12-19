@@ -22,6 +22,8 @@ const ERROR_TEXT: Readonly<Record<WithdrawVersionError, string>> = {
 
 export interface WithdrawTeamVersionProps {
 	versionNumber: number;
+	/** The version's name where the page lists several, such as "Journey map, version 2". */
+	versionTitle?: string;
 	/** A withdrawal is in flight. */
 	pending?: boolean;
 	error?: WithdrawVersionError;
@@ -37,13 +39,15 @@ export interface WithdrawTeamVersionProps {
  */
 export function WithdrawTeamVersion({
 	versionNumber,
+	versionTitle,
 	pending = false,
 	error,
 	onWithdraw,
 	headingId,
 }: WithdrawTeamVersionProps) {
-	const [confirming, setConfirming] = useState<number | null>(null);
+	const [confirming, setConfirming] = useState<string | null>(null);
 	const keepFocusOnHeading = useFocusOnLeave(headingId);
+	const idleLabel = versionTitle === undefined ? "Withdraw this version" : "Withdraw";
 	return (
 		<div className="flex flex-col items-start gap-2 sm:items-end">
 			<Button
@@ -51,10 +55,12 @@ export function WithdrawTeamVersion({
 				variant="destructive-outline"
 				size="sm"
 				pending={pending}
+				// In a list the visible word is short, so the name says which version the button withdraws.
+				aria-label={versionTitle === undefined || pending ? undefined : `Withdraw ${versionTitle}`}
 				data-agent-confirm="Withdraws this version for the whole team after you confirm."
-				onClick={() => setConfirming(versionNumber)}
+				onClick={() => setConfirming(versionTitle ?? `version ${versionNumber}`)}
 			>
-				{pending ? "Withdrawing…" : "Withdraw this version"}
+				{pending ? "Withdrawing…" : idleLabel}
 			</Button>
 			{error !== undefined && !pending && (
 				<Alert variant="destructive" className="max-w-sm">
@@ -63,7 +69,7 @@ export function WithdrawTeamVersion({
 			)}
 			<ConfirmDialog
 				subject={confirming}
-				title={(number) => `Withdraw version ${number}?`}
+				title={(name) => `Withdraw ${name}?`}
 				description="This withdraws the version for the whole team. You cannot undo this. The team can submit a new version."
 				details={() => <WhatAWithdrawalRemoves />}
 				confirmLabel="Withdraw version"

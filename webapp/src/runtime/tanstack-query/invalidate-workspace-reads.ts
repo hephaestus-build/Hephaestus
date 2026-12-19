@@ -3,6 +3,12 @@ import { hashKey, type Query, type QueryClient, type QueryKey } from "@tanstack/
 import { isRecord } from "@/lib/is-record";
 import { queryOperationId } from "@/lib/query-operation-id";
 
+/** Any query but the one under `keep`. */
+function isOtherThan(keep: QueryKey | undefined) {
+	const kept = keep === undefined ? undefined : hashKey(keep);
+	return ({ queryHash }: Pick<Query, "queryHash">) => queryHash !== kept;
+}
+
 /**
  * A cached read of one of `operationIds` in one workspace, whatever its query params. A public read
  * names the workspace `slug`, the others `workspaceSlug`.
@@ -47,14 +53,17 @@ export async function cancelWorkspaceReads(
 
 /**
  * Drops what every cached read of `operationIds` in one workspace holds, and reads the shown ones
- * again, for data the reader may no longer see.
+ * again, for data the reader may no longer see. The read under `keep` stays as it is.
  */
 export async function resetWorkspaceReads(
 	queryClient: QueryClient,
 	workspaceSlug: string,
 	operationIds: ReadonlySet<string>,
+	keep?: QueryKey,
 ): Promise<void> {
-	await queryClient.resetQueries({ predicate: isWorkspaceRead(workspaceSlug, operationIds) });
+	const isRead = isWorkspaceRead(workspaceSlug, operationIds);
+	const isOther = isOtherThan(keep);
+	await queryClient.resetQueries({ predicate: (query) => isRead(query) && isOther(query) });
 }
 
 /**
@@ -69,8 +78,6 @@ export function removeWorkspaceReads(
 	keep: QueryKey,
 ): void {
 	const isRead = isWorkspaceRead(workspaceSlug, operationIds);
-	const kept = hashKey(keep);
-	queryClient.removeQueries({
-		predicate: (query) => isRead(query) && query.queryHash !== kept,
-	});
+	const isOther = isOtherThan(keep);
+	queryClient.removeQueries({ predicate: (query) => isRead(query) && isOther(query) });
 }

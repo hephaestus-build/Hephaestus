@@ -48,6 +48,14 @@ export interface TeamAnchor {
 	label: string;
 }
 
+/** An element id is unique only in its snapshot, so the key names both. */
+export function capturedElementKey({
+	snapshotId,
+	elementId,
+}: Pick<TeamAnchor, "snapshotId" | "elementId">): string {
+	return `${snapshotId}:${elementId}`;
+}
+
 /**
  * One place in the work that Hephaestus's message cites. A source that is gone is not `available` and has no anchor. An
  * `available` citation without an anchor names no place, which says nothing about whether the work is still there.

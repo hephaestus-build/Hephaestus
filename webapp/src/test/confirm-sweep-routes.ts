@@ -15,6 +15,7 @@ import {
 	PAIRING_REQUEST,
 	TEAM_PROJECT_ID,
 	TEAM_REVIEW_ID,
+	TEAM_VERSION_ID,
 } from "@/test/confirm-sweep-fixtures";
 import { testQueryClient } from "@/test/router-harness";
 
@@ -246,6 +247,10 @@ export const MEMBER_ROUTES = {
 	"/_authenticated/w/$workspaceSlug/team-projects/$teamProjectId/reviews/$reviewId/coverage": {
 		url: `${PROJECT_REVIEWS_URL}/${TEAM_REVIEW_ID}/coverage`,
 		heading: "What this review covered",
+	},
+	"/_authenticated/w/$workspaceSlug/team-projects/$teamProjectId/versions/$versionId": {
+		url: `/w/acme/team-projects/${TEAM_PROJECT_ID}/versions/${TEAM_VERSION_ID}`,
+		heading: "Journey map, version 1",
 	},
 	"/_authenticated/w/$workspaceSlug/teams/": { url: "/w/acme/teams", heading: "Teams" },
 	"/_authenticated/w/$workspaceSlug/workspace-activity": {

@@ -1117,6 +1117,17 @@ describe("the places an observation cites", () => {
 		expect(within(places).getByRole("listitem").textContent).toBe("Journey lanes in version 2");
 	});
 
+	it("opens a place in the version that the review read, at the cited element", async () => {
+		answerWith([anchor]);
+
+		const main = await openCitations();
+
+		const link = within(main).getByRole("link", { name: "Journey lanes in version 2" });
+		const target = new URL(String(link.getAttribute("href")), "https://hephaestus.test");
+		expect(target.pathname).toBe(`/w/acme/team-projects/${TEAM}/versions/${anchor.versionId}`);
+		expect(target.searchParams.get("element")).toBe(`${anchor.snapshotId}:${anchor.elementId}`);
+	});
+
 	it.each([
 		{ cause: "has no snapshot", snapshotId: null },
 		{ cause: "has a snapshot", snapshotId: anchor.snapshotId },

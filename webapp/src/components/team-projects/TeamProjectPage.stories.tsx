@@ -4,6 +4,8 @@ import preview from "#.storybook/preview";
 import { withStandardPage } from "@/stories/decorators";
 import { expectNoPageOverflow } from "@/stories/reflow";
 
+import { SubmittedVersions } from "@/components/team-place/SubmittedVersions";
+
 import { LeaveTeamProject } from "./LeaveTeamProject";
 import { TeamProjectPage } from "./TeamProjectPage";
 
@@ -23,11 +25,19 @@ const meta = preview.meta({
 			},
 		},
 		reviewsLink: <a href="#reviews">Open reviews</a>,
+		versions: (
+			<SubmittedVersions
+				state={{ status: "ready", versions: [] }}
+				versionLink={() => <a href="#version" />}
+				reviewLink={() => <a href="#review" />}
+				withdraw={() => <span />}
+			/>
+		),
 		leave: <LeaveTeamProject teamName="Wayfinding" onLeave={fn()} />,
 	},
 });
 
-/** Who is in the team, the way to its reviews, and the way out. */
+/** Who is in the team, what it submitted, the way to its reviews, and the way out. */
 export const Default = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("heading", { name: "Team Wayfinding" })).toBeVisible();
@@ -35,6 +45,7 @@ export const Default = meta.story({
 			"Ada LovelaceAlan Turing",
 		);
 		await expect(canvas.getByRole("link", { name: "Open reviews" })).toBeVisible();
+		await expect(canvas.getByRole("region", { name: "Submitted versions" })).toBeVisible();
 		await expect(canvas.getByRole("button", { name: "Leave team" })).toBeVisible();
 	},
 });
@@ -46,6 +57,7 @@ export const Loading = meta.story({
 		await expect(canvas.getByRole("heading", { name: "Team project" })).toBeVisible();
 		await expect(canvas.queryByRole("button", { name: "Leave team" })).toBeNull();
 		await expect(canvas.queryByRole("link", { name: "Open reviews" })).toBeNull();
+		await expect(canvas.queryByRole("region", { name: "Submitted versions" })).toBeNull();
 	},
 });
 

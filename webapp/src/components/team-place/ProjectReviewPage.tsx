@@ -15,6 +15,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 
 import { type ProjectComparisonState, ProjectReviewComparison } from "./ProjectReviewComparison";
 import type {
+	TeamAnchor,
 	TeamChoicePoint as TeamChoicePointData,
 	TeamCitation,
 	TeamEntryData,
@@ -79,6 +80,8 @@ export interface ProjectReviewPageProps {
 	 * problem. Nothing when the page has no form for that problem, so the choice shows its options without a button.
 	 */
 	choiceAction?: (choicePoint: TeamChoicePointData) => (() => void) | undefined;
+	/** Opens one cited place in the version that the review read, such as a router `Link`. */
+	anchorLink: (anchor: TeamAnchor) => ReactElement;
 	/** Withdraws the reviewed version. Shown only while the version's content is. */
 	withdraw?: ReactElement;
 	/** The form that asks Hephaestus in the discussion. Shown below the messages once they have loaded. */
@@ -97,6 +100,7 @@ export function ProjectReviewPage({
 	decisions,
 	problemDecision,
 	choiceAction,
+	anchorLink,
 	withdraw,
 	askQuestion,
 	memberMessageAction,
@@ -112,6 +116,7 @@ export function ProjectReviewPage({
 						decisions={decisions}
 						problemDecision={problemDecision}
 						choiceAction={choiceAction}
+						anchorLink={anchorLink}
 						withdraw={withdraw}
 						askQuestion={askQuestion}
 						memberMessageAction={memberMessageAction}
@@ -134,6 +139,7 @@ function ReviewBody({
 	decisions,
 	problemDecision,
 	choiceAction,
+	anchorLink,
 	withdraw,
 	askQuestion,
 	memberMessageAction,
@@ -143,6 +149,7 @@ function ReviewBody({
 	| "decisions"
 	| "problemDecision"
 	| "choiceAction"
+	| "anchorLink"
 	| "withdraw"
 	| "askQuestion"
 	| "memberMessageAction"
@@ -188,7 +195,11 @@ function ReviewBody({
 					</p>
 					<ProjectReviewComparison state={state.comparison} />
 					<Section title="Observations">
-						<Observations state={state.observations} problemDecision={problemDecision} />
+						<Observations
+							state={state.observations}
+							problemDecision={problemDecision}
+							anchorLink={anchorLink}
+						/>
 					</Section>
 					{decisions}
 					{/* The server answers 404 once the reviewed version has ended, so no discussion is read or shown then. */}
@@ -207,6 +218,7 @@ function ReviewBody({
 						<Discussion
 							state={state.discussion}
 							choiceAction={choiceAction}
+							anchorLink={anchorLink}
 							askQuestion={askQuestion}
 							memberMessageAction={memberMessageAction}
 						/>
@@ -231,11 +243,12 @@ const ANSWER_STATE_TEXT: Readonly<Record<TeamQuestionAnswerState, string>> = {
 function Discussion({
 	state,
 	choiceAction,
+	anchorLink,
 	askQuestion,
 	memberMessageAction,
 }: { state: ProjectDiscussionState } & Pick<
 	ProjectReviewPageProps,
-	"choiceAction" | "askQuestion" | "memberMessageAction"
+	"choiceAction" | "anchorLink" | "askQuestion" | "memberMessageAction"
 >) {
 	const keepFocusOnDiscussion = useFocusOnLeave(DISCUSSION_HEADING_ID);
 	switch (state.status) {
@@ -273,11 +286,12 @@ function Discussion({
 											)}
 										</TeamMemberMessage>
 									) : (
-										<TeamMentorMessage message={entry.message}>
+										<TeamMentorMessage message={entry.message} anchorLink={anchorLink}>
 											{entry.message.choicePoint !== undefined && (
 												<ChoicePoint
 													choicePoint={entry.message.choicePoint}
 													choiceAction={choiceAction}
+													anchorLink={anchorLink}
 												/>
 											)}
 										</TeamMentorMessage>
@@ -296,12 +310,17 @@ function Discussion({
 function ChoicePoint({
 	choicePoint,
 	choiceAction,
-}: {
-	choicePoint: TeamChoicePointData;
-	choiceAction: ProjectReviewPageProps["choiceAction"];
-}) {
+	anchorLink,
+}: { choicePoint: TeamChoicePointData } & Pick<
+	ProjectReviewPageProps,
+	"choiceAction" | "anchorLink"
+>) {
 	return (
-		<TeamChoicePoint choicePoint={choicePoint} onRecordDecision={choiceAction?.(choicePoint)} />
+		<TeamChoicePoint
+			choicePoint={choicePoint}
+			anchorLink={anchorLink}
+			onRecordDecision={choiceAction?.(choicePoint)}
+		/>
 	);
 }
 
@@ -324,10 +343,11 @@ function MemberMessageFooter({ message, action }: { message: TeamMemberWords; ac
 function Observations({
 	state,
 	problemDecision,
-}: {
-	state: ProjectObservationsState;
-	problemDecision: ProjectReviewPageProps["problemDecision"];
-}) {
+	anchorLink,
+}: { state: ProjectObservationsState } & Pick<
+	ProjectReviewPageProps,
+	"problemDecision" | "anchorLink"
+>) {
 	switch (state.status) {
 		case "loading": {
 			return <Skeleton aria-hidden className="h-24 w-full" />;
@@ -384,7 +404,7 @@ function Observations({
 									))}
 								</ul>
 							)}
-							<TeamCitations citations={observation.citations} />
+							<TeamCitations citations={observation.citations} anchorLink={anchorLink} />
 						</li>
 					))}
 				</ul>

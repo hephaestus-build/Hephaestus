@@ -38,6 +38,12 @@ function serveTeam() {
 		http.get("*/workspaces/acme/team-projects/mine", () =>
 			HttpResponse.json(held_.inTeam ? [{ id: TEAM, name: "Wayfinding" }] : []),
 		),
+		http.get(`${TEAM_URL}/versions`, () =>
+			held_.inTeam ? HttpResponse.json({ content: [] }) : notFound(),
+		),
+		http.get(`${TEAM_URL}/reviews`, () =>
+			held_.inTeam ? HttpResponse.json({ content: [] }) : notFound(),
+		),
 		http.get(TEAM_URL, () =>
 			held_.inTeam
 				? HttpResponse.json({

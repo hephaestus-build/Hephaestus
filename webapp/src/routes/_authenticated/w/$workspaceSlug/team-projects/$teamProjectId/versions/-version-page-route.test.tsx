@@ -1,0 +1,110 @@
+import { screen } from "@testing-library/react";
+import { HttpResponse, http } from "msw";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { TeamVersionContent } from "@/api/types.gen";
+import type { Wire } from "@/lib/dates";
+import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
+import { server } from "@/mocks/server";
+import { ROUTE_RENDER_WAIT, loadRouteCode, renderRouteAtWithRouter } from "@/test/router-harness";
+
+const TEAM = "7a000000-0000-4000-8000-000000000001";
+const VERSION = "3b000000-0000-4000-8000-000000000001";
+const SNAPSHOT = "5a000000-0000-4000-8000-000000000001";
+const OTHER_SNAPSHOT = "5a000000-0000-4000-8000-000000000002";
+const PAGE = `/w/acme/team-projects/${TEAM}/versions/${VERSION}`;
+const READ = `*/workspaces/acme/team-projects/${TEAM}/versions/${VERSION}`;
+
+beforeAll(async () => loadRouteCode(PAGE), ROUTE_RENDER_WAIT.timeout);
+
+const version = {
+	available: true,
+	itemId: 501,
+	number: 1,
+	submittedAt: "2026-12-01T09:00:00Z",
+	title: "Journey map",
+	versionId: VERSION,
+};
+
+/** Both snapshots name an element `12:40`: an element id says nothing without its snapshot. */
+const content = {
+	version,
+	snapshots: [
+		{
+			snapshotId: SNAPSHOT,
+			document: "{}",
+			elements: [
+				{ elementId: "12:40", kind: "figma.sticky", label: "Sticky note", text: "Ask the kiosk" },
+			],
+		},
+		{
+			snapshotId: OTHER_SNAPSHOT,
+			document: "{}",
+			elements: [
+				{ elementId: "12:40", kind: "figma.sticky", label: "Sticky note", text: "Ask the depot" },
+			],
+		},
+	],
+} satisfies Wire<TeamVersionContent>;
+
+const notFound = () => HttpResponse.json({ status: 404, title: "Not Found" }, { status: 404 });
+
+beforeEach(() => {
+	server.use(
+		http.get("*/workspaces", () => HttpResponse.json([workspaceListItem("acme")])),
+		http.get("*/workspaces/acme", () => HttpResponse.json(workspaceListItem("acme"))),
+		http.get("*/workspaces/acme/members/me", () => HttpResponse.json(ownMembership("MEMBER"))),
+		http.get("*/workspaces/acme/conversation", notFound),
+		http.get(READ, () => HttpResponse.json(content)),
+	);
+});
+
+describe("one submitted version", () => {
+	it("opens at the cited element of the cited snapshot", async ({ onTestFinished }) => {
+		const scrolledTo: string[] = [];
+		const scroll = vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(function (
+			this: Element,
+		) {
+			scrolledTo.push(this.textContent);
+		});
+		onTestFinished(() => scroll.mockRestore());
+		renderRouteAtWithRouter(`${PAGE}?element=${encodeURIComponent(`${OTHER_SNAPSHOT}:12:40`)}`);
+
+		await screen.findByRole(
+			"heading",
+			{ level: 1, name: "Journey map, version 1" },
+			ROUTE_RENDER_WAIT,
+		);
+		expect(screen.getByText("Cited in a review").closest("li")?.textContent).toContain(
+			"Ask the depot",
+		);
+		expect(scrolledTo).toStrictEqual(["Cited in a reviewAsk the depot"]);
+		screen.getByText("Ask the kiosk");
+	});
+
+	it("shows no content and no title of a version that has ended", async () => {
+		server.use(
+			http.get(READ, () =>
+				HttpResponse.json({
+					version: { ...version, available: false, title: undefined },
+					snapshots: [],
+				}),
+			),
+		);
+		renderRouteAtWithRouter(PAGE);
+
+		await screen.findByText(/Evidence no longer available/u, {}, ROUTE_RENDER_WAIT);
+		screen.getByRole("heading", { level: 1, name: "Version 1" });
+		expect(document.body.textContent).not.toContain("Journey map");
+	});
+
+	it.each([
+		{ who: "a reader whom the server refuses", path: PAGE },
+		{ who: "an address that names no version", path: `/w/acme/team-projects/${TEAM}/versions/x` },
+	])("is not found for $who", async ({ path }) => {
+		server.use(http.get(READ, notFound));
+		renderRouteAtWithRouter(path);
+
+		await screen.findByRole("heading", { name: "We could not find this page" }, ROUTE_RENDER_WAIT);
+	});
+});

@@ -5,6 +5,12 @@ import { getTeamProjectOptions, leaveTeamProjectMutation } from "@/api/@tanstack
 import { PageError } from "@/components/common/PageError";
 import { panelState } from "@/components/common/panel-state";
 import { StandardPageSurface } from "@/components/layout/StandardPageSurface";
+import {
+	type SubmittedVersionData,
+	SubmittedVersions,
+	submittedVersionTitle,
+} from "@/components/team-place/SubmittedVersions";
+import { WithdrawTeamVersion } from "@/components/team-place/WithdrawTeamVersion";
 import { LeaveTeamProject } from "@/components/team-projects/LeaveTeamProject";
 import { TeamProjectPage } from "@/components/team-projects/TeamProjectPage";
 import { pageHead } from "@/lib/page-title";
@@ -13,6 +19,8 @@ import { toast } from "@/lib/toast";
 import { resetWorkspaceReads } from "@/runtime/tanstack-query/invalidate-workspace-reads";
 
 import { isNotFound, isUuid } from "./reviews/-team-review-reads";
+import { useWithdrawListedVersion } from "./reviews/-withdraw-version";
+import { useSubmittedVersions } from "./versions/-team-version-reads";
 
 /** Every read that a person loses with their place in a team. */
 const TEAM_READS: ReadonlySet<string> = new Set([
@@ -20,6 +28,7 @@ const TEAM_READS: ReadonlySet<string> = new Set([
 	"listTeamProjects",
 	"getTeamProject",
 	"listTeamVersions",
+	"getTeamVersion",
 	"listTeamReviews",
 	"getTeamReview",
 	"getTeamReviewFileCoverage",
@@ -56,6 +65,11 @@ function TeamProjectRoute() {
 		...getTeamProjectOptions({ path: { workspaceSlug, teamId: teamProjectId } }),
 		enabled: valid,
 	});
+	const { state: versions, reviewsFailure } = useSubmittedVersions(
+		workspaceSlug,
+		teamProjectId,
+		valid,
+	);
 
 	const left = async () => {
 		toast.success(
@@ -85,7 +99,11 @@ function TeamProjectRoute() {
 		onError: async (error) => (isProblemType(error, "journal-pending") ? left() : undefined),
 	});
 
-	if (!valid || isNotFound(team.error)) {
+	if (
+		!valid ||
+		isNotFound(team.error) ||
+		(versions.status === "error" && isNotFound(versions.error))
+	) {
 		return <PageError cause="not-found" />;
 	}
 	return (
@@ -94,6 +112,27 @@ function TeamProjectRoute() {
 				state={panelState(team, (data) => ({ status: "ready" as const, team: data }))}
 				reviewsLink={
 					<Link to="/w/$workspaceSlug/team-projects/$teamProjectId/reviews" params={params} />
+				}
+				versions={
+					<SubmittedVersions
+						state={versions}
+						reviewsFailure={reviewsFailure}
+						versionLink={(versionId) => (
+							<Link
+								to="/w/$workspaceSlug/team-projects/$teamProjectId/versions/$versionId"
+								params={{ ...params, versionId }}
+							/>
+						)}
+						reviewLink={(reviewId) => (
+							<Link
+								to="/w/$workspaceSlug/team-projects/$teamProjectId/reviews/$reviewId"
+								params={{ ...params, reviewId }}
+							/>
+						)}
+						withdraw={(version, headingId) => (
+							<WithdrawListedVersion {...params} version={version} headingId={headingId} />
+						)}
+					/>
 				}
 				leave={
 					team.data !== undefined && (
@@ -107,5 +146,33 @@ function TeamProjectRoute() {
 				}
 			/>
 		</StandardPageSurface>
+	);
+}
+
+function WithdrawListedVersion({
+	workspaceSlug,
+	teamProjectId,
+	version,
+	headingId,
+}: {
+	workspaceSlug: string;
+	teamProjectId: string;
+	version: SubmittedVersionData;
+	headingId: string;
+}) {
+	const { send, pending, error } = useWithdrawListedVersion(
+		workspaceSlug,
+		teamProjectId,
+		version.versionId,
+	);
+	return (
+		<WithdrawTeamVersion
+			versionNumber={version.number}
+			versionTitle={submittedVersionTitle(version)}
+			pending={pending}
+			error={error}
+			onWithdraw={send}
+			headingId={headingId}
+		/>
 	);
 }

@@ -1,0 +1,221 @@
+import { FileStackIcon } from "lucide-react";
+import type { ReactElement } from "react";
+
+import { EmptyState } from "@/components/common/EmptyState";
+import { InlineLink } from "@/components/common/InlineLink";
+import type { PanelState } from "@/components/common/panel-state";
+import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
+import { RelativeTime } from "@/components/common/RelativeTime";
+import { definitionFor } from "@/components/common/status-def";
+import { Section } from "@/components/layout/Section";
+import {
+	OWN_REVIEW_STATUS_DEFS,
+	type ReviewStatus,
+} from "@/components/practice-vocabulary/review-status-defs";
+import { ReviewStatusBadge } from "@/components/practice-vocabulary/ReviewStatusBadge";
+import { Skeleton } from "@/components/ui/skeleton";
+
+import { EVIDENCE_GONE } from "./team-threads";
+
+/**
+ * What the list knows about the reviews of one version. `NONE` is a claim, "No review requested", so it needs every
+ * review of the team. `LOADING` and `UNKNOWN` claim nothing.
+ */
+export type VersionReview =
+	| { kind: "LOADING" }
+	/** The reviews could not load, or one of them does not say which version it read. */
+	| { kind: "UNKNOWN" }
+	| { kind: "NONE" }
+	/** The newest review of the version. `openReviewId` is the review that the project review page can show. */
+	| { kind: "REVIEW"; status: ReviewStatus; openReviewId?: string };
+
+export interface SubmittedVersionData {
+	versionId: string;
+	number: number;
+	/** Absent for a version without a title and for one that has ended. */
+	title?: string;
+	submittedAt: Date;
+	/** Its content can still be read. A version that has ended stays in the list and does not say why it ended. */
+	available: boolean;
+	review: VersionReview;
+}
+
+export type SubmittedVersionsState = PanelState<{ versions: readonly SubmittedVersionData[] }>;
+
+export interface SubmittedVersionsProps {
+	/** Newest first. */
+	state: SubmittedVersionsState;
+	/** The team's reviews could not load, so the versions show no review state. */
+	reviewsFailure?: { error: unknown; pending: boolean; onRetry: () => void };
+	/** Opens one version as it was captured, such as a router `Link`. */
+	versionLink: (versionId: string) => ReactElement;
+	/** Opens one review, such as a router `Link`. */
+	reviewLink: (reviewId: string) => ReactElement;
+	/** Withdraws one version. `headingId` is the heading that takes focus when the control leaves. */
+	withdraw: (version: SubmittedVersionData, headingId: string) => ReactElement;
+}
+
+/** The version's name, such as "Journey map, version 2", or only its number once the title is gone. */
+export function submittedVersionTitle({
+	available,
+	title,
+	number,
+}: Pick<SubmittedVersionData, "available" | "title" | "number">): string {
+	return available ? `${title ?? "Submitted work"}, version ${number}` : `Version ${number}`;
+}
+
+/**
+ * The section of a team's page with every version of its work that it submitted: the way to what was captured, where
+ * the review stands, and a way to withdraw it.
+ */
+export function SubmittedVersions({
+	state,
+	reviewsFailure,
+	versionLink,
+	reviewLink,
+	withdraw,
+}: SubmittedVersionsProps) {
+	return (
+		<Section
+			title="Submitted versions"
+			description="Every version of its work that your team submitted. Each member can open one or withdraw it."
+		>
+			{reviewsFailure !== undefined && (
+				<QueryErrorAlert {...reviewsFailure} title="The reviews of these versions could not load" />
+			)}
+			<VersionList
+				state={state}
+				versionLink={versionLink}
+				reviewLink={reviewLink}
+				withdraw={withdraw}
+			/>
+		</Section>
+	);
+}
+
+function VersionList({
+	state,
+	versionLink,
+	reviewLink,
+	withdraw,
+}: Omit<SubmittedVersionsProps, "reviewsFailure">) {
+	switch (state.status) {
+		case "loading": {
+			return (
+				<div aria-hidden className="flex flex-col gap-2">
+					<Skeleton className="h-20 w-full" />
+					<Skeleton className="h-20 w-full" />
+				</div>
+			);
+		}
+		case "error": {
+			return (
+				<QueryErrorAlert
+					error={state.error}
+					title="Submitted versions could not load"
+					pending={state.pending}
+					onRetry={state.onRetry}
+				/>
+			);
+		}
+		case "ready": {
+			if (state.versions.length === 0) {
+				return (
+					<EmptyState
+						icon={<FileStackIcon />}
+						title="No versions yet"
+						headingLevel={3}
+						description="A version shows here as soon as a member of your team submits it."
+					/>
+				);
+			}
+			return (
+				// A div list, as the settings lists are: Safari drops the role of a marker-less native list.
+				<div role="list" aria-label="Versions" className="divide-y rounded-lg border">
+					{state.versions.map((version) => (
+						<VersionRow
+							key={version.versionId}
+							version={version}
+							versionLink={versionLink}
+							reviewLink={reviewLink}
+							withdraw={withdraw}
+						/>
+					))}
+				</div>
+			);
+		}
+	}
+}
+
+function VersionRow({
+	version,
+	versionLink,
+	reviewLink,
+	withdraw,
+}: { version: SubmittedVersionData } & Pick<
+	SubmittedVersionsProps,
+	"versionLink" | "reviewLink" | "withdraw"
+>) {
+	const headingId = `version-${version.versionId}`;
+	const title = submittedVersionTitle(version);
+	return (
+		<div role="listitem" className="flex flex-wrap items-start justify-between gap-3 p-4">
+			<div className="flex min-w-0 flex-col gap-1 text-sm">
+				<h3
+					id={headingId}
+					tabIndex={-1}
+					dir="auto"
+					className="font-medium break-words focus-visible:outline-hidden"
+				>
+					{version.available ? (
+						<InlineLink render={versionLink(version.versionId)}>{title}</InlineLink>
+					) : (
+						title
+					)}
+				</h3>
+				<div className="text-muted-foreground">
+					Submitted <RelativeTime value={version.submittedAt} />
+				</div>
+				{version.available ? (
+					<ReviewState review={version.review} reviewLink={reviewLink} />
+				) : (
+					<p className="text-muted-foreground">{EVIDENCE_GONE}</p>
+				)}
+			</div>
+			{version.available && withdraw(version, headingId)}
+		</div>
+	);
+}
+
+function ReviewState({
+	review,
+	reviewLink,
+}: {
+	review: VersionReview;
+	reviewLink: SubmittedVersionsProps["reviewLink"];
+}) {
+	switch (review.kind) {
+		case "LOADING": {
+			return <Skeleton aria-hidden className="h-5 w-36" />;
+		}
+		case "UNKNOWN": {
+			return (
+				<p className="text-muted-foreground">We could not check if this version has a review.</p>
+			);
+		}
+		case "NONE": {
+			return <p className="text-muted-foreground">No review requested</p>;
+		}
+		case "REVIEW": {
+			return (
+				<div className="flex flex-wrap items-center gap-2">
+					<span className="text-muted-foreground">Review</span>
+					<ReviewStatusBadge def={definitionFor(OWN_REVIEW_STATUS_DEFS, review.status)} />
+					{review.openReviewId !== undefined && (
+						<InlineLink render={reviewLink(review.openReviewId)}>Open the review</InlineLink>
+					)}
+				</div>
+			);
+		}
+	}
+}
