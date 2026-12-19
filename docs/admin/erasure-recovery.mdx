@@ -230,7 +230,8 @@ Rules for these kinds:
   Give `recordedAt` for an owed removal: it dates the removal that the steward owes.
   A fact whose dataset the restore lacks changes nothing.
 - `RESEARCH_DATASET_RELEASED`: a dataset that was released after the recovery point.
-  Recovery cannot rebuild its disclosure. It counts the release, names its dataset in the log, and goes on.
+  Recovery cannot rebuild its disclosure. It stops exports from the affected workspace.
+  It counts the release, names its dataset in the log, and goes on.
   Its removals stay owed to the research steward. See [The recovery completes with unknown releases](#the-recovery-completes-with-unknown-releases).
 - `PERSON_ERASED`: each erased person, including an account that its owner deleted.
   The log event `account.deleted` names each account that its owner deleted, by its `account.id`.
@@ -734,8 +735,9 @@ The meter `hephaestus.privacy.recovery.releases.without.disclosure` carries the 
 A research release is a dataset that left Hephaestus.
 The backup lacks the disclosure of the release, so recovery cannot apply its removals.
 The server runs, and the research steward still owes each removal for that dataset.
-Stop research exports in the affected workspaces.
-The server cannot check for overlap with a release whose record the backup lacks.
+The server refuses all research exports from each affected workspace.
+The journal does not give the dates that the missing record covered.
+This stop stays in effect after the journal discards the entry.
 
 1. Read the `person_data.recovery.release.without_disclosure` records of the recovery Pod.
    Each one has the dataset ID in `research.dataset.id`. The ID names no person.
@@ -743,7 +745,7 @@ The server cannot check for overlap with a release whose record the backup lacks
 3. The steward checks each dataset against the removals of the incident record.
    The steward then removes the rows that the removals name from the released copy.
 4. Record the workspace and UTC days of each dataset with its ID in the incident record.
-   Do not resume exports until you can exclude every day in those datasets from new exports.
+   Keep exports stopped until an upgrade protects the dates of the missing releases.
 
 ### The recovery Pod logs `person_data.recovery.failed`
 
