@@ -23,7 +23,6 @@ import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.agent.AgentCapacityProperties;
-import de.tum.cit.aet.hephaestus.agent.AgentWorkspacePurgeAdapter;
 import de.tum.cit.aet.hephaestus.agent.attempt.AttemptKeyFixtures;
 import de.tum.cit.aet.hephaestus.agent.attempt.AttemptSigningKey;
 import de.tum.cit.aet.hephaestus.agent.attempt.AttemptTokenIssuer;
@@ -178,7 +177,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
     private ReviewRunKind reviewRuns;
 
     @Autowired
-    private AgentWorkspacePurgeAdapter workspacePurge;
+    private ReviewJobPurgeContributor reviewPurge;
 
     @Autowired
     private WorkspaceRepository workspaces;
@@ -1362,7 +1361,10 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         UUID measuring = started.fence().runId();
         transactions.execute(status -> reviewRuns.continueToCompose(job.getId(), started.fence()));
 
-        transactions.executeWithoutResult(status -> workspacePurge.deleteWorkspaceData(workspace.getId()));
+        transactions.executeWithoutResult(status -> {
+            reviewPurge.deleteWorkspaceData(workspace.getId());
+            agentRuns.deleteWorkspace(workspace.getId());
+        });
 
         assertThat(jdbc.queryForObject("SELECT count(*) FROM agent_run WHERE id=?", Integer.class, measuring))
                 .isZero();
