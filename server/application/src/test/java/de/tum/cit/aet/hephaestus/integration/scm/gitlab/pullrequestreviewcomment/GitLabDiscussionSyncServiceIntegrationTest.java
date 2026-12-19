@@ -223,6 +223,12 @@ class GitLabDiscussionSyncServiceIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldDeleteTheEditorsReviewAndItsActivityOnceItsLastNoteTakesItsAuthor() {
         fixture(IdentityProviderType.GITLAB);
+        // The test stores facts under each ID with the other's type, so the note's ID must not equal the review's.
+        jdbc.queryForObject(
+                "SELECT setval(pg_get_serial_sequence('pull_request_review_comment', 'id'),"
+                        + " greatest(nextval(pg_get_serial_sequence('pull_request_review_comment', 'id')),"
+                        + " nextval(pg_get_serial_sequence('pull_request_review', 'id')) + 1))",
+                Long.class);
         long prId = issue("PULL_REQUEST", 1, null);
         long editorId = author(3, "editor");
         long otherWorkspaceId = otherWorkspace();
