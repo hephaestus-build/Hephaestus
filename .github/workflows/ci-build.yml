@@ -204,7 +204,8 @@ jobs:
     name: Database migrations
     if: inputs.contracts_changed == 'true' && (inputs.queue_tier == 'true' || inputs.migrations_changed == 'true' || inputs.database_tier == 'true')
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # Above the 30-minute limit of `databaseTest`, so the task limit ends a hang and the reports upload.
+    timeout-minutes: 40
     permissions:
       contents: read
       checks: write
