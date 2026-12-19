@@ -10,6 +10,7 @@ import type { ReactElement, ReactNode } from "react";
 
 import type { ConversationEntry } from "@/api/types.gen";
 import { Button } from "@/components/ui/button";
+import { Toggle } from "@/components/ui/toggle";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 
 export type MessageVote = NonNullable<ConversationEntry["vote"]>;
@@ -34,13 +35,11 @@ function Action({
 	label,
 	subject,
 	onClick,
-	pressed,
 	children,
 }: {
 	label: string;
 	subject: string;
 	onClick: () => void;
-	pressed?: boolean;
 	children: ReactNode;
 }): ReactElement {
 	return (
@@ -49,11 +48,46 @@ function Action({
 				render={
 					<Button
 						aria-label={`${label} (${subject})`}
-						aria-pressed={pressed}
 						className="pointer-coarse:w-10"
 						variant="quiet"
 						size="icon"
 						onClick={onClick}
+					/>
+				}
+			>
+				{children}
+			</TooltipTrigger>
+			<TooltipContent>{label}</TooltipContent>
+		</Tooltip>
+	);
+}
+
+function VoteAction({
+	label,
+	subject,
+	pressed,
+	onPressedChange,
+	children,
+}: {
+	label: string;
+	subject: string;
+	pressed: boolean;
+	onPressedChange: (pressed: boolean) => void;
+	children: ReactNode;
+}): ReactElement {
+	return (
+		<Tooltip>
+			<TooltipTrigger
+				render={
+					<Toggle
+						aria-label={`${label} (${subject})`}
+						className="pointer-coarse:w-10"
+						variant="quiet"
+						size="icon"
+						pressed={pressed}
+						onPressedChange={onPressedChange}
+						// A vote saves at once, so it is the person's to cast, not a page tool's.
+						data-agent-confirm="Changes your vote on this answer."
 					/>
 				}
 			>
@@ -85,22 +119,22 @@ export function MessageActions({
 			</Action>
 			{vote && (
 				<>
-					<Action
+					<VoteAction
 						subject={subject}
 						label="Helpful"
 						pressed={vote.value === "HELPFUL"}
-						onClick={() => vote.onChange(vote.value === "HELPFUL" ? null : "HELPFUL")}
+						onPressedChange={(pressed) => vote.onChange(pressed ? "HELPFUL" : null)}
 					>
 						<ThumbsUpIcon />
-					</Action>
-					<Action
+					</VoteAction>
+					<VoteAction
 						subject={subject}
 						label="Not helpful"
 						pressed={vote.value === "NOT_HELPFUL"}
-						onClick={() => vote.onChange(vote.value === "NOT_HELPFUL" ? null : "NOT_HELPFUL")}
+						onPressedChange={(pressed) => vote.onChange(pressed ? "NOT_HELPFUL" : null)}
 					>
 						<ThumbsDownIcon />
-					</Action>
+					</VoteAction>
 				</>
 			)}
 			{onReply && (

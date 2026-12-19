@@ -23,6 +23,8 @@ import { buttonVariants } from "@/components/ui/button";
  *    the primary fill when chosen.
  * 3. `tabIndex={0}`, which a caller can override, for the reason in `button.tsx`. In a group, the
  *    group's roving tab stop decides it.
+ * 4. `action` and `quiet` take the button's look, so a toggle in a row of such buttons matches them.
+ *    The button's variants style a pressed state from `data-pressed`, which the toggle sets.
  */
 const TOGGLE_BASE =
 	"inline-flex items-center justify-center gap-1 rounded-lg border border-transparent bg-clip-padding text-sm font-medium whitespace-nowrap transition-all hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-focus-halo focus-visible:outline-1 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-destructive/20 data-pressed:z-10 data-pressed:border-primary data-pressed:font-semibold data-pressed:text-foreground dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4";
@@ -37,6 +39,7 @@ const toggleVariants = cva(
 				chip: `${TOGGLE_BASE} rounded-full p-0 data-pressed:ring-2 data-pressed:ring-primary data-pressed:ring-offset-1`,
 				filled: `${TOGGLE_BASE} p-0 text-muted-foreground data-pressed:bg-primary data-pressed:text-primary-foreground data-pressed:hover:bg-primary data-pressed:hover:text-primary-foreground`,
 				action: buttonVariants({ variant: "action", size: null }),
+				quiet: buttonVariants({ variant: "quiet", size: null }),
 			},
 			size: {
 				default: "h-8 min-w-8 px-2",

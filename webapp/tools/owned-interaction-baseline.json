@@ -23,7 +23,6 @@
 	"src/components/conversation/ConversationComposer.tsx": { "keydown": 1, "focus": 2 },
 	"src/components/conversation/ConversationPanel.tsx": { "focus": 1 },
 	"src/components/conversation/ConversationTimelineRow.tsx": { "aria": 2 },
-	"src/components/conversation/MessageActions.tsx": { "aria": 1 },
 	"src/components/conversation/ThreadPanel.tsx": { "keydown": 1, "focus": 2 },
 	"src/components/create-workspace/ConnectGitLabStep.tsx": { "keydown": 1, "aria": 1 },
 	"src/components/create-workspace/WizardStepIndicator.tsx": { "aria": 1 },
