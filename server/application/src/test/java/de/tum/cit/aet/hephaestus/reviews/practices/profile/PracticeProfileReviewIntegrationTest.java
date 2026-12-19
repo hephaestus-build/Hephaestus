@@ -214,7 +214,7 @@ class PracticeProfileReviewIntegrationTest extends BaseIntegrationTest {
     @ParameterizedTest
     @EnumSource(ReviewStatus.class)
     void shouldShowAnOwnRequestReceiptWhenItHasNoResults(ReviewStatus status) {
-        var review = requestedReview(
+        var review = data.requestedReview(
                 scenario, status, Objects.requireNonNull(scenario.account().getId()));
 
         get("/practice-profile/reviews/" + review.getId())
@@ -253,7 +253,7 @@ class PracticeProfileReviewIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldHideAnEmptyReceiptWhenAnotherMemberRequestedIt() {
-        var review = requestedReview(
+        var review = data.requestedReview(
                 scenario,
                 ReviewStatus.QUEUED,
                 Objects.requireNonNull(data.member(scenario.workspace().getId()).getId()));
@@ -265,7 +265,7 @@ class PracticeProfileReviewIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldNotGrantAnEmptyReceiptThroughAdminAuthority() {
-        var review = requestedReview(
+        var review = data.requestedReview(
                 scenario,
                 ReviewStatus.RUNNING,
                 Objects.requireNonNull(data.member(scenario.workspace().getId()).getId()));
@@ -282,7 +282,7 @@ class PracticeProfileReviewIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldNotGrantAnOwnReceiptInAnotherWorkspace() {
         var other = data.scenario();
-        var review = requestedReview(
+        var review = data.requestedReview(
                 other,
                 ReviewStatus.QUEUED,
                 Objects.requireNonNull(scenario.account().getId()));
@@ -302,7 +302,7 @@ class PracticeProfileReviewIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldLimitAnEmptyReceiptTraceToItsRequestedItem() {
-        var review = requestedReview(
+        var review = data.requestedReview(
                 scenario,
                 ReviewStatus.QUEUED,
                 Objects.requireNonNull(scenario.account().getId()));
@@ -323,7 +323,7 @@ class PracticeProfileReviewIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldNotTurnAnEventReviewIntoAnOwnRequestReceipt() {
-        var review = requestedReview(
+        var review = data.requestedReview(
                 scenario,
                 ReviewStatus.QUEUED,
                 Objects.requireNonNull(scenario.account().getId()));
@@ -457,32 +457,6 @@ class PracticeProfileReviewIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(0)
                 .jsonPath("$.trace.results.length()")
                 .isEqualTo(0);
-    }
-
-    private Review requestedReview(Scenario target, ReviewStatus status, long requester) {
-        var at = Instant.now();
-        return reviews.saveAndFlush(Review.builder()
-                .id(UUID.randomUUID())
-                .workspaceId(target.workspace().getId())
-                .itemId(target.item().getId())
-                .kind(ReviewKind.ITEM)
-                .origin(ReviewOrigin.REQUEST)
-                .versionKind(ReviewVersionKind.ITEM_REVISION)
-                .audience(ReviewAudience.PERSONAL)
-                .requestedById(requester)
-                .status(status)
-                .orderedAt(at)
-                .createdAt(at)
-                .admittedAt(status == ReviewStatus.QUEUED ? null : at)
-                .completedAt(status.isTerminal() ? at : null)
-                .stopReason(
-                        switch (status) {
-                            case PARTIAL -> ReviewStopReason.RESULT_WITHHELD;
-                            case FAILED -> ReviewStopReason.EXECUTION_FAILED;
-                            case CANCELLED -> ReviewStopReason.CANCELLED_BY_ADMIN;
-                            default -> null;
-                        })
-                .build());
     }
 
     @Test
