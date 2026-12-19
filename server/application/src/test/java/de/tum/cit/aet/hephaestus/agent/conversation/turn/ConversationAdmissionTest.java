@@ -1,35 +1,99 @@
 package de.tum.cit.aet.hephaestus.agent.conversation.turn;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.AiChoice;
-import de.tum.cit.aet.hephaestus.agent.config.MemberAiRoutingAdapter;
-import de.tum.cit.aet.hephaestus.agent.config.ModelPurpose;
-import de.tum.cit.aet.hephaestus.agent.usage.LlmAdmissionService;
-import de.tum.cit.aet.hephaestus.agent.usage.LlmBudgetService;
+import de.tum.cit.aet.hephaestus.agent.metrics.AgentMetrics;
+import de.tum.cit.aet.hephaestus.agent.run.model.AdmittedRunModel;
+import de.tum.cit.aet.hephaestus.agent.run.model.ModelRoute;
+import de.tum.cit.aet.hephaestus.agent.run.model.ModelTarget;
+import de.tum.cit.aet.hephaestus.agent.run.model.RunModelBudgets;
+import de.tum.cit.aet.hephaestus.agent.run.model.RunModelRoutes;
+import de.tum.cit.aet.hephaestus.agent.run.model.RunModelStarts;
+import de.tum.cit.aet.hephaestus.agent.run.model.RunModelUse;
+import de.tum.cit.aet.hephaestus.agent.usage.LlmBudgetBlockReason;
+import de.tum.cit.aet.hephaestus.agent.usage.LlmBudgetExhaustedException;
+import de.tum.cit.aet.hephaestus.agent.usage.LlmUnpricedUsageBlockedException;
+import de.tum.cit.aet.hephaestus.agent.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonProcessingSuppression;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.workspace.spi.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.workspace.spi.MemberAiPreferences;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.util.List;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import tools.jackson.databind.node.JsonNodeFactory;
 
 class ConversationAdmissionTest extends BaseUnitTest {
-    private final MemberAiRoutingAdapter routing = mock(MemberAiRoutingAdapter.class);
+    private final RunModelRoutes routes = mock(RunModelRoutes.class);
     private final MemberAiPreferences preferences = mock(MemberAiPreferences.class);
+    private final RunModelStarts models = mock(RunModelStarts.class);
+    private final RunModelBudgets budgets = mock(RunModelBudgets.class);
+    private final SimpleMeterRegistry meters = new SimpleMeterRegistry();
     private final ConversationAdmission admission = new ConversationAdmission(
-            routing,
-            preferences,
-            mock(PersonProcessingSuppression.class),
-            mock(LlmAdmissionService.class),
-            mock(LlmBudgetService.class),
-            new SimpleMeterRegistry());
+            routes, preferences, mock(PersonProcessingSuppression.class), models, budgets, meters);
+
+    private static final ModelTarget TARGET = new ModelTarget(UsageFundingSource.WORKSPACE, 8L, 9L, 1L);
+    private static final ModelRoute ROUTE =
+            new ModelRoute(1L, 5L, UsageFundingSource.INSTANCE, DataHandlingTier.CLOUD, TARGET);
+    private static final AdmittedRunModel ADMITTED = new AdmittedRunModel(
+            "openai-completions",
+            "https://models.example.test/v1",
+            "test-model",
+            128_000,
+            4_096,
+            null,
+            TARGET,
+            UsageFundingSource.WORKSPACE,
+            JsonNodeFactory.instance.objectNode().put("per1mInputUsd", 10),
+            120);
+
+    @Test
+    void shouldRunTheTurnWithTheAdmittedModelAndPriceWhenItsPurseMaySpend() {
+        when(routes.route(1L, RunModelUse.CONVERSATION, 20L)).thenReturn(Optional.of(ROUTE));
+        when(models.admit(ROUTE)).thenReturn(ADMITTED);
+        when(budgets.verdict(1L, UsageFundingSource.WORKSPACE)).thenReturn(LlmBudgetBlockReason.NONE);
+
+        var config = admission.admit(1L, 20L);
+
+        assertThat(config.upstreamModelId()).isEqualTo("test-model");
+        assertThat(config.connectionScope()).isEqualTo(UsageFundingSource.WORKSPACE);
+        assertThat(config.connectionId()).isEqualTo(8L);
+        assertThat(config.modelId()).isEqualTo(9L);
+        assertThat(config.workspaceId()).isEqualTo(1L);
+        assertThat(config.target()).isEqualTo(TARGET);
+        assertThat(config.price()).isSameAs(ADMITTED.price());
+        assertThat(config.timeoutSeconds()).isEqualTo(120);
+    }
+
+    @Test
+    void shouldRefuseTheTurnAndCountItWhenTheAdmittedConnectionsPurseIsSpent() {
+        when(routes.route(1L, RunModelUse.CONVERSATION, 20L)).thenReturn(Optional.of(ROUTE));
+        when(models.admit(ROUTE)).thenReturn(ADMITTED);
+        when(budgets.verdict(1L, UsageFundingSource.WORKSPACE)).thenReturn(LlmBudgetBlockReason.EXHAUSTED);
+
+        assertThatThrownBy(() -> admission.admit(1L, 20L)).isInstanceOf(LlmBudgetExhaustedException.class);
+        assertThat(meters.counter(AgentMetrics.LLM_BUDGET_BLOCKED, "surface", "conversation")
+                        .count())
+                .isEqualTo(1);
+    }
+
+    @Test
+    void shouldRefuseTheTurnWhenThePolicyBlocksUnpricedUsage() {
+        when(routes.route(1L, RunModelUse.CONVERSATION, 20L)).thenReturn(Optional.of(ROUTE));
+        when(models.admit(ROUTE)).thenReturn(ADMITTED);
+        when(budgets.verdict(1L, UsageFundingSource.WORKSPACE)).thenReturn(LlmBudgetBlockReason.UNPRICED_USAGE_BLOCKED);
+
+        assertThatThrownBy(() -> admission.admit(1L, 20L)).isInstanceOf(LlmUnpricedUsageBlockedException.class);
+    }
 
     /**
      * Routing serves no conversation model here: the choice says why. A missing choice is the reason only when a model
@@ -46,10 +110,10 @@ class ConversationAdmissionTest extends BaseUnitTest {
             },
             nullValues = "null")
     void shouldNameWhyNoModelAnswers(@Nullable AiChoice choice, boolean modelReady, ConversationRefusal expected) {
-        when(routing.binding(1L, ModelPurpose.CONVERSATION, 20L)).thenReturn(Optional.empty());
+        when(routes.route(1L, RunModelUse.CONVERSATION, 20L)).thenReturn(Optional.empty());
         when(preferences.forDeveloper(20L)).thenReturn(new MemberAiPreferences.Decision(choice));
         lenient()
-                .when(routing.choiceExcludesEveryReadyModel(1L, ModelPurpose.CONVERSATION, List.of(20L)))
+                .when(routes.choiceExcludesEveryReadyModel(1L, RunModelUse.CONVERSATION, List.of(20L)))
                 .thenReturn(modelReady);
 
         assertThat(admission.refusal(1L, 20L)).contains(expected);

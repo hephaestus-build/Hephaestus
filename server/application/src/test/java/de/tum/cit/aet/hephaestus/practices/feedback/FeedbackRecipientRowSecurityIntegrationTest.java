@@ -10,7 +10,7 @@ import de.tum.cit.aet.hephaestus.agent.conversation.turn.ConversationReceiptAnsw
 import de.tum.cit.aet.hephaestus.agent.conversation.turn.ConversationReceiptsDue;
 import de.tum.cit.aet.hephaestus.agent.conversation.turn.ConversationTurnCompletion;
 import de.tum.cit.aet.hephaestus.agent.handler.AgentHandlerTestDoubles;
-import de.tum.cit.aet.hephaestus.agent.usage.LlmUsageEventRepository;
+import de.tum.cit.aet.hephaestus.agent.run.model.RunModelUsage;
 import de.tum.cit.aet.hephaestus.conversation.ConversationTurnRunRows;
 import de.tum.cit.aet.hephaestus.conversation.ConversationTurnService;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
@@ -121,7 +121,7 @@ class FeedbackRecipientRowSecurityIntegrationTest {
     OwnerScope owners;
 
     @Autowired
-    LlmUsageEventRepository usage;
+    RunModelUsage usage;
 
     @Autowired
     MeterRegistry meters;

@@ -4,10 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.agent.catalog.LlmConnectionHealth;
 import de.tum.cit.aet.hephaestus.agent.conversation.ConversationLlmConfig;
 import de.tum.cit.aet.hephaestus.agent.conversation.turn.exception.ConversationRefusedException;
 import de.tum.cit.aet.hephaestus.agent.metrics.AgentMetrics;
+import de.tum.cit.aet.hephaestus.agent.run.model.RunModelStarts;
 import de.tum.cit.aet.hephaestus.agent.usage.LlmPriceJson;
 import de.tum.cit.aet.hephaestus.conversation.Conversation;
 import de.tum.cit.aet.hephaestus.conversation.ConversationService;
@@ -21,10 +21,8 @@ import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
 import de.tum.cit.aet.hephaestus.workspace.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspace.AccountType;
 import de.tum.cit.aet.hephaestus.workspace.Workspace;
-import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
-import java.util.Objects;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -56,7 +54,7 @@ class ConversationTurnStarterIntegrationTest extends AbstractWorkspaceIntegratio
     private PersonDataWriteFence writeFence;
 
     private final ConversationAdmission admission = mock(ConversationAdmission.class);
-    private final LlmConnectionHealth connections = new LlmConnectionHealth(CircuitBreakerRegistry.ofDefaults());
+    private final RunModelStarts models = mock(RunModelStarts.class);
     private Workspace workspace;
     private long accountId;
     private Conversation main;
@@ -96,8 +94,9 @@ class ConversationTurnStarterIntegrationTest extends AbstractWorkspaceIntegratio
                 .hasValueSatisfying(admitted -> {
                     assertThat(admitted.model()).isEqualTo("test-model");
                     assertThat(LlmPriceJson.read(admitted.price()))
-                            .contains(Objects.requireNonNull(LlmCatalogTestFixtures.admittedConversationConfig()
-                                    .priceSnapshot()));
+                            .isPresent()
+                            .isEqualTo(LlmPriceJson.read(LlmCatalogTestFixtures.admittedConversationConfig()
+                                    .price()));
                 });
         assertThat(LlmPriceJson.read(ConversationTurnAdmission.read(row.getAdmission(), LlmPriceJson::isPrice)
                                 .orElseThrow()
@@ -122,7 +121,7 @@ class ConversationTurnStarterIntegrationTest extends AbstractWorkspaceIntegratio
                         admitted.connectionId(),
                         admitted.modelId(),
                         admitted.workspaceId(),
-                        admitted.priceSnapshot(),
+                        admitted.price(),
                         admitted.timeoutSeconds()));
 
         assertThat(ConversationTurnStarts.start(beans, starter, workspace.getId(), main.getId()))
@@ -137,10 +136,7 @@ class ConversationTurnStarterIntegrationTest extends AbstractWorkspaceIntegratio
     void shouldFailTheTurnWithoutStartingItWhenItsProviderConnectionIsPaused() {
         ConversationLlmConfig admitted = LlmCatalogTestFixtures.admittedConversationConfig();
         when(admission.admit(workspace.getId(), accountId)).thenReturn(admitted);
-        for (int call = 0; call < 3; call++) {
-            Objects.requireNonNull(connections.acquire(admitted.connectionScope(), admitted.connectionId()))
-                    .failed(new IllegalStateException("upstream stalled"));
-        }
+        when(models.isPaused(admitted.target())).thenReturn(true);
 
         assertThat(ConversationTurnStarts.start(beans, starter, workspace.getId(), main.getId()))
                 .isEmpty();
@@ -173,7 +169,7 @@ class ConversationTurnStarterIntegrationTest extends AbstractWorkspaceIntegratio
     }
 
     private ConversationTurnStarter starter(MeterRegistry meters) {
-        return new ConversationTurnStarter(turns, admission, turnAccess, writeFence, meters, connections);
+        return new ConversationTurnStarter(turns, admission, turnAccess, writeFence, meters, models);
     }
 
     private ConversationTurn failedTurn() {

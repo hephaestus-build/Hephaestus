@@ -496,10 +496,13 @@ public class ConversationTurnService {
         return new LostAttempt(turn, attempt, admission, startedAt, lostAt);
     }
 
-    /** The database clock, which stamps attempt starts and the feedback claims of their turns. */
+    /**
+     * The database clock at this statement, not at the start of the caller's transaction. It is the clock that stamps
+     * attempt starts and the feedback claims of their turns.
+     */
     @Transactional(readOnly = true)
-    public Instant databaseNow() {
-        return turns.databaseNow();
+    public Instant databaseClock() {
+        return turns.databaseClock();
     }
 
     /** The real question or proactive stimulus that started the turn. */

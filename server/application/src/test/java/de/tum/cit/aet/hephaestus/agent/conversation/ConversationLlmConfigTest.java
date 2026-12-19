@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.agent.config.ModelAssignmentLimits;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.node.JsonNodeFactory;
 
 class ConversationLlmConfigTest extends BaseUnitTest {
 
@@ -34,7 +35,7 @@ class ConversationLlmConfigTest extends BaseUnitTest {
                 null,
                 null,
                 null,
-                null,
+                JsonNodeFactory.instance.objectNode(),
                 timeoutSeconds);
     }
 }

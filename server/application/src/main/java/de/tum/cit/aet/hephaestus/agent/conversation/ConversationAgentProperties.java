@@ -1,7 +1,5 @@
 package de.tum.cit.aet.hephaestus.agent.conversation;
 
-import de.tum.cit.aet.hephaestus.agent.catalog.LlmModelResolver;
-import de.tum.cit.aet.hephaestus.agent.config.WorkspaceModelAssignment;
 import jakarta.validation.constraints.Min;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.DefaultValue;
@@ -9,8 +7,7 @@ import org.springframework.validation.annotation.Validated;
 
 /**
  * Instance-level conversation knobs. LLM provider / credentials / model / timeout all come from the
- * workspace's {@code CONVERSATION} {@link WorkspaceModelAssignment} (via
- * {@link LlmModelResolver}); the only knob worth setting
+ * workspace's {@code CONVERSATION} model assignment, which AI Models resolves; the only knob worth setting
  * per deployment is the prompt-size guard.
  */
 @Validated

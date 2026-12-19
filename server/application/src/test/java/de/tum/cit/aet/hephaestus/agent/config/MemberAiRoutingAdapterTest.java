@@ -17,8 +17,8 @@ import de.tum.cit.aet.hephaestus.agent.catalog.LlmModel;
 import de.tum.cit.aet.hephaestus.agent.catalog.LlmModelResolver;
 import de.tum.cit.aet.hephaestus.agent.conversation.turn.ConversationAdmission;
 import de.tum.cit.aet.hephaestus.agent.conversation.turn.ConversationRefusal;
-import de.tum.cit.aet.hephaestus.agent.usage.LlmAdmissionService;
-import de.tum.cit.aet.hephaestus.agent.usage.LlmBudgetService;
+import de.tum.cit.aet.hephaestus.agent.run.model.RunModelBudgets;
+import de.tum.cit.aet.hephaestus.agent.run.model.RunModelStarts;
 import de.tum.cit.aet.hephaestus.agent.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonProcessingSuppression;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -413,11 +413,11 @@ class MemberAiRoutingAdapterTest extends BaseUnitTest {
         useUndeclaredTeamModel();
         choseNothing();
         var admission = new ConversationAdmission(
-                routing,
+                new RunModelRoutesAdapter(routing, models),
                 preferences,
                 suppression,
-                mock(LlmAdmissionService.class),
-                mock(LlmBudgetService.class),
+                mock(RunModelStarts.class),
+                mock(RunModelBudgets.class),
                 new SimpleMeterRegistry());
 
         assertThat(admission.refusal(1L, 20L)).contains(ConversationRefusal.UNAVAILABLE);
