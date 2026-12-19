@@ -888,20 +888,21 @@ function firstUnsearched(
 	consulted: boolean,
 ): Claim | undefined {
 	const terms = patterns.flatMap(termsOf);
-	return claimsOf(subject, texts, consulted).find((claim) => !backs(terms, claim.text));
+	return claimsOf(subject, texts, consulted).find((claim) => !backs(terms, claim));
 }
 
 /**
  * Whether a search backs one claim. A claim may be no broader than its search: one about a category, such as "no
  * persistence vocabulary", is backed by no plain search, and one that lists its subjects needs a searched word for
- * each. `AbsenceClaims.java` decides the same at admission.
+ * each. What a result looked for says only what the search was about, so one searched word backs it, unless it stands
+ * in for a clause that says something is absent. `AbsenceClaims.java` decides the same at admission.
  */
-function backs(terms: readonly SearchTerm[], claim: string): boolean {
-	if (CATEGORY.test(claim)) {
+function backs(terms: readonly SearchTerm[], { text, absent }: Claim): boolean {
+	if (CATEGORY.test(text)) {
 		return false;
 	}
-	const items = listItems(claim);
-	return items.length < 2 ? holdsTerm(terms, claim) : items.every((item) => holdsTerm(terms, item));
+	const items = absent ? listItems(text) : [];
+	return items.length < 2 ? holdsTerm(terms, text) : items.every((item) => holdsTerm(terms, item));
 }
 
 /** The subjects that a claim lists after its negation, each with content words. */
@@ -956,10 +957,14 @@ function claimField(claim: Claim, searched: boolean, inapplicable: boolean): str
 	return inapplicable ? "evidence.inapplicability.prerequisite" : "the summary";
 }
 
-/** A claim's text, and whether it is the subject: what the result looked for, in place of a clause's own words. */
+/**
+ * A claim's text, whether it is the subject (what the result looked for, in place of a clause's own words), and whether
+ * a clause of the result says that it is absent.
+ */
 interface Claim {
 	text: string;
 	subject: boolean;
+	absent: boolean;
 }
 
 /** The text of each claim: a clause that names its own subject, or else what the result looked for. */
@@ -968,10 +973,12 @@ function claimsOf(subject: string, texts: readonly string[], consulted: boolean)
 		.flatMap(claimedClauses)
 		.map((clause) =>
 			content(clause).length === 0
-				? { text: subject, subject: true }
-				: { text: clause, subject: false },
+				? { text: subject, subject: true, absent: true }
+				: { text: clause, subject: false, absent: true },
 		);
-	return clauses.length === 0 && consulted ? [{ text: subject, subject: true }] : clauses;
+	return clauses.length === 0 && consulted
+		? [{ text: subject, subject: true, absent: false }]
+		: clauses;
 }
 
 /**

@@ -278,11 +278,17 @@ final class AbsenceClaims {
         return claims(subject, texts, consulted).stream().allMatch(claim -> backs(terms, claim));
     }
 
-    /** Whether a search backs one claim: it claims no category, and the search names each subject that it lists. */
-    private static boolean backs(List<Term> terms, String claim) {
-        if (CATEGORIES.matcher(claim).find()) return false;
-        var items = listItems(claim);
-        return items.size() < 2 ? named(terms, claim) : items.stream().allMatch(item -> named(terms, item));
+    /**
+     * Whether a search backs one claim: it claims no category, and the search names each subject that it lists. What a
+     * result looked for says only what the search was about, so one searched word backs it, unless it stands in for a
+     * clause that says something is absent.
+     */
+    private static boolean backs(List<Term> terms, Claim claim) {
+        if (CATEGORIES.matcher(claim.text()).find()) return false;
+        List<String> items = claim.absent() ? listItems(claim.text()) : List.of();
+        return items.size() < 2
+                ? named(terms, claim.text())
+                : items.stream().allMatch(item -> named(terms, item));
     }
 
     /** The subjects that a claim lists after its negation, each with content words. */
@@ -305,16 +311,19 @@ final class AbsenceClaims {
 
     static boolean hitsOwed(String subject, List<String> texts, List<String> patternsWithMatches, boolean consulted) {
         var terms = terms(patternsWithMatches);
-        return claims(subject, texts, consulted).stream().anyMatch(claim -> named(terms, claim));
+        return claims(subject, texts, consulted).stream().anyMatch(claim -> named(terms, claim.text()));
     }
 
-    /** The text of each claim: a clause that names its own subject, or else what the result looked for. */
-    private static List<String> claims(String subject, List<String> texts, boolean consulted) {
+    /** @param absent whether a clause of the result says that it is absent */
+    private record Claim(String text, boolean absent) {}
+
+    /** Each claim: a clause that names its own subject, or else what the result looked for. */
+    private static List<Claim> claims(String subject, List<String> texts, boolean consulted) {
         var clauses = texts.stream()
                 .flatMap(text -> claimedClauses(text).stream())
-                .map(clause -> content(clause).isEmpty() ? subject : clause)
+                .map(clause -> new Claim(content(clause).isEmpty() ? subject : clause, true))
                 .toList();
-        return clauses.isEmpty() && consulted ? List.of(subject) : clauses;
+        return clauses.isEmpty() && consulted ? List.of(new Claim(subject, false)) : clauses;
     }
 
     /**

@@ -1234,5 +1234,44 @@
 		"claimed": true,
 		"consulted": true,
 		"tied": true
+	},
+	{
+		"name": "what a result looked for is no list of claims when nothing is said to be absent",
+		"patterns": [
+			"(?i)contact_name|contact_phone"
+		],
+		"subject": "contact_name or contact_phone in any reader, erasure, export or retention step",
+		"texts": [
+			"The erasure step clears the name and leaves contact_name."
+		],
+		"claimed": false,
+		"consulted": true,
+		"tied": true
+	},
+	{
+		"name": "what a result looked for still needs a searched word when nothing is said to be absent",
+		"patterns": [
+			"(?i)job_runs"
+		],
+		"subject": "a failed status, or a status of uploading",
+		"texts": [
+			"The list reports a failed row as uploading."
+		],
+		"claimed": false,
+		"consulted": true,
+		"tied": false
+	},
+	{
+		"name": "what a result looked for stands in for a claim of generic words with each of its subjects",
+		"patterns": [
+			"(?i)retry"
+		],
+		"subject": "retry logic or an auth check",
+		"texts": [
+			"No other file references it."
+		],
+		"claimed": true,
+		"consulted": true,
+		"tied": false
 	}
 ]
