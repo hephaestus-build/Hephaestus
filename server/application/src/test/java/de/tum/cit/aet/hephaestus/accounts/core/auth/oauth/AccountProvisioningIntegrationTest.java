@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.accounts.core.auth.oauth;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -28,6 +29,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.Callable;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -783,6 +785,54 @@ class AccountProvisioningIntegrationTest extends RealAuthIntegrationTest {
     }
 
     @Test
+    void shouldGiveTheAddressToOneOfTwoSyncedMembersWhoSignInAtTheSameTime() throws Exception {
+        seedProvider("github-address-race", LoginProvider.ProviderType.GITHUB);
+        long first = syncMember("github-address-race", "first");
+        long second = syncMember("github-address-race", "second");
+
+        signInWhileAnotherIsOpen(
+                () -> signIn("github-address-race", "first", "race@contact.example", true),
+                () -> signIn("github-address-race", "second", "RACE@contact.example", true));
+
+        assertThat(accountRepository.findAllById(List.of(first, second)))
+                .hasSize(2)
+                .allSatisfy(account -> assertThat(account.getStatus()).isEqualTo(Account.Status.ACTIVE))
+                .filteredOn(account -> account.getPrimaryEmail() != null)
+                .singleElement()
+                .satisfies(account -> assertThat(account.getId()).isEqualTo(first));
+    }
+
+    @Test
+    void shouldSignInTwiceAtTheSameTimeWhileTheAddressBecomesVerified() throws Exception {
+        seedProvider("github-sign-in-race", LoginProvider.ProviderType.GITHUB);
+        long accountId = signIn("github-sign-in-race", "member", "twice@contact.example", false);
+
+        signInWhileAnotherIsOpen(
+                () -> signIn("github-sign-in-race", "member", "twice@contact.example", true),
+                () -> signIn("github-sign-in-race", "member", "twice@contact.example", true));
+
+        assertThat(accountRepository.findById(accountId).orElseThrow()).satisfies(account -> {
+            assertThat(account.getPrimaryEmail()).isEqualTo("twice@contact.example");
+            assertThat(account.getPrimaryEmailVerifiedAt()).isNotNull();
+        });
+    }
+
+    @Test
+    void shouldClaimASyncedMemberOnceWhenTheFirstSignInArrivesTwiceAtTheSameTime() throws Exception {
+        seedProvider("github-claim-race", LoginProvider.ProviderType.GITHUB);
+        long accountId = syncMember("github-claim-race", "member");
+
+        signInWhileAnotherIsOpen(
+                () -> signIn("github-claim-race", "member", "claimed@contact.example", true),
+                () -> signIn("github-claim-race", "member", "claimed@contact.example", true));
+
+        assertThat(accountRepository.findById(accountId).orElseThrow()).satisfies(account -> {
+            assertThat(account.getStatus()).isEqualTo(Account.Status.ACTIVE);
+            assertThat(account.getPrimaryEmail()).isEqualTo("claimed@contact.example");
+        });
+    }
+
+    @Test
     void shouldTakeNoAddressFromALinkedSlackIdentity() {
         seedProvider("slack-address", LoginProvider.ProviderType.SLACK);
         long accountId = persistedId(
@@ -1004,6 +1054,26 @@ class AccountProvisioningIntegrationTest extends RealAuthIntegrationTest {
                         AuthIntentCookie.Intent.login(null, null))
                 .account()
                 .getId());
+    }
+
+    /** Starts the second sign-in while the first is uncommitted, and commits the first once the second waits for it. */
+    private void signInWhileAnotherIsOpen(Runnable first, Callable<Long> second) throws Exception {
+        try (var executor = Executors.newSingleThreadExecutor()) {
+            var waiting = new TransactionTemplate(transactions).execute(status -> {
+                first.run();
+                accountRepository.flush();
+                var session = jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class);
+                var attempt = executor.submit(second);
+                await().atMost(30, TimeUnit.SECONDS)
+                        .until(() -> Boolean.TRUE.equals(jdbc.queryForObject(
+                                "SELECT EXISTS (SELECT FROM pg_stat_activity WHERE ? = ANY(pg_blocking_pids(pid)))",
+                                Boolean.class,
+                                session)));
+                return attempt;
+            });
+            assertNotNull(waiting);
+            waiting.get(30, TimeUnit.SECONDS);
+        }
     }
 
     private void seedProvider(String registrationId, LoginProvider.ProviderType type) {
