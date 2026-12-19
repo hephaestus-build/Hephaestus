@@ -166,10 +166,27 @@ export const ChangedElsewhere = meta.story({
 		await userEvent.clear(person);
 		await userEvent.type(person, "7.5");
 		await userEvent.click(canvas.getByRole("button", { name: "Another admin saves" }));
-		const alert = await canvas.findByRole("alert");
-		await expect(alert).toHaveTextContent("These settings changed elsewhere");
+		await canvas.findByText("These settings changed elsewhere");
+		const alert = canvas.getByRole("alert");
 		await expect(alert).toHaveTextContent("Monthly budget for everyone (USD):0");
 		await expect(person).toHaveValue("7.5");
+		const save = canvas.getByRole("button", { name: "Save settings" });
+		await expect(save).toHaveAttribute("aria-disabled", "true");
+		await expect(save).toHaveAccessibleDescription("These settings changed elsewhere");
+	},
+});
+
+/** A form without an edit takes the new values, so a later save cannot put the old ones back. */
+export const ChangedElsewhereWithoutAnEdit = meta.story({
+	render: () => <WithAnotherAdmin />,
+	play: async ({ canvas }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "Another admin saves" }));
+		await waitFor(async () =>
+			expect(
+				canvas.getByRole("textbox", { name: "Monthly budget for everyone (USD)" }),
+			).toHaveValue("0"),
+		);
+		await expect(canvas.queryByText("These settings changed elsewhere")).toBeNull();
 		await expect(canvas.getByRole("button", { name: "Save settings" })).toHaveAttribute(
 			"aria-disabled",
 			"true",
@@ -185,7 +202,9 @@ export const ChangedElsewhereKeepEditing = meta.story({
 		const { canvas } = context;
 		canvas.getByRole("button", { name: "Keep editing my changes" }).focus();
 		await userEvent.keyboard("{Enter}");
-		await waitFor(async () => expect(canvas.queryByRole("alert")).toBeNull());
+		await waitFor(async () =>
+			expect(canvas.queryByText("These settings changed elsewhere")).toBeNull(),
+		);
 		await waitFor(async () =>
 			expect(canvas.getByRole("heading", { name: "Questions outside a workspace" })).toHaveFocus(),
 		);
@@ -208,9 +227,7 @@ export const ChangedElsewhereAfterFailedSave = meta.story({
 		await userEvent.clear(everyone);
 		await userEvent.type(everyone, "150");
 		await userEvent.click(canvas.getByRole("button", { name: "Another admin saves" }));
-		await expect(await canvas.findByRole("alert")).toHaveTextContent(
-			"These settings changed elsewhere",
-		);
+		await expect(await canvas.findByText("These settings changed elsewhere")).toBeVisible();
 		await expect(everyone).toHaveValue("150");
 	},
 });
@@ -221,7 +238,9 @@ export const ChangedElsewhereDiscard = meta.story({
 		await ChangedElsewhere.input.play(context);
 		const { canvas } = context;
 		await userEvent.click(canvas.getByRole("button", { name: "Discard my changes" }));
-		await waitFor(async () => expect(canvas.queryByRole("alert")).toBeNull());
+		await waitFor(async () =>
+			expect(canvas.queryByText("These settings changed elsewhere")).toBeNull(),
+		);
 		await expect(
 			canvas.getByRole("textbox", { name: "Monthly budget for everyone (USD)" }),
 		).toHaveValue("0");

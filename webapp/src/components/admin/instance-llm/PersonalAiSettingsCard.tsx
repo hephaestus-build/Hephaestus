@@ -1,5 +1,5 @@
 import { AlertCircleIcon } from "lucide-react";
-import { type SubmitEvent, useState } from "react";
+import { type SubmitEvent, useId, useState } from "react";
 
 import type {
 	PersonalAiModel,
@@ -16,7 +16,7 @@ import {
 	UNKNOWN_DATA_HANDLING_DEF,
 } from "@/components/practice-vocabulary/data-handling-defs";
 import { PERSONAL_MODEL_PROBLEM_DEFS } from "@/components/practice-vocabulary/personal-model-problem-defs";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Alert, AlertDescription, AlertRegion, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
 	Card,
@@ -164,6 +164,7 @@ function PersonalAiSettingsForm({
 	const [draft, setDraft] = useState(() => valuesOf(settings));
 	const [sent, setSent] = useState<Values>();
 	const keepFocusOnForm = useFocusOnLeave(HEADING_ID);
+	const conflictId = useId();
 
 	const saved = valuesOf(settings);
 	const untouched = sameValues(draft, valuesOf(base));
@@ -216,45 +217,51 @@ function PersonalAiSettingsForm({
 		>
 			<CardContent className="flex flex-col gap-6">
 				{refreshFailure !== undefined && (
-					<QueryErrorAlert title="These settings may be out of date" {...refreshFailure} />
+					<QueryErrorAlert
+						title="These settings may be out of date"
+						retryRef={keepFocusOnForm}
+						{...refreshFailure}
+					/>
 				)}
 				<p className="text-sm text-muted-foreground">{savedOutcome(settings)}</p>
-				{conflict && (
-					<Alert variant="warning" role="alert">
-						<AlertCircleIcon />
-						<AlertTitle>These settings changed elsewhere</AlertTitle>
-						<AlertDescription className="flex flex-col gap-2">
-							<p>Your changes are not saved. These settings are saved now:</p>
-							<SavedValues settings={settings} />
-							<div className="flex flex-wrap gap-2">
-								<Button
-									ref={keepFocusOnForm}
-									type="button"
-									variant="outline"
-									size="sm"
-									onClick={() => {
-										setBase(settings);
-										setDraft(saved);
-									}}
-								>
-									Discard my changes
-								</Button>
-								<Button
-									ref={keepFocusOnForm}
-									type="button"
-									variant="outline"
-									size="sm"
-									onClick={() => {
-										setBase(settings);
-										setDraft(rebased(draft, valuesOf(base), saved));
-									}}
-								>
-									Keep editing my changes
-								</Button>
-							</div>
-						</AlertDescription>
-					</Alert>
-				)}
+				<AlertRegion priority="assertive">
+					{conflict && (
+						<Alert variant="warning">
+							<AlertCircleIcon />
+							<AlertTitle id={conflictId}>These settings changed elsewhere</AlertTitle>
+							<AlertDescription className="flex flex-col gap-2">
+								<p>Your changes are not saved. These settings are saved now:</p>
+								<SavedValues settings={settings} />
+								<div className="flex flex-wrap gap-2">
+									<Button
+										ref={keepFocusOnForm}
+										type="button"
+										variant="outline"
+										size="sm"
+										onClick={() => {
+											setBase(settings);
+											setDraft(saved);
+										}}
+									>
+										Discard my changes
+									</Button>
+									<Button
+										ref={keepFocusOnForm}
+										type="button"
+										variant="outline"
+										size="sm"
+										onClick={() => {
+											setBase(settings);
+											setDraft(rebased(draft, valuesOf(base), saved));
+										}}
+									>
+										Keep editing my changes
+									</Button>
+								</div>
+							</AlertDescription>
+						</Alert>
+					)}
+				</AlertRegion>
 				<FieldGroup>
 					<ModelField
 						tier="IN_HOUSE"
@@ -288,7 +295,14 @@ function PersonalAiSettingsForm({
 			</CardContent>
 			<CardFooter className="justify-end">
 				{/* A saved form has nothing to save, and the reader who just pressed Save keeps the focus. */}
-				<Button pending={pending} type="submit" disabled={!canSave} focusableWhenDisabled>
+				<Button
+					pending={pending}
+					type="submit"
+					disabled={!canSave}
+					focusableWhenDisabled
+					aria-describedby={conflict ? conflictId : undefined}
+					className={canSave ? undefined : "opacity-50"}
+				>
 					{pending ? "Saving…" : "Save settings"}
 				</Button>
 			</CardFooter>

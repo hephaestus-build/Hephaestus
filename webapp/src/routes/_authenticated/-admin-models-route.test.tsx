@@ -774,6 +774,25 @@ describe("instance AI models route", () => {
 			expect(screen.queryByText("These settings changed elsewhere")).toBeNull();
 		});
 
+		it("keeps the form and its edit when a later read fails", async () => {
+			const user = userEvent.setup();
+			mockPage();
+			await renderModelsRoute();
+			await user.clear(
+				await screen.findByRole("textbox", { name: PERSON_BUDGET }, ROUTE_RENDER_WAIT),
+			);
+			server.use(
+				http.get("*/admin/llm/personal", () =>
+					HttpResponse.json({ status: 403, title: "Forbidden" }, { status: 403 }),
+				),
+			);
+
+			await act(async () => queryClient?.refetchQueries());
+
+			await screen.findByText("These settings may be out of date");
+			expect(personBudget().value).toBe("");
+		});
+
 		it("shows another admin's pause beside the edit, and keeps the pause when the edit is saved", async () => {
 			const user = userEvent.setup();
 			const paused = { ...PERSONAL, monthlyBudgetUsd: 0, etag: '"2"' };
