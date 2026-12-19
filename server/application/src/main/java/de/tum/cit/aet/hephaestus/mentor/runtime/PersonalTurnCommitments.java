@@ -18,9 +18,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Fills a personal turn's commitments section in the prepare transaction. Each claim of the attempt reads again, so what
- * an earlier claim recorded goes first: the attempt's basis names only what the current claim read. The reader returns the owner's records in
- * their fixed order, and the packet keeps that order, so a budget cut drops the last ones first. An item whose edge
- * this transaction did not record never enters the packet.
+ * an earlier claim recorded goes first: after a prepare, the attempt's basis names only what that claim read. The
+ * reader returns the owner's records in their fixed order, and the packet keeps that order, so a budget cut drops the
+ * last ones first. An item whose edge this transaction did not record never enters the packet.
  */
 @Component
 @ConditionalOnServerRole

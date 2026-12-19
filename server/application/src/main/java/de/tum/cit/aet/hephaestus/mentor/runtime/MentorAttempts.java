@@ -182,8 +182,9 @@ public class MentorAttempts implements PersonalAttemptLeases {
      * no lock, so the pass reads each request's rule again after it holds the request, and that read decides.
      *
      * <p>An account whose writes the fence refuses still has its work ended: an ending writes no content, as intake
-     * still records a refused author's events. Only an account whose writes the fence admits gets the effects that the
-     * kind writes for a settled request.
+     * still records a refused author's events. No claim, prepare or commit takes a question of such an account, so its
+     * time runs out here, and the request says that its asker is unavailable. Only an account whose writes the fence
+     * admits gets the effects that the kind writes for a settled request.
      */
     @Transactional
     public int control(long account, MentorRequest.Kind kind, int limit) {
@@ -208,6 +209,7 @@ public class MentorAttempts implements PersonalAttemptLeases {
             };
             int live = attempts.liveAttempts(account, request);
             if (attempts.endLiveOrSkip(account, request, end.name()) < live) continue;
+            if (!writable && kind == MentorRequest.Kind.MESSAGE) reason = MentorRequest.EndReason.OWNER_UNAVAILABLE;
             var state = reason == MentorRequest.EndReason.DEADLINE_PASSED
                     ? MentorRequest.State.EXPIRED
                     : MentorRequest.State.FAILED;

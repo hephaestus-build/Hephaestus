@@ -91,6 +91,7 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -1430,6 +1431,32 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
         assertThat(requestEnd(refused)).isEqualTo("OWNER_UNAVAILABLE");
     }
 
+    /**
+     * The write fence lets nobody claim, prepare or commit the question of an asker who became unavailable, so the
+     * control pass ends it, and the request names the asker and not the time that ran out.
+     */
+    @ParameterizedTest
+    @CsvSource({
+        "ACTIVE, EXPIRED, DEADLINE_PASSED",
+        "BLOCKED, FAILED, OWNER_UNAVAILABLE",
+        "DELETING, FAILED, OWNER_UNAVAILABLE"
+    })
+    void shouldSayThatTheAskerIsUnavailableWhenTheirQuestionRunsOutOfTime(String status, String state, String reason) {
+        UUID request = ask(message());
+        AttemptLease lease = claimOne(WorkClass.INTERACTIVE);
+        owner.update("UPDATE account SET status = ? WHERE id = ?", status, account);
+        if (!status.equals("ACTIVE")) assertThat(prepare(attempts, lease)).isEqualTo(new PrepareResult.Lost());
+        owner.update("UPDATE mentor_request SET deadline = now() - interval '1 second' WHERE id = ?", request);
+
+        Integer ended = new TransactionTemplate(transactions)
+                .execute(tx -> attempts.control(account, MentorRequest.Kind.MESSAGE, 10));
+
+        assertThat(ended).isOne();
+        assertThat(requestState(request)).isEqualTo(state);
+        assertThat(requestEnd(request)).isEqualTo(reason);
+        assertThat(attempt(request)).containsEntry("state", "ENDED").containsEntry("end_reason", "REQUEST_EXPIRED");
+    }
+
     /** The sources under an answer come from these edges, so a reclaim must not leave what only the first claim read. */
     @Test
     void shouldNameOnlyWhatTheCurrentClaimReadWhenAReclaimPreparesAgain() {
@@ -1468,6 +1495,43 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
         assertThat(attempt(request)).containsEntry("state", "LEASED").containsEntry("claims", 3);
     }
 
+    /** #6019: two records of one attempt at the same time number their edges one after the other. */
+    @Test
+    void shouldNumberTheEdgesApartWhenTwoRecordsOfOneAttemptOverlap() throws Exception {
+        ask(message());
+        AttemptLease lease = claimOne(WorkClass.INTERACTIVE);
+        prepare(lease);
+        recordRead(lease, "before");
+        var first =
+                HeldTransaction.holdIn(new TransactionTemplate(transactions), jdbc, () -> recordRead(lease, "first"));
+
+        CompletableFuture<Void> second = CompletableFuture.runAsync(() -> recordRead(lease, "second"));
+        first.commitAfter(
+                second,
+                () -> assertThat(second)
+                        .as("the second record waits for the first")
+                        .isNotDone());
+
+        second.get(30, TimeUnit.SECONDS);
+        assertThat(owner.queryForList(
+                        "SELECT ordinal || ' ' || ref_id FROM mentor_attempt_basis_edge WHERE attempt_id = ?"
+                                + " ORDER BY ordinal",
+                        String.class,
+                        lease.attemptId()))
+                .containsExactly("0 before", "1 first", "2 second");
+    }
+
+    /** Records one read of the attempt, in the caller's transaction or its own. */
+    private void recordRead(AttemptLease lease, String reference) {
+        new TransactionTemplate(transactions).executeWithoutResult(status -> {
+            owners.ofJob(account);
+            basisWrites.record(
+                    account,
+                    lease.attemptId(),
+                    List.of(new BasisEdgeRef(BasisKind.ADVICE, reference, "r1", Instant.EPOCH)));
+        });
+    }
+
     /** #6019: the record shares the attempt until its transaction ends, so nothing renews or ends it meanwhile. */
     @ParameterizedTest
     @ValueSource(strings = {"renew", "commit"})
@@ -1476,11 +1540,8 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
         AttemptLease lease = claimOne(WorkClass.INTERACTIVE);
         prepare(lease);
         var wiring = wiring(authorization, store(), List.of(messageRules(currentBasis(true))));
-        var recording = HeldTransaction.holdIn(new TransactionTemplate(transactions), jdbc, () -> {
-            owners.ofJob(account);
-            basisWrites.record(
-                    account, lease.attemptId(), List.of(new BasisEdgeRef(BasisKind.ADVICE, "a1", "r1", Instant.EPOCH)));
-        });
+        var recording =
+                HeldTransaction.holdIn(new TransactionTemplate(transactions), jdbc, () -> recordRead(lease, "a1"));
 
         CompletableFuture<Object> waiting = CompletableFuture.supplyAsync(() -> writer.equals("renew")
                 ? renew(lease, LEASE)

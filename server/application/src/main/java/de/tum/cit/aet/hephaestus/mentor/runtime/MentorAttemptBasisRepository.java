@@ -32,7 +32,9 @@ interface MentorAttemptBasisRepository extends Repository<MentorAttemptBasis, UU
 
     /** Drops the edges that the attempt has, and keeps its basis row. */
     @Modifying
-    @Query(value = "DELETE FROM mentor_attempt_basis_edge WHERE attempt_id = :attempt AND owner_kind = :owner", nativeQuery = true)
+    @Query(
+            value = "DELETE FROM mentor_attempt_basis_edge WHERE attempt_id = :attempt AND owner_kind = :owner",
+            nativeQuery = true)
     int deleteEdges(@Param("attempt") UUID attempt, @Param("owner") String owner);
 
     /** The next edge, numbered after the attempt's last one. The caller holds the basis row. */

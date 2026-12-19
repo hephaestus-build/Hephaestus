@@ -259,9 +259,8 @@ class MentorAttemptBasisWritesIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldLeaveTheSectionEmptyWithoutAReader() {
-        var commitments =
-                new PersonalTurnCommitments(
-                        new StaticListableBeanFactory().getBeanProvider(PersonalCommitments.class), recorder);
+        var commitments = new PersonalTurnCommitments(
+                new StaticListableBeanFactory().getBeanProvider(PersonalCommitments.class), recorder);
 
         assertThat(inTransaction(() -> commitments.items(account, attempt))).isEmpty();
     }

@@ -1,5 +1,4 @@
 ---
-"hephaestus": patch
 ---
 
-When Hephaestus tries again to answer a personal question, the stored sources of that answer are only those that the last try read. A question from a person whose account became unavailable now ends with a reason that says so.
+No user-facing effect: the new mentor runtime does not answer personal questions yet. A retried attempt keeps only what its last claim read, and a question whose asker became unavailable ends with that reason.
