@@ -95,6 +95,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewMethod;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewService;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStart;
 import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
@@ -442,7 +443,7 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
     void shouldCancelAReviewWithErasedInputsWhenItsRunExpires(boolean beforeClaim) {
         String worker = "erased-input-review";
         UUID jobId = beforeClaim
-                ? jobWithRun(worker, null, 0, null, ReviewJobStatus.QUEUED)
+                ? jobWithRun(worker, null, 0, null, ReviewJobStatus.QUEUED, ReviewOrigin.REQUEST)
                 : runningJobOwnedBy(worker, Instant.now(), 5);
         UUID runId = runOf(jobId);
         if (beforeClaim) {
@@ -764,9 +765,8 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void shouldFinishASealedTrialWhenItsNextClaimOrDeadlineEndsTheRun(boolean deadline) {
-        UUID jobId = runningJobOwnedBy("trial-owner", Instant.now(), 0);
+        UUID jobId = jobWithRun("trial-owner", Instant.now(), 0, null, ReviewJobStatus.RUNNING, ReviewOrigin.TRIAL);
         ReviewJob job = jobRepository.findById(jobId).orElseThrow();
-        jdbc.update("UPDATE review SET origin='TRIAL',audience='OPERATIONAL' WHERE id=?", job.getReviewId());
         jdbc.update("UPDATE review_item SET state='TRIED',job_id=? WHERE review_id=?", jobId, job.getReviewId());
         jdbc.update("UPDATE review_job SET admission_attempt=0,admission_digest='trial' WHERE id=?", jobId);
         expireLeasesOf("trial-owner");
@@ -1820,7 +1820,7 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
     }
 
     private UUID runningJobOwnedBy(String workerId, Instant startedAt, int attempt, @Nullable ItemRef preparedWork) {
-        return jobWithRun(workerId, startedAt, attempt, preparedWork, ReviewJobStatus.RUNNING);
+        return jobWithRun(workerId, startedAt, attempt, preparedWork, ReviewJobStatus.RUNNING, ReviewOrigin.REQUEST);
     }
 
     private UUID jobWithRun(
@@ -1828,7 +1828,8 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
             @Nullable Instant startedAt,
             int attempt,
             @Nullable ItemRef preparedWork,
-            ReviewJobStatus status) {
+            ReviewJobStatus status,
+            ReviewOrigin origin) {
         ReviewJob job = new ReviewJob();
         RuntimeJobTestData.initialize(job, workspace.getId());
 
@@ -1874,11 +1875,13 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
         }
         jdbc.update(
                 "INSERT INTO review(id,workspace_id,item_id,kind,item_version,origin,ordered_at,version_kind,audience) VALUES"
-                        + " (?,?,?,'ITEM',?,'REQUEST',now(),'ITEM_REVISION','PERSONAL')",
+                        + " (?,?,?,'ITEM',?,?,now(),'ITEM_REVISION',?)",
                 job.getReviewId(),
                 workspace.getId(),
                 itemId,
-                itemVersion);
+                itemVersion,
+                origin.name(),
+                origin == ReviewOrigin.TRIAL ? "OPERATIONAL" : "PERSONAL");
         jdbc.update(
                 "INSERT INTO review_practice(review_id,workspace_id,practice_id,practice_version_id,status,level) VALUES"
                         + " (?,?,?,?,'READY','ITEM')",
