@@ -162,8 +162,7 @@ public class FeedbackSendQueue {
         String ownerPrefix = ownerPrefix(feedbackId);
         String outboxLane = action == FeedbackSendAction.RETRACT || action == FeedbackSendAction.READBACK
                 ? lane(feedbackId)
-                : target.map(value -> "work-target:" + workspaceId + ":" + value)
-                        .orElseGet(() -> lane(feedbackId));
+                : target.map(value -> workLane(workspaceId, value)).orElseGet(() -> lane(feedbackId));
         actions.cancelPendingWithKeyPrefix(workspaceId, ownerPrefix);
         var payload = mapper.createObjectNode().put("feedbackId", feedbackId.toString());
         var children = copies.lockByFeedbackId(workspaceId, feedbackId);
@@ -238,6 +237,11 @@ public class FeedbackSendQueue {
     /** The feedback's lane for corrections, provider reads, and sends whose target is unavailable. */
     static String lane(UUID feedbackId) {
         return PREFIX + feedbackId;
+    }
+
+    /** The lane of every comment on one piece of work: a comment waits there for an earlier one that is unproven. */
+    static String workLane(long workspaceId, String providerTarget) {
+        return "work-target:" + workspaceId + ":" + providerTarget;
     }
 
     static String ownerPrefix(UUID feedbackId) {

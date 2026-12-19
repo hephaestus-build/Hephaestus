@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback;
 
-import static de.tum.cit.aet.hephaestus.accounts.auth.oauth.VerifiedAccountClaimFixture.verifiedClaim;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
@@ -611,17 +610,7 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
     void shouldRetryOnTheClaimedLaneWhenTheOldKeyIsRetained() {
         long workspaceId = workspace.getId();
         long claimed = developerId;
-        var identity = new PersonIdentity(
-                Objects.requireNonNull(ensureGitLabProvider().getId()),
-                UUID.randomUUID().toString(),
-                null);
-        long unclaimed = people.ensureHuman(identity, "Unclaimed author").requireAccountId();
-        jdbc.update(
-                "INSERT INTO membership(workspace_id,account_id,role) VALUES (?,?,'MEMBER')", workspaceId, unclaimed);
-        developerId = unclaimed;
-        supportingResult = negativeResult();
-        feedbackId = FeedbackIds.onWork(workspaceId, reviewId, unclaimed);
-        prepare(false);
+        var identity = prepareForAnUnclaimedAuthor();
 
         provider.summaryFailure = Failure.BEFORE_CREATE;
         sender.send(workspaceId, feedbackId);
@@ -635,16 +624,14 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
                     SELECT idempotency_key FROM agent_action WHERE workspace_id = ? AND starts_with(idempotency_key, ?) AND ended_at IS NOT NULL
                     """, String.class, workspaceId, "feedback:" + feedbackId + ":"));
 
-        people.absorbUnclaimed(verifiedClaim(claimed, unclaimed, identity));
-        assertThat(current().getDeveloperId()).isEqualTo(claimed);
-        assertThat(jdbc.queryForList(
-                        "SELECT id FROM agent_action WHERE workspace_id = ? AND idempotency_key = ?",
-                        UUID.class,
+        claimAuthor(claimed, identity);
+        assertThat(jdbc.queryForObject(
+                        "SELECT subject_account_id FROM agent_action WHERE workspace_id = ? AND idempotency_key = ?"
+                                + " AND ended_at IS NOT NULL",
+                        Long.class,
                         workspaceId,
                         oldKey))
-                .isEmpty();
-        // Keep the original key occupied by a terminal row without an account FK, as earlier writes can be.
-        retainFailedSend(workspaceId, oldKey, "v0:" + oldKey);
+                .isEqualTo(claimed);
 
         provider.summaryFailure = Failure.NONE;
         store.retry(workspaceId, feedbackId, claimed);
@@ -690,6 +677,46 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
                 .isEqualTo("ADMITTED");
         newSender().send(workspaceId, feedbackId);
         assertThat(current().getState()).isEqualTo(FeedbackState.DELIVERED);
+    }
+
+    @ParameterizedTest(name = "joins: {0}")
+    @ValueSource(ints = {1, 2})
+    void shouldReadBackAStartedWriteAfterTheAuthorClaimsTheirAccount(int joins) {
+        long claimed = developerId;
+        var identity = prepareForAnUnclaimedAuthor();
+        provider.summaryFailure = Failure.AFTER_CREATE;
+        sender.send(workspace.getId(), feedbackId);
+        assertThat(current().getState()).isEqualTo(FeedbackState.UNCONFIRMED);
+        var sql = """
+                SELECT id, state, write_started_at, subject_account_id FROM agent_action
+                WHERE workspace_id = ? AND starts_with(idempotency_key, ?)
+                """;
+        var before = jdbc.queryForMap(sql, workspace.getId(), "feedback:" + feedbackId + ":");
+        assertThat(before.get("write_started_at")).isNotNull();
+
+        claimAuthor(claimed, identity);
+        if (joins == 2) claimAnotherAccountOfTheAuthor(claimed);
+
+        before.put("subject_account_id", claimed);
+        assertThat(jdbc.queryForMap(sql, workspace.getId(), "feedback:" + feedbackId + ":"))
+                .isEqualTo(before);
+        provider.summaryFailure = Failure.NONE;
+        due();
+        newSender().send(workspace.getId(), feedbackId);
+        assertThat(current().getState()).isEqualTo(FeedbackState.DELIVERED);
+        assertThat(provider.summaryCreates).isEqualTo(1);
+    }
+
+    @Test
+    void shouldSendAWaitingCommentOnceAfterTheAuthorClaimsTheirAccount() {
+        long claimed = developerId;
+        var identity = prepareForAnUnclaimedAuthor();
+
+        claimAuthor(claimed, identity);
+        newSender().send(workspace.getId(), feedbackId);
+
+        assertThat(current().getState()).isEqualTo(FeedbackState.DELIVERED);
+        assertThat(provider.summaryCreates).isEqualTo(1);
     }
 
     private void retainFailedSend(long workspaceId, String idempotencyKey, String deliveryKey) {

@@ -169,6 +169,7 @@ de.tum.cit.aet.hephaestus.operations.conversation.support.SupportShareRetentionS
 de.tum.cit.aet.hephaestus.operations.conversation.support.SupportShareService
 de.tum.cit.aet.hephaestus.delivery.action.ActionBacklogSampler
 de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor
+de.tum.cit.aet.hephaestus.delivery.action.AgentActionRepository.absorbAccount(long, long)
 de.tum.cit.aet.hephaestus.delivery.action.AgentActionRepository.backlog(java.lang.String)
 de.tum.cit.aet.hephaestus.delivery.action.AgentActionRepository.beginWrite(java.util.UUID, long, long)
 de.tum.cit.aet.hephaestus.delivery.action.AgentActionRepository.blockedWorkLanes()

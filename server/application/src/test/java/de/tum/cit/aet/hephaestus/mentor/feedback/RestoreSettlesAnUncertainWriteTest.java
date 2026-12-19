@@ -367,6 +367,46 @@ class RestoreSettlesAnUncertainWriteTest extends AbstractFeedbackRestoreIntegrat
         assertThat(resolution(uncertain)).isNull();
     }
 
+    /**
+     * Two accounts of the author join the claimed account after a write started. The action moved with each join and
+     * kept its lane and keys, so the restore check reads the lane of the comment from its stored marker, and finds it.
+     */
+    @Test
+    void shouldFindTheStartedCopyByItsOriginalMarkerAfterTwoJoins() {
+        long claimed = developerId;
+        var identity = prepareForAnUnclaimedAuthor();
+        var uncertain = leaveBothCopiesUncertain();
+        var copy = children().getFirst();
+        var written = DeliveryKeys.workMarkerOf(Objects.requireNonNull(copy.getWriteMarker()))
+                .orElseThrow();
+        claimAuthor(claimed, identity);
+        claimAnotherAccountOfTheAuthor(claimed);
+        assertThat(written.lane()).isNotEqualTo(lane(TARGET));
+        assertThat(action(uncertain))
+                .containsEntry("subject_account_id", claimed)
+                .containsEntry("state", "UNCERTAIN");
+        var reconciling = reconcilingSend(uncertain);
+        markHistory(
+                TARGET,
+                List.of(new DeliveryMarkers.Marker(
+                        written.key(),
+                        "ref-" + written.key(),
+                        null,
+                        written.lane(),
+                        written.gen(),
+                        written.part(),
+                        null,
+                        List.of(),
+                        false)));
+
+        settle(reconciling, () -> {}).run();
+
+        assertThat(children().getFirst().getState()).isEqualTo(FeedbackCopyState.POSTED);
+        assertThat(children().getFirst().getExternalRef()).isEqualTo("ref-" + written.key());
+        assertThat(resolution(uncertain)).isEqualTo("FOUND");
+        assertThat(provider.summaryCreates).isZero();
+    }
+
     private DeliveryMarkers.Marker laterNote(FeedbackCopy note) {
         // The newer feedback's rows were lost in the restore. Its note still exists on the same lane.
         var original = startedMarker(note);

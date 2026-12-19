@@ -37,6 +37,8 @@ class FeedbackRestoreLookup {
     private final PersonIdentityResolver identities;
 
     /**
+     * @param ownLane the lane in the stored markers of started copies. A claim of the developer's account keeps it,
+     *     although a new copy of the claimed account gets another one.
      * @param ownKeys the action's key and the stored keys of copies the check needs to verify
      * @param ownGeneration the lowest generation in those markers; 0 when no copy has one. An earlier generation of the
      *     same lane is an earlier feedback's copy, never this one's lost post.
@@ -50,6 +52,7 @@ class FeedbackRestoreLookup {
             long accountId,
             List<Long> candidateAccounts,
             List<String> expectedParts,
+            String ownLane,
             Set<String> ownKeys,
             int ownGeneration,
             Set<String> foreignKeys,
@@ -105,6 +108,18 @@ class FeedbackRestoreLookup {
         var ownKeys = new LinkedHashSet<String>();
         ownKeys.add(deliveryKey);
         storedMarkers.forEach(marker -> ownKeys.add(marker.key()));
+        // Only a started copy has its marker at the provider: a copy that never started can be queued again, in the
+        // lane
+        // of the account that owns the feedback now.
+        String ownLane = checked.stream()
+                .filter(copy -> copy.getWriteStartedAt() != null)
+                .map(FeedbackRestoreLookup::marker)
+                .flatMap(Optional::stream)
+                .map(DeliveryKeys.WorkMarker::lane)
+                .filter(Objects::nonNull)
+                .findFirst()
+                .orElseGet(
+                        () -> new WorkCopyDelivery(workspaceId, target.providerTarget(), row.getDeveloperId()).lane());
         int ownGeneration = storedMarkers.stream()
                 .map(DeliveryKeys.WorkMarker::gen)
                 .filter(Objects::nonNull)
@@ -120,6 +135,7 @@ class FeedbackRestoreLookup {
                 row.getDeveloperId(),
                 List.copyOf(accounts),
                 expectedParts(target.providerTarget(), workCopies, deliveryKey, reconciling),
+                ownLane,
                 Set.copyOf(ownKeys),
                 ownGeneration,
                 foreignKeys(workspaceId, children, feedbackId, ownKeys),

@@ -79,6 +79,26 @@ class FeedbackRestoreCheckTest {
     }
 
     @Test
+    void shouldFindTheCopyInItsStoredLaneAfterAClaimChangedTheAccount() {
+        String unclaimedLane = lane(WS, 50L);
+        stub(
+                TARGET,
+                List.of("summary"),
+                new DeliveryMarkers.Complete(List.of(marker(KEY, "summary", unclaimedLane, 2, false))),
+                unclaimedLane,
+                Set.of(KEY),
+                2,
+                Set.of(),
+                Map.of());
+
+        var result = (CheckResult.WithFollowUp) restore.check(action);
+
+        assertThat(result.decision()).isInstanceOf(CheckResult.Found.class);
+        assertThat(((FeedbackRestoreCheck.Evidence) result.data()).floors())
+                .containsExactly(new FeedbackRestoreCheck.Floor(SUBJECT, unclaimedLane, 2));
+    }
+
+    @Test
     void shouldProveOnlyTheEarlierWriteWhenAReconcilingCheckFindsItsStartedCopies() {
         var reconciling = new ActionCheck(
                 action.id(),
@@ -100,6 +120,7 @@ class FeedbackRestoreCheckTest {
                         SUBJECT,
                         List.of(SUBJECT),
                         List.of("summary"),
+                        lane(WS, SUBJECT),
                         Set.of(KEY),
                         1,
                         Set.of(),
@@ -406,6 +427,26 @@ class FeedbackRestoreCheckTest {
             int ownGeneration,
             Set<String> foreignKeys,
             Map<String, FeedbackRestoreLookup.StartedPart> startedParts) {
+        stub(
+                target,
+                expected,
+                result,
+                DeliveryKeys.copyLane(WS, target, SUBJECT, "package"),
+                ownKeys,
+                ownGeneration,
+                foreignKeys,
+                startedParts);
+    }
+
+    private void stub(
+            String target,
+            List<String> expected,
+            DeliveryMarkers.Read result,
+            String ownLane,
+            Set<String> ownKeys,
+            int ownGeneration,
+            Set<String> foreignKeys,
+            Map<String, FeedbackRestoreLookup.StartedPart> startedParts) {
         when(lookup.snapshot(WS, feedbackId, KEY, false))
                 .thenReturn(Optional.of(new FeedbackRestoreLookup.Snapshot(
                         target,
@@ -413,6 +454,7 @@ class FeedbackRestoreCheckTest {
                         SUBJECT,
                         List.of(SUBJECT, OTHER, AUTHOR),
                         expected,
+                        ownLane,
                         ownKeys,
                         ownGeneration,
                         foreignKeys,
