@@ -265,7 +265,7 @@ public class AccountProvisioningService {
             }
             requireActiveAccountForWrite(accountId);
             identityRepository.touchLastLogin(link.getId(), clock.instant());
-            if (linkingAccountId == null) saveMissingEmail(account, registrationId, principal);
+            if (linkingAccountId == null) saveVerifiedEmail(account, registrationId, principal);
             log.info("auth.success: returning login provider={} accountId={}", registrationId, accountId);
             boolean linkedAuthority = absorbed || (linkingAccountId != null && reactivated);
             if (linkedAuthority) publishIdentityLinked(accountId);
@@ -323,16 +323,19 @@ public class AccountProvisioningService {
 
     /**
      * A member sync creates an account without an address, so the sign-in that finds the account adds it. An address
-     * that the account has stays. Linking an identity is no source of contact data.
+     * that was saved unverified becomes verified when the provider verifies exactly that one. No other address replaces
+     * it. Linking an identity is no source of contact data.
      */
-    private void saveMissingEmail(Account account, String registrationId, OAuth2User principal) {
-        if (account.getPrimaryEmail() != null) return;
+    private void saveVerifiedEmail(Account account, String registrationId, OAuth2User principal) {
+        if (account.getPrimaryEmailVerifiedAt() != null) return;
         var resolved = verifiedEmailResolver.resolve(registrationId, principal);
         String email = resolved.email();
         if (email == null || !resolved.verified()) return;
-        // Only one account can have an address. The person signs in without it when another account does.
+        String stored = account.getPrimaryEmail();
+        if (stored != null && !stored.equals(email)) return;
         accountRepository.lockContactEmail(email);
-        if (accountRepository.existsByPrimaryEmailIgnoreCase(email)) return;
+        // Only one account can have an address. The person signs in without it when another account does.
+        if (stored == null && accountRepository.existsByPrimaryEmailIgnoreCase(email)) return;
         account.setPrimaryEmail(email);
         account.setPrimaryEmailVerifiedAt(clock.instant());
         accountRepository.save(account);

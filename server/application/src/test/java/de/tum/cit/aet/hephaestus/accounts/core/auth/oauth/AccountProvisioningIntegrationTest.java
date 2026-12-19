@@ -748,7 +748,7 @@ class AccountProvisioningIntegrationTest extends RealAuthIntegrationTest {
         seedProvider("github-unverified", LoginProvider.ProviderType.GITHUB);
         long onGitHub = syncMember("github-unverified", "member");
         signIn("github-unverified", "member", "unverified@contact.example", false);
-        // GitLab's user endpoint reports an address and says nothing about its verification.
+        // GitLab's user endpoint reports an address without an attestation that it is verified.
         seedProvider("gitlab-unattested", LoginProvider.ProviderType.GITLAB);
         long onGitLab = syncMember("gitlab-unattested", "member");
         var gitLabUser = new DefaultOAuth2User(
