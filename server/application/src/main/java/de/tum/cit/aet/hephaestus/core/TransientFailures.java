@@ -9,6 +9,7 @@ import java.sql.SQLRecoverableException;
 import java.sql.SQLTransientException;
 import java.util.HashSet;
 import java.util.Set;
+import java.util.concurrent.TimeoutException;
 import org.jspecify.annotations.Nullable;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.dao.TransientDataAccessException;
@@ -20,8 +21,8 @@ import org.springframework.web.reactive.function.client.WebClientResponseExcepti
 
 /**
  * Whether a failure is an outage that the same work survives when it runs again: a dropped connection, a provider
- * that answers 5xx, 429 or 408 or a rate limit, an exception that is a {@link TransientFailure}, or a database that
- * is down, busy or rolled the transaction back. A retry of such a failure logs at WARN; the final verdict logs at
+ * that answers 5xx, 429 or 408, limits the rate or does not answer in time, an exception that is a
+ * {@link TransientFailure}, or a database that is down, busy or rolled the transaction back. A retry of such a failure logs at WARN; the final verdict logs at
  * ERROR (docs/contributor/structured-logging.mdx § Retries).
  */
 public final class TransientFailures {
@@ -40,6 +41,7 @@ public final class TransientFailures {
                     || cause instanceof SocketException
                     || cause instanceof SocketTimeoutException
                     || cause instanceof UnknownHostException
+                    || cause instanceof TimeoutException
                     || cause instanceof SQLTransientException
                     || cause instanceof SQLRecoverableException
                     || cause instanceof TransientDataAccessException

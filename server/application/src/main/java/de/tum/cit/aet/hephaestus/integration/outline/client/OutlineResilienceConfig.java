@@ -57,7 +57,7 @@ public class OutlineResilienceConfig {
      * ({@link OutlineApiException#isRetryable()} — 5xx, transport errors, and 429s). A 429 carrying a
      * {@link OutlineRateLimitedException#getRetryAfter() Retry-After} hint waits exactly that long (capped at
      * {@link #RETRY_AFTER_CAP}); every other transient failure uses exponential backoff with jitter.
-     * Permanent failures (4xx, an open circuit) are not retried and propagate on the first attempt.
+     * A 4xx and an open circuit are not retried here and propagate on the first attempt.
      */
     @Bean
     public Retry outlineRestApiRetry() {

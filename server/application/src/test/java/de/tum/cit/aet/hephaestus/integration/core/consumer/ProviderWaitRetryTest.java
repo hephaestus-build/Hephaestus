@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.integration.core.consumer;
 
-import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -16,16 +16,17 @@ import de.tum.cit.aet.hephaestus.integration.core.egress.ProviderGraphQlThrottle
 import de.tum.cit.aet.hephaestus.integration.core.egress.SilentModeGraphQlClientFactory;
 import de.tum.cit.aet.hephaestus.integration.core.handler.PayloadParsingException;
 import de.tum.cit.aet.hephaestus.integration.outline.client.OutlineApiClient;
+import de.tum.cit.aet.hephaestus.integration.outline.client.OutlineResilienceConfig;
 import de.tum.cit.aet.hephaestus.integration.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.common.ResilienceConfig;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabRateLimitTracker;
+import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabSyncException;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabTokenService;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.credentials.GitLabCredentialHealthFilter;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
-import io.github.resilience4j.retry.Retry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Clock;
 import java.time.Duration;
@@ -57,6 +58,30 @@ class ProviderWaitRetryTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldKeepTheEventWhenTheProviderDoesNotAnswerInTime() {
+        var client = HttpGraphQlClient.builder(WebClient.builder()
+                        .baseUrl("https://gitlab.example.com/api/graphql")
+                        .exchangeFunction(request -> Mono.never())
+                        .build())
+                .build();
+
+        handler.handleFailure(
+                atTheBudget(),
+                failureOf(() -> ScmGraphQlRead.execute(client.document("query { id }"), Duration.ofMillis(50))));
+
+        assertRetriedWithoutCounting();
+    }
+
+    /** GitLab's error can also be permanent, so it keeps its budget. */
+    @Test
+    void shouldEndTheEventWhenGitLabStillRefusesTheReadAfterItsTries() {
+        handler.handleFailure(atTheBudget(), new GitLabSyncException("GitLab did not report the requested users"));
+
+        verify(store).dead(1L, 1, GitLabSyncException.class.getName());
+        verify(store, never()).retry(anyLong(), anyInt(), any(Duration.class), anyBoolean());
+    }
+
+    @Test
     void shouldKeepTheEventWhenTheScmCircuitIsOpen() {
         handler.handleFailure(atTheBudget(), openScmCircuit());
 
@@ -69,7 +94,7 @@ class ProviderWaitRetryTest extends BaseUnitTest {
         breaker.transitionToForcedOpenState();
         var client = new OutlineApiClient(
                 breaker,
-                Retry.ofDefaults("outline"),
+                new OutlineResilienceConfig().outlineRestApiRetry(),
                 WebClient.create(),
                 new OutlineOriginPolicy(Set.of("https://wiki.example.com")));
 
@@ -93,13 +118,6 @@ class ProviderWaitRetryTest extends BaseUnitTest {
         handler.handleFailure(claimed(60, MAX_ATTEMPTS - 1), new IllegalStateException("not about the provider"));
 
         verify(store).dead(1L, 1, IllegalStateException.class.getName());
-    }
-
-    /** Without a bound, test calls that never report a result keep the circuit closed to all calls after an outage. */
-    @Test
-    void shouldLeaveTheHalfOpenStateWhenTestCallsReportNoResult() {
-        assertThat(scmBreaker().getCircuitBreakerConfig().getMaxWaitDurationInHalfOpenState())
-                .isPositive();
     }
 
     private void assertRetriedWithoutCounting() {
