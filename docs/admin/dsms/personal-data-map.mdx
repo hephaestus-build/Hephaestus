@@ -635,13 +635,6 @@ least one not confirmed gone (`externalCopiesUnconfirmed`). The erasure dialog a
 record one of the two, never both. The privacy journal keeps the value. A self-service account deletion stops
 until an administrator resolves the copies.
 
-The erasure of a Slack channel does not delete the Slack replies that Hephaestus already posted, and does not name
-them. Only a reply from before the upgrade to 1.0.0-rc.30 can repeat the channel. Since then, a Slack answer reads no
-channel message (`SlackTurnDocumentsIntegrationTest`) and no answer from before the upgrade. Hephaestus did not record
-which channel an answer used. The administrator can list those replies, as
-[Find older Slack replies after a channel erasure](../remove-feedback-from-a-provider.mdx#find-older-slack-replies-after-a-channel-erasure)
-describes. They stay in Slack until someone deletes them there, or until Slack's own retention ends them.
-
 `ConversationSlackReplyLocators` names the reply from the turn and the Slack DM that the reply went to. It
 also reads the stored `slack_ts` and the question's entry ID, which the reply carries as Slack metadata. It
 never reads the outbox row.
@@ -651,12 +644,14 @@ When Hephaestus admits the send of a reply, it records the Slack team and DM on 
 They outlive the question's redaction, a relink to another Slack account and a disconnect.
 
 A reply from before these columns falls back to the conversation's DM of now, and its locator ends with `&dm=unrecorded`. If Slack does not find that message, the reply can
-be in an earlier DM. Thus, the erasure lists it and does not count it as gone.
+be in an earlier DM. The erasure lists it and does not count it as gone.
 
 A person's erasure also waits while the mentor removes the person's own Slack posts (`person_data_external_removal`).
 
 Hephaestus deletes only the Slack replies that an erasure lists. These copies stay in Slack:
 
+- Replies that Hephaestus sent before a channel erasure. The channel erasure does not list them.
+  See [Find older Slack replies after a channel erasure](../remove-feedback-from-a-provider.mdx#find-older-slack-replies-after-a-channel-erasure).
 - A reply that an erasure from before this release did not list.
 - A copy from 0.x.
 - A Slack answer in another person's DM that repeated feedback without a claim.
