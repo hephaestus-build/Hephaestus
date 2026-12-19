@@ -266,9 +266,12 @@ public interface AccountRepository extends JpaRepository<Account, Long>, AuditAc
         return lockStatusForShare(id).map(Account.Status.ACTIVE.name()::equals).orElse(false);
     }
 
-    /** Locks active administrators so concurrent demotions cannot both pass the last-admin guard. */
+    /**
+     * Locks active administrators so concurrent demotions cannot both pass the last-admin guard. The id order is
+     * the one of {@link #lockStatusesForShare}.
+     */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("SELECT a FROM Account a WHERE a.appRole = :role AND a.status = :status")
+    @Query("SELECT a FROM Account a WHERE a.appRole = :role AND a.status = :status ORDER BY a.id")
     List<Account> findByAppRoleAndStatusForUpdate(
             @Param("role") Account.AppRole role, @Param("status") Account.Status status);
 

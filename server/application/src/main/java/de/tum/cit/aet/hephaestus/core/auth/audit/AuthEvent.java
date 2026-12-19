@@ -10,6 +10,8 @@ import jakarta.persistence.Table;
 import java.io.Serial;
 import java.io.Serializable;
 import java.time.Instant;
+import java.util.Map;
+import java.util.Set;
 import lombok.AllArgsConstructor;
 import lombok.EqualsAndHashCode;
 import lombok.Getter;
@@ -19,6 +21,9 @@ import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 import org.jspecify.annotations.Nullable;
 import org.springframework.modulith.NamedInterface;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 /**
  * Monthly partition retention is the only deletion; authorized erasure can redact personal fields.
@@ -98,6 +103,30 @@ public class AuthEvent {
     @ColumnDefault("false")
     @Column(name = "elevated_via_instance_admin", nullable = false)
     private boolean elevatedViaInstanceAdmin;
+
+    /**
+     * Counts of people that earlier research entries carry. A count can describe fewer than 5 people (ADR 0125
+     * decision 14). The ledger is append-only, so the rows keep them.
+     */
+    private static final Map<EventType, Set<String>> WITHHELD_DETAILS = Map.of(
+            EventType.RESEARCH_DATASET_RELEASED, Set.of("participants", "results", "feedback"),
+            EventType.RESEARCH_REMOVAL_RECORDED, Set.of("removedParticipants"));
+
+    /** The stored details without the members that no reader may show. */
+    public @Nullable String getDetails() {
+        Set<String> withheld = WITHHELD_DETAILS.get(eventType);
+        if (details == null || withheld == null) {
+            return details;
+        }
+        try {
+            return JsonMapper.shared().readTree(details) instanceof ObjectNode entry
+                    ? entry.remove(withheld).toString()
+                    : details;
+        } catch (JacksonException e) {
+            // Text that is not a JSON object carries no member to withhold.
+            return details;
+        }
+    }
 
     @NamedInterface("auth-audit")
     public enum EventType {
