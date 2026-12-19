@@ -280,8 +280,8 @@ final class AbsenceClaims {
 
     /**
      * Whether a search backs one claim: it claims no category, and the search names each subject that it lists. What a
-     * result looked for says only what the search was about, so one searched word backs it, unless it stands in for a
-     * clause that says something is absent.
+     * result looked for says only what the search was about, so one searched word backs it, unless it holds a negation
+     * or stands in for a clause that says something is absent.
      */
     private static boolean backs(List<Term> terms, Claim claim) {
         if (CATEGORIES.matcher(claim.text()).find()) return false;
@@ -314,7 +314,7 @@ final class AbsenceClaims {
         return claims(subject, texts, consulted).stream().anyMatch(claim -> named(terms, claim.text()));
     }
 
-    /** @param absent whether a clause of the result says that it is absent */
+    /** @param absent whether a clause of the result, or a negation in what it looked for, says that it is absent */
     private record Claim(String text, boolean absent) {}
 
     /** Each claim: a clause that names its own subject, or else what the result looked for. */
@@ -323,7 +323,9 @@ final class AbsenceClaims {
                 .flatMap(text -> claimedClauses(text).stream())
                 .map(clause -> new Claim(content(clause).isEmpty() ? subject : clause, true))
                 .toList();
-        return clauses.isEmpty() && consulted ? List.of(new Claim(subject, false)) : clauses;
+        return clauses.isEmpty() && consulted
+                ? List.of(new Claim(subject, NEGATIONS.matcher(subject).find()))
+                : clauses;
     }
 
     /**

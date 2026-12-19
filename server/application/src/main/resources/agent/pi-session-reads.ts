@@ -894,8 +894,8 @@ function firstUnsearched(
 /**
  * Whether a search backs one claim. A claim may be no broader than its search: one about a category, such as "no
  * persistence vocabulary", is backed by no plain search, and one that lists its subjects needs a searched word for
- * each. What a result looked for says only what the search was about, so one searched word backs it, unless it stands
- * in for a clause that says something is absent. `AbsenceClaims.java` decides the same at admission.
+ * each. What a result looked for says only what the search was about, so one searched word backs it, unless it holds a
+ * negation or stands in for a clause that says something is absent. `AbsenceClaims.java` decides the same at admission.
  */
 function backs(terms: readonly SearchTerm[], { text, absent }: Claim): boolean {
 	if (CATEGORY.test(text)) {
@@ -959,7 +959,7 @@ function claimField(claim: Claim, searched: boolean, inapplicable: boolean): str
 
 /**
  * A claim's text, whether it is the subject (what the result looked for, in place of a clause's own words), and whether
- * a clause of the result says that it is absent.
+ * a clause of the result, or a negation in what it looked for, says that it is absent.
  */
 interface Claim {
 	text: string;
@@ -977,7 +977,7 @@ function claimsOf(subject: string, texts: readonly string[], consulted: boolean)
 				: { text: clause, subject: false, absent: true },
 		);
 	return clauses.length === 0 && consulted
-		? [{ text: subject, subject: true, absent: false }]
+		? [{ text: subject, subject: true, absent: NEGATION.test(subject) }]
 		: clauses;
 }
 

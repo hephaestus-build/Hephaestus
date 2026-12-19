@@ -1273,5 +1273,45 @@
 		"claimed": true,
 		"consulted": true,
 		"tied": false
+	},
+	{
+		"name": "what a result looked for lists claims when it says that they are absent",
+		"patterns": [
+			"(?i)reader"
+		],
+		"subject": "no reader, exporter or erasure step",
+		"texts": [
+			"The erasure step clears the name and leaves contact_name."
+		],
+		"claimed": false,
+		"consulted": true,
+		"tied": false
+	},
+	{
+		"name": "a search for each item backs what a result looked for when it says that they are absent",
+		"patterns": [
+			"(?i)reader|exporter",
+			"(?i)erasure"
+		],
+		"subject": "no reader, exporter or erasure step",
+		"texts": [
+			"The erasure step clears the name and leaves contact_name."
+		],
+		"claimed": false,
+		"consulted": true,
+		"tied": true
+	},
+	{
+		"name": "a later negation also makes what a result looked for a list of claims",
+		"patterns": [
+			"(?i)retry"
+		],
+		"subject": "upload jobs without retry, timeout or backoff",
+		"texts": [
+			"The erasure step clears the name and leaves contact_name."
+		],
+		"claimed": false,
+		"consulted": true,
+		"tied": false
 	}
 ]
