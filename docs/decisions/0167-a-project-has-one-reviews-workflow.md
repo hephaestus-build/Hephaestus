@@ -265,5 +265,6 @@ It would also put their new observations in another setup lineage, and the last 
 Until then, the scan routes answer, a practice of the repository waits for a setup, and the comparison shows the unknown evidence.
 
 **Confirmation of this amendment:** `RepositoryReviewHistoryIntegrationTest`.
-The recurring check and a request review one commit. Both judge it alike and share one history, also when the budget ends early.
+The recurring check and a request review one commit. Both judge it alike and share one history.
+When the budget ends one review early, the next review starts with the files that it did not reach.
 The same test reads a `TEAM` review of a repository as a member, as an admin outside the team and as a member of no team.

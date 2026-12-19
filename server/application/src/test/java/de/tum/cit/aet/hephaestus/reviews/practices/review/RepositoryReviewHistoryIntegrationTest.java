@@ -32,6 +32,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.assertj.core.groups.Tuple;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -77,6 +78,7 @@ class RepositoryReviewHistoryIntegrationTest extends ScanEndToEndFixtures {
         var scheduled = recurringCheck(upstream, BUDGET);
         assertThat(awaitClosed(scheduled)).as("%s", sandbox.calls).containsEntry("status", "COMPLETE");
         var scheduledOutcomes = outcomes(scheduled);
+        var scheduledVersions = fileVersions(scheduled);
         var scheduledProblems = problemRows(scheduled);
         var scheduledFindings = sarifResults(scheduled);
         var requested = scan(upstream, false, BUDGET);
@@ -84,9 +86,12 @@ class RepositoryReviewHistoryIntegrationTest extends ScanEndToEndFixtures {
 
         assertThat(scheduledOutcomes)
                 .containsExactlyInAnyOrder(
-                        tuple(MAIN, FILES, upstream.commit(), ResultOutcome.MET, 0),
-                        tuple(UTIL, FILES, upstream.commit(), ResultOutcome.NOT_MET, 1))
+                        tuple(MAIN, FILES, ResultOutcome.MET, 0), tuple(UTIL, FILES, ResultOutcome.NOT_MET, 1))
                 .containsExactlyInAnyOrderElementsOf(outcomes(requested));
+        assertThat(scheduledVersions)
+                .as("one commit holds one version of each file")
+                .containsOnlyKeys(MAIN, UTIL)
+                .isEqualTo(fileVersions(requested));
         assertThat(scheduledProblems)
                 .containsExactly(tuple(UTIL, FILES, SUMMARY))
                 .isEqualTo(problemRows(requested));
@@ -118,7 +123,7 @@ class RepositoryReviewHistoryIntegrationTest extends ScanEndToEndFixtures {
     }
 
     @Test
-    void shouldCoverTheSameFileAndNameTheSameReasonWhenTheBudgetEndsEitherReviewEarly() throws Exception {
+    void shouldContinueWithTheUnreachedFileWhenTheBudgetEndedTheEarlierReview() throws Exception {
         var upstream = repository();
         sandbox.judgeFiles((slug, path) -> Judgement.notMet(SUMMARY));
         var budget = oneFileBudget();
@@ -128,22 +133,26 @@ class RepositoryReviewHistoryIntegrationTest extends ScanEndToEndFixtures {
         var requested = scan(upstream, false, budget);
         awaitClosed(requested);
 
-        for (var partial : List.of(scheduled, requested)) {
-            var detail = read(upstream.admin(), upstream, review(partial), ReviewDetailDTO.class);
-            assertThat(detail.status()).as("%s", sandbox.calls).isEqualTo(ReviewStatus.PARTIAL);
-            assertThat(detail.stopReason()).isEqualTo(ReviewStopReason.BUDGET);
-            var coverage = read(upstream.admin(), upstream, review(partial) + "/coverage", ReviewFileCoverageDTO.class);
-            assertThat(coverage.files())
-                    .extracting(
-                            ReviewCoverageFileDTO::path,
-                            file -> pair(file).status(),
-                            file -> pair(file).reason())
-                    .as("a file that the review did not reach is not a file without problems")
-                    .containsExactly(
-                            tuple(MAIN, ReviewPairStatus.JUDGED, null),
-                            tuple(UTIL, ReviewPairStatus.NOT_REVIEWED, "BUDGET"));
-            assertThat(problemRows(partial)).containsExactly(tuple(MAIN, FILES, SUMMARY));
-        }
+        assertStoppedAfterOneFile(upstream, scheduled, MAIN, UTIL);
+        // The history is shared, so the request starts with the file that the recurring check did not reach.
+        assertStoppedAfterOneFile(upstream, requested, UTIL, MAIN);
+    }
+
+    private void assertStoppedAfterOneFile(Upstream upstream, Scan partial, String judged, String unreached) {
+        var detail = read(upstream.admin(), upstream, review(partial), ReviewDetailDTO.class);
+        assertThat(detail.status()).as("%s", sandbox.calls).isEqualTo(ReviewStatus.PARTIAL);
+        assertThat(detail.stopReason()).isEqualTo(ReviewStopReason.BUDGET);
+        var coverage = read(upstream.admin(), upstream, review(partial) + "/coverage", ReviewFileCoverageDTO.class);
+        assertThat(coverage.files())
+                .extracting(
+                        ReviewCoverageFileDTO::path,
+                        file -> pair(file).status(),
+                        file -> pair(file).reason())
+                .as("a file that the review did not reach is not a file without problems")
+                .containsExactlyInAnyOrder(
+                        tuple(judged, ReviewPairStatus.JUDGED, null),
+                        tuple(unreached, ReviewPairStatus.NOT_REVIEWED, "BUDGET"));
+        assertThat(problemRows(partial)).containsExactly(tuple(judged, FILES, SUMMARY));
     }
 
     @Test
@@ -151,6 +160,9 @@ class RepositoryReviewHistoryIntegrationTest extends ScanEndToEndFixtures {
         var upstream = repository();
         var member = member(upstream, "team-member");
         var outsider = member(upstream, "outside-member");
+        // The audience guard admits an active account only, and a fixture's person has never signed in.
+        for (User reader : List.of(member, outsider, upstream.admin()))
+            jdbc.update("UPDATE account SET status = 'ACTIVE' WHERE id = ?", accountId(reader));
         sandbox.judgeFiles((slug, path) -> Judgement.notMet(SUMMARY));
         var reviewed = scan(upstream, false, BUDGET);
         assertThat(awaitClosed(reviewed)).as("%s", sandbox.calls).containsEntry("status", "COMPLETE");
@@ -250,13 +262,15 @@ class RepositoryReviewHistoryIntegrationTest extends ScanEndToEndFixtures {
     private List<Tuple> outcomes(Scan scan) {
         return items(scan).stream()
                 .map(JudgedScanReportItemDTO.class::cast)
-                .map(item -> tuple(
-                        item.item().path(),
-                        item.practiceSlug(),
-                        item.itemVersion(),
-                        item.outcome(),
-                        item.problemCount()))
+                .map(item -> tuple(item.item().path(), item.practiceSlug(), item.outcome(), item.problemCount()))
                 .toList();
+    }
+
+    private Map<String, String> fileVersions(Scan scan) {
+        return items(scan).stream()
+                .map(JudgedScanReportItemDTO.class::cast)
+                .collect(Collectors.toMap(
+                        item -> Objects.requireNonNull(item.item().path()), JudgedScanReportItemDTO::itemVersion));
     }
 
     private List<Tuple> problemRows(Scan scan) {
