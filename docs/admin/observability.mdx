@@ -47,7 +47,7 @@ The alert or the objective tells the operator when the answer needs work.
 | Did the kernel kill a container, or a process in it, for its memory? | kube-state-metrics, `container_oom_events_total` from cAdvisor | `HephaestusContainerOomKilled` |
 | Did the kernel kill any process on a node for its memory? | `node_vmstat_oom_kill` from node-exporter | `HephaestusNodeOomKill` |
 | Does a server container restart repeatedly? | `kube_pod_container_status_restarts_total` from kube-state-metrics | `HephaestusServerRestarting` |
-| Did the upgrade of the bundled PostgreSQL to a new major version fail? | `kube_pod_init_container_status_waiting_reason` and `kube_pod_init_container_status_ready` from kube-state-metrics | `HephaestusPostgresUpgradeFailed` |
+| Did the upgrade of the bundled PostgreSQL to a new major version fail? | `kube_pod_init_container_status_restarts_total` and `kube_pod_init_container_status_ready` from kube-state-metrics | `HephaestusPostgresUpgradeFailed` |
 | Does a node run out of disk? | `node_filesystem_avail_bytes`, `node_filesystem_size_bytes` from node-exporter | `HephaestusNodeDiskFilling` |
 | Does a node run low on RAM? | `node_memory_MemAvailable_bytes`, `node_memory_MemTotal_bytes` from node-exporter | `HephaestusNodeMemoryLow` |
 | How long does a model call take, how many tokens does it use, and how does it end? | `gen_ai_client_operation_duration_seconds`, `gen_ai_client_tokens_total`, `gen_ai_client_calls_total` by `outcome` | None |

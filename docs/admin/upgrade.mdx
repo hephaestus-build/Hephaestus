@@ -1036,6 +1036,9 @@ postgres_statefulset=$(kubectl --namespace "$namespace" get statefulset \
 5. Do phase 2.
    PostgreSQL restarts. Its init container `postgresql-upgrade` upgrades the cluster before PostgreSQL starts.
    If the old Pod stays in `Terminating`, [never force its deletion](#run-a-command-on-the-postgresql-volume).
+   Before you restart its machine, make sure that this Pod is still the old one:
+   `kubectl --namespace "$namespace" get pod "$postgres_statefulset-0" -o jsonpath='{.metadata.deletionTimestamp}'`.
+   If it prints no time, the Pod is new and upgrades the cluster. Do not restart the machine, and do step 6.
 6. Read the log of the upgrade:
    `kubectl --namespace "$namespace" logs "$postgres_statefulset-0" -c postgresql-upgrade --follow`.
    Require the lines `PostgreSQL 19 is active` and `done in`.
@@ -1169,9 +1172,10 @@ Use the steps below only if the log of the last attempt ends with one of these m
 
 - `the upgrade failed, and PostgreSQL 18 is unchanged`
 - `the <mode> upgrade needs <size> MiB`: the volume has too little free space.
-- `did not stop cleanly`: the recovery did not succeed, or only the earlier release may start the cluster.
-  That is so for a restored backup that never started, and if the log says that WAL files `still wait for the archive`.
+- `did not stop cleanly`: the recovery did not succeed, or the cluster is a restored backup that never started.
+- `still wait for the archive`: the archive did not take all WAL files before PostgreSQL 18 stopped.
   Step 4 below starts the cluster with the earlier release, which archives them.
+  [Repair the archive](./production-operations-runbook#alert-response) before you repeat the window.
 
 If the log says that the PostgreSQL 18 cluster `is not complete`, a restore did not end.
 Go to [If PostgreSQL refuses the volume](#if-postgresql-refuses-the-volume).
