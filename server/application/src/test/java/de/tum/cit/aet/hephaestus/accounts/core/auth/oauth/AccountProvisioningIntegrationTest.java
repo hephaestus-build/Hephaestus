@@ -684,6 +684,35 @@ class AccountProvisioningIntegrationTest extends RealAuthIntegrationTest {
     }
 
     @Test
+    void shouldSaveTheVerifiedAddressWhenAMemberSyncCreatedTheAccountFirst() {
+        seedProvider("github-synced-first", LoginProvider.ProviderType.GITHUB);
+        long accountId = syncMember("github-synced-first", "synced-member");
+
+        signIn("github-synced-first", "synced-member", "synced@contact.example", true);
+
+        assertThat(accountRepository.findById(accountId).orElseThrow()).satisfies(account -> {
+            assertThat(account.getStatus()).isEqualTo(Account.Status.ACTIVE);
+            assertThat(account.getPrimaryEmail()).isEqualTo("synced@contact.example");
+            assertThat(account.getPrimaryEmailVerifiedAt()).isNotNull();
+        });
+    }
+
+    @Test
+    void shouldSaveTheVerifiedAddressWhenAnAccountSignedInEarlierWithoutOne() {
+        seedProvider("github-signed-in-before", LoginProvider.ProviderType.GITHUB);
+        long accountId = signIn("github-signed-in-before", "member", "member@contact.example", true);
+        jdbc.update(
+                "UPDATE account SET primary_email = NULL, primary_email_verified_at = NULL WHERE id = ?", accountId);
+
+        signIn("github-signed-in-before", "member", "member@contact.example", true);
+
+        assertThat(accountRepository.findById(accountId).orElseThrow()).satisfies(account -> {
+            assertThat(account.getPrimaryEmail()).isEqualTo("member@contact.example");
+            assertThat(account.getPrimaryEmailVerifiedAt()).isNotNull();
+        });
+    }
+
+    @Test
     void deletingAccountCannotAttachANewNativeIdentityOrUpdateAnExistingLink() {
         seedProvider("github-deleting", LoginProvider.ProviderType.GITHUB);
         Account account = service.resolveOrProvision(
@@ -867,6 +896,24 @@ class AccountProvisioningIntegrationTest extends RealAuthIntegrationTest {
                 token,
                 () -> service.resolveOrProvision(
                         registrationId, subject, principal, AuthIntentCookie.Intent.login(null, null)));
+    }
+
+    /** A member sync names the person before the first sign-in. */
+    private long syncMember(String registrationId, String subject) {
+        var row = loginProviderRepository.findByRegistrationId(registrationId).orElseThrow();
+        long providerId = providers.resolveProviderId(row.getType().name(), row.getBaseUrl());
+        return people.ensureHuman(new PersonIdentity(providerId, subject, null), "Synced member")
+                .requireAccountId();
+    }
+
+    private long signIn(String registrationId, String subject, String email, boolean emailVerified) {
+        return persistedId(service.resolveOrProvision(
+                        registrationId,
+                        subject,
+                        principal(subject, email, emailVerified, "member"),
+                        AuthIntentCookie.Intent.login(null, null))
+                .account()
+                .getId());
     }
 
     private void seedProvider(String registrationId, LoginProvider.ProviderType type) {
