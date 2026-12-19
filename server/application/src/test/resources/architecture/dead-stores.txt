@@ -5,8 +5,6 @@ de.tum.cit.aet.hephaestus.core.auth.domain.AccountFeature | The account flags ma
 de.tum.cit.aet.hephaestus.core.privacy.PrivacyJournalBackupHorizonRow | The backup job supplies the recovery horizon outside the application.
 de.tum.cit.aet.hephaestus.core.release.ReleaseStart | Older servers still record starts in this table after a downgrade.
 de.tum.cit.aet.hephaestus.mentor.contact.MentorContactSettings | Contact policy falls back to defaults for accounts without saved settings.
-de.tum.cit.aet.hephaestus.mentor.runtime.MentorMessage | The place history maps questions and answers. No message writer was detected.
-de.tum.cit.aet.hephaestus.mentor.runtime.MentorPlace | The history model needs a place for each conversation. No place writer was detected.
 de.tum.cit.aet.hephaestus.practices.growth.GrowthPoint | The growth history maps one outcome per practice and work item. No writer was detected.
 de.tum.cit.aet.hephaestus.project.ProjectTeamPlacement | The placement mapping tracks pending team assignments. No writer was detected.
 de.tum.cit.aet.hephaestus.project.RepositoryMapping | The team audience lookup needs the repository mapping before the mapping writer lands.

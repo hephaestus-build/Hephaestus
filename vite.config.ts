@@ -355,6 +355,7 @@ export default defineConfig({
 			// `vp check` is format plus lint; the format half is `gate:webapp-format`, so one failure
 			// stays one verdict.
 			"gate:webapp": cached("vp -C webapp check --no-fmt"),
+			"gate:webapp-api-typecheck": cached("tsc -p webapp/tsconfig.api.json --noEmit"),
 			"gate:webapp-format": cached(`vp fmt --check ${webappSources}`),
 			"gate:components": run([
 				"node scripts/check-presentational-components.ts",
@@ -377,6 +378,7 @@ export default defineConfig({
 
 			// Chrome extension
 			"gate:extension": cached("vp -C extension check --no-fmt"),
+			"gate:extension-api-typecheck": cached("tsc -p extension/tsconfig.api.json --noEmit"),
 			"gate:extension-format": cached(`vp fmt --check ${extensionSources}`),
 			"verification:extension-tests": run([
 				"vp run test:extension",
@@ -403,6 +405,8 @@ export default defineConfig({
 			"gate:agents-typecheck": cached("tsc -p tsconfig.node.json --noEmit"),
 			"gate:scripts-typecheck": cached("tsc -p scripts/tsconfig.json --noEmit"),
 			"gate:figma-plugin-typecheck": cached("tsc -p figma-plugin/tsconfig.json --noEmit"),
+			// Figma's own rules for the plugin (`figma-plugin/eslint.config.ts`). ESLint is the plugin's dependency, so it runs there.
+			"gate:figma-plugin-lint": run("vp run --filter figma-plugin lint"),
 			"gate:owned-code": run("node scripts/owned-source-sbom.ts"),
 			"gate:release-image-inventory": run("node scripts/check-release-image-inventory.ts"),
 			"gate:tooling-tests": group(["test:tooling"]),

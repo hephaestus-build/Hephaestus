@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.integration.core.spi;
 
 import de.tum.cit.aet.hephaestus.core.exception.ProblemType;
+import de.tum.cit.aet.hephaestus.core.exception.RefusalProblem;
 import java.io.Serial;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.ProblemDetail;
 import org.springframework.web.ErrorResponseException;
 
 /**
@@ -21,7 +21,7 @@ public final class TeamSubmissionRefusedException extends ErrorResponseException
          * The team mentor is off, the workspace or the account is not active, or the sender is not a current member of
          * the team. One answer for each, as for a team that does not exist.
          */
-        UNAVAILABLE(ProblemType.UNKNOWN_TEAM, HttpStatus.NOT_FOUND, "This team project does not exist."),
+        UNAVAILABLE(RefusalProblem.UNKNOWN_TEAM),
         /** The team has no standing item with this id. */
         ITEM_UNAVAILABLE(ProblemType.UNKNOWN_ITEM, HttpStatus.NOT_FOUND, "This team item does not exist."),
         /** No indexer reads this normalizer for this item kind, or the item has another kind. */
@@ -45,18 +45,19 @@ public final class TeamSubmissionRefusedException extends ErrorResponseException
         /** Another change held the team for too long; the same request can pass now. */
         BUSY(ProblemType.SUBMISSION_BUSY, HttpStatus.CONFLICT, "Another change is in progress. Try again.");
 
-        private final ProblemType type;
-        private final HttpStatus status;
-        private final String detail;
+        @SuppressWarnings("ImmutableEnumChecker") // RefusalProblem is a record of two enums and two Strings
+        private final RefusalProblem problem;
+
+        Reason(RefusalProblem problem) {
+            this.problem = problem;
+        }
 
         Reason(ProblemType type, HttpStatus status, String detail) {
-            this.type = type;
-            this.status = status;
-            this.detail = detail;
+            this.problem = new RefusalProblem(type, status, detail, name());
         }
 
         public HttpStatus status() {
-            return status;
+            return problem.status();
         }
     }
 
@@ -64,41 +65,36 @@ public final class TeamSubmissionRefusedException extends ErrorResponseException
     private final @Nullable SnapshotRefusal refusal;
 
     public TeamSubmissionRefusedException(Reason reason) {
-        this(reason, reason.detail, null, null);
+        this(reason, null, null);
     }
 
     /** @param detail what to change, in words that quote no submitted content */
     public TeamSubmissionRefusedException(Reason reason, String detail) {
-        this(reason, detail, null, null);
+        this(reason);
+        setDetail(detail);
     }
 
     /** @param cause the failure this refusal settles; it stays out of the problem detail */
     public TeamSubmissionRefusedException(Reason reason, Throwable cause) {
-        this(reason, reason.detail, null, cause);
+        this(reason, null, cause);
     }
 
     /** A document that the submission's own limits refuse before or after the indexer reads it. */
     public TeamSubmissionRefusedException(SnapshotRefusal refusal) {
-        this(Reason.DOCUMENT_REFUSED, Reason.DOCUMENT_REFUSED.detail, refusal, null);
+        this(Reason.DOCUMENT_REFUSED, refusal, null);
     }
 
     /** A document that the indexer refused. */
     public TeamSubmissionRefusedException(SnapshotRefusedException cause) {
-        this(Reason.DOCUMENT_REFUSED, Reason.DOCUMENT_REFUSED.detail, cause.refusal(), cause);
+        this(Reason.DOCUMENT_REFUSED, cause.refusal(), cause);
     }
 
     private TeamSubmissionRefusedException(
-            Reason reason, String detail, @Nullable SnapshotRefusal refusal, @Nullable Throwable cause) {
-        super(reason.status, problem(reason, detail, refusal), cause);
+            Reason reason, @Nullable SnapshotRefusal refusal, @Nullable Throwable cause) {
+        super(reason.status(), reason.problem.create(), cause);
         this.reason = reason;
         this.refusal = refusal;
-    }
-
-    private static ProblemDetail problem(Reason reason, String detail, @Nullable SnapshotRefusal refusal) {
-        var problem = reason.type.problem(reason.status, reason.status.getReasonPhrase(), detail);
-        problem.setProperty("reason", reason.name());
-        if (refusal != null) problem.setProperty("refusal", refusal.name());
-        return problem;
+        if (refusal != null) getBody().setProperty("refusal", refusal.name());
     }
 
     public Reason reason() {

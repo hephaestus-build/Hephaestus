@@ -112,7 +112,7 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
             new ProviderObservation(REF, ROUTE.fingerprint(), "U1", Set.of("U1"), 5L, NOW);
     private static final UUID REQUEST = UUID.randomUUID();
     private static final UUID ANSWER = UUID.randomUUID();
-    private static final String OPEN_URL = "https://app.example.test/mentor?request=" + REQUEST;
+    private static final String OPEN_URL = "https://app.example.test/w/ase/conversation";
     private static final String ORIGINAL_KEY = "original-key";
     private static final String RECENT = SlackTs.ofInstant(NOW.minus(Duration.ofHours(23)));
     private static final String OLD = SlackTs.ofInstant(NOW.minus(Duration.ofHours(25)));
@@ -329,7 +329,7 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldPostTheAppPointerWithTheButtonThatOpensTheRequest() {
+    void shouldPostTheAppPointerWithTheButtonThatOpensTheConversation() {
         var adapter = ready();
         allow(effect(EffectKind.CONTINUATION, new RenderProjection.FixedText(EffectKind.CONTINUATION)));
         noPostYet();
@@ -386,7 +386,11 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
         noPostYet();
         when(links.getIfAvailable()).thenReturn(app);
         if (kind == EffectKind.RETENTION_NOTICE) when(app.userSettingsUrl()).thenReturn("");
-        else when(app.mentorRequestUrl(REQUEST)).thenReturn("");
+        else {
+            when(workspaces.findById(7L))
+                    .thenReturn(Optional.of(new WorkspaceSummaryQuery.WorkspaceSummary(7L, "ase", "ASE")));
+            when(app.conversationUrl("ase")).thenReturn("");
+        }
         if (kind == EffectKind.ANSWER) when(linkHosts.forWorkspace(7L)).thenReturn(Set.of());
 
         assertThat(adapter.execute(attempt(false)))
@@ -1314,7 +1318,9 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
 
     private void webAddress() {
         when(links.getIfAvailable()).thenReturn(app);
-        when(app.mentorRequestUrl(REQUEST)).thenReturn(OPEN_URL);
+        when(workspaces.findById(7L))
+                .thenReturn(Optional.of(new WorkspaceSummaryQuery.WorkspaceSummary(7L, "ase", "ASE")));
+        when(app.conversationUrl("ase")).thenReturn(OPEN_URL);
     }
 
     private void names(String workspace) {

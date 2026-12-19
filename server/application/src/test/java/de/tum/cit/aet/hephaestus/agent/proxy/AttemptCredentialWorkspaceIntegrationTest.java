@@ -27,7 +27,7 @@ import de.tum.cit.aet.hephaestus.agent.gateway.SandboxGatewaySessions;
 import de.tum.cit.aet.hephaestus.agent.gateway.SandboxRun;
 import de.tum.cit.aet.hephaestus.agent.gateway.SandboxRunArgumentResolver;
 import de.tum.cit.aet.hephaestus.agent.gateway.SandboxRunKind;
-import de.tum.cit.aet.hephaestus.agent.handler.ResultAdmissionService;
+import de.tum.cit.aet.hephaestus.agent.handler.CompositionAdmissions;
 import de.tum.cit.aet.hephaestus.agent.handler.ResultCorrections;
 import de.tum.cit.aet.hephaestus.agent.job.AttemptCaptureFailures;
 import de.tum.cit.aet.hephaestus.agent.job.AttemptServerErrors;
@@ -182,7 +182,7 @@ class AttemptCredentialWorkspaceIntegrationTest extends AbstractResultAdmissionI
         sandboxes = SandboxOwnerFixtures.owner(beans, issuer, runs);
         var controller = new LlmProxyController(provider, transcript, mock(ProxyAccounting.class), json);
         var results = new ResultAdmissionController(
-                beans.getBean(ResultAdmissionService.class),
+                beans.getBean(CompositionAdmissions.class),
                 mock(AttemptCaptureFailures.class),
                 mock(AttemptServerErrors.class),
                 beans.getBean(AgentRunAuthority.class),

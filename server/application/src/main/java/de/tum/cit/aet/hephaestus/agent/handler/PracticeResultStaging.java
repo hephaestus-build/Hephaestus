@@ -10,7 +10,6 @@ import de.tum.cit.aet.hephaestus.agent.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewJobAssignments;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.agent.proxy.dto.AdmissionRequestDTO;
-import de.tum.cit.aet.hephaestus.agent.proxy.dto.AdmissionResponseDTO;
 import de.tum.cit.aet.hephaestus.agent.proxy.dto.StageResponseDTO;
 import de.tum.cit.aet.hephaestus.agent.runtime.ProvenanceDigest;
 import de.tum.cit.aet.hephaestus.agent.runtime.SandboxLayout;
@@ -166,7 +165,7 @@ public class PracticeResultStaging {
         capture.set(
                 "withheld",
                 mapper.valueToTree(withheld.stream()
-                        .map(item -> new AdmissionResponseDTO.Withheld(
+                        .map(item -> new ResultAdmissionService.Withheld(
                                 Objects.requireNonNull(slugs.get(item.practiceId())),
                                 Long.toString(item.itemId()),
                                 item.reason()))

@@ -34,6 +34,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -142,6 +143,77 @@ class SourceProviderNamespacesIntegrationTest extends BaseIntegrationTest {
                         aliasId))
                 .isEqualTo(1L);
         assertThat(suppression.isSuppressed(aliasId, "native-42", null)).isTrue();
+    }
+
+    /**
+     * An erasure holds the copy fence while it waits for a person's key, and a GitLab member event holds that key while
+     * it waits for the connection. An activation that locked the connection and then waited for the copy fence closed
+     * that cycle.
+     */
+    @Test
+    void shouldHoldNoConnectionRowWhileAnActivationWaitsForTheCopyFence() throws Exception {
+        databaseTestUtils.cleanDatabase();
+        String host = UUID.randomUUID() + ".example.test";
+        var workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("activation-fence"));
+        var source = connections.saveAndFlush(new Connection(
+                workspace,
+                IntegrationKind.OUTLINE,
+                "outline-team",
+                new ConnectionConfig.OutlineConfig("https://" + host, null, null, Set.of())));
+        long connectionId = Objects.requireNonNull(source.getId());
+        assertNoConnectionRowWhileTheWriterWaits(connectionId, () -> activate(source));
+        assertThat(connections.findById(connectionId).orElseThrow().getState()).isEqualTo(IntegrationState.ACTIVE);
+    }
+
+    /** A config update that moves the connection to another spelling of its server registers that namespace. */
+    @Test
+    void shouldHoldNoConnectionRowWhileAServerMoveWaitsForTheCopyFence() throws Exception {
+        databaseTestUtils.cleanDatabase();
+        String host = UUID.randomUUID() + ".example.test";
+        var source = activate(
+                IntegrationKind.OUTLINE,
+                new ConnectionConfig.OutlineConfig("HTTPS://" + host.toUpperCase(Locale.ROOT), null, null, Set.of()));
+        long workspaceId = Objects.requireNonNull(source.getWorkspace().getId());
+        String moved = "https://" + host;
+        assertNoConnectionRowWhileTheWriterWaits(
+                Objects.requireNonNull(source.getId()),
+                () -> connectionService
+                        .updateConfig(
+                                workspaceId,
+                                IntegrationKind.OUTLINE,
+                                config -> new ConnectionConfig.OutlineConfig(moved, null, null, Set.of()))
+                        .orElseThrow());
+        assertThat(providers.findByTypeAndServerUrl(IdentityProviderType.OUTLINE, moved))
+                .isPresent();
+    }
+
+    /** Runs the writer while an erasure holds the copy fence, and locks the connection row while the writer waits. */
+    @SuppressWarnings("try")
+    private void assertNoConnectionRowWhileTheWriterWaits(long connectionId, Supplier<Connection> write)
+            throws Exception {
+        var writerPid = new AtomicInteger();
+        try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            Future<Connection> writer;
+            try (var admission = copies.erase()) {
+                writer = executor.submit(() -> new TransactionTemplate(transactions).execute(status -> {
+                    writerPid.set(
+                            Objects.requireNonNull(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class)));
+                    return write.get();
+                }));
+                await().atMost(Duration.ofSeconds(10))
+                        .until(() -> writerPid.get() != 0
+                                && Boolean.TRUE.equals(jdbc.queryForObject(
+                                        "SELECT EXISTS(SELECT 1 FROM pg_stat_activity WHERE pid=? AND"
+                                                + " wait_event='advisory')",
+                                        Boolean.class,
+                                        writerPid.get())));
+                assertThat(jdbc.queryForObject(
+                                "SELECT id FROM connection WHERE id=? FOR UPDATE NOWAIT", Long.class, connectionId))
+                        .as("the waiting writer holds no lock on the connection row")
+                        .isEqualTo(connectionId);
+            }
+            assertThat(writer).succeedsWithin(Duration.ofSeconds(10));
+        }
     }
 
     @Test

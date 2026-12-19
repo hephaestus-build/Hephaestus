@@ -1,9 +1,7 @@
 package de.tum.cit.aet.hephaestus.agent.gateway;
 
 import de.tum.cit.aet.hephaestus.agent.conversation.host.ConversationTurnController;
-import de.tum.cit.aet.hephaestus.agent.job.ReviewSandboxController;
 import de.tum.cit.aet.hephaestus.agent.proxy.JobTokenAuthenticationFilter;
-import de.tum.cit.aet.hephaestus.agent.proxy.ResultAdmissionController;
 import de.tum.cit.aet.hephaestus.agent.run.StaleRunException;
 import de.tum.cit.aet.hephaestus.core.authority.AuthorityRefusedException;
 import de.tum.cit.aet.hephaestus.core.exception.GlobalControllerAdvice;
@@ -36,12 +34,8 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
  * admission and the model proxy. It comes before the global advice, which would answer {@code 409} or {@code 500}.
  */
 @RestControllerAdvice(
-        basePackageClasses = {
-            AgentRunController.class,
-            ConversationTurnController.class,
-            ReviewSandboxController.class,
-            ResultAdmissionController.class
-        })
+        basePackageClasses = {AgentRunController.class, ConversationTurnController.class},
+        annotations = SandboxRoute.class)
 @Order(Ordered.HIGHEST_PRECEDENCE)
 @ConditionalOnAgentRuntime
 public class AgentGatewayErrors {

@@ -1,4 +1,4 @@
-import type { Decorator } from "@storybook/react";
+import type { Decorator } from "@storybook/react-vite";
 import { ListChecks } from "lucide-react";
 
 import { StandardPageSurface } from "@/components/layout/StandardPageSurface";

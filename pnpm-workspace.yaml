@@ -75,7 +75,7 @@ catalog:
   "@vitest/coverage-v8": 5.1.2
   vite: npm:@voidzero-dev/vite-plus-core@8.4.4001
   # Shared by several workspace packages at one version. `scripts/api-generator`
-  # (docs/contributor/local-development.mdx § OpenAPI client) and `docs` keep their own TypeScript 6 pins.
+  # (docs/contributor/local-development.mdx § OpenAPI client), `docs` and `figma-plugin` (its ESLint rules) keep their own TypeScript 6 pins.
   typescript: 7.0.2
   # Storybook reads component props with the TypeScript compiler API, which TypeScript 7.0 lacks:
   # `typescript.docgenSpecifier` in each `.storybook/main.ts` points here. Remove at TypeScript 7.1.

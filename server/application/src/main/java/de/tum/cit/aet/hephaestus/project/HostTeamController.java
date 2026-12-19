@@ -1,9 +1,8 @@
 package de.tum.cit.aet.hephaestus.project;
 
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.integration.core.spi.TeamSubmissions;
-import de.tum.cit.aet.hephaestus.integration.core.spi.TeamSubmissions.Sender;
 import de.tum.cit.aet.hephaestus.project.dto.HostTeamDTO;
+import de.tum.cit.aet.hephaestus.project.spi.TeamWorkReads;
 import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceMemberships;
 import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceSummaryQuery;
 import io.swagger.v3.oas.annotations.Operation;
@@ -34,7 +33,7 @@ public class HostTeamController {
     private final ProjectTeamMemberRepository members;
     private final WorkspaceMemberships workspaceMembers;
     private final WorkspaceSummaryQuery workspaces;
-    private final TeamSubmissions submissions;
+    private final TeamWorkReads work;
 
     @GetMapping
     @Operation(
@@ -52,7 +51,7 @@ public class HostTeamController {
                                 .findState(team.workspaceId())
                                 .filter(WorkspaceSummaryQuery.WorkspaceState::active)
                                 .isPresent()
-                        && submissions.admits(new Sender(team.workspaceId(), team.teamId(), session.accountId())))
+                        && work.admits(team.workspaceId(), team.teamId(), session.accountId()))
                 .toList();
         var names = workspaces.findAllByIds(standing.stream()
                 .map(ProjectTeamMemberRepository.AccountTeam::workspaceId)
