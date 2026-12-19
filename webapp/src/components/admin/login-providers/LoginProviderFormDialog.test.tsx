@@ -148,7 +148,7 @@ describe("LoginProviderFormDialog", () => {
 		screen.getByRole("option", { name: /Outline/iu });
 	});
 
-	it("treats Outline like GitLab: it carries an instance base URL, and submits it", () => {
+	it("shows the fixed Outline address and omits it when saving credentials", () => {
 		const onUpdate = vi.fn<ComponentProps<typeof LoginProviderFormDialog>["onUpdate"]>();
 		render(
 			<LoginProviderFormDialog
@@ -161,9 +161,9 @@ describe("LoginProviderFormDialog", () => {
 			/>,
 		);
 
-		// Outline is self-hosted per instance → the base URL field is present and pre-filled.
 		const baseUrl = screen.getByLabelText<HTMLInputElement>("Instance base URL");
 		expect(baseUrl.value).toBe("https://outline.acme.test");
+		expect(baseUrl.disabled).toBe(true);
 
 		fireEvent.change(screen.getByLabelText("Client ID"), { target: { value: "outline-client" } });
 		fireEvent.change(screen.getByLabelText("Client secret"), {
@@ -173,7 +173,7 @@ describe("LoginProviderFormDialog", () => {
 
 		expect(onUpdate).toHaveBeenCalledWith("outline-acme", {
 			displayName: "ACME Outline",
-			baseUrl: "https://outline.acme.test",
+			baseUrl: undefined,
 			clientId: "outline-client",
 			clientSecret: "outline-secret",
 			scopes: "read",
