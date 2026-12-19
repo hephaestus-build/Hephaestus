@@ -15,8 +15,11 @@ import de.tum.cit.aet.hephaestus.integration.scm.events.EventContext;
 import de.tum.cit.aet.hephaestus.integration.scm.events.RepositoryRef;
 import de.tum.cit.aet.hephaestus.integration.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.integration.scm.events.ScmEventPayload;
+import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.BaseGitLabProcessor;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabSyncConstants;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.pullrequestreviewthread.GitLabPullRequestReviewThreadProcessor;
+import de.tum.cit.aet.hephaestus.integration.scm.gitlab.user.GitLabUserService;
+import jakarta.persistence.EntityManager;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.HashSet;
@@ -47,6 +50,8 @@ public class GitLabPullRequestReviewCommentProcessor {
     private final PullRequestRepository pullRequestRepository;
     private final PullRequestReviewRepository reviewRepository;
     private final ApplicationEventPublisher eventPublisher;
+    private final GitLabUserService gitLabUserService;
+    private final EntityManager entityManager;
 
     private final Clock clock;
 
@@ -55,12 +60,16 @@ public class GitLabPullRequestReviewCommentProcessor {
             PullRequestRepository pullRequestRepository,
             PullRequestReviewRepository reviewRepository,
             ApplicationEventPublisher eventPublisher,
+            GitLabUserService gitLabUserService,
+            EntityManager entityManager,
             Clock clock) {
         this.clock = clock;
+        this.entityManager = entityManager;
         this.commentRepository = commentRepository;
         this.pullRequestRepository = pullRequestRepository;
         this.reviewRepository = reviewRepository;
         this.eventPublisher = eventPublisher;
+        this.gitLabUserService = gitLabUserService;
     }
 
     /**
@@ -86,7 +95,8 @@ public class GitLabPullRequestReviewCommentProcessor {
             @Nullable Instant updatedAt) {}
 
     /**
-     * Groups the contextual parameters needed to find or create a review comment.
+     * Groups the contextual parameters needed to find or create a review comment. {@code authorId} is GitLab's user ID of
+     * the note's author, which decides the erased check also when {@code author} resolves to nobody.
      */
     public record CommentContext(
             PullRequestReviewThread thread,
@@ -96,7 +106,8 @@ public class GitLabPullRequestReviewCommentProcessor {
             @Nullable PullRequestReviewComment inReplyTo,
             @Nullable PullRequestReview review,
             Long scopeId,
-            boolean authoritative) {}
+            boolean authoritative,
+            @Nullable Long authorId) {}
 
     /**
      * Finds or creates a review comment from a GitLab diff note.
@@ -119,7 +130,9 @@ public class GitLabPullRequestReviewCommentProcessor {
         Long providerId = Objects.requireNonNull(
                 Objects.requireNonNull(context.provider()).getId());
 
-        // The row lock makes the compare with the stored updated_at and the write after it one step.
+        // The row lock comes first. An erasure that blanked the row before it committed is seen by the check below, and
+        // a
+        // later one waits for this write and blanks it after.
         Optional<PullRequestReviewComment> existing =
                 commentRepository.findForUpdateByNativeIdAndProviderId(nativeId, providerId);
         // Instance-wide note ids cannot move a diff note to another merge request.
@@ -129,9 +142,61 @@ public class GitLabPullRequestReviewCommentProcessor {
             log.warn("Skipped diff note: reason=belongsToAnotherMergeRequest, nativeId={}", nativeId);
             return null;
         }
+        // Checked again under the lock, as an erasure can commit after the caller's check. GitLab's author ID decides,
+        // also when the author resolves to nobody.
+        if (BaseGitLabProcessor.skipped(gitLabUserService.erased(providerId, context.authorId()))) {
+            return existing.map(comment -> withhold(comment, context.pr(), context.scopeId()))
+                    .orElse(null);
+        }
         CommentContext managed = managedContext(context);
         return existing.map(comment -> updateComment(comment, data, managed))
                 .orElseGet(() -> createComment(nativeId, data, managed));
+    }
+
+    /**
+     * Withholds a diff note that GitLab names an erased person as the author of. A new one is stored nowhere. A stored
+     * one keeps no author, no words and no review, as their erasure leaves a note: an earlier release stored some notes
+     * under the person who edited them, where the erasure, which finds a person's notes by author, does not see them
+     * (#6206). The stored row keeps its place in its thread, so a reply to it stays a reply on every path. Note ids are
+     * instance-wide, so only a note of the hook's merge request is withheld: a hook cannot reach another repository's.
+     *
+     * @return the stored row, or null when the merge request stores none
+     */
+    @Transactional
+    public @Nullable PullRequestReviewComment withholdErasedNote(
+            long nativeId, Long providerId, PullRequest pr, Long scopeId) {
+        return commentRepository
+                .findForUpdateByNativeIdAndProviderId(nativeId, providerId)
+                .filter(comment -> comment.getPullRequest() != null
+                        && Objects.equals(comment.getPullRequest().getId(), pr.getId()))
+                .map(comment -> withhold(comment, pr, scopeId))
+                .orElse(null);
+    }
+
+    /**
+     * Withholds the locked note of the merge request, then reloads it, so the session holds no words that a later flush
+     * could write.
+     */
+    private PullRequestReviewComment withhold(PullRequestReviewComment comment, PullRequest pr, Long scopeId) {
+        PullRequestReview review = comment.getReview();
+        if (commentRepository.withhold(Objects.requireNonNull(comment.getId())) == 0) return comment;
+        entityManager.refresh(comment);
+        EventContext eventContext = createSyncContext(pr, scopeId);
+        if (review != null) deleteIfEmpty(Objects.requireNonNull(review.getId()), pr, eventContext);
+        eventPublisher.publishEvent(
+                new ScmDomainEvent.ReviewCommentAuthorCorrected(comment.getId(), null, eventContext));
+        log.debug("Withheld diff note of an erased author: commentId={}", comment.getId());
+        return comment;
+    }
+
+    /** Whether a diff note has a stored row, which keeps its place in its thread also when its author was erased. */
+    public boolean isStored(String noteGlobalId, Long providerId) {
+        try {
+            return commentRepository.existsByNativeIdAndProviderId(
+                    GitLabSyncConstants.extractNumericId(noteGlobalId), providerId);
+        } catch (IllegalArgumentException e) {
+            return false;
+        }
     }
 
     /** Sync hands over detached parents and reviews; collections and event references belong to this write. */
@@ -153,7 +218,8 @@ public class GitLabPullRequestReviewCommentProcessor {
                 context.inReplyTo(),
                 review,
                 context.scopeId(),
-                context.authoritative());
+                context.authoritative(),
+                context.authorId());
     }
 
     private PullRequestReviewComment updateComment(
@@ -173,6 +239,23 @@ public class GitLabPullRequestReviewCommentProcessor {
         if (sanitizedBody != null && !sanitizedBody.equals(existing.getBody())) {
             existing.setBody(sanitizedBody);
             changedFields.add("body");
+        }
+        User author = context.author();
+        PullRequestReview previousReview = null;
+        if (author != null && BaseGitLabProcessor.replacesAuthor(author, existing.getAuthor())) {
+            existing.setAuthor(author);
+            changedFields.add("author");
+            // A review by someone who did not write the note would misattribute it: the note moves to its author's
+            // review, or to none for a reply. Only the comment's side is set, as the review's comments remove orphans.
+            PullRequestReview review = context.review();
+            previousReview = existing.getReview();
+            if (!sameReview(previousReview, review)) {
+                if (review != null) review.addComment(existing);
+                else existing.setReview(null);
+                changedFields.add("review");
+            } else {
+                previousReview = null;
+            }
         }
         // Reconcile thread: move comment to the authoritative sync-created thread
         // if it was originally created by a webhook with a different thread
@@ -197,6 +280,14 @@ public class GitLabPullRequestReviewCommentProcessor {
         }
         PullRequestReviewComment saved = commentRepository.save(existing);
         log.debug("Updated diff note: nativeId={}", saved.getNativeId());
+        if (changedFields.contains("author")) {
+            EventContext eventContext = createSyncContext(pr, scopeId);
+            // An earlier release could store an editor's synthetic COMMENTED review for this note; with no note left,
+            // it names a review that the editor never wrote.
+            if (previousReview != null) deleteIfEmpty(Objects.requireNonNull(previousReview.getId()), pr, eventContext);
+            eventPublisher.publishEvent(new ScmDomainEvent.ReviewCommentAuthorCorrected(
+                    saved.getId(), Objects.requireNonNull(author).getId(), eventContext));
+        }
 
         eventPublisher.publishEvent(new ScmDomainEvent.ReviewCommentEdited(
                 ScmEventPayload.ReviewCommentData.from(saved),
@@ -276,6 +367,18 @@ public class GitLabPullRequestReviewCommentProcessor {
                 createSyncContext(context.pr(), Objects.requireNonNull(context.scopeId()))));
 
         return saved;
+    }
+
+    /** Deletes a COMMENTED review that no note names any more, and its facts with it. */
+    private void deleteIfEmpty(long reviewId, PullRequest pr, EventContext eventContext) {
+        if (reviewRepository.deleteEmptyCommented(reviewId) > 0) {
+            log.debug("Deleted empty COMMENTED review: reviewId={}", reviewId);
+            eventPublisher.publishEvent(new ScmDomainEvent.ReviewDeleted(reviewId, pr.getId(), eventContext));
+        }
+    }
+
+    private static boolean sameReview(@Nullable PullRequestReview stored, @Nullable PullRequestReview review) {
+        return stored == null ? review == null : review != null && Objects.equals(stored.getId(), review.getId());
     }
 
     private EventContext createSyncContext(PullRequest pr, Long scopeId) {

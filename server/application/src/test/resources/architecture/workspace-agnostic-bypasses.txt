@@ -3,8 +3,10 @@ de.tum.cit.aet.hephaestus.accounts.AccountPreferencesService
 de.tum.cit.aet.hephaestus.accounts.PersonalGoalController
 de.tum.cit.aet.hephaestus.accounts.PersonalGoalRepository
 de.tum.cit.aet.hephaestus.activity.ActivityEventRepository.backfillCommitActors(java.lang.Long, java.util.List)
+de.tum.cit.aet.hephaestus.activity.ActivityEventRepository.deleteTargetEvents(java.lang.String, long)
 de.tum.cit.aet.hephaestus.activity.ActivityEventRepository.findWorkspaceIdsByRepositoryIds(java.util.Collection)
 de.tum.cit.aet.hephaestus.activity.ActivityEventRepository.isReplyOnlyReview(long)
+de.tum.cit.aet.hephaestus.activity.ActivityEventRepository.moveTargetEvents(java.lang.String, long, long)
 de.tum.cit.aet.hephaestus.activity.ActivityEventRepository.unresolvedCommitAuthors(java.lang.Long)
 de.tum.cit.aet.hephaestus.activity.ActivityLedgerRepository.correctCommitActors(long, java.util.List)
 de.tum.cit.aet.hephaestus.activity.ActivityLedgerRepository.findCeiling(long)
@@ -439,6 +441,7 @@ de.tum.cit.aet.hephaestus.integration.scm.domain.issuecomment.IssueCommentReposi
 de.tum.cit.aet.hephaestus.integration.scm.domain.issuecomment.IssueCommentRepository.findCanonicalParentCeiling(long)
 de.tum.cit.aet.hephaestus.integration.scm.domain.issuecomment.IssueCommentRepository.findCanonicalParentChunk(long, long, long, int)
 de.tum.cit.aet.hephaestus.integration.scm.domain.issuecomment.IssueCommentRepository.moveToCanonicalPullRequest(long, java.util.Collection)
+de.tum.cit.aet.hephaestus.integration.scm.domain.issuecomment.IssueCommentRepository.withhold(long)
 de.tum.cit.aet.hephaestus.integration.scm.domain.item.ScmItemQueryRepository.closingIssues(long)
 de.tum.cit.aet.hephaestus.integration.scm.domain.item.ScmItemQueryRepository.listReviews(long)
 de.tum.cit.aet.hephaestus.integration.scm.domain.item.ScmItemQueryRepository.listWork(long, java.lang.String)
@@ -461,12 +464,14 @@ de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequestReposito
 de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequestRepository.findByRepositoryIdAndNumber(long, int)
 de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreview.PullRequestReviewRepository
 de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreview.PullRequestReviewRepository.countGroupedByRepositoryIds(java.util.Collection)
+de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreview.PullRequestReviewRepository.deleteEmptyCommented(long)
 de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreview.PullRequestReviewRepository.findAll()
 de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreviewcomment.PullRequestReviewCommentRepository
 de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreviewcomment.PullRequestReviewCommentRepository.clearDeletedReplies(long, java.util.Collection)
 de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreviewcomment.PullRequestReviewCommentRepository.countGroupedByRepositoryIds(java.util.Collection)
 de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreviewcomment.PullRequestReviewCommentRepository.deleteByNativeIdAndProviderId(java.lang.Long, java.lang.Long)
 de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreviewcomment.PullRequestReviewCommentRepository.deleteReconciled(long, java.util.Collection)
+de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreviewcomment.PullRequestReviewCommentRepository.withhold(long)
 de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreviewthread.PullRequestReviewThreadRepository
 de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreviewthread.PullRequestReviewThreadRepository.clearDeletedRoots(long, java.util.List)
 de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreviewthread.PullRequestReviewThreadRepository.completeNodeId(long, java.lang.String)

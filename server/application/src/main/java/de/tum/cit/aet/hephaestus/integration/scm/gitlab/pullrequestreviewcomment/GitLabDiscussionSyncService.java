@@ -26,6 +26,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.graphql.GitLabPag
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.issuecomment.GitLabIssueCommentProcessor;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.pullrequestreview.GitLabReviewReconciler;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.pullrequestreviewthread.GitLabPullRequestReviewThreadProcessor;
+import de.tum.cit.aet.hephaestus.integration.scm.gitlab.user.GitLabUserService;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.workspace.GitLabProjectAdmission;
 import java.time.Instant;
 import java.time.OffsetDateTime;
@@ -222,12 +223,13 @@ public class GitLabDiscussionSyncService {
     }
 
     /**
-     * What a read of a diff discussion said: its thread, whose resolution is null where the read did not state it, and
-     * who resolved it.
+     * What a read of a diff discussion said: its thread, whose resolution is null where the read did not state it, who
+     * resolved it, and who wrote each of its comments, null where the read names nobody.
      */
     public record ThreadResolution(
             GitLabPullRequestReviewThreadProcessor.ThreadData thread,
-            @Nullable GitLabUserLookup resolvedBy) {}
+            @Nullable GitLabUserLookup resolvedBy,
+            List<@Nullable GitLabUserLookup> commentAuthors) {}
 
     /** A whole read of a merge request's diff discussions, begun at {@code requestedAt}. */
     public record DiscussionRead(Instant requestedAt, List<ThreadResolution> threads) {}
@@ -262,6 +264,9 @@ public class GitLabDiscussionSyncService {
         Long providerId = Objects.requireNonNull(provider.getId());
         List<GitLabPullRequestReviewThreadProcessor.ThreadData> threads = new ArrayList<>();
         for (ThreadResolution thread : read.threads()) {
+            // Applying a read creates a discussion's thread when none is stored; an erased person's discussion has
+            // none.
+            if (onlyErasedAuthors(thread.commentAuthors(), providerId)) continue;
             GitLabUserLookup resolvedBy = thread.resolvedBy();
             // An erased resolver is linked to nothing again (#6188).
             User resolver = Boolean.TRUE.equals(thread.thread().resolved())
@@ -384,7 +389,18 @@ public class GitLabDiscussionSyncService {
         Boolean resolved = discussionNode.get("resolved") instanceof Boolean value ? value : null;
         return new ThreadResolution(
                 threadData(id, resolved, discussionNode, noteNodes),
-                userLookup((Map<String, Object>) discussionNode.get("resolvedBy")));
+                userLookup((Map<String, Object>) discussionNode.get("resolvedBy")),
+                noteNodes.stream()
+                        .filter(GitLabDiscussionSyncService::isComment)
+                        .<@Nullable GitLabUserLookup>map(note -> userLookup((Map<String, Object>) note.get("author")))
+                        .toList());
+    }
+
+    /** Whether a discussion has comments and an erased person wrote each one, so it is stored nowhere (#6206). */
+    private boolean onlyErasedAuthors(List<@Nullable GitLabUserLookup> commentAuthors, Long providerId) {
+        return !commentAuthors.isEmpty()
+                && commentAuthors.stream()
+                        .allMatch(author -> author != null && issueCommentProcessor.isErased(author, providerId));
     }
 
     /**
@@ -575,8 +591,20 @@ public class GitLabDiscussionSyncService {
             Long scopeId) {
         int diffNotes = 0;
         int missed = 0;
+        int withheld = 0;
         Map<String, Object> rootNote = findRootDiffNote(noteNodes);
         Map<String, Object> rootPosition = rootNote != null ? (Map<String, Object>) rootNote.get("position") : null;
+
+        // Handled, not missed: an erased person's new note is stored nowhere, and a discussion with no other note gets
+        // no thread. Their stored note keeps its place, so a reply to it stays a reply, as on the webhook; the writer
+        // withholds its words. The thread's position comes from the whole discussion.
+        List<Map<String, Object>> storedNotes = noteNodes.stream()
+                .filter(note -> !erasedAuthorsComment(note, providerId) || isStored(note, providerId))
+                .toList();
+        if (storedNotes.size() < noteNodes.size()
+                && storedNotes.stream().noneMatch(GitLabDiscussionSyncService::isComment)) {
+            return new int[] {0, 0, 0};
+        }
 
         // The thread for the comments; its resolution is recorded from the whole read (applyThreadResolutions).
         var threadData = threadData(discussionGlobalId, resolved, discussionNode, noteNodes);
@@ -586,12 +614,12 @@ public class GitLabDiscussionSyncService {
         }
 
         // The thread starter creates a review; subsequent replies remain comments.
-        Map<Long, PullRequestReview> reviewsByAuthor =
-                reconcileDiscussionReview(noteNodes, discussionGlobalId, pr, repository, provider, providerId, scopeId);
+        Map<Long, PullRequestReview> reviewsByAuthor = reconcileDiscussionReview(
+                storedNotes, discussionGlobalId, pr, repository, provider, providerId, scopeId);
 
         // Process each note in the discussion as a review comment
         PullRequestReviewComment previousComment = null;
-        for (Map<String, Object> noteNode : noteNodes) {
+        for (Map<String, Object> noteNode : storedNotes) {
             // Skip system and internal notes within discussions
             if (Boolean.TRUE.equals(noteNode.get("system")) || Boolean.TRUE.equals(noteNode.get("internal"))) {
                 continue;
@@ -633,7 +661,8 @@ public class GitLabDiscussionSyncService {
                 }
             }
 
-            // Resolve author
+            @SuppressWarnings("unchecked")
+            Long authorId = GitLabUserService.userId(userLookup((Map<String, Object>) noteNode.get("author")));
             User author = resolveAuthor(noteNode, providerId);
 
             var noteData = new GitLabPullRequestReviewCommentProcessor.DiffNoteData(
@@ -662,21 +691,32 @@ public class GitLabDiscussionSyncService {
                     previousComment, // first note has no parent, subsequent notes are replies
                     review,
                     scopeId,
-                    true);
+                    true,
+                    authorId);
             PullRequestReviewComment comment = reviewCommentProcessor.findOrCreateComment(noteData, commentContext);
 
             if (comment != null) {
                 diffNotes++;
                 previousComment = comment;
+            } else if (issueCommentProcessor.erased(providerId, authorId)) {
+                // A note that the writer withheld for an erased author is handled, never missing.
+                withheld++;
             } else {
                 missed++;
             }
         }
+        // The writer withheld every note after the thread was created, as an erasure committed meanwhile.
+        if (previousComment == null && missed == 0 && withheld > 0) threadProcessor.deleteIfEmpty(thread, pr);
 
         return new int[] {diffNotes, 0, missed};
     }
 
-    /** Only an original inline comment is a review; discussion replies stay comments. */
+    /**
+     * Only an original inline comment is a review; discussion replies stay comments. The original is the first note
+     * that Hephaestus stores, as on the webhook, where it is the note with no earlier stored note in its thread. A
+     * stored note of an erased person stays the original and names nobody, so a reply to it starts no review and earns
+     * no review credit. A reply to their note that was never stored is the original on both paths.
+     */
     private Map<Long, PullRequestReview> reconcileDiscussionReview(
             List<Map<String, Object>> noteNodes,
             String discussionGlobalId,
@@ -747,7 +787,8 @@ public class GitLabDiscussionSyncService {
 
                 if (issueCommentProcessor.processFromSync(syncData, pr, providerId, scopeId) != null) {
                     generalNotes++;
-                } else {
+                } else if (!issueCommentProcessor.isErasedAuthor(syncData, providerId)) {
+                    // A note that the writer withheld for an erased author is handled, never missing.
                     missed++;
                 }
             } catch (ConcurrencyFailureException conflict) {
@@ -777,6 +818,21 @@ public class GitLabDiscussionSyncService {
                 pr, author, new GitLabReviewReconciler.SystemNote(body, at, noteGlobalId, false), pr.getProvider());
     }
 
+    private static boolean isComment(Map<String, Object> note) {
+        return !Boolean.TRUE.equals(note.get("system")) && !Boolean.TRUE.equals(note.get("internal"));
+    }
+
+    private boolean isStored(Map<String, Object> note, Long providerId) {
+        return note.get("id") instanceof String globalId && reviewCommentProcessor.isStored(globalId, providerId);
+    }
+
+    @SuppressWarnings("unchecked")
+    private boolean erasedAuthorsComment(Map<String, Object> note, Long providerId) {
+        return isComment(note)
+                && issueCommentProcessor.skipsNoteOfErasedAuthor(
+                        userLookup((Map<String, Object>) note.get("author")), providerId);
+    }
+
     /**
      * Returns the first note in the discussion that carries a non-null {@code position}.
      * Used to source thread-level metadata (path, line, side, SHAs) when the leading
@@ -792,11 +848,14 @@ public class GitLabDiscussionSyncService {
         return null;
     }
 
+    /** The note's author, or nobody when GitLab names an erased person, whom a sync links to nothing (#6188). */
     @SuppressWarnings("unchecked")
     @Nullable
     private User resolveAuthor(Map<String, Object> noteNode, Long providerId) {
         GitLabUserLookup author = userLookup((Map<String, Object>) noteNode.get("author"));
-        return author == null ? null : issueCommentProcessor.findOrCreateUser(author, providerId);
+        return author == null || issueCommentProcessor.isErased(author, providerId)
+                ? null
+                : issueCommentProcessor.findOrCreateUser(author, providerId);
     }
 
     private static @Nullable GitLabUserLookup userLookup(@Nullable Map<String, Object> user) {

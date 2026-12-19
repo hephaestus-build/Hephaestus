@@ -166,6 +166,20 @@ class GitLabNoteSyncServiceTest extends BaseUnitTest {
         verify(issues).recordIssueDiscussion(SCOPE_ID, 8L, 2, 2, UnstoredNotes.REFUSED, null);
     }
 
+    /** A note that the writer withholds, as GitLab names an erased author, counts as handled: the read is whole. */
+    @Test
+    void shouldCountANoteThatTheWriterWithheldForAnErasedAuthorAsHandled() {
+        var issue = parent();
+        scriptedResponses.add(page(true));
+        scriptedResponses.add(page(false));
+        when(issueCommentProcessor.processFromSync(any(), any(), any(), any())).thenReturn(null);
+        when(issueCommentProcessor.isErasedAuthor(any(), any())).thenReturn(true);
+
+        service.syncNotesForIssue(SCOPE_ID, repository(), 3, issue);
+
+        verify(issues).recordIssueDiscussion(SCOPE_ID, 8L, 2, 2, UnstoredNotes.NONE, null);
+    }
+
     @Test
     void shouldNotRecordTheLastPageWhenTheCountExceedsTheNodes() {
         scriptedResponses.add(page(false));

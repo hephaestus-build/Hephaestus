@@ -158,6 +158,15 @@ public class ScmItemEventRecorder {
         }
     }
 
+    /** A review that the mirror removed is no item in any workspace, as an issue that its provider deleted is not. */
+    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
+    public void onReviewDeleted(ScmDomainEvent.ReviewDeleted event) {
+        for (var item : queries.deletedItems(ScmItemEvents.PULL_REQUEST_REVIEW.value(), event.reviewId())) {
+            writer.remove(
+                    item.getWorkspaceId(), item.getItemId(), event.context().occurredAt());
+        }
+    }
+
     @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
     public void onReview(ScmDomainEvent.ReviewSubmitted event) {
         var review = event.review();

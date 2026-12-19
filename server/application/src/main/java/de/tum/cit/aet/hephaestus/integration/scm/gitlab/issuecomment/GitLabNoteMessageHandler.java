@@ -185,10 +185,16 @@ public class GitLabNoteMessageHandler extends AbstractIntegrationMessageHandler<
      */
     private void recordReviewDecision(GitLabNoteEventDTO event) {
         var note = Objects.requireNonNull(event.objectAttributes());
+        String body = note.note();
         var mr = event.mergeRequest();
         var project = event.project();
         String projectPath = project == null ? null : project.pathWithNamespace();
-        if (mr == null || mr.iid() == null || projectPath == null || projectPath.isBlank() || note.id() == null) {
+        if (body == null
+                || mr == null
+                || mr.iid() == null
+                || projectPath == null
+                || projectPath.isBlank()
+                || note.id() == null) {
             return;
         }
         ProcessingContext context =
@@ -216,7 +222,7 @@ public class GitLabNoteMessageHandler extends AbstractIntegrationMessageHandler<
         if (reviewReconciler.recordSystemNote(
                 pullRequest,
                 author,
-                new GitLabReviewReconciler.SystemNote(note.note(), at, "gid://gitlab/Note/" + note.id(), true),
+                new GitLabReviewReconciler.SystemNote(body, at, "gid://gitlab/Note/" + note.id(), true),
                 pullRequest.getProvider())) {
             mergeRequestReadiness.forgetReviewReadiness(pullRequest);
         }
@@ -256,6 +262,9 @@ public class GitLabNoteMessageHandler extends AbstractIntegrationMessageHandler<
                     attrs.id());
             return;
         }
+
+        // An erased person's note is stored nowhere, so their command publishes nothing either.
+        if (BaseGitLabProcessor.skipped(userService.erased(providerId, user.id()))) return;
 
         log.debug("Review command detected: scopeId={}, mrIid={}, noteId={}", scopeId, mr.iid(), attrs.id());
 
