@@ -1327,6 +1327,7 @@ async function runReview(): Promise<void> {
 		return {
 			sourceFiles: sourceFileSources,
 			capturedTexts,
+			citationCapabilities,
 			sandboxRoot: CWD,
 			repositoryRoot: taskEnvelope.paths.repositoryRoot,
 			headRevision:
@@ -1570,7 +1571,7 @@ async function runReview(): Promise<void> {
 			);
 		}
 		if (citation.sourceKind !== DIFF_SOURCE) {
-			requireCitationCapabilities(citation);
+			requireCitationCapabilities(citation, notes);
 		}
 		if (citation.sourceKind === TREE_SOURCE && citation.path.startsWith(".git/")) {
 			const recordPath = [...sourceFileSources.keys()].find((path) =>
@@ -1626,31 +1627,30 @@ async function runReview(): Promise<void> {
 		}
 		citation.quote = resolved.quote;
 		if (citation.sourceKind === DIFF_SOURCE) {
-			requireCitationCapabilities(citation);
+			requireCitationCapabilities(citation, notes);
 		}
 	}
 
-	function requireCitationCapabilities(citation: Citation): void {
+	function requireCitationCapabilities(citation: Citation, notes: string[]): void {
 		const flags = citationCapabilities.get(citation.sourceKind);
 		if (flags === undefined) {
 			throw new RefusalError(
 				`the source catalog declares no citation capabilities for ${citation.sourceKind}`,
 			);
 		}
+		// A source without sides has one text at the cited version. The quote must still match it.
+		if (flags.side === "FORBIDDEN" && citation.side !== undefined) {
+			delete citation.side;
+			notes.push(`dropped side from ${citation.path} because the source catalog forbids it`);
+		}
+		if (flags.commit === "FORBIDDEN" && citation.commit !== undefined) {
+			delete citation.commit;
+			notes.push(`dropped commit from ${citation.path} because the source catalog forbids it`);
+		}
 		const capabilityError = validateCitationCapabilities(citation, flags);
 		if (capabilityError !== undefined) {
-			const { side: _side, commit: _commit, ...location } = citation;
-			const corrected = {
-				...location,
-				...(flags.side !== "FORBIDDEN" && citation.side !== undefined
-					? { side: citation.side }
-					: {}),
-				...(flags.commit !== "FORBIDDEN" && citation.commit !== undefined
-					? { commit: citation.commit }
-					: {}),
-			};
 			throw new RefusalError(
-				`${capabilityError} for ${citation.sourcePath}. Corrected citation example: ${JSON.stringify(corrected)}.`,
+				`${capabilityError} for ${citation.sourcePath}. Corrected citation example: ${JSON.stringify(citation)}.`,
 			);
 		}
 	}

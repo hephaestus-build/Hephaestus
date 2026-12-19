@@ -11,6 +11,7 @@ import {
 	type Problem,
 	type ParsedSessionCandidate,
 	type Citation,
+	type CitationCapabilities,
 	type Outcome,
 	type Severity,
 } from "./work/practice-scripts/lib/core/contract.ts";
@@ -97,6 +98,7 @@ function nullish(value: unknown): boolean {
 export interface CitationSources {
 	sourceFiles: ReadonlyMap<string, string>;
 	capturedTexts?: readonly CitableText[];
+	citationCapabilities?: ReadonlyMap<string, CitationCapabilities>;
 	sandboxRoot: string;
 	repositoryRoot: string;
 	headRevision: string | null;
@@ -193,13 +195,18 @@ function capturedSourceFields(
 	fields: Record<string, unknown>,
 	sources: CitationSources,
 ): Record<string, unknown> {
+	const namedSource =
+		sources.sourceFiles.get(trimmedText(fields.sourcePath)) ?? trimmedText(fields.sourceKind);
 	const matches = (sources.capturedTexts ?? []).filter(
 		(text) =>
 			(text.stagedPath === fields.path ||
 				(text.path === fields.path &&
 					text.source !== TREE_SOURCE &&
 					text.source !== DIFF_SOURCE)) &&
-			(fields.commit == null || text.commit === fields.commit),
+			(fields.commit == null ||
+				text.commit === fields.commit ||
+				((!namedSource || namedSource === text.source) &&
+					sources.citationCapabilities?.get(text.source)?.commit === "FORBIDDEN")),
 	);
 	const defaults = matches.filter((text) => text.commit === null);
 	const choices = defaults.length > 0 ? defaults : matches;

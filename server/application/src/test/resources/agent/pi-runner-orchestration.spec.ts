@@ -2528,24 +2528,19 @@ if (scenario !== undefined && scenario !== "") {
 								}),
 							);
 							record(`corrected-kind:${JSON.stringify(kind)}`);
-							// A record cited under the diff's source kind, with a diff side: recorded as the
-							// record's own source, without the side admission would refuse.
-							await assert.rejects(
-								report.execute(
-									"o-side",
-									revise("A record cited with a diff side", {
-										sourceKind: "scm.pull-request.core",
-										sourcePath: "evidence/metadata.json",
-										path: "evidence/metadata.json",
-										side: "NEW",
-										commit: "c".repeat(40),
-										startLine: 1,
-										quote: '"title": "Add login"',
-									}),
-								),
-								/forbidden by the source catalog/u,
+							const side = await report.execute(
+								"o-side",
+								revise("A record cited with a diff side", {
+									sourceKind: "scm.pull-request.core",
+									sourcePath: "evidence/metadata.json",
+									path: "evidence/metadata.json",
+									side: "NEW",
+									commit: "c".repeat(40),
+									startLine: 1,
+									quote: '"title": "Add login"',
+								}),
 							);
-							record("corrected-side:refused by the source catalog");
+							record(`corrected-side:${JSON.stringify(side)}`);
 							const path = await report.execute(
 								"o-path",
 								revise("A record quoted under the change", {
@@ -4415,6 +4410,10 @@ for (const item of nullableCases) {
 								readFileSync(nodePath.join(cwd, "prompt-1.md"), "utf8"),
 								/### Practice `test-practice`/u,
 							);
+							const side = events.find((event) => event.startsWith("corrected-side:")) ?? "";
+							assert.match(side, /test-practice: revised \(negative\)/u);
+							assert.match(side, /dropped side from evidence\/metadata\.json/u);
+							assert.match(side, /dropped commit from evidence\/metadata\.json/u);
 							assert.match(
 								events.find((event) => event.startsWith("resent:")) ?? "",
 								/already submitted; this result changed nothing, so do not send it again/u,
@@ -4458,10 +4457,6 @@ for (const item of nullableCases) {
 							assert.match(
 								events.find((event) => event.startsWith("corrected-kind:")) ?? "",
 								/recorded as scm\.pull-request\.diff/u,
-							);
-							assert.match(
-								events.find((event) => event.startsWith("corrected-side:")) ?? "",
-								/refused by the source catalog/u,
 							);
 							assert.match(
 								events.find((event) => event.startsWith("corrected-path:")) ?? "",
