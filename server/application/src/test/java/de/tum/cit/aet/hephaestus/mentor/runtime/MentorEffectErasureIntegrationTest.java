@@ -168,6 +168,27 @@ class MentorEffectErasureIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(1);
     }
 
+    /** A deleted question keeps a reply that is too old, so it must not stand in for the person's erasure. */
+    @Test
+    void shouldStillRemoveAPostThatADeletedQuestionKept() {
+        UUID request = request("PERSONAL", null);
+        UUID answer = effect("PERSONAL", null, request, "ANSWER", "SLACK", "request:" + request + ":terminal");
+        settle(answer, "DELIVERED", "1700000001.000300", null);
+        new TransactionTemplate(transactions).executeWithoutResult(status -> {
+            owners.ofJob(member);
+            effects.retractQuestion(member, request);
+        });
+        UUID kept = Objects.requireNonNull(owner.queryForObject(
+                "SELECT id FROM mentor_effect WHERE retracts_effect_id = ?", UUID.class, answer));
+        settle(kept, "REFUSED", null, "TOO_OLD");
+
+        UUID erasing = retractOf(erasure.retractForErasure(member), answer);
+
+        assertThat(row(erasing)).containsEntry("retract_reason", "ERASURE").containsEntry("outcome", null);
+        assertThat(erasure.of(List.of(new EffectRef(answer))))
+                .containsEntry(new EffectRef(answer), new RetractOutcome(RetractOutcome.Code.PENDING, null));
+    }
+
     @Test
     void shouldRetractANoticeWithNoRequest() {
         UUID notice = effect("PERSONAL", null, null, "RETENTION_NOTICE", "SLACK", "notice:" + member + ":7");

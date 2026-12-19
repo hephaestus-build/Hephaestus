@@ -125,6 +125,19 @@ interface MentorEffectRepository extends Repository<MentorEffect, UUID> {
             """, nativeQuery = true)
     List<Candidate> personalCandidates(@Param("account") long account);
 
+    /** The same for one of the person's questions: every post that answers it. A notice belongs to no question. */
+    @Query(value = """
+            SELECT e.id AS id, e.workspace_id AS workspaceId, e.effect_key AS effectKey, e.kind AS kind,
+                   e.outcome AS outcome,
+                   e.action_id AS actionId
+              FROM mentor_effect e
+             WHERE e.account_id = :account AND e.owner_kind = 'PERSONAL' AND e.request_id = :request
+               AND e.transport = 'SLACK' AND e.kind <> 'RETRACT'
+               AND (e.outcome IS NULL OR e.outcome IN ('DELIVERED', 'UNCONFIRMED'))
+             ORDER BY e.id
+            """, nativeQuery = true)
+    List<Candidate> questionCandidates(@Param("account") long account, @Param("request") UUID request);
+
     /** The same for the questions that the person asked one team, under that team's binding. */
     @Query(value = """
             SELECT e.id AS id, e.workspace_id AS workspaceId, e.effect_key AS effectKey, e.kind AS kind,
