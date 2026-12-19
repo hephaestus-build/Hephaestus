@@ -35,8 +35,12 @@ const meta = preview.meta({
 		activeWorkspace: mockWorkspace,
 	},
 	decorators: [
-		(Story) => (
-			<SidebarProvider className="w-full max-w-[16rem]">
+		// One provider for each story: a second one would register the sidebar's shortcut twice.
+		(Story, { parameters }) => (
+			<SidebarProvider
+				defaultOpen={parameters.sidebarCollapsed !== true}
+				className="w-full max-w-[16rem]"
+			>
 				<Story />
 			</SidebarProvider>
 		),
@@ -73,13 +77,7 @@ export const RegularUser = meta.story({
  * workspace it is: the name and login stay readable to a screen reader, whether the avatar loads or not.
  */
 export const Collapsed = meta.story({
-	decorators: [
-		(Story) => (
-			<SidebarProvider defaultOpen={false} className="w-full max-w-[16rem]">
-				<Story />
-			</SidebarProvider>
-		),
-	],
+	parameters: { sidebarCollapsed: true },
 	play: async ({ canvas, canvasElement }) => {
 		const workspace = canvas.getByRole("button", { name: "AET aet-org" });
 		// Icon width proves the real sidebar collapsed, not a story that only names it so.
@@ -101,7 +99,7 @@ export const Collapsed = meta.story({
 
 /** Collapsed with no workspace, a member's button still says there is none, and stays unavailable. */
 export const CollapsedNoWorkspace = meta.story({
-	decorators: Collapsed.input.decorators,
+	parameters: { sidebarCollapsed: true },
 	args: {
 		isAppAdmin: false,
 		workspaces: [],
@@ -116,7 +114,7 @@ export const CollapsedNoWorkspace = meta.story({
 
 /** Collapsed with no workspace, an instance admin's button still says that it creates one. */
 export const CollapsedNoWorkspaceAppAdmin = meta.story({
-	decorators: Collapsed.input.decorators,
+	parameters: { sidebarCollapsed: true },
 	args: {
 		isAppAdmin: true,
 		workspaces: [],
@@ -355,7 +353,7 @@ export const PracticesOffAdmin = meta.story({
 
 export const CollapsedWorkspaceAdmin = meta.story({
 	args: WorkspaceAdminUser.input.args,
-	decorators: Collapsed.input.decorators,
+	parameters: { sidebarCollapsed: true },
 	play: async ({ canvas }) => {
 		await expect(canvas.getAllByRole("separator")).toHaveLength(2);
 		for (const separator of canvas.getAllByRole("separator")) {
