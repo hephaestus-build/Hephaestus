@@ -699,29 +699,29 @@ export function validationConcurrencyScopes(
 }
 
 /**
- * The SHA-256 that get.helm.sh publishes beside each v4.3.1 archive (`<archive>.sha256sum`), keyed
+ * The SHA-256 that get.helm.sh publishes beside each v4.3.3 archive (`<archive>.sha256sum`), keyed
  * by the runner platform the installer maps to it.
  */
 export const HELM_ARCHIVES = new Map([
 	[
 		"Linux/X64",
-		["linux-amd64", "tar.gz", "0403a88ae20913d11b10a2467b50087721fea7581736da6b9d3992f5357fe54b"],
+		["linux-amd64", "tar.gz", "6cdf79e68da335e67f615c89c9ff090ff4733dbfef5ee8fd5f93ffbdd7460656"],
 	],
 	[
 		"Linux/ARM64",
-		["linux-arm64", "tar.gz", "8cf8f66ecbc252ac8f7f06cca68aba88508ddfde3a6a34feb1678ad1694b4f88"],
+		["linux-arm64", "tar.gz", "4df87b2eb63600185b960efb3eb16524e4cc50a0165555943639fae4ca462637"],
 	],
 	[
 		"macOS/X64",
-		["darwin-amd64", "tar.gz", "34bec4eba761ba5c16d1965ee6b8f5b0abe5993974a802274e2a4f0418893d89"],
+		["darwin-amd64", "tar.gz", "5507653dc84c6df03802241446486777b421737ea15cf16f5bc59db8b31244fe"],
 	],
 	[
 		"macOS/ARM64",
-		["darwin-arm64", "tar.gz", "6b4e61c8cd27d99e5a801e63ff25dd5c70b36875c2cd659d3e9ce6b76fc23198"],
+		["darwin-arm64", "tar.gz", "f9159afca8952e25e7fd4f9b74b07cb402b11a6c38c5366f930cfd2ef27f5462"],
 	],
 	[
 		"Windows/X64",
-		["windows-amd64", "zip", "fcfd7b796dcf0f225abc40b5636a3b01f55f3de2fb1dfb18475df94e62c14112"],
+		["windows-amd64", "zip", "ba71dfd72058f833fdbda342c8679afe934e5685b453c8adb5eea32ed56b8d18"],
 	],
 ] as const);
 

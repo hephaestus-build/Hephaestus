@@ -6,7 +6,11 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
-import de.tum.cit.aet.hephaestus.account.adapter.PersonalGoalRecoveryAdapter;
+import de.tum.cit.aet.hephaestus.accounts.adapter.PersonalGoalRecoveryAdapter;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.Identity;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.IdentityRepository;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.PersonalGoalForgetContributor;
 import de.tum.cit.aet.hephaestus.conversation.ConversationEntry;
 import de.tum.cit.aet.hephaestus.conversation.ConversationEntryDraft;
 import de.tum.cit.aet.hephaestus.conversation.ConversationEntryService;
@@ -14,11 +18,6 @@ import de.tum.cit.aet.hephaestus.conversation.ConversationLedgerFixtures;
 import de.tum.cit.aet.hephaestus.conversation.ConversationService;
 import de.tum.cit.aet.hephaestus.conversation.ConversationTurn;
 import de.tum.cit.aet.hephaestus.conversation.ConversationTurnService;
-import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
-import de.tum.cit.aet.hephaestus.core.auth.domain.Identity;
-import de.tum.cit.aet.hephaestus.core.auth.domain.IdentityRepository;
-import de.tum.cit.aet.hephaestus.core.auth.jwt.IssuedJwtRepository;
-import de.tum.cit.aet.hephaestus.core.auth.spi.PersonalGoalForgetContributor;
 import de.tum.cit.aet.hephaestus.core.event.RepositoryWithdrawnFromWorkspaceEvent;
 import de.tum.cit.aet.hephaestus.core.metrics.CoreMetrics;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
@@ -1943,7 +1942,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                                     service,
                                     beans.getBean(PersonDataRequestRepository.class),
                                     jdbc,
-                                    beans.getBean(IssuedJwtRepository.class),
+                                    beans.getBean(AccountDeletion.class),
                                     new TransactionTemplate(transactions)),
                             beans.getBeanProvider(RestrictedRowRepair.class)
                                     .orderedStream()

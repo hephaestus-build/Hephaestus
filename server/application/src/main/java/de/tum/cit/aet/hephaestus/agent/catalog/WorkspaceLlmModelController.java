@@ -1,10 +1,8 @@
 package de.tum.cit.aet.hephaestus.agent.catalog;
 
-import de.tum.cit.aet.hephaestus.agent.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.core.AuditLedger;
 import de.tum.cit.aet.hephaestus.core.Audited;
 import de.tum.cit.aet.hephaestus.core.RecentSignInExempt;
-import de.tum.cit.aet.hephaestus.core.security.SystemSecrets;
 import de.tum.cit.aet.hephaestus.core.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.workspace.authorization.RequireAtLeastWorkspaceAdmin;
 import de.tum.cit.aet.hephaestus.workspace.context.TeamOnly;
@@ -19,6 +17,7 @@ import jakarta.validation.Valid;
 import java.net.URI;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.http.ResponseEntity;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -47,8 +46,7 @@ public class WorkspaceLlmModelController {
     private final WorkspaceLlmModelService modelService;
     private final PublicApiUrls publicApiUrls;
     private final LlmCallPoolService callPools;
-    private final LlmModelCapabilityProbe capabilityProbe;
-    private final SystemSecrets secrets;
+    private final LlmModelToolChoiceTests toolChoiceTests;
 
     @PostMapping("/connections/{connectionId}/models")
     @Operation(summary = "Create a model on your AI provider", operationId = "workspaceCreateLlmModel")
@@ -68,17 +66,21 @@ public class WorkspaceLlmModelController {
             @PathVariable Long connectionId,
             @Valid @RequestBody CreateWorkspaceLlmModelRequestDTO request) {
         WorkspaceLlmModel created = modelService.create(workspaceContext, connectionId, request);
+        // The create has committed, so a test that does not finish leaves the model saved and untested.
+        ToolChoiceTestError testError = toolChoiceTests.testWorkspaceAfterSave(workspaceContext, created.getId());
         URI location = publicApiUrls.uri(
                 "/workspaces/{workspaceSlug}/llm/models/{id}", workspaceContext.slug(), created.getId());
-        return ResponseEntity.created(location).body(toDTO(created));
+        return ResponseEntity.created(location)
+                .body(toDTO(modelService.get(workspaceContext, created.getId()), testError));
     }
 
     @GetMapping("/models")
     @Operation(summary = "List models on your AI provider", operationId = "workspaceListLlmModels")
     @RequireAtLeastWorkspaceAdmin
     public ResponseEntity<List<WorkspaceLlmModelDTO>> list(WorkspaceContext workspaceContext) {
-        return ResponseEntity.ok(
-                modelService.list(workspaceContext).stream().map(this::toDTO).toList());
+        return ResponseEntity.ok(modelService.list(workspaceContext).stream()
+                .map(model -> toDTO(model, null))
+                .toList());
     }
 
     @PatchMapping("/models/{id}")
@@ -101,7 +103,13 @@ public class WorkspaceLlmModelController {
             WorkspaceContext workspaceContext,
             @PathVariable Long id,
             @Valid @RequestBody UpdateWorkspaceLlmModelRequestDTO request) {
-        return ResponseEntity.ok(toDTO(modelService.update(workspaceContext, id, request)));
+        boolean enabling = Boolean.TRUE.equals(request.enabled())
+                && !modelService.get(workspaceContext, id).isEnabled();
+        WorkspaceLlmModel saved = modelService.update(workspaceContext, id, request);
+        if (!enabling || saved.getForcedToolChoice() != null) return ResponseEntity.ok(toDTO(saved, null));
+        // An untested model that goes live is tested once, after its save has committed.
+        ToolChoiceTestError testError = toolChoiceTests.testWorkspaceAfterSave(workspaceContext, id);
+        return ResponseEntity.ok(toDTO(modelService.get(workspaceContext, id), testError));
     }
 
     @PutMapping("/models/{id}/capabilities")
@@ -112,20 +120,7 @@ public class WorkspaceLlmModelController {
     @Audited(ledger = AuditLedger.CONFIG_AUDIT, type = "WORKSPACE_LLM_MODEL")
     public ResponseEntity<LlmModelCapabilitiesDTO> probeCapabilities(
             WorkspaceContext workspaceContext, @PathVariable Long id) {
-        var model = modelService.get(workspaceContext, id);
-        var connection = model.getConnection();
-        var target = new LlmProbeTarget(
-                connection.getBaseUrl(),
-                connection.getAuthMode(),
-                connection.apiKey(secrets),
-                connection.getApiProtocol());
-        var result = capabilityProbe.probe(
-                new LlmModelResolver.ConnectionRef(
-                        UsageFundingSource.WORKSPACE, connection.getId(), id, workspaceContext.id()),
-                target,
-                model.getUpstreamModelId());
-        modelService.recordCapability(workspaceContext, id, model.getUpstreamModelId(), target, result);
-        return ResponseEntity.ok(result);
+        return ResponseEntity.ok(toolChoiceTests.testWorkspace(workspaceContext, id));
     }
 
     @RecentSignInExempt(reason = "a workspace admin can add the model again")
@@ -156,8 +151,8 @@ public class WorkspaceLlmModelController {
         return ResponseEntity.ok(modelService.availableModels(workspaceContext));
     }
 
-    private WorkspaceLlmModelDTO toDTO(WorkspaceLlmModel model) {
+    private WorkspaceLlmModelDTO toDTO(WorkspaceLlmModel model, @Nullable ToolChoiceTestError toolChoiceTestError) {
         return WorkspaceLlmModelDTO.from(
-                model, callPools.find(model.getCallPoolId()).orElse(null));
+                model, callPools.find(model.getCallPoolId()).orElse(null), toolChoiceTestError);
     }
 }

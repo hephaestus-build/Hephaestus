@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.integration.slack.adapter;
 
-import de.tum.cit.aet.hephaestus.core.auth.spi.AccountIdentityQuery;
-import de.tum.cit.aet.hephaestus.core.auth.spi.GitProviderRegistry;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.AccountIdentityQuery;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.core.authority.spi.Hold;
 import de.tum.cit.aet.hephaestus.core.authority.spi.PersonalContextGrants;
 import de.tum.cit.aet.hephaestus.core.event.AccountSecurityChangedEvent;

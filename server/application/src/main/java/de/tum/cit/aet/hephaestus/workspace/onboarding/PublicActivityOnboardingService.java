@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.workspace.onboarding;
 
+import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.AccountPublicActivity;
 import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
-import de.tum.cit.aet.hephaestus.core.auth.spi.AccountPublicActivity;
+import de.tum.cit.aet.hephaestus.core.instance.PublicActivityPolicy;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.core.settings.spi.PublicActivityPolicy;
 import de.tum.cit.aet.hephaestus.workspace.Membership;
 import de.tum.cit.aet.hephaestus.workspace.MembershipRepository;
 import de.tum.cit.aet.hephaestus.workspace.Workspace;

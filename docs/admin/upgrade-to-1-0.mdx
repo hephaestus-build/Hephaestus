@@ -111,7 +111,7 @@ Use [If migration fails](./upgrade#if-migration-fails).
 12. On a one-host installation, run the target release's installer with `--version`, as [Upgrade the host](./k3s#upgrade-the-host) describes.
     Keep deployment automation paused until it finishes.
 13. If pull-based deployment is enabled, make its channel name the installed release, then resume reconciliation.
-    [Stopped major upgrades](./pull-based-deployment#stopped-major-upgrades) gives the reconciler's rules for a cutover.
+    [Stopped upgrades](./pull-based-deployment#stopped-upgrades) gives the reconciler's rules for a cutover.
 14. Load the alert rules of the target release into your Prometheus or vmalert.
     A chart upgrade brings them, but your own Prometheus does not read them until you load them ([Alert rules](./alert-rules)).
 15. Do [Check that it worked](#check-that-it-worked).
@@ -125,7 +125,7 @@ Keep the window short.
 ### With pull-based deployment
 
 On a one-host installation that [pull-based deployment](./pull-based-deployment) updates, the reconciler does the migration and the start.
-[Stopped major upgrades](./pull-based-deployment#stopped-major-upgrades) gives its rules.
+[Stopped upgrades](./pull-based-deployment#stopped-upgrades) gives its rules.
 Do the steps above in this order:
 
 1. Do steps 1 to 7.

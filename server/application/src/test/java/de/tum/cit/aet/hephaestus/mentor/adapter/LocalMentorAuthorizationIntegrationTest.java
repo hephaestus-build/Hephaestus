@@ -2,9 +2,9 @@ package de.tum.cit.aet.hephaestus.mentor.adapter;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.core.auth.AccountService;
-import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
-import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.AccountService;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.mentor.metrics.MentorMetrics;
 import de.tum.cit.aet.hephaestus.mentor.spi.Audience;
 import de.tum.cit.aet.hephaestus.mentor.spi.AuthorityScope;

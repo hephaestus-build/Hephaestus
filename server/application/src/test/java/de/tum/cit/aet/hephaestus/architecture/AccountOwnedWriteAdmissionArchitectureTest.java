@@ -7,10 +7,10 @@ import com.tngtech.archunit.core.domain.JavaCodeUnit;
 import com.tngtech.archunit.core.domain.JavaCodeUnitAccess;
 import com.tngtech.archunit.core.domain.JavaFieldAccess;
 import com.tngtech.archunit.core.domain.JavaMethod;
-import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
-import de.tum.cit.aet.hephaestus.core.auth.export.AccountExport;
-import de.tum.cit.aet.hephaestus.core.auth.export.AccountExportRepository;
-import de.tum.cit.aet.hephaestus.core.auth.export.AccountExportWriter;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.export.AccountExport;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.export.AccountExportRepository;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.export.AccountExportWriter;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataStores;
@@ -21,6 +21,7 @@ import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttempt.WorkClass;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttemptRepository;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttempts;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorIntake;
+import de.tum.cit.aet.hephaestus.mentor.runtime.MentorPlaceRepository;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorRequest;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewIntakePass;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewSealedIntake;
@@ -77,7 +78,8 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
     private static final Pattern MENTOR_DML = Pattern.compile(
             "\\b(?:insert into|update|merge into|delete from|truncate(?: table)?) (?:only )?"
                     + "(?:\"?public\"?\\s*\\.\\s*)?\"?mentor_"
-                    + "(?:attempt|attempt_basis|attempt_basis_edge|effect|event|owner|request|source|team_owner)"
+                    + "(?:attempt|attempt_basis|attempt_basis_edge|effect|event|message|owner|place|request|source"
+                    + "|team_owner)"
                     + "\"?(?![\\w$])",
             Pattern.CASE_INSENSITIVE);
     private static final Path PRODUCTION_SOURCES = Path.of("src/main/java");
@@ -97,7 +99,8 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
     private static final String MENTOR_EFFECT_PROOFS = "de.tum.cit.aet.hephaestus.mentor.runtime.MentorEffectProofs";
     private static final String MENTOR_BASIS_RECORDER =
             "de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttemptBasisRecorder";
-    private static final String ERASURE_REPOSITORY = "de.tum.cit.aet.hephaestus.core.auth.AccountErasureRepository";
+    private static final String ERASURE_REPOSITORY =
+            "de.tum.cit.aet.hephaestus.accounts.core.auth.AccountErasureRepository";
 
     @Test
     void shouldEnforceAdmissionForEveryEnrolledAccountOwnedStore() {
@@ -132,17 +135,17 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
 
     @Test
     void shouldAdmitPersonalGoalWritesUnderTheAccountLifecycleFence() {
-        var repository = classes.get("de.tum.cit.aet.hephaestus.account.PersonalGoalRepository");
+        var repository = classes.get("de.tum.cit.aet.hephaestus.accounts.PersonalGoalRepository");
         assertThat(classes.stream()
                         .filter(type -> type.isAssignableTo(Repository.class))
                         .filter(type -> type.getDirectDependenciesFromSelf().stream()
                                 .anyMatch(dependency -> dependency
                                         .getTargetClass()
                                         .getName()
-                                        .equals("de.tum.cit.aet.hephaestus.account.PersonalGoal"))))
+                                        .equals("de.tum.cit.aet.hephaestus.accounts.PersonalGoal"))))
                 .containsExactly(repository);
 
-        var goals = classes.get("de.tum.cit.aet.hephaestus.account.PersonalGoals");
+        var goals = classes.get("de.tum.cit.aet.hephaestus.accounts.PersonalGoals");
         var admitWrite = goals.getMethod("admitWrite", PersonAct.class);
         assertThat(admitWrite.getMethodCallsFromSelf())
                 .anyMatch(call -> call.getTargetOwner().isEquivalentTo(OwnerScope.class)
@@ -190,14 +193,14 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
     }
 
     /**
-     * Mentor DML lives in nine repositories, and only each one's own writers call it, with the owner bound: a provider
+     * Only each repository's own writers call it, with the owner bound: a provider
      * event and a member's team question through {@link MentorIntake}, a sealed review's event through {@link MentorReviewSealedIntake}, its request
      * through {@link MentorReviewIntakePass}, the attempt leases, their prepare, commit and control through
      * {@link MentorAttempts}, each after the account's write fence; what an attempt read through the basis recorder,
      * inside a read that holds them; a project team's leases and control through {@link MentorTeamAttempts}, after
      * its workspace and with the team bound in place of an account; a team's ordering row through those two team
      * paths; a work place's requests, leases and control through {@code MentorWorkPlaceAttempts}, with the work place
-     * bound; and effect intents through {@code MentorEffects}, inside intake and the commit.
+     * bound; and effect intents through {@code MentorEffects}, which also stores the answer in its place at commit.
      */
     @Test
     void shouldKeepMentorWritesBehindTheFencedIntakes() throws IOException {
@@ -211,6 +214,7 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
                         "src/main/java",
                         MentorTeamAttemptRepository.class.getName().replace('.', '/') + ".java"),
                 Path.of("src/main/java", MENTOR_EFFECT_REPOSITORY.replace('.', '/') + ".java"),
+                Path.of("src/main/java", MentorPlaceRepository.class.getName().replace('.', '/') + ".java"),
                 Path.of("src/main/java", MENTOR_WORK_PLACE_REPOSITORY.replace('.', '/') + ".java"),
                 Path.of("src/main/java", MENTOR_TEAM_OWNER_REPOSITORY.replace('.', '/') + ".java"));
         try (var files = Files.walk(PRODUCTION_SOURCES)) {
@@ -311,6 +315,15 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
                         .filter(call -> !call.getOriginOwner().getName().equals(MENTOR_EFFECT_PROOFS))
                         .map(call -> call.getDescription()))
                 .as("Write the mentor's effects through MentorEffects, and their outcomes through the effect proof")
+                .isEmpty();
+        assertThat(classes.stream()
+                        .flatMap(type -> type.getMethodCallsFromSelf().stream())
+                        .filter(call -> call.getTargetOwner().isAssignableTo(MentorPlaceRepository.class))
+                        .filter(call -> !Set.of("findPersonal", "findInWorkspace", "erase")
+                                .contains(call.getName()))
+                        .filter(call -> !call.getOriginOwner().isAssignableTo(MENTOR_EFFECTS))
+                        .map(call -> call.getDescription()))
+                .as("Write a person's place and answer with the answer effect through MentorEffects")
                 .isEmpty();
         // Intake writes a question's receipt and notice, the commit its terminal effect, a person's erasure
         // retracts, and the settlement of a notice that ended undelivered its re-arm.

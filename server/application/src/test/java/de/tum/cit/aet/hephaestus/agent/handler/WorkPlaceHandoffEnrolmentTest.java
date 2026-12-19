@@ -199,7 +199,7 @@ class WorkPlaceHandoffEnrolmentTest extends BaseUnitTest {
 
     private void review(ReviewKind kind, ReviewOrigin origin) {
         when(jobs.findByIdAndWorkspaceId(job.getId(), 1L)).thenReturn(Optional.of(job));
-        var item = new ItemRef(1, 2, WorkPlaceHandoffEnrolment.PULL_REQUEST, 20L, null, null);
+        var item = new ItemRef(1, 2, FeedbackProducerSelection.PULL_REQUEST, 20L, null, null);
         when(assignments.review(job))
                 .thenReturn(new ReviewSnapshot(
                         job.getReviewId(), 1, item, kind, new ItemVersion("head", null), origin, 1, List.of()));
@@ -209,7 +209,7 @@ class WorkPlaceHandoffEnrolmentTest extends BaseUnitTest {
         review(ReviewKind.ITEM, ReviewOrigin.REQUEST);
         var descriptor = mock(ItemDescriptor.class);
         when(descriptor.copyCapabilities()).thenReturn(Set.of(CopyCapability.SUMMARY));
-        when(items.descriptorFor(WorkPlaceHandoffEnrolment.PULL_REQUEST)).thenReturn(Optional.of(descriptor));
+        when(items.descriptorFor(FeedbackProducerSelection.PULL_REQUEST)).thenReturn(Optional.of(descriptor));
     }
 
     private void findings(boolean publicEligible) {

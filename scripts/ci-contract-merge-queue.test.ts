@@ -256,22 +256,25 @@ void describe("ci-contract: merge-queue", () => {
 				`server change, ${JSON.stringify(filter)}`,
 			);
 		}
-		// Every pull request but a layer of a stack or a draft runs the numbered shards, as the merge group
-		// does, so a failing class shows on the pull request first. `ci:full` or a failed read selects them.
+		// A same-repository pull request leaves the numbered shards to its merge group, which runs them on
+		// the merged result. `ci:full`, a failed read or a release candidate selects them. A ready fork pull
+		// request runs them, because its author cannot add `ci:full`. A layer of a stack runs neither.
 		// The draft state is the live read, so a payload that still says draft does not decide it.
-		const draftOnly = { draft: "true", pullRequest: { draft: true } };
+		const own = { head: { repo: { full_name: "owner/repo" } } };
+		const forkHead = { head: { repo: { full_name: "contributor/repo" } } };
+		const draftOnly = { draft: "true", pullRequest: { ...own, draft: true } };
 		const fullIntegration = String(
 			orchestrator.getIn(["jobs", "detect-changes", "outputs", "full-integration"]),
 		);
 		// The rest of the queue tier stays with `ci:full` on a pull request.
 		for (const [event, run, shards, queue] of [
-			["pull_request", { full: "false", light: "false" }, "true", "false"],
-			["pull_request", { full: "true", light: "false" }, "true", "true"],
-			["pull_request", {}, "true", "true"],
-			["pull_request", { full: "true", light: "true" }, "false", "false"],
+			["pull_request", { full: "false", light: "false", pullRequest: own }, "false", "false"],
+			["pull_request", { full: "true", light: "false", pullRequest: own }, "true", "true"],
+			["pull_request", { pullRequest: own }, "true", "true"],
+			["pull_request", { full: "true", light: "true", pullRequest: own }, "false", "false"],
 			["pull_request", { full: "false", light: "false", ...draftOnly }, "false", "false"],
 			["pull_request", { full: "true", light: "false", ...draftOnly }, "true", "true"],
-			["pull_request", { pullRequest: { draft: true } }, "true", "true"],
+			["pull_request", { pullRequest: { ...own, draft: true } }, "true", "true"],
 			[
 				"pull_request",
 				{ full: "false", light: "false", ...draftOnly, releaseCandidate: "true" },
@@ -280,8 +283,31 @@ void describe("ci-contract: merge-queue", () => {
 			],
 			[
 				"pull_request",
-				{ full: "false", light: "false", draft: "false", pullRequest: { draft: true } },
+				{ full: "false", light: "false", draft: "false", pullRequest: forkHead },
 				"true",
+				"false",
+			],
+			[
+				"pull_request",
+				{
+					full: "false",
+					light: "false",
+					draft: "false",
+					pullRequest: { ...forkHead, draft: true },
+				},
+				"true",
+				"false",
+			],
+			[
+				"pull_request",
+				{ full: "false", light: "false", draft: "true", pullRequest: { ...forkHead, draft: true } },
+				"false",
+				"false",
+			],
+			[
+				"pull_request",
+				{ full: "false", light: "true", draft: "false", pullRequest: forkHead },
+				"false",
 				"false",
 			],
 			["merge_group", {}, "true", "true"],
@@ -331,14 +357,11 @@ void describe("ci-contract: merge-queue", () => {
 				if (/inputs\.(?:queue_tier|full_integration) == 'true'/u.test(condition)) {
 					const name = `${caller} / ${String(entry.value.get("name"))}`;
 					guarded.push(String(entry.key));
-					// Every server pull request runs the shards (`full_integration`) and the database tests
-					// (`database_tier`), so only the other guarded jobs count toward the revert criterion.
-					const everyServerPullRequest =
-						/inputs\.(?:full_integration|database_tier) == 'true'/u.test(condition);
-					assert.equal(
+					// A same-repository pull request leaves every guarded job to its merge group, so each counts
+					// toward the revert criterion.
+					assert.ok(
 						QUEUE_TIER_JOBS.some((pattern) => pattern.test(name)),
-						!everyServerPullRequest,
-						`report-ci-latency.ts counts ${name} as queue tier: ${String(!everyServerPullRequest)} expected`,
+						`report-ci-latency.ts counts ${name} as queue tier`,
 					);
 				}
 			}
@@ -1109,6 +1132,14 @@ void describe("ci-contract: merge-queue", () => {
 			asRecord(steps[1], "reporter comment").if,
 			"steps.pull-request.outputs.number != ''",
 		);
+		// A same-repository pull request leaves the shards and the database tests to the merge group, so the
+		// comment must not send the author to the merged result or a flake for their failure.
+		const comment = String(
+			asRecord(asRecord(steps[1], "reporter comment").with, "comment with").message,
+		);
+		assert.doesNotMatch(comment, /runs\s+the integration and database suites too/u);
+		assert.match(comment, /numbered integration shards,\s+or the database tests and drills/u);
+		assert.match(comment, /`ci:full`/u);
 		const gate = ["jobs", "all-ci-passed"];
 		assert.equal(
 			workflow.getIn([...gate, "outputs", "verdict"]),
@@ -1135,10 +1166,89 @@ void describe("ci-contract: merge-queue", () => {
 		}
 		// After a fail-fast cancel the gate publishes no `All CI Passed` status. No ruleset requires
 		// that status: the required verdict is the `CI Status Gate` check itself.
-		assert.match(
-			String(namedStep(workflow, gate, "Create commit status").get("if")),
-			/!cancelled\(\)/u,
-		);
+		const publisher = namedStep(workflow, gate, "Create commit status");
+		assert.match(String(publisher.get("if")), /!cancelled\(\)/u);
+		const script = String(stepInputs(publisher).get("script"));
+		const head = "b".repeat(40);
+		const gateRun = async (
+			eventName: string,
+			jobStatus: string,
+			repository: string | null = "owner/repo",
+		) => {
+			const calls: Record<string, unknown>[] = [];
+			const outcome = { notice: 0, failed: 0 };
+			const sandbox = {
+				context: {
+					payload:
+						eventName === "pull_request"
+							? {
+									pull_request: {
+										head: {
+											sha: head,
+											repo: repository === null ? null : { full_name: repository },
+										},
+									},
+								}
+							: {},
+					sha: "a".repeat(40),
+					repo: { owner: "owner", repo: "repo" },
+				},
+				github: {
+					rest: {
+						repos: {
+							createCommitStatus: async (payload: unknown) => {
+								calls.push(asRecord(payload, "commit status"));
+							},
+						},
+					},
+				},
+				core: {
+					notice: () => {
+						outcome.notice += 1;
+					},
+					setFailed: () => {
+						outcome.failed += 1;
+					},
+				},
+				process: { env: { JOB_STATUS: jobStatus } },
+				done: Promise.resolve(),
+			};
+			runInNewContext(`done = (async () => {\n${script}\n})();`, sandbox);
+			await sandbox.done;
+			return { calls, outcome };
+		};
+		// The repository's own runs publish `All CI Passed` on the head commit.
+		for (const [eventName, sha] of [
+			["pull_request", head],
+			["merge_group", "a".repeat(40)],
+		] as const) {
+			for (const [jobStatus, state] of [
+				["success", "success"],
+				["failure", "failure"],
+				["cancelled", "error"],
+			] as const) {
+				const { calls, outcome } = await gateRun(eventName, jobStatus);
+				assert.equal(calls.length, 1, `${eventName} ${jobStatus}`);
+				assert.deepEqual(
+					[calls[0]?.context, calls[0]?.sha, calls[0]?.state],
+					["All CI Passed", sha, state],
+				);
+				assert.deepEqual(outcome, { notice: 0, failed: 0 });
+			}
+		}
+		// A fork's token cannot write statuses, and a 403 there would fail the required gate on a
+		// green run. The fork's job ends in the verdict instead. A deleted fork has no head repository.
+		for (const repository of ["fork/repo", null]) {
+			for (const [jobStatus, notices, failures] of [
+				["success", 1, 0],
+				["failure", 0, 1],
+				["cancelled", 0, 1],
+			] as const) {
+				const { calls, outcome } = await gateRun("pull_request", jobStatus, repository);
+				assert.equal(calls.length, 0, `${String(repository)} ${jobStatus}`);
+				assert.deepEqual(outcome, { notice: notices, failed: failures });
+			}
+		}
 		assert.match(reporter, /pull-requests: write/u);
 		// A ref the job cannot read is a missing report, so it fails rather than commenting nowhere.
 		assert.match(reporter, /core\.setFailed/u);
@@ -2016,6 +2126,57 @@ void test("pnpm reuses only trusted native verification verdicts and still runs 
 			new Evaluator(parsed, context).evaluate().coerceString(),
 			String(expected),
 			`${event} ${ref} ${outcome} ${hit} ${mode}`,
+		);
+	}
+});
+
+void test("setup-node finds the pinned Node in a cache that only a main push saves", async () => {
+	const action = parseDocument(
+		await readFile(".github/actions/setup-toolchain/action.yml", "utf8"),
+	);
+	const steps = action.getIn(["runs", "steps"]);
+	assert.ok(isSeq(steps));
+	const restore = namedStep(action, ["runs"], "Restore Node.js");
+	const save = namedStep(action, ["runs"], "Save Node.js");
+	const node = steps.items.find(
+		(entry) => isMap(entry) && String(entry.get("uses")).startsWith("actions/setup-node@"),
+	);
+	assert.ok(steps.items.indexOf(restore) < steps.items.indexOf(node));
+	assert.ok(steps.items.indexOf(node) < steps.items.indexOf(save));
+	assert.equal(restore.has("if"), false, "every job that installs Node restores it");
+	assert.match(String(restore.get("uses")), /^actions\/cache\/restore@/u);
+	assert.match(String(save.get("uses")), /^actions\/cache\/save@/u);
+	assert.deepEqual(stepInputs(save).toJSON(), stepInputs(restore).toJSON());
+	// The version's directory holds the install and the marker file that setup-node looks for beside it.
+	assert.deepEqual(stepInputs(restore).toJSON(), {
+		path: `\${{ runner.tool_cache }}/node/\${{ steps.node.outputs.version }}`,
+		key: `node-v1-\${{ runner.os }}-\${{ runner.arch }}-\${{ steps.node.outputs.version }}`,
+	});
+	const parsed = new Parser(
+		new Lexer(String(save.get("if"))).lex().tokens,
+		["steps", "github"],
+		[],
+	).parse();
+	for (const [event, ref, hit, expected] of [
+		["push", "refs/heads/main", "false", true],
+		["push", "refs/heads/main", "true", false],
+		["push", "refs/heads/topic", "false", false],
+		["pull_request", "refs/pull/1/merge", "false", false],
+		["merge_group", "refs/heads/gh-readonly-queue/main/pr-1", "false", false],
+		["workflow_dispatch", "refs/heads/main", "false", false],
+	] as const) {
+		const context: unknown = JSON.parse(
+			JSON.stringify({
+				steps: { "node-cache": { outputs: { "cache-hit": hit } } },
+				github: { ref, event_name: event, event: { repository: { default_branch: "main" } } },
+			}),
+			data.reviver,
+		);
+		assert.ok(context instanceof data.Dictionary);
+		assert.equal(
+			new Evaluator(parsed, context).evaluate().coerceString(),
+			String(expected),
+			`${event} ${ref} ${hit}`,
 		);
 	}
 });

@@ -7,9 +7,8 @@ package de.tum.cit.aet.hephaestus.integration.core.spi;
  * narrowing lets cross-cutting code dispatch by family while vendor-specific code
  * dispatches by kind.
  *
- * <p>This is the cross-module enum. Vendor-private code may use further narrowing
- * (e.g. {@code IdentityProviderType.from(kind)} for SCM-only paths) but the dependency
- * direction is one-way: the SPI does not know about vendor-private types.
+ * <p>A sign-in issuer can exist without an integration. The identity provider registry
+ * distinguishes those issuers from the systems listed here.
  */
 public enum IntegrationKind {
     /** GitHub.com or GitHub Enterprise Server (host disambiguates). */

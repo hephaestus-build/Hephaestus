@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.agent.job;
 
+import de.tum.cit.aet.hephaestus.agent.gateway.SandboxRoute;
 import de.tum.cit.aet.hephaestus.agent.gateway.SandboxRun;
 import de.tum.cit.aet.hephaestus.agent.proxy.JobTokenAuthenticationFilter;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRunAuthority;
@@ -30,6 +31,7 @@ import org.springframework.web.server.ResponseStatusException;
  * A review sandbox's workspace and result, on the routes that the image's review programs call: the routes of a review
  * Job's gateway session, here for the run that the sandbox holds. Each answers only while the claim holds the run.
  */
+@SandboxRoute
 @RestController
 @RequestMapping("/internal/agent/runs/{runId}/runtime")
 @PreAuthorize("isAuthenticated()")

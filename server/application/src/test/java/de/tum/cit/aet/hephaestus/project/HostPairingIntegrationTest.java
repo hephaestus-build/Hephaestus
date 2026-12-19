@@ -9,11 +9,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.fail;
 
-import de.tum.cit.aet.hephaestus.core.auth.SessionRevocation;
-import de.tum.cit.aet.hephaestus.core.auth.clientsession.Pkce;
-import de.tum.cit.aet.hephaestus.core.auth.jwt.IssuedJwt;
-import de.tum.cit.aet.hephaestus.core.auth.mcp.McpAuthorizationFlow;
-import de.tum.cit.aet.hephaestus.core.auth.ratelimit.BucketResolver;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.SessionRevocation;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.clientsession.Pkce;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.jwt.IssuedJwt;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.mcp.McpAuthorizationFlow;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.ratelimit.BucketResolver;
 import de.tum.cit.aet.hephaestus.core.exception.ProblemType;
 import de.tum.cit.aet.hephaestus.project.dto.HostPairingDTO;
 import de.tum.cit.aet.hephaestus.project.dto.HostPairingRequestDTO;
@@ -583,16 +583,22 @@ class HostPairingIntegrationTest extends RealAuthIntegrationTest {
         host.get(session.accessToken(), "/host/teams").expectStatus().isOk().expectBody(Void.class);
     }
 
-    // D7: pending, with the right verifier: a retry hint, and the row is unchanged
+    // D7: pending, with the right verifier: an accepted answer that says so, and the row is unchanged
     @Test
-    void shouldAskToRetryWhenTheRequestIsStillPending() {
+    void shouldAnswerAcceptedWhenTheRequestIsStillPending() {
         HostPairingDTO pairing = host.create();
         var before = pairingRow(pairing);
 
-        var pending = problem(host.redeem(pairing.pairingId(), VERIFIER), HttpStatus.CONFLICT);
-
-        assertThat(pending)
-                .containsEntry("type", ProblemType.PAIRING_PENDING.uri().toString());
+        host.redeem(pairing.pairingId(), VERIFIER)
+                .expectStatus()
+                .isAccepted()
+                .expectHeader()
+                .cacheControl(CacheControl.noStore())
+                .expectBody()
+                .jsonPath("$.status")
+                .isEqualTo("PENDING")
+                .jsonPath("$.accessToken")
+                .doesNotExist();
         assertThat(pairingRow(pairing)).isEqualTo(before);
         assertThat(sessions()).isZero();
     }

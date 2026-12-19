@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.core.privacy;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
+import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.agent.attempt.AttemptKeyFixtures;
 import de.tum.cit.aet.hephaestus.agent.attempt.AttemptSigningKey;
 import de.tum.cit.aet.hephaestus.agent.attempt.AttemptTokenIssuer;
@@ -18,8 +19,6 @@ import de.tum.cit.aet.hephaestus.conversation.ConversationEntryRepository;
 import de.tum.cit.aet.hephaestus.conversation.ConversationRedaction;
 import de.tum.cit.aet.hephaestus.conversation.adapter.ConversationPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.conversation.spi.ConversationSandboxCopies;
-import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
-import de.tum.cit.aet.hephaestus.core.auth.jwt.IssuedJwtRepository;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonConversationCopySource;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCatalog;
@@ -443,7 +442,7 @@ class ConversationSandboxErasureIntegrationTest extends AbstractWorkspaceIntegra
                 new PersonDataRegistry(catalogs),
                 beans.getBean(PersonDataRequestRepository.class),
                 beans.getBean(PersonDataErasureHold.class),
-                beans.getBean(IssuedJwtRepository.class),
+                beans.getBean(AccountDeletion.class),
                 beans.getBean(PlatformTransactionManager.class),
                 mapper,
                 jdbc,
@@ -484,7 +483,7 @@ class ConversationSandboxErasureIntegrationTest extends AbstractWorkspaceIntegra
                         beans.getBean(IdentityRestrictionService.class),
                         beans.getBean(PersonDataWriteFence.class),
                         beans.getBean(PersonDataCopyFence.class)),
-                beans.getBean(IssuedJwtRepository.class),
+                beans.getBean(AccountDeletion.class),
                 beans.getBean(PlatformTransactionManager.class),
                 mapper,
                 jdbc,

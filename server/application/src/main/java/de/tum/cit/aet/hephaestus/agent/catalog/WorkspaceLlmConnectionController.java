@@ -47,6 +47,7 @@ public class WorkspaceLlmConnectionController {
     private final WorkspaceLlmConnectionService connectionService;
     private final PublicApiUrls publicApiUrls;
     private final SystemSecrets secrets;
+    private final LlmModelToolChoiceTests toolChoiceTests;
 
     @GetMapping
     @Operation(summary = "List your AI provider connections", operationId = "workspaceListLlmConnections")
@@ -90,8 +91,10 @@ public class WorkspaceLlmConnectionController {
             WorkspaceContext workspaceContext,
             @PathVariable Long id,
             @Valid @RequestBody UpdateWorkspaceLlmConnectionRequestDTO request) {
-        return ResponseEntity.ok(
-                WorkspaceLlmConnectionDTO.from(connectionService.update(workspaceContext, id, request), secrets));
+        WorkspaceLlmConnection saved = connectionService.update(workspaceContext, id, request);
+        // Tested again with the new key; each model keeps its result until this test finishes.
+        if (request.replacesApiKey()) toolChoiceTests.retestWorkspaceConnection(workspaceContext, id);
+        return ResponseEntity.ok(WorkspaceLlmConnectionDTO.from(saved, secrets));
     }
 
     @RecentSignInExempt(reason = "a workspace admin can add the connection again")

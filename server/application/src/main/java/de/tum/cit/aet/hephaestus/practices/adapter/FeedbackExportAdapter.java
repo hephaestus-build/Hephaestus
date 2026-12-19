@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.practices.adapter;
 
-import de.tum.cit.aet.hephaestus.core.auth.spi.AccountFeedbackExport;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.AccountFeedbackExport;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PendingAnswerRedactions;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonFeedbackSuppression;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;

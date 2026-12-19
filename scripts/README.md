@@ -17,6 +17,7 @@ Substantive developer orchestration under `scripts/` uses typed Node.js entry po
 
 | Command | Purpose |
 | --- | --- |
+| `vp run move:plan <scope>` | [Check and replay a server package move](verticals/README.md). |
 | `vp run check:ports` | Validate configured local ports and report listeners. |
 | `vp run db:draft-changelog` | Rebuild a disposable database and generate a Liquibase diff. |
 | `vp run db:generate-erd-docs` | Apply migrations and regenerate the Mermaid ERD. |

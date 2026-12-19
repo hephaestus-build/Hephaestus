@@ -18,8 +18,9 @@ public record OnWorkPackage(@Nullable SummaryContent summary, List<LineNote> not
         return List.copyOf(ids);
     }
 
-    public CopyWriteResult notSent() {
-        return CopyWriteResult.of(copyIds().stream().map(CopyReceipt::notSent).toList());
+    public CopyWriteResult notSent(CopyNotSentReason reason) {
+        return CopyWriteResult.of(
+                copyIds().stream().map(id -> CopyReceipt.notSent(id, reason)).toList());
     }
 
     public CopyWriteResult attempted() {

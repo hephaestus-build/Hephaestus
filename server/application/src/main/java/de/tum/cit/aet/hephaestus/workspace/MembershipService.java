@@ -1,18 +1,18 @@
 package de.tum.cit.aet.hephaestus.workspace;
 
+import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.AccountDirectory;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.GitProviderRegistry;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.HumanAccount;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.HumanAccountRefusedException;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.PeopleRegistry;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.WorkspaceOwnerChangeAssurance;
 import de.tum.cit.aet.hephaestus.core.audit.spi.ConfigAuditEntityType;
 import de.tum.cit.aet.hephaestus.core.audit.spi.ConfigAuditEntry;
-import de.tum.cit.aet.hephaestus.core.auth.spi.AccountDirectory;
-import de.tum.cit.aet.hephaestus.core.auth.spi.GitProviderRegistry;
-import de.tum.cit.aet.hephaestus.core.auth.spi.HumanAccount;
-import de.tum.cit.aet.hephaestus.core.auth.spi.HumanAccountRefusedException;
-import de.tum.cit.aet.hephaestus.core.auth.spi.PeopleRegistry;
-import de.tum.cit.aet.hephaestus.core.auth.spi.WorkspaceOwnerChangeAssurance;
 import de.tum.cit.aet.hephaestus.core.auth.web.CurrentAccount;
 import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.core.exception.InvalidInputException;
+import de.tum.cit.aet.hephaestus.core.instance.PublicActivityPolicy;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentity;
-import de.tum.cit.aet.hephaestus.core.settings.spi.PublicActivityPolicy;
 import de.tum.cit.aet.hephaestus.workspace.audit.WorkspaceAuditSnapshots;
 import de.tum.cit.aet.hephaestus.workspace.authorization.WorkspaceAccessService;
 import de.tum.cit.aet.hephaestus.workspace.context.WorkspaceContextHolder;
@@ -47,8 +47,8 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class MembershipService {
     private static final String ERASING =
-            "a.status IN (de.tum.cit.aet.hephaestus.core.auth.domain.Account.Status.DELETING,"
-                    + "de.tum.cit.aet.hephaestus.core.auth.domain.Account.Status.DELETED)";
+            "a.status IN (de.tum.cit.aet.hephaestus.accounts.core.auth.domain.Account.Status.DELETING,"
+                    + "de.tum.cit.aet.hephaestus.accounts.core.auth.domain.Account.Status.DELETED)";
 
     private final MembershipRepository memberships;
     private final WorkspaceRepository workspaces;

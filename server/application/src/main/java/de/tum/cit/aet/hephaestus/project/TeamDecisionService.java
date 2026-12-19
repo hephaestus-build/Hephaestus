@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.project;
 
-import de.tum.cit.aet.hephaestus.core.auth.spi.AccountDirectory;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.core.exception.MentoringProblems;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataWriteFence;

@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.notification;
 
 import de.tum.cit.aet.hephaestus.core.event.ContentFree;
-import de.tum.cit.aet.hephaestus.productfeedback.notification.ProductFeedbackUpdatedEvent;
+import de.tum.cit.aet.hephaestus.notification.reports.ProductFeedbackUpdatedEvent;
 import java.time.Instant;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;

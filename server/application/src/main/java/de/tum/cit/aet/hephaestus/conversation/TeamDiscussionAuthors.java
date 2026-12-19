@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.conversation;
 
-import de.tum.cit.aet.hephaestus.core.auth.spi.AccountDirectory;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.project.spi.ProjectTeams;
 import java.util.Map;
 import java.util.Set;

@@ -5,7 +5,6 @@ import de.tum.cit.aet.hephaestus.agent.handler.spi.PreparedResults;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewJobAssignments;
 import de.tum.cit.aet.hephaestus.agent.proxy.dto.AdmissionRequestDTO;
-import de.tum.cit.aet.hephaestus.agent.proxy.dto.AdmissionResponseDTO;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.evidence.capture.EvidenceDirectory;
@@ -58,7 +57,7 @@ public class ReviewJobOutput {
             }
             var recorded = prepared.record(owned.getWorkspaceId(), owned.getId());
             var withheld = recorded.refusals().stream()
-                    .map(refusal -> new AdmissionResponseDTO.Withheld(
+                    .map(refusal -> new ResultAdmissionService.Withheld(
                             refusal.assignment().practiceSlug(),
                             Long.toString(refusal.assignment().item().itemId()),
                             refusal.reason().wireValue()))

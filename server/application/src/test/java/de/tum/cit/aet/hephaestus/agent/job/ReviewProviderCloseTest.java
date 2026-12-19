@@ -69,7 +69,7 @@ class ReviewProviderCloseTest {
                 receipts,
                 mapper,
                 mock(ReviewStart.class),
-                repairs,
+                CompositionEndFixture.forReviews(repairs),
                 new SimpleMeterRegistry(),
                 events,
                 mock(ReviewJobLifecycleService.class));

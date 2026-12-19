@@ -24,7 +24,7 @@ on:
       - "server/settings-gradle.lockfile"
       - "server/buildscript-gradle.lockfile"
       - "server/gradle.properties"
-      - "server/application/src/**/java/de/tum/cit/aet/hephaestus/core/auth/oauth/**"
+      - "server/application/src/**/java/de/tum/cit/aet/hephaestus/accounts/core/auth/oauth/**"
       - "server/application/src/**/java/de/tum/cit/aet/hephaestus/core/security/**"
       - "server/application/src/**/java/de/tum/cit/aet/hephaestus/integration/core/connection/**"
       - "server/application/src/**/java/de/tum/cit/aet/hephaestus/integration/core/oauth/state/**"

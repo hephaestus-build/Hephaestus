@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.core.webapp;
 
-import de.tum.cit.aet.hephaestus.core.auth.AuthProperties;
-import de.tum.cit.aet.hephaestus.core.release.ReleaseProperties;
+import de.tum.cit.aet.hephaestus.core.instance.PublicUsageLink;
+import de.tum.cit.aet.hephaestus.core.instance.WebAppRelease;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.core.settings.spi.PublicUsagePolicy;
+import de.tum.cit.aet.hephaestus.core.web.PublicApiSettings;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
@@ -25,7 +25,7 @@ import tools.jackson.databind.ObjectMapper;
  * <p>Every value of the record but one is fixed for the life of the process. The exception is whether Hephaestus in
  * numbers is on, which an instance admin can change on any replica. So the page is rendered once for each value of that
  * switch, and each request serves the page of the switch's last known value ({@link
- * PublicUsagePolicy#lastKnownAllowed()}), so a page load never waits for the database. The page is never stored
+ * PublicUsageLink#lastKnownAllowed()}), so a page load never waits for the database. The page is never stored
  * ({@code no-store}), so a load after the next background read carries a change. The record is JSON inside a {@code <script>} element, so
  * {@code <}, {@code >} and {@code &} are escaped: no value can end the element.
  *
@@ -48,7 +48,7 @@ public class WebAppIndex {
 
     private final @Nullable String htmlWithPublicUsage;
 
-    private final PublicUsagePolicy publicUsage;
+    private final PublicUsageLink publicUsage;
 
     private final Set<String> files = new HashSet<>();
 
@@ -56,9 +56,9 @@ public class WebAppIndex {
             WebAppProperties properties,
             ResourcePatternResolver resources,
             ObjectMapper objectMapper,
-            PublicUsagePolicy publicUsage,
-            AuthProperties auth,
-            ReleaseProperties release,
+            PublicUsageLink publicUsage,
+            PublicApiSettings auth,
+            WebAppRelease release,
             @Value("${spring.application.version}") String version,
             @Value("${hephaestus.webapp.url}") String clientUrl,
             @Value("${hephaestus.features.flags.browser-fault-reports:false}") boolean browserFaultReports)

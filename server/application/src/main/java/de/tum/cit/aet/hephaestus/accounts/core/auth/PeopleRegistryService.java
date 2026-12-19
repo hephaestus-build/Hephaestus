@@ -1,0 +1,222 @@
+package de.tum.cit.aet.hephaestus.accounts.core.auth;
+
+import de.tum.cit.aet.hephaestus.accounts.core.auth.adapter.RowSweepAdmission;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.Identity;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.IdentityRepository;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.oauth.VerifiedAccountClaim;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.AccountAbsorptionContributor;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.HumanAccount;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.HumanAccount.Refusal;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.PeopleRegistry;
+import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import java.util.Collection;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.TreeSet;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+
+@Service
+@ConditionalOnServerRole
+@WorkspaceAgnostic("Exact human identity ownership spans workspaces")
+@RequiredArgsConstructor
+public class PeopleRegistryService implements PeopleRegistry {
+    private final AccountRepository accounts;
+    private final IdentityRepository identities;
+    private final List<AccountAbsorptionContributor> contributors;
+    private final IdentityKeyLock identityKeys;
+    private final RowSweepAdmission sweepAdmission;
+
+    /** A verified link can replace a disconnect. Roster imports and ordinary sign-ins cannot move ownership. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void releaseDisconnectedLinks(PersonIdentity identity, long linkingAccountId) {
+        lockIdentity(identity);
+        // Erasure includes disabled keys. Keeping the old row would give that key two owners.
+        // Deleting it clears the audit foreign key without moving the old account's history.
+        identities.deleteDisconnectedLinksOfOtherAccounts(
+                identity.providerId(), identity.subject(), identity.teamKey(), linkingAccountId);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void holdBeforeEnsuring(Collection<PersonIdentity> identities) {
+        identityKeys.holdBeforeAdmission(List.copyOf(identities));
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public HeldAccounts holdAccounts(Collection<PersonIdentity> people) {
+        // The caller holds the keys, so each owner stays fixed, and so does a status read without a lock: only an
+        // erasure admission sets DELETING, under the keys held exclusively, and DELETING never goes back. The row of an
+        // account being erased stays unlocked, because its erasure steps hold it while they wait for workspaces.
+        var ids = new TreeSet<Long>();
+        people.forEach(identity -> owner(identity).ifPresent(ids::add));
+        Set<Long> erasing = new HashSet<>();
+        if (!ids.isEmpty())
+            accounts.findStatuses(ids).stream()
+                    .filter(row -> "DELETING".equals(row.getStatus()) || "DELETED".equals(row.getStatus()))
+                    .forEach(row -> erasing.add(row.getId()));
+        Set<Long> held = new HashSet<>();
+        for (long id : ids)
+            if (!erasing.contains(id)) accounts.findByIdForUpdate(id).ifPresent(account -> held.add(id));
+        return new HeldAccounts(Set.copyOf(held), Set.copyOf(erasing));
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean tryHoldUnerased(long accountId) {
+        return accounts.tryLockStatusForShare(accountId)
+                .filter(status -> !"DELETING".equals(status) && !"DELETED".equals(status))
+                .isPresent();
+    }
+
+    @Override
+    @Transactional
+    public HumanAccount ensureHuman(PersonIdentity identity, String displayName) {
+        if (displayName.isBlank()) throw new IllegalArgumentException("A human display name is required");
+        // Each refusal is a result, never an exception: thrown here, it would mark the caller's whole transaction
+        // rollback-only, and a roster reconciliation would lose every other person's grant with it (#6185).
+        if (!identityKeys.tryHoldAndLock(List.of(identity)))
+            return new HumanAccount.Refused(Refusal.ERASED, owner(identity).orElse(null));
+        var existing = identities.findByExactKey(identity.providerId(), identity.subject(), identity.teamKey());
+        if (!existing.isEmpty()) {
+            var row = existing.getFirst();
+            Long ownerId = identities.findOwnerId(row.getId()).orElse(null);
+            if (row.getDisabledAt() != null) return new HumanAccount.Refused(Refusal.DISABLED, ownerId);
+            var account =
+                    ownerId == null ? null : accounts.findByIdForUpdate(ownerId).orElse(null);
+            if (account == null) return new HumanAccount.Refused(Refusal.OWNER_ERASED, null);
+            row.setAccount(account);
+            if (account.getStatus() == Account.Status.DELETING || account.getStatus() == Account.Status.DELETED)
+                return new HumanAccount.Refused(Refusal.OWNER_ERASED, ownerId);
+            return new HumanAccount.Ensured(Objects.requireNonNull(account.getId()));
+        }
+        var account = Account.unclaimed(displayName);
+        accounts.saveAndFlush(account);
+        var row = new Identity();
+        row.setAccount(account);
+        row.setProviderId(identity.providerId());
+        row.setProviderUserKey(identity.subject());
+        row.setTeamKey(identity.teamKey());
+        row.setLinkedVia(Identity.LinkedVia.ROSTER);
+        identities.saveAndFlush(row);
+        return new HumanAccount.Ensured(Objects.requireNonNull(account.getId()));
+    }
+
+    @Override
+    @Transactional
+    public Optional<Long> findHuman(PersonIdentity identity) {
+        return owner(identity);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<String> linkedSubjects(PersonIdentity identity) {
+        return owner(identity)
+                .map(accountId -> identities.findByAccount_Id(accountId).stream()
+                        .filter(row -> row.getProviderId().equals(identity.providerId())
+                                && row.getTeamKey().isEmpty())
+                        .map(Identity::getProviderUserKey)
+                        .toList())
+                .orElse(List.of());
+    }
+
+    private Optional<Long> owner(PersonIdentity identity) {
+        return identities.findByExactKey(identity.providerId(), identity.subject(), identity.teamKey()).stream()
+                .findFirst()
+                .flatMap(row -> identities.findOwnerId(row.getId()));
+    }
+
+    @Override
+    @Transactional
+    public long claim(PersonIdentity identity) {
+        lockIdentity(identity);
+        var row = identities.findByExactKey(identity.providerId(), identity.subject(), identity.teamKey()).stream()
+                .findFirst()
+                .orElseThrow(() -> conflict("This identity has no account to claim."));
+        var account = lockedOwner(row);
+        if (account.getStatus() == Account.Status.UNCLAIMED) account.claim();
+        if (account.getStatus() != Account.Status.ACTIVE) throw conflict("This account cannot sign in.");
+        row.setDisabledAt(null);
+        row.setLinkedVia(Identity.LinkedVia.SIGN_IN);
+        identities.saveAndFlush(row);
+        accounts.save(account);
+        return Objects.requireNonNull(account.getId());
+    }
+
+    @Transactional
+    public void absorbUnclaimed(VerifiedAccountClaim claim) {
+        long claimedAccountId = claim.getClaimedAccountId();
+        long unclaimedAccountId = claim.getUnclaimedAccountId();
+        var verifiedIdentity = claim.getIdentity();
+        if (claimedAccountId == unclaimedAccountId) return;
+        var sourceIdentities = identities.findByAccount_Id(unclaimedAccountId);
+        if (sourceIdentities.isEmpty()) throw conflict("The unclaimed account has no identity.");
+        var sourceKeys = sourceIdentities.stream()
+                .map(i -> PersonIdentity.of(i.getProviderId(), i.getProviderUserKey(), i.getTeamKey()))
+                .toList();
+        if (!sourceKeys.contains(verifiedIdentity)) throw conflict("The verified identity does not own this account.");
+        identityKeys.holdAndLock(sourceKeys);
+        // The keys, then the workspace rows, then the account rows: the order of a member sync (ProviderSyncLocks).
+        for (var contributor : contributors) contributor.beforeAbsorb(claimedAccountId, unclaimedAccountId);
+        var first = accounts.findByIdForUpdate(Math.min(claimedAccountId, unclaimedAccountId))
+                .orElseThrow(() -> conflict("This account is unavailable."));
+        var second = accounts.findByIdForUpdate(Math.max(claimedAccountId, unclaimedAccountId))
+                .orElseThrow(() -> conflict("This account is unavailable."));
+        var target = claimedAccountId < unclaimedAccountId ? first : second;
+        var source = claimedAccountId < unclaimedAccountId ? second : first;
+        if (source.getStatus() != Account.Status.UNCLAIMED
+                || (target.getStatus() != Account.Status.ACTIVE && target.getStatus() != Account.Status.BLOCKED))
+            throw conflict("Only an unclaimed account can be absorbed by its verified owner.");
+        if (!identities.lockActiveIdentity(
+                unclaimedAccountId,
+                verifiedIdentity.providerId(),
+                verifiedIdentity.subject(),
+                verifiedIdentity.teamKey())) throw conflict("The verified identity does not own this account.");
+        sweepAdmission.admitAccountAbsorption(claim);
+        for (var contributor : contributors) contributor.absorb(claimedAccountId, unclaimedAccountId);
+        accounts.flush();
+        for (var contributor : contributors) contributor.afterAbsorb(claimedAccountId, unclaimedAccountId);
+        for (var contributor : contributors.reversed()) contributor.finish(claimedAccountId, unclaimedAccountId);
+        target.setFeedbackDeliveryEnabled(target.isFeedbackDeliveryEnabled() && source.isFeedbackDeliveryEnabled());
+        // An unclaimed account never signed in, so it never answered the public activity question:
+        // the claimed account's own answer, or its absence, stands.
+        var sourceChoiceAt = source.getAiChoiceAt();
+        var targetChoiceAt = target.getAiChoiceAt();
+        if (sourceChoiceAt != null && (targetChoiceAt == null || sourceChoiceAt.isAfter(targetChoiceAt))) {
+            target.setAiChoice(source.getAiChoice());
+            target.setAiChoiceAt(sourceChoiceAt);
+            // The unclaimed account never confirmed that a choice covers personal conversations.
+            target.setAiPersonalScopeAt(null);
+        }
+        accounts.save(target);
+        accounts.delete(source);
+    }
+
+    private Account lockedOwner(Identity identity) {
+        long ownerId =
+                identities.findOwnerId(identity.getId()).orElseThrow(() -> conflict("This account is unavailable."));
+        var account = accounts.findByIdForUpdate(ownerId).orElseThrow(() -> conflict("This account is unavailable."));
+        identity.setAccount(account);
+        return account;
+    }
+
+    private void lockIdentity(PersonIdentity identity) {
+        identityKeys.holdAndLock(List.of(identity));
+    }
+
+    private static ResponseStatusException conflict(String message) {
+        return new ResponseStatusException(HttpStatus.CONFLICT, message);
+    }
+}

@@ -6,8 +6,8 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.core.auth.AuthPropertiesFixture;
-import de.tum.cit.aet.hephaestus.core.auth.spi.AdminPasskeyAccess;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.AuthPropertiesFixture;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.AdminPasskeyAccess;
 import de.tum.cit.aet.hephaestus.core.security.SecurityUtils;
 import de.tum.cit.aet.hephaestus.core.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.integration.core.connection.PatWorkspaceService;

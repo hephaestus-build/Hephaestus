@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.integration.core.connection;
 
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
 import org.jspecify.annotations.Nullable;
+import org.springframework.modulith.NamedInterface;
 
 /**
  * High-level identity provider type.
@@ -13,6 +14,7 @@ import org.jspecify.annotations.Nullable;
  * document authorship attribution) — neither has an SCM sync surface. {@link #OIDC} is an OpenID Connect
  * sign-in issuer: it is no integration, so it has no {@link IntegrationKind}, connection, sync or activity.
  */
+@NamedInterface("spi")
 public enum IdentityProviderType {
     GITHUB(IntegrationKind.GITHUB, true),
     GITLAB(IntegrationKind.GITLAB, true),
@@ -30,9 +32,7 @@ public enum IdentityProviderType {
     }
 
     /**
-     * Narrow an {@link IntegrationKind} to the SCM-only subset. The dependency direction
-     * is connection → spi, never the reverse; this method lives here so the SPI stays
-     * vendor-agnostic.
+     * Narrow an {@link IntegrationKind} to the SCM-only subset of the provider registry.
      *
      * @throws IllegalArgumentException if {@code kind} is not an SCM kind
      */

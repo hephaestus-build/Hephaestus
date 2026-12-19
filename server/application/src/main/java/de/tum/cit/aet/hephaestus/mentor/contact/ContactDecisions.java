@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.mentor.contact;
 
-import de.tum.cit.aet.hephaestus.core.auth.spi.AccountDirectory;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.AccountDirectory;
+import de.tum.cit.aet.hephaestus.core.egress.SilentModeQuery;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.core.settings.spi.SilentModeQuery;
 import de.tum.cit.aet.hephaestus.mentor.contact.ContactPolicy.Agreed;
 import de.tum.cit.aet.hephaestus.mentor.contact.ContactPolicy.Agreement;
 import de.tum.cit.aet.hephaestus.mentor.contact.ContactPolicy.Attention;

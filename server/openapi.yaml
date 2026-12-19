@@ -4351,8 +4351,9 @@ paths:
   /host/pairings/{pairingId}/session:
     post:
       description: "Redeems the request once. The session covers every team of the\
-        \ member who approved it. With the right verifier, ask again after 5 seconds\
-        \ while approval is pending or the account is changing."
+        \ member who approved it. With the right verifier, a pending approval answers\
+        \ 202 with status PENDING: ask again after 5 seconds. The same applies when\
+        \ the account is changing (409)."
       operationId: redeemHostPairing
       parameters:
       - in: path
@@ -4374,6 +4375,13 @@ paths:
               schema:
                 $ref: "#/components/schemas/HostSession"
           description: The pairing was redeemed for a session
+        "202":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HostPairingPending"
+          description: The member has not approved the pairing yet. Ask again after
+            5 seconds.
         "404":
           content:
             application/problem+json:
@@ -4385,8 +4393,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-          description: Approval is pending (pairing-pending) or the account is changing
-            (concurrent-modification)
+          description: The account is changing (concurrent-modification)
         "429":
           content:
             application/problem+json:
@@ -26714,6 +26721,17 @@ components:
       required:
       - expectedAccountId
       - userCode
+    HostPairingPending:
+      type: object
+      description: A pairing request that the member has not approved yet. Waiting
+        is no error
+      properties:
+        status:
+          type: string
+          enum:
+          - PENDING
+      required:
+      - status
     HostPairingRefusalRequest:
       type: object
       description: The account that the approval page showed
@@ -26765,6 +26783,10 @@ components:
       properties:
         audienceText:
           type: string
+        closed:
+          type: boolean
+          description: "True once the review has closed. A closed review does not\
+            \ reopen, so a host stops reading it again."
         evidenceAvailable:
           type: boolean
           description: "False once the reviewed version has ended: the review shows\
@@ -26781,6 +26803,12 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/HostReviewObservation"
+        observationsText:
+          type: string
+          description: "What a host shows in place of the observations when the review\
+            \ shows none while its evidence is available: why it has none, by its\
+            \ status. It never says that the work was checked and nothing was found.\
+            \ Absent when the review shows observations, or when evidenceText applies."
         reviewId:
           type: string
           format: uuid
@@ -26795,6 +26823,7 @@ components:
           format: uuid
       required:
       - audienceText
+      - closed
       - evidenceAvailable
       - itemId
       - observations
@@ -28170,6 +28199,10 @@ components:
         slug:
           type: string
           description: Unique slug within the connection
+        toolChoiceTestError:
+          $ref: "#/components/schemas/ToolChoiceTestError"
+          description: Why the tool-choice test that this save ran did not finish;
+            null when it finished or none ran
         updatedAt:
           type: string
           format: date-time
@@ -28199,6 +28232,9 @@ components:
       description: "A synthetic probe result, not a claim about the quality of the\
         \ model's answers."
       properties:
+        error:
+          $ref: "#/components/schemas/ToolChoiceTestError"
+          description: Why the test did not finish; null when it finished
         forcedToolChoice:
           type: boolean
           description: forced_tool_choice; null when the probe could not establish
@@ -31825,7 +31861,6 @@ components:
       - https://docs.hephaestus.build/contributor/api-error-handling#oauth-callback-failed
       - https://docs.hephaestus.build/contributor/api-error-handling#outline-rate-limited
       - https://docs.hephaestus.build/contributor/api-error-handling#outline-unreachable
-      - https://docs.hephaestus.build/contributor/api-error-handling#pairing-pending
       - https://docs.hephaestus.build/contributor/api-error-handling#pairing-unavailable
       - https://docs.hephaestus.build/contributor/api-error-handling#passkey-required
       - https://docs.hephaestus.build/contributor/api-error-handling#request-key-reused
@@ -39116,6 +39151,17 @@ components:
       - DAY
       - WEEK
       - MONTH
+    ToolChoiceTestError:
+      type: string
+      description: "Extensible enum: a client accepts a value that the examples do\
+        \ not name."
+      examples:
+      - PROBE_UNAVAILABLE
+      - BUDGET
+      - AUTH
+      - TIMEOUT
+      - PROVIDER_ERROR
+      - NO_CALL
     TotalCount:
       type: object
       description: How many rows match
@@ -41053,6 +41099,10 @@ components:
         slug:
           type: string
           description: Unique slug within the workspace
+        toolChoiceTestError:
+          $ref: "#/components/schemas/ToolChoiceTestError"
+          description: Why the tool-choice test that this save ran did not finish;
+            null when it finished or none ran
         updatedAt:
           type: string
           format: date-time

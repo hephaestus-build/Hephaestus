@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.agent.usage;
 
+import de.tum.cit.aet.hephaestus.agent.run.model.RunModelBudgets;
 import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceQueries;
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -25,7 +26,7 @@ import org.springframework.transaction.annotation.Transactional;
  * provider included.
  */
 @Service
-public class LlmBudgetService {
+public class LlmBudgetService implements RunModelBudgets {
 
     private final LlmUsageEventRepository usageRepository;
     private final WorkspaceQueries workspaceQueries;
@@ -38,6 +39,12 @@ public class LlmBudgetService {
     @Transactional(readOnly = true)
     public LlmBudgetDecision decide(Long workspaceId) {
         return loadHeadroom(workspaceId).decide();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public LlmBudgetBlockReason verdict(long workspaceId, @Nullable UsageFundingSource funding) {
+        return loadHeadroom(workspaceId).decide().forFunding(funding);
     }
 
     /** The same month-window reads as {@link #decide}, handed back as numbers. */

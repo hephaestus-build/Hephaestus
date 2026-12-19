@@ -3,9 +3,9 @@ package de.tum.cit.aet.hephaestus.mentor.runtime;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import de.tum.cit.aet.hephaestus.core.auth.AccountPurger;
-import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
-import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.AccountPurger;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.core.authority.spi.Hold;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.integration.slack.retention.SlackWorkspaceContentEraser;
@@ -35,8 +35,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 /**
  * The store of a person's places and their messages: one place per person and coordinates, one message per place and
  * native id, one question and one answer per request, the owner policy, the owner keys, the workspace mount's read
- * guard, the workspace purge, the Slack disconnect, a request's delete and the person erasure. Nothing in production
- * writes the rows yet, so the test writes them as the bound owner.
+ * guard, the workspace purge, the Slack disconnect, a request's delete and the person erasure. The test writes as
+ * the bound owner so it can also try coordinates and references that the commit never writes.
  */
 class MentorPlaceStoreIntegrationTest extends BaseIntegrationTest {
     @Autowired

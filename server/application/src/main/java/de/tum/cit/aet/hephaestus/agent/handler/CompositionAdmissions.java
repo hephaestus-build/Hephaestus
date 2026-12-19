@@ -1,44 +1,102 @@
 package de.tum.cit.aet.hephaestus.agent.handler;
 
+import static de.tum.cit.aet.hephaestus.agent.handler.ResultAdmissionService.citationAttempt;
+import static de.tum.cit.aet.hephaestus.agent.handler.ResultAdmissionService.isAdmitted;
+
+import de.tum.cit.aet.hephaestus.agent.context.AttemptCopyReceipts;
+import de.tum.cit.aet.hephaestus.agent.context.PublicFeedbackSnapshot;
+import de.tum.cit.aet.hephaestus.agent.context.providers.ReviewHistoryContentSource;
 import de.tum.cit.aet.hephaestus.agent.handler.ResultAdmissionService.AdmissionIdentity;
 import de.tum.cit.aet.hephaestus.agent.handler.ResultAdmissionService.StaleAttemptException;
+import de.tum.cit.aet.hephaestus.agent.handler.composition.FeedbackPackage;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewJob;
+import de.tum.cit.aet.hephaestus.agent.job.ReviewJobAssignments;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewRunKind;
+import de.tum.cit.aet.hephaestus.agent.proxy.dto.AdmissionRequestDTO;
 import de.tum.cit.aet.hephaestus.agent.proxy.dto.AdmissionResponseDTO;
+import de.tum.cit.aet.hephaestus.agent.proxy.dto.PracticeStartRequestDTO;
+import de.tum.cit.aet.hephaestus.agent.proxy.dto.PracticeStartResponseDTO;
+import de.tum.cit.aet.hephaestus.agent.proxy.dto.PrivateProgressDTO;
+import de.tum.cit.aet.hephaestus.agent.proxy.dto.SealResultsRequestDTO;
+import de.tum.cit.aet.hephaestus.agent.proxy.dto.StageResponseDTO;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRun;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRunFence;
+import de.tum.cit.aet.hephaestus.agent.run.AgentRunKind;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agent.run.StaleRunException;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.integration.core.spi.FeedbackAnchor;
+import de.tum.cit.aet.hephaestus.practices.feedback.text.ComposedFeedback;
+import de.tum.cit.aet.hephaestus.practices.spi.AdmittedResultQuery;
+import de.tum.cit.aet.hephaestus.practices.spi.AdmittedResultSnapshot;
+import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCompositionTrace;
+import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination;
+import de.tum.cit.aet.hephaestus.practices.spi.PreparedPackage;
+import de.tum.cit.aet.hephaestus.practices.spi.PrivateFeedbackProgress;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewKind;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
+import lombok.extern.slf4j.Slf4j;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.util.Assert;
+import tools.jackson.databind.JsonNode;
 
+/**
+ * The answer to a seal and the feedback packages of an admitted attempt: the private read, the checks and the
+ * publication of composed feedback. {@link ResultAdmissionService} seals, and fences each attempt.
+ */
 @Component
 @ConditionalOnServerRole
+@Slf4j
 public class CompositionAdmissions {
     private final ResultAdmissionService admission;
     private final AgentRuns runs;
     private final ReviewJobRepository jobs;
     private final TransactionTemplate transactions;
+    private final AdmittedResultQuery proof;
+    private final ReviewJobAssignments assignments;
+    private final AdmittedResultProjectionService projection;
+    private final AttemptCopyReceipts receipts;
+    private final PublicHistoryReads publicHistory;
+    private final FeedbackCompositionService composition;
 
     public CompositionAdmissions(
             ResultAdmissionService admission,
             AgentRuns runs,
             ReviewJobRepository jobs,
-            PlatformTransactionManager manager) {
+            PlatformTransactionManager manager,
+            AdmittedResultQuery proof,
+            ReviewJobAssignments assignments,
+            AdmittedResultProjectionService projection,
+            AttemptCopyReceipts receipts,
+            ReviewHistoryContentSource history,
+            FeedbackCompositionService composition) {
         this.admission = admission;
         this.runs = runs;
         this.jobs = jobs;
         this.transactions = new TransactionTemplate(manager);
+        this.proof = proof;
+        this.assignments = assignments;
+        this.projection = projection;
+        this.receipts = receipts;
+        this.publicHistory = new PublicHistoryReads(assignments, receipts, history, transactions);
+        this.composition = composition;
     }
 
     /** Internal composition inputs and closing decisions, outside the seal's response contract. */
@@ -49,12 +107,273 @@ public class CompositionAdmissions {
 
     public CompositionAdmission compositionAdmission(ReviewJob job) {
         var run = runs.find(job.run()).orElseThrow(StaleAttemptException::new);
-        return admission.answer(job, () -> {}, firstAdmission(run));
+        return answer(job, () -> {}, firstAdmission(run));
     }
 
     /** A server stop applies to the eligible destinations before any composition answer exclusion. */
     public CompositionAdmission beforeAnswers(ReviewJob job) {
-        return admission.answer(job, () -> {}, null);
+        return answer(job, () -> {}, null);
+    }
+
+    /** Starts a practice of the attempt. Reviews decides the start; the admission controller reaches it here. */
+    public PracticeStartResponseDTO start(AdmissionIdentity identity, PracticeStartRequestDTO request) {
+        return admission.start(identity, request);
+    }
+
+    /** Stages one completed practice. Reviews verifies and stages it; the admission controller reaches it here. */
+    public StageResponseDTO stage(AdmissionIdentity identity, AdmissionRequestDTO request) {
+        return admission.stage(identity, request);
+    }
+
+    /**
+     * Seals the retained set once through {@link ResultAdmissionService#seal}, then answers it. {@code beforeAnswer}
+     * runs after the seal, and again once the answer's private read holds its locks, before it reads the
+     * developer's earlier results and feedback: a read-only recheck that the waits must not leave stale.
+     */
+    public AdmissionResponseDTO admit(
+            AdmissionIdentity identity, SealResultsRequestDTO request, Runnable beforeAnswer) {
+        ReviewJob sealed = admission.seal(identity, request);
+        beforeAnswer.run();
+        return answer(sealed, beforeAnswer, null).response();
+    }
+
+    public AdmissionResponseDTO admittedResponse(ReviewJob job) {
+        return answer(job, () -> {}, null).response();
+    }
+
+    /** {@code beforeRead} runs once the private read holds its copy admission and its job, before it reads. */
+    CompositionAdmission answer(ReviewJob job, Runnable beforeRead, @Nullable Instant firstAdmission) {
+        if (!isAdmitted(job)) throw new AdmissionConflictException();
+        var admitted = proof.forAttempt(job.getWorkspaceId(), job.getReviewId(), job.getId(), citationAttempt(job));
+        var results = projection.results(job, admitted);
+        var answered =
+                firstAdmission == null ? Set.<UUID>of() : projection.answeredProblems(job, admitted, firstAdmission);
+        var answeredResultIds = admitted.stream()
+                .filter(row -> !row.problems().isEmpty()
+                        && row.problems().stream().allMatch(problem -> answered.contains(problem.id())))
+                .map(AdmittedResultSnapshot::id)
+                .collect(Collectors.toUnmodifiableSet());
+        var withheld = new ArrayList<AdmissionResponseDTO.Withheld>();
+        JsonNode capture = job.getCapture();
+        if (capture != null)
+            for (var entry : capture.path("withheld")) {
+                withheld.add(new AdmissionResponseDTO.Withheld(
+                        entry.path("practiceSlug").asString(),
+                        entry.path("itemId").asString(),
+                        entry.path("reason").asString()));
+            }
+        FeedbackCompositionService.Read privateRead = null;
+        var progress = PrivateFeedbackProgress.NONE;
+        // Only a LEGACY composition reads the developer's private history: another producer composes nothing here.
+        if (job.isLegacyProducer() && assignments.review(job).kind() == ReviewKind.ITEM && !admitted.isEmpty()) {
+            progress = composition.privateProgress(job, admitted);
+            var identity = new AdmissionIdentity(job.getId(), job.getWorkspaceId(), job.getAttempt(), job.getRunId());
+            privateRead = receipts.indexLateRead(
+                    identity,
+                    () -> Objects.requireNonNull(transactions.execute(status -> {
+                        admission.ownedJob(identity);
+                        beforeRead.run();
+                        return firstAdmission == null
+                                ? composition.read(job, admitted)
+                                : composition.read(job, admitted, answeredResultIds, firstAdmission);
+                    })),
+                    read -> new AttemptCopyReceipts.LateCopies(read.copies()));
+        }
+        var response = new AdmissionResponseDTO(
+                AdmissionResponseDTO.CONTRACT_VERSION,
+                job.getReviewId(),
+                job.getId(),
+                citationAttempt(job),
+                Objects.requireNonNull(job.getAdmissionDigest()),
+                results,
+                withheld,
+                privateRead == null ? null : FeedbackCompositionService.page(privateRead),
+                privateRead == null ? null : FeedbackCompositionService.conversation(privateRead),
+                privateRead == null ? null : FeedbackCompositionService.privateHistory(privateRead),
+                assignments.publicReviewed(job),
+                new PrivateProgressDTO(
+                        progress.decidedResultIds().stream()
+                                .sorted(Comparator.comparing(UUID::toString))
+                                .toList(),
+                        progress.practicePageDeliveries(),
+                        progress.conversationDeliveries()));
+        return new CompositionAdmission(
+                response,
+                answered,
+                privateRead == null ? Map.of() : privateRead.context().nothingNew());
+    }
+
+    public void checkPackage(AdmissionIdentity identity, FeedbackPackage request) {
+        applyPackage(identity, request, false);
+    }
+
+    public PreparedPackage publishPackage(AdmissionIdentity identity, FeedbackPackage request) {
+        return Objects.requireNonNull(applyPackage(identity, request, true));
+    }
+
+    /**
+     * Checks or publishes a feedback package. Publishing decides each piece's fate against the mirror under the
+     * package's locks, so the mirror is synced first, with no transaction, as at practice start: the compose run's
+     * server may have evicted it. If the provider cannot be reached, a piece whose sources stay unreadable is withheld
+     * as {@code UNCORROBORATED}, which is true.
+     */
+    private @Nullable PreparedPackage applyPackage(
+            AdmissionIdentity identity, FeedbackPackage request, boolean publish) {
+        // Refused before any private read: a seal that chose another producer than LEGACY composes nothing.
+        if (jobs.findByIdAndWorkspaceId(identity.jobId(), identity.workspaceId())
+                .filter(job -> !job.isLegacyProducer())
+                .isPresent()) throw new AdmissionConflictException();
+        if (publish) {
+            Assert.state(
+                    !TransactionSynchronizationManager.isActualTransactionActive(),
+                    "A feedback package syncs its sources with no transaction");
+            try {
+                assignments.syncBasis(identity.workspaceId(), request.basisResultIds());
+            } catch (RuntimeException unreachable) {
+                log.warn(
+                        "Feedback package could not sync its sources: jobId={}, errorType={}",
+                        identity.jobId(),
+                        unreachable.getClass().getName());
+            }
+        }
+        UUID editTarget = request.editOf();
+        if (editTarget != null) {
+            var listed = publicFeedbackHistory(identity);
+            var own = transactions.execute(status -> {
+                var owned = admission.ownedJob(identity);
+                return composition.ownCopy(owned, editTarget);
+            });
+            if (!Boolean.TRUE.equals(own)
+                    && listed.history().feedback().stream()
+                            .noneMatch(entry -> entry.id().equals(request.editOf())
+                                    && !entry.withdrawn()
+                                    && !entry.bodyUnavailable())) throw new AdmissionConflictException();
+        }
+        var read = receipts.indexLateRead(
+                identity,
+                () -> Objects.requireNonNull(transactions.execute(status -> {
+                    var owned = admission.ownedJob(identity);
+                    if (!isAdmitted(owned) || assignments.review(owned).kind() != ReviewKind.ITEM)
+                        throw new AdmissionConflictException();
+                    var cutoff = runs.find(owned.run())
+                            .filter(run -> run.getKind() == AgentRunKind.REVIEW_COMPOSE)
+                            .map(CompositionAdmissions::firstAdmission)
+                            .orElse(null);
+                    return composition.readForPreparation(
+                            owned,
+                            proof.forAttempt(
+                                    owned.getWorkspaceId(), owned.getReviewId(), owned.getId(), citationAttempt(owned)),
+                            cutoff);
+                })),
+                retained -> new AttemptCopyReceipts.LateCopies(retained.copies()));
+        var context = publish
+                ? read.withCopiedPeople(publicHistory.people(identity, request, () -> admission.ownedJob(identity)))
+                : read;
+        return transactions.execute(status -> {
+            ReviewJob job = admission.ownedJob(identity);
+            if (!isAdmitted(job) || assignments.review(job).kind() != ReviewKind.ITEM)
+                throw new AdmissionConflictException();
+            var rows = proof.forAttempt(job.getWorkspaceId(), job.getReviewId(), job.getId(), citationAttempt(job));
+            Set<UUID> resultIds = rows.stream().map(row -> row.id()).collect(Collectors.toSet());
+            var allowed = new HashSet<>(resultIds);
+            context.support().stream().map(row -> row.resultId()).forEach(allowed::add);
+            if (!allowed.containsAll(request.basisResultIds())) throw new AdmissionConflictException();
+            var anchors = projection.anchors(job, rows);
+            if (request.editOf() != null) {
+                var repaired = composition.repair(job, request, rows, context, anchors, publish);
+                jobs.saveAndFlush(job);
+                return repaired;
+            }
+            if (!publish) {
+                composition.check(
+                        job,
+                        request,
+                        rows,
+                        context,
+                        anchors,
+                        request.publicComposition() && assignments.publicReviewed(job));
+                return null;
+            }
+            var response = composition.prepare(
+                    job,
+                    request,
+                    rows,
+                    context,
+                    anchors,
+                    request.publicComposition() && assignments.publicReviewed(job));
+            jobs.saveAndFlush(job);
+            return response;
+        });
+    }
+
+    /** A review on the work that an earlier attempt prepared, with the admitted anchor of each of its notes. */
+    public record PreparedReview(
+            @Nullable String summary,
+            List<FeedbackCompositionTrace.Support> summaryBasis,
+            List<PreparedNote> notes,
+            List<FeedbackCompositionTrace.QuietDecision> withheld) {}
+
+    /** One placed note of a prepared review, at the citation it was composed on. */
+    public record PreparedNote(
+            String body, List<FeedbackCompositionTrace.Support> basedOn, ComposedFeedback.Anchor anchor) {}
+
+    /**
+     * The review on the work that an earlier attempt of the job prepared, for the private feedback composed after it.
+     * Each placed note is mapped back to the admitted citation it rests on. Empty when the review prepared none, or
+     * when its review on the work only records that it was not composed.
+     */
+    public Optional<PreparedReview> preparedReview(ReviewJob job) {
+        return Objects.requireNonNull(transactions.execute(status -> {
+            var stored = composition.preparedReviewOnWork(job).orElse(null);
+            if (stored == null) return Optional.<PreparedReview>empty();
+            var trace = stored.trace();
+            var rows = proof.forAttempt(job.getWorkspaceId(), job.getReviewId(), job.getId(), citationAttempt(job));
+            var anchorsAt = new HashMap<FeedbackAnchor, List<ComposedFeedback.Anchor>>();
+            projection
+                    .anchors(job, rows)
+                    .forEach((anchor, location) -> anchorsAt
+                            .computeIfAbsent(location, ignored -> new ArrayList<>())
+                            .add(anchor));
+            var notes = new ArrayList<PreparedNote>();
+            for (var note : stored.notes()) {
+                var support = support(trace, FeedbackCopyKind.LINE_NOTE, note.position());
+                var problems = support.stream()
+                        .map(FeedbackCompositionTrace.Support::problemId)
+                        .filter(Objects::nonNull)
+                        .collect(Collectors.toSet());
+                anchorsAt.getOrDefault(note.anchor(), List.of()).stream()
+                        .filter(anchor -> problems.contains(anchor.problemId()))
+                        .min(Comparator.comparingInt(ComposedFeedback.Anchor::citationIndex))
+                        .ifPresent(anchor -> notes.add(new PreparedNote(note.body(), support, anchor)));
+            }
+            var summaryBasis = support(trace, FeedbackCopyKind.SUMMARY, 0);
+            String summary = summaryBasis.isEmpty() ? null : stored.summary();
+            var withheld = trace.withheld().stream()
+                    .filter(decision -> !decision.reason().equals(FeedbackCompositionTrace.QuietDecision.NOT_COMPOSED))
+                    .toList();
+            if (summary == null && notes.isEmpty() && withheld.isEmpty()) return Optional.<PreparedReview>empty();
+            return Optional.of(new PreparedReview(summary, summaryBasis, notes, withheld));
+        }));
+    }
+
+    private static List<FeedbackCompositionTrace.Support> support(
+            FeedbackCompositionTrace trace, FeedbackCopyKind kind, int position) {
+        return trace.copies().stream()
+                .filter(copy -> copy.kind() == kind && copy.position() == position)
+                .findFirst()
+                .map(FeedbackCompositionTrace.CopySupport::basedOn)
+                .orElse(List.of());
+    }
+
+    public PublicFeedbackSnapshot publicFeedbackHistory(AdmissionIdentity identity) {
+        return publicHistory.read(identity, () -> admission.ownedJob(identity)).response();
+    }
+
+    /** The private feedback this review's attempts already prepared on its admitted results, per destination. */
+    public PrivateFeedbackProgress privateProgress(ReviewJob job) {
+        if (!isAdmitted(job) || assignments.review(job).kind() != ReviewKind.ITEM) return PrivateFeedbackProgress.NONE;
+        var admitted = proof.forAttempt(job.getWorkspaceId(), job.getReviewId(), job.getId(), citationAttempt(job));
+        return admitted.isEmpty() ? PrivateFeedbackProgress.NONE : composition.privateProgress(job, admitted);
     }
 
     static Instant firstAdmission(AgentRun run) {

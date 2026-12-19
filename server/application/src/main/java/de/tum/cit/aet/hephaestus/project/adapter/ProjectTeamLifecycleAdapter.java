@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.project.adapter;
 
-import de.tum.cit.aet.hephaestus.core.auth.spi.AccountAbsorptionContributor;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.AccountAbsorptionContributor;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.project.ProjectTeamMemberRepository;
 import de.tum.cit.aet.hephaestus.project.ProjectTeamRepository;

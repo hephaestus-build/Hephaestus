@@ -33,7 +33,7 @@ public class ReviewJobRetentionService {
     private final ReviewJobRepository jobRepository;
     private final AgentRuns runs;
     private final ReviewCompositionBasisRepository basisRepository;
-    private final WorkPlaceHandoffRepository handoffs;
+    private final HandoffExpiry handoffs;
     private final PracticeStagingStore staging;
     private final EvidenceFolderPersonDataCatalog evidenceCopies;
     private final AgentProperties agentProperties;
@@ -46,7 +46,7 @@ public class ReviewJobRetentionService {
     public ReviewJobRetentionService(
             ReviewJobRepository jobRepository,
             ReviewCompositionBasisRepository basisRepository,
-            WorkPlaceHandoffRepository handoffs,
+            HandoffExpiry handoffs,
             PracticeStagingStore staging,
             EvidenceFolderPersonDataCatalog evidenceCopies,
             AgentProperties agentProperties,
