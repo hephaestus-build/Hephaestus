@@ -11,8 +11,20 @@ public record HostCoverage(
         int reads,
         int truncatedReads,
         int failedReads,
-        List<ReadReceipt> receipts)
+        List<ReadReceipt> receipts,
+        @Nullable Boolean scopeRequired,
+        @Nullable DiffReviewScope scope)
         implements ResultCoverage {
+    public HostCoverage(
+            boolean complete,
+            @Nullable List<CoverageOmission> omitted,
+            int reads,
+            int truncatedReads,
+            int failedReads,
+            List<ReadReceipt> receipts) {
+        this(complete, omitted, reads, truncatedReads, failedReads, receipts, null, null);
+    }
+
     public HostCoverage {
         omitted = omitted == null ? null : List.copyOf(omitted);
         receipts = List.copyOf(receipts);

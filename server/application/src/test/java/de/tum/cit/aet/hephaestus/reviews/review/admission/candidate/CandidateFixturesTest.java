@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.reviews.spi.CandidateRefusal;
 import de.tum.cit.aet.hephaestus.reviews.spi.HostCoverage;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultCoverage;
 import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.io.IOException;
@@ -27,6 +28,21 @@ class CandidateFixturesTest extends BaseUnitTest {
 
     private static final ObjectMapper MAPPER = new ObjectMapper();
     private static final String FIXTURES = "practice-results/";
+
+    @Test
+    void shouldKeepTheScopeWhenCompleteReceiptsCoverEveryRange() throws IOException {
+        var candidate = fixture("scoped-met.json");
+        var coverage = CandidateParser.parse(candidate).coverage();
+        var stored = MAPPER.valueToTree(coverage);
+        assertThat(stored).isEqualTo(candidate.path("coverage"));
+        assertThat(ResultCoverage.stored(MAPPER, stored)).isEqualTo(coverage);
+
+        var receipt = (ObjectNode) candidate.path("coverage").path("receipts").get(0);
+        receipt.put("status", "TRUNCATED");
+        assertRefused(candidate, CandidateRefusal.COVERAGE_INCONSISTENT);
+        receipt.put("status", "COMPLETE").put("version", "another-patch");
+        assertRefused(candidate, CandidateRefusal.COVERAGE_INCONSISTENT);
+    }
 
     @Test
     void shouldRequireTheFindingOrQuestionThatJustifiesTheOutcome() {

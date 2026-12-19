@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import de.tum.cit.aet.hephaestus.reviews.spi.CitationProof;
 import de.tum.cit.aet.hephaestus.reviews.spi.CoverageOmission;
+import de.tum.cit.aet.hephaestus.reviews.spi.DiffReviewScope;
 import de.tum.cit.aet.hephaestus.reviews.spi.DutyBasis;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
 import de.tum.cit.aet.hephaestus.reviews.spi.HostCoverage;
@@ -108,7 +109,9 @@ final class CandidateWireMapper {
             @JsonProperty(required = true) int reads,
             @JsonProperty(required = true) int truncatedReads,
             @JsonProperty(required = true) int failedReads,
-            @JsonProperty(required = true) List<ReadReceipt> receipts) {}
+            @JsonProperty(required = true) List<ReadReceipt> receipts,
+            @Nullable Boolean scopeRequired,
+            @Nullable DiffReviewScope scope) {}
 
     private record OmissionFields(
             @JsonProperty(required = true) String what,

@@ -48,6 +48,7 @@ import {
 import { assessmentCacheExtension } from "./pi-assessment-cache.ts";
 import { CHANGE_ROOT, pinnedCheckout, readChange, safeRepositoryPath } from "./pi-change.ts";
 import { type DiagnosticValue, diagnose, errorKind, ms } from "./pi-diagnostics.ts";
+import { callsNeeded, indexDiff, readCalls, SCOPE_TOOL } from "./pi-diff-scope.ts";
 import { errorText, HostCheckError, type VerificationStep } from "./pi-error-text.ts";
 import { waitForGateway } from "./pi-gateway-wait.ts";
 import {
@@ -57,6 +58,7 @@ import {
 	roomForSession,
 	SessionPace,
 } from "./pi-session-pace.ts";
+import { rangeLines } from "./work/practice-scripts/lib/core/read-ranges.ts";
 
 import {
 	type DeclaredSources,
@@ -191,6 +193,7 @@ import {
 	type Problem,
 	type Citation,
 	type Coverage,
+	DIFF_PATCH,
 	type PracticeInputs,
 	isDecimalId,
 	type ReadReceipt,
@@ -386,9 +389,12 @@ interface Validated {
 
 /** The evidence check refused a result for evidence that this session has not read yet; a read can answer it. */
 class UnreadEvidenceError extends RefusalError {
-	constructor(message: string) {
+	readonly unreadScopeLines: number;
+
+	constructor(message: string, unreadScopeLines = 0) {
 		super(message);
 		this.name = "UnreadEvidenceError";
+		this.unreadScopeLines = unreadScopeLines;
 	}
 }
 
@@ -449,11 +455,13 @@ function incompleteCoverageText(coverage: Coverage, reads: SessionReads, scan: b
 	} else if (!scan) {
 		repair = reads.repair(targets);
 	}
+	const retry = coverage.scope
+		? "Read every required range before submitting MET again."
+		: "Submit a MET result again only after every named source is read to its last line.";
 	return (
 		`a MET result needs complete coverage of its required and cited sources: ${omissions.map((omission) => `${omission.what}: ${omission.count}`).join("; ")}. ` +
 		`${repair || "Read the captured sources needed by the criterion to their last line."} ` +
-		"Submit a MET result again only after every named source is read to its last line. " +
-		"A required source that remains unavailable produces no result."
+		`${retry} A required source that remains unavailable produces no result.`
 	);
 }
 
@@ -564,6 +572,7 @@ type Recorded =
 			filled: string[];
 	  })
 	| { kind: "duplicate"; slug: string }
+	| { kind: "too-large"; slug: string }
 	| {
 			kind: "refused";
 			slug: string;
@@ -609,6 +618,7 @@ export interface ActiveReview {
 	domainReads: Receipts;
 	/** The tool that every call of this review's session must use; a question session answers only with its tool. */
 	forcedTool?: string;
+	scopeRefused?: boolean;
 }
 
 interface SubmitResultDetails {
@@ -1528,6 +1538,7 @@ async function runReview(): Promise<void> {
 					briefOnly
 						? `the answer cites a file that the brief does not show whole. ${CITE_THE_BRIEF}`
 						: incompleteCoverageText(coverage, reads, scan),
+					coverage.scope ? rangeLines(reads.remaining(DIFF_PATCH) ?? []) : 0,
 				);
 			}
 			throw new Error(`${parsed.reasonCode}: ${parsed.message}`);
@@ -2072,6 +2083,7 @@ async function runReview(): Promise<void> {
 					}
 					return [proof?.stagedPath ?? sourcePath];
 				});
+				review.reads.requireCitedChanges(citations);
 				return review.reads.coverage(review.reader, review.domainReads, citedPaths);
 			},
 			review.reads,
@@ -2150,6 +2162,14 @@ async function runReview(): Promise<void> {
 				const unfinished = { reason: "host_check_failed", step: error.step } as const;
 				hostCheckFailures.set(slug, unfinished.reason);
 				return { kind: "refused", slug, reason: error.message, unfinished };
+			}
+			if (error instanceof UnreadEvidenceError && error.unreadScopeLines > 0) {
+				const turn = sessionState().currentTurn;
+				const left = turn === null ? 0 : turn.budget.modelCalls - turn.calls;
+				if (review.scopeRefused === true || readCalls(error.unreadScopeLines) + 1 > left) {
+					return { kind: "too-large", slug };
+				}
+				review.scopeRefused = true;
 			}
 			countRefusal(slug);
 			const reason = errorText(error);
@@ -2347,9 +2367,10 @@ async function runReview(): Promise<void> {
 	async function endWithoutResult(
 		review: ActiveReview,
 		toolCallId: string,
+		ending: "budget" | "too-large" = "budget",
 	): Promise<AgentToolResult<SubmitResultDetails>> {
 		const { slug } = review;
-		if (sessionState().currentTurn?.askedToRecord !== true) {
+		if (ending === "budget" && sessionState().currentTurn?.askedToRecord !== true) {
 			const reason = `${NO_RESULT} is only for a review that has no work left for reading. Read what the criterion depends on, then submit the outcome that it supports`;
 			countRefusal(slug);
 			logRefusal(slug, reason);
@@ -2362,8 +2383,8 @@ async function runReview(): Promise<void> {
 			logRefusal(slug, reason);
 			return refusal(toolCallId, `${slug}: refused — ${reason}.`);
 		}
-		blockedPractices.set(slug, "budget");
-		diagnose("practice.not_reached", { practice: practiceAt(slug), reason: "budget" });
+		blockedPractices.set(slug, ending);
+		diagnose("practice.not_reached", { practice: practiceAt(slug), reason: ending });
 		return {
 			content: [{ type: "text", text: `${slug}: the review ends without a result.` }],
 			details: { inserted: 0, revised: 0, duplicates: 0, refused: 0 },
@@ -2388,6 +2409,9 @@ async function runReview(): Promise<void> {
 				return endWithoutResult(review, toolCallId);
 			}
 			const outcome = await record(params);
+			if (outcome.kind === "too-large") {
+				return endWithoutResult(review, toolCallId, "too-large");
+			}
 			const stored = outcome.kind === "stored" || outcome.kind === "revised" ? 1 : 0;
 			if (outcome.kind === "refused") {
 				logRefusal(outcome.slug, outcome.reason, outcome.unfinished);
@@ -3109,14 +3133,20 @@ ${example.map((result) => `\`\`\`json\n${JSON.stringify(result, null, 1)}\n\`\`\
 		brief: string,
 		prepared: string,
 	): string {
-		const illustrations = sessionState().openingInContext ? "" : `\n\n${RESULT_EXAMPLE}`;
+		const state = sessionState();
+		const illustrations = state.openingInContext ? "" : `\n\n${RESULT_EXAMPLE}`;
+		const budget = state.currentTurn?.budget ?? PER_PRACTICE_WORK;
+		const calls =
+			state.activeReview?.forcedTool === SCOPE_TOOL
+				? `The limit is ${budget.modelCalls} model calls. scope_review sets the total for the selected lines, including the scope call.`
+				: callBudgetText(budget);
 		return `${openingIfNeeded(brief)}${heading}
 
 ${assignmentText(assignedInputs.get(slug))}${criteriaOf([slug])}${illustrations}${preparedSectionOf(slug, prepared)}
 
 Submit one result for ${slug} with submit_result: the outcome its criterion above decides through its applicability, Judge and Defer, as the evidence supports it, DOES_NOT_APPLY and COULD_NOT_DETERMINE included. What the brief shows is yours to quote; read more when the criterion needs evidence beyond it. This session submits only this practice's result. For several NOT_MET problems, optionally use upsert_problem with a stable key for each full problem body; remove_problem retracts a draft. Then submit_result selects the ordered problemKeys instead of inline problems. Nothing is admitted until the complete result passes server admission.
 
-${callBudgetText(PER_PRACTICE_WORK)}`;
+${calls}`;
 	}
 
 	async function main() {
@@ -3350,6 +3380,11 @@ ${callBudgetText(PER_PRACTICE_WORK)}`;
 		const allSlugs = loadPracticeSlugs();
 		practiceCoverageLedger = new PracticeCoverageLedger(PRACTICE_COVERAGE_PATH, allSlugs);
 		persistRecordedNotes();
+		const patch = nodePath.resolve(CWD, DIFF_PATCH);
+		const diff =
+			availableSourceKinds.has(DIFF_SOURCE) && existsSync(patch)
+				? indexDiff(readFileSync(patch, "utf8"))
+				: undefined;
 		// One brief for each declared set and kind of session: practices that share both share its bytes.
 		const briefs = new Map<string, ReturnType<typeof buildBrief>>();
 		function briefOf(slug: string): ReturnType<typeof buildBrief> {
@@ -3368,6 +3403,10 @@ ${callBudgetText(PER_PRACTICE_WORK)}`;
 				},
 				{
 					declared,
+					scopeDiff:
+						!asksQuestions &&
+						diff !== undefined &&
+						callsNeeded(diff.lines) > PER_PRACTICE_WORK.modelCalls,
 					fileKinds: sourceFileSources,
 					available: availableSourceKinds,
 					...(asksQuestions ? { briefOnly: { partialKinds: partialSourceKinds } } : {}),
@@ -3434,10 +3473,14 @@ ${callBudgetText(PER_PRACTICE_WORK)}`;
 				declaredSourcesExtension(declaredSourcesOf(practice), CWD),
 				(pi: ToolCallHook) => {
 					pi.on("tool_call", (event) => {
-						const reason = refusedWhileRecording(
-							event.toolName,
-							scope.activeReview?.recordOnly === true,
-						);
+						const choosing = scope.activeReview?.forcedTool === SCOPE_TOOL;
+						const reason =
+							choosing && event.toolName !== SCOPE_TOOL
+								? "Call scope_review first. No other tool can run until the host accepts the scope."
+								: refusedWhileRecording(
+										event.toolName,
+										!choosing && scope.activeReview?.recordOnly === true,
+									);
 						if (reason !== undefined) {
 							// The host refused this read; nothing about its source failed.
 							scope.activeReview?.reads.forget(event.toolCallId);
@@ -3632,6 +3675,7 @@ ${callBudgetText(PER_PRACTICE_WORK)}`;
 				proxy: { url: LLM_PROXY_URL, token: LLM_PROXY_TOKEN, claim: LLM_PROXY_CLAIM },
 				practiceIndex,
 				evidenceSources,
+				diff,
 				sourceFileSources,
 				completeSourceKinds,
 				capturedTexts,

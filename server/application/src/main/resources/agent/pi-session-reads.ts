@@ -5,12 +5,16 @@ import type { AgentSessionEvent } from "@earendil-works/pi-coding-agent";
 
 import { bashRead, bashReadRanges } from "./pi-bash-reads.ts";
 
+import type { DiffIndex } from "./pi-diff-scope.ts";
 import type { CitableText } from "./pi-folder-index.ts";
 import type { BriefSource } from "./pi-review-brief.ts";
-import { TREE_SOURCE } from "./work/practice-scripts/kits/scm/sources.ts";
+import { DIFF_SOURCE, TREE_SOURCE } from "./work/practice-scripts/kits/scm/sources.ts";
 import {
 	CANDIDATE_LIMITS,
 	type Coverage,
+	DIFF_PATCH,
+	type DiffReviewScope,
+	type Citation,
 	type Omission,
 	type ReadReceipt,
 	searchedPattern,
@@ -65,6 +69,7 @@ export class SessionReads {
 	readonly cutSearches: string[] = [];
 	readonly failed: string[] = [];
 	readonly unknown: string[] = [];
+	#diff?: { index: DiffIndex; scope?: DiffReviewScope };
 	readonly #required = new Set<string>();
 	readonly #supplied = new Set<string>();
 	readonly pending = new Map<string, unknown>();
@@ -143,6 +148,50 @@ export class SessionReads {
 				this.#observedContent.add(key);
 			}
 		}
+	}
+
+	requireScope(index: DiffIndex): void {
+		this.#diff = { index };
+	}
+
+	setScope(scope: DiffReviewScope): void {
+		if (!this.#diff || this.#diff.scope) {
+			throw new Error("The review is not waiting for a scope.");
+		}
+		this.#diff.scope = scope;
+		this.#required.add(DIFF_PATCH);
+		this.ranges.expect(DIFF_PATCH, scope.ranges);
+	}
+
+	/** Recompute citation requirements on each attempt. A revised result can drop a citation. */
+	requireCitedChanges(citations: readonly Citation[]): void {
+		if (!this.#diff?.scope) {
+			return;
+		}
+		const { index, scope } = this.#diff;
+		const required = [...scope.ranges];
+		for (const citation of citations) {
+			if (citation.sourceKind !== DIFF_SOURCE) {
+				continue;
+			}
+			const file = index.files.get(citation.path);
+			if (!file) {
+				required.push({ start: 1, end: index.lines });
+				continue;
+			}
+			const included = scope.ranges.some((r) => r.start <= file.end && r.end >= file.start);
+			if (!included) {
+				required.push(file);
+				continue;
+			}
+			const cited = file.hunks.filter((h) => {
+				const [start, count] =
+					citation.side === "OLD" ? [h.oldStart, h.oldCount] : [h.newStart, h.newCount];
+				return start <= citation.endLine && start + count > citation.startLine;
+			});
+			required.push(...(cited.length > 0 ? cited : [file]));
+		}
+		this.ranges.expect(DIFF_PATCH, required);
 	}
 
 	#key(target: string): string {
@@ -537,12 +586,29 @@ export class SessionReads {
 				reason: "unavailable",
 			});
 		}
+		const scope = this.#diff?.scope;
+		const patchReceipts: ReadReceipt[] =
+			scope === undefined
+				? []
+				: this.ranges.observed(DIFF_PATCH).map(({ start, end }) => ({
+						sourceKind: DIFF_SOURCE,
+						sourcePath: DIFF_PATCH,
+						path: DIFF_PATCH,
+						version: scope.version,
+						status: "COMPLETE",
+						startLine: start,
+						endLine: end,
+					}));
 		const receipts = {
+			...(this.#diff && { scopeRequired: true }),
+			...(scope && { scope }),
 			source: "host" as const,
 			reads: this.reads + domainReads.reads,
 			truncatedReads: truncated.length + domainReads.truncatedReads,
 			failedReads: failed.length + domainReads.failedReads,
-			receipts: reader?.readReceipts ?? this.treeReceipts(),
+			receipts:
+				reader?.readReceipts ??
+				[...patchReceipts, ...this.treeReceipts()].slice(0, CANDIDATE_LIMITS.receipts),
 		};
 		const [first, ...rest] = omitted;
 		return first === undefined

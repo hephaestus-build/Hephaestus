@@ -50,12 +50,17 @@ Each one explains a review that starts late, is refused, or stops early.
 | Setting | Fixed value |
 | --- | --- |
 | Reviews that one person can request by hand | 5 for each workspace in one hour |
-| Model calls for each practice | 36 |
+| Maximum model calls for each practice | 36 |
 | Output tokens for each practice | 48,000 |
 | Input tokens for each practice | 342,000 |
 | Model use of one review attempt | Twice the sum of its practices' budgets. Past it, the model proxy refuses the next call with `403`. |
 | Attempts of a review after a retryable failure | 5 |
 | Time from submission that a review waits through a provider outage or rate limit, without spending a retry | 2 hours (`hephaestus.agent.capacity.model-outage-window`). After it, the review closes as Partial with Provider unavailable. |
+
+For a practice that reads a diff, the runner sets the call budget from the size of the change.
+If the full diff needs more calls than the limit, the session selects the files or hunks that the practice concerns.
+The runner then sets the budget from that selection.
+The [coverage rules](../contributor/practice-review-pipeline.mdx#scripts-and-coverage) give the calculation.
 
 Input tokens count what each of the practice's model calls reads anew: its uncached prompt and its cache writes.
 A cache read of a prompt that an earlier call already sent does not count. So a practice that rereads large files spends the budget, and a practice that makes many calls over the same opening does not.
@@ -67,6 +72,7 @@ One large call can spend the rest of a budget before this request.
 
 If the review confirmed no problem and what it did not read could change the outcome, it records no result.
 It then ends as `NOT_REACHED` with reason `BUDGET`, as does a practice that spends its budget with no result.
+If the runner stops a Met attempt because the selected lines remain unread, the script report gives the reason `too-large`.
 The other practices continue.
 
 The timeout of the workspace's **Practice reviews** model assignment limits the whole review run.

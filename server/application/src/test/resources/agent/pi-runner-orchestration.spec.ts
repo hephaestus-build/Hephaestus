@@ -808,7 +808,60 @@ if (scenario !== undefined && scenario !== "") {
 								`native-choice:${sessionNumber}:${requests}:${submissionRequired ? "submit_result" : "free"}`,
 							);
 						}
-						if (scenario.startsWith("scope-native-problem-")) {
+						if (scenario.startsWith("scope-native-diff-")) {
+							const payload = {
+								tools: ["scope_review", "submit_result"].map((name) => ({
+									type: "function",
+									function: { name },
+								})),
+							};
+							const transformed: unknown =
+								(await streamOptions?.onPayload?.(payload, streamModel)) ?? payload;
+							if (requests === 1) {
+								assert.ok(isRecord(transformed));
+								record(`forced:${JSON.stringify(transformed.tool_choice)}`);
+								record(`opening:${JSON.stringify(context.messages).includes("unrelated")}`);
+							}
+							const id = String(requests);
+							const select = (path: string, hunks?: number[]) =>
+								modelToolCall("scope_review", id, {
+									entries: [{ path, ...(hunks && { hunks }) }],
+									leftOut: "Other hunks do not affect authentication.",
+								});
+							const read = (offset: number, limit: number) =>
+								modelToolCall("read", id, { path: "work/change/diff.patch", offset, limit });
+							const submit = submitCall(id, met("Checked the change"));
+							if (scenario === "scope-native-diff-review") {
+								const repair = sessionNumber === 1;
+								content.push(
+									[
+										read(4, 2),
+										modelToolCall("scope_review", id, { entries: [], leftOut: "Nothing applies." }),
+										select("unknown"),
+										select("data", [9]),
+										repair ? select("src/Auth.java", [1]) : select("tests.java"),
+										repair ? read(4, 1) : read(11, 2),
+										submit,
+										repair ? read(5, 1) : read(1, 7),
+										submit,
+									][requests - 1] ?? submit,
+								);
+							} else if (scenario === "scope-native-diff-large") {
+								content.push(
+									requests === 1 ? select(sessionNumber === 1 ? "data" : "src/Auth.java") : submit,
+								);
+							} else {
+								const { problems, ...result } = notMet("Draft survives");
+								content.push(
+									[
+										select("data"),
+										modelToolCall("upsert_problem", id, { ...problems[0], key: "draft" }),
+										submit,
+										submitCall(id, { ...result, problemKeys: ["draft"] }),
+									][requests - 1] ?? submit,
+								);
+							}
+						} else if (scenario.startsWith("scope-native-problem-")) {
 							const candidate = notMet(`Drafted ${slug}`);
 							const original = candidate.problems[0];
 							assert.ok(original);
@@ -1293,6 +1346,9 @@ if (scenario !== undefined && scenario !== "") {
 					};
 					let nudged = false;
 					opened.session.subscribe((event) => {
+						if (scenario.startsWith("scope-native-diff-") && event.type === "tool_execution_end") {
+							record(`diff-reply:${sessionNumber}:${JSON.stringify(event.result)}`);
+						}
 						if (
 							scenario.startsWith("scope-native-problem-") &&
 							event.type === "tool_execution_end"
@@ -1323,6 +1379,7 @@ if (scenario !== undefined && scenario !== "") {
 							scenario !== "scope-native-schema-cap" &&
 							scenario !== "scope-native-evidence-correction" &&
 							scenario !== "scope-native-evidence-cap" &&
+							!scenario.startsWith("scope-native-diff-") &&
 							!scenario.startsWith("scope-native-problem-")
 						) {
 							nudged = true;
@@ -2632,6 +2689,9 @@ if (scenario !== undefined && scenario !== "") {
 		"scope-native-search-repair",
 		"scope-native-never-corrects",
 		"scope-native-refused-twice",
+		"scope-native-diff-review",
+		"scope-native-diff-large",
+		"scope-native-diff-drafts",
 		"scope-native-read-between",
 		"scope-native-provider-error",
 		"scope-native-provider-error-at-limit",
@@ -2728,6 +2788,11 @@ if (scenario !== undefined && scenario !== "") {
 					"native review that only reads after a refused result ends at its call budget, and its sibling goes on",
 				"scope-native-refused-twice":
 					"native review whose result is refused twice near its limit must submit with its last call, and records",
+				"scope-native-diff-review":
+					"a scoped diff requires the chosen hunks and any other file cited",
+				"scope-native-diff-large":
+					"a scoped diff that cannot be read ends too-large without another refusal",
+				"scope-native-diff-drafts": "a scoped diff too large for Met keeps drafted problems",
 				"scope-native-read-between":
 					"native review that reads more after each refusal may send the same result until it is complete",
 				"scope-native-provider-error":
@@ -2883,6 +2948,17 @@ if (scenario !== undefined && scenario !== "") {
 						writeFileSync(
 							changePath,
 							readFileSync(changePath, "utf8") + " unchanged context\n".repeat(4000),
+						);
+					}
+					if (stage.startsWith("scope-native-diff-")) {
+						appendFileSync(
+							nodePath.join(cwd, "work/change/diff.patch"),
+							[
+								"@@ -20,0 +20,1 @@ unrelated\n[L20] +other();\n",
+								"diff --git a/tests.java b/tests.java\n--- a/tests.java\n+++ b/tests.java\n@@ -1,0 +1,1 @@ tests\n[L1] +test();\n",
+								"diff --git a/data b/data\n--- a/data\n+++ b/data\n@@ -1,0 +1,2700 @@ data\n",
+								Array.from({ length: 2700 }, (_, i) => `[L${i + 1}] +data\n`).join(""),
+							].join(""),
 						);
 					}
 					if (stage === "replacement-witness" || stage === "comment-undecided") {
@@ -3158,7 +3234,13 @@ export default definePracticeScript({
 										["scope-native-submission-repair", "12"],
 										["scope-native-search-repair", "12"],
 										["scope-native-read-correction", "12"],
-										["scope-native-read-between", "12"],
+										["scope-native-read-between", "36"],
+										["scope-native-unread-change", "36"],
+										["met-coverage", "36"],
+										["met-coverage-repair", "36"],
+										["scope-native-diff-review", "16"],
+										["scope-native-diff-large", "12"],
+										["scope-native-diff-drafts", "12"],
 									]).get(stage) ?? "6",
 								PI_PRACTICE_OUTPUT_TOKENS: "24000",
 								PI_PRACTICE_INPUT_TOKENS:
@@ -3301,6 +3383,76 @@ export default definePracticeScript({
 						(event) => event.startsWith("create:session") && event.endsWith(",submit_result"),
 					);
 					switch (stage) {
+						case "scope-native-diff-review": {
+							assert.equal(child.status, 0, child.stderr);
+							assert.ok(
+								events.includes('forced:{"type":"function","function":{"name":"scope_review"}}'),
+								events.join("\n"),
+							);
+							assert.ok(events.includes("opening:true"));
+							const replies = events
+								.filter((event) => event.startsWith("diff-reply:1:"))
+								.join("\n");
+							assert.match(replies, /Call scope_review first/u);
+							assert.match(replies, /too_small|at least 1|>=1/u);
+							assert.match(replies, /Unknown path/u);
+							assert.match(replies, /Unknown hunk/u);
+							assert.match(replies, /12 model calls in total/u);
+							assert.match(replies, /needs complete coverage.*offset.*5/u);
+							assert.match(
+								events.filter((event) => event.startsWith("diff-reply:2:")).join("\n"),
+								/needs complete coverage.*offset.*1.*limit.*7/u,
+							);
+							assert.match(child.stderr, /practice.scope .*scope_lines=2 .*call_budget=12/u);
+							const candidates = candidatesIn(nodePath.join(cwd, "out/result.json"));
+							const candidate = candidates.get("test-practice");
+							assert.equal(candidate?.outcome, "MET");
+							const proof = recordOf(candidate.coverage);
+							assert.equal(proof.scopeRequired, true);
+							assert.deepEqual(recordOf(proof.scope).ranges, [{ start: 4, end: 5 }]);
+							assert.deepEqual(recordOf(proof.scope).excludedPaths, ["tests.java", "data"]);
+							assert.deepEqual(
+								listOf(proof.receipts)
+									.map(recordOf)
+									.map((r) => [r.status, r.startLine, r.endLine]),
+								[["COMPLETE", 4, 5]],
+							);
+							assert.equal(candidates.get("second-practice")?.outcome, "MET");
+							break;
+						}
+						case "scope-native-diff-large": {
+							const replies = events
+								.filter((event) => event.startsWith("diff-reply:1:"))
+								.join("\n");
+							assert.equal(
+								replies.match(
+									/all 2701 scoped lines read. About 1400 fit. You can still record confirmed problems/gu,
+								)?.length,
+								1,
+								replies,
+							);
+							assert.doesNotMatch(replies, /needs complete coverage/u);
+							assert.equal(
+								events.filter(
+									(event) =>
+										event.startsWith("diff-reply:2:") && event.includes("needs complete coverage"),
+								).length,
+								1,
+							);
+							assert.match(child.stderr, /practice.not_reached .*reason=too-large/u);
+							for (const entry of executions.values()) {
+								assert.equal(entry.stopReason, "too-large", child.stderr);
+							}
+							reached({ "test-practice": "NOT_REACHED", "second-practice": "NOT_REACHED" });
+							break;
+						}
+						case "scope-native-diff-drafts": {
+							assert.match(events.join("\n"), /would drop the 1 problem draft/u);
+							const candidates = candidatesIn(nodePath.join(cwd, "out/result.json"));
+							assert.equal(candidates.get("test-practice")?.outcome, "NOT_MET");
+							assert.equal(recordOf(candidates.get("test-practice")?.coverage).complete, false);
+							break;
+						}
 						case "scope-native-problem-compaction": {
 							assert.equal(child.status, 0, child.stderr);
 							const candidates = candidatesIn(nodePath.join(cwd, "out/result.json"));
@@ -4643,6 +4795,11 @@ for (const item of nullableCases) {
 								events.find((event) => event.startsWith("met-notes:")) ?? "",
 								/Nothing recorded yet/u,
 							);
+							assert.match(
+								readFileSync(nodePath.join(cwd, "prompt-1.md"), "utf8"),
+								/You have 26 model calls/u,
+							);
+							assert.ok(!events.some((event) => event.includes("scope_review")));
 							if (stage === "met-coverage-repair") {
 								assert.match(
 									events.find((event) => event.startsWith("met-repaired:")) ?? "",

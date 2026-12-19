@@ -5,6 +5,7 @@ import static de.tum.cit.aet.hephaestus.reviews.review.admission.candidate.Candi
 
 import de.tum.cit.aet.hephaestus.reviews.spi.CandidateRefusal;
 import de.tum.cit.aet.hephaestus.reviews.spi.ClaimBasis;
+import de.tum.cit.aet.hephaestus.reviews.spi.DiffReviewScope;
 import de.tum.cit.aet.hephaestus.reviews.spi.DutyBasis;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
 import de.tum.cit.aet.hephaestus.reviews.spi.HostCoverage;
@@ -200,7 +201,8 @@ public final class CandidateParser {
             throw refuse(CandidateRefusal.RESULT_CITATIONS_REQUIRED, "a " + outcome + " result cites what it rests on");
         }
         boolean complete = switch (coverage) {
-            case HostCoverage host -> host.complete();
+            case HostCoverage host ->
+                host.complete() && (!Boolean.TRUE.equals(host.scopeRequired()) || host.scope() != null);
         };
         if (outcome == ResultOutcome.MET && !complete) {
             throw refuse(CandidateRefusal.MET_COVERAGE_INCOMPLETE, "a MET result needs complete coverage");
@@ -265,9 +267,53 @@ public final class CandidateParser {
         boolean omits = host.omitted() != null && !host.omitted().isEmpty();
         if (complete && (host.truncatedReads() > 0 || host.failedReads() > 0))
             return "complete host coverage cannot have truncated or failed reads";
+        var scope = host.scope();
+        if (scope != null) {
+            if (!consistent(scope)) return "review scope counts disagree with its ranges or paths";
+            if (complete && !covered(host, scope))
+                return "complete coverage needs read receipts for every review scope range";
+        }
         return complete == omits
                 ? (complete ? "complete coverage lists no omission" : "incomplete coverage lists what it omitted")
                 : null;
+    }
+
+    private static boolean consistent(DiffReviewScope scope) {
+        int lines = 0;
+        int previous = 0;
+        for (var range : scope.ranges()) {
+            if (range.start() <= previous
+                    || range.end() < range.start()
+                    || range.end() > scope.linesIn() + scope.linesOut()) return false;
+            lines += range.end() - range.start() + 1;
+            previous = range.end();
+        }
+        return lines == scope.linesIn() && scope.excludedPaths().size() <= scope.filesOut();
+    }
+
+    private static boolean covered(HostCoverage host, DiffReviewScope scope) {
+        var reads = host.receipts().stream()
+                .filter(r -> r.status() == ReadReceiptStatus.COMPLETE
+                        && r.sourceKind().value().equals("scm.pull-request.diff")
+                        && r.path().equals("work/change/diff.patch")
+                        && r.sourcePath().equals(r.path())
+                        && r.version().equals(scope.version())
+                        && r.startLine() != null
+                        && r.endLine() != null)
+                .map(r -> new DiffReviewScope.Range(
+                        Objects.requireNonNull(r.startLine()), Objects.requireNonNull(r.endLine())))
+                .sorted(Comparator.comparingInt(DiffReviewScope.Range::start))
+                .toList();
+        for (var range : scope.ranges()) {
+            int through = range.start() - 1;
+            for (var read : reads) {
+                if (read.start() > through + 1) break;
+                through = Math.max(through, read.end());
+                if (through >= range.end()) break;
+            }
+            if (through < range.end()) return false;
+        }
+        return true;
     }
 
     private static List<Integer> basisIndices(ClaimBasis basis) {
