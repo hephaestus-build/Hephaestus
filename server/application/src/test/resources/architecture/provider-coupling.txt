@@ -109,10 +109,9 @@ de/tum/cit/aet/hephaestus/connections/integration/core/connection/ConnectionPurg
 de/tum/cit/aet/hephaestus/connections/integration/core/connection/ConnectionPurgeContributor.java GITLAB x1
 de/tum/cit/aet/hephaestus/connections/integration/core/connection/ConnectionPurgeContributor.java OUTLINE x1
 de/tum/cit/aet/hephaestus/connections/integration/core/connection/ConnectionPurgeContributor.java SLACK x1
-de/tum/cit/aet/hephaestus/connections/integration/core/connection/ConnectionRepository.java GITHUB x4
-de/tum/cit/aet/hephaestus/connections/integration/core/connection/ConnectionRepository.java GITLAB x3
+de/tum/cit/aet/hephaestus/connections/integration/core/connection/ConnectionRepository.java GITHUB x3
+de/tum/cit/aet/hephaestus/connections/integration/core/connection/ConnectionRepository.java GITLAB x2
 de/tum/cit/aet/hephaestus/connections/integration/core/connection/ConnectionRepository.java OUTLINE x2
-de/tum/cit/aet/hephaestus/connections/integration/core/connection/ConnectionRepository.java SLACK x1
 de/tum/cit/aet/hephaestus/connections/integration/core/connection/ConnectionService.java GITHUB x6
 de/tum/cit/aet/hephaestus/connections/integration/core/connection/ConnectionService.java GITLAB x5
 de/tum/cit/aet/hephaestus/connections/integration/core/connection/ConnectionService.java OUTLINE x1
