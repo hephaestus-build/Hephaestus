@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.mentor.spi;
+package de.tum.cit.aet.hephaestus.agentruns.run.personal;
 
 import java.util.UUID;
 

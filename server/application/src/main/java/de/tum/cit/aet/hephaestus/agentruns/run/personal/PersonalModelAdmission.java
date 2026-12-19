@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.mentor.spi;
+package de.tum.cit.aet.hephaestus.agentruns.run.personal;
 
 import java.math.BigDecimal;
 import java.util.UUID;
@@ -6,7 +6,7 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * Whether an account's personal conversation, which has no workspace, may run on the instance's personal model and be
- * paid from its personal purse. The agent module implements it. Readiness and admission share one ordered rule set:
+ * paid from its personal purse. AI Models implements it. Readiness and admission share one ordered rule set:
  * the account, then the AI choice and its confirmed personal scope, then both caps, then an eligible model within the
  * choice.
  */

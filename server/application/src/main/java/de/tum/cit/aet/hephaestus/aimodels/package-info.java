@@ -21,6 +21,7 @@
             "agentruns::proxy",
             "agentruns::run-call",
             "agentruns::run-model",
+            "agentruns::run-personal",
             "agentruns::spi",
             "core",
             "core::auth-spi",

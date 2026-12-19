@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.mentor.spi;
+package de.tum.cit.aet.hephaestus.agentruns.run.personal;
 
 /** Where an account stands for personal conversations, in the order admission checks it. */
 public enum PersonalReadiness {

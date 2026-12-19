@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.mentor.spi;
+package de.tum.cit.aet.hephaestus.agentruns.run.personal;
 
 /** Whether a personal attempt may publish its result. */
 public enum PersonalResultAuthority {

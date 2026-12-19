@@ -33,6 +33,7 @@
             "agentruns::proxy",
             "agentruns::run-call",
             "agentruns::run-model",
+            "agentruns::run-personal",
             "agentruns::spi",
             "delivery::spi",
             "practices::spi",
