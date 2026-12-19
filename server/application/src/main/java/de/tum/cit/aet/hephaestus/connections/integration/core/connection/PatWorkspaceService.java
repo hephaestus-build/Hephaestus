@@ -228,7 +228,8 @@ public class PatWorkspaceService {
                             workspaceSlug,
                             displayName,
                             accountLogin,
-                            accountType,
+                            // resolveAccountId read this namespace as a group, so the request does not decide its type.
+                            AccountType.ORG,
                             selected == null ? RepositorySelection.ALL : RepositorySelection.SELECTED,
                             selected == null
                                     ? List.of()

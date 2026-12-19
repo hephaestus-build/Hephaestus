@@ -252,6 +252,34 @@ class PatWorkspaceServiceTest extends BaseUnitTest {
                                 new MonitoredRepository(6L, "my-group/six"))));
     }
 
+    /** #6184: the request's type made a verified group a personal namespace. */
+    @Test
+    void shouldStoreAVerifiedGitLabGroupAsAnOrganizationWhateverTheRequestSays() {
+        when(gitLabVerifier.kind()).thenReturn(IntegrationKind.GITLAB);
+        when(gitLabVerifier.resolveAccountId("glpat-test", GITLAB, "my-group")).thenReturn(42L);
+        when(gitLabWorkspaceInstance.require(GITLAB)).thenReturn(GITLAB);
+        when(transactionManager.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
+        Workspace workspace = TestEntities.workspace(13L, "gitlab-group");
+        when(workspaceCreation.create(any(), any())).thenReturn(new Created(13L, workspace));
+
+        service.createWorkspace(
+                new CreateWorkspaceRequestDTO(
+                        "gitlab-group",
+                        "gitlab-group",
+                        "my-group",
+                        AccountType.USER,
+                        IntegrationKind.GITLAB,
+                        "glpat-test",
+                        GITLAB,
+                        null,
+                        null),
+                3L);
+
+        ArgumentCaptor<NewWorkspace> created = ArgumentCaptor.forClass(NewWorkspace.class);
+        verify(workspaceCreation).create(created.capture(), any(LongSupplier.class));
+        assertThat(created.getValue().accountType()).isEqualTo(AccountType.ORG);
+    }
+
     @Test
     void shouldLeaveAGitHubWorkspaceSelectionToWorkspaces() {
         when(transactionManager.getTransaction(any())).thenReturn(new SimpleTransactionStatus());

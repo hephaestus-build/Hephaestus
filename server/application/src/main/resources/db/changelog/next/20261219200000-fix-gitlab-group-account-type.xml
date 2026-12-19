@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1797710400000-1" author="hephaestus">
+        <preConditions onFail="HALT" onError="HALT">
+            <columnExists tableName="workspace" columnName="account_type"/>
+            <columnExists tableName="workspace" columnName="namespace_erased_at"/>
+            <columnExists tableName="workspace" columnName="namespace_erasure_pending_at"/>
+            <columnExists tableName="connection" columnName="kind"/>
+            <columnExists tableName="connection" columnName="config"/>
+            <columnExists tableName="workspace_namespace_erasure_connection" columnName="workspace_id"/>
+        </preConditions>
+        <comment>Wrong rows: workspace creation stored the account type of the request, so the workspace of a GitLab group could be stored as USER, a personal namespace (#6184). Nothing writes the type again. A GitLab connection with a group id proves the group, because creation reads that id from the group itself. These workspaces become ORG, and a mark to erase their namespace at the purge goes, because it is not a person's. A workspace that also has a GitHub connection stays, because its login can be a person's. A workspace whose namespace is erased stays too.</comment>
+        <sql splitStatements="false"><![CDATA[
+DELETE FROM workspace_namespace_erasure_connection WHERE workspace_id IN (
+SELECT w.id FROM workspace w
+ WHERE w.account_type = 'USER' AND w.namespace_erased_at IS NULL
+   AND EXISTS (SELECT 1 FROM connection c WHERE c.workspace_id = w.id AND c.kind = 'GITLAB'
+                 AND c.config ->> 'gitlabGroupId' IS NOT NULL)
+   AND NOT EXISTS (SELECT 1 FROM connection c WHERE c.workspace_id = w.id AND c.kind = 'GITHUB'));
+UPDATE workspace SET account_type = 'ORG', namespace_erasure_pending_at = NULL WHERE id IN (
+SELECT w.id FROM workspace w
+ WHERE w.account_type = 'USER' AND w.namespace_erased_at IS NULL
+   AND EXISTS (SELECT 1 FROM connection c WHERE c.workspace_id = w.id AND c.kind = 'GITLAB'
+                 AND c.config ->> 'gitlabGroupId' IS NOT NULL)
+   AND NOT EXISTS (SELECT 1 FROM connection c WHERE c.workspace_id = w.id AND c.kind = 'GITHUB'));
+        ]]></sql>
+        <rollback><stop>The corrected workspaces cannot be told apart from those that were stored correctly. To roll back further, restore the verified pre-upgrade database backup.</stop></rollback>
+    </changeSet>
+</databaseChangeLog>
