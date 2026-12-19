@@ -130,19 +130,22 @@ A server of a release that can read the event still does the work.
 
 1. Wait until all servers run the same release.
 2. If you went back to an earlier release and will upgrade again, stop here. After the upgrade, replay the exhausted rows with the steps above.
-3. Ask the maintainers whether a later release can read the type. If one can, leave the rows until you install it.
+3. Ask the maintainers whether a later release can read the type. If one can, keep the rows. After you install that release, replay the exhausted rows with the steps above and stop here.
 4. Take the IDs from `event.publication.id` in the log records of the current release. Do not select by type, because other rows of that type can be readable.
 5. Check which of these rows have no attempts left.
    `SELECT id, event_type, listener_id, publication_date FROM event_publication WHERE status = 'FAILED' AND completion_attempts >= 10 AND id IN ('<IDs from the log>');`
-6. For each row, check with the maintainer of the listener whether the work is still necessary and whether it already ran. Do any remaining work by hand.
+6. Ask the listener's maintainer which work is still necessary. Check whether it already ran. Do any remaining work by hand.
 7. Delete only the rows you checked, by ID, while they are still failed and exhausted. This is the one exception to the rule that you do not delete rows from `event_publication`.
 
 Earlier releases marked such a row as `RESUBMITTED` before they read it, and it kept its place among the running retries.
 50 of these rows stop every retry.
-After you install this release, check for rows that still have that status after a day.
-`SELECT id, event_type, listener_id FROM event_publication WHERE status = 'RESUBMITTED' AND last_resubmission_date < now() - interval '1 day';`
+After all servers run this release, check for rows that still have that status after an hour.
+`SELECT id, event_type, listener_id FROM event_publication WHERE status = 'RESUBMITTED' AND last_resubmission_date < now() - interval '1 hour';`
 Confirm that the type was removed and the listener is not running before you return a row to the retry job.
-`UPDATE event_publication SET status = 'FAILED' WHERE id = '<checked ID>' AND status = 'RESUBMITTED' AND last_resubmission_date < now() - interval '1 day';`
+`UPDATE event_publication SET status = 'FAILED' WHERE id = '<checked ID>' AND status = 'RESUBMITTED' AND last_resubmission_date < now() - interval '1 hour';`
+
+Rows of a removed type can also stay in `PUBLISHED` or `PROCESSING`.
+If the overdue alert names their listener, check with the maintainer which work is still necessary before you change any row.
 
 ### Practice reviews and sandboxes
 
