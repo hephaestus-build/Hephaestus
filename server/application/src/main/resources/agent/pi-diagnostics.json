@@ -172,6 +172,7 @@
 		"pull_request": "flag",
 		"ratio": "ratio",
 		"reason": [
+			"budget",
 			"ceiling_before_start",
 			"host_check_failed",
 			"identity",

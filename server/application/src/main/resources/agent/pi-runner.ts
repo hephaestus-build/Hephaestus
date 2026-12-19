@@ -137,6 +137,7 @@ import {
 	type Work,
 	callBudgetText,
 	callsLeftText,
+	NO_RESULT,
 	RECORD_WHAT_WAS_READ,
 	refusedWhileRecording,
 	missingSlugs,
@@ -2318,6 +2319,27 @@ async function runReview(): Promise<void> {
 		return review;
 	}
 
+	/** Ends a review that has no work left to read what its outcome depends on: a limit of the review, never a result. */
+	async function endWithoutResult(
+		review: ActiveReview,
+		toolCallId: string,
+	): Promise<AgentToolResult<SubmitResultDetails>> {
+		const { slug } = review;
+		if (sessionState().currentTurn?.askedToRecord !== true) {
+			const reason = `${NO_RESULT} is only for a review that has no work left for reading. Read what the criterion depends on, then submit the outcome that it supports`;
+			countRefusal(slug);
+			logRefusal(slug, reason);
+			return refusal(toolCallId, `${slug}: refused — ${reason}.`);
+		}
+		blockedPractices.set(slug, "budget");
+		diagnose("practice.not_reached", { practice: practiceAt(slug), reason: "budget" });
+		return {
+			content: [{ type: "text", text: `${slug}: the review ends without a result.` }],
+			details: { inserted: 0, revised: 0, duplicates: 0, refused: 0 },
+			terminate: true,
+		};
+	}
+
 	/** Records a submitted result for the open review and answers as submit_result answers the model. */
 	function submitFor(review: ActiveReview) {
 		return async (
@@ -2330,6 +2352,9 @@ async function runReview(): Promise<void> {
 				const reason = "the arguments must be one result object";
 				logRefusal("(not an object)", reason);
 				return refusal(toolCallId, `result refused — ${reason}. Nothing changed.`);
+			}
+			if (params.outcome === NO_RESULT) {
+				return endWithoutResult(review, toolCallId);
 			}
 			const outcome = await record(params);
 			const stored = outcome.kind === "stored" || outcome.kind === "revised" ? 1 : 0;
@@ -2696,7 +2721,7 @@ Answer only this question, with ${ANSWER_TOOL}, from the lines of the brief. Quo
 		`Submit the outcome the evidence supports, MET, NOT_MET, DOES_NOT_APPLY, or COULD_NOT_DETERMINE; there is no quota. ` +
 		`Use tools only from this point onward; no planning prose.`;
 
-	const RECORD_NUDGE = `This turn has the work left to write its result and no more. Stop exploring. ${RECORD_WHAT_WAS_READ} ${PERSIST_DISCIPLINE}`;
+	const RECORD_NUDGE = `This turn has the work left to write its result and no more. Stop exploring. ${RECORD_WHAT_WAS_READ} Use tools only from this point onward; no planning prose.`;
 
 	// SandboxLayout owns each exit and what the server does with it; docs/contributor/agent-runs.mdx has the table.
 	// The gateway stayed unreachable until the work ended: the server retries the review.
@@ -3363,6 +3388,10 @@ ${callBudgetText(PER_PRACTICE_WORK)}`;
 							event.toolName,
 							scope.activeReview?.recordOnly === true,
 						);
+						if (reason !== undefined) {
+							// The host refused this read; nothing about its source failed.
+							scope.activeReview?.reads.forget(event.toolCallId);
+						}
 						return reason === undefined ? undefined : { block: true, reason };
 					});
 				},
@@ -3608,7 +3637,6 @@ ${callBudgetText(PER_PRACTICE_WORK)}`;
 				stopTurn,
 				owedPractices,
 				sessionFacts,
-				refusalLimited,
 				countRefusal,
 			},
 			sessions: {

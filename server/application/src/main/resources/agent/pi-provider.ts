@@ -57,8 +57,9 @@ export function practiceHeaderExtension(practiceId: string): ExtensionFactory {
 }
 
 /**
- * Require one tool, by name, when the session must answer with it: the recording tool after exploration has ended or
- * a submission needs correction, and the answer tool on every call of a question session. Null requires none.
+ * Require one tool, by name, when the session must answer with it: the recording tool after exploration has ended,
+ * except for a response that may read what a refusal named, and the answer tool on every call of a question session.
+ * Null requires none.
  */
 export function submissionExtension(
 	config: ProviderConfig,

@@ -24,7 +24,7 @@ import {
 import { validateChangeBasis } from "./pi-result-normalize.ts";
 import { RESULT_TOOL_NAMES } from "./pi-result-tools.ts";
 import type { BriefSource, buildBrief } from "./pi-review-brief.ts";
-import { type Work, spent, workOf } from "./pi-review-turns.ts";
+import { type Work, canReadBeforeSubmitting, spent, workOf } from "./pi-review-turns.ts";
 import { addAssistantUsage, type UsageLedger } from "./pi-runner-usage.ts";
 import type {
 	ActiveReview,
@@ -174,7 +174,6 @@ export interface ScopeTurns {
 	stopTurn: (reason: StopReason) => void;
 	owedPractices: (slugs?: readonly string[]) => string[];
 	sessionFacts: (slug: string) => { usage: UsageLedger };
-	refusalLimited: (slug: string) => boolean;
 	countRefusal: (slug: string) => void;
 }
 
@@ -352,7 +351,6 @@ export async function runScope(
 		stopTurn,
 		owedPractices,
 		sessionFacts,
-		refusalLimited,
 		countRefusal,
 	} = context.turns;
 	const { sessionState, openSession, closeSession, settleSession, stopFailure } = context.sessions;
@@ -777,6 +775,10 @@ export async function runScope(
 		let unresolvedRefusal = false;
 		opened.session.agent.finishTurn = async (turn, finishSignal) => {
 			const decision = await finishTurn?.(turn, finishSignal);
+			// A failed model call answered nothing, so its retry gets what that call had.
+			if (turn.message.stopReason === "error" || turn.message.stopReason === "aborted") {
+				return decision ?? undefined;
+			}
 			let refused = false;
 			for (const result of turn.toolResults) {
 				if (result.toolName === "submit_result") {
@@ -788,13 +790,25 @@ export async function runScope(
 					}
 				}
 			}
-			// From the response after the request to record. A refused result gets one response that may read, as the
-			// refusal can name something to read: no tool is required of it, and none is refused.
-			review.recordOnly = trace.askedToRecord && !refused;
+			// A refusal can name something to read, so the response after it may read: no tool is required of it, and none
+			// is refused. Once the review must record, that is one response, and only when a later one can still submit.
+			const mayRead =
+				refused &&
+				(!trace.askedToRecord ||
+					canReadBeforeSubmitting(
+						workOf(trace),
+						trace.budget,
+						reviewScope.turnDemand?.owed() ?? 1,
+						reviewScope.tokensPerProblem,
+						trace.lastPromptTokens,
+					));
+			review.recordOnly = trace.askedToRecord && !mayRead;
 			if (refused || trace.askedToRecord) {
-				review.requireSubmission = !refused;
+				review.requireSubmission = !mayRead;
 			}
-			if (refusalLimited(slug)) {
+			if (blockedPractices.has(slug)) {
+				// A queued message would start another response after the end.
+				opened.session.clearQueue();
 				return { action: "end" };
 			}
 			if (!unresolvedRefusal && review.draft !== null) {

@@ -709,6 +709,7 @@ if (scenario !== undefined && scenario !== "") {
 								...(scenario === "scope-native-problem-compaction" ? { keepRecentTokens: 10 } : {}),
 							},
 							cacheWarming: "off",
+							retry: { enabled: true, baseDelayMs: 1 },
 						},
 						{ projectTrusted: false },
 					);
@@ -780,7 +781,10 @@ if (scenario !== undefined && scenario !== "") {
 							scenario === "scope-native-submission-repair" ||
 							scenario === "scope-native-submit-nudge" ||
 							scenario === "scope-native-search-repair" ||
-							scenario === "scope-native-record-only"
+							scenario === "scope-native-record-only" ||
+							scenario === "scope-native-refused-twice" ||
+							scenario === "scope-native-provider-error" ||
+							scenario === "scope-native-no-result"
 						) {
 							const payload = {
 								model: "test-model",
@@ -987,6 +991,67 @@ if (scenario !== undefined && scenario !== "") {
 											},
 										}),
 							);
+						} else if (
+							scenario === "scope-native-refused-twice" ||
+							scenario === "scope-native-provider-error" ||
+							scenario === "scope-native-no-result"
+						) {
+							// The model reads whenever it may and submits only when its provider makes it.
+							const replies = context.messages.filter((message) => message.role === "toolResult");
+							const submitted = replies.filter((reply) => reply.toolName === "submit_result");
+							const misquoted = notMet(`Misquoted ${slug}`, {
+								...changeCitation,
+								quote: "+ notInTheDiff();",
+							});
+							const ends = scenario === "scope-native-no-result";
+							for (const reply of submitted.slice(-1)) {
+								record(`native-answer:${sessionNumber}:${JSON.stringify(reply.content)}`);
+							}
+							if (sessionNumber > 1) {
+								content.push(submitCall("direct", notMet(`Recorded ${slug}`)));
+							} else if (ends && (requests === 1 || submissionRequired)) {
+								content.push(submitCall(`ended-${requests}`, { outcome: "NOT_REACHED" }));
+							} else if (submissionRequired) {
+								content.push(
+									submitCall(
+										`submitted-${requests}`,
+										submitted.length < (scenario === "scope-native-refused-twice" ? 2 : 1)
+											? { ...misquoted, explanation: `Attempt ${submitted.length}` }
+											: notMet(`Corrected ${slug}`),
+									),
+								);
+							} else {
+								content.push(
+									modelToolCall("read", `read-${requests}`, {
+										path: "work/change/diff.patch",
+										limit: requests,
+									}),
+								);
+							}
+							if (
+								scenario === "scope-native-provider-error" &&
+								sessionNumber === 1 &&
+								requests === 4
+							) {
+								const stream = makeStream();
+								const error: Awaited<ReturnType<NativeStream["result"]>> = {
+									role: "assistant",
+									api: model.api,
+									provider: model.provider,
+									model: model.id,
+									content: [],
+									stopReason: "error",
+									errorMessage: "503 service unavailable",
+									timestamp: Date.now(),
+									usage: {
+										...callUsage(0),
+										totalTokens: 0,
+										cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+									},
+								};
+								stream.push({ type: "error", reason: "error", error });
+								return stream;
+							}
 						} else if (scenario === "scope-native-never-corrects") {
 							// The first session's result is refused, and its model then only reads.
 							if (sessionNumber > 1) {
@@ -1190,6 +1255,9 @@ if (scenario !== undefined && scenario !== "") {
 							scenario !== "scope-native-record-only" &&
 							scenario !== "scope-native-search-repair" &&
 							scenario !== "scope-native-never-corrects" &&
+							scenario !== "scope-native-refused-twice" &&
+							scenario !== "scope-native-provider-error" &&
+							scenario !== "scope-native-no-result" &&
 							scenario !== "scope-native-schema-cap" &&
 							scenario !== "scope-native-evidence-correction" &&
 							scenario !== "scope-native-evidence-cap" &&
@@ -2479,6 +2547,9 @@ if (scenario !== undefined && scenario !== "") {
 		"scope-native-record-only",
 		"scope-native-search-repair",
 		"scope-native-never-corrects",
+		"scope-native-refused-twice",
+		"scope-native-provider-error",
+		"scope-native-no-result",
 		"scope-native-schema-cap",
 		"scope-native-evidence-correction",
 		"scope-native-evidence-cap",
@@ -2565,6 +2636,12 @@ if (scenario !== undefined && scenario !== "") {
 					"native prose-only review is nudged into a required submit_result request",
 				"scope-native-never-corrects":
 					"native review that only reads after a refused result ends at its call budget, and its sibling goes on",
+				"scope-native-refused-twice":
+					"native review whose result is refused twice near its limit must submit with its last call, and records",
+				"scope-native-provider-error":
+					"native review keeps the response that a refusal freed when the provider fails that call",
+				"scope-native-no-result":
+					"native review that cannot decide at its limit ends without a result, and only there",
 				"scope-native-search-repair":
 					"native review whose result is refused for a missing search runs that search, then records the result",
 				"scope-native-record-only":
@@ -3197,6 +3274,61 @@ export default definePracticeScript({
 							ran({ "second-practice": "ok", "test-practice": "failed (budget)" });
 							break;
 						}
+						case "scope-native-refused-twice": {
+							assert.equal(child.status, 0, child.stderr);
+							// The second refusal leaves one call, and a read there could never lead to a result.
+							assert.deepEqual(
+								events.filter((event) => event.startsWith("native-choice:1:")),
+								[
+									"native-choice:1:1:free",
+									"native-choice:1:2:free",
+									"native-choice:1:3:submit_result",
+									"native-choice:1:4:free",
+									"native-choice:1:5:submit_result",
+									"native-choice:1:6:submit_result",
+								],
+							);
+							const candidates = candidatesIn(nodePath.join(cwd, "out/result.json"));
+							assert.equal(candidates.get("test-practice")?.summary, "Corrected test-practice");
+							reached({ "test-practice": "EVALUATED", "second-practice": "EVALUATED" });
+							break;
+						}
+						case "scope-native-provider-error": {
+							assert.equal(child.status, 0, child.stderr);
+							assert.deepEqual(
+								events.filter((event) => event.startsWith("native-choice:1:")),
+								[
+									"native-choice:1:1:free",
+									"native-choice:1:2:free",
+									"native-choice:1:3:submit_result",
+									"native-choice:1:4:free",
+									"native-choice:1:5:free",
+									"native-choice:1:6:submit_result",
+								],
+							);
+							const candidates = candidatesIn(nodePath.join(cwd, "out/result.json"));
+							assert.equal(candidates.get("test-practice")?.summary, "Corrected test-practice");
+							reached({ "test-practice": "EVALUATED", "second-practice": "EVALUATED" });
+							break;
+						}
+						case "scope-native-no-result": {
+							assert.equal(child.status, 0, child.stderr);
+							assert.match(
+								events.find((event) => event.startsWith("native-answer:1:")) ?? "",
+								/NOT_REACHED is only for a review that has no work left for reading/u,
+							);
+							// Refused, then read, then the request to record: the third call ends the review.
+							assert.equal(
+								events.filter((event) => event.startsWith("native-request:1:")).length,
+								3,
+							);
+							assert.match(child.stderr, /practice\.not_reached .*reason=budget/u);
+							const candidates = candidatesIn(nodePath.join(cwd, "out/result.json"));
+							assert.equal(candidates.has("test-practice"), false);
+							reached({ "test-practice": "NOT_REACHED", "second-practice": "EVALUATED" });
+							ran({ "second-practice": "ok", "test-practice": "failed (budget)" });
+							break;
+						}
 						case "scope-native-search-repair": {
 							assert.equal(child.status, 0, child.stderr);
 							assert.match(
@@ -3250,6 +3382,11 @@ export default definePracticeScript({
 							assert.match(
 								events.find((event) => event.startsWith("native-blocked:")) ?? "",
 								/submit_result.*evidence\.openQuestions/u,
+							);
+							// The host refused that read, so it is no failed read of its source.
+							assert.equal(
+								recordOf(executions.get("test-practice")?.coverageReached).failedReads,
+								0,
 							);
 							const candidates = candidatesIn(nodePath.join(cwd, "out/result.json"));
 							assert.equal(candidates.get("test-practice")?.summary, "Corrected test-practice");
