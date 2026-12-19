@@ -40,7 +40,8 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
         WHERE r.workspace_id = :workspaceId AND r.id = :reviewId
           AND (CAST(:laterReview AS uuid) IS NULL OR EXISTS (
             SELECT 1 FROM review later WHERE later.workspace_id = :workspaceId
-              AND later.id = :laterReview AND later.audience = 'PERSONAL' AND r.created_at < later.created_at))
+              AND later.id = :laterReview AND later.audience = 'PERSONAL'
+              AND (r.ordered_at, r.created_at, r.id) < (later.ordered_at, later.created_at, later.id)))
         """, nativeQuery = true)
     Optional<Review> findBefore(long workspaceId, UUID reviewId, @Nullable UUID laterReview);
 

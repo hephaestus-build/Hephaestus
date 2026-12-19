@@ -1642,7 +1642,7 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
         UUID earlier = UUID.randomUUID();
         jdbc.update("""
                 INSERT INTO review SELECT (jsonb_populate_record(NULL::review, to_jsonb(v)
-                  || jsonb_build_object('id', ?::text, 'created_at', v.created_at - interval '1 minute'))).*
+                  || jsonb_build_object('id', ?::text, 'ordered_at', v.ordered_at - interval '1 minute'))).*
                 FROM review v WHERE v.id = ?
                 """, earlier.toString(), reviewId);
         var rows = new TeamReviewRows(JdbcClient.create(jdbc));
@@ -1667,7 +1667,9 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
         UUID later = UUID.randomUUID();
         jdbc.update("""
                 INSERT INTO review SELECT (jsonb_populate_record(NULL::review, to_jsonb(v)
-                  || jsonb_build_object('id', ?::text, 'created_at', v.created_at + interval '1 minute'))).*
+                  || jsonb_build_object('id', ?::text,
+                        'ordered_at', v.ordered_at + interval '1 minute',
+                        'created_at', v.created_at - interval '1 minute'))).*
                 FROM review v WHERE v.id = ?
                 """, later.toString(), reviewId);
         var rows = new TeamReviewRows(JdbcClient.create(jdbc));
