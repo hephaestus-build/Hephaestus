@@ -11,13 +11,14 @@ import java.util.List;
 import org.springframework.core.io.ClassPathResource;
 
 /**
- * The two synthetic captures of the team review journey. Each observation cites two places of its version 1. Only the
- * capture differs between them: the item kind, the practice and what the review concludes are the same.
+ * Synthetic captures of team work. Each observation cites two places of its version 1. The team review journey submits
+ * {@link #figma()} and {@link #apollon()}, which the product's own indexers read. {@link #board()} and {@link #model()}
+ * hold the indexer contract for formats that no tool writes.
  */
 final class Captures {
     /**
-     * One kind for both, because a practice runs on one kind. The two captures prove the seam between a tool and the
-     * review, not that one practice reviews several kinds: a real indexer declares the kinds of its own tool.
+     * One kind for both test indexers, because a practice runs on one kind. A real indexer declares the kinds of its own
+     * tool.
      */
     static final ItemKind KIND = new ItemKind("team.board");
 
@@ -25,6 +26,20 @@ final class Captures {
     record Cited(String elementId, String quote) {}
 
     record Capture(String name, SnapshotIndexer indexer, String version1, String version2, List<Cited> cited) {
+        /** The one kind that the capture's tool writes. */
+        ItemKind kind() {
+            return indexer.kinds().iterator().next();
+        }
+
+        /** The label of the element in version 1. */
+        String label(Cited place) {
+            return indexer.index(version1.getBytes(StandardCharsets.UTF_8)).elements().stream()
+                    .filter(element -> element.id().equals(place.elementId()))
+                    .findFirst()
+                    .orElseThrow()
+                    .label();
+        }
+
         @Override
         public String toString() {
             return name;

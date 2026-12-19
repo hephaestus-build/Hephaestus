@@ -66,6 +66,7 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
             assignment("agentruns.practice.live.PracticeScriptLiveLlmTest", "practice-script-live"),
             assignment("reviews.practices.review.ReviewEndToEndIntegrationTest", "review-end-to-end"),
             assignment("reviews.practices.review.ScanEndToEndFixtures", "scan-end-to-end"),
+            assignment("reviews.practices.review.teamwork.TeamReviewJourneyIntegrationTest", "team-review-journey"),
             assignment("accounts.core.auth.clientsession.ClientSessionConcurrencyIntegrationTest", "dev-login"),
             assignment("accounts.core.auth.clientsession.ClientSessionIntegrationTest", "dev-login"),
             assignment("accounts.core.auth.consent.ConsentSignInBootstrapIntegrationTest", "consent-sign-in"),
@@ -215,6 +216,10 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
             Map.entry(
                     "review-end-to-end",
                     "real server and worker roles, claim, capture, gateway, proxy and admission with only the sandbox container and the model provider stubbed"),
+            Map.entry(
+                    "team-review-journey",
+                    "real sign-in and editor sessions over HTTP with the agent runtime of the same server, with only the"
+                            + " sandbox container and the model provider stubbed"),
             Map.entry(
                     "scan-end-to-end",
                     "real scan request, pin, driver, Git capture, gateway, proxy, admission and report with only the"
@@ -444,6 +449,7 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
             "mentor.practices.feedback.FeedbackRecipientRowSecurityIntegrationTest",
             "reviews.practices.review.ReviewEndToEndIntegrationTest",
             "reviews.practices.review.ScanEndToEndFixtures",
+            "reviews.practices.review.teamwork.TeamReviewJourneyIntegrationTest",
             "core.privacy.PersonDataRecoveryStartupIntegrationTest",
             "agentruns.practice.live.PracticeScriptLiveLlmTest",
             "accounts.core.auth.clientsession.ClientSessionMigratedSchemaTest",
@@ -507,6 +513,7 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
             "operations.practices.research.ResearchDisclosureControllerIntegrationTest",
             "reviews.practices.review.DisabledIntegrationHistoryIntegrationTest",
             "reviews.practices.review.ScmEventReviewIntegrationTest$QuietWindow",
+            "reviews.practices.review.teamwork.TeamReviewJourneyIntegrationTest",
             "operations.productfeedback.ProductFeedbackEmailIntegrationTest",
             "operations.productfeedback.ProductFeedbackUpdateEmailIntegrationTest",
             "operations.productfeedback.AbstractProductFeedbackFilingIntegrationTest",
@@ -521,7 +528,8 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
             "core.evaluation.EvaluationDisabledIntegrationTest",
             "core.evaluation.EvaluationIntegrationTest",
             "reviews.practices.review.ReviewEndToEndIntegrationTest",
-            "reviews.practices.review.ScanEndToEndFixtures");
+            "reviews.practices.review.ScanEndToEndFixtures",
+            "reviews.practices.review.teamwork.TeamReviewJourneyIntegrationTest");
 
     private static final Set<String> CONTEXT_ANNOTATIONS = Set.of(
             "ActiveProfiles",
@@ -561,6 +569,7 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
             "agentruns.practice.live.PracticeScriptLiveLlmTest",
             "reviews.practices.review.ReviewEndToEndIntegrationTest",
             "reviews.practices.review.ScanEndToEndFixtures",
+            "reviews.practices.review.teamwork.TeamReviewJourneyIntegrationTest",
             "core.runtime.AgentRuntimeWithoutCluster",
             "workspaces.ManualRepositoryAuthorityIntegrationTest",
             "workspaces.WorkspaceRepositoryCoverageIntegrationTest",

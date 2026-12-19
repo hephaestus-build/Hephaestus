@@ -11,16 +11,11 @@ import org.jspecify.annotations.Nullable;
  */
 interface TeamReviewDriver {
 
-    /** What a team member reads of one version's review. An anchor names an element of the version it was made on. */
-    record Read(
-            long practiceVersion,
-            String presentation,
-            String outcome,
-            String summary,
-            String nextStep,
-            List<Anchor> anchors) {}
+    /** The one observation that a team member reads of a version's review, in the app or in the editor. */
+    record Read(UUID observation, String outcome, String summary, List<Anchor> anchors) {}
 
-    record Anchor(UUID version, String element, String quote) {}
+    /** An element of the version that the observation cites, by the label that the version's index gave it. */
+    record Anchor(UUID version, String element, @Nullable String label) {}
 
     /**
      * Everything that any read of one version gives a person: the snapshot, its normalized form, a preview, elements,
@@ -38,8 +33,11 @@ interface TeamReviewDriver {
     /** Staff offer the practice to the team as a review setup. */
     UUID offer(UUID team, long practice);
 
-    /** Submits a snapshot with the link to its live source, which is for navigation and is never fetched. */
-    UUID submit(long member, UUID setup, Captures.Capture capture, String snapshot, URI liveLink, UUID requestKey);
+    /**
+     * Submits a snapshot from the member's editor, with the link to its live source. The first submission starts the
+     * team's item; each later one is a version of that item.
+     */
+    UUID submit(long member, Captures.Capture capture, String snapshot, URI liveLink, UUID requestKey);
 
     UUID requestReview(long member, UUID version);
 
@@ -49,8 +47,6 @@ interface TeamReviewDriver {
     Read readInApp(long member, UUID review);
 
     Read readInEditor(long member, UUID review);
-
-    long composerRuns(UUID review);
 
     void leave(UUID team, long member);
 
