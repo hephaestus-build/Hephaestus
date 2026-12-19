@@ -1,19 +1,24 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 
 import {
+	BASELINE_FILE,
 	compare,
 	countLockfile,
 	lockedNames,
 	lockfiles,
+	measure,
 	render,
+	RETIRED_FILE,
 	retiredInLockfiles,
 } from "./check-dependency-baseline.ts";
 import { environmentForGitFixture } from "./lib/git-environment.ts";
+import { CAPTURE_LIMIT_BYTES, repositoryCli } from "./lib/process.ts";
+import { loadTasks } from "./lib/task-graph.ts";
 
 const LOCKFILE = `---
 lockfileVersion: '9.0'
@@ -241,6 +246,58 @@ await test("every pnpm lockfile in the checkout is found, a new nested one inclu
 		writeFileSync(path.join(root, "tools/café/yarn.lock"), "");
 		// Git quotes a non-ASCII path unless it separates paths with NUL.
 		assert.deepEqual(lockfiles(root), ["pnpm-lock.yaml", "tools/café/pnpm-lock.yaml"]);
+	} finally {
+		rmSync(root, { recursive: true, force: true });
+	}
+});
+
+await test("the gate fails on a lockfile added after it passed", async () => {
+	const { "gate:dependency-baseline": gate } = await loadTasks();
+	const root = mkdtempSync(path.join(tmpdir(), "dependency-gate-"));
+	const env = environmentForGitFixture();
+	const write = (file: string, text: string) => {
+		mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
+		writeFileSync(path.join(root, file), text);
+	};
+	const runGate = () => {
+		const result = spawnSync(
+			process.execPath,
+			[repositoryCli(), "run", "gate:dependency-baseline"],
+			{
+				cwd: root,
+				encoding: "utf8",
+				env,
+				maxBuffer: CAPTURE_LIMIT_BYTES,
+			},
+		);
+		assert.equal(result.error, undefined);
+		return { status: result.status, output: `${result.stdout}${result.stderr}` };
+	};
+	try {
+		execFileSync("git", ["init", "--quiet"], { cwd: root, env });
+		for (const entry of ["node_modules", "scripts"]) {
+			symlinkSync(
+				path.resolve(import.meta.dirname, "..", entry),
+				path.join(root, entry),
+				"junction",
+			);
+		}
+		write("package.json", '{"name":"dependency-gate","private":true,"type":"module"}');
+		write("pnpm-workspace.yaml", "packages:\n  - .\n");
+		write("pnpm-lock.yaml", LOCKFILE);
+		write(RETIRED_FILE, "{}");
+		write(BASELINE_FILE, render(measure(() => LOCKFILE, ["pnpm-lock.yaml"])));
+		// The real definition of the task, so a cached one would replay the pass below.
+		const tasks = JSON.stringify({ "gate:dependency-baseline": gate });
+		write("vite.config.ts", `export default { run: { tasks: ${tasks} } };`);
+		for (const attempt of ["first", "second"]) {
+			const { status, output } = runGate();
+			assert.equal(status, 0, `${attempt} run: ${output}`);
+		}
+		write("image/pnpm-lock.yaml", LOCKFILE);
+		const { status, output } = runGate();
+		assert.equal(status, 1, output);
+		assert.match(output, /image\/pnpm-lock\.yaml › packages: undefined → 7/u);
 	} finally {
 		rmSync(root, { recursive: true, force: true });
 	}
