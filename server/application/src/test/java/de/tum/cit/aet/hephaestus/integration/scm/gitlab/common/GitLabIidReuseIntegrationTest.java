@@ -229,6 +229,17 @@ class GitLabIidReuseIntegrationTest extends BaseIntegrationTest {
         }
 
         @Test
+        void shouldKeepThePublicVersionHiddenAfterAnUndatedConfidentialRead() throws IOException {
+            storeIssueA(false);
+            issues.processFromSync(confidentialSync(ITEM_A, null), syncContext());
+
+            assertThat(row("ISSUE").deletedAt()).isNotNull();
+            assertThat(issues.process(issueHook("update", ITEM_A, CREATED), webhookContext("update")))
+                    .isNull();
+            assertThat(row("ISSUE").deletedAt()).isNotNull();
+        }
+
+        @Test
         void shouldKeepTheLatestConfidentialVersionEvenWhenTheIssueWasAlreadyHidden() {
             storeIssueA(true);
             issues.processFromSync(confidentialSync(ITEM_A, CREATED.plusSeconds(60)), syncContext());
@@ -482,12 +493,12 @@ class GitLabIidReuseIntegrationTest extends BaseIntegrationTest {
         return issueSync(nativeId, title, updatedAt, false);
     }
 
-    private GitLabIssueProcessor.SyncIssueData confidentialSync(long nativeId, Instant updatedAt) {
+    private GitLabIssueProcessor.SyncIssueData confidentialSync(long nativeId, @Nullable Instant updatedAt) {
         return issueSync(nativeId, "Now confidential", updatedAt, true);
     }
 
     private GitLabIssueProcessor.SyncIssueData issueSync(
-            long nativeId, String title, Instant updatedAt, boolean confidential) {
+            long nativeId, String title, @Nullable Instant updatedAt, boolean confidential) {
         return new GitLabIssueProcessor.SyncIssueData(
                 "gid://gitlab/Issue/" + nativeId,
                 Integer.toString(IID),
@@ -497,7 +508,7 @@ class GitLabIidReuseIntegrationTest extends BaseIntegrationTest {
                 confidential,
                 "https://gitlab.example.com/acme/widgets/-/issues/" + IID,
                 CREATED.toString(),
-                updatedAt.toString(),
+                updatedAt == null ? null : updatedAt.toString(),
                 null,
                 null,
                 null,
