@@ -13,6 +13,8 @@ import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.PeopleRegistry;
 import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
@@ -37,6 +39,7 @@ public class PeopleRegistryService implements PeopleRegistry {
     private final List<AccountAbsorptionContributor> contributors;
     private final IdentityKeyLock identityKeys;
     private final RowSweepAdmission sweepAdmission;
+    private final EntityManager entityManager;
 
     /** A verified link can replace a disconnect. Roster imports and ordinary sign-ins cannot move ownership. */
     @Transactional(propagation = Propagation.MANDATORY)
@@ -202,12 +205,16 @@ public class PeopleRegistryService implements PeopleRegistry {
         }
         accounts.save(target);
         accounts.delete(source);
+        // The claim that follows reads the target again, which drops a change that is not in the database yet.
+        accounts.flush();
     }
 
     private Account lockedOwner(Identity identity) {
         long ownerId =
                 identities.findOwnerId(identity.getId()).orElseThrow(() -> conflict("This account is unavailable."));
-        var account = accounts.findByIdForUpdate(ownerId).orElseThrow(() -> conflict("This account is unavailable."));
+        var account = accounts.findById(ownerId).orElseThrow(() -> conflict("This account is unavailable."));
+        // A locking query refuses an account that this transaction read before another sign-in claimed it.
+        entityManager.refresh(account, LockModeType.PESSIMISTIC_WRITE);
         identity.setAccount(account);
         return account;
     }

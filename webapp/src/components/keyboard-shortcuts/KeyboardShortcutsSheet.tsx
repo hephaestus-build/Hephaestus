@@ -83,7 +83,9 @@ function Group({
 							<Keys
 								shortcut={entry.shortcut}
 								apple={apple}
-								off={!characterKeysOn && isPlainKeyShortcut(entry.shortcut)}
+								off={
+									group.formKeys !== true && !characterKeysOn && isPlainKeyShortcut(entry.shortcut)
+								}
 							/>
 						</dd>
 					</Fragment>

@@ -90,6 +90,7 @@ interface ResearchDatasetRepository extends Repository<ResearchDisclosure, UUID>
          WHERE s.workspace_id = :workspaceId AND s.feedback_id IN (
         """ + FEEDBACK + """
         )
+         ORDER BY s.feedback_id, s.created_at, s.id
         """, nativeQuery = true)
     List<ResponseRow> responses(long workspaceId, Long[] accounts, Instant from, Instant to);
 

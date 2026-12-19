@@ -1084,7 +1084,7 @@ The table lists eligible jobs. Path filters and event guards still select which 
 
 [Path filters](#path-filters) and the main-push rules still select within each tier.
 For PRs and merge groups, the server or test-config filter must match for `server-tests` to select server suites.
-The light tier skips those suites. Thus, a docs-only diff that matches neither filter runs no `review` or numbered integration shard.
+The light tier runs only Unit of those suites. A docs-only diff that matches neither filter runs no `review` or numbered integration shard.
 Database tests, drills and browser suites have their own path conditions.
 
 Kubernetes qualification stays on same-repository pull requests, because it boots this run's own images. A draft does not select it.
@@ -1358,11 +1358,13 @@ The merge group runs the checks selected for the combined diff.
 
 Thus, such a layer runs the **light tier**: `Changes`, the quality legs except Windows, Security, Release notes and Workflow lint.
 These are format, lint, types, prose and the quality legs' own tests.
+For a server change, the layer also runs `Server package` and Unit. This includes a change to migrations only.
+A layer that does not compile or that breaks a unit test fails on its own run.
 
 Webapp stories builds the Storybook of the layer but skips the interaction tests and the render checks.
 Its summary says that they did not run and that the merge group runs them.
 The [Visual review](#visual-review) job still publishes the preview of the layer, its review of record.
-The layer packages no server, so it runs no server suite, no artifact gate, no image build and no cluster leg.
+The layer runs no Architecture, integration or database suite, no artifact gate, no image build and no cluster leg.
 `CI Status Gate` evaluates the selected checks.
 
 `Changes` reads the base from the pull request when it runs, not from the event, and publishes `light-tier`.
@@ -1393,7 +1395,7 @@ Thus, a draft runs the **draft tier** until it is marked ready for review:
 - For a server change, `Server package`, Unit, Architecture and the generated-artifact checks.
 - The [Visual review](#visual-review), which gives the reviewer a preview and is not a gate.
 
-Unlike the light tier, a draft packages the server and runs its unit tests.
+Unlike the light tier, a draft also runs Architecture and the generated-artifact checks.
 A draft that changes only migrations runs no server test job, because the [migration exception](#migration-checks-on-prs) skips Unit and Architecture.
 Its only server check is the migration replay and drift check in `Generated API`.
 
@@ -2100,7 +2102,7 @@ Lightweight changes and release-candidate groups, which also generate release ev
 satisfy this cohort.
 
 The report also selects the ten most recent successful first-attempt PR runs of the fast tier.
-Unit or `review` must have run. No browser suite and no numbered integration shard can have run.
+`review` must have run, so a run of the [light tier](#light-tier-for-stacked-layers) is left out. No browser suite and no numbered integration shard can have run.
 
 A run that verified the queue tier is left out: it carried `ci:full`, or its label read failed.
 Its `Changes` job records that tier in the step `Record that this run verifies the queue tier`, so labels changed later do not move a run.
@@ -2474,11 +2476,11 @@ No workflow runs on `pull_request_target` ([Pull request policy](#pull-request-p
 The tool pins are in `.github/ci-tools/*.json` and `.vale/toolchain.json`.
 Renovate-managed GitHub pins name the repository in `githubRelease`.
 Each asset pairs its full release tag with its SHA-256.
-The resolver derives the URL and replaces `{version}` in the asset name with the tag's version.
+The resolver derives the URL and replaces `{version}` in the asset and member names with the tag's version.
 All assets of a tool must use the same release tag.
 
 Renovate's [release-attachment datasource](https://docs.renovatebot.com/modules/datasource/github-release-attachments/) updates each tag and digest together.
-Keep the `v` prefix: the datasource looks up the exact upstream release tag.
+Keep the tag as upstream writes it, with or without the `v` prefix: the datasource looks up the exact release tag.
 The manager keeps each asset separate, including checksum files and Cosign signature bundles.
 The Cosign public key comes from the release attachment with the existing pinned SHA-256.
 
@@ -2488,8 +2490,12 @@ Before merge, independently verify every changed asset checksum and Cosign trust
 The Renovate PR notes state this requirement for automated updates too.
 Cosign's existing bootstrap and signature checks remain required.
 
-The other pins are manual: Helm, Kind, k3d, Kubeconform, oasdiff, ShellCheck, jscpd, Gateway API, Vale, ripgrep,
-bootstrap tools and buildpack dependencies.
+Helm and OpenAPI Generator attach no archive to a GitHub release.
+Renovate opens a pull request that changes only their version, and the download fails.
+Replace each SHA-256 in that pull request after you verify it independently.
+
+The other pins are manual: Vale, the bootstrap Cosign and the buildpack dependencies.
+The bootstrap Cosign verifies a new Cosign, so it does not move in the same pull request.
 For a newer JRE, **Security / Java runtime watch** proposes the builder digest and the buildpack dependency pins together
 ([JRE updates](./vulnerability-remediation.mdx#jre-updates)).
 For a manual update, change the version, source URL and checksum together.

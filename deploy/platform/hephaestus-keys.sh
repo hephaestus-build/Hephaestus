@@ -73,6 +73,7 @@ umask 077
 TEMP=$(mktemp -d)
 trap 'rm -rf "$TEMP"' EXIT
 trap 'exit 1' HUP INT TERM
+carriage=$(printf '\r')
 
 # An error of the API stops the run here: it must never read as "no Secret", which would make new keys.
 secret_json=$(kubectl -n "$NAMESPACE" get secret "$SECRET" -o json --ignore-not-found)
@@ -115,7 +116,6 @@ if [ -n "$CHECK" ]; then
 	[ -n "$secret_json" ] || die "the Secret $NAMESPACE/$SECRET does not exist"
 	status=0
 	seen=
-	carriage=$(printf '\r')
 	while IFS= read -r line || [ -n "$line" ]; do
 		line=${line%"$carriage"}
 		case $line in '' | '#'*) continue ;; *=*) ;; *) die "$CHECK holds a line that is not KEY=VALUE" ;; esac
@@ -153,7 +153,7 @@ add() {
 	# An empty value, for example from a failed openssl, would be kept by every later run.
 	[ -n "$2" ] || die "no value for $1: nothing was changed"
 	case $2 in *'
-'* | *"$(printf '\r')"*) die "the value of $1 holds a line break" ;;
+'* | *"$carriage"*) die "the value of $1 holds a line break" ;;
 	esac
 	printf '%s=%s\n' "$1" "$2" >>"$TEMP/secret.env"
 	added="$added $1"
@@ -164,8 +164,12 @@ supply() {
 	[ -n "$value" ] || die "$2"
 	add "$1" "$value"
 }
-# Random bytes as one line. openssl on Windows ends base64 lines with CRLF, and $(...) strips only the LF.
-random() { openssl rand "$@" | tr -d '\r\n'; }
+# Random bytes as one line. openssl on Windows ends its line with CRLF, and $(...) strips only the LF.
+# Without a pipe, the exit code of openssl counts, so a failure never leaves part of a value.
+random() {
+	line=$(openssl rand "$@") || return
+	printf '%s' "${line%"$carriage"}"
+}
 
 if [ -n "$ROTATE" ]; then
 	[ -n "$secret_json" ] || die "the Secret $NAMESPACE/$SECRET does not exist: there is nothing to rotate"

@@ -30,6 +30,7 @@ import de.tum.cit.aet.hephaestus.core.event.RoleChangedEvent;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import jakarta.persistence.EntityManager;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -48,6 +49,7 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
 import org.springframework.security.oauth2.core.user.DefaultOAuth2User;
 import org.springframework.security.oauth2.core.user.OAuth2User;
+import org.springframework.test.util.ReflectionTestUtils;
 
 /**
  * Pins the security-relevant provisioning behavior: verified-email stamping on JIT create, and
@@ -79,6 +81,9 @@ class AccountProvisioningServiceTest extends BaseUnitTest {
         identityRepository = mock(IdentityRepository.class);
         gitProviderRegistry = mock(GitProviderRegistry.class);
         verifiedEmailResolver = mock(VerifiedEmailResolver.class);
+        lenient()
+                .when(verifiedEmailResolver.resolve(any(), any()))
+                .thenReturn(new VerifiedEmailResolver.ResolvedEmail(null, false));
         accountJitCreator = mock(AccountJitCreator.class);
         adminBootstrapPolicy = mock(AdminBootstrapPolicy.class);
         loginProviderRepository = mock(LoginProviderRepository.class);
@@ -107,6 +112,7 @@ class AccountProvisioningServiceTest extends BaseUnitTest {
                 writeFence,
                 people,
                 AuthPropertiesFixture.defaults());
+        ReflectionTestUtils.setField(service, "entityManager", mock(EntityManager.class));
     }
 
     @Test

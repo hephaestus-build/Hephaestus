@@ -124,7 +124,10 @@ export const AppleKeys = meta.story({
 			within(dialog).getByText("Search pages and actions").nextElementSibling,
 		).toHaveTextContent("⌘K");
 		await expect(
-			within(dialog).getByText("Send what you wrote").nextElementSibling,
+			within(dialog).getByText("Send a message to Hephaestus").nextElementSibling,
+		).toHaveTextContent("↩");
+		await expect(
+			within(dialog).getByText("Send on a touch screen, or send feedback").nextElementSibling,
 		).toHaveTextContent("⌘↩");
 	},
 });
@@ -199,6 +202,10 @@ export const CharacterKeysOff = meta.story({
 		await expect(
 			within(dialog).getByText("Keyboard shortcuts", { selector: "dt" }).nextElementSibling,
 		).toHaveTextContent("(off)");
+		// Enter belongs to the composer, not to the character key setting.
+		await expect(
+			within(dialog).getByText("Send a message to Hephaestus").nextElementSibling,
+		).toHaveTextContent(/^\W*Enter\W*$/u);
 
 		await userEvent.click(toggle);
 		await expect(args.onCharacterKeysOnChange).toHaveBeenCalledWith(true);

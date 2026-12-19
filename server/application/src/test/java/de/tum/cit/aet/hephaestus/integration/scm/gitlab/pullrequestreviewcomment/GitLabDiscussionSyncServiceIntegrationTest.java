@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.domain.common.ProcessingContext
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.Issue.UnstoredNotes;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.label.LabelRepository;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreview.PullRequestReviewRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreviewcomment.PullRequestReviewCommentRepository;
@@ -74,6 +75,7 @@ import org.springframework.graphql.client.GraphQlClient.RequestSpec;
 import org.springframework.graphql.client.HttpGraphQlClient;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 import reactor.core.publisher.Mono;
 
@@ -681,6 +683,46 @@ class GitLabDiscussionSyncServiceIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
+     * The erasure of the discussion's starter commits after the sync checked the starter and before it inserts their
+     * review. The database refuses the review and the whole discussion rolls back. The second attempt reads the erasure,
+     * so the other person's reply is stored and the erased person's note is not (#6208).
+     */
+    @Test
+    void shouldStoreTheOtherNotesWhenAnErasureCommitsDuringTheWriteOfTheReview() {
+        fixture(IdentityProviderType.GITLAB);
+        long prId = issue("PULL_REQUEST", 1, null);
+        long replyAuthorId = author(3, "reply-author");
+        var erased = new AtomicBoolean();
+        var userService = mock(GitLabUserService.class);
+        when(userService.erased(providerId, 2L)).thenAnswer(call -> erased.get());
+        var suppression = mock(PersonProcessingSuppression.class);
+        when(suppression.isSuppressed(providerId, "2", null)).thenAnswer(call -> {
+            // The check reads the state before the erasure, which commits on its own connection right after it.
+            var erasure = new TransactionTemplate(transactions);
+            erasure.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+            erasure.executeWithoutResult(status -> databaseTestUtils.erase(providerId, "2", null));
+            erased.set(true);
+            return false;
+        });
+        var service = discussionService(
+                List.of(root(), reply()), people(replyAuthorId, erased), userService, mock(), suppression);
+        var pr = (PullRequest) issues.findDiscussionTarget(workspaceId, prId).orElseThrow();
+
+        assertThat(service.syncDiscussionsForMergeRequest(workspaceId, pr.requireRepository(), 1, pr))
+                .isOne();
+
+        verify(suppression).isSuppressed(providerId, "2", null);
+        assertThat(jdbc.queryForList(
+                        "SELECT native_id FROM pull_request_review_comment WHERE pull_request_id=?", Long.class, prId))
+                .containsExactly(31L);
+        assertThat(jdbc.queryForList(
+                        "SELECT author_id FROM pull_request_review WHERE pull_request_id=?", Long.class, prId))
+                .containsExactly(replyAuthorId);
+        assertThat(pullRequests.findById(prId).orElseThrow().getDiscussionUnstoredNotes())
+                .isEqualTo(UnstoredNotes.NONE);
+    }
+
+    /**
      * Erasure leaves the root of a discussion with no author and no words. The next sync keeps it as the root, so the
      * reply stays its reply and earns no review, as on the webhook, where the reply finds the stored root (#6206).
      */
@@ -827,7 +869,7 @@ class GitLabDiscussionSyncServiceIntegrationTest extends BaseIntegrationTest {
      */
     private GitLabIssueCommentProcessor people(long otherId, AtomicBoolean erased) {
         var people = mock(GitLabIssueCommentProcessor.class);
-        when(people.findOrCreateUser(any(GitLabUserLookup.class), eq(providerId)))
+        when(people.findOrCreateAuthor(any(GitLabUserLookup.class), eq(providerId)))
                 .thenAnswer(call -> users.findById(
                                 "author"
                                                 .equals(call.<GitLabUserLookup>getArgument(0)
@@ -852,6 +894,21 @@ class GitLabDiscussionSyncServiceIntegrationTest extends BaseIntegrationTest {
             GitLabIssueCommentProcessor people,
             GitLabUserService userService,
             ApplicationEventPublisher publisher) {
+        var service = discussionService(notes, people, userService, publisher, mock(PersonProcessingSuppression.class));
+        return Objects.requireNonNull(new TransactionTemplate(transactions).execute(status -> {
+            var pr = pullRequests.findById(prId).orElseThrow();
+            return service.syncDiscussionsForMergeRequest(
+                    workspaceId, Objects.requireNonNull(pr.getRepository()), 1, pr);
+        }));
+    }
+
+    /** The sync over one diff discussion, which GitLab lists with {@code notes}. */
+    private GitLabDiscussionSyncService discussionService(
+            List<Map<String, Object>> notes,
+            GitLabIssueCommentProcessor people,
+            GitLabUserService userService,
+            ApplicationEventPublisher publisher,
+            PersonProcessingSuppression suppression) {
         var clients = mock(GitLabGraphQlClientProvider.class);
         var client = mock(HttpGraphQlClient.class);
         var request = mock(RequestSpec.class);
@@ -882,21 +939,16 @@ class GitLabDiscussionSyncServiceIntegrationTest extends BaseIntegrationTest {
         when(response.field("project.mergeRequest.discussions.pageInfo")).thenReturn(page);
         when(page.toEntity(GitLabPageInfo.class)).thenReturn(new GitLabPageInfo(false, null));
         var clock = Clock.fixed(Instant.EPOCH, ZoneOffset.UTC);
-        var service = new GitLabDiscussionSyncService(
+        return new GitLabDiscussionSyncService(
                 clients,
                 responses,
                 new GitLabPullRequestReviewThreadProcessor(reviewThreads, pullRequests, publisher, clock),
                 new GitLabPullRequestReviewCommentProcessor(
                         reviewComments, pullRequests, reviews, publisher, userService, entityManager, clock),
                 people,
-                new GitLabReviewReconciler(reviews, pullRequests, publisher, mock(PersonProcessingSuppression.class)),
+                new GitLabReviewReconciler(reviews, pullRequests, publisher, suppression),
                 properties,
                 projectAdmission,
                 pullRequests);
-        return Objects.requireNonNull(new TransactionTemplate(transactions).execute(status -> {
-            var pr = pullRequests.findById(prId).orElseThrow();
-            return service.syncDiscussionsForMergeRequest(
-                    workspaceId, Objects.requireNonNull(pr.getRepository()), 1, pr);
-        }));
     }
 }

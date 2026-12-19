@@ -56,8 +56,21 @@ public class GitHubUserProcessor {
      * still retain its connection and locks during backoff. Standalone calls retry only after an attempt rolls back.
      */
     public @Nullable User findOrCreate(GitHubUserDTO dto, Long providerId) {
+        return findOrCreate(dto, providerId, false);
+    }
+
+    /**
+     * As {@link #findOrCreate}, for the author of an item. An erased person whom the mirror never held gets an empty
+     * row here, and nowhere else. The item triggers know an erased author only by that row: without it, the item would
+     * keep its text under no author (#6208).
+     */
+    public @Nullable User findOrCreateAuthor(GitHubUserDTO dto, Long providerId) {
+        return findOrCreate(dto, providerId, true);
+    }
+
+    private @Nullable User findOrCreate(GitHubUserDTO dto, Long providerId, boolean itemAuthor) {
         if (dto == null || dto.getDatabaseId() == null) return null;
-        var write = new UserWrite(dto, Objects.requireNonNull(dto.getDatabaseId()), providerId);
+        var write = new UserWrite(dto, Objects.requireNonNull(dto.getDatabaseId()), providerId, itemAuthor);
         if (TransactionSynchronizationManager.isActualTransactionActive()) {
             entityManager().flush();
             requiresNewTransaction.executeWithoutResult(status -> upsert(write));
@@ -73,7 +86,10 @@ public class GitHubUserProcessor {
     private void upsert(UserWrite write) {
         // An erased person's row keeps its tombstone; skipping before the login lock also keeps their stale login from
         // renaming another person's row (#6185).
-        if (erased.erased(write.providerId(), write.userId())) return;
+        if (erased.erased(write.providerId(), write.userId())) {
+            if (write.itemAuthor()) userRepository.storeErasedTombstone(write.userId(), write.providerId());
+            return;
+        }
         var dto = write.dto();
         if (!userRepository.tryAcquireLoginLock(dto.login(), write.providerId()))
             throw new CannotAcquireLockException("The provider login is being changed by another transaction");
@@ -118,5 +134,5 @@ public class GitHubUserProcessor {
         return Objects.requireNonNull(entityManager);
     }
 
-    private record UserWrite(GitHubUserDTO dto, long userId, long providerId) {}
+    private record UserWrite(GitHubUserDTO dto, long userId, long providerId, boolean itemAuthor) {}
 }

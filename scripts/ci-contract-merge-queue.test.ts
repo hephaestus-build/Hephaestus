@@ -233,7 +233,7 @@ void describe("ci-contract: merge-queue", () => {
 				light: "true",
 				filter: { server: "true" },
 			}),
-			"false",
+			"true",
 		);
 		assert.equal(
 			evaluateTierOutput(tests, "pull_request", {

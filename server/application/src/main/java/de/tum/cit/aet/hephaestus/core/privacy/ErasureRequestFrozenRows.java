@@ -49,7 +49,8 @@ class ErasureRequestFrozenRows implements ErasureRequestRows {
                 identity.subject(),
                 identity.teamKey())) {
             Map<String, PersonDataSelection> stores = mapper.readValue(request.get(0), new TypeReference<>() {});
-            // A store whose step recorded its receipt does not run again, so its rows are no longer the request's.
+            // A store whose step recorded its receipt no longer counts its rows. A store that re-applies its redaction
+            // on retry runs again, but its redaction is idempotent, so a repair of those rows changes no receipt.
             Set<String> completed =
                     PersonDataStoreReceipt.read(mapper, request.get(1)).keySet();
             stores.forEach((store, selection) -> {

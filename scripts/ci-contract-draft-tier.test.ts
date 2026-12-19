@@ -96,6 +96,8 @@ interface PullRequest {
 	readonly readFailed?: boolean;
 	/** The head branch lives in a fork. */
 	readonly fork?: boolean;
+	/** The base is another pull request's branch, so the run is a layer of a stack. */
+	readonly layer?: boolean;
 }
 
 /** What the opt-in step wrote: the live labels, base and draft state, or nothing after a failed read. */
@@ -104,7 +106,14 @@ function optIn(pullRequest: PullRequest): Record<string, string> {
 		return {};
 	}
 	const draft = String(pullRequest.liveDraft ?? pullRequest.draft);
-	return { full: pullRequest.full, images: "false", light: "false", base: "main", draft };
+	const layer = pullRequest.layer === true;
+	return {
+		full: pullRequest.full,
+		images: "false",
+		light: String(layer && pullRequest.full === "false"),
+		base: layer ? "lower-layer" : "main",
+		draft,
+	};
 }
 
 function dictionary(context: Record<string, unknown>): data.Dictionary {
@@ -367,6 +376,9 @@ const DRAFT_TIER = [
 	"Visual-review",
 ].toSorted();
 
+/** What a layer of a stack leaves to its merge group, of the legs that a draft runs. */
+const NOT_IN_A_LAYER = ["Build / Generated API", "Server tests / Architecture"];
+
 /** What a ready pull request adds: the shared suites that a draft leaves to its ready run. */
 const READY_ONLY = [
 	"Quality / Webapp stories / Check affected story renders",
@@ -392,6 +404,13 @@ const QUEUE_ONLY = [
 	"Browser tests / Webapp",
 	"Build / PostgreSQL drills",
 ];
+
+/** The legs of a ready layer of a stack that package, test or run the server. */
+function layerServerLegs(change: Record<string, string>): string[] {
+	return simulate({ draft: false, full: "false", layer: true }, change).legs.filter((leg) =>
+		/^(?:Build|Browser tests|Images|Server)\b/u.test(leg),
+	);
+}
 
 void describe("ci-contract: draft tier", () => {
 	void test("the change selects the server, the web app, the extension and nothing that installs an image", () => {
@@ -481,12 +500,36 @@ void describe("ci-contract: draft tier", () => {
 		assert.deepEqual(rerun.legs, simulate({ draft: false, full: "false" }).legs);
 	});
 
-	// The merge group is the only full gate, so every leg that a draft defers must run there.
-	void test("a merge group runs every leg that a draft leaves to a later run", () => {
+	void test("a layer of a stack runs the quality legs, and for a server change the package and Unit", () => {
+		const light = DRAFT_TIER.filter((leg) => !NOT_IN_A_LAYER.includes(leg));
+		for (const draft of [true, false]) {
+			assert.deepEqual(simulate({ draft, full: "false", layer: true }).legs, light, String(draft));
+		}
+		// The migration exception belongs to the fast tier, so a layer with migrations alone keeps Unit.
+		const migration = filterOutputs([
+			"server/application/src/main/resources/db/changelog/next/20260101000000.xml",
+		]);
+		assert.deepEqual(layerServerLegs(migration), ["Server package", "Server tests / Unit"]);
+		assert.deepEqual(
+			layerServerLegs(filterOutputs(["webapp/src/components/practice/PracticeCard.tsx"])),
+			[],
+		);
+		assert.deepEqual(layerServerLegs(filterOutputs([".github/workflows/ci-kubernetes.yml"])), []);
+	});
+
+	void test("`ci:full` on a layer runs the tests that it runs on a pull request into main", () => {
+		assert.deepEqual(
+			simulate({ draft: false, full: "true", layer: true }).legs,
+			simulate({ draft: false, full: "true" }).legs,
+		);
+	});
+
+	// The merge group is the only full gate, so every leg that a draft or a layer defers must run there.
+	void test("a merge group runs every leg that a draft or a layer leaves to a later run", () => {
 		const group = simulate({ draft: false, full: "false" }, CHANGE, "merge_group");
 		assert.equal(group.outputs["draft-tier"], "false");
 		assert.deepEqual(
-			[...READY_ONLY, ...FULL_INTEGRATION, ...QUEUE_ONLY].filter(
+			[...NOT_IN_A_LAYER, ...READY_ONLY, ...FULL_INTEGRATION, ...QUEUE_ONLY].filter(
 				(leg) => !group.legs.includes(leg),
 			),
 			[],

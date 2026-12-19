@@ -88,9 +88,9 @@ public class WorkspaceService implements WorkspaceCreation {
      */
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
-    public Created create(NewWorkspace values, LongSupplier ownerAccount) {
+    public Created create(NewWorkspace values, long ownerAccount) {
         Workspace workspace = createWorkspaceInTransaction(
-                values.slug(), values.displayName(), values.accountLogin(), values.accountType(), ownerAccount);
+                values.slug(), values.displayName(), values.accountLogin(), values.accountType(), () -> ownerAccount);
         RepositorySelection selection = values.selection();
         if (selection != null) {
             workspace.setRepositorySelection(selection);

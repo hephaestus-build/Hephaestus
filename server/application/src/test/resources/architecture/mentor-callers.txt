@@ -105,9 +105,6 @@ de.tum.cit.aet.hephaestus.reviews.practices.profile.ProfileFeedbackQuery -> de.t
 # Callers of mentor.practices.feedback.page.PracticePageFeedbackService. Cut them before their module closes.
 de.tum.cit.aet.hephaestus.reviews.practices.acrossworkspace.PracticesAcrossWorkspaceService -> de.tum.cit.aet.hephaestus.mentor.practices.feedback.page.PracticePageFeedbackService x3
 
-# Callers of mentor.practices.spi.ConversationReadinessQuery. Cut them before their module closes.
-de.tum.cit.aet.hephaestus.agentruns.adapter.DefaultConversationReadinessQuery -> de.tum.cit.aet.hephaestus.mentor.practices.spi.ConversationReadinessQuery x1
-
 # Callers of mentor.practices.spi.FeedbackClosedBy. Cut them before their module closes.
 de.tum.cit.aet.hephaestus.reviews.practices.profile.ProfileChangeQuery -> de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackClosedBy x1
 de.tum.cit.aet.hephaestus.reviews.practices.profile.ProfileChangeQuery$1 -> de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackClosedBy x7

@@ -197,7 +197,7 @@ public class GitLabIssueCommentProcessor extends BaseGitLabProcessor {
                 .orElseThrow(() -> new IllegalStateException("The comment's reviewed work no longer exists"));
 
         // The author comes before the row lock, as on the webhook, so both paths take the locks in one order.
-        User author = findOrCreateUser(authorOf(data), providerId);
+        User author = findOrCreateAuthor(authorOf(data), providerId);
         Optional<IssueComment> existingOpt =
                 commentRepository.findForUpdateByNativeIdAndProviderId(data.id(), providerId);
         if (belongsToAnotherParent(existingOpt, parent, data.id())) return null;
@@ -347,15 +347,14 @@ public class GitLabIssueCommentProcessor extends BaseGitLabProcessor {
     private @Nullable IssueComment processCommentInternal(
             NoteAttributes attrs, Issue parent, @Nullable User author, ProcessingContext context) {
         Long issueId = parent.getId();
-        // The row lock comes first. An erasure that blanked the row before it committed is seen by the check below, and
-        // a
-        // later one waits for this write and blanks it after.
+        // The row lock comes first, so the check below sees an erasure that blanked the row before this write. A later
+        // erasure waits for this write and blanks the row if it still names the person. A new note, or one stored under
+        // another author, is covered by the item text trigger and the restricted-identity sweep (#6208).
         Optional<IssueComment> existingOpt = commentRepository.findForUpdateByNativeIdAndProviderId(
                 attrs.id(), Objects.requireNonNull(context.providerId()));
         if (belongsToAnotherParent(existingOpt, parent, attrs.id())) return null;
         // Checked again under the lock, as an erasure can commit after the first check. GitLab's author ID decides,
-        // also
-        // when the author resolves to nobody.
+        // also when the author resolves to nobody.
         if (skipsNoteOfErasedAuthor(attrs.authorId(), context.providerId())) {
             existingOpt.ifPresent(comment -> withhold(comment, EventContext.from(context)));
             return null;

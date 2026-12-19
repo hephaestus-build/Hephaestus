@@ -37,7 +37,7 @@ function githubReleaseAsset(
 	const tag = asString(asset.version, "CI tool release tag");
 	if (
 		!/^\w[\w.-]*\/\w[\w.-]*$/u.test(repository) ||
-		!/^v\d+\.\d+\.\d+(?:-[\w.-]+)?(?:\+[\w.-]+)?$/u.test(tag) ||
+		!/^v?\d+\.\d+\.\d+(?:-[\w.-]+)?(?:\+[\w.-]+)?$/u.test(tag) ||
 		spec.version !== undefined ||
 		spec.url !== undefined ||
 		asset.url !== undefined
@@ -52,9 +52,10 @@ function githubReleaseAsset(
 	if (versions.size !== 1) {
 		throw new Error(`All ${id} assets must update to the same release tag`);
 	}
-	const name = asString(asset.name, "CI tool asset name").replaceAll("{version}", tag.slice(1));
+	const version = tag.replace(/^v/u, "");
+	const name = asString(asset.name, "CI tool asset name").replaceAll("{version}", version);
 	return {
-		version: tag.slice(1).replaceAll("+", "_"),
+		version: version.replaceAll("+", "_"),
 		name,
 		url: `https://github.com/${repository}/releases/download/${tag}/${name}`,
 	};
@@ -92,7 +93,9 @@ export function selectCiToolPin(
 		sha256: asString(asset.sha256, "CI tool SHA-256"),
 		...(asset.member === undefined
 			? {}
-			: { member: asString(asset.member, "CI tool archive member") }),
+			: {
+					member: asString(asset.member, "CI tool archive member").replaceAll("{version}", version),
+				}),
 	};
 	if (
 		!/^[a-z0-9-]+$/u.test(pin.tool) ||

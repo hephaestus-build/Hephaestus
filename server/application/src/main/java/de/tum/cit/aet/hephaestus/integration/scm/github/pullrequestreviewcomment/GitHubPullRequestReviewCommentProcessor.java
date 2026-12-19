@@ -227,6 +227,14 @@ public class GitHubPullRequestReviewCommentProcessor {
                         log.debug("Skipped stale comment edit: commentId={}", dto.id());
                         return comment;
                     }
+                    // A row with no author takes the payload's, before the words, so the item trigger sees an erased
+                    // author in the same write and keeps no words (#6208). A marked row takes none: the trigger
+                    // discards it, so the event must not name it.
+                    if (comment.getAuthor() == null && !comment.isAuthoredTextErased() && dto.author() != null) {
+                        User author = userProcessor.findOrCreateAuthor(
+                                dto.author(), Objects.requireNonNull(context.providerId()));
+                        if (author != null) comment.setAuthor(author);
+                    }
                     comment.setBody(dto.body());
                     comment.setUpdatedAt(dto.updatedAt());
                     PullRequestReviewComment saved = commentRepository.save(comment);
@@ -321,7 +329,7 @@ public class GitHubPullRequestReviewCommentProcessor {
 
         // Link author if present - ensure user exists (create if needed)
         if (dto.author() != null) {
-            User author = userProcessor.ensureExists(
+            User author = userProcessor.findOrCreateAuthor(
                     dto.author(),
                     Objects.requireNonNull(pr.requireRepository().getProvider().getId()));
             if (author != null) {
@@ -545,7 +553,7 @@ public class GitHubPullRequestReviewCommentProcessor {
 
         // Link author
         if (dto.author() != null) {
-            User author = userProcessor.ensureExists(
+            User author = userProcessor.findOrCreateAuthor(
                     dto.author(),
                     Objects.requireNonNull(repository.getProvider().getId()));
             pr.setAuthor(author);

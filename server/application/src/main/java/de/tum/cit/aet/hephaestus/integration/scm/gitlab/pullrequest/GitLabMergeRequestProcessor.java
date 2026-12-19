@@ -705,7 +705,7 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
         String previousBody = existingOpt.map(PullRequest::getBody).orElse(null);
         String previousHead = existingOpt.map(PullRequest::getHeadRefOid).orElse(null);
 
-        User author = findOrCreateUser(
+        User author = findOrCreateAuthor(
                 new GitLabUserLookup(
                         data.authorGlobalId(),
                         data.authorUsername(),

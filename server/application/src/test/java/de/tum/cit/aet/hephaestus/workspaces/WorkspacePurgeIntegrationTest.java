@@ -10,7 +10,6 @@ import static org.mockito.Mockito.doReturn;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProvider;
-import de.tum.cit.aet.hephaestus.connections.integration.core.connection.PatWorkspaceService;
 import de.tum.cit.aet.hephaestus.delivery.practices.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.delivery.practices.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
@@ -78,9 +77,6 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
-
-    @Autowired
-    private PatWorkspaceService patWorkspaceService;
 
     @MockitoSpyBean
     private GitLabPreflightService fixtureGitLabGroups;
@@ -173,20 +169,18 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     private Workspace createGitLabWorkspaceWithData(String slug) {
         User owner = persistUser(slug + "-owner");
-        Workspace workspace = patWorkspaceService
-                .createWorkspace(
-                        new CreateWorkspaceRequestDTO(
-                                slug,
-                                "Purge Test " + slug,
-                                slug + "-group",
-                                AccountType.ORG,
-                                IntegrationKind.GITLAB,
-                                "glpat-purge-test-token",
-                                null,
-                                null,
-                                null),
-                        owner.getId())
-                .row();
+        Workspace workspace = createPatWorkspace(
+                new CreateWorkspaceRequestDTO(
+                        slug,
+                        "Purge Test " + slug,
+                        slug + "-group",
+                        AccountType.ORG,
+                        IntegrationKind.GITLAB,
+                        "glpat-purge-test-token",
+                        null,
+                        null,
+                        null),
+                owner);
 
         // Add a monitored repository (saved directly — purge reloads workspace with EAGER fetch)
         RepositoryToMonitor monitor = new RepositoryToMonitor();
@@ -287,20 +281,18 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
         @Test
         void purgeDeletesAllWorkspaceScopedData() {
             User owner = persistUser("cleanup-owner");
-            Workspace workspace = patWorkspaceService
-                    .createWorkspace(
-                            new CreateWorkspaceRequestDTO(
-                                    "cleanup-ws",
-                                    "Cleanup Test",
-                                    "cleanup-group",
-                                    AccountType.ORG,
-                                    IntegrationKind.GITLAB,
-                                    "glpat-cleanup-token",
-                                    null,
-                                    null,
-                                    null),
-                            owner.getId())
-                    .row();
+            Workspace workspace = createPatWorkspace(
+                    new CreateWorkspaceRequestDTO(
+                            "cleanup-ws",
+                            "Cleanup Test",
+                            "cleanup-group",
+                            AccountType.ORG,
+                            IntegrationKind.GITLAB,
+                            "glpat-cleanup-token",
+                            null,
+                            null,
+                            null),
+                    owner);
             Long workspaceId = workspace.getId();
 
             // Add a monitored repository (saved directly — purge reloads workspace with EAGER
@@ -359,20 +351,18 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
         @DisplayName("purging an already-purged workspace is a no-op")
         void purgeIsIdempotent() {
             User owner = persistUser("idempotent-owner");
-            Workspace workspace = patWorkspaceService
-                    .createWorkspace(
-                            new CreateWorkspaceRequestDTO(
-                                    "idempotent-ws",
-                                    "Idempotent Test",
-                                    "idempotent-group",
-                                    AccountType.ORG,
-                                    IntegrationKind.GITLAB,
-                                    "glpat-idempotent-token",
-                                    null,
-                                    null,
-                                    null),
-                            owner.getId())
-                    .row();
+            Workspace workspace = createPatWorkspace(
+                    new CreateWorkspaceRequestDTO(
+                            "idempotent-ws",
+                            "Idempotent Test",
+                            "idempotent-group",
+                            AccountType.ORG,
+                            IntegrationKind.GITLAB,
+                            "glpat-idempotent-token",
+                            null,
+                            null,
+                            null),
+                    owner);
 
             Workspace first = workspaceLifecycleService.purgeWorkspace(workspace.getWorkspaceSlug());
             assertThat(first.getStatus()).isEqualTo(Workspace.WorkspaceStatus.PURGED);
@@ -487,20 +477,18 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
         @Test
         void shouldDeleteEveryHephaestusConversationWhenTheWorkspaceIsPurged() {
             User owner = persistUser("chat-cleanup-owner");
-            Workspace workspace = patWorkspaceService
-                    .createWorkspace(
-                            new CreateWorkspaceRequestDTO(
-                                    "chat-cleanup-ws",
-                                    "Chat Cleanup",
-                                    "chat-cleanup-group",
-                                    AccountType.ORG,
-                                    IntegrationKind.GITLAB,
-                                    "glpat-chat-cleanup-token",
-                                    null,
-                                    null,
-                                    null),
-                            owner.getId())
-                    .row();
+            Workspace workspace = createPatWorkspace(
+                    new CreateWorkspaceRequestDTO(
+                            "chat-cleanup-ws",
+                            "Chat Cleanup",
+                            "chat-cleanup-group",
+                            AccountType.ORG,
+                            IntegrationKind.GITLAB,
+                            "glpat-chat-cleanup-token",
+                            null,
+                            null,
+                            null),
+                    owner);
 
             Conversation main = conversations.findOrCreateMain(workspace.getId(), accountId(owner));
             ConversationEntry question = conversationEntries.append(
@@ -537,20 +525,18 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @WithMentorUser
     void shouldDenyPurgeWhenUserIsNotOwner() {
         User owner = persistUser("non-owner-test-owner");
-        Workspace workspace = patWorkspaceService
-                .createWorkspace(
-                        new CreateWorkspaceRequestDTO(
-                                "non-owner-ws",
-                                "Non-Owner Test",
-                                "non-owner-group",
-                                AccountType.ORG,
-                                IntegrationKind.GITLAB,
-                                "glpat-non-owner-token",
-                                null,
-                                null,
-                                null),
-                        owner.getId())
-                .row();
+        Workspace workspace = createPatWorkspace(
+                new CreateWorkspaceRequestDTO(
+                        "non-owner-ws",
+                        "Non-Owner Test",
+                        "non-owner-group",
+                        AccountType.ORG,
+                        IntegrationKind.GITLAB,
+                        "glpat-non-owner-token",
+                        null,
+                        null,
+                        null),
+                owner);
 
         User mentorUser = persistUser("mentor");
         ensureMembership(workspace, mentorUser, Membership.WorkspaceRole.MEMBER);
@@ -573,20 +559,18 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         private Workspace createBareWorkspace(String slug) {
             User owner = persistUser(slug + "-owner");
-            return patWorkspaceService
-                    .createWorkspace(
-                            new CreateWorkspaceRequestDTO(
-                                    slug,
-                                    "Slack Test " + slug,
-                                    slug + "-group",
-                                    AccountType.ORG,
-                                    IntegrationKind.GITLAB,
-                                    "glpat-slack-test-token",
-                                    null,
-                                    null,
-                                    null),
-                            owner.getId())
-                    .row();
+            return createPatWorkspace(
+                    new CreateWorkspaceRequestDTO(
+                            slug,
+                            "Slack Test " + slug,
+                            slug + "-group",
+                            AccountType.ORG,
+                            IntegrationKind.GITLAB,
+                            "glpat-slack-test-token",
+                            null,
+                            null,
+                            null),
+                    owner);
         }
 
         private static String slackTs(Instant instant) {

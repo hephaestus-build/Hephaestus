@@ -374,6 +374,21 @@ class GitHubOrganizationMessageHandlerIntegrationTest extends BaseIntegrationTes
     }
 
     @Test
+    void shouldStoreNoRowForAnErasedPersonWhomTheMirrorNeverHeld() throws Exception {
+        GitHubOrganizationEventDTO added = loadPayload("organization.member_added");
+        long nativeUserId =
+                required(required(required(added.membership()).user()).id());
+        databaseTestUtils.erase(githubProviderId(), Long.toString(nativeUserId), null);
+
+        handler.dispatchEvent(added);
+
+        assertThat(userRepository.findByNativeIdAndProviderId(nativeUserId, githubProviderId()))
+                .isEmpty();
+        assertThat(membershipRepository.findUserIdsByOrganizationId(required(testOrganization.getId())))
+                .isEmpty();
+    }
+
+    @Test
     void shouldHandleRenamedEvent() throws Exception {
         GitHubOrganizationEventDTO event = loadPayload("organization.renamed");
 

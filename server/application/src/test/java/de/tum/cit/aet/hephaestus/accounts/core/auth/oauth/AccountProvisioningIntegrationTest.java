@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.accounts.core.auth.oauth;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -11,6 +12,7 @@ import de.tum.cit.aet.hephaestus.accounts.core.auth.AuthPropertiesFixture;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.PeopleRegistryService;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.Identity;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.provider.LoginProvider;
@@ -28,6 +30,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.Callable;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -684,6 +687,204 @@ class AccountProvisioningIntegrationTest extends RealAuthIntegrationTest {
     }
 
     @Test
+    void shouldSaveTheVerifiedAddressWhenAMemberSyncCreatedTheAccountFirst() {
+        seedProvider("github-synced-first", LoginProvider.ProviderType.GITHUB);
+        long accountId = syncMember("github-synced-first", "synced-member");
+
+        signIn("github-synced-first", "synced-member", "synced@contact.example", true);
+
+        assertThat(accountRepository.findById(accountId).orElseThrow()).satisfies(account -> {
+            assertThat(account.getStatus()).isEqualTo(Account.Status.ACTIVE);
+            assertThat(account.getPrimaryEmail()).isEqualTo("synced@contact.example");
+            assertThat(account.getPrimaryEmailVerifiedAt()).isNotNull();
+        });
+    }
+
+    @Test
+    void shouldSaveTheVerifiedAddressWhenAnAccountSignedInEarlierWithoutOne() {
+        seedProvider("github-signed-in-before", LoginProvider.ProviderType.GITHUB);
+        long accountId = signIn("github-signed-in-before", "member", "member@contact.example", true);
+        jdbc.update(
+                "UPDATE account SET primary_email = NULL, primary_email_verified_at = NULL WHERE id = ?", accountId);
+
+        signIn("github-signed-in-before", "member", "member@contact.example", true);
+
+        assertThat(accountRepository.findById(accountId).orElseThrow()).satisfies(account -> {
+            assertThat(account.getPrimaryEmail()).isEqualTo("member@contact.example");
+            assertThat(account.getPrimaryEmailVerifiedAt()).isNotNull();
+        });
+    }
+
+    @Test
+    void shouldVerifyTheStoredAddressWhenTheProviderVerifiesTheSameOneLater() {
+        seedProvider("github-verified-later", LoginProvider.ProviderType.GITHUB);
+        long accountId = signIn("github-verified-later", "member", "later@contact.example", false);
+        assertThat(accountRepository.findById(accountId).orElseThrow().getPrimaryEmailVerifiedAt())
+                .isNull();
+
+        signIn("github-verified-later", "member", "other@contact.example", true);
+        assertThat(accountRepository.findById(accountId).orElseThrow()).satisfies(account -> {
+            assertThat(account.getPrimaryEmail()).isEqualTo("later@contact.example");
+            assertThat(account.getPrimaryEmailVerifiedAt()).isNull();
+        });
+
+        signIn("github-verified-later", "member", "later@contact.example", true);
+        assertThat(accountRepository.findById(accountId).orElseThrow()).satisfies(account -> {
+            assertThat(account.getPrimaryEmail()).isEqualTo("later@contact.example");
+            assertThat(account.getPrimaryEmailVerifiedAt()).isNotNull();
+        });
+    }
+
+    @Test
+    void shouldKeepTheAddressOfAnAccountWhenTheProviderReportsAnotherOne() {
+        seedProvider("github-keeps-address", LoginProvider.ProviderType.GITHUB);
+        long accountId = signIn("github-keeps-address", "member", "first@contact.example", true);
+
+        signIn("github-keeps-address", "member", "second@contact.example", true);
+
+        assertThat(accountRepository.findById(accountId).orElseThrow().getPrimaryEmail())
+                .isEqualTo("first@contact.example");
+    }
+
+    @Test
+    void shouldSaveNoAddressOfASyncedMemberThatTheProviderDoesNotVerify() {
+        seedProvider("github-unverified", LoginProvider.ProviderType.GITHUB);
+        long onGitHub = syncMember("github-unverified", "member");
+        signIn("github-unverified", "member", "unverified@contact.example", false);
+        // GitLab's user endpoint reports an address without an attestation that it is verified.
+        seedProvider("gitlab-unattested", LoginProvider.ProviderType.GITLAB);
+        long onGitLab = syncMember("gitlab-unattested", "member");
+        var gitLabUser = new DefaultOAuth2User(
+                List.of(new SimpleGrantedAuthority("ROLE_USER")),
+                Map.of("id", "member", "username", "member", "email", "unattested@contact.example"),
+                "id");
+        service.resolveOrProvision(
+                "gitlab-unattested", "member", gitLabUser, AuthIntentCookie.Intent.login(null, null));
+
+        assertThat(accountRepository.findAllById(List.of(onGitHub, onGitLab)))
+                .hasSize(2)
+                .allSatisfy(account -> {
+                    assertThat(account.getStatus()).isEqualTo(Account.Status.ACTIVE);
+                    assertThat(account.getPrimaryEmail()).isNull();
+                    assertThat(account.getPrimaryEmailVerifiedAt()).isNull();
+                });
+    }
+
+    @Test
+    void shouldSignInASyncedMemberWithoutTheAddressWhenAnotherAccountHasIt() {
+        seedProvider("github-address-taken", LoginProvider.ProviderType.GITHUB);
+        long owner = signIn("github-address-taken", "owner", "taken@contact.example", true);
+        long accountId = syncMember("github-address-taken", "member");
+
+        assertThat(signIn("github-address-taken", "member", "TAKEN@contact.example", true))
+                .isEqualTo(accountId);
+
+        assertThat(accountRepository.findById(accountId).orElseThrow().getPrimaryEmail())
+                .isNull();
+        assertThat(accountRepository.findById(owner).orElseThrow().getPrimaryEmail())
+                .isEqualTo("taken@contact.example");
+    }
+
+    @Test
+    void shouldGiveTheAddressToOneOfTwoSyncedMembersWhoSignInAtTheSameTime() throws Exception {
+        seedProvider("github-address-race", LoginProvider.ProviderType.GITHUB);
+        long first = syncMember("github-address-race", "first");
+        long second = syncMember("github-address-race", "second");
+
+        signInWhileAnotherIsOpen(
+                () -> signIn("github-address-race", "first", "race@contact.example", true),
+                () -> signIn("github-address-race", "second", "RACE@contact.example", true));
+
+        assertThat(accountRepository.findAllById(List.of(first, second)))
+                .hasSize(2)
+                .allSatisfy(account -> assertThat(account.getStatus()).isEqualTo(Account.Status.ACTIVE))
+                .filteredOn(account -> account.getPrimaryEmail() != null)
+                .singleElement()
+                .satisfies(account -> assertThat(account.getId()).isEqualTo(first));
+    }
+
+    @Test
+    void shouldSignInTwiceAtTheSameTimeWhileTheAddressBecomesVerified() throws Exception {
+        seedProvider("github-sign-in-race", LoginProvider.ProviderType.GITHUB);
+        long accountId = signIn("github-sign-in-race", "member", "twice@contact.example", false);
+
+        signInWhileAnotherIsOpen(
+                () -> signIn("github-sign-in-race", "member", "twice@contact.example", true),
+                () -> signIn("github-sign-in-race", "member", "twice@contact.example", true));
+
+        assertThat(accountRepository.findById(accountId).orElseThrow()).satisfies(account -> {
+            assertThat(account.getPrimaryEmail()).isEqualTo("twice@contact.example");
+            assertThat(account.getPrimaryEmailVerifiedAt()).isNotNull();
+        });
+    }
+
+    @Test
+    void shouldClaimASyncedMemberOnceWhenTheFirstSignInArrivesTwiceAtTheSameTime() throws Exception {
+        seedProvider("github-claim-race", LoginProvider.ProviderType.GITHUB);
+        long accountId = syncMember("github-claim-race", "member");
+
+        signInWhileAnotherIsOpen(
+                () -> signIn("github-claim-race", "member", "claimed@contact.example", true),
+                () -> signIn("github-claim-race", "member", "claimed@contact.example", true));
+
+        assertThat(accountRepository.findById(accountId).orElseThrow()).satisfies(account -> {
+            assertThat(account.getStatus()).isEqualTo(Account.Status.ACTIVE);
+            assertThat(account.getPrimaryEmail()).isEqualTo("claimed@contact.example");
+        });
+    }
+
+    @Test
+    void shouldKeepTheRefusalsOfAnUnclaimedAccountWhenItsIdentityIsLinked() {
+        seedProvider("github-link-target", LoginProvider.ProviderType.GITHUB);
+        seedProvider("github-link-source", LoginProvider.ProviderType.GITHUB);
+        long target = signIn("github-link-target", "owner", "owner@contact.example", true);
+        long source = syncMember("github-link-source", "member");
+        var signedIn = accountRepository.findById(target).orElseThrow();
+        signedIn.setAiChoice(AiChoice.CLOUD);
+        signedIn.setAiChoiceAt(Instant.parse("2026-01-01T00:00:00Z"));
+        accountRepository.saveAndFlush(signedIn);
+        var unclaimed = accountRepository.findById(source).orElseThrow();
+        unclaimed.setAiChoice(AiChoice.NO_AI);
+        unclaimed.setAiChoiceAt(Instant.parse("2026-02-01T00:00:00Z"));
+        unclaimed.setFeedbackDeliveryEnabled(false);
+        accountRepository.saveAndFlush(unclaimed);
+
+        var result = service.resolveOrProvision(
+                "github-link-source",
+                "member",
+                principal("member", "member@contact.example", true, "member"),
+                AuthIntentCookie.Intent.link(target, null));
+
+        assertThat(result.account().getId()).isEqualTo(target);
+        assertThat(accountRepository.findById(source)).isEmpty();
+        assertThat(accountRepository.findById(target).orElseThrow()).satisfies(account -> {
+            assertThat(account.getAiChoice()).isEqualTo(AiChoice.NO_AI);
+            assertThat(account.getAiChoiceAt()).isEqualTo(Instant.parse("2026-02-01T00:00:00Z"));
+            assertThat(account.isFeedbackDeliveryEnabled()).isFalse();
+        });
+    }
+
+    @Test
+    void shouldTakeNoAddressFromALinkedSlackIdentity() {
+        seedProvider("slack-address", LoginProvider.ProviderType.SLACK);
+        long accountId = persistedId(
+                accountRepository.saveAndFlush(new Account("Member")).getId());
+        var slackUser = new DefaultOAuth2User(
+                List.of(new SimpleGrantedAuthority("ROLE_USER")),
+                Map.of("id", "U1", "team_id", "T1", "email", "slack@contact.example", "email_verified", true),
+                "id");
+
+        // The first callback links the identity and the second finds the link.
+        for (int callback = 0; callback < 2; callback++) {
+            service.resolveOrProvision("slack-address", "U1", slackUser, AuthIntentCookie.Intent.link(accountId, null));
+        }
+
+        assertThat(identityRepository.findActiveByAccountId(accountId)).hasSize(1);
+        assertThat(accountRepository.findById(accountId).orElseThrow().getPrimaryEmail())
+                .isNull();
+    }
+
+    @Test
     void deletingAccountCannotAttachANewNativeIdentityOrUpdateAnExistingLink() {
         seedProvider("github-deleting", LoginProvider.ProviderType.GITHUB);
         Account account = service.resolveOrProvision(
@@ -867,6 +1068,44 @@ class AccountProvisioningIntegrationTest extends RealAuthIntegrationTest {
                 token,
                 () -> service.resolveOrProvision(
                         registrationId, subject, principal, AuthIntentCookie.Intent.login(null, null)));
+    }
+
+    /** A member sync names the person before the first sign-in. */
+    private long syncMember(String registrationId, String subject) {
+        var row = loginProviderRepository.findByRegistrationId(registrationId).orElseThrow();
+        long providerId = providers.resolveProviderId(row.getType().name(), row.getBaseUrl());
+        return people.ensureHuman(new PersonIdentity(providerId, subject, null), "Synced member")
+                .requireAccountId();
+    }
+
+    private long signIn(String registrationId, String subject, String email, boolean emailVerified) {
+        return persistedId(service.resolveOrProvision(
+                        registrationId,
+                        subject,
+                        principal(subject, email, emailVerified, "member"),
+                        AuthIntentCookie.Intent.login(null, null))
+                .account()
+                .getId());
+    }
+
+    /** Starts the second sign-in while the first is uncommitted, and commits the first once the second waits for it. */
+    private void signInWhileAnotherIsOpen(Runnable first, Callable<Long> second) throws Exception {
+        try (var executor = Executors.newSingleThreadExecutor()) {
+            var waiting = new TransactionTemplate(transactions).execute(status -> {
+                first.run();
+                accountRepository.flush();
+                var session = jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class);
+                var attempt = executor.submit(second);
+                await().atMost(30, TimeUnit.SECONDS)
+                        .until(() -> Boolean.TRUE.equals(jdbc.queryForObject(
+                                "SELECT EXISTS (SELECT FROM pg_stat_activity WHERE ? = ANY(pg_blocking_pids(pid)))",
+                                Boolean.class,
+                                session)));
+                return attempt;
+            });
+            assertNotNull(waiting);
+            waiting.get(30, TimeUnit.SECONDS);
+        }
     }
 
     private void seedProvider(String registrationId, LoginProvider.ProviderType type) {

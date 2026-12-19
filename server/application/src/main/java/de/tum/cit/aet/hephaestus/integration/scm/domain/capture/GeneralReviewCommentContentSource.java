@@ -22,6 +22,7 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -134,7 +135,7 @@ public class GeneralReviewCommentContentSource {
 
             ArrayNode commentArray = objectMapper.createArrayNode();
             for (IssueComment c : comments) {
-                commentArray.add(toComment(c, c.getBody()));
+                commentArray.add(toComment(c, Objects.requireNonNull(c.getBody())));
             }
             ObjectNode root = objectMapper.createObjectNode();
             root.set("comments", commentArray);

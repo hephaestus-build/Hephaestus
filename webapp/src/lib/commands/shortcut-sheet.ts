@@ -14,6 +14,8 @@ export interface ShortcutSheetEntry {
 export interface ShortcutSheetGroup {
 	heading: string;
 	entries: readonly ShortcutSheetEntry[];
+	/** Keys that a form listens for. The character key setting does not turn them off. */
+	formKeys?: true;
 }
 
 /** The palette does not list itself, so its own shortcut heads the actions. */
@@ -23,10 +25,21 @@ const SEARCH: ShortcutSheetEntry = {
 	shortcut: COMMAND_PALETTE_SHORTCUT,
 };
 
-/** Send belongs to a form, not to a command that runs from anywhere. */
+/**
+ * Send belongs to a form, not to a command that runs from anywhere. The conversation sends on Enter
+ * with a mouse or trackpad; a touch screen and the feedback form send on the command key with Enter.
+ */
 const WHILE_YOU_WRITE: ShortcutSheetGroup = {
 	heading: "While you write",
-	entries: [{ id: "send", label: "Send what you wrote", shortcut: SEND_SHORTCUT }],
+	entries: [
+		{ id: "send-message", label: "Send a message to Hephaestus", shortcut: { keys: ["enter"] } },
+		{
+			id: "send",
+			label: "Send on a touch screen, or send feedback",
+			shortcut: SEND_SHORTCUT,
+		},
+	],
+	formKeys: true,
 };
 
 /**

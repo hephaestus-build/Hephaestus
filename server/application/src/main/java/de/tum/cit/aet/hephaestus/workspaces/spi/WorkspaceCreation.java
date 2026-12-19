@@ -4,7 +4,6 @@ import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import java.util.List;
-import java.util.function.LongSupplier;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -14,10 +13,10 @@ import org.jspecify.annotations.Nullable;
  */
 public interface WorkspaceCreation {
     /**
-     * Validates the slug, saves the workspace, makes the owner its OWNER and saves one monitored repository per entry.
-     * Asks for the owner's account only after the workspace row exists.
+     * Validates the slug, saves the workspace, makes the owner's account its OWNER and saves one monitored repository
+     * per entry.
      */
-    Created create(NewWorkspace workspace, LongSupplier ownerAccount);
+    Created create(NewWorkspace workspace, long ownerAccount);
 
     /**
      * @param selection the repository selection to store, or {@code null} to keep the workspace's default

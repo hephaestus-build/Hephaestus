@@ -374,7 +374,7 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
                 existingOpt.map(ScmEventPayload.IssueData::from).orElse(null);
 
         // Resolve author
-        User author = findOrCreateUser(
+        User author = findOrCreateAuthor(
                 GitLabUserLookup.of(
                         data.authorGlobalId(),
                         data.authorUsername(),

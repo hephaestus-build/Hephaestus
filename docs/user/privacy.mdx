@@ -18,7 +18,7 @@ If the notice or the contact is missing, ask the organization that runs your ins
 | --- | --- | --- | --- | --- |
 | Practice profile and its feedback | No | That feedback exists and its delivery state, not its text and not whom it is about | How much feedback was delivered, in review summaries. The feedback view needs their own admin or owner role in the workspace, the same as workspace admins | No |
 | Practice observations | Only inside unnamed counts | With no name, but each result still shows the work it is about | Only with their own admin or owner role in the workspace, the same as workspace admins | No |
-| Your answers to feedback | No | No, a **Disagree** included | In a workspace that they open as an admin, the same as workspace admins. If you allow research use, a research dataset also holds your answers and ratings. | No |
+| Your answers to feedback | No | No, a **Disagree** included | In a workspace that they open as an admin, the same as workspace admins. If you allow research use, a research dataset also holds your other answers and your ratings, but never a **Disagree**. | No |
 | Your conversation with Hephaestus | No | No | Only a question and its answers that you share with one of them, until the share ends | No |
 | Security events, such as your sign-ins, with IP address and browser | No | No | Yes, and they can export them | No |
 | Activity: your work in workspace repositories | Yes, in repositories that Hephaestus can confirm every member may read. For open work, it is enough that the person who looks may read the repository | The same | The same | Only if you choose to show on a public activity page |
@@ -57,7 +57,9 @@ If the notice or the contact is missing, ask the organization that runs your ins
 - **Research datasets.**
   This applies if you [allow research use](#signing-in-and-choosing-research-participation).
   An instance admin can export your practice history for the research organization.
-  It includes your answers to feedback and your **Helpful** or **Not helpful** ratings.
+  It includes your **Helpful** or **Not helpful** ratings, and whether you marked feedback addressed or not applicable.
+  It leaves out a **Disagree**.
+  It also does not say when your answer or one of your settings held a review or feedback back.
   The file has a code instead of your name. It has no conversation and no text that you or a model wrote.
   The code does not make you anonymous, so the file is still your personal data.
   Hephaestus keeps a protected link to each participant, so that the research team can remove their data.
@@ -279,6 +281,11 @@ What Hephaestus says about you stays for 400 days, unless your operator sets ano
 - **Feedback:** 400 days after delivery. Feedback that was never delivered: 400 days after Hephaestus wrote it.
 - **Observations:** 400 days after Hephaestus recorded them. An observation stays while kept feedback cites it or a running review reads it.
 - **Your conversation:** each message and answer, 400 days after it was written, or up to two weeks earlier.
+
+An erasure can end this earlier:
+
+- **Your erasure:** Hephaestus removes the feedback and observations about you.
+- **The erasure of a person whose work you reviewed:** Hephaestus removes the feedback about that review. Your data export then no longer has it.
 
 Other data follows its source:
 

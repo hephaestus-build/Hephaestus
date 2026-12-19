@@ -466,6 +466,9 @@ public interface IssueRepository extends JpaRepository<Issue, Long> {
             comments_count = COALESCE(:commentsCount, issue.comments_count),
             last_sync_at = EXCLUDED.last_sync_at,
             updated_at = EXCLUDED.updated_at,
+            -- The insert trigger marks and empties the proposed row when its author is erased. The update trigger
+            -- then redacts the stored row, its author and URL included, and never clears a stored mark.
+            authored_text_erased = EXCLUDED.authored_text_erased,
             author_id = COALESCE(EXCLUDED.author_id, issue.author_id),
             milestone_id = EXCLUDED.milestone_id,
             issue_type_id = COALESCE(EXCLUDED.issue_type_id, issue.issue_type_id),

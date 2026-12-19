@@ -688,6 +688,69 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertReplaced(review(provider, Asked.BY_EVENT, Between.A_COMMIT_IS_PUSHED));
     }
 
+    /**
+     * The mark on the work hides a stored result: the colleague still sees that the review ended, without its words,
+     * and their standing no longer counts it. No erasure runs here, so nothing is said about what one deletes (#6208).
+     */
+    @Test
+    void shouldHideAColleaguesResultAndDropItFromTheirStandingWhenTheWorkIsMarkedErased() {
+        var work = work(IdentityProviderType.GITHUB);
+        var colleague = persistUser("review-colleague-" + UUID.randomUUID());
+        ensureMembership(work.workspace(), colleague, Membership.WorkspaceRole.MEMBER);
+        jdbc.update(
+                "INSERT INTO issue_assignee(issue_id,user_id) VALUES (?,?)",
+                work.pull().getId(),
+                colleague.getId());
+        var practice = practice(
+                work.workspace(), "about-its-assignee", AboutRole.ASSIGNEE, List.of(read("scm.pull-request.core")));
+        // Only a result of a practice that gives feedback counts toward a standing.
+        practice.setFeedbackMode(FeedbackMode.AUTOMATIC);
+        practices.saveAndFlush(practice);
+        sandbox.prepare(() -> {});
+        var review = requested(work, practice);
+        settle(review);
+        assertColleagueReads(work, colleague, review, "STRENGTH", true);
+
+        assertThat(jdbc.update(
+                        "UPDATE issue SET authored_text_erased = TRUE WHERE id = ?",
+                        work.pull().getId()))
+                .isEqualTo(1);
+
+        assertColleagueReads(work, colleague, review, "NOT_OBSERVED", false);
+        assertThat(jdbc.queryForList("SELECT outcome FROM result WHERE review_id = ?", String.class, review))
+                .as("the result stays stored")
+                .containsExactly("MET");
+    }
+
+    private void assertColleagueReads(Work work, User colleague, UUID review, String standing, boolean words) {
+        var token = "mock-jwt-user-sub-" + accountId(colleague);
+        var slug = work.workspace().getWorkspaceSlug();
+        var standings = colleagueRead("/workspaces/{slug}/practices/standings", slug, token);
+        assertThat(standings
+                        .valueStream()
+                        .filter(entry -> entry.path("slug").asString().equals("about-its-assignee"))
+                        .map(entry -> entry.path("standing").asString()))
+                .containsExactly(standing);
+        var listed = colleagueRead("/workspaces/{slug}/practice-profile/reviews", slug, token)
+                .path("content")
+                .path(0);
+        assertThat(listed.path("review").path("id").asString()).isEqualTo(review.toString());
+        assertThat(listed.path("results").path(0).path("outcome").asString()).isEqualTo("MET");
+        assertThat(listed.path("results").path(0).hasNonNull("summary")).isEqualTo(words);
+    }
+
+    private JsonNode colleagueRead(String path, String slug, String token) {
+        return Objects.requireNonNull(client.get()
+                .uri(path, slug)
+                .headers(headers -> headers.setBearerAuth(token))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(JsonNode.class)
+                .returnResult()
+                .getResponseBody());
+    }
+
     private void assertReplaced(Reviewed reviewed) {
         assertThat(sandbox.calls)
                 .as("the practice does not start on work it no longer shows: %s", reviewed.calls())

@@ -1,9 +1,11 @@
 package de.tum.cit.aet.hephaestus.operations.practices.research;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 
 import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.ResearchParticipationQuery.ResearchQuestion;
 import de.tum.cit.aet.hephaestus.agentruns.integration.core.spi.UsagePricingState;
+import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.operations.practices.research.ResearchDatasetAssembler.ReviewDisclosure;
 import de.tum.cit.aet.hephaestus.operations.practices.research.ResearchDatasetAssembler.ReviewEvent;
 import de.tum.cit.aet.hephaestus.operations.practices.research.ResearchPseudonyms.Kind;
@@ -27,6 +29,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.lang.reflect.RecordComponent;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.YearMonth;
 import java.util.Arrays;
@@ -40,6 +43,7 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 import tools.jackson.databind.json.JsonMapper;
 
 class ResearchDatasetAssemblerTest extends BaseUnitTest {
@@ -201,6 +205,12 @@ class ResearchDatasetAssemblerTest extends BaseUnitTest {
     }
 
     private ResearchSnapshot snapshot(Map<UUID, ReviewUsageSnapshot> usage) {
+        return snapshot(usage, List.of(new ResponseRow(complete, "DISAGREE", null, AT)), "NOTHING_NEW");
+    }
+
+    /** The fixture, with these responses to the complete piece in the order the person gave them. */
+    private ResearchSnapshot snapshot(
+            Map<UUID, ReviewUsageSnapshot> usage, List<ResponseRow> responses, String withheldReason) {
         return new ResearchSnapshot(
                 41L,
                 Instant.parse("2026-10-20T06:00:00Z"),
@@ -305,6 +315,8 @@ class ResearchDatasetAssemblerTest extends BaseUnitTest {
                         new ReviewPracticeRow(
                                 mixedReview, 12L, 32L, "WITHHELD", "free text, not a code", 3, true, 3, 1, 2, 0, 0),
                         new ReviewPracticeRow(
+                                mixedReview, 11L, 31L, "WITHHELD", "CONSENT_WITHHELD", 3, true, 3, 1, 2, 0, 0),
+                        new ReviewPracticeRow(
                                 legacyReview, 11L, 31L, "WITHHELD", "NO_RECORDED_RESULT", null, null, 0, 0, 0, 0, 0)),
                 usage,
                 List.of(new ItemRow(21L, "scm.pull_request"), new ItemRow(22L, "scm.pull_request")),
@@ -323,7 +335,7 @@ class ResearchDatasetAssemblerTest extends BaseUnitTest {
                                 PARTICIPANT,
                                 "PRACTICE_PAGE",
                                 "WITHHELD",
-                                "NOTHING_NEW",
+                                withheldReason,
                                 AT,
                                 null,
                                 outsideWindow),
@@ -345,12 +357,16 @@ class ResearchDatasetAssemblerTest extends BaseUnitTest {
                         // The second half of this piece's support lies outside the window.
                         new BasisRow(partial, outsideWindow, null, 1)),
                 List.of(new DecisionRow(complete, "WITHDRAW", AT), new DecisionRow(complete, "RESTORE", AT)),
-                List.of(new ResponseRow(complete, "DISAGREE", null, AT)));
+                responses);
     }
 
     private ResearchDatasetAssembler.Assembled assemble(ResearchPseudonyms keys, Map<UUID, ReviewUsageSnapshot> usage) {
+        return assemble(keys, snapshot(usage));
+    }
+
+    private static ResearchDatasetAssembler.Assembled assemble(ResearchPseudonyms keys, ResearchSnapshot snapshot) {
         return ResearchDatasetAssembler.assemble(
-                snapshot(usage),
+                snapshot,
                 UUID.fromString("00000000-0000-4000-8000-000000000001"),
                 FROM,
                 TO,
@@ -422,15 +438,120 @@ class ResearchDatasetAssemblerTest extends BaseUnitTest {
         assertThat(full.decisions())
                 .extracting(ResearchDataset.Decision::action)
                 .contains("WITHDRAW", "RESTORE");
-        assertThat(full.responses())
-                .singleElement()
-                .satisfies(r -> assertThat(r.usefulness()).isNull());
         var unsupportedRecord = dataset.feedback().stream()
                 .filter(f -> f.basis().isEmpty())
                 .findFirst()
                 .orElseThrow();
         assertThat(unsupportedRecord.replaces()).isNull();
         assertThat(unsupportedRecord.replacesNotExported()).isTrue();
+    }
+
+    /**
+     * Only the person sees their disagreement, its existence included. A response leaves only when the answer as exported
+     * changes, so a Disagree reads as no answer, or as clearing an earlier one.
+     */
+    @Test
+    void shouldExportTheSameResponsesWhetherOrNotTheDeveloperDisagreed() {
+        assertThat(responsesOf(
+                        new ResponseRow(complete, "DISAGREE", null, AT),
+                        new ResponseRow(complete, null, null, AT.plusSeconds(60))))
+                .as("a Disagree that was taken back")
+                .isEmpty();
+        assertThat(responsesOf(
+                        new ResponseRow(complete, null, "HELPFUL", AT),
+                        new ResponseRow(complete, "DISAGREE", "HELPFUL", AT.plusSeconds(60)),
+                        new ResponseRow(complete, "DISAGREE", "HELPFUL", AT.plusSeconds(120)),
+                        new ResponseRow(complete, null, "HELPFUL", AT.plusSeconds(180))))
+                .as("a rating, then a Disagree with an edited note, then its retraction")
+                .extracting(ResearchDataset.Response::resolution, ResearchDataset.Response::usefulness)
+                .containsExactly(tuple(null, "HELPFUL"));
+        assertThat(responsesOf(
+                        new ResponseRow(complete, "ADDRESSED", null, AT),
+                        new ResponseRow(complete, "DISAGREE", null, AT.plusSeconds(60))))
+                .as("a Disagree after an answer, and the same answer cleared")
+                .isEqualTo(responsesOf(
+                        new ResponseRow(complete, "ADDRESSED", null, AT),
+                        new ResponseRow(complete, null, null, AT.plusSeconds(60))))
+                .extracting(ResearchDataset.Response::resolution, ResearchDataset.Response::usefulness)
+                .containsExactly(tuple("ADDRESSED", null), tuple(null, null));
+    }
+
+    @Test
+    void shouldKeepTheDayOfAnAnswerWhenTheDeveloperDisagreesLater() {
+        assertThat(responsesOf(
+                        new ResponseRow(complete, null, "HELPFUL", AT),
+                        new ResponseRow(complete, "DISAGREE", "HELPFUL", AT.plus(Duration.ofDays(1)))))
+                .containsExactly(new ResearchDataset.Response(null, "HELPFUL", ResearchDatasetAssembler.day(AT)));
+    }
+
+    @Test
+    void shouldExportTheSameAnswerToEachPieceOfFeedback() {
+        var dataset = assemble(
+                        key(1),
+                        snapshot(
+                                Map.of(),
+                                List.of(
+                                        new ResponseRow(complete, "ADDRESSED", null, AT),
+                                        new ResponseRow(unsupported, "ADDRESSED", null, AT)),
+                                "NOTHING_NEW"))
+                .dataset();
+
+        assertThat(dataset.feedback().stream().flatMap(piece -> piece.responses().stream()))
+                .hasSize(2);
+    }
+
+    @Test
+    void shouldKeepOtherAnswersInTheOrderTheDeveloperGaveThem() {
+        assertThat(responsesOf(
+                        new ResponseRow(complete, null, "UNHELPFUL", AT),
+                        new ResponseRow(complete, "NOT_APPLICABLE", "HELPFUL", AT.plusSeconds(60)),
+                        new ResponseRow(complete, "ADDRESSED", "HELPFUL", AT.plusSeconds(120))))
+                .extracting(ResearchDataset.Response::resolution, ResearchDataset.Response::usefulness)
+                .containsExactly(
+                        tuple(null, "UNHELPFUL"), tuple("NOT_APPLICABLE", "HELPFUL"), tuple("ADDRESSED", "HELPFUL"));
+    }
+
+    private List<ResearchDataset.Response> responsesOf(ResponseRow... rows) {
+        return assemble(key(1), snapshot(Map.of(), List.of(rows), "NOTHING_NEW")).dataset().feedback().stream()
+                .filter(f -> f.basis().size() == 2)
+                .findFirst()
+                .orElseThrow()
+                .responses();
+    }
+
+    /** What the person answered or set for themselves reads as one with reasons that no person caused. */
+    @ParameterizedTest
+    @EnumSource(
+            value = FeedbackStopReason.class,
+            names = {
+                "REACTED_DISAGREE",
+                "REACTED_NOT_APPLICABLE",
+                "NOTHING_NEW",
+                "REPEATS_DELIVERED_NOTE",
+                "COMPOSER_WITHHELD",
+                "NO_AI",
+                "DELIVERY_OFF",
+                "PERSON_SUPPRESSED",
+                "RECIPIENT_UNAVAILABLE",
+                "CONSENT_WITHHELD"
+            })
+    void shouldExportOneReasonForFeedbackThatThePersonOrNobodyHeldBack(FeedbackStopReason stored) {
+        assertThat(exportedStopReason(stored.name())).isEqualTo("NOT_SENT_AGAIN");
+    }
+
+    @Test
+    void shouldExportOtherStopReasonsAsStoredAndAnUnknownOneAsNone() {
+        assertThat(exportedStopReason("VOLUME_CAPPED")).isEqualTo("VOLUME_CAPPED");
+        assertThat(exportedStopReason("ITEM_MERGED")).isEqualTo("ITEM_MERGED");
+        assertThat(exportedStopReason("A_REASON_OF_A_NEWER_RELEASE")).isNull();
+    }
+
+    private @Nullable String exportedStopReason(String stored) {
+        return assemble(key(1), snapshot(Map.of(), List.of(), stored)).dataset().feedback().stream()
+                .filter(f -> f.state().equals("WITHHELD"))
+                .findFirst()
+                .orElseThrow()
+                .stopReason();
     }
 
     @Test
@@ -561,12 +682,15 @@ class ResearchDatasetAssemblerTest extends BaseUnitTest {
             assertThat(run.itemsListed()).isEqualTo(1);
             assertThat(run.assignments()).isEqualTo(new ResearchDataset.Assignments(true, 0, 2, 0, 0));
         });
-        var mixedRun = reviewWithScope(dataset, ReviewSubjectScope.INCLUDES_NON_PARTICIPANT)
-                .practices()
-                .getFirst();
-        assertThat(mixedRun.reason()).isEqualTo("UNLISTED_CODE");
-        assertThat(mixedRun.itemsListed()).isNull();
-        assertThat(mixedRun.assignments()).isNull();
+        assertThat(reviewWithScope(dataset, ReviewSubjectScope.INCLUDES_NON_PARTICIPANT)
+                        .practices())
+                .allSatisfy(run -> {
+                    assertThat(run.itemsListed()).isNull();
+                    assertThat(run.assignments()).isNull();
+                })
+                .extracting(ResearchDataset.ReviewPractice::reason)
+                .as("a setting of a person reads as a role that no eligible person holds")
+                .containsExactlyInAnyOrder("UNLISTED_CODE", "ROLE_UNAVAILABLE");
         var legacyRun = reviewWithScope(dataset, ReviewSubjectScope.ASSIGNMENTS_NOT_RECORDED)
                 .practices()
                 .getFirst();

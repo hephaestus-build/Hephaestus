@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
@@ -21,6 +22,7 @@ import de.tum.cit.aet.hephaestus.connections.integration.core.spi.RepositoryIden
 import de.tum.cit.aet.hephaestus.connections.integration.core.spi.SelectedRepositoryVerifier;
 import de.tum.cit.aet.hephaestus.core.audit.spi.ConfigAuditEntry;
 import de.tum.cit.aet.hephaestus.core.audit.spi.ConfigAuditPort;
+import de.tum.cit.aet.hephaestus.core.auth.web.AccountPrincipal;
 import de.tum.cit.aet.hephaestus.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
@@ -28,12 +30,12 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.CurrentAccountUsers;
-import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceQueryService;
 import de.tum.cit.aet.hephaestus.workspaces.dto.CreateWorkspaceRequestDTO;
 import de.tum.cit.aet.hephaestus.workspaces.dto.WorkspaceDTO;
+import de.tum.cit.aet.hephaestus.workspaces.events.WorkspaceCreatedEvent;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceCreation;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceCreation.Created;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceCreation.MonitoredRepository;
@@ -44,8 +46,8 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
-import java.util.function.LongSupplier;
 import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -56,6 +58,8 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.web.authentication.preauth.PreAuthenticatedAuthenticationToken;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.SimpleTransactionStatus;
 import org.springframework.web.server.ResponseStatusException;
@@ -72,9 +76,6 @@ class PatWorkspaceServiceTest extends BaseUnitTest {
 
     @Mock
     private WorkspaceQueryService workspaceQueries;
-
-    @Mock
-    private MembershipService membershipService;
 
     @Mock
     private CurrentAccountUsers currentAccountUsers;
@@ -104,7 +105,6 @@ class PatWorkspaceServiceTest extends BaseUnitTest {
         service = new PatWorkspaceService(
                 workspaceCreation,
                 workspaceQueries,
-                membershipService,
                 currentAccountUsers,
                 gitLabWorkspaceInstance,
                 List.of(gitLabVerifier),
@@ -113,6 +113,18 @@ class PatWorkspaceServiceTest extends BaseUnitTest {
                 Clock.fixed(Instant.parse("2026-09-05T08:00:00Z"), ZoneOffset.UTC),
                 eventPublisher,
                 transactionManager);
+    }
+
+    @AfterEach
+    void signOut() {
+        SecurityContextHolder.clearContext();
+    }
+
+    /** Account 3, signed in, with one link on {@code serverUrl} of the given provider type. */
+    private void signedInWithLink(String providerType, String serverUrl) {
+        AccountPrincipal principal = () -> 3L;
+        SecurityContextHolder.getContext().setAuthentication(new PreAuthenticatedAuthenticationToken(principal, null));
+        when(currentAccountUsers.providerLinks(providerType)).thenReturn(List.of(serverUrl));
     }
 
     /** Re-entering a token is the way out for one the server cannot read, so it must not read it. */
@@ -189,7 +201,7 @@ class PatWorkspaceServiceTest extends BaseUnitTest {
                 .when(gitLabVerifier)
                 .verify(anyString(), any(), anyString(), anyCollection());
 
-        assertThatThrownBy(() -> service.createWorkspace(gitLab(RepositorySelection.SELECTED, List.of(5L)), 3L))
+        assertThatThrownBy(() -> service.createWorkspace(gitLab(RepositorySelection.SELECTED, List.of(5L))))
                 .isInstanceOf(ResponseStatusException.class);
 
         verifyNoInteractions(transactionManager, workspaceCreation, connectionService, eventPublisher);
@@ -204,16 +216,19 @@ class PatWorkspaceServiceTest extends BaseUnitTest {
         when(gitLabVerifier.resolveAccountId("glpat-test", GITLAB, "my-group")).thenReturn(42L);
         when(gitLabWorkspaceInstance.require(GITLAB)).thenReturn(GITLAB);
         when(transactionManager.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
+        signedInWithLink("GITLAB", GITLAB);
         Workspace workspace = TestEntities.workspace(11L, "gitlab-selected");
-        when(workspaceCreation.create(any(), any())).thenReturn(new Created(11L, workspace));
+        when(workspaceCreation.create(any(), anyLong())).thenReturn(new Created(11L, workspace));
 
-        assertThat(service.createWorkspace(gitLab(RepositorySelection.SELECTED, List.of(5L, 6L)), 3L))
+        assertThat(service.createWorkspace(gitLab(RepositorySelection.SELECTED, List.of(5L, 6L))))
                 .isEqualTo(new Created(11L, workspace));
 
         ArgumentCaptor<NewWorkspace> created = ArgumentCaptor.forClass(NewWorkspace.class);
-        InOrder order = inOrder(transactionManager, workspaceCreation, connectionService);
+        InOrder order =
+                inOrder(currentAccountUsers, transactionManager, workspaceCreation, connectionService, eventPublisher);
         order.verify(transactionManager).getTransaction(any());
-        order.verify(workspaceCreation).create(created.capture(), any(LongSupplier.class));
+        order.verify(currentAccountUsers).providerLinks("GITLAB");
+        order.verify(workspaceCreation).create(created.capture(), eq(3L));
         order.verify(connectionService)
                 .provisionPatConnection(
                         workspace,
@@ -223,6 +238,8 @@ class PatWorkspaceServiceTest extends BaseUnitTest {
                         "glpat-test",
                         "create-workspace-11");
         order.verify(transactionManager).commit(any());
+        // The workspace is announced once it and its connection committed.
+        order.verify(eventPublisher).publishEvent(new WorkspaceCreatedEvent(11L, IntegrationKind.GITLAB));
         assertThat(created.getValue())
                 .isEqualTo(new NewWorkspace(
                         "gitlab-selected",
@@ -233,20 +250,19 @@ class PatWorkspaceServiceTest extends BaseUnitTest {
                         List.of(
                                 new MonitoredRepository(5L, "my-group/five"),
                                 new MonitoredRepository(6L, "my-group/six"))));
-        // Only the authenticated HTTP path announces the workspace.
-        verifyNoInteractions(eventPublisher);
     }
 
     @Test
     void shouldLeaveAGitHubWorkspaceSelectionToWorkspaces() {
         when(transactionManager.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
+        signedInWithLink("GITHUB", "https://github.com");
         Workspace workspace = TestEntities.workspace(12L, "github-pat");
-        when(workspaceCreation.create(any(), any())).thenReturn(new Created(12L, workspace));
+        when(workspaceCreation.create(any(), anyLong())).thenReturn(new Created(12L, workspace));
 
-        service.createWorkspace(request("github-pat", IntegrationKind.GITHUB, null, null), 3L);
+        service.createWorkspace(request("github-pat", IntegrationKind.GITHUB, null, null));
 
         ArgumentCaptor<NewWorkspace> created = ArgumentCaptor.forClass(NewWorkspace.class);
-        verify(workspaceCreation).create(created.capture(), any(LongSupplier.class));
+        verify(workspaceCreation).create(created.capture(), eq(3L));
         assertThat(created.getValue().selection()).isNull();
         assertThat(created.getValue().repositories()).isEmpty();
         verify(connectionService)
@@ -267,13 +283,14 @@ class PatWorkspaceServiceTest extends BaseUnitTest {
         when(gitLabVerifier.resolveAccountId("glpat-test", GITLAB, "my-group")).thenReturn(42L);
         when(gitLabWorkspaceInstance.require(GITLAB)).thenReturn(GITLAB);
         when(transactionManager.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
+        signedInWithLink("GITLAB", GITLAB);
         Workspace workspace = TestEntities.workspace(13L, "gitlab-failed");
-        when(workspaceCreation.create(any(), any())).thenReturn(new Created(13L, workspace));
+        when(workspaceCreation.create(any(), anyLong())).thenReturn(new Created(13L, workspace));
         doThrow(new IllegalStateException("provisioning failed"))
                 .when(connectionService)
                 .provisionPatConnection(any(), any(), any(), any(), anyString(), anyString());
 
-        assertThatThrownBy(() -> service.createWorkspace(gitLab(null, null), 3L))
+        assertThatThrownBy(() -> service.createWorkspace(gitLab(null, null)))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("provisioning failed");
 
