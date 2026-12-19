@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
@@ -199,22 +200,22 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
         @Test
         void purgeConfidentialTombstonesStoredSnapshot() {
             GitLabIssueEventDTO event = createEvent("update", "opened", true);
-            when(issueRepository.tombstoneIssueOfNativeId(
-                            eq(REPO_ID), eq(ISSUE_IID), eq(PROVIDER_ID), eq(RAW_ISSUE_ID), any()))
+            when(issueRepository.tombstoneConfidentialIssue(
+                            eq(REPO_ID), eq(ISSUE_IID), eq(PROVIDER_ID), eq(RAW_ISSUE_ID), any(), any()))
                     .thenReturn(1);
 
             boolean purged = processor.purgeConfidential(event, createContext());
 
             assertThat(purged).isTrue();
             verify(issueRepository)
-                    .tombstoneIssueOfNativeId(eq(REPO_ID), eq(ISSUE_IID), eq(PROVIDER_ID), eq(RAW_ISSUE_ID), any());
+                    .tombstoneConfidentialIssue(eq(REPO_ID), eq(ISSUE_IID), eq(PROVIDER_ID), eq(RAW_ISSUE_ID), any(), any());
         }
 
         @Test
         void purgeConfidentialIsNoopWhenNothingStored() {
             GitLabIssueEventDTO event = createEvent("update", "opened", true);
-            when(issueRepository.tombstoneIssueOfNativeId(
-                            eq(REPO_ID), eq(ISSUE_IID), eq(PROVIDER_ID), eq(RAW_ISSUE_ID), any()))
+            when(issueRepository.tombstoneConfidentialIssue(
+                            eq(REPO_ID), eq(ISSUE_IID), eq(PROVIDER_ID), eq(RAW_ISSUE_ID), any(), any()))
                     .thenReturn(0);
 
             boolean purged = processor.purgeConfidential(event, createContext());
@@ -258,7 +259,7 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
         }
 
         @Test
-        void processFromSyncSkipsConfidential() {
+        void processFromSyncHidesConfidentialEvenWithoutAVersion() {
             var syncData = new GitLabIssueProcessor.SyncIssueData(
                     "gid://gitlab/Issue/422296",
                     "5",
@@ -285,6 +286,8 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
             var result = processor.processFromSync(syncData, ProcessingContext.forSync(1L, testRepo));
 
             assertThat(result).isInstanceOf(GitLabItemWrite.Skipped.class);
+            verify(issueRepository)
+                    .tombstoneConfidentialIssue(eq(REPO_ID), eq(5), eq(PROVIDER_ID), eq(422296L), isNull(), any());
             verify(issueRepository, never())
                     .upsertCore(
                             anyLong(),
@@ -803,7 +806,7 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
 
             assertThat(purged).isFalse();
             verify(issueRepository)
-                    .tombstoneIssueOfNativeId(eq(REPO_ID), eq(ISSUE_IID), eq(PROVIDER_ID), eq(RAW_ISSUE_ID), any());
+                    .tombstoneConfidentialIssue(eq(REPO_ID), eq(ISSUE_IID), eq(PROVIDER_ID), eq(RAW_ISSUE_ID), any(), any());
             verify(issueRepository, never()).tombstoneIssuesByRepositoryIdAndNumbers(any(), any(), any());
         }
 

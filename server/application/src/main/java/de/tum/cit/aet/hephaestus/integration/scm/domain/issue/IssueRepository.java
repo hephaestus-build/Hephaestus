@@ -322,25 +322,30 @@ public interface IssueRepository extends JpaRepository<Issue, Long> {
             @Param("deletedAt") Instant deletedAt);
 
     /**
-     * Tombstones the issue at {@code number} only while it is the item {@code nativeId}: a hook about one item never
-     * removes another item that GitLab created at the same number.
+     * Tombstones the issue at {@code number}, which became confidential, only while it is the item {@code nativeId}: a
+     * read of one item never removes another item that GitLab created at the same number. The row takes the version
+     * {@code updatedAt} if it is newer, so that {@link #upsertCore} refuses an older public version.
      *
-     * @return the number of rows newly tombstoned
+     * @return the number of rows hidden or advanced to a newer confidential version
      */
-    @WorkspaceAgnostic("A confidential issue hook marks the shared mirror row of its own issue as deleted")
+    @WorkspaceAgnostic("A confidential issue hook or read marks the shared mirror row of its own issue as deleted")
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Transactional
     @Query("""
-        UPDATE Issue i SET i.deletedAt = :deletedAt
+        UPDATE Issue i SET i.deletedAt = COALESCE(i.deletedAt, :deletedAt), i.hiddenAsConfidential = true,
+            i.updatedAt = COALESCE(:updatedAt, i.updatedAt)
         WHERE TYPE(i) = Issue AND i.repository.id = :repositoryId AND i.number = :number
             AND i.provider.id = :providerId AND i.nativeId = :nativeId
-            AND i.deletedAt IS NULL
+            AND (i.updatedAt IS NULL OR COALESCE(:updatedAt, i.updatedAt) >= i.updatedAt)
+            AND (i.hiddenAsConfidential = false OR i.updatedAt < :updatedAt
+                OR (i.updatedAt IS NULL AND CAST(:updatedAt AS Instant) IS NOT NULL))
         """)
-    int tombstoneIssueOfNativeId(
+    int tombstoneConfidentialIssue(
             @Param("repositoryId") long repositoryId,
             @Param("number") int number,
             @Param("providerId") long providerId,
             @Param("nativeId") long nativeId,
+            @Param("updatedAt") @Nullable Instant updatedAt,
             @Param("deletedAt") Instant deletedAt);
 
     /**
@@ -471,14 +476,15 @@ public interface IssueRepository extends JpaRepository<Issue, Long> {
             sub_issues_total = COALESCE(EXCLUDED.sub_issues_total, issue.sub_issues_total),
             sub_issues_completed = COALESCE(EXCLUDED.sub_issues_completed, issue.sub_issues_completed),
             sub_issues_percent_completed = COALESCE(EXCLUDED.sub_issues_percent_completed, issue.sub_issues_percent_completed),
-            -- Resurrect: upstream just handed us this issue, so any tombstone on it is wrong. This is
-            -- what makes a deletion-sweep tombstone reversible — a sweep that tombstoned on bad
-            -- data self-heals on the next ordinary sync instead of needing an operator.
+            -- An equal version can repair a deletion sweep. Only a newer public version clears confidentiality.
             -- Keep this comment free of the apostrophe character: Hibernate reads one as the start of
             -- a quoted range it never finds the end of, and the whole ApplicationContext fails to
             -- start. NativeQueryCommentArchTest enforces this.
-            deleted_at = NULL
+            deleted_at = NULL,
+            hidden_as_confidential = false
         WHERE (issue.updated_at IS NULL OR EXCLUDED.updated_at >= issue.updated_at)
+            AND (NOT issue.hidden_as_confidential OR (EXCLUDED.updated_at IS NOT NULL
+                AND (issue.updated_at IS NULL OR EXCLUDED.updated_at > issue.updated_at)))
             -- A GitLab number can name another item later, so a GitLab write updates only the row of its own item.
             AND (NOT CAST(:sameItemOnly AS boolean) OR (issue.provider_id = EXCLUDED.provider_id AND issue.native_id = EXCLUDED.native_id))
         """, nativeQuery = true)

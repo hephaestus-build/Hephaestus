@@ -429,7 +429,7 @@ de.tum.cit.aet.hephaestus.integration.scm.domain.issue.IssueRepository.findHoldi
 de.tum.cit.aet.hephaestus.integration.scm.domain.issue.IssueRepository.lockByRepositoryIdAndNumber(long, int)
 de.tum.cit.aet.hephaestus.integration.scm.domain.issue.IssueRepository.moveToRepository(long, long, java.lang.String, int, long, java.lang.String)
 de.tum.cit.aet.hephaestus.integration.scm.domain.issue.IssueRepository.registeredAsItem(java.lang.String, long)
-de.tum.cit.aet.hephaestus.integration.scm.domain.issue.IssueRepository.tombstoneIssueOfNativeId(long, int, long, long, java.time.Instant)
+de.tum.cit.aet.hephaestus.integration.scm.domain.issue.IssueRepository.tombstoneConfidentialIssue(long, int, long, long, java.time.Instant, java.time.Instant)
 de.tum.cit.aet.hephaestus.integration.scm.domain.issue.IssueRepository.tombstoneIssuesByRepositoryIdAndNumbers(java.lang.Long, java.util.Collection, java.time.Instant)
 de.tum.cit.aet.hephaestus.integration.scm.domain.issue.IssueRepository.tombstonePullRequestsByRepositoryIdAndNumbers(java.lang.Long, java.util.Collection, java.time.Instant)
 de.tum.cit.aet.hephaestus.integration.scm.domain.issuecomment.IssueCommentRepository

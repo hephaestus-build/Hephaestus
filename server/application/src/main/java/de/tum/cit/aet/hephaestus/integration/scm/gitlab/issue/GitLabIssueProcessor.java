@@ -135,7 +135,7 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
                     attrs.iid(),
                     stored.getUpdatedAt(),
                     attrs.updatedAt());
-            return new Processed(stored, true, null);
+            return stored.isHiddenAsConfidential() ? null : new Processed(stored, true, null);
         }
         ScmEventPayload.@Nullable IssueData previous = stored == null ? null : ScmEventPayload.IssueData.from(stored);
 
@@ -180,19 +180,7 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
         return new Processed(issue, false, previous);
     }
 
-    /**
-     * Tombstones an already-mirrored <em>public</em> snapshot of an issue that has flipped to
-     * confidential. GitLab keeps confidential issues server-side and its webhooks stop carrying their
-     * content, but a copy we ingested while the issue was still public would otherwise linger — a stale,
-     * now-restricted public copy of the data. {@link #process} correctly refuses to (re)store a
-     * confidential issue; this closes the complementary gap by removing any row stored before the flip.
-     *
-     * <p>Uses the same soft-delete tombstone the upstream-deletion sweep uses (sets {@code deletedAt}, so
-     * the row drops out of every {@code deletedAt IS NULL} live query). Idempotent: a no-op when nothing
-     * is stored or the row is already tombstoned.
-     *
-     * @return {@code true} if a live row was tombstoned by this call
-     */
+    /** Hides the former public copy of the issue. A sync also applies this change if GitLab missed the webhook. */
     @Transactional
     public boolean purgeConfidential(GitLabIssueEventDTO event, ProcessingContext context) {
         var attrs = event.objectAttributes();
@@ -203,16 +191,7 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
         long nativeId = attrs.id();
         long repositoryId = Objects.requireNonNull(context.repository()).getId();
         long providerId = Objects.requireNonNull(context.providerId());
-        // Issue-typed tombstone: a confidential-issue IID must never touch a live merge request
-        // that happens to share the IID — GitLab issues and MRs are separate per-project
-        // namespaces. The native ID keeps it off another issue that GitLab created at the same IID.
-        int tombstoned =
-                issueRepository.tombstoneIssueOfNativeId(repositoryId, number, providerId, nativeId, Instant.now());
-        if (tombstoned > 0) {
-            log.info(
-                    "Tombstoned public snapshot of now-confidential issue: repositoryId={}, iid={}",
-                    repositoryId,
-                    number);
+        if (hideConfidential(repositoryId, number, providerId, nativeId, parseGitLabTimestamp(attrs.updatedAt()))) {
             return true;
         }
         issueRepository
@@ -224,6 +203,25 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
                         stored.getNativeId(),
                         nativeId));
         return false;
+    }
+
+    /**
+     * Hides the stored public copy and moves it to the version that made the issue confidential, so a public read of
+     * an older version cannot bring it back. A later public version does.
+     */
+    private boolean hideConfidential(
+            long repositoryId, int number, long providerId, long nativeId, @Nullable Instant updatedAt) {
+        // Issue-typed tombstone: a confidential-issue IID must never touch a live merge request
+        // that happens to share the IID — GitLab issues and MRs are separate per-project
+        // namespaces. The native ID keeps it off another issue that GitLab created at the same IID.
+        int hidden = issueRepository.tombstoneConfidentialIssue(
+                repositoryId, number, providerId, nativeId, updatedAt, Instant.now());
+        if (hidden == 0) return false;
+        log.info(
+                "Tombstoned public snapshot of now-confidential issue: reason=confidential, repositoryId={}, iid={}",
+                repositoryId,
+                number);
+        return true;
     }
 
     /**
@@ -312,7 +310,8 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
             @Nullable String closedAsDuplicateOfGid) {}
 
     /**
-     * Process a GitLab issue from GraphQL sync.
+     * Process a GitLab issue from GraphQL sync. A confidential issue is not stored, and a public copy stored before
+     * is hidden.
      * <p>
      * Labels and assignees are resolved and persisted within this method's
      * transaction boundary to avoid detached-entity issues.
@@ -320,12 +319,10 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
     @Transactional
     public GitLabItemWrite<Issue> processFromSync(SyncIssueData data, ProcessingContext context) {
         Repository repository = Objects.requireNonNull(context.repository());
-        if (data.globalId() == null || data.iid() == null || data.title() == null || data.state() == null) {
+        if (data.globalId() == null
+                || data.iid() == null
+                || (!data.confidential() && (data.title() == null || data.state() == null))) {
             log.warn("Skipped issue processing: reason=missingRequiredData");
-            return new GitLabItemWrite.Skipped<>();
-        }
-        if (data.confidential()) {
-            log.debug("Skipped confidential issue from sync: iid={}", data.iid());
             return new GitLabItemWrite.Skipped<>();
         }
 
@@ -360,9 +357,19 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
                         nativeId)) {
             return new GitLabItemWrite.HeldByAnother<>();
         }
+        Instant updatedAt = ProviderStateVersion.atStoredPrecision(parseGitLabTimestamp(data.updatedAt()));
+        if (data.confidential()) {
+            hideConfidential(repository.getId(), issueNumber, providerId, nativeId, updatedAt);
+            return new GitLabItemWrite.Skipped<>();
+        }
+        // A stored result also starts a read of the notes. Keep a hidden issue out of that path.
+        if (existingOpt.isPresent() && existingOpt.get().isHiddenAsConfidential()
+                && (updatedAt == null || ProviderStateVersion.cannotReplace(updatedAt, existingOpt.get().getUpdatedAt()))) {
+            return new GitLabItemWrite.Skipped<>();
+        }
         if (existingOpt.isPresent()
                 && ProviderStateVersion.refuses(
-                        parseGitLabTimestamp(data.updatedAt()),
+                        updatedAt,
                         existingOpt.get().getUpdatedAt(),
                         true,
                         context.observedAt(),
@@ -416,7 +423,7 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
                 data.commentsCount(),
                 now,
                 parseGitLabTimestamp(data.createdAt()),
-                parseGitLabTimestamp(data.updatedAt()),
+                updatedAt,
                 author != null ? author.getId() : null,
                 milestoneId,
                 issueTypeId));
@@ -437,7 +444,7 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
                     nativeId)) {
                 return new GitLabItemWrite.HeldByAnother<>();
             }
-            return new GitLabItemWrite.Stored<>(issue);
+            return issue.isHiddenAsConfidential() ? new GitLabItemWrite.Skipped<>() : new GitLabItemWrite.Stored<>(issue);
         }
         issue.setProvider(repository.getProvider());
 
