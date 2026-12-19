@@ -20,7 +20,7 @@ export interface WorkspaceDeletePracticeDialogProps {
 	onConfirm: (practice: Practice) => void;
 }
 
-/** Asks a workspace admin to confirm deleting a practice and its observations. */
+/** Asks a workspace admin to confirm deleting a practice, which works only before its first review or trial. */
 export function WorkspaceDeletePracticeDialog({
 	practice,
 	pending,
@@ -35,7 +35,8 @@ export function WorkspaceDeletePracticeDialog({
 						Delete practice “{practice === null ? "" : currentDefinition(practice).name}”?
 					</AlertDialogTitle>
 					<AlertDialogDescription>
-						This permanently deletes the practice and its observations. You cannot undo this.
+						You can delete a practice only if it was never reviewed or tried. You cannot undo this.
+						To stop a practice instead, set Reviewed by to Nobody.
 					</AlertDialogDescription>
 				</AlertDialogHeader>
 				<AlertDialogFooter>
