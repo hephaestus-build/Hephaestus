@@ -105,19 +105,14 @@ export const QUEUE_TIER_JOBS = [
 ];
 
 /**
- * A PR that exercised server tests without browser suites or numbered integration shards.
- * Migration-only PRs exercise review instead of Unit; their database checks stay in this cohort.
+ * A PR that ran `review` without browser suites or numbered integration shards. Every fast-tier run with
+ * server tests has `review`. Unit does not identify the tier: a layer of a stack and a draft run it too.
  */
 export function isFastTier(jobs: readonly { name: string }[]) {
 	const names = jobs.map((job) => canonicalCiJobName(job.name));
 	return (
-		names.some((name) =>
-			[
-				"Server tests / Unit",
-				"Server tests / Unit and architecture",
-				"Server tests / Integration (review)",
-			].includes(name),
-		) && !names.some((name) => QUEUE_ONLY_JOBS.some((pattern) => pattern.test(name)))
+		names.includes("Server tests / Integration (review)") &&
+		!names.some((name) => QUEUE_ONLY_JOBS.some((pattern) => pattern.test(name)))
 	);
 }
 
