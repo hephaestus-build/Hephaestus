@@ -15,6 +15,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.connections.integration.core.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionService;
+import de.tum.cit.aet.hephaestus.connections.integration.core.spi.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.integration.core.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonSourceNamespace;
@@ -60,6 +61,9 @@ class GitHubInstallationLifecyclePurgeTest extends BaseUnitTest {
     private ConnectionService connectionService;
 
     @Mock
+    private ConnectionQueries queries;
+
+    @Mock
     private Connection connection;
 
     @Mock
@@ -93,7 +97,7 @@ class GitHubInstallationLifecyclePurgeTest extends BaseUnitTest {
                 workspaceLifecycleService,
                 mock(),
                 mock(),
-                mock());
+                new GitHubInstallationUsage(mock(), queries));
         provisioning = new GitHubInstallationProvisioning(
                 roots,
                 roots,
@@ -136,7 +140,7 @@ class GitHubInstallationLifecyclePurgeTest extends BaseUnitTest {
         IntegrationRef ref = new IntegrationRef(IntegrationKind.GITHUB, 11L, Long.toString(INSTALLATION_ID));
         locked(workspace);
         when(connectionService.findReferenced(ref)).thenReturn(Optional.of(connection));
-        when(connectionService.endsWorkspaceSource(eq(ref), any(), any())).thenReturn(true);
+        when(queries.endsWorkspaceSource(eq(ref), any(), any())).thenReturn(true);
         when(workspaceLifecycleService.purgeWorkspace("acme")).thenReturn(workspace);
 
         assertThat(listener.purgeWorkspaceForInstallation(INSTALLATION_ID)).contains(workspace);
@@ -151,7 +155,7 @@ class GitHubInstallationLifecyclePurgeTest extends BaseUnitTest {
         IntegrationRef ref = new IntegrationRef(IntegrationKind.GITHUB, 11L, Long.toString(INSTALLATION_ID));
         locked(workspace);
         when(connectionService.findReferenced(ref)).thenReturn(Optional.of(connection));
-        when(connectionService.endsWorkspaceSource(eq(ref), any(), any())).thenReturn(false);
+        when(queries.endsWorkspaceSource(eq(ref), any(), any())).thenReturn(false);
 
         assertThat(listener.purgeWorkspaceForInstallation(INSTALLATION_ID)).isEmpty();
 
@@ -167,7 +171,7 @@ class GitHubInstallationLifecyclePurgeTest extends BaseUnitTest {
         IntegrationRef ref = new IntegrationRef(IntegrationKind.GITHUB, 11L, Long.toString(INSTALLATION_ID));
         locked(workspace);
         when(connectionService.findReferenced(ref)).thenReturn(Optional.of(connection));
-        when(connectionService.endsWorkspaceSource(eq(ref), any(), any())).thenReturn(true, false);
+        when(queries.endsWorkspaceSource(eq(ref), any(), any())).thenReturn(true, false);
 
         assertThat(listener.purgeWorkspaceForInstallation(INSTALLATION_ID)).isEmpty();
 

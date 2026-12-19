@@ -8,7 +8,6 @@ import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonSourceNamespace;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationRef;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationState;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.RepositoryObservationStore;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.RepositoryObservationStore.Observation;
@@ -21,7 +20,6 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryMonitorCommands;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRepositoryMonitors;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRoots;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import java.time.Instant;
 import java.util.HashSet;
 import java.util.Locale;
@@ -45,8 +43,6 @@ public class GitHubInstallationLifecycle {
 
     private static final Logger log = LoggerFactory.getLogger(GitHubInstallationLifecycle.class);
 
-    private static final String PROVIDER_UNINSTALLED = "PROVIDER_UNINSTALLED";
-
     private final WorkspaceRoots workspaces;
 
     private final WorkspaceLocks workspaceLocks;
@@ -60,7 +56,7 @@ public class GitHubInstallationLifecycle {
     private final WorkspaceLifecycleService workspaceLifecycleService;
     private final IntegrationAttentionService attention;
     private final ScmWorkspaceContentEraser contentEraser;
-    private final WorkspaceSummaryQuery workspaceStates;
+    private final GitHubInstallationUsage usage;
 
     public GitHubInstallationLifecycle(
             WorkspaceRoots workspaces,
@@ -74,7 +70,7 @@ public class GitHubInstallationLifecycle {
             WorkspaceLifecycleService workspaceLifecycleService,
             IntegrationAttentionService attention,
             ScmWorkspaceContentEraser contentEraser,
-            WorkspaceSummaryQuery workspaceStates) {
+            GitHubInstallationUsage usage) {
         this.workspaces = workspaces;
         this.workspaceLocks = workspaceLocks;
         this.monitors = monitors;
@@ -86,7 +82,7 @@ public class GitHubInstallationLifecycle {
         this.workspaceLifecycleService = workspaceLifecycleService;
         this.attention = attention;
         this.contentEraser = contentEraser;
-        this.workspaceStates = workspaceStates;
+        this.usage = usage;
     }
 
     /**
@@ -106,7 +102,7 @@ public class GitHubInstallationLifecycle {
      *
      * <p><b>Only the installation that the workspace uses.</b> GitHub reports an uninstall also after an admin
      * disconnected GitHub here, and for an installation that a newer one replaced. Such an event purges nothing
-     * ({@link ConnectionService#endsWorkspaceSource}).
+     * ({@link GitHubInstallationUsage}).
      *
      * <p><b>Idempotent.</b> {@code installation.deleted} can be redelivered; the delegate returns
      * early on an already-{@code PURGED} workspace, and every step underneath is delete-if-present.
@@ -136,11 +132,12 @@ public class GitHubInstallationLifecycle {
         }
 
         Workspace workspace = workspaceOpt.get();
-        if (!recordUninstall(workspace.getId(), installationId)) {
+        long workspaceId = workspace.getId();
+        if (!recordUninstall(workspaceId, installationId)) {
             log.info(
                     "Skipped installation purge: reason=installationNotInUse, installationId={}, workspaceId={}",
                     installationId,
-                    workspace.getId());
+                    workspaceId);
             return Optional.empty();
         }
         Workspace purged = workspaceLifecycleService.purgeWorkspace(workspace.getWorkspaceSlug());
@@ -159,12 +156,9 @@ public class GitHubInstallationLifecycle {
      * again, and each step skips what is done. It changes nothing for a workspace that does not use the installation.
      */
     public void removeAtProvidersBeforePurge(long installationId) {
-        workspaceStates
-                .findStateByInstallationId(installationId)
-                .filter(state -> !Workspace.WorkspaceStatus.PURGED.name().equals(state.status()))
-                .filter(state -> endsWorkspace(state.id(), installationId))
-                .ifPresent(state -> workspaceLifecycleService.removeAtProvidersBeforePurge(
-                        state.id(), () -> recordUninstall(state.id(), installationId)));
+        usage.workspaceForRemoval(installationId)
+                .ifPresent(id -> workspaceLifecycleService.removeAtProvidersBeforePurge(
+                        id, () -> recordUninstall(id, installationId)));
     }
 
     /**
@@ -175,36 +169,21 @@ public class GitHubInstallationLifecycle {
      *     disconnect that committed first is seen
      */
     private boolean recordUninstall(long workspaceId, long installationId) {
-        boolean ends = endsWorkspace(workspaceId, installationId);
+        boolean ends = usage.endsWorkspace(workspaceId, installationId);
         connectionService
-                .findReferenced(installationRef(workspaceId, installationId))
+                .findReferenced(GitHubInstallationUsage.ref(workspaceId, installationId))
                 .ifPresent(connection -> connectionService.disconnectForErasure(
                         connection,
                         new ConnectionService.TransitionRequest(
                                 IntegrationState.UNINSTALLED,
                                 // Only an uninstall that started a purge may resume it on redelivery.
-                                ends ? PROVIDER_UNINSTALLED : "UNUSED_INSTALLATION_REMOVED",
+                                ends ? GitHubInstallationUsage.PROVIDER_UNINSTALLED : "UNUSED_INSTALLATION_REMOVED",
                                 "PROVIDER",
                                 IntegrationKind.GITHUB.name(),
-                                uninstallCorrelation(installationId),
+                                GitHubInstallationUsage.correlation(installationId),
                                 "GitHub reported the installation was deleted"),
                         ends ? () -> contentEraser.eraseWorkspaceScmMirror(workspaceId) : null));
-        return endsWorkspace(workspaceId, installationId);
-    }
-
-    private boolean endsWorkspace(long workspaceId, long installationId) {
-        return connectionService.endsWorkspaceSource(
-                installationRef(workspaceId, installationId),
-                PROVIDER_UNINSTALLED,
-                uninstallCorrelation(installationId));
-    }
-
-    private static IntegrationRef installationRef(long workspaceId, long installationId) {
-        return new IntegrationRef(IntegrationKind.GITHUB, workspaceId, Long.toString(installationId));
-    }
-
-    private static String uninstallCorrelation(long installationId) {
-        return "provider-uninstall-github-" + installationId;
+        return usage.endsWorkspace(workspaceId, installationId);
     }
 
     /**
