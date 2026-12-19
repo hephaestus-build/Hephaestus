@@ -713,6 +713,26 @@ class AccountProvisioningIntegrationTest extends RealAuthIntegrationTest {
     }
 
     @Test
+    void shouldVerifyTheStoredAddressWhenTheProviderVerifiesTheSameOneLater() {
+        seedProvider("github-verified-later", LoginProvider.ProviderType.GITHUB);
+        long accountId = signIn("github-verified-later", "member", "later@contact.example", false);
+        assertThat(accountRepository.findById(accountId).orElseThrow().getPrimaryEmailVerifiedAt())
+                .isNull();
+
+        signIn("github-verified-later", "member", "other@contact.example", true);
+        assertThat(accountRepository.findById(accountId).orElseThrow()).satisfies(account -> {
+            assertThat(account.getPrimaryEmail()).isEqualTo("later@contact.example");
+            assertThat(account.getPrimaryEmailVerifiedAt()).isNull();
+        });
+
+        signIn("github-verified-later", "member", "later@contact.example", true);
+        assertThat(accountRepository.findById(accountId).orElseThrow()).satisfies(account -> {
+            assertThat(account.getPrimaryEmail()).isEqualTo("later@contact.example");
+            assertThat(account.getPrimaryEmailVerifiedAt()).isNotNull();
+        });
+    }
+
+    @Test
     void shouldKeepTheAddressOfAnAccountWhenTheProviderReportsAnotherOne() {
         seedProvider("github-keeps-address", LoginProvider.ProviderType.GITHUB);
         long accountId = signIn("github-keeps-address", "member", "first@contact.example", true);
