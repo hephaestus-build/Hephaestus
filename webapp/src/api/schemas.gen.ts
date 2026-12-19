@@ -11137,7 +11137,7 @@ export const PracticeQuestionSchema = {
 		text: {
 			type: "string",
 			description:
-				"one question, which a reviewer can answer yes, no or open from the captured work",
+				"one question, which a reviewer can answer yes, no or open from the captured work, without space around it",
 		},
 	},
 	required: ["key", "text"],

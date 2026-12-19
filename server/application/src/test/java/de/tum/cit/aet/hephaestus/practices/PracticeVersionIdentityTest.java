@@ -11,10 +11,12 @@ import de.tum.cit.aet.hephaestus.practices.model.Practice;
 import de.tum.cit.aet.hephaestus.practices.model.PracticeVersion;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspace.Workspace;
+import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 /** An edit that changes the judgement gives the new version a new comparability class under the practice's key. */
 class PracticeVersionIdentityTest extends BaseUnitTest {
@@ -60,6 +62,33 @@ class PracticeVersionIdentityTest extends BaseUnitTest {
         // A trial of the earlier judgement beside the edited version has the earlier class.
         assertThat(tried.getIdentityKey()).isEqualTo(KEY);
         assertThat(tried.getComparabilityClass()).isEqualTo(OLD);
+    }
+
+    /** A question that was stored with a space differs from its definition until one new version holds it. */
+    @Test
+    void shouldAddOneVersionForAQuestionThatIsStoredWithSpaceAroundIt() {
+        var ask = " Does the description name the change? ";
+        var definition = DefinitionTestFixtures.withQuestions(
+                DefinitionTestFixtures.definition(), List.of(new PracticeQuestion("names-change", ask)));
+        ObjectNode stored = MAPPER.valueToTree(definition);
+        ((ObjectNode) stored.path("questions").get(0)).put("text", ask);
+        when(digests.of(any(JsonNode.class))).thenReturn(OLD);
+        var practice = practice();
+        practice.setCurrentVersion(new PracticeVersion(practice, 1, stored, null, false, null, KEY, OLD));
+        when(practices.findByIdForUpdate(practice.getId())).thenReturn(Optional.of(practice));
+        when(versions.saveAndFlush(any(PracticeVersion.class))).thenAnswer(call -> call.getArgument(0));
+
+        assertThat(service.definitionOf(practice.getCurrentVersion())).isEqualTo(definition);
+        assertThat(service.isCurrent(practice, definition)).isFalse();
+        var tried = service.tryOut(practice, definition, null);
+        when(versions.findByWorkspaceIdAndPracticeIdAndTriedTrueOrderByNumberAsc(41L, practice.getId()))
+                .thenReturn(List.of(tried));
+        assertThat(service.tryOut(practice, definition, null)).isSameAs(tried);
+
+        var appended = service.append(practice, definition, null);
+
+        assertThat(service.isCurrent(practice, definition)).isTrue();
+        assertThat(service.tryOut(practice, definition, null)).isSameAs(appended);
     }
 
     private static Practice practice() {
