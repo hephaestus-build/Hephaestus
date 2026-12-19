@@ -413,8 +413,12 @@ class CardOfReplacedFeedbackIntegrationTest extends AbstractCardCommandIntegrati
                         UUID.class,
                         workspace.getId()))
                 .containsExactly(edited.edit());
-        assertThat(jdbc.queryForList(
-                        "SELECT feedback_id FROM card_command WHERE workspace_id = ?", UUID.class, workspace.getId()))
+        // The owner's connection: the app role reads a command only in the owner scope of its workspace.
+        assertThat(PostgreSQLTestContainer.ownerJdbc()
+                        .queryForList(
+                                "SELECT feedback_id FROM card_command WHERE workspace_id = ?",
+                                UUID.class,
+                                workspace.getId()))
                 .containsExactly(edited.newest());
     }
 
@@ -470,11 +474,13 @@ class CardOfReplacedFeedbackIntegrationTest extends AbstractCardCommandIntegrati
                 .isEqualTo("POSTED");
         accepted(
                 send(edited.first(), UUID.randomUUID(), earlier.path("revision").asString(), "WITHDRAW"));
-        assertThat(jdbc.queryForList(
-                        "SELECT copy_feedback_id FROM card_command WHERE workspace_id = ? AND feedback_id = ?",
-                        UUID.class,
-                        workspace.getId(),
-                        edited.first()))
+        // The owner's connection: the app role reads a command only in the owner scope of its workspace.
+        assertThat(PostgreSQLTestContainer.ownerJdbc()
+                        .queryForList(
+                                "SELECT copy_feedback_id FROM card_command WHERE workspace_id = ? AND feedback_id = ?",
+                                UUID.class,
+                                workspace.getId(),
+                                edited.first()))
                 .containsExactly(edited.edit());
     }
 
