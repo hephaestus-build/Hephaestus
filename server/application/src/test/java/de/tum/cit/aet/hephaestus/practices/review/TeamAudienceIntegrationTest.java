@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.practices.feedback.Feedback;
 import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackBasis;
 import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackBasisRepository;
 import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackRepository;
+import de.tum.cit.aet.hephaestus.practices.feedback.TeamFeedbackAudience;
 import de.tum.cit.aet.hephaestus.practices.model.Result;
 import de.tum.cit.aet.hephaestus.practices.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewIntegrationData.Scenario;
@@ -157,7 +158,7 @@ class TeamAudienceIntegrationTest extends BaseIntegrationTest {
             query.select(row.<UUID>get("id"))
                     .where(
                             cb.equal(row.get("workspaceId"), ws),
-                            TeamAudience.feedbackShown().toPredicate(row, query, cb));
+                            TeamFeedbackAudience.feedbackShown().toPredicate(row, query, cb));
             return em.createQuery(query).getResultList();
         });
 
