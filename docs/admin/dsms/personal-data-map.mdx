@@ -712,26 +712,6 @@ provider instance stops the upgrade. Before applying the upgrade, complete these
 
 The shipped migration fragment owns the exact operator procedure.
 
-The GitLab review ID migration (1.0.0-rc.30) gives each stored GitLab review without an author a new ID that derives from no one.
-Before it, the ID of an erased reviewer's review derived from their GitLab user ID.
-The migration also removes the retained review inputs that hold such an old ID.
-They are the recorded files of a running attempt, the composition basis and the staged proof.
-It revokes their copy receipts, and a server then deletes the attempt folders.
-A review captured after the upgrade leaves out the review of an erased GitLab reviewer.
-
-These copies from before the upgrade can still hold an old ID:
-
-| Copy | Until |
-| --- | --- |
-| A quote from the review discussion in a practice result or its problems: `result.evidence`, `result.example`, `problem.citations` | 400 days after the result was recorded, and longer while kept feedback cites the result (`HEPHAESTUS_FEEDBACK_RETENTION`) |
-| The work-place copy of a pull or merge request review (`work_place_handoff`) | Two hours after the review's seal. The next pass of the review job retention then deletes it. That job runs only while `AGENT_ENABLED` is `true`. |
-| A debug transcript of an agent run | 24 hours |
-| Text that a review sent to a model provider | The provider's own retention |
-| A database backup | The operator's backup retention |
-
-A composition or a work-place copy made from an older input keeps the expiry of that input.
-[An old quote can hold a GitLab review ID of an erased person](../person-data-requests.mdx#an-old-quote-can-hold-a-gitlab-review-id-of-an-erased-person) has a read-only query that finds the first two.
-
 The contributor-link migration clears `commit_contributor.user_id` where the linked user is on another kind of provider than the commit's repository.
 A cleared row stays in the mirror without a user.
 Person export and erasure of that account no longer reach the row or the commit data found through it, because they follow `user_id`.
@@ -780,6 +760,46 @@ The conversation store holds no data from releases before it. The upgrade that a
 every earlier conversation, including the Hephaestus copies of Slack DMs. Slack keeps its own
 copy of each DM. Feedback shown in an earlier conversation keeps its state, but its copy no longer
 names the message that showed it.
+
+### Old GitLab review IDs
+
+Before 1.0.0-rc.30, Hephaestus used the GitLab user ID of a reviewer to derive the review ID.
+The migration replaces the old ID of each GitLab review that the mirror still holds without an author.
+The new ID identifies only the review.
+New captures omit the reviews of erased GitLab reviewers.
+
+The migration checks retained review inputs for the IDs it replaced.
+It deletes the recorded inputs of each attempt with a match.
+It removes matching files from the composition basis and staged evidence.
+It revokes the affected copy receipts so that the server deletes the attempt folders.
+If a review was already absent from the mirror, the migration cannot match its ID.
+
+The table gives the default retention periods for copies that can still hold an old ID.
+[Data retention](../data-retention.mdx#postgresql) lists the controls for these periods.
+The review job retention task runs every six hours only when `AGENT_ENABLED` is `true`.
+When it is off, the copies that depend on this task can remain indefinitely.
+
+| Copy | When the copy expires or the server deletes it |
+| --- | --- |
+| A quote in a practice result or its problems (`result.evidence`, `result.example`, `problem.citations`) | 400 days after Hephaestus records the result. The result stays while feedback cites it or a review still reads it. |
+| A trial report (`review.report`) | 30 days after the trial ends. The daily task at 03:00 clears the report even when `AGENT_ENABLED` is `false`. |
+| The output of a review job (`review_job.output`) | 14 days after the job ends. The review job retention task keeps the output longer while the job waits for delivery. |
+| A staged candidate (`review_item.staged_payload.candidate`) and its evidence | The candidate expires when the job ends or the evidence expires, whichever comes first. The `staged-practices` pass of the review job retention task clears it. |
+| Composition inputs and the tool trace, which can include a quote in a draft (`review_composition_basis.payload` and `review_composition_basis.tools`) | The review job retention task deletes both after the basis expires. The basis expires after 24 hours or sooner if the evidence expires first. |
+| The work-place copy of a pull or merge request review (`work_place_handoff`) | Two hours after the review's seal, or sooner if its inputs expire first. The review job retention task deletes expired handoffs. |
+| Recorded files of an attempt (`review_attempt_input`) | The server deletes the files after the attempt ends. It checks every 30 seconds. |
+| A model reply in a composition (`composer_transcript_part.answer`) | When the run leaves its lease |
+| A debug transcript of a review or composition | 24 hours from the time the server saves the transcript, or sooner if the copied item event expires first |
+| A feedback summary (`feedback.body`) or a line or file note (`feedback_copy.body`) that quotes the ID | 400 days after delivery, or after creation if delivery never occurred. A copy that still needs a cleanup receipt can delay deletion. |
+| A copy of that feedback on the provider | Hephaestus sets no expiry for the post. See [Remove feedback from a provider](../remove-feedback-from-a-provider.mdx). |
+| A conversation entry that quotes the result (`conversation_entry`) | The conversation retention period of 400 days. A tool result can expire sooner under the [source retention rules](../data-retention.mdx#postgresql). |
+| A self-service account export that includes the quote in feedback or a conversation | 48 hours after the export is ready, or sooner if the source changes |
+| Text that a review or conversation sends to a model provider | The provider's own retention period. Even after the upgrade, a conversation can load the evidence and example of a result that still exists. |
+| A debug log of GitLab review creation | The operator's log rotation and retention periods |
+| A database backup | The operator's backup retention period |
+
+The [read-only query](../person-data-requests.mdx#an-old-quote-can-hold-a-gitlab-review-id-of-an-erased-person) checks quotes in results and problems.
+It also counts overdue handoffs.
 
 ### Erasure after recovery
 
