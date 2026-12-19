@@ -778,6 +778,10 @@ await test("a stop-every-role entry is reverted unless its fragment has other wo
 	assert.deepEqual(revertedStops([unrelated], [rebuild]), [rebuild]);
 	// One of two entries of a fragment.
 	assert.deepEqual(revertedStops([reworded], [rebuild, reworded]), [rebuild]);
+	// Two fragments with the same words, in each order: the one that is gone is the reverted one.
+	const twin = { ...rebuild, file: ".migration/search.md" };
+	assert.deepEqual(revertedStops([twin], [rebuild, twin]), [rebuild]);
+	assert.deepEqual(revertedStops([rebuild], [rebuild, twin]), [twin]);
 	// A release moves a fragment into the guide, and does not change the text of an earlier one.
 	const released = { ...rebuild, file: "MIGRATION.md" };
 	assert.deepEqual(revertedStops([released], [rebuild]), []);
@@ -1781,11 +1785,15 @@ async function commitEntries(
 	return gitIn(checkout, "rev-parse", "HEAD");
 }
 
-async function promoteTarget({ checkout }: Fixture, target: string): Promise<void> {
+async function promoteTarget(
+	{ checkout }: Fixture,
+	target: string,
+	request: { allowRollback?: boolean; freeze?: boolean } = {},
+): Promise<void> {
 	gitIn(checkout, "checkout", "--quiet", "deploy-state");
 	const [file, channel] = target.startsWith("v")
 		? ["channels/test.json", { release: target }]
-		: ["channels/chart.json", { commit: target, images: chartChannelImages() }];
+		: ["channels/chart.json", { commit: target, images: chartChannelImages(), ...request }];
 	await writeFile(path.join(checkout, file), JSON.stringify(channel));
 	gitIn(checkout, "add", "channels");
 	gitIn(checkout, "commit", "--quiet", "--allow-empty", "-m", `promote ${target}`);
@@ -1894,6 +1902,15 @@ await test(
 			}
 			assert.equal(await readFile(appliedFile, "utf8"), recorded);
 
+			// After a restore with the chart of the earlier commit, the operator promotes that commit and freezes it.
+			const restored = helmRevision("deployed", { commit: source });
+			const back = { allowRollback: true, freeze: true };
+			await promoteTarget(fixture, source, back);
+			const unchanged = await tick(restored);
+			assert.equal(unchanged.status, 0, unchanged.stderr);
+			assert.match(unchanged.stdout, /No change: already running/u);
+			assert.deepEqual(unchanged.changes, [], "a return while the record names the earlier commit");
+
 			// The recovery ends the pending status with a revision of the same commit, and `main` has the change again.
 			const merged = await commitEntries(fixture, { fragment: ["while the indexes are rebuilt"] });
 			await promoteTarget(fixture, merged);
@@ -1902,6 +1919,14 @@ await test(
 			upgradesWithoutRollback(recovered, "after the recovery");
 			const record = await readApplied(appliedFile);
 			assert.equal(record?.release, merged);
+
+			await promoteTarget(fixture, source, back);
+			const returned = await tick(restored);
+			assert.equal(returned.status, 0, returned.stderr);
+			assert.equal(returned.changes.length, 1, "a return while the record names the later commit");
+			assert.match(returned.changes[0] ?? "", new RegExp(`^upgrade --install .*${source}`, "u"));
+			const restoredRecord = await readApplied(appliedFile);
+			assert.equal(restoredRecord?.release, source);
 		} finally {
 			await rm(directory, { recursive: true, force: true });
 		}

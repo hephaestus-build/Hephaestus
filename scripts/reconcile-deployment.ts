@@ -1079,15 +1079,26 @@ export function addedStops(
 	target: readonly StopEntry[],
 	source: readonly StopEntry[],
 ): StopEntry[] {
-	const known = source.map(({ heading }) => heading);
-	return target.filter(({ heading }) => {
-		const index = known.indexOf(heading);
-		if (index === -1) {
-			return true;
-		}
-		known.splice(index, 1);
-		return false;
-	});
+	const known = [...source];
+	const unmatched = (
+		entries: readonly StopEntry[],
+		same: (entry: StopEntry, other: StopEntry) => boolean,
+	) =>
+		entries.filter((entry) => {
+			const index = known.findIndex((other) => same(entry, other));
+			if (index === -1) {
+				return true;
+			}
+			known.splice(index, 1);
+			return false;
+		});
+	const sameHeading = (entry: StopEntry, other: StopEntry) => entry.heading === other.heading;
+	// The same file first: two fragments can have the same heading, and the one that is gone must stay unmatched.
+	const elsewhere = unmatched(
+		target,
+		(entry, other) => sameHeading(entry, other) && entry.file === other.file,
+	);
+	return unmatched(elsewhere, sameHeading);
 }
 
 /**
