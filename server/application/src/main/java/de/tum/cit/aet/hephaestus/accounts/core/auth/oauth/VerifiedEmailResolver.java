@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.accounts.core.auth.oauth;
 
+import de.tum.cit.aet.hephaestus.accounts.core.auth.provider.LoginProvider.ProviderType;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
@@ -17,26 +18,32 @@ import org.springframework.stereotype.Component;
  *   <li><b>GitHub</b>: the {@code /user} email is unreliable, so the trusted signal is the
  *       {@code primary && verified} entry surfaced by {@link GitHubEmailOAuth2UserService} into the
  *       {@code email} + {@code email_verified} attributes.</li>
- *   <li><b>GitLab</b>: signs in via the OAuth2 flow ({@code /api/v4/user}), which carries no
- *       verification attestation — so {@code email} is stored but left unverified. A future OIDC
- *       login provider would surface {@code email_verified} on the {@link OidcUser} and be trusted
- *       by the generic check below.</li>
+ *   <li><b>GitLab</b>: {@code /api/v4/user} reports the primary {@code email} and its {@code confirmed_at}. An
+ *       instance that asks for no confirmation also sets that date, and Hephaestus trusts the instance. The
+ *       address that GitLab invents for a person without one is no address.</li>
+ *   <li><b>OpenID Connect</b>: the ID token's {@code email_verified} claim.</li>
  * </ul>
  *
  * @see <a href="https://openid.net/specs/openid-connect-core-1_0.html">OIDC Core §5.1</a>
  * @see <a href="https://docs.github.com/en/rest/users/emails">GitHub /user/emails</a>
+ * @see <a href="https://docs.gitlab.com/api/users/">GitLab users API</a>
  */
 @ConditionalOnServerRole
 @Component
 public class VerifiedEmailResolver {
 
+    /** GitLab's {@code User#temp_oauth_email?}: the start of an address that it invents and confirms itself. */
+    private static final String GITLAB_INVENTED_EMAIL = "temp-email-for-oauth";
+
     /** {@code email} may be null; {@code verified} is true only on explicit IdP attestation of a non-blank email. */
     public record ResolvedEmail(@Nullable String email, boolean verified) {}
 
-    public ResolvedEmail resolve(String registrationId, OAuth2User principal) {
+    public ResolvedEmail resolve(ProviderType provider, OAuth2User principal) {
         String email = stringAttr(principal, "email");
-        boolean verified = emailVerified(principal) && email != null && !email.isBlank();
-        return new ResolvedEmail(email, verified);
+        if (email == null) return new ResolvedEmail(null, false);
+        if (!provider.datesEmailConfirmation()) return new ResolvedEmail(email, emailVerified(principal));
+        if (email.startsWith(GITLAB_INVENTED_EMAIL)) return new ResolvedEmail(null, false);
+        return new ResolvedEmail(email, stringAttr(principal, "confirmed_at") != null);
     }
 
     /**
