@@ -144,6 +144,23 @@ class CommitMirrorWritesIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldKeepAnEmptySubjectAndZeroFilesThatGitCapturedBeforeAPush() {
+        String sha = sha();
+        var authored = Instant.parse("2026-01-01T10:00:00Z");
+        var committed = Instant.parse("2026-01-02T10:00:00Z");
+        detailed(sha, "", "Captured body", authored, committed, "committer@example.com")
+                .storeGitCapture(commits, 0, 0, 0);
+
+        detailed(sha, "Pushed subject", "Pushed body", Instant.EPOCH, Instant.EPOCH, "pusher@example.com")
+                .storePush(commits, false, 9);
+
+        assertThat(details(sha))
+                .containsExactly("", "Captured body", authored, committed, email, "committer@example.com", 0);
+        assertThat(commits.findGitDetailsCapturedShas(repository.getId(), List.of(sha)))
+                .containsExactly(sha);
+    }
+
+    @Test
     void shouldFillEmptyDetailsFromAPushAndLetTheSyncReplaceThem() {
         String sha = sha();
         var pushed = Instant.parse("2026-01-01T10:00:00Z");
