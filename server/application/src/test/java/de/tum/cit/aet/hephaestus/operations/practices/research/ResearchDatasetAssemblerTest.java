@@ -793,14 +793,19 @@ class ResearchDatasetAssemblerTest extends BaseUnitTest {
      * therefore read the same with and without a grant of B.
      */
     @ParameterizedTest
-    @CsvSource({"0, 0, ASSIGNMENTS_NOT_RECORDED", "2, 1, ATTRIBUTION_UNKNOWN"})
+    @CsvSource({"0, 0, 0, ASSIGNMENTS_NOT_RECORDED", "2, 1, 0, ATTRIBUTION_UNKNOWN", "2, 0, 1, ATTRIBUTION_UNKNOWN"})
     void shouldLabelAReviewOfUnknownPeopleWithoutRelyingOnAnybodysGrant(
-            int assignments, int unattributed, ReviewSubjectScope scope) {
+            int assignments, int unattributedAssignments, int unattributedResults, ReviewSubjectScope scope) {
         for (Map<Long, Long> grants :
                 List.of(Map.of(PARTICIPANT, 77_001L, SECOND, 77_003L), Map.of(PARTICIPANT, 77_001L))) {
             var assembled = sharedReview(
                     grants,
-                    new ReviewSubjectRow(review, assignments, unattributed, 0, Set.of(PARTICIPANT, SECOND)));
+                    new ReviewSubjectRow(
+                            review,
+                            assignments,
+                            unattributedAssignments,
+                            unattributedResults,
+                            Set.of(PARTICIPANT, SECOND)));
 
             assertThat(assembled.dataset().reviews()).singleElement().satisfies(r -> {
                 assertThat(r.subjectScope()).isEqualTo(scope.name());

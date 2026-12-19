@@ -20,14 +20,17 @@ enum ReviewSubjectScope {
      * assignment recorded. Every subject so named, in or out of the window, is an authorised participant.
      */
     ALL_SUBJECTS_PARTICIPATING,
-    /** A result or recorded assignment developer of this review is an account without a current grant. */
+    /** Every assignment and result names its subject, and at least one of them has no current grant. */
     INCLUDES_NON_PARTICIPANT,
     /**
      * An assignment has neither a result nor a usable recorded developer, or a result has no developer,
-     * so who it is about is not known.
+     * so who it is about is not known. A person without a current grant can be among the others.
      */
     ATTRIBUTION_UNKNOWN,
-    /** The review has no recorded assignments, as migrated reviews do; its population is unknown. */
+    /**
+     * The review has no recorded assignments, as migrated reviews do; its population is unknown. Its results can name a
+     * person without a current grant.
+     */
     ASSIGNMENTS_NOT_RECORDED;
 
     static ReviewSubjectScope of(@Nullable ReviewSubjectRow row, Set<Long> participants) {

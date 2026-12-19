@@ -634,8 +634,7 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
 
         decide(b, false, Instant.now());
 
-        assertThat(ReviewSubjectScope.of(
-                        row, snapshot(workspace).grants().keySet()))
+        assertThat(ReviewSubjectScope.of(row, snapshot(workspace).grants().keySet()))
                 .isEqualTo(ReviewSubjectScope.ATTRIBUTION_UNKNOWN);
         Released released = authorize(snapshot, Instant.now().plus(30, ChronoUnit.DAYS));
         assertThat(released.keys()).containsOnlyKeys(a);

@@ -227,8 +227,8 @@ class ResearchDisclosureControllerIntegrationTest extends RealAuthIntegrationTes
         assertThat(file.has("counts")).isFalse();
         assertThat(file.path("schemaVersion").asInt()).isEqualTo(2);
         assertThat(file.path("minimumParticipants").asInt()).isEqualTo(FLOOR);
-        var details =
-                mapper.readTree(jdbc.queryForObject("""
+        var details = mapper.readTree(jdbc.queryForObject(
+                """
                 SELECT details FROM auth_event WHERE workspace_id=? AND event_type='RESEARCH_DATASET_RELEASED'
                  AND CAST(details AS jsonb)->>'disclosureId'=?
                 """, String.class, workspaceId(), released.datasetId().toString()));

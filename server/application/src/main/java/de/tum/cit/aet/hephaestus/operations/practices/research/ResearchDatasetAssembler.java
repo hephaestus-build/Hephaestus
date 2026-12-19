@@ -56,10 +56,7 @@ final class ResearchDatasetAssembler {
      *     that the file names; what the protected mapping stores
      * @param receiptCounts exact counts for the receipt row only, never the file, the audit or the console
      */
-    record Assembled(
-            ResearchDataset dataset,
-            Map<Long, String> participantKeys,
-            ReceiptCounts receiptCounts) {}
+    record Assembled(ResearchDataset dataset, Map<Long, String> participantKeys, ReceiptCounts receiptCounts) {}
 
     /**
      * Exact counts for the receipt row, whose columns require them. No route, page, file or audit entry shows them. A

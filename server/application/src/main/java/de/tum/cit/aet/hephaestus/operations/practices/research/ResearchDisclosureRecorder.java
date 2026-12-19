@@ -69,19 +69,15 @@ class ResearchDisclosureRecorder {
      * The authorisation cut. The participants' account rows are share-locked first, as every consent
      * write and purge locks them, so a withdrawal either committed before this read and refuses the
      * release, or waits until the receipt has committed and becomes a downstream removal. Each
-     * participant's current grant must be the very decision the snapshot read, not merely another yes. No other
-     * person's grant shapes the file: see {@link ReviewSubjectScope}.
+     * participant's current grant must be the very decision the snapshot read, not merely another yes. The file
+     * relies on no other person's grant: see {@link ReviewSubjectScope}.
      *
      * <p>The participants are then counted under the same locks, so the floor (ADR 0141 decision 2) holds for the
      * dataset that is released: a withdrawal that commits first refuses the release.
      */
     @Transactional(timeout = 15)
     public ResearchDisclosure authorize(
-            Release release,
-            ResearchSnapshot snapshot,
-            Map<Long, String> participantKeys,
-            long adminId,
-            Instant now) {
+            Release release, ResearchSnapshot snapshot, Map<Long, String> participantKeys, long adminId, Instant now) {
         if (!consent.currentQuestion().equals(Optional.of(snapshot.question()))) {
             throw changed();
         }

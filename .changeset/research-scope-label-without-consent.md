@@ -2,4 +2,4 @@
 "hephaestus": patch
 ---
 
-A review's scope in a research dataset no longer depends on the consent of people who are not participants of the dataset. `ATTRIBUTION_UNKNOWN` and `ASSIGNMENTS_NOT_RECORDED` now follow only from what Hephaestus recorded about the review. If such a person withdraws research consent later, the file stays correct and you owe no removal for that person.
+In a research dataset, the review scopes `ATTRIBUTION_UNKNOWN` and `ASSIGNMENTS_NOT_RECORDED` no longer depend on anybody's consent. They follow only from what Hephaestus recorded about the review. If a person without a key in the file later withdraws research consent, these scopes stay correct and you owe no removal for that person.
