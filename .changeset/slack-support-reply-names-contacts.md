@@ -2,4 +2,4 @@
 "hephaestus": patch
 ---
 
-When someone writes about self-harm to Hephaestus in a Slack direct message, the fixed reply now includes the support resources that the workspace admin or the instance admin set. An edited message gets the reply too. The reply also calls Hephaestus by its name.
+Before you upgrade, check the support resources in the instance and workspace settings. Slack guests and non-members can receive this text. Hephaestus now includes it in the fixed reply to direct messages about self-harm, including edits. The reply uses the workspace text when available and the instance text otherwise.
