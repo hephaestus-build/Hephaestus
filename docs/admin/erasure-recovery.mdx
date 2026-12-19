@@ -47,6 +47,8 @@ A sweep that cannot remove all of that data also stops startup.
 - You restored the database and completed its migration with `server.stopped=true`, as steps 1 to 6 of [Recover the live installation](./backup-restore#recover-the-live-installation) describe.
 - External egress stays denied, as step 3 of the same procedure describes.
 - You have the restricted incident record that lists each erasure after the recovery point.
+- You can read the objects in the journal bucket, as [Keep the privacy journal outside the database](./backup-restore#keep-the-privacy-journal-outside-the-database) describes.
+  If you have no journal bucket, keep the failed database and read its `privacy_journal` table.
 - You have `kubectl` access to the release namespace, and `jq`.
 
 ## Write the manifest
