@@ -9,8 +9,6 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.agent.AgentCapacityProperties;
 import de.tum.cit.aet.hephaestus.agent.catalog.LlmApiProtocol;
 import de.tum.cit.aet.hephaestus.agent.catalog.ReasoningEffort;
-import de.tum.cit.aet.hephaestus.agent.config.ConfigSnapshot;
-import de.tum.cit.aet.hephaestus.agent.config.FrozenModel;
 import de.tum.cit.aet.hephaestus.agent.context.PublicFeedbackSnapshot;
 import de.tum.cit.aet.hephaestus.agent.context.ReviewAttemptCustody;
 import de.tum.cit.aet.hephaestus.agent.handler.CompositionAdmissions;
@@ -30,6 +28,9 @@ import de.tum.cit.aet.hephaestus.agent.proxy.dto.PracticePageSupportDTO;
 import de.tum.cit.aet.hephaestus.agent.proxy.dto.PrivateFeedbackHistoryDTO;
 import de.tum.cit.aet.hephaestus.agent.proxy.dto.PrivateProgressDTO;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRuns;
+import de.tum.cit.aet.hephaestus.agent.run.model.FrozenRunModel;
+import de.tum.cit.aet.hephaestus.agent.run.model.ModelTarget;
+import de.tum.cit.aet.hephaestus.agent.run.model.RunModelAdmission;
 import de.tum.cit.aet.hephaestus.agent.runtime.ProvenanceDigest;
 import de.tum.cit.aet.hephaestus.agent.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.integration.core.framework.ItemDescriptorRegistry;
@@ -383,6 +384,7 @@ final class ComposerReplay {
         final ReviewCompositionContinuation continuation = mock(ReviewCompositionContinuation.class);
         final ReviewJobAssignments assignments = mock(ReviewJobAssignments.class);
         final ItemDescriptorRegistry items = mock(ItemDescriptorRegistry.class);
+        final RunModelAdmission runModels = mock(RunModelAdmission.class);
         final FeedbackRepair repairs = mock(FeedbackRepair.class, call -> {
             if (call.getMethod().getReturnType() == FeedbackRepairStatus.class)
                 return new FeedbackRepairStatus(null, FeedbackRepairStatus.State.STOPPED, 0, List.of());
@@ -415,24 +417,18 @@ final class ComposerReplay {
             job.setAdmissionAttempt(0);
             job.setAdmissionDigest("a".repeat(64));
             job.setRunId(RUN);
-            job.setConfigSnapshot(new ConfigSnapshot(
-                            ConfigSnapshot.SCHEMA_VERSION,
-                            new FrozenModel(
-                                    LlmApiProtocol.OPENAI_COMPLETIONS,
-                                    "https://model.example",
-                                    "model",
-                                    null,
-                                    null,
-                                    null,
-                                    null,
-                                    DataHandlingTier.UNDECLARED,
-                                    basis.reasoningEffort(),
-                                    null,
-                                    false),
+            when(runModels.read(job.getConfigSnapshot()))
+                    .thenReturn(new FrozenRunModel(
+                            job.getConfigSnapshot(),
+                            ModelTarget.NONE,
+                            DataHandlingTier.UNDECLARED,
+                            LlmApiProtocol.OPENAI_COMPLETIONS.wire(),
+                            "model",
                             200_000,
                             basis.maxOutputTokens(),
-                            600)
-                    .toJson(MAPPER));
+                            basis.reasoningEffort(),
+                            false,
+                            600));
             when(assignments.review(job))
                     .thenReturn(
                             RuntimeReviewTestData.review(ReviewKind.ITEM, RuntimeReviewTestData.assignment(5L, null)));
@@ -468,7 +464,7 @@ final class ComposerReplay {
 
         CompositionSessions sessions() {
             return new CompositionSessions(
-                    compositionAdmissions, properties, MAPPER, repairs, trace, plans(), Duration.ZERO);
+                    compositionAdmissions, properties, MAPPER, repairs, trace, plans(), runModels, Duration.ZERO);
         }
 
         CompositionClosing closing() {

@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.agent.proxy.dto.AdmissionResponseDTO;
 import de.tum.cit.aet.hephaestus.agent.proxy.dto.AdmittedResultDTO;
 import de.tum.cit.aet.hephaestus.agent.proxy.dto.PrivateProgressDTO;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRuns;
+import de.tum.cit.aet.hephaestus.agent.run.model.RunModelAdmission;
 import de.tum.cit.aet.hephaestus.integration.core.framework.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CopyReadback;
@@ -204,6 +205,7 @@ class CompositionSessionsReadbackTest extends BaseUnitTest {
                             trace,
                             new ReviewAttemptCustody(mock(AgentRuns.class)),
                             new SimpleMeterRegistry()),
+                    mock(RunModelAdmission.class),
                     Duration.ZERO);
         }
 
