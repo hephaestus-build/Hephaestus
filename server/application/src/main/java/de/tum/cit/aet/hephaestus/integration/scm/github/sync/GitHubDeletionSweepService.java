@@ -483,7 +483,7 @@ public class GitHubDeletionSweepService {
     private UpstreamListing listUpstreamNumbers(
             Long scopeId,
             RepositoryOwnerAndName ownerAndName,
-            @Nullable Long nativeId,
+            Long nativeId,
             SweptEntity entity,
             String safeNameWithOwner,
             @Nullable SyncExecutionHandle handle) {
@@ -557,7 +557,7 @@ public class GitHubDeletionSweepService {
 
             // Checked on every page: the name can pass to another repository between two of them.
             Long answeredId = readLongField(response, "repository.databaseId");
-            if (answeredId == null || !answeredId.equals(nativeId)) {
+            if (!nativeId.equals(answeredId)) {
                 return UpstreamListing.incomplete("repositoryIdNotConfirmed");
             }
 
