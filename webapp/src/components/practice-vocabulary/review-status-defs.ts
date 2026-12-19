@@ -153,7 +153,7 @@ export const REVIEW_STOP_REASON_SENTENCES = {
 	COMPOSITION_UNCONFIRMED:
 		"The observations are kept, but we could not confirm where the feedback went.",
 	PROVIDER_UNAVAILABLE: "The AI provider was unavailable or rate-limited for too long.",
-	EVIDENCE_TOO_LARGE: "The work’s evidence was larger than a review can hold.",
+	EVIDENCE_TOO_LARGE: "The work’s evidence was larger than a review can read.",
 	SOURCES_MOVED:
 		"Something its practices read changed before they started, so Hephaestus measures them again.",
 	NOT_RUN: "Hephaestus did not get to every practice, so it measures the rest again.",

@@ -2,7 +2,6 @@
 "hephaestus": patch
 ---
 
-Reviews of large pull requests and merge requests can now focus on the files and hunks that each practice concerns.
+On a large pull or merge request, a practice now reads the files and parts of the change that it concerns, and a Met needs all of them read. Before, a Met needed the whole change read, so large changes often ended without a result.
 Every practice keeps its full model call limit.
-When the required evidence is too large to read, the practice records `EVIDENCE_TOO_LARGE`.
-A Met result requires a complete read of the selected parts and the cited sources.
+When even that part is too large to read, the review closes as Partial and says “The work’s evidence was larger than a review can read.”
