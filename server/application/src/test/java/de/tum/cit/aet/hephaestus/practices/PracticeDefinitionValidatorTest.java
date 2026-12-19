@@ -307,6 +307,10 @@ class PracticeDefinitionValidatorTest extends BaseUnitTest {
                         "its own key"),
                 Arguments.of("a blank question", List.of(new PracticeQuestion("names", " ")), "for the question"),
                 Arguments.of(
+                        "a question of no-break spaces",
+                        List.of(new PracticeQuestion("names", "\u00a0")),
+                        "for the question"),
+                Arguments.of(
                         "a question on two lines",
                         List.of(new PracticeQuestion("names", "Does it name the change?\nAnd why?")),
                         "on one line"));

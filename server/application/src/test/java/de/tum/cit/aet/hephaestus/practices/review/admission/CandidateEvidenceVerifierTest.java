@@ -725,6 +725,21 @@ class CandidateEvidenceVerifierTest extends BaseUnitTest {
                 .isEqualTo(ResultOutcome.DOES_NOT_APPLY);
     }
 
+    /** The runtime trims the quote, so the stored question must compare without the space around it. */
+    @Test
+    void shouldAcceptTheTrimmedQuoteOfAQuestionThatIsStoredWithSpaceAroundIt() {
+        var stored = MAPPER.readValue("""
+                {"key":"names-goal","text":" Does the description name the goal of the change? "}
+                """, PracticeQuestion.class);
+        var definition = DefinitionTestFixtures.withQuestions(
+                DefinitionTestFixtures.definition("Describe the change", "Explain the change and its purpose."),
+                List.of(stored));
+
+        assertThat(CandidateEvidenceVerifier.dutyQuoteVerified(
+                        "Does the description name the goal of the change?", definition))
+                .isTrue();
+    }
+
     private Candidate inapplicable(String prerequisite) {
         return CandidateParser.parse(MAPPER.readTree("""
             {"outcome":"DOES_NOT_APPLY","summary":"The document names nothing","explanation":"The captured body names nothing",

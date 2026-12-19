@@ -5670,7 +5670,7 @@ export type PracticeQuestion = {
 	 */
 	key: string;
 	/**
-	 * one question, which a reviewer can answer yes, no or open from the captured work
+	 * one question, which a reviewer can answer yes, no or open from the captured work, without space around it
 	 */
 	text: string;
 };

@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.practices.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.PracticeDrafts;
 import de.tum.cit.aet.hephaestus.practices.PracticeFiles;
 import de.tum.cit.aet.hephaestus.practices.PracticeGroupRepository;
+import de.tum.cit.aet.hephaestus.practices.PracticeQuestion;
 import de.tum.cit.aet.hephaestus.practices.PracticeRepository;
 import de.tum.cit.aet.hephaestus.practices.PracticeService;
 import de.tum.cit.aet.hephaestus.practices.PracticeVersionRepository;
@@ -59,7 +60,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.web.server.ResponseStatusException;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 /**
  * The apply step of a sync (ADR 0118): each row of the sync table, a second sync of the same commit, and a sync whose
@@ -194,6 +197,30 @@ class PracticeRepositorySyncTest extends BaseUnitTest {
         assertThat(report.practices())
                 .containsExactly(
                         result("explain", PracticeSyncStatus.UNCHANGED), result("gone", PracticeSyncStatus.RETIRED));
+    }
+
+    /** The stored version still holds the space, which the definition of the folder no longer has. */
+    @Test
+    void shouldSaveAQuestionThatIsStoredWithSpaceAroundItOnceAndThenChangeNothing() {
+        var ask = " Does the description name the change? ";
+        var folder =
+                DefinitionTestFixtures.withQuestions(DEFINITION, List.of(new PracticeQuestion("names-change", ask)));
+        var practice = practice("explain", folder, PracticeEditedIn.REPOSITORY);
+        ObjectNode stored = MAPPER.valueToTree(folder);
+        ((ObjectNode) stored.path("questions").get(0)).put("text", ask);
+        practice.setCurrentVersion(version(1, stored));
+        when(practices.moveToRepository(CONTEXT, "explain", document(folder), COMMIT))
+                .thenAnswer(call -> {
+                    practice.setCurrentVersion(version(2, MAPPER.valueToTree(folder)));
+                    return practice;
+                });
+
+        var first = apply(Map.of("explain", valid(folder)));
+        var second = apply(Map.of("explain", valid(folder)));
+
+        assertThat(first.practices()).containsExactly(untried("explain", PracticeSyncStatus.UPDATED));
+        assertThat(second.practices()).containsExactly(result("explain", PracticeSyncStatus.UNCHANGED));
+        verify(practices).moveToRepository(CONTEXT, "explain", document(folder), COMMIT);
     }
 
     @Test
@@ -418,10 +445,13 @@ class PracticeRepositorySyncTest extends BaseUnitTest {
         practice.setSlug(slug);
         practice.setKind(KIND);
         practice.setEditedIn(editedIn);
-        practice.setCurrentVersion(TestEntities.practiceVersion(
-                ids.incrementAndGet(), 1, MAPPER.valueToTree(definition), "v6:" + "a".repeat(64)));
+        practice.setCurrentVersion(version(1, MAPPER.valueToTree(definition)));
         ReflectionTestUtils.setField(practice, "createdAt", SET_AT);
         return practice;
+    }
+
+    private PracticeVersion version(int number, JsonNode definition) {
+        return TestEntities.practiceVersion(ids.incrementAndGet(), number, definition, "v6:" + "a".repeat(64));
     }
 
     private static PracticeDefinition retired(PracticeDefinition definition) {
