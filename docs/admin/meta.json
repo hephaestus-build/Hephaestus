@@ -62,6 +62,7 @@
 		"credential-key-rotation",
 		"release-image-lock",
 		"legal-pages",
+		"works-agreement",
 		"research-program",
 		"./dsms",
 		"external:[Security policy](https://github.com/hephaestus-build/Hephaestus/blob/main/SECURITY.md)",
