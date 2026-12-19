@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.core.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.core.privacy.IdentityRestriction;
 import de.tum.cit.aet.hephaestus.evidence.SourceAbsenceReason;
 import de.tum.cit.aet.hephaestus.evidence.SourceCaptureState;
+import de.tum.cit.aet.hephaestus.evidence.SourceCompleteness;
 import de.tum.cit.aet.hephaestus.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.evidence.capture.CaptureRequest;
 import de.tum.cit.aet.hephaestus.integration.chat.item.ThreadEvents;
@@ -394,6 +395,44 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
         @Autowired
         private ApplicationEventPublisher publisher;
 
+        @ParameterizedTest
+        @ValueSource(booleans = {false, true})
+        void shouldReviewTheResumedThreadAtTheGapVersionInOneSweep(boolean retryFirst) {
+            var recording = Objects.requireNonNull(new TransactionTemplate(transactions).execute(status -> {
+                var item = reviewableThread(fixture(true).item());
+                assertThat(source.capture(source.pin(item, null), request()).completeness())
+                        .containsEntry(ThreadCaptureSource.SOURCE, SourceCompleteness.COMPLETE);
+                return recordAndPause(item);
+            }));
+            var item = recording.item();
+            var held = occasion(item, recording.eventId());
+            assertThat(held.getReason()).isEqualTo(ReviewRequestReason.CONSENT_WITHHELD);
+            assertNoReviewOrResult(recording);
+
+            channelConsent.transition(item.workspaceId(), "C1", ConsentState.ACTIVE, null);
+            var resumed = source.pin(item, null);
+            assertThat(resumed.version().value()).isNotEqualTo(held.getItemVersion());
+            assertThat(source.capture(resumed, request()).completeness())
+                    .containsEntry(ThreadCaptureSource.SOURCE, SourceCompleteness.PARTIAL);
+            if (retryFirst) offer(recording);
+
+            scheduler.sweepNow();
+
+            assertThat(jdbc.queryForList(
+                            "SELECT item_version FROM review WHERE workspace_id=? AND item_id=?",
+                            String.class,
+                            item.workspaceId(),
+                            item.itemId()))
+                    .containsExactly(resumed.version().value());
+            var original = occasion(item, recording.eventId());
+            assertThat(original.getState()).isEqualTo(ItemEventState.WITHHELD);
+            assertThat(original.getReason())
+                    .isEqualTo(
+                            retryFirst
+                                    ? ReviewRequestReason.OCCASION_EVIDENCE_UNAVAILABLE
+                                    : ReviewRequestReason.COALESCED);
+        }
+
         @Test
         void shouldWithholdTheOriginalVersionWhenResumeAddsAHistoryGap() {
             var recording = recordBeforePause();
@@ -536,7 +575,10 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
         }
 
         private ItemRef reviewableThread() {
-            var item = fixture().item();
+            return reviewableThread(fixture().item());
+        }
+
+        private ItemRef reviewableThread(ItemRef item) {
             var workspace = workspaces.findById(item.workspaceId()).orElseThrow();
             workspace.getFeatures().setPracticesEnabled(true);
             workspaces.saveAndFlush(workspace);
@@ -637,6 +679,10 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
     private record Recording(ItemRef item, UUID eventId) {}
 
     private Fixture fixture() {
+        return fixture(false);
+    }
+
+    private Fixture fixture(boolean eligibleForSweep) {
         var workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("thread-source-" + UUID.randomUUID()));
         long workspaceId = workspace.getId();
         String teamId = "T" + UUID.randomUUID().toString().replace("-", "").substring(0, 20);
@@ -662,12 +708,16 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
         thread.setWorkspaceId(workspaceId);
         thread.setSlackChannelId("C1");
         thread.setSlackThreadTs("1700000000.000000");
-        thread.setLastTs("1700000001.000000");
-        thread.setMessageCount(2);
+        thread.setLastTs(eligibleForSweep ? "1700000003.000000" : "1700000001.000000");
+        thread.setMessageCount(eligibleForSweep ? 4 : 2);
         thread.setParticipantAccountIds(new long[] {first, second});
         threads.saveAndFlush(thread);
         message(workspaceId, teamId, first, "U1", "1700000000.000000", "First turn");
         message(workspaceId, teamId, second, "U2", "1700000001.000000", "Second turn");
+        if (eligibleForSweep) {
+            message(workspaceId, teamId, first, "U1", "1700000002.000000", "Third turn");
+            message(workspaceId, teamId, second, "U2", "1700000003.000000", "Fourth turn");
+        }
         var item = items.upsert(new ItemRegistration(workspaceId, ThreadEvents.THREAD, thread.getId(), null, null));
         return new Fixture(item, second, Objects.requireNonNull(provider.getId()), teamId);
     }
