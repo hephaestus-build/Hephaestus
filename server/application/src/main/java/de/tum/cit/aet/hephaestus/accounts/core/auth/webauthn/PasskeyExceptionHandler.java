@@ -11,6 +11,7 @@ import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import tools.jackson.core.JacksonException;
@@ -27,6 +28,7 @@ public class PasskeyExceptionHandler {
         DataConversionException.class,
         VerificationException.class,
         JacksonException.class,
+        HttpMessageNotReadableException.class,
         IllegalArgumentException.class
     })
     public ProblemDetail invalidCredential() {

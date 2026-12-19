@@ -27,8 +27,8 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
  * record that Hephaestus stored itself answers 500: only an operator's repair helps, so it logs an error and counts on
  * {@code practice.review.refused}.
  *
- * <p>Lives in integration, as the core advice must not depend on integration types. One step above
- * {@code GlobalControllerAdvice}, whose catch-all would otherwise answer 500 first.
+ * <p>Lives in integration, as the core advice must not depend on integration types. One step before
+ * {@code GlobalControllerAdvice} and after every other advice.
  */
 @RestControllerAdvice
 @Order(Ordered.LOWEST_PRECEDENCE - 1)

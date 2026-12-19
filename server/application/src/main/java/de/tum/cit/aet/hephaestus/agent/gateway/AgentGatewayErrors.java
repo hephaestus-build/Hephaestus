@@ -79,8 +79,7 @@ public class AgentGatewayErrors {
 
     /**
      * An answer that a route already decided, such as preparation's {@code 503} with {@code Retry-After}, keeps its own
-     * status, headers and detail, as the global advice answers it. Spring matches a handler by an exception's causes
-     * too, so without this the cause would choose the answer instead, through {@link #database}.
+     * status, headers and detail, as the global advice answers it.
      */
     @ExceptionHandler(ErrorResponseException.class)
     ResponseEntity<ProblemDetail> decided(ErrorResponseException decided) {
