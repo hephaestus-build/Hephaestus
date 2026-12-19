@@ -53,6 +53,14 @@ public interface ConnectionAuditRepository extends JpaRepository<ConnectionAudit
             @Param("correlationId") @Nullable String correlationId);
 
     /**
+     * For the removal of a workspace. No later event needs {@link #containsEvent}: the connections are uninstalled, and
+     * no provider event brings a removed workspace back.
+     */
+    @Modifying
+    @Query("DELETE FROM ConnectionAudit a WHERE a.workspaceId = :workspaceId")
+    void deleteAllByWorkspaceId(@Param("workspaceId") long workspaceId);
+
+    /**
      * Removes who acted and why from the rows recorded more than {@code days} ago, in every workspace, as account
      * erasure does. The event, its states, its correlation and its time stay for {@link #containsEvent}.
      */

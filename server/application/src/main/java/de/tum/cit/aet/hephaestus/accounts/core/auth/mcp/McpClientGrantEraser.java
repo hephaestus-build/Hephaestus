@@ -1,0 +1,19 @@
+package de.tum.cit.aet.hephaestus.accounts.core.auth.mcp;
+
+import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.McpClientGrantErasure;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+
+@Component
+@RequiredArgsConstructor
+class McpClientGrantEraser implements McpClientGrantErasure {
+    private final McpClientGrantRepository grants;
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void eraseWorkspace(long workspaceId) {
+        grants.deleteAllByWorkspaceId(workspaceId);
+    }
+}

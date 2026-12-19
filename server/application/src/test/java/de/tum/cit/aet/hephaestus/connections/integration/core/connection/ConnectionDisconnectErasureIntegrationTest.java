@@ -278,7 +278,8 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
 
     @Test
     void shouldEraseLocallyAndRetainTheFenceWhenTheProviderCannotConfirmRemoval() {
-        var purge = new ConnectionPurgeContributor(connectionRepository, connectionService, teardowns, strategies);
+        var purge = new ConnectionPurgeContributor(
+                connectionRepository, connectionAuditRepository, connectionService, teardowns, strategies);
         new TransactionTemplate(transactionManager)
                 .executeWithoutResult(status -> purge.deleteWorkspaceData(workspace.getId()));
         Connection erased = connectionRepository.findById(connection.getId()).orElseThrow();

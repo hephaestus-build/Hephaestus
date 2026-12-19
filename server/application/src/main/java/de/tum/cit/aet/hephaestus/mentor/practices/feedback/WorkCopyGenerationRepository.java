@@ -73,4 +73,8 @@ public interface WorkCopyGenerationRepository extends Repository<WorkCopyGenerat
         UPDATE work_copy_generation SET account_id = :claimedAccountId WHERE account_id = :unclaimedAccountId
         """, nativeQuery = true)
     void absorbAccount(long claimedAccountId, long unclaimedAccountId);
+
+    @Modifying
+    @Query("DELETE FROM WorkCopyGeneration g WHERE g.workspaceId = :workspaceId")
+    void deleteAllByWorkspaceId(@Param("workspaceId") long workspaceId);
 }

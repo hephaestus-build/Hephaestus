@@ -165,6 +165,7 @@ class ConnectionPurgeContributorTest extends BaseUnitTest {
     private ConnectionPurgeContributor contributor(List<ConnectionStrategy> strategies) {
         return new ConnectionPurgeContributor(
                 connectionRepository,
+                auditRepository,
                 connectionService,
                 new StaticListableBeanFactory().getBeanProvider(ProviderTeardown.class),
                 strategies);

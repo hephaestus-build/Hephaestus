@@ -30,6 +30,19 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Component
 public class DatabaseTestUtils {
 
+    /** Includes the tables without a mapped entity, such as a join table. */
+    public static List<String> workspaceTables(JdbcTemplate jdbc) {
+        return jdbc.queryForList("""
+                SELECT c.table_name FROM information_schema.columns c
+                  JOIN information_schema.tables t ON t.table_schema = c.table_schema AND t.table_name = c.table_name
+                 WHERE c.table_schema = current_schema() AND c.column_name = 'workspace_id'
+                   AND t.table_type = 'BASE TABLE'
+                 ORDER BY c.table_name
+                """, String.class).stream()
+                .map(Objects::requireNonNull)
+                .toList();
+    }
+
     // ShedLock caches known lock rows; truncating them can strand acquisition until the context restarts.
     /**
      * Kept between tests. {@code provenance_signing_key} holds the key that the start-up bootstrap made for this

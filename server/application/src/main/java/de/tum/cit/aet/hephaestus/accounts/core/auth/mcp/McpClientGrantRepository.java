@@ -157,6 +157,11 @@ public interface McpClientGrantRepository extends JpaRepository<McpClientGrant, 
     @WorkspaceAgnostic("Retention expires MCP client grant rows across all workspaces")
     int expireStale(@Param("now") Instant now, @Param("codeCutoff") Instant codeCutoff);
 
+    /** Ends every grant of a removed workspace; the configuration history then no longer names the client. */
+    @Modifying
+    @Query("DELETE FROM McpClientGrant g WHERE g.workspaceId = :workspaceId")
+    void deleteAllByWorkspaceId(@Param("workspaceId") long workspaceId);
+
     /** Ended grants keep their row for the retention period, so the config history can still name the client. */
     @Modifying
     @Query("DELETE FROM McpClientGrant g WHERE g.endedAt < :cutoff")

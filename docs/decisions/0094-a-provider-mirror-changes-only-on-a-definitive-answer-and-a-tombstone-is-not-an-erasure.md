@@ -60,8 +60,8 @@ A rule that main does not satisfy yet says "1.0 target".
     Enforced by: `ConnectionDisconnectErasureIntegrationTest#shouldKeepConnectionActiveWithCredentialsWhenLocalEraseFails` and `#shouldLeaveProviderUntouchedWhenDisconnectFailsToCommit`, `ScmWorkspaceContentEraserTest#erase_publishesTheDerivedRowEventBeforeDroppingTheItemsItPointsAt`.
 11. **Erasure spares what another workspace holds.** A shared repository goes only when no monitor of any workspace points to it. The organization tier goes only when no other workspace is bound to the organization. Global identity rows stay.
     Enforced by: `ScmWorkspaceContentEraserTest#erase_delegatesTheCascadeToTheOrphanGuardedDeleteForEveryMonitoredRepository` and `#erase_dropsOrgTierMirrorOnlyWhenThisIsTheLastWorkspaceForTheOrganization`.
-12. **Operational audit stays.** `sync_job`, `connection_activity` and `connection_audit` survive both triggers. They hold no mirrored content.
-    Not enforced. Review catches a content column on these tables.
+12. **Disconnect keeps operational history until workspace purge.** A disconnect keeps `sync_job`, `connection_activity` and `connection_audit` for diagnosis. Workspace purge deletes them after the last disconnect because the workspace has no further use for them.
+    Enforced by `WorkspacePurgeIntegrationTest#shouldRemoveOnlyThePurgedWorkspacesHistoryAndPendingActions`.
 13. **Disconnect is storage limitation, not a person's erasure.** The UI and the docs never call a disconnect "GDPR erasure". Erasing the mirror never changes the source on the provider.
     Not enforced. Review of UI text catches it.
 14. **Person erasure runs in the app.** `PersonDataService` erases one person across every workspace and every registered store. Account deletion reaches it through `AccountPurger` ([ADR 0088](0088-a-person-signs-in-through-an-instance-login-provider-and-is-one-account.md)). An instance admin starts it for anyone else.
@@ -92,7 +92,7 @@ A rule that main does not satisfy yet says "1.0 target".
 
 - Good: each integration answers "gone upstream" and "basis ended" the same way. A new provider chooses whether it sweeps, not a deletion model.
 - Good: a broken credential or a private repository never loses a workspace's monitors.
-- Good: disconnect and purge reach one end state, which a test can count.
+- Disconnect and workspace purge erase the same mirror. Only workspace purge deletes the connection history.
 - Bad: a repository that is really deleted but answers 404 stays as an unavailable monitor until an admin removes it.
 - Bad: a tombstoned row stays queryable personal data until a sweep confirms it again or an erasure removes it.
 - Bad: a backup keeps erased data until it expires. Retention is a count of backups, not a time.
@@ -101,7 +101,7 @@ A rule that main does not satisfy yet says "1.0 target".
 ## Confirmation
 
 Each rule names its test or says that it is not enforced.
-Rules 12, 13 and 16 rely on review. Rule 6 is enforced for organizations only.
+Rules 13 and 16 rely on review. Rule 6 is enforced for organizations only.
 
 ## Revisit trigger
 

@@ -33,6 +33,11 @@ public interface SyncJobRepository extends JpaRepository<SyncJob, Long> {
 
     Page<SyncJob> findByWorkspace_Id(long workspaceId, Pageable pageable);
 
+    /** For the removal of a workspace. A disconnect keeps the runs. */
+    @Modifying
+    @Query("DELETE FROM SyncJob j WHERE j.workspace.id = :workspaceId")
+    void deleteAllByWorkspaceId(@Param("workspaceId") long workspaceId);
+
     boolean existsByWorkspace_IdAndStatusIn(long workspaceId, Collection<SyncJobStatus> statuses);
 
     /** The one-active-job guard's read: present result means the connection already has a job in flight. */
