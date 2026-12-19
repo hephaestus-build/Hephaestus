@@ -66,6 +66,7 @@
             "reviews",
             "reviews::admission",
             "reviews::model",
+            "reviews::profile",
             "reviews::result",
             "reviews::review",
             "work",

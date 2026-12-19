@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.reviews.practices.result.trend.PracticeTrendSer
 import java.time.Duration;
 import java.time.Instant;
 import org.jspecify.annotations.Nullable;
+import org.springframework.modulith.NamedInterface;
 
 /**
  * The span the overview measures change over: after {@code since}, at or before {@code until}.
@@ -15,6 +16,7 @@ import org.jspecify.annotations.Nullable;
  * @param since the open lower edge — the moment the window opens after
  * @param until the closed upper edge — the moment the profile is read as of
  */
+@NamedInterface(name = "profile", propagate = false)
 public record OverviewWindow(Instant since, Instant until) {
 
     /** The span a window with no previous run to open at falls back to. */

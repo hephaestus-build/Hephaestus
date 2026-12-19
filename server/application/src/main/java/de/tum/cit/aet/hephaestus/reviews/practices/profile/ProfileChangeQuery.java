@@ -1,8 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.practices.profile;
 
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.mentor.practices.feedback.Feedback;
-import de.tum.cit.aet.hephaestus.mentor.practices.feedback.page.FeedbackClosure;
 import de.tum.cit.aet.hephaestus.practices.PracticeGroupRepository;
 import de.tum.cit.aet.hephaestus.practices.model.Practice;
 import de.tum.cit.aet.hephaestus.practices.model.PracticeGroup;
@@ -55,7 +53,7 @@ public class ProfileChangeQuery {
     private final PracticeGroupRepository groups;
     private final ResultVisibilityPolicy visibility;
     private final ProductReferenceQuery references;
-    private final ProfileFeedbackQuery feedbackFacts;
+    private final ProfileFeedbackFacts feedbackFacts;
     private final ProfileOverviewRepository ledger;
 
     public List<ProfileChangeDTO> changes(long workspaceId, long accountId, OverviewWindow window) {
@@ -131,25 +129,25 @@ public class ProfileChangeQuery {
                 .toList();
     }
 
-    private static List<ProfileChangeDTO> feedbackChanges(
-            ProfileFeedbackQuery.Facts facts, OverviewWindow window, Map<Long, ItemRefDTO> targets) {
+    static List<ProfileChangeDTO> feedbackChanges(
+            ProfileFeedbackFacts.Facts facts, OverviewWindow window, Map<Long, ItemRefDTO> targets) {
         List<ProfileChangeDTO> changes = new ArrayList<>();
-        for (Feedback feedback : facts.recent()) {
-            Instant preparedByRunAt = facts.reviewedAtByRun().get(feedback.getReviewId());
-            List<ResultView> evidence = facts.evidenceByFeedback().get(feedback.getId());
+        for (var feedback : facts.recent()) {
+            Instant preparedByRunAt = facts.reviewedAtByRun().get(feedback.reviewId());
+            List<ResultView> evidence = facts.evidenceByFeedback().get(feedback.id());
             if (preparedByRunAt != null && evidence != null) {
                 changes.add(feedbackChange(
-                        ProfileChangeType.FEEDBACK_NEW, preparedByRunAt, feedback.getId(), null, evidence, targets));
+                        ProfileChangeType.FEEDBACK_NEW, preparedByRunAt, feedback.id(), null, evidence, targets));
             }
         }
-        for (Feedback feedback : facts.recent()) {
+        for (var feedback : facts.recent()) {
             ProfileChangeDTO reset = feedbackReset(facts, feedback, window, targets);
             if (reset != null) {
                 changes.add(reset);
             }
         }
         Set<UUID> answered = new LinkedHashSet<>(facts.resolutionByFeedback().keySet());
-        answered.addAll(facts.addressedAt().keySet());
+        answered.addAll(facts.addressed());
         for (UUID feedbackId : answered) {
             ProfileChangeDTO resolved = feedbackResolved(facts, feedbackId, window, targets);
             if (resolved != null) {
@@ -162,24 +160,23 @@ public class ProfileChangeQuery {
     /**
      * Open feedback the developer's work had started to answer and has now fallen back on: its clean run
      * stood somewhere at the window's lower edge and stands at nothing at its upper edge, because work
-     * reviewed inside the window raised the problem again. Feedback already closed ({@link FeedbackClosure})
+     * reviewed inside the window raised the problem again. Feedback already closed (a {@code closures} entry)
      * cannot fall back: what the work says about it afterwards is new feedback's business, exactly as
      * {@link WorkResolution} puts it.
      */
     private static @Nullable ProfileChangeDTO feedbackReset(
-            ProfileFeedbackQuery.Facts facts, Feedback feedback, OverviewWindow window, Map<Long, ItemRefDTO> targets) {
-        UUID feedbackId = feedback.getId();
+            ProfileFeedbackFacts.Facts facts,
+            ProfileFeedbackFacts.RecentFeedback feedback,
+            OverviewWindow window,
+            Map<Long, ItemRefDTO> targets) {
+        UUID feedbackId = feedback.id();
         WorkResolution atTheEnd = facts.resolutionByFeedback().get(feedbackId);
         WorkResolution atTheStart = facts.resolutionBeforeByFeedback().get(feedbackId);
         List<ResultView> evidence = facts.evidenceByFeedback().get(feedbackId);
         if (atTheEnd == null
                 || atTheStart == null
                 || evidence == null
-                || FeedbackClosure.of(
-                                atTheEnd.resolvedAt(),
-                                facts.addressedAt().get(feedbackId),
-                                facts.practiceChangedAt().get(feedbackId))
-                        != null
+                || facts.closures().containsKey(feedbackId)
                 || atTheStart.cleanWork().isEmpty()
                 || !atTheEnd.cleanWork().isEmpty()) {
             return null;
@@ -202,17 +199,19 @@ public class ProfileChangeQuery {
 
     /** The resolution its card reports, when it falls inside the window. */
     private static @Nullable ProfileChangeDTO feedbackResolved(
-            ProfileFeedbackQuery.Facts facts, UUID feedbackId, OverviewWindow window, Map<Long, ItemRefDTO> targets) {
+            ProfileFeedbackFacts.Facts facts, UUID feedbackId, OverviewWindow window, Map<Long, ItemRefDTO> targets) {
         List<ResultView> evidence = facts.evidenceByFeedback().get(feedbackId);
         WorkResolution resolution = facts.resolutionByFeedback().getOrDefault(feedbackId, WorkResolution.NONE);
-        FeedbackClosure closure = FeedbackClosure.of(
-                resolution.resolvedAt(),
-                facts.addressedAt().get(feedbackId),
-                facts.practiceChangedAt().get(feedbackId));
+        ProfileFeedbackFacts.Closure closure = facts.closures().get(feedbackId);
         if (evidence == null || closure == null || !window.contains(closure.at())) {
             return null;
         }
-        return switch (closure.by()) {
+        // A change to the practice's review criteria closed it: the profile reports no change.
+        ProfileChangeResolvedBy resolvedBy = closure.resolvedBy();
+        if (resolvedBy == null) {
+            return null;
+        }
+        return switch (resolvedBy) {
             case WORK ->
                 feedbackChange(
                         ProfileChangeType.FEEDBACK_RESOLVED,
@@ -230,7 +229,6 @@ public class ProfileChangeQuery {
                         ProfileChangeResolvedBy.DEVELOPER,
                         evidence,
                         targets);
-            case PRACTICE_CHANGED -> null;
         };
     }
 

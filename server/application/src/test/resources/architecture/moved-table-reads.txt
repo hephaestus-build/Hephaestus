@@ -68,7 +68,6 @@ reviews de.tum.cit.aet.hephaestus.reviews.practices.reviewoutput.ReviewLineageRe
 
 # Mentor owns feedback_response and has no read port for this use yet.
 operations de.tum.cit.aet.hephaestus.operations.practices.research.ResearchDatasetRepository reads feedback_response of mentor x1
-reviews de.tum.cit.aet.hephaestus.reviews.practices.profile.ProfileOverviewRepository reads feedback_response of mentor x1
 reviews de.tum.cit.aet.hephaestus.reviews.practices.result.ResultCommunicationRepository reads feedback_response of mentor x1
 
 # Accounts owns identity and has no read port for this use yet.

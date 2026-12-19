@@ -478,9 +478,6 @@ de.tum.cit.aet.hephaestus.reviews.practices.adapter.DerivedResultEraser -> de.tu
 de.tum.cit.aet.hephaestus.reviews.practices.result.ResultRetentionService -> de.tum.cit.aet.hephaestus.mentor.practices.advice.AdviceRedaction x3
 
 # Mentor has no interface with mentor.practices.feedback.Feedback yet.
-de.tum.cit.aet.hephaestus.reviews.practices.profile.ProfileChangeQuery -> de.tum.cit.aet.hephaestus.mentor.practices.feedback.Feedback x5
-de.tum.cit.aet.hephaestus.reviews.practices.profile.ProfileFeedbackQuery -> de.tum.cit.aet.hephaestus.mentor.practices.feedback.Feedback x7
-de.tum.cit.aet.hephaestus.reviews.practices.profile.ProfileFeedbackQuery$Facts -> de.tum.cit.aet.hephaestus.mentor.practices.feedback.Feedback x3
 de.tum.cit.aet.hephaestus.reviews.practices.reviewoutput.ReviewLineageRepository -> de.tum.cit.aet.hephaestus.mentor.practices.feedback.Feedback x1
 
 # Mentor has no interface with mentor.practices.feedback.FeedbackCopyCleanupCustody yet.
@@ -489,17 +486,10 @@ de.tum.cit.aet.hephaestus.reviews.practices.adapter.PracticesWorkspacePurgeAdapt
 de.tum.cit.aet.hephaestus.reviews.practices.result.ResultRetentionService -> de.tum.cit.aet.hephaestus.mentor.practices.feedback.FeedbackCopyCleanupCustody x3
 
 # Mentor has no interface with mentor.practices.feedback.FeedbackRepository yet.
-de.tum.cit.aet.hephaestus.reviews.practices.profile.ProfileFeedbackQuery -> de.tum.cit.aet.hephaestus.mentor.practices.feedback.FeedbackRepository x3
 de.tum.cit.aet.hephaestus.reviews.practices.result.ResultRetentionService -> de.tum.cit.aet.hephaestus.mentor.practices.feedback.FeedbackRepository x5
 
 # Mentor has no interface with mentor.practices.feedback.FeedbackVisibilityService yet.
 de.tum.cit.aet.hephaestus.reviews.practices.result.ResultPresentation -> de.tum.cit.aet.hephaestus.mentor.practices.feedback.FeedbackVisibilityService x3
-
-# Mentor has no interface with mentor.practices.feedback.decision.FeedbackDecisionRepository yet.
-de.tum.cit.aet.hephaestus.reviews.practices.profile.ProfileFeedbackQuery -> de.tum.cit.aet.hephaestus.mentor.practices.feedback.decision.FeedbackDecisionRepository x3
-
-# Mentor has no interface with mentor.practices.feedback.decision.FeedbackDecisionRepository$Visibility yet.
-de.tum.cit.aet.hephaestus.reviews.practices.profile.ProfileFeedbackQuery -> de.tum.cit.aet.hephaestus.mentor.practices.feedback.decision.FeedbackDecisionRepository$Visibility x2
 
 # Mentor has no interface with mentor.practices.feedback.dto.FeedbackResponseDTO yet.
 de.tum.cit.aet.hephaestus.reviews.practices.feedback.dto.OwnFeedbackRefDTO -> de.tum.cit.aet.hephaestus.mentor.practices.feedback.dto.FeedbackResponseDTO x3
@@ -508,15 +498,6 @@ de.tum.cit.aet.hephaestus.reviews.practices.result.ResultPresentation -> de.tum.
 # Mentor has no interface with mentor.practices.feedback.dto.OwnFeedbackCopyRefDTO yet.
 de.tum.cit.aet.hephaestus.reviews.practices.feedback.dto.OwnFeedbackRefDTO -> de.tum.cit.aet.hephaestus.mentor.practices.feedback.dto.OwnFeedbackCopyRefDTO x3
 de.tum.cit.aet.hephaestus.reviews.practices.result.ResultPresentation -> de.tum.cit.aet.hephaestus.mentor.practices.feedback.dto.OwnFeedbackCopyRefDTO x1
-
-# Mentor has no interface with mentor.practices.feedback.page.FeedbackClosure yet.
-de.tum.cit.aet.hephaestus.reviews.practices.profile.ProfileChangeQuery -> de.tum.cit.aet.hephaestus.mentor.practices.feedback.page.FeedbackClosure x6
-
-# Mentor has no interface with mentor.practices.feedback.page.PracticePageFeedbackBasis yet.
-de.tum.cit.aet.hephaestus.reviews.practices.profile.ProfileFeedbackQuery -> de.tum.cit.aet.hephaestus.mentor.practices.feedback.page.PracticePageFeedbackBasis x6
-
-# Mentor has no interface with mentor.practices.feedback.page.PracticePageFeedbackService yet.
-de.tum.cit.aet.hephaestus.reviews.practices.acrossworkspace.PracticesAcrossWorkspaceService -> de.tum.cit.aet.hephaestus.mentor.practices.feedback.page.PracticePageFeedbackService x3
 
 # Practices has no interface with practices.dto.FeedbackSourceCountDTO yet.
 de.tum.cit.aet.hephaestus.reviews.practices.result.PracticeGroupStandingService -> de.tum.cit.aet.hephaestus.practices.dto.FeedbackSourceCountDTO x2

@@ -19,7 +19,7 @@ import de.tum.cit.aet.hephaestus.mentor.practices.feedback.response.FeedbackResp
 import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackClosedBy;
 import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.practices.model.Practice;
-import de.tum.cit.aet.hephaestus.reviews.practices.model.Result;
+import de.tum.cit.aet.hephaestus.reviews.practices.model.ResultFacts;
 import de.tum.cit.aet.hephaestus.reviews.practices.result.ResultVisibilityPolicy;
 import de.tum.cit.aet.hephaestus.reviews.practices.result.trend.WorkResolution;
 import de.tum.cit.aet.hephaestus.reviews.practices.review.ProductReferenceQuery;
@@ -110,7 +110,7 @@ public class PracticePageFeedbackService {
                 workspaceId, () -> page(workspaceId, words.worded(workspaceId, locked, true), now, stays));
         var itemIds = page.stream()
                 .flatMap(card -> Stream.concat(
-                        card.evidence().stream().map(Result::getItemId),
+                        card.evidence().stream().map(ResultFacts::itemId),
                         card.resolution().cleanWork().stream().map(WorkResolution.Work::itemId)))
                 .collect(Collectors.toSet());
         var references = items.items(workspaceId, itemIds);
@@ -195,7 +195,7 @@ public class PracticePageFeedbackService {
 
     private record Card(
             Feedback feedback,
-            List<Result> evidence,
+            List<ResultFacts> evidence,
             Practice practice,
             WorkResolution resolution,
             @Nullable FeedbackResponseDTO response,
@@ -290,11 +290,11 @@ public class PracticePageFeedbackService {
                         ? List.of()
                         : card.evidence().stream()
                                 .map(result -> new PracticePageEvidenceDTO(
-                                        result.getId(),
-                                        result.getReviewId(),
-                                        Objects.requireNonNull(references.get(result.getItemId())),
-                                        result.getSummary(),
-                                        result.getRecordedAt()))
+                                        result.id(),
+                                        result.reviewId(),
+                                        Objects.requireNonNull(references.get(result.itemId())),
+                                        result.summary(),
+                                        result.recordedAt()))
                                 .toList(),
                 feedback.getCreatedAt(),
                 readAt,
@@ -312,7 +312,7 @@ public class PracticePageFeedbackService {
                 card.withdrawn() ? null : card.closedBy(),
                 card.withdrawn() ? null : card.response(),
                 card.withdrawn(),
-                Result.includesEarlierReviews(card.evidence()),
+                card.evidence().stream().anyMatch(ResultFacts::migratedHistory),
                 copy);
     }
 
