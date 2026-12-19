@@ -163,6 +163,8 @@ function SelectTrigger({
  * The list, and its accessible name. UI SDK names the listbox after its trigger; the name stays
  * required here so a list never reads as an anonymous set of options when the trigger is unnamed.
  * A select opens at once, with no animation (`webapp/DESIGN.md` § Motion).
+ *
+ * With a `SelectList` (`select-search.tsx`), only that list scrolls, so its search field stays in view.
  */
 type SelectContentProps = Omit<
 	Styled<React.ComponentProps<typeof SelectContentPrimitive>>,
@@ -187,7 +189,7 @@ function SelectContent({
 			alignOffset={alignOffset}
 			alignItemWithTrigger={alignItemWithTrigger}
 			className={cn(
-				"relative isolate z-50 max-h-(--available-height) w-(--anchor-width) min-w-36 origin-(--transform-origin) overflow-x-hidden overflow-y-auto rounded-lg bg-popover p-1 text-popover-foreground shadow-md ring-1 ring-foreground/10 outline-none",
+				"relative isolate z-50 max-h-(--available-height) w-(--anchor-width) min-w-36 origin-(--transform-origin) overflow-x-hidden overflow-y-auto rounded-lg bg-popover p-1 text-popover-foreground shadow-md ring-1 ring-foreground/10 outline-none has-data-[slot=select-list]:flex has-data-[slot=select-list]:flex-col has-data-[slot=select-list]:overflow-hidden",
 				className,
 			)}
 			{...props}
@@ -222,6 +224,7 @@ function SelectItem({
 			{...props}
 		>
 			<span className="flex min-w-0 flex-1 items-center gap-2 whitespace-nowrap">
+				{/* Text directly in a flex row cannot end in "…", so it gets its own span. */}
 				{typeof children === "string" ? <span className="truncate">{children}</span> : children}
 			</span>
 			<SelectItemIndicator className="pointer-events-none absolute right-2 flex size-4 items-center justify-center">

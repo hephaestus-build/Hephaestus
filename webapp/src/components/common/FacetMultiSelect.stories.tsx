@@ -144,6 +144,45 @@ export const LongOption = meta.story({
 	},
 });
 
+/** In a low window only the options scroll: the search field stays in view down to the last option. */
+export const LowWindow = meta.story({
+	globals: { viewport: { value: "zoom200" } },
+	parameters: { layout: "fullscreen" },
+	decorators: [
+		(Story) => (
+			<div className="pt-56">
+				<Story />
+			</div>
+		),
+	],
+	args: {
+		title: "Week",
+		options: Array.from({ length: 14 }, (_, index) => ({
+			value: `week-${index + 1}`,
+			label: `Week ${index + 1}`,
+		})),
+	},
+	play: async ({ canvas }) => {
+		await userEvent.click(canvas.getByRole("combobox", { name: "Week" }));
+		const search = await screen.findByRole("combobox", { name: "Search week options" });
+		const list = screen.getByRole("listbox", { name: "Week options" });
+		const last = screen.getByRole("option", { name: "Week 14" });
+		await waitFor(async () => expect(search).toHaveFocus());
+		await userEvent.keyboard("{ArrowDown}".repeat(13));
+		await waitFor(async () => expect(last).toHaveAttribute("data-highlighted"));
+		await expect(list.scrollTop).toBeGreaterThan(0);
+		const popup = search.closest("[data-slot='select-content']");
+		await expect(last.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+			popup?.getBoundingClientRect().bottom ?? Number.NaN,
+		);
+		// A scroll over the popup moves nothing but the options.
+		popup?.scrollTo({ top: popup.scrollHeight });
+		await expect(search.getBoundingClientRect().top).toBeGreaterThanOrEqual(
+			popup?.getBoundingClientRect().top ?? Number.NaN,
+		);
+	},
+});
+
 export const FieldVariant = meta.story({
 	args: {
 		variant: "field",

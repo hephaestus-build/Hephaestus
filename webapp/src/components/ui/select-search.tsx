@@ -44,7 +44,7 @@ function SelectInput({
 			/>
 			<SelectInputPrimitive
 				className={cn(
-					"h-8 w-full min-w-0 rounded-lg border border-input/30 bg-input/30 pr-2 pl-7.5 text-sm outline-hidden disabled:cursor-not-allowed disabled:opacity-50",
+					"h-8 w-full min-w-0 rounded-lg border border-border bg-input/30 pr-2 pl-7.5 text-sm outline-hidden disabled:cursor-not-allowed disabled:opacity-50",
 					className,
 				)}
 				{...props}
