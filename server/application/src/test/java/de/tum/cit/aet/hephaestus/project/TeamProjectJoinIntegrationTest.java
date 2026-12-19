@@ -5,9 +5,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 import static org.assertj.core.api.Assertions.within;
 
-import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
-import de.tum.cit.aet.hephaestus.core.auth.domain.Identity;
-import de.tum.cit.aet.hephaestus.core.auth.domain.IdentityRepository;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.Identity;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.project.dto.TeamProjectDisclosure;
 import de.tum.cit.aet.hephaestus.project.dto.TeamProjectJoinDTO;

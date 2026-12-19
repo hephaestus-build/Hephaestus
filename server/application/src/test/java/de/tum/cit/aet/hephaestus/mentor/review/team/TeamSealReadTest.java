@@ -10,10 +10,10 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.AccountIdentityQuery;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.AccountSummaryQuery;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.conversation.spi.TeamChoicePoints;
-import de.tum.cit.aet.hephaestus.core.auth.spi.AccountIdentityQuery;
-import de.tum.cit.aet.hephaestus.core.auth.spi.AccountSummaryQuery;
-import de.tum.cit.aet.hephaestus.core.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorTeamAttempts;
 import de.tum.cit.aet.hephaestus.mentor.spi.TeamDecisionReads;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackMode;

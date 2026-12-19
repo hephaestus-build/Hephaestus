@@ -5,15 +5,9 @@ import de.tum.cit.aet.hephaestus.core.audit.spi.ConfigAuditEntry;
 import de.tum.cit.aet.hephaestus.core.audit.spi.ConfigAuditPort;
 import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.integration.core.framework.ItemDescriptorRegistry;
-import de.tum.cit.aet.hephaestus.integration.core.spi.ItemDescriptor;
-import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ProjectTeamMembership;
-import de.tum.cit.aet.hephaestus.practices.PracticeRepository;
-import de.tum.cit.aet.hephaestus.practices.model.Practice;
-import de.tum.cit.aet.hephaestus.practices.model.PracticeState;
-import de.tum.cit.aet.hephaestus.practices.review.ReviewGate;
 import de.tum.cit.aet.hephaestus.practices.review.setup.ReviewSetupRepository.Offered;
+import de.tum.cit.aet.hephaestus.practices.spi.TeamReviewSetupPractices;
 import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceLocks;
 import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceQueries;
 import java.util.ArrayList;
@@ -23,7 +17,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
-import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -49,9 +42,7 @@ public class TeamReviewSetupService {
     private final WorkspaceLocks workspaceLocks;
     private final WorkspaceQueries workspaces;
     private final ConfigAuditPort audit;
-    private final ItemDescriptorRegistry descriptors;
-    private final PracticeRepository practiceRepository;
-    private final ReviewGate gate;
+    private final TeamReviewSetupPractices practices;
 
     /** The setup that the request key names, new or from an earlier call with the same team and set of practices. */
     public TeamReviewSetupDTO offer(long workspaceId, UUID teamId, List<Long> practiceIds, UUID requestKey) {
@@ -71,10 +62,7 @@ public class TeamReviewSetupService {
      */
     public TeamReviewSetupDTO set(long workspaceId, UUID teamId, Collection<String> practiceSlugs) {
         holdTeam(workspaceId, teamId);
-        // Entity reads hide drafts. The state check keeps out any other practice that is not in use.
-        Map<String, Long> inUse = practiceRepository.findByWorkspaceIdAndSlugIn(workspaceId, practiceSlugs).stream()
-                .filter(practice -> practice.getState() == PracticeState.ACTIVE)
-                .collect(Collectors.toMap(Practice::getSlug, Practice::getId));
+        Map<String, Long> inUse = practices.inUse(workspaceId, practiceSlugs);
         var unknown = practiceSlugs.stream()
                 .filter(slug -> !inUse.containsKey(slug))
                 .distinct()
@@ -94,44 +82,34 @@ public class TeamReviewSetupService {
 
     /** The checks of a new offer, with each practice held so that its delete waits for this transaction. */
     private Checked checked(long workspaceId, List<Long> ids) {
-        var practices = ids.stream()
+        var held = ids.stream()
                 .map(id -> setups.holdActivePractice(workspaceId, id)
                         .orElseThrow(() -> new EntityNotFoundException("practice", Long.toString(id))))
                 .toList();
-        var first = practices.getFirst();
-        var kind = new ItemKind(first.getKind());
-        if (practices.stream().anyMatch(practice -> !kind.value().equals(practice.getKind())))
+        var first = held.getFirst();
+        var kind = first.getKind();
+        if (held.stream().anyMatch(practice -> !kind.equals(practice.getKind())))
             throw new ResponseStatusException(
                     HttpStatus.UNPROCESSABLE_CONTENT, "Choose practices that review the same kind of team work.");
-        var descriptor = descriptors
-                .descriptorFor(kind)
-                .filter(ItemDescriptor::reviewable)
-                .orElse(null);
-        if (!kind.isTeamWork() || descriptor == null)
+        var verdict = practices.review(workspaceId, kind, ids);
+        if (!verdict.teamWork())
             throw new ResponseStatusException(
                     HttpStatus.UNPROCESSABLE_CONTENT, "Choose practices that review team work, such as a team board.");
-        // A practice that the review gate never selects would make every review request of the set fail.
-        var unreviewed = practiceRepository.findByWorkspaceIdAndIdIn(workspaceId, ids).stream()
-                .filter(practice -> gate.selectable(practice, descriptor).isEmpty())
-                .map(Practice::getSlug)
-                .sorted()
-                .toList();
-        if (!unreviewed.isEmpty())
+        if (!verdict.unreviewedSlugs().isEmpty())
             throw new ResponseStatusException(
                     HttpStatus.UNPROCESSABLE_CONTENT,
-                    "Hephaestus does not review these practices on this team work: " + String.join(", ", unreviewed)
+                    "Hephaestus does not review these practices on this team work: "
+                            + String.join(", ", verdict.unreviewedSlugs())
                             + ". Choose practices that Hephaestus reviews.");
         return new Checked(kind, first.getSlug());
     }
 
-    private record Checked(ItemKind kind, String firstSlug) {}
+    private record Checked(String kind, String firstSlug) {}
 
     private TeamReviewSetupDTO insert(long workspaceId, UUID teamId, List<Long> ids, Checked checked, UUID requestKey) {
         UUID setupId = UUID.randomUUID();
         String name = ids.size() == 1 ? checked.firstSlug() : "Team review (" + ids.size() + " practices)";
-        if (setups.insertTeamSetupIfAbsent(
-                        setupId, workspaceId, name, checked.kind().value(), requestKey)
-                == 0) {
+        if (setups.insertTeamSetupIfAbsent(setupId, workspaceId, name, checked.kind(), requestKey) == 0) {
             // The same key for another team committed while this waited for it.
             return repeated(
                     workspaceId,

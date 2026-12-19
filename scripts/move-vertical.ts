@@ -1,5 +1,6 @@
 import { globSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 
+import { STOP_EVERY_ROLE_HEADING } from "./lib/migration-guide.ts";
 import { rewrite } from "./vertical-rewrite.ts";
 import {
 	applyTree,
@@ -10,7 +11,6 @@ import {
 	snapshot,
 	workingTree,
 } from "./vertical-trees.ts";
-import { repositoryPath } from "./verticals/paths.ts";
 import { inventory } from "./verticals/persistence.ts";
 import {
 	application,
@@ -23,9 +23,38 @@ import {
 import { prove } from "./verticals/proof.ts";
 import { migrationPath } from "./verticals/publication-migration.ts";
 
-function inspect(owner: string, files: Sources, base: string) {
-	const move = plan(owner, files);
+type Purpose = "move" | "rebase";
+
+function hasPublicationStop(files: Sources) {
+	for (const [file, text] of files) {
+		if (!/^\.migration\/[^/]+\.md$/u.test(file) || file === ".migration/README.md") {
+			continue;
+		}
+		const [heading = "", ...body] = text.split(/\r?\n/u);
+		if (
+			heading.startsWith(STOP_EVERY_ROLE_HEADING) &&
+			body.some((line) => /\bevent_publication\b/u.test(line))
+		) {
+			return true;
+		}
+	}
+	return false;
+}
+
+export function moveReport(files: Sources, move: Move, purpose: Purpose) {
 	const report = inventory(files, move);
+	// A rebase drops the temporary move commit. Its historical inputs predate the release notice.
+	if (purpose === "move" && report.registry.changes.length > 0 && !hasPublicationStop(files)) {
+		report.blocked.push(
+			`Commit a .migration/<slug>.md fragment with a "${STOP_EVERY_ROLE_HEADING}" heading and event_publication in the body before renaming publication types or listener IDs.`,
+		);
+	}
+	return report;
+}
+
+function inspect(owner: string, files: Sources, base: string, purpose: Purpose) {
+	const move = plan(owner, files);
+	const report = moveReport(files, move, purpose);
 	const dir = `.context/verticals/${owner}`;
 	mkdirSync(dir, { recursive: true });
 	writeFileSync(`${dir}/rewrite.yml`, recipe(move));
@@ -68,9 +97,9 @@ function check(files: Sources, result: Sources, move: Move, other: string[] = []
 	}
 }
 
-export async function replay(owner: string, base: string) {
+export async function replay(owner: string, base: string, purpose: Purpose) {
 	const files = snapshot(base);
-	const { move, blocked, change } = inspect(owner, files, base);
+	const { move, blocked, change } = inspect(owner, files, base, purpose);
 	if (blocked > 0) {
 		throw new Error(`Unresolved persisted or configured names: ${blocked}`);
 	}
@@ -100,7 +129,7 @@ async function main() {
 	const head = revision(ref ?? "HEAD");
 	if (action === "apply") {
 		clean(head);
-		const { files, result, external } = await replay(owner, head);
+		const { files, result, external } = await replay(owner, head, "move");
 		if (files !== result) {
 			const tree = movedTree(head, result, external);
 			clean(head);
@@ -108,11 +137,11 @@ async function main() {
 		}
 	} else {
 		const files = snapshot(head);
-		const { move, blocked, change } = inspect(owner, files, head);
+		const { move, blocked, change } = inspect(owner, files, head, "move");
 		if (action === "proof") {
 			const external = [...move.external];
 			if (change) {
-				const candidates = globSync(change.file.replace(/\d{14}/u, "*")).map(repositoryPath);
+				const candidates = globSync(change.file.replace(/\d{14}/u, "*"));
 				external.push(migrationPath(change.file, candidates));
 			}
 			const { files: after, other } = workingTree(head, files, external);

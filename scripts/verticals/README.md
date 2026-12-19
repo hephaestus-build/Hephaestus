@@ -34,6 +34,10 @@ Shared code and resources keep their paths.
 
 Review the inventory on the **old** tree. It includes consumers outside the selected owners.
 
+- Before you rename an event type or listener ID, commit a [migration fragment](../../.migration/README.md)
+  on the move branch. Start its heading with `#### 🔴 Stop every role` and name `event_publication` in the body.
+  An old server can write obsolete names after the migration runs. One fragment covers every move in the release.
+  The plan, move and proof check the input commit. A feature rebase can still replay earlier commits.
 - Review the pairs in `publications.tsv`. The move adds one changelog under `db/changelog/next/` if a publication name changes.
   It updates exact event types and whole class names in listener IDs, including parameter types and nested classes.
   It preserves explicit IDs. The update covers completed rows too. The rollback reverses the mapping.
@@ -79,6 +83,8 @@ If the setting is missing or ambiguous, the inventory checks those listeners as 
    For a committed move, append the exact pre-move commit to the proof command.
    Keep the proof output with the review. Read every printed difference.
 3. Compile the server and run the applicable architecture and behavior tests in the normal verification environment.
+   Regenerate the ERD with `vp run db:generate-erd-docs`, and run the server's `databaseTest` task.
+   A draft pull request runs neither. A split can expose foreign keys that stayed within one module.
    Check the dependencies that still cross owners. Keep module policy and behavior changes separate from the mechanical move.
 
 The runner copies production and test sources into one temporary Maven project.

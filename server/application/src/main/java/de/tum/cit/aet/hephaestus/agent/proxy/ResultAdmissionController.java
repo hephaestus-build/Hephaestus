@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.agent.proxy;
 import de.tum.cit.aet.hephaestus.agent.context.AttemptFolderBusyException;
 import de.tum.cit.aet.hephaestus.agent.gateway.SandboxRoute;
 import de.tum.cit.aet.hephaestus.agent.handler.AdmissionConflictException;
+import de.tum.cit.aet.hephaestus.agent.handler.CompositionAdmissions;
 import de.tum.cit.aet.hephaestus.agent.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.agent.handler.ResultCorrections;
 import de.tum.cit.aet.hephaestus.agent.job.AttemptCaptureFailures;
@@ -42,19 +43,19 @@ import org.springframework.web.server.ResponseStatusException;
 @ConditionalOnAgentRuntime
 @RequestMapping("/internal/llm")
 public class ResultAdmissionController {
-    private final ResultAdmissionService admission;
+    private final CompositionAdmissions answers;
     private final AttemptCaptureFailures captureFailures;
     private final AttemptServerErrors serverErrors;
     private final AgentRunAuthority authority;
     private final ResultCorrections corrections;
 
     public ResultAdmissionController(
-            ResultAdmissionService admission,
+            CompositionAdmissions answers,
             AttemptCaptureFailures captureFailures,
             AttemptServerErrors serverErrors,
             AgentRunAuthority authority,
             ResultCorrections corrections) {
-        this.admission = admission;
+        this.answers = answers;
         this.corrections = corrections;
         this.captureFailures = captureFailures;
         this.serverErrors = serverErrors;
@@ -66,7 +67,7 @@ public class ResultAdmissionController {
     public PracticeStartResponseDTO startPractice(
             @Valid @RequestBody PracticeStartRequestDTO request, Authentication authentication) {
         var identity = attemptOf(authentication);
-        return checked(identity, Request.START, () -> admission.start(identity, request));
+        return checked(identity, Request.START, () -> answers.start(identity, request));
     }
 
     @PostMapping("/admit-results")
@@ -81,7 +82,7 @@ public class ResultAdmissionController {
             admitted = checked(
                     identity,
                     Request.ADMIT,
-                    () -> admission.admit(
+                    () -> answers.admit(
                             identity, request, () -> authority.check(fence(identity), AuthorityBoundary.CONTEXT_READ)));
         } catch (AuthorityRefusedException refused) {
             // The read-only recheck refused under the admission's locks: the run ends now that they unwound.
@@ -97,7 +98,7 @@ public class ResultAdmissionController {
     public StageResponseDTO stageResult(
             @Valid @RequestBody AdmissionRequestDTO request, Authentication authentication) {
         var identity = attemptOf(authentication);
-        return checked(identity, Request.STAGE, () -> admission.stage(identity, request));
+        return checked(identity, Request.STAGE, () -> answers.stage(identity, request));
     }
 
     /**

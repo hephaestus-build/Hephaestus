@@ -9,48 +9,6 @@ erDiagram
 
     direction LR
 
-    Account {
-        BIGINT id PK
-        VARCHAR(255) display_name "NOT NULL"
-        USER-DEFINED primary_email
-        TIMESTAMPTZ primary_email_verified_at
-        VARCHAR(16) app_role "NOT NULL"
-        VARCHAR(16) status "NOT NULL"
-        TIMESTAMPTZ created_at "NOT NULL"
-        TIMESTAMPTZ updated_at "NOT NULL"
-        TIMESTAMPTZ deleted_at
-        BIGINT version "NOT NULL"
-        BOOLEAN public_activity_visible "NOT NULL"
-        VARCHAR(24) ai_choice
-        TIMESTAMPTZ ai_choice_at
-        BOOLEAN feedback_delivery_enabled "NOT NULL"
-        BOOLEAN passkey_protection_enabled "NOT NULL"
-        BOOLEAN passkey_recovery_required "NOT NULL"
-        VARCHAR(64) passkey_user_handle UK
-        VARCHAR(64) time_zone
-        TIMESTAMPTZ ai_personal_scope_at
-        BIGINT authority_generation "NOT NULL"
-        TIMESTAMPTZ first_agreement_answered_at
-        TIMESTAMPTZ restore_notice_dismissed_at
-    }
-
-    AccountExport {
-        BIGINT id PK
-        BIGINT account_id FK "NOT NULL"
-        VARCHAR(16) status "NOT NULL"
-        TIMESTAMPTZ requested_at "NOT NULL"
-        TIMESTAMPTZ completed_at
-        TIMESTAMPTZ expires_at
-        VARCHAR(128) failure_reason
-        BYTEA payload
-    }
-
-    AccountFeature {
-        BIGINT account_id PK,FK
-        VARCHAR(64) flag PK
-        TIMESTAMPTZ enabled_at "NOT NULL"
-    }
-
     AgentAction {
         UUID id PK
         INTEGER attempts "NOT NULL"
@@ -103,36 +61,6 @@ erDiagram
         BIGINT viewed_account_id FK
     }
 
-    ClientSession {
-        UUID id PK
-        BIGINT account_id FK "NOT NULL"
-        TIMESTAMPTZ auth_time "NOT NULL"
-        VARCHAR(2048) client_id "NOT NULL"
-        VARCHAR(32) client_kind "NOT NULL"
-        TIMESTAMPTZ created_at "NOT NULL"
-        TIMESTAMPTZ revoked_at
-        VARCHAR(32) revoked_reason
-        TIMESTAMPTZ session_expires_at "NOT NULL"
-        VARCHAR(64) device_label
-        VARCHAR(64) previous_refresh_hash
-        TIMESTAMPTZ rotated_at
-    }
-
-    ClientSignInHandoff {
-        VARCHAR(64) code_hash PK
-        BIGINT account_id FK "NOT NULL"
-        TIMESTAMPTZ auth_time "NOT NULL"
-        VARCHAR(2048) client_id "NOT NULL"
-        VARCHAR(32) client_kind "NOT NULL"
-        VARCHAR(64) code_challenge "NOT NULL"
-        TIMESTAMPTZ consumed_at
-        TIMESTAMPTZ created_at "NOT NULL"
-        TIMESTAMPTZ expires_at "NOT NULL"
-        VARCHAR(2048) redirect_uri "NOT NULL"
-        TIMESTAMPTZ session_expires_at "NOT NULL"
-        UUID mcp_client_grant_id
-    }
-
     ConfigAuditEvent {
         BIGINT id PK
         TIMESTAMPTZ occurred_at "NOT NULL"
@@ -150,30 +78,6 @@ erDiagram
         UUID mcp_client_grant_id FK
     }
 
-    ConsentDecision {
-        BIGINT id PK
-        BIGINT account_id FK
-        VARCHAR(40) purpose "NOT NULL"
-        BOOLEAN granted "NOT NULL"
-        VARCHAR(32) mechanism "NOT NULL"
-        VARCHAR(32) notice_version "NOT NULL"
-        TIMESTAMPTZ occurred_at "NOT NULL"
-        VARCHAR(255) research_organization
-    }
-
-    Identity {
-        BIGINT id PK
-        BIGINT account_id FK "NOT NULL"
-        BIGINT provider_id FK "NOT NULL"
-        VARCHAR(255) provider_user_key "NOT NULL"
-        VARCHAR(255) team_key "NOT NULL"
-        VARCHAR(16) linked_via "NOT NULL"
-        TIMESTAMPTZ linked_at "NOT NULL"
-        TIMESTAMPTZ last_login_at
-        TIMESTAMPTZ disabled_at
-        VARCHAR(64) identifier
-    }
-
     IdentityRestriction {
         UUID id PK
         BIGINT provider_id FK,UK "NOT NULL"
@@ -181,107 +85,6 @@ erDiagram
         VARCHAR(255) team_key UK "NOT NULL"
         VARCHAR(16) kind UK "NOT NULL"
         UUID active_request_id FK
-    }
-
-    InstanceSetting {
-        BIGINT id PK
-        BOOLEAN silent_mode_engaged "NOT NULL"
-        VARCHAR(500) silent_mode_reason
-        TIMESTAMPTZ silent_mode_changed_at
-        BIGINT version "NOT NULL"
-        BIGINT silent_mode_changed_by_account_id FK
-        BOOLEAN public_activity_allowed
-        BOOLEAN public_usage_allowed
-        JSONB public_usage_withdrawn "NOT NULL"
-        VARCHAR(200) operator_name
-        VARCHAR(2000) operator_statement_url
-        BOOLEAN operator_not_employer "NOT NULL"
-        VARCHAR(4000) support_resources
-        TIMESTAMPTZ restore_point
-        TIMESTAMPTZ restored_at
-    }
-
-    IssuedJwt {
-        UUID jti PK
-        BIGINT account_id FK "NOT NULL"
-        TIMESTAMPTZ issued_at "NOT NULL"
-        TIMESTAMPTZ expires_at "NOT NULL"
-        TIMESTAMPTZ revoked_at
-        VARCHAR(32) revoked_reason
-        VARCHAR(512) user_agent
-        INET ip_inet
-        VARCHAR(64) refresh_token_hash UK
-        UUID session_id FK
-        UUID predecessor_jti
-        TIMESTAMPTZ used_at
-        UUID browser_session_id
-    }
-
-    JwtSigningKey {
-        VARCHAR(64) kid PK
-        VARCHAR(16) algorithm "NOT NULL"
-        TEXT public_key_pem "NOT NULL"
-        BYTEA private_key_pem "NOT NULL"
-        BOOLEAN active "NOT NULL"
-        TIMESTAMPTZ created_at "NOT NULL"
-    }
-
-    LoginProvider {
-        BIGINT id PK
-        VARCHAR(64) registration_id UK "NOT NULL"
-        VARCHAR(10) type UK "NOT NULL"
-        VARCHAR(255) display_name "NOT NULL"
-        VARCHAR(512) base_url UK "NOT NULL"
-        VARCHAR(512) client_id "NOT NULL"
-        TEXT client_secret "NOT NULL"
-        VARCHAR(512) scopes "NOT NULL"
-        BOOLEAN enabled "NOT NULL"
-        BOOLEAN seeded_from_env "NOT NULL"
-        TIMESTAMPTZ created_at "NOT NULL"
-        TIMESTAMPTZ updated_at "NOT NULL"
-        VARCHAR(64) identifier_claim
-    }
-
-    McpClientGrant {
-        UUID id PK
-        BIGINT account_id "NOT NULL"
-        TIMESTAMPTZ approved_at
-        VARCHAR(2048) client_id "NOT NULL"
-        VARCHAR(80) client_name "NOT NULL"
-        UUID client_session_id
-        VARCHAR(64) code_challenge "NOT NULL"
-        TIMESTAMPTZ created_at "NOT NULL"
-        TIMESTAMPTZ ended_at
-        TIMESTAMPTZ expires_at "NOT NULL"
-        VARCHAR(2048) redirect_uri "NOT NULL"
-        VARCHAR(2048) resource "NOT NULL"
-        VARCHAR(128) scopes "NOT NULL"
-        VARCHAR(512) state
-        VARCHAR(16) status "NOT NULL"
-        BIGINT workspace_id FK "NOT NULL"
-        VARCHAR(2048) passkey_credential_id
-        TIMESTAMPTZ passkey_verified_at
-        TIMESTAMPTZ last_used_at
-    }
-
-    PasskeyChallenge {
-        UUID id PK
-        TIMESTAMPTZ expires_at "NOT NULL"
-        TEXT options_json "NOT NULL"
-        VARCHAR(16) purpose "NOT NULL"
-        UUID token_id "NOT NULL"
-        BIGINT account_id FK "NOT NULL"
-    }
-
-    PasskeyCredential {
-        VARCHAR(2048) id PK
-        TEXT record_json "NOT NULL"
-        BIGINT account_id FK "NOT NULL"
-    }
-
-    PasskeyRecoveryCode {
-        VARCHAR(64) hash PK
-        BIGINT account_id FK "NOT NULL"
     }
 
     PersonDataExternalRemoval {
@@ -361,28 +164,6 @@ erDiagram
         BYTEA private_key "NOT NULL"
     }
 
-    ReleaseActivation {
-        BIGINT id PK
-        TIMESTAMPTZ activated_at "NOT NULL"
-        VARCHAR(16) channel "NOT NULL"
-        VARCHAR(40) commit_sha
-        VARCHAR(36) deployment_uid UK
-        VARCHAR(64) environment UK "NOT NULL"
-        VARCHAR(512) image
-        BIGINT revision UK
-        VARCHAR(128) version "NOT NULL"
-    }
-
-    ReleaseStart {
-        BIGINT id PK
-        VARCHAR(16) channel "NOT NULL"
-        VARCHAR(40) commit_sha
-        VARCHAR(64) environment "NOT NULL"
-        VARCHAR(512) image
-        TIMESTAMPTZ started_at "NOT NULL"
-        VARCHAR(128) version "NOT NULL"
-    }
-
     RestoreTargetRead {
         BIGINT workspace_id PK
         TEXT provider_target PK
@@ -396,14 +177,15 @@ erDiagram
         TIMESTAMPTZ created_at "NOT NULL"
     }
 
+    Account["Account · Accounts"]
+    Identity["Identity · Accounts"]
     IdentityProvider["IdentityProvider · Integration Identity"]
+    McpClientGrant["McpClientGrant · Accounts"]
     User["User · Integration Identity"]
     Workspace["Workspace · Workspace (Tenancy)"]
 
     %% Relationships
     %% One-to-Many relationships
-    Account ||--o{ AccountExport : has
-    Account ||--o{ AccountFeature : has
     Account ||--o{ AgentAction : has
     Workspace ||--o{ AgentAction : has
     Account ||--o{ AuthEvent : account_id
@@ -413,24 +195,12 @@ erDiagram
     Account ||--o{ AuthEvent : viewed_account_id
     User ||--o{ AuthEvent : references
     Workspace ||--o{ AuthEvent : has
-    Account ||--o{ ClientSession : has
-    Account ||--o{ ClientSignInHandoff : has
     Account ||--o{ ConfigAuditEvent : acting_account_id
     Account ||--o{ ConfigAuditEvent : actor_account_id
     McpClientGrant ||--o{ ConfigAuditEvent : has
     Workspace ||--o{ ConfigAuditEvent : has
-    Account ||--o{ ConsentDecision : has
-    Account ||--o{ Identity : has
-    IdentityProvider ||--o{ Identity : references
     IdentityProvider ||--o{ IdentityRestriction : references
     PersonDataRequest ||--o{ IdentityRestriction : references
-    Account ||--o{ InstanceSetting : has
-    Account ||--o{ IssuedJwt : has
-    ClientSession ||--o{ IssuedJwt : has
-    Workspace ||--o{ McpClientGrant : has
-    Account ||--o{ PasskeyChallenge : has
-    Account ||--o{ PasskeyCredential : has
-    Account ||--o{ PasskeyRecoveryCode : has
     PersonDataRequest ||--o{ PersonDataExternalRemoval : has
     PersonDataRequest ||--o{ PersonDataReplyDeletion : has
     Account ||--o{ PersonDataRequest : has
@@ -441,6 +211,9 @@ erDiagram
     classDef metadataEntity stroke-width:1px
     classDef referenceEntity stroke-dasharray:5 5
 
+    class Account referenceEntity
+    class Identity referenceEntity
     class IdentityProvider referenceEntity
+    class McpClientGrant referenceEntity
     class User referenceEntity
     class Workspace referenceEntity

@@ -111,9 +111,9 @@ class WorkPlaceComposerBoundaryArchTest extends HephaestusArchitectureTest {
             "ComposerTranscriptPartRepository");
 
     private static final DescribedPredicate<JavaClass> PRIVATE_OR_WRITING = resideInAnyPackage(
-                    BASE_PACKAGE + ".conversation..",
+                    BASE_PACKAGE + ".[conversation|operations.conversation]..",
                     BASE_PACKAGE + ".agent.conversation..",
-                    BASE_PACKAGE + ".account..",
+                    BASE_PACKAGE + ".[accounts|accounts.adapter..|accounts.spi..]",
                     BASE_PACKAGE + ".notification..",
                     BASE_PACKAGE + ".relationship..",
                     BASE_PACKAGE + ".practices.profile..",
@@ -214,7 +214,7 @@ class WorkPlaceComposerBoundaryArchTest extends HephaestusArchitectureTest {
 
     static final List<Exemption> LEGACY_SENDERS = List.of(
             new Exemption(
-                    HANDLER + "ResultAdmissionService",
+                    HANDLER + "CompositionAdmissions",
                     "the legacy composer's package and repair, for the work, the practice page and conversation",
                     LEGACY_DRAIN),
             new Exemption(

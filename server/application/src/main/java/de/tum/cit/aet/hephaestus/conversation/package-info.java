@@ -31,7 +31,7 @@
         allowedDependencies = {
             "core",
             "core::action",
-            "core::auth-spi",
+            "accounts::auth-spi",
             "core::event",
             "core::exception",
             "core::person-data",

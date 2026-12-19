@@ -7,6 +7,9 @@ import static org.awaitility.Awaitility.await;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 
+import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.Account.AppRole;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.agent.adapter.EvidenceCaptures;
 import de.tum.cit.aet.hephaestus.agent.adapter.EvidenceFolderPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.agent.adapter.EvidenceFolderPersonDataCatalog.ErasedFolders;
@@ -18,10 +21,7 @@ import de.tum.cit.aet.hephaestus.agent.context.JobEvidenceFiles;
 import de.tum.cit.aet.hephaestus.agent.context.PreparedEvidence;
 import de.tum.cit.aet.hephaestus.agent.context.ReviewAttemptCustody;
 import de.tum.cit.aet.hephaestus.agent.context.ReviewAttemptInputRepository;
-import de.tum.cit.aet.hephaestus.agent.context.providers.ReviewHistoryContentSource;
 import de.tum.cit.aet.hephaestus.agent.gateway.SandboxGatewaySessions;
-import de.tum.cit.aet.hephaestus.agent.handler.AdmittedResultProjectionService;
-import de.tum.cit.aet.hephaestus.agent.handler.FeedbackCompositionService;
 import de.tum.cit.aet.hephaestus.agent.handler.PracticeResultStaging;
 import de.tum.cit.aet.hephaestus.agent.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.agent.handler.ResultAdmissionService.AdmissionIdentity;
@@ -41,9 +41,6 @@ import de.tum.cit.aet.hephaestus.agent.runtime.ProvenanceDigest;
 import de.tum.cit.aet.hephaestus.agent.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.agent.sandbox.SandboxWorkspaceManager;
 import de.tum.cit.aet.hephaestus.agent.sandbox.claim.AgentSandboxes;
-import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
-import de.tum.cit.aet.hephaestus.core.auth.domain.Account.AppRole;
-import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentity;
@@ -251,14 +248,13 @@ class EvidenceAcrossServersIntegrationTest extends BaseIntegrationTest {
 
             // A seal builds no folder before its transaction. Another review id refuses it before it reads any folder.
             var admitting = new Replica("admit", recorded);
-            assertThatThrownBy(() -> admitting.admission.admit(
+            assertThatThrownBy(() -> admitting.admission.seal(
                             identity,
                             new SealResultsRequestDTO(
                                     SandboxLayout.PRACTICE_CONTRACT_VERSION,
                                     UUID.randomUUID(),
                                     recorded.getId(),
-                                    recorded.getAttempt()),
-                            () -> {}))
+                                    recorded.getAttempt())))
                     .isInstanceOf(StaleAttemptException.class);
             assertThat(admitting.builds).isEmpty();
             assertThat(admitting.server.folder(recorded)).doesNotExist();
@@ -749,12 +745,9 @@ class EvidenceAcrossServersIntegrationTest extends BaseIntegrationTest {
                 jobs,
                 context.getBean(AdmittedResultQuery.class),
                 context.getBean(ReviewJobAssignments.class),
-                context.getBean(AdmittedResultProjectionService.class),
                 receipts,
-                context.getBean(ReviewHistoryContentSource.class),
                 mapper,
                 transactions,
-                context.getBean(FeedbackCompositionService.class),
                 context.getBean(ReviewWriteGuard.class),
                 context.getBean(PracticeResultStaging.class),
                 context.getBean(AgentRuns.class));

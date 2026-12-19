@@ -71,6 +71,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 @Component
 public class PostgresPersonDataCopyFence implements PersonDataCopyFence {
     /** Callbacks that receive the connection or a statement, which could keep it past the transaction's hold. */
+    @SuppressWarnings("deprecation") // The deprecated setter type still hands its statement to the caller's code.
     private static final List<Class<?>> STATEMENT_HANDLES = List.of(
             ConnectionCallback.class,
             StatementCallback.class,

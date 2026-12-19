@@ -2,8 +2,8 @@ package de.tum.cit.aet.hephaestus.practices.mcp;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.accounts.core.auth.mcp.McpAuthorizationFlow;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRunHold;
-import de.tum.cit.aet.hephaestus.core.auth.mcp.McpAuthorizationFlow;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;

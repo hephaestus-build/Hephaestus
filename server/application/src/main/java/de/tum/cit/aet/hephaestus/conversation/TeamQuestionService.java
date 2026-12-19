@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.conversation;
 
+import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.conversation.TeamPlaceRepository.NewMemberMessage;
 import de.tum.cit.aet.hephaestus.conversation.dto.AskTeamQuestionRequestDTO;
 import de.tum.cit.aet.hephaestus.conversation.dto.TeamEntryDTO;
@@ -8,7 +9,6 @@ import de.tum.cit.aet.hephaestus.conversation.dto.TeamEntryDTO.TeamMemberPartDTO
 import de.tum.cit.aet.hephaestus.conversation.spi.TeamMessageKind;
 import de.tum.cit.aet.hephaestus.conversation.spi.TeamQuestionAnswers;
 import de.tum.cit.aet.hephaestus.conversation.spi.TeamQuestionAnswers.Opening;
-import de.tum.cit.aet.hephaestus.core.auth.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournal;

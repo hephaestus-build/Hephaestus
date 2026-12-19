@@ -1055,6 +1055,226 @@ export function isMajorCutover(target: string, applied?: string, installed?: str
 	);
 }
 
+/**
+ * The heading of a migration-guide entry whose release cannot run beside the previous one. It repeats
+ * STOP_EVERY_ROLE_HEADING of lib/migration-guide.ts, because that module needs packages that a host does not install.
+ */
+export const STOP_EVERY_ROLE = "#### 🔴 Stop every role";
+
+/** A stop-every-role entry: the file that has it, which is the guide of the releases or a pending fragment, and its heading. */
+export interface StopEntry {
+	file: string;
+	heading: string;
+}
+
+const RELEASED_GUIDE = "MIGRATION.md";
+const PENDING_FRAGMENTS = ".migration";
+
+/**
+ * The stop-every-role entries that the target has and the source does not. `release:version` moves a fragment into
+ * MIGRATION.md with its heading unchanged, so the heading identifies an entry, and a release that only moved it adds
+ * nothing. A heading can repeat in a later release, so each occurrence counts.
+ */
+export function addedStops(
+	target: readonly StopEntry[],
+	source: readonly StopEntry[],
+): StopEntry[] {
+	const known = [...source];
+	const unmatched = (
+		entries: readonly StopEntry[],
+		same: (entry: StopEntry, other: StopEntry) => boolean,
+	) =>
+		entries.filter((entry) => {
+			const index = known.findIndex((other) => same(entry, other));
+			if (index === -1) {
+				return true;
+			}
+			known.splice(index, 1);
+			return false;
+		});
+	const sameHeading = (entry: StopEntry, other: StopEntry) => entry.heading === other.heading;
+	// The same file first: two fragments can have the same heading, and the one that is gone must stay unmatched.
+	const elsewhere = unmatched(
+		target,
+		(entry, other) => sameHeading(entry, other) && entry.file === other.file,
+	);
+	return unmatched(elsewhere, sameHeading);
+}
+
+/**
+ * The entries of the source that the target took back, as a revert does. A heading with new words is not one: its
+ * fragment still has as many entries. The text of a release does not change, so the guide loses no heading that way.
+ */
+export function revertedStops(
+	target: readonly StopEntry[],
+	source: readonly StopEntry[],
+): StopEntry[] {
+	const entriesOf = (entries: readonly StopEntry[], file: string) =>
+		entries.filter((entry) => entry.file === file).length;
+	return addedStops(source, target).filter(
+		({ file }) => file === RELEASED_GUIDE || entriesOf(target, file) < entriesOf(source, file),
+	);
+}
+
+async function stopEntries(checkout: string, commit: string): Promise<StopEntry[]> {
+	try {
+		const found = await output(
+			"git",
+			[
+				"grep",
+				"--no-color",
+				"--full-name",
+				`^${STOP_EVERY_ROLE}`,
+				commit,
+				"--",
+				RELEASED_GUIDE,
+				PENDING_FRAGMENTS,
+			],
+			{ cwd: checkout },
+		);
+		return found
+			.split("\n")
+			.filter((line) => line !== "")
+			.map((line) => {
+				// Git writes `<commit>:<file>:<line>`.
+				const entry = line.slice(commit.length + 1);
+				const end = entry.indexOf(":");
+				return { file: entry.slice(0, end), heading: entry.slice(end + 1) };
+			});
+	} catch (error) {
+		// Git exits 1 when nothing matches, and higher when it cannot read the commit.
+		if (error instanceof Error && "code" in error && error.code === 1) {
+			return [];
+		}
+		throw error;
+	}
+}
+
+/**
+ * The stop entries of what a host ran, or undefined when its checkout does not have that source. The checkout follows
+ * the tags of the releases that it has, with each fetch of deploy-state.
+ */
+async function sourceStops(checkout: string, source: string): Promise<StopEntry[] | undefined> {
+	const readable =
+		isTarget(source) &&
+		(await succeeds("git", ["cat-file", "-e", `${source}^{commit}`], { cwd: checkout }));
+	return readable ? stopEntries(checkout, source) : undefined;
+}
+
+/** The latest Helm revision, whatever its status. A revision that was cut off can have changed the database. */
+interface InstalledRevision {
+	status: string;
+	version: string;
+	/** The commit or the release tag that the revision's chart was built from. */
+	source: string;
+}
+
+async function installedValues(settings: ChartSettings): Promise<Record<string, unknown>> {
+	return asRecord(
+		parseJson(
+			await output(
+				settings.helm,
+				[
+					"get",
+					"values",
+					settings.release,
+					"--namespace",
+					settings.namespace,
+					"--all",
+					"--output",
+					"json",
+				],
+				{ signal: AbortSignal.timeout(120_000) },
+			),
+		),
+		"installed Helm values",
+	);
+}
+
+async function installedRevision(settings: ChartSettings): Promise<InstalledRevision | undefined> {
+	const releases = asArray(
+		parseJson(
+			await output(
+				settings.helm,
+				[
+					"list",
+					"--filter",
+					`^${settings.release}$`,
+					"--namespace",
+					settings.namespace,
+					"--output",
+					"json",
+				],
+				{ signal: AbortSignal.timeout(120_000) },
+			),
+		),
+		"Helm releases",
+	);
+	const current = releases
+		.map((entry) => asRecord(entry, "Helm release"))
+		.find((entry) => entry.name === settings.release);
+	if (current === undefined) {
+		return undefined;
+	}
+	const version = asString(current.app_version, "installed app version");
+	const values = await installedValues(settings);
+	const { commit } = asRecord(values.release ?? {}, "installed release");
+	return {
+		status: asString(current.status, "Helm release status"),
+		version,
+		source:
+			typeof commit === "string" && isCommit(commit) ? commit : `v${version.replace(/^v/u, "")}`,
+	};
+}
+
+/**
+ * Whether a stop-every-role entry separates the target from what the host ran. The applied record names the last
+ * release that succeeded, and the Helm revision can be a later one that failed, so both count. A source that nothing
+ * names or that cannot be read counts as none of the entries: an upgrade that did not need the stop costs a window, and
+ * a rollback across one damages the data.
+ *
+ * A target that took back an entry of the installed revision is a return across the stop, and only the operator can
+ * make the database fit it.
+ */
+async function crossesStop(
+	config: HostConfig,
+	target: string,
+	applied: AppliedState | undefined,
+	installed: InstalledRevision | undefined,
+	recovery: string,
+): Promise<boolean> {
+	// A first install has no previous workloads.
+	if (installed === undefined || installed.status === "pending-install") {
+		return false;
+	}
+	const listed = (entries: readonly StopEntry[]) =>
+		entries.map(({ heading }) => heading).join("\n");
+	const entries = await stopEntries(config.checkout, target);
+	const running = (await sourceStops(config.checkout, installed.source)) ?? [];
+	const reverted = revertedStops(entries, running);
+	if (reverted.length > 0) {
+		throw new OperatorActionRequiredError(
+			`The installed ${installed.source} stops every role for a change that ${target} does not have:\n${listed(reverted)}\nThe installed revision can already have changed the database. Pause with \`systemctl stop hephaestus-reconcile.timer\`, then follow ${recovery} before retrying.`,
+		);
+	}
+	let recorded: StopEntry[] = [];
+	if (applied !== undefined) {
+		recorded = (await sourceStops(config.checkout, applied.commit ?? applied.release)) ?? [];
+	} else if (installed.status === "deployed") {
+		recorded = running;
+	}
+	const added = [recorded, running]
+		.map((source) => addedStops(entries, source))
+		.find((found) => found.length > 0);
+	if (added === undefined) {
+		return false;
+	}
+	console.log(
+		`${target} stops every role for a new change, so a failure is not rolled back:\n${listed(added)}`,
+	);
+	return true;
+}
+
 function matchesChartValues(
 	actual: Record<string, unknown>,
 	expected: Record<string, unknown>,
@@ -1090,25 +1310,7 @@ async function checkStoppedUpgrade(
 	imagesFile: string,
 	status: string | undefined,
 ): Promise<"ready" | "applied"> {
-	const values = asRecord(
-		parseJson(
-			await output(
-				settings.helm,
-				[
-					"get",
-					"values",
-					settings.release,
-					"--namespace",
-					settings.namespace,
-					"--all",
-					"--output",
-					"json",
-				],
-				{ signal: AbortSignal.timeout(120_000) },
-			),
-		),
-		"installed Helm values",
-	);
+	const values = await installedValues(settings);
 	const pinnedValues = await readFile(imagesFile, "utf8");
 	const expected = asRecord(
 		parseJson(pinnedValues.replace(/^#.*\n/u, "")),
@@ -1126,7 +1328,7 @@ async function checkStoppedUpgrade(
 	}
 	if (!writersStopped(asRecord(values.server, "server values"))) {
 		throw new OperatorActionRequiredError(
-			"A major upgrade requires stopped writers. Pause reconciliation and complete phase 1 of Database maintenance before promoting the next chart: set `server.stopped=true`, or `server.replicas=0` on a chart without `server.stopped`.",
+			"This upgrade requires stopped writers: it changes the major release, or its migration guide has a new entry that starts with Stop every role. Pause reconciliation and complete phase 1 of Database maintenance before promoting the next chart: set `server.stopped=true`, or `server.replicas=0` on a chart without `server.stopped`.",
 		);
 	}
 	const sandbox = asRecord(values.sandbox, "sandbox values");
@@ -1224,7 +1426,7 @@ async function checkStoppedUpgrade(
 					labels["app.kubernetes.io/component"] === "server")
 			) {
 				throw new OperatorActionRequiredError(
-					"Wait for the server and sandbox Pods and Jobs to be removed before the major upgrade.",
+					"Wait for the server and sandbox Pods and Jobs to be removed before the stopped upgrade.",
 				);
 			}
 		}
@@ -1244,6 +1446,7 @@ async function recoverPendingRelease(
 	config: HostConfig,
 	settings: ChartSettings,
 	rollback: boolean,
+	recovery: string,
 ): Promise<void> {
 	let status: string;
 	try {
@@ -1267,7 +1470,7 @@ async function recoverPendingRelease(
 	}
 	if (!rollback) {
 		throw new OperatorActionRequiredError(
-			`Helm left ${settings.release} in ${status}. Pause with \`systemctl stop hephaestus-reconcile.timer\`, inspect \`helm history ${settings.release} --namespace ${settings.namespace}\`, then follow https://docs.hephaestus.build/admin/pull-based-deployment#recover-a-stopped-cutover before retrying. Automatic rollback cannot restore a migration.`,
+			`Helm left ${settings.release} in ${status}. Pause with \`systemctl stop hephaestus-reconcile.timer\`, inspect \`helm history ${settings.release} --namespace ${settings.namespace}\`, then follow ${recovery} before retrying. Automatic rollback cannot restore a migration.`,
 		);
 	}
 	const history = asArray(
@@ -1311,8 +1514,12 @@ async function recoverPendingRelease(
 }
 
 /**
- * Apply the verified release package or a commit chart. A major transition starts the server
- * alone, with no automatic rollback onto a schema that may already have changed.
+ * Apply the verified release package or a commit chart. A stopped upgrade, which a new major or a new
+ * stop-every-role entry needs, waits for stopped writers and starts the server alone. It has no automatic
+ * rollback onto a schema, or onto indexes of another glibc, that the previous release cannot use.
+ *
+ * A host that follows commits takes each such entry as it merges, so it does not wait for a stop. It only loses the
+ * automatic rollback.
  */
 async function applyChart(
 	config: HostConfig,
@@ -1351,46 +1558,21 @@ async function applyChart(
 	if (values !== undefined) {
 		await writeAtomic(imagesFile, renderChartValues(values));
 	}
-	const installed =
-		packaged === undefined
-			? []
-			: asArray(
-					parseJson(
-						await output(
-							settings.helm,
-							[
-								"list",
-								"--filter",
-								`^${settings.release}$`,
-								"--namespace",
-								settings.namespace,
-								"--output",
-								"json",
-							],
-							{ signal: AbortSignal.timeout(120_000) },
-						),
-					),
-					"Helm releases",
-				);
-	const current = installed
-		.map((entry) => asRecord(entry, "Helm release"))
-		.find((entry) => entry.name === settings.release);
-	const installedVersion =
-		current === undefined ? undefined : asString(current.app_version, "installed app version");
-	const stopped =
-		packaged !== undefined && isMajorCutover(release, applied?.release, installedVersion);
+	const installed = await installedRevision(settings);
+	const recovery = `https://docs.hephaestus.build/admin/pull-based-deployment#${packaged === undefined ? "recover-a-host-that-follows-commits" : "recover-a-stopped-cutover"}`;
+	const major =
+		packaged !== undefined && isMajorCutover(release, applied?.release, installed?.version);
+	const rollback = !(await crossesStop(config, release, applied, installed, recovery)) && !major;
+	const stopped = packaged !== undefined && !rollback;
 	await recoverPendingRelease(
 		config,
 		settings,
-		!stopped && (packaged === undefined || applied !== undefined),
+		rollback && (packaged === undefined || applied !== undefined),
+		recovery,
 	);
 	if (
 		stopped &&
-		(await checkStoppedUpgrade(
-			settings,
-			imagesFile,
-			current === undefined ? undefined : asString(current.status, "Helm release status"),
-		)) === "applied"
+		(await checkStoppedUpgrade(settings, imagesFile, installed?.status)) === "applied"
 	) {
 		console.log(`Helm already deployed ${release}; completing its record and tooling adoption`);
 		return;
@@ -1406,7 +1588,7 @@ async function applyChart(
 				siteValuesPath(config),
 				config.waitTimeoutSeconds,
 				packaged,
-				!stopped,
+				rollback,
 			),
 			// The target starts its servers at the capacity of the site values.
 			...(stopped ? ["--set", "server.stopped=false"] : []),

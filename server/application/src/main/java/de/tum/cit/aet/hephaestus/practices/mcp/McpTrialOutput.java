@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.practices.mcp;
 
-import de.tum.cit.aet.hephaestus.core.auth.spi.McpWriteAccess;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.McpWriteAccess;
 import de.tum.cit.aet.hephaestus.core.mcp.McpTools;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.review.PracticeTrialService;

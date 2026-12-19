@@ -58,7 +58,7 @@ class PersonDataServiceTest extends BaseUnitTest {
                 requests,
                 new PersonDataErasureHold(
                         suppression, mock(PersonDataWriteFence.class), mock(PersonDataCopyFence.class)),
-                mock(ErasureTokens.class),
+                mock(AccountDeletion.class),
                 mock(PlatformTransactionManager.class),
                 mapper,
                 mock(JdbcTemplate.class),

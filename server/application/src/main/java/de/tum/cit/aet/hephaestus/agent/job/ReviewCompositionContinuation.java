@@ -30,7 +30,7 @@ import tools.jackson.databind.ObjectMapper;
 /** Restores the original composition inputs of an admitted review without asking an item source to capture again. */
 @Component
 @ConditionalOnServerRole
-public class ReviewCompositionContinuation {
+public class ReviewCompositionContinuation implements KeptCompositionInputs {
     private final ReviewCompositionBasisRepository bases;
     private final JobEvidenceFiles files;
     private final AttemptCopyReceipts receipts;
@@ -247,6 +247,7 @@ public class ReviewCompositionContinuation {
      * cannot resume. After other outcomes a pending repair may resume, and a readable tool trace retains the inputs.
      */
     @Transactional
+    @Override
     public void forget(ReviewJob job) {
         var output = job.getOutput();
         if (job.compositionUnrecorded()

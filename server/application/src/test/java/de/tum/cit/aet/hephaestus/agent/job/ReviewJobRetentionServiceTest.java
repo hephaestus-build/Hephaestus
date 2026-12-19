@@ -66,7 +66,7 @@ class ReviewJobRetentionServiceTest extends BaseUnitTest {
         service = new ReviewJobRetentionService(
                 jobRepository,
                 basisRepository,
-                mock(WorkPlaceHandoffRepository.class),
+                mock(HandoffExpiry.class),
                 mock(PracticeStagingStore.class),
                 evidenceCopies,
                 AGENT_PROPS,

@@ -13,7 +13,7 @@ import org.springframework.stereotype.Component;
  * {@code server.tomcat.remoteip.internal-proxies} is left at Boot's default it trusts the entire
  * RFC-1918 space, so a client behind in-cluster ingress can spoof {@code X-Forwarded-For} and forge
  * {@code getRemoteAddr()} — defeating the pre-auth IP rate-limit buckets
- * ({@link de.tum.cit.aet.hephaestus.core.auth.ratelimit.AuthRateLimitFilter}). We require the
+ * ({@link de.tum.cit.aet.hephaestus.accounts.core.auth.ratelimit.AuthRateLimitFilter}). We require the
  * operator to pin the ingress address via {@code HEPHAESTUS_TRUSTED_PROXIES} and abort the boot if the
  * wildcard default is still in effect.
  *

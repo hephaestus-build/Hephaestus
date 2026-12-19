@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.practices.adapter;
 
-import de.tum.cit.aet.hephaestus.core.auth.spi.AccountAbsorptionContributor;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.AccountAbsorptionContributor;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import java.time.Clock;
 import lombok.RequiredArgsConstructor;

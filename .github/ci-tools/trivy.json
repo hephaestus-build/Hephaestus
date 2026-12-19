@@ -2,13 +2,13 @@
 	"githubRelease": "aquasecurity/trivy",
 	"assets": {
 		"linux-x64": {
-			"version": "v0.76.1",
-			"sha256": "c7cbe3137fb8a48a17574bede3dd6beb16742d1e9772929940fc90082c39d9c0",
+			"version": "v0.76.2",
+			"sha256": "bc0fc726e017b8927a62b2d3531d7a84ee01769daf5c99ed866dced54089fdbf",
 			"name": "trivy_{version}_Linux-64bit.tar.gz"
 		},
 		"linux-arm64": {
-			"version": "v0.76.1",
-			"sha256": "e174dff2a6dba5e3ae41f8d0537a6324405bd08132497340304c6b20e0f16a1f",
+			"version": "v0.76.2",
+			"sha256": "ab9d51f86e6a5fb936f605faff6b593ac51bc378fff4d3e8b9d58358b9c367c3",
 			"name": "trivy_{version}_Linux-ARM64.tar.gz"
 		}
 	}

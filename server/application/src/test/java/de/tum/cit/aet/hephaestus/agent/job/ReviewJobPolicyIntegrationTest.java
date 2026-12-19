@@ -19,6 +19,9 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.agent.AgentCapacityProperties;
 import de.tum.cit.aet.hephaestus.agent.AgentWorkspacePurgeAdapter;
 import de.tum.cit.aet.hephaestus.agent.attempt.AttemptKeyFixtures;
@@ -79,9 +82,6 @@ import de.tum.cit.aet.hephaestus.agent.usage.LlmBudgetService;
 import de.tum.cit.aet.hephaestus.agent.usage.LlmUsageEventRepository;
 import de.tum.cit.aet.hephaestus.agent.usage.LlmUsageRecorder;
 import de.tum.cit.aet.hephaestus.agent.usage.ModelCallFailure;
-import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
-import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
-import de.tum.cit.aet.hephaestus.core.auth.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.core.privacy.PersonDataRequest;
 import de.tum.cit.aet.hephaestus.core.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonProcessingSuppression;
@@ -1408,8 +1408,8 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                 .thenAnswer(call -> new AgentResult(
                         false,
                         Map.of("exitCode", call.<SandboxResult>getArgument(0).exitCode())));
-        var terminal = new ReviewJobTerminal(
-                jobs, agentRuns, context.getBeanProvider(ReviewCompositionContinuation.class), context);
+        var terminal =
+                new ReviewJobTerminal(jobs, agentRuns, context.getBeanProvider(KeptCompositionInputs.class), context);
         return new ReviewAttemptResults(
                 jobs,
                 admission,

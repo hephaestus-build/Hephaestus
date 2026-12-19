@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.conversation.adapter;
 
+import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.AccountAbsorptionContributor;
 import de.tum.cit.aet.hephaestus.conversation.ConversationRedaction;
 import de.tum.cit.aet.hephaestus.conversation.ConversationTurnService;
 import de.tum.cit.aet.hephaestus.conversation.spi.TurnRuns;
-import de.tum.cit.aet.hephaestus.core.auth.spi.AccountAbsorptionContributor;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;

@@ -7,10 +7,10 @@ import static org.assertj.core.api.Assertions.tuple;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
-import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
-import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
-import de.tum.cit.aet.hephaestus.core.auth.jwt.IssuedJwt;
-import de.tum.cit.aet.hephaestus.core.auth.jwt.IssuedJwtRepository;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.jwt.IssuedJwt;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.jwt.IssuedJwtRepository;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.JdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCatalog;
@@ -3087,7 +3087,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                                 journal),
                         beans.getBean(PersonDataWriteFence.class),
                         beans.getBean(PersonDataCopyFence.class)),
-                beans.getBean(IssuedJwtRepository.class),
+                beans.getBean(AccountDeletion.class),
                 beans.getBean(PlatformTransactionManager.class),
                 mapper,
                 jdbc,
@@ -3417,7 +3417,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                                 recoveryService,
                                 beans.getBean(PersonDataRequestRepository.class),
                                 jdbc,
-                                beans.getBean(IssuedJwtRepository.class),
+                                beans.getBean(AccountDeletion.class),
                                 new TransactionTemplate(beans.getBean(PlatformTransactionManager.class))) {
                             // The shared test database holds other tests' unfinished requests; a restore would not.
                             @Override

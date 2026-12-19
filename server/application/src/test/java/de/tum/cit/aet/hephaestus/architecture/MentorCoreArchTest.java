@@ -129,7 +129,9 @@ class MentorCoreArchTest extends HephaestusArchitectureTest {
     }
 
     private static boolean inMentorOrConversation(JavaClass type) {
-        return within(type, MENTOR) || within(type, CONVERSATION);
+        return within(type, MENTOR)
+                || within(type, CONVERSATION)
+                || within(type, BASE_PACKAGE + ".operations.conversation");
     }
 
     private static boolean within(JavaClass type, String root) {

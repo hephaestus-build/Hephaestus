@@ -62,6 +62,16 @@ final class LegacyBoundaryBaseline {
                 .isEqualTo(Map.of("new", Set.of(), "fixed", Set.of()));
     }
 
+    /** Whether a reference first crossed a boundary when accounts and operations split out of their former modules. */
+    static boolean exposedBySplit(String module, String owner) {
+        return switch (module) {
+            case "accounts" -> owner.equals("core");
+            case "core" -> owner.equals("accounts") || owner.equals("operations");
+            case "operations" -> owner.equals("practices");
+            default -> false;
+        };
+    }
+
     /** ArchUnit must never rewrite the reviewed debt lists during a test. Remove a fixed link in the same change. */
     static ViolationStore frozen(String... names) {
         var links = new TreeSet<String>();

@@ -11,7 +11,7 @@ In-place downgrades are not supported.
 For the cutover from a 1.0 release candidate to 1.0.0, follow [Upgrade to 1.0](./upgrade-to-1-0).
 
 Before 1.0.0, you upgrade between [release candidates](./compatibility-policy#release-candidates-before-100).
-From 1.0.0, expect a release candidate (`X.Y.Z-rc.N`) before major upgrades, [stopped cutovers](./pull-based-deployment#stopped-major-upgrades) and irreversible migrations.
+From 1.0.0, expect a release candidate (`X.Y.Z-rc.N`) before major upgrades, [stopped cutovers](./pull-based-deployment#stopped-upgrades) and irreversible migrations.
 See the [release policy](../contributor/release-management#release-candidate-policy).
 
 ## Choose a rolling or a stopped upgrade
@@ -802,6 +802,11 @@ A refresh removes the warning, and it does not rebuild an index.
 
 ### If the index rebuild fails
 
+On a pull-based host, follow the reconciler's procedure instead. It names the steps of this one that apply:
+
+- A host that follows releases: [Recover a stopped cutover](./pull-based-deployment#recover-a-stopped-cutover).
+- A host that follows commits: [Recover a host that follows commits](./pull-based-deployment#recover-a-host-that-follows-commits).
+
 The target PostgreSQL then accepted no connection, and no migration ran.
 Since the final restore point, only indexes changed.
 The checks of [If migration fails](#if-migration-fails) need a database that answers, so use this order.
@@ -930,8 +935,10 @@ Do not release a Liquibase lock by hand except as [One migration at a time](./ru
 Removal of a stale lock does not repair a failed migration.
 :::
 
-On a pull-based one-host install, follow [Recover a stopped cutover](./pull-based-deployment#recover-a-stopped-cutover) instead.
-It adds the steps of the reconciler to this procedure.
+On a pull-based host, follow the reconciler's procedure instead. It adds its own steps to this one:
+
+- A host that follows releases: [Recover a stopped cutover](./pull-based-deployment#recover-a-stopped-cutover).
+- A host that follows commits: [Recover a host that follows commits](./pull-based-deployment#recover-a-host-that-follows-commits).
 
 If PostgreSQL did not become ready because of an index rebuild, follow [If the index rebuild fails](#if-the-index-rebuild-fails) instead.
 

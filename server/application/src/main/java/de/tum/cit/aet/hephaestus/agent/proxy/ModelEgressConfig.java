@@ -108,7 +108,9 @@ public class ModelEgressConfig {
         });
     }
 
+    /** Spring Security 7.2 still reads user info and key sets through RestTemplate, so its builder needs the guard too. */
     @Bean
+    @SuppressWarnings("removal")
     RestTemplateCustomizer modelEgressRestTemplate() {
         return template -> template.getInterceptors().add((request, body, execution) -> {
             if (isModelRequest(request.getMethod(), body)) throw refused(request.getURI());
