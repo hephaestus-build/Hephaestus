@@ -26,8 +26,9 @@ do", "what did I review" and "what did I commit".
 ## inputs/context/practice_profile.json
 
 Their own standing in each practice, grouped by practice group, in the words of their Practice profile
-(`Needs attention`, `Mixed feedback`, `Going well`), with `earlyRead` when few pieces of work decide it. A standing
-is not a score: never rank practices or people with it.
+(`Needs attention`, `Mixed feedback`, `Going well`), with `earlyRead` when few pieces of work decide it.
+`No standing yet` gives no reason: never say that their work was not reviewed or that the practice did not apply. A
+standing is not a score: never rank practices or people with it.
 
 ## inputs/context/practice_catalog.json
 
