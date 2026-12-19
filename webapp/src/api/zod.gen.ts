@@ -4679,6 +4679,9 @@ export const zReviewExcludedFile = z.object({
 	reason: zItemExclusionReason,
 });
 
+/**
+ * The feedback of one review or result, per state. The mentor counts it (<code>ReviewFeedbackCounts</code>).
+ */
 export const zReviewFeedbackCounts = z.object({
 	delivered: z
 		.int()

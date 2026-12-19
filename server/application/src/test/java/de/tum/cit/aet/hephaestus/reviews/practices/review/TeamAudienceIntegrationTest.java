@@ -97,8 +97,7 @@ class TeamAudienceIntegrationTest extends BaseIntegrationTest {
         operationalFeedback = feedbackOn(operational.getReviewId(), operational);
         teamFeedback = feedbackOn(ofTeam.getReviewId(), ofTeam);
         // The fragments' team filter, behind the basis trigger: feedback of another review resting on a team result,
-        // and
-        // feedback of a team review resting on another result.
+        // and feedback of a team review resting on another result.
         restsOnTeam = feedbackRow(operational.getReviewId(), ofTeam);
         rows.basisAcrossTheBoundary(restsOnTeam, ofTeam, 0);
         ofTeamReview = feedbackRow(ofTeam.getReviewId(), older);
