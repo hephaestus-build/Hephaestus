@@ -18,6 +18,7 @@ import {
 	latencyBudget,
 	queueTierFailures,
 	DRAFT_TIER_STEP,
+	REUSED_DRAFT_STEP,
 	pullRequestTier,
 	QUEUE_TIER_STEP,
 	renderLatencyBudget,
@@ -181,6 +182,20 @@ void test("a draft-tier run is its own tier, never the fast tier", () => {
 		}),
 		"unknown",
 	);
+});
+
+void test("a ready run that reused its draft run is not a run of the whole fast tier", () => {
+	for (const [conclusion, tier] of [
+		["success", "reused"],
+		["skipped", "fast"],
+	] as const) {
+		const steps = [
+			{ name: QUEUE_TIER_STEP, conclusion: "skipped" },
+			{ name: DRAFT_TIER_STEP, conclusion: "skipped" },
+			{ name: REUSED_DRAFT_STEP, conclusion },
+		];
+		assert.equal(pullRequestTier({ jobs: [{ name: "Changes", steps }] }), tier);
+	}
 });
 
 void test("a release candidate's evidence run is not a latency sample", () => {

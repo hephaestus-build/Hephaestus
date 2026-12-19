@@ -1419,7 +1419,7 @@ Its step `Record that this run uses the draft tier` records the decision for the
 `CI Status Gate` still reports, so required checks resolve on a draft. A skipped leg does not fail it.
 `scripts/ci-contract-draft-tier.test.ts` evaluates the workflow conditions for a draft, a ready pull request and a merge group, and checks the legs of each.
 
-Marking the pull request ready for review (`ready_for_review`) starts an ordinary pull-request run.
+Marking the pull request ready for review (`ready_for_review`) starts an ordinary pull-request run, which can [reuse the draft run](#reuse-of-the-draft-run).
 That run includes `review`, the database tests of a migration and the images that such a run builds ([The `ci:images` label](./ci-cd.mdx#the-preview-label)).
 `ci:full` on a draft leaves the draft tier and runs the queue tier's tests ([Reproduce a queue-tier failure](#reproduce-a-queue-tier-failure)).
 The image selection of that run still follows the draft state, so it builds no image without `ci:images`.
@@ -1434,6 +1434,41 @@ If `Changes` passed, **Re-run failed jobs** keeps its result, so it keeps the dr
 The merge group runs the suites and the images that a draft skips.
 It skips the [recovery drill](#recovery-tests) and the [release history drill](#release-history-drill), which run only on pull requests and nightly.
 A pull request that goes back to draft (`converted_to_draft`) starts no run. Its next push runs the draft tier.
+
+### Reuse of the draft run
+
+GitHub starts the `ready_for_review` run on the merge commit of the last push.
+If no push came after the draft run, both runs check the same files with the same workflow.
+Thus, the ready run skips the legs that the draft run passed.
+
+`Changes` runs `scripts/resolve-draft-run.ts` in the ready run.
+First, every other pull-request CI/CD run of the head must have succeeded at its first attempt.
+A run that failed, was cancelled, was rerun or still runs stops the reuse, because a leg can have failed in it.
+Then the script finds the newest draft run that has all of these properties:
+
+- Its `CI Status Gate` succeeded.
+- Its `Changes` job recorded the same merge commit in a step name, because the runs API names only the head.
+- It skipped no leg for another reason. A rename-only head and a run that reused legs record no merge commit.
+
+The ready run skips each leg of `REUSABLE_LEGS` that passed in that run.
+The run summary of `Changes` lists these legs with the ID of the draft run.
+A skipped leg does not fail `CI Status Gate`.
+
+These legs always run in the ready run:
+
+- Security and Release notes, because advisories and the pull request can change without a push.
+- `Server package`, because `review` and the image builds need its artifact.
+- `Webapp stories`, because a draft skips its browser checks.
+- Every leg that a draft does not run, for example `review` and Windows.
+- The [Visual review](#visual-review).
+
+Every leg runs when the lookup fails or finds no such run.
+A fork, a stacked layer, a release candidate, `ci:full` and **Re-run all jobs** also run every leg.
+The merge group never reuses a draft run.
+
+A leg that reads the network or the date can have another result at a later time.
+The ready run does not show that difference. The merge group does.
+`scripts/ci-contract-draft-tier.test.ts` checks that each reusable leg runs in a draft, and that it reads neither the tier nor the pull request.
 
 ## Path filters
 
@@ -2107,7 +2142,11 @@ The report also selects the ten most recent successful first-attempt PR runs of 
 A run that verified the queue tier is left out: it carried `ci:full`, or its label read failed.
 Its `Changes` job records that tier in the step `Record that this run verifies the queue tier`, so labels changed later do not move a run.
 The report leaves out a run of the [draft tier](#draft-tier) too. The step `Record that this run uses the draft tier` identifies it.
-A run from before both records is left out too, because its tier is unknown.
+
+The report also leaves out a ready run that [reused its draft run](#reuse-of-the-draft-run), because that run skipped a part of the fast tier.
+The step `Record that this run reuses its draft run` identifies it.
+
+A run from before the two tier records is left out too, because its tier is unknown.
 Migration PRs remain in that cohort when they run Database and the drills.
 
 It reports the median and p90 as an observation, with no target.
