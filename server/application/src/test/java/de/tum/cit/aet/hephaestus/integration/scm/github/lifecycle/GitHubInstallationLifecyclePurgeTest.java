@@ -115,7 +115,7 @@ class GitHubInstallationLifecyclePurgeTest extends BaseUnitTest {
     void statusTransitionStopsConsumptionOnlyForSuspension(Workspace.WorkspaceStatus status) {
         Workspace workspace = workspace(11L, "acme");
         boolean resume = status == Workspace.WorkspaceStatus.ACTIVE;
-        if (resume) workspace.suspend();
+        if (resume) workspace.suspendByProvider();
         locked(workspace);
         when(workspaceRepository.save(workspace)).thenReturn(workspace);
 
@@ -271,9 +271,21 @@ class GitHubInstallationLifecyclePurgeTest extends BaseUnitTest {
     }
 
     @Test
-    void activationStillResumesALockedSuspendedWorkspace() {
+    void githubActivationKeepsAnAdminsPause() {
         Workspace workspace = workspace(11L, "acme");
         workspace.suspend();
+        locked(workspace);
+
+        listener.resumeForInstallation(INSTALLATION_ID);
+
+        assertThat(workspace.getStatus()).isEqualTo(Workspace.WorkspaceStatus.SUSPENDED);
+        assertThat(workspace.getPausedByAdminAt()).isNotNull();
+    }
+
+    @Test
+    void activationStillResumesALockedSuspendedWorkspace() {
+        Workspace workspace = workspace(11L, "acme");
+        workspace.suspendByProvider();
         locked(workspace);
         when(workspaceRepository.save(workspace)).thenReturn(workspace);
 

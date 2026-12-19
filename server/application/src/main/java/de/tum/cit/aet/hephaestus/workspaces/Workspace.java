@@ -130,6 +130,12 @@ public class Workspace {
     @Setter(AccessLevel.NONE)
     private WorkspaceStatus status = WorkspaceStatus.ACTIVE;
 
+    @Setter(AccessLevel.NONE)
+    private @Nullable Instant pausedByAdminAt;
+
+    @Setter(AccessLevel.NONE)
+    private @Nullable Instant pausedByProviderAt;
+
     /** Fixed at creation: the database refuses a change of kind or owner. */
     @Enumerated(EnumType.STRING)
     @Column(name = "kind", nullable = false, length = 16, updatable = false)
@@ -249,28 +255,36 @@ public class Workspace {
         return workspace;
     }
 
-    /**
-     * Suspends an active workspace.
-     *
-     * @return whether the status changed
-     * @throws WorkspaceLifecycleViolationException if the workspace is purged
-     */
+    /** Records the admin pause even if the provider already paused the workspace. Returns whether status changed. */
     public boolean suspend() {
-        return moveTo(WorkspaceStatus.SUSPENDED, "suspend");
+        boolean changed = moveTo(WorkspaceStatus.SUSPENDED, "suspend");
+        if (pausedByAdminAt == null) pausedByAdminAt = Instant.now();
+        return changed;
     }
 
-    /**
-     * Makes a suspended workspace active again.
-     *
-     * @return whether the status changed
-     * @throws WorkspaceLifecycleViolationException if the workspace is purged
-     */
+    /** Clears only the admin pause. Returns whether status changed. */
     public boolean resume() {
-        return moveTo(WorkspaceStatus.ACTIVE, "resume");
+        pausedByAdminAt = null;
+        return pausedByProviderAt == null && moveTo(WorkspaceStatus.ACTIVE, "resume");
+    }
+
+    /** A provider cannot release an admin pause, or lose its own pause when the admin acts. */
+    public boolean suspendByProvider() {
+        boolean changed = moveTo(WorkspaceStatus.SUSPENDED, "suspend");
+        if (pausedByProviderAt == null) pausedByProviderAt = Instant.now();
+        return changed;
+    }
+
+    public boolean resumeByProvider() {
+        if (pausedByProviderAt == null) return false;
+        pausedByProviderAt = null;
+        return pausedByAdminAt == null && moveTo(WorkspaceStatus.ACTIVE, "resume");
     }
 
     /** Only {@link WorkspaceLifecycleService#purgeWorkspace}, which first runs every purge contributor, purges. */
     boolean markPurged() {
+        pausedByAdminAt = null;
+        pausedByProviderAt = null;
         return moveTo(WorkspaceStatus.PURGED, "purge");
     }
 

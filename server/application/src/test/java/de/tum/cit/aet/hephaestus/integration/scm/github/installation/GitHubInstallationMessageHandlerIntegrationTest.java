@@ -137,7 +137,7 @@ class GitHubInstallationMessageHandlerIntegrationTest extends BaseIntegrationTes
     void shouldReactivateSuspendedWorkspaceWhenProviderConfirmsActivation() throws IOException {
         GitHubInstallationEventDTO event = loadPayload("installation.unsuspend");
         Workspace workspace = createWorkspaceFor(event);
-        workspace.suspend();
+        workspace.suspendByProvider();
         workspaceRepository.saveAndFlush(workspace);
         when(appTokens.isInstallationSuspended(installationId(event))).thenReturn(false);
 
@@ -147,10 +147,28 @@ class GitHubInstallationMessageHandlerIntegrationTest extends BaseIntegrationTes
     }
 
     @Test
+    void shouldKeepAnAdminsPauseWhenGitHubEndsItsOwnPause() throws IOException {
+        var event = loadPayload("installation.unsuspend");
+        Workspace workspace = createWorkspaceFor(event);
+        workspace.suspendByProvider();
+        workspace.suspend();
+        workspaceRepository.saveAndFlush(workspace);
+
+        handler.handleEvent(event);
+
+        Workspace paused = persistedWorkspace(event);
+        assertThat(paused.getStatus()).isEqualTo(Workspace.WorkspaceStatus.SUSPENDED);
+        assertThat(paused.getPausedByAdminAt()).isNotNull();
+        assertThat(paused.getPausedByProviderAt()).isNull();
+        assertThat(paused.resume()).isTrue();
+        assertThat(paused.getStatus()).isEqualTo(Workspace.WorkspaceStatus.ACTIVE);
+    }
+
+    @Test
     void shouldActivateWorkspaceWhenSuspendEventIsStale() throws IOException {
         GitHubInstallationEventDTO event = loadPayload("installation.suspend");
         Workspace workspace = createWorkspaceFor(event);
-        workspace.suspend();
+        workspace.suspendByProvider();
         workspaceRepository.saveAndFlush(workspace);
         when(appTokens.isInstallationSuspended(installationId(event))).thenReturn(false);
 

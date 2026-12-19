@@ -226,8 +226,8 @@ public class GitHubInstallationMessageHandler extends AbstractIntegrationMessage
                     Objects.requireNonNull(providerId));
         }
 
-        // Handle activation for CREATED events
-        if (action == GitHubEventAction.Installation.CREATED) {
+        // A failed status read cannot clear a provider pause.
+        if (action == GitHubEventAction.Installation.CREATED && status == ProviderStatus.ACTIVE) {
             provisioningListener.onInstallationActivated(installationId);
         }
     }
