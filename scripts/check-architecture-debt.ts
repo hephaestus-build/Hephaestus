@@ -191,31 +191,24 @@ export function measure(cwd: string, revision: string | undefined): DebtCount[] 
 						.split("\n")
 						.filter((name) => name !== ""),
 				);
-	const before = (name: string) => git(["show", `${revision}:${BASELINE_DIRECTORY}/${name}`], cwd);
+	const before = (name: string) =>
+		revision !== undefined && listed.has(name)
+			? git(["show", `${revision}:${BASELINE_DIRECTORY}/${name}`], cwd)
+			: undefined;
 	const now = (name: string) => readFileSync(path.join(cwd, BASELINE_DIRECTORY, name), "utf8");
+	const afterClosing = (name: string, list: string | undefined) => {
+		const openBefore = name === "moved-cycle-modules.txt" ? before("open-modules.txt") : undefined;
+		return list === undefined || openBefore === undefined
+			? list
+			: withClosedModules(list, openBefore, now("open-modules.txt"));
+	};
 	return readdirSync(path.join(cwd, BASELINE_DIRECTORY))
 		.filter((name) => name.endsWith(".txt"))
 		.toSorted()
 		.flatMap((name) => {
 			const source = now(name);
-			let base: string | undefined;
-			if (revision === undefined) {
-				base = source;
-			} else if (listed.has(name)) {
-				base = before(name);
-			}
-			let moved = projected?.get(`${BASELINE_DIRECTORY}/${name}`);
-			if (
-				name === "moved-cycle-modules.txt" &&
-				revision !== undefined &&
-				base !== undefined &&
-				listed.has("open-modules.txt")
-			) {
-				const openBefore = before("open-modules.txt");
-				const openNow = now("open-modules.txt");
-				base = withClosedModules(base, openBefore, openNow);
-				moved &&= withClosedModules(moved, openBefore, openNow);
-			}
+			const base = afterClosing(name, revision === undefined ? source : before(name));
+			const moved = afterClosing(name, projected?.get(`${BASELINE_DIRECTORY}/${name}`));
 			const counts = baselineCount(name, source, base, moved);
 			const count = counts[0];
 			if (
