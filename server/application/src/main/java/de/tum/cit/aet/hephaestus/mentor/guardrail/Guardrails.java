@@ -1,6 +1,6 @@
-package de.tum.cit.aet.hephaestus.reviews.practices.guardrail;
+package de.tum.cit.aet.hephaestus.mentor.guardrail;
 
-import de.tum.cit.aet.hephaestus.reviews.practices.guardrail.GuardrailRefusal.Reason;
+import de.tum.cit.aet.hephaestus.mentor.guardrail.GuardrailRefusal.Reason;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ResultOutcome;
 import java.text.BreakIterator;
 import java.util.ArrayList;

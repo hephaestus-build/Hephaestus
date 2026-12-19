@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.reviews.practices.guardrail;
+package de.tum.cit.aet.hephaestus.mentor.guardrail;
 
 /**
  * Why a guardrail refused a copy on the work. The composer returns {@link #toModel()} to the model, which rewrites the

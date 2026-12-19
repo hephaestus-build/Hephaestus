@@ -1,17 +1,17 @@
-package de.tum.cit.aet.hephaestus.reviews.practices.guardrail;
+package de.tum.cit.aet.hephaestus.mentor.guardrail;
 
-import static de.tum.cit.aet.hephaestus.reviews.practices.guardrail.GuardrailFixtures.copy;
-import static de.tum.cit.aet.hephaestus.reviews.practices.guardrail.GuardrailFixtures.excluded;
-import static de.tum.cit.aet.hephaestus.reviews.practices.guardrail.GuardrailFixtures.facts;
-import static de.tum.cit.aet.hephaestus.reviews.practices.guardrail.GuardrailFixtures.part;
-import static de.tum.cit.aet.hephaestus.reviews.practices.guardrail.GuardrailFixtures.problem;
-import static de.tum.cit.aet.hephaestus.reviews.practices.guardrail.GuardrailFixtures.refusal;
-import static de.tum.cit.aet.hephaestus.reviews.practices.guardrail.GuardrailFixtures.statement;
-import static de.tum.cit.aet.hephaestus.reviews.practices.guardrail.GuardrailFixtures.stating;
-import static de.tum.cit.aet.hephaestus.reviews.practices.guardrail.GuardrailFixtures.textOutsideCode;
+import static de.tum.cit.aet.hephaestus.mentor.guardrail.GuardrailFixtures.copy;
+import static de.tum.cit.aet.hephaestus.mentor.guardrail.GuardrailFixtures.excluded;
+import static de.tum.cit.aet.hephaestus.mentor.guardrail.GuardrailFixtures.facts;
+import static de.tum.cit.aet.hephaestus.mentor.guardrail.GuardrailFixtures.part;
+import static de.tum.cit.aet.hephaestus.mentor.guardrail.GuardrailFixtures.problem;
+import static de.tum.cit.aet.hephaestus.mentor.guardrail.GuardrailFixtures.refusal;
+import static de.tum.cit.aet.hephaestus.mentor.guardrail.GuardrailFixtures.statement;
+import static de.tum.cit.aet.hephaestus.mentor.guardrail.GuardrailFixtures.stating;
+import static de.tum.cit.aet.hephaestus.mentor.guardrail.GuardrailFixtures.textOutsideCode;
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.reviews.practices.guardrail.GuardrailRefusal.Reason;
+import de.tum.cit.aet.hephaestus.mentor.guardrail.GuardrailRefusal.Reason;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.Severity;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.List;

@@ -3,9 +3,7 @@
  * required problems and the Markdown sanitization. They are pure functions over the server's facts. They return a
  * typed refusal and write no copy state. The composer calls them on each tool call and again at commit.
  */
-@NamedInterface("guardrail")
 @NullMarked
-package de.tum.cit.aet.hephaestus.reviews.practices.guardrail;
+package de.tum.cit.aet.hephaestus.mentor.guardrail;
 
 import org.jspecify.annotations.NullMarked;
-import org.springframework.modulith.NamedInterface;
