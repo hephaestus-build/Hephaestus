@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.delivery.notification.RegistryProbeConfiguration.ProbeEvent;
 import de.tum.cit.aet.hephaestus.delivery.notification.RegistryProbeConfiguration.ProbeListener;
+import de.tum.cit.aet.hephaestus.observability.LogCapture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import java.sql.Timestamp;
 import java.time.Duration;
@@ -16,6 +17,8 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Import;
@@ -221,6 +224,58 @@ class NotificationPublicationFairnessIntegrationTest extends BaseIntegrationTest
             }
         } finally {
             for (UUID id : exhausted) jdbc.update("DELETE FROM event_publication WHERE id = ?", id);
+        }
+    }
+
+    /** A full batch whose event type an upgrade removed, or whose stored event no longer fits its type (#5227). */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldDeliverTheNextPublicationInOnePassBehindABatchThatThisReleaseCannotRead(boolean typeRemoved) {
+        String key = "after-unreadable-" + UUID.randomUUID();
+        UUID next = failedPublication(key);
+        List<UUID> unreadable = new ArrayList<>();
+        try {
+            jdbc.update(
+                    "UPDATE event_publication SET publication_date = ?, last_resubmission_date = ? WHERE id = ?",
+                    Timestamp.from(Instant.now().minus(Duration.ofMinutes(10))),
+                    Timestamp.from(Instant.now().minus(Duration.ofMinutes(10))),
+                    next);
+            for (int i = 0; i < NotificationRedeliveryJob.BATCH_SIZE; i++) {
+                UUID id = copy(
+                        next,
+                        new ProbeEvent("unreadable-" + UUID.randomUUID(), false),
+                        Instant.now().minus(Duration.ofHours(2)).plusSeconds(i),
+                        "FAILED");
+                if (typeRemoved) {
+                    jdbc.update(
+                            "UPDATE event_publication SET event_type = 'de.tum.cit.aet.hephaestus.Removed' WHERE id = ?",
+                            id);
+                } else {
+                    jdbc.update("UPDATE event_publication SET serialized_event = '[]' WHERE id = ?", id);
+                }
+                unreadable.add(id);
+            }
+            probe.failing(false);
+
+            try (var logs = new LogCapture(NotificationPublicationConfiguration.class)) {
+                new NotificationRedeliveryJob(failedPublications).resubmitFailed();
+
+                assertThat(logs.events("event.publication.unreadable"))
+                        .hasSize(unreadable.size())
+                        .allSatisfy(fields -> assertThat(fields).containsKeys("event.publication.type", "error.type"));
+            }
+
+            assertThat(probe.delivered()).containsOnlyOnce(key);
+            assertThat(publications(key)).isEmpty();
+            for (UUID id : unreadable) {
+                assertThat(jdbc.queryForMap(
+                                "SELECT status, completion_attempts FROM event_publication WHERE id = ?", id))
+                        .as("it takes no in-flight place and stays as the record of its work")
+                        .containsEntry("status", "FAILED")
+                        .containsEntry("completion_attempts", NotificationRedeliveryJob.MAX_ATTEMPTS);
+            }
+        } finally {
+            for (UUID id : unreadable) jdbc.update("DELETE FROM event_publication WHERE id = ?", id);
         }
     }
 

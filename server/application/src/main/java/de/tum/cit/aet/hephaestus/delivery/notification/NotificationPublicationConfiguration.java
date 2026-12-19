@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.delivery.notification;
 import de.tum.cit.aet.hephaestus.platform.events.EventPublicationStore;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -10,6 +11,8 @@ import java.util.UUID;
 import java.util.function.Supplier;
 import org.aopalliance.intercept.MethodInterceptor;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.aop.framework.ProxyFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.config.BeanPostProcessor;
@@ -25,11 +28,16 @@ import org.springframework.util.function.SingletonSupplier;
 
 /**
  * Modulith owns delivery. Only the selection of failed publications differs: least recently retried first, so no failing
- * batch takes every pass, and without the exhausted ones ({@link NotificationRedeliveryJob#MAX_ATTEMPTS}).
+ * batch takes every pass, and without the exhausted ones ({@link NotificationRedeliveryJob#MAX_ATTEMPTS}). A row whose
+ * event this release cannot read, because an upgrade removed or changed its type, is exhausted before Modulith marks it
+ * as resubmitted: Modulith reads the event only after that mark, and its stale-row check skips an unknown type, so the
+ * row would keep an in-flight place for ever.
  */
 @Configuration(proxyBeanMethods = false)
 @ConditionalOnServerRole
 public class NotificationPublicationConfiguration {
+
+    private static final Logger log = LoggerFactory.getLogger(NotificationPublicationConfiguration.class);
 
     @Bean
     static BeanPostProcessor fairNotificationRetries(
@@ -59,16 +67,39 @@ public class NotificationPublicationConfiguration {
             EventPublicationStore store, EventSerializer serializer, FailedCriteria criteria) {
         // The backoff counts from the last attempt, before the batch limit: Modulith's minimum age counts from the
         // publication, so servers that take turns would otherwise retry a row every few minutes.
-        return store
-                .failedDueForRetry(
-                        NotificationRedeliveryJob.MAX_ATTEMPTS,
-                        NotificationRedeliveryJob.FIRST_BACKOFF,
-                        NotificationRedeliveryJob.MAX_BACKOFF,
-                        criteria.getPublicationDateReference(),
-                        criteria.getMaxItemsToRead())
-                .stream()
-                .<TargetEventPublication>map(row -> new FailedPublication(row, serializer))
-                .toList();
+        while (true) {
+            var due = store.failedDueForRetry(
+                    NotificationRedeliveryJob.MAX_ATTEMPTS,
+                    NotificationRedeliveryJob.FIRST_BACKOFF,
+                    NotificationRedeliveryJob.MAX_BACKOFF,
+                    criteria.getPublicationDateReference(),
+                    criteria.getMaxItemsToRead());
+            var readable = new ArrayList<TargetEventPublication>();
+            for (var row : due) {
+                var publication = new FailedPublication(row, serializer);
+                if (isReadable(publication, row)) readable.add(publication);
+                else store.exhaust(row.id(), NotificationRedeliveryJob.MAX_ATTEMPTS);
+            }
+            // The exhausted rows left the selection, so the next read fills their places with later work.
+            if (readable.size() == due.size()) return readable;
+        }
+    }
+
+    private static boolean isReadable(FailedPublication publication, EventPublicationStore.StoredPublication row) {
+        try {
+            publication.getEvent();
+            return true;
+        } catch (RuntimeException unreadable) {
+            // The class only: a parser's message can quote the stored event.
+            log.atError()
+                    .addKeyValue("event.name", "event.publication.unreadable")
+                    .addKeyValue("event.publication.id", row.id())
+                    .addKeyValue("event.publication.type", row.eventType())
+                    .addKeyValue("event.publication.listener", row.listenerId())
+                    .addKeyValue("error.type", unreadable.getClass().getName())
+                    .log("This release cannot read a stored event, so its work is retried no more");
+            return false;
+        }
     }
 
     private static final class FailedPublication implements TargetEventPublication {
