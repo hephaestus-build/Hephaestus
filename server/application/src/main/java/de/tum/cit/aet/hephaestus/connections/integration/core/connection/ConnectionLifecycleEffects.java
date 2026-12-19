@@ -26,6 +26,9 @@ final class ConnectionLifecycleEffects {
                     new ConnectionLifecycleEvent.Deactivated(connection.getId(), workspaceId, connection.getKind()));
             // GitHub, GitLab, Slack or Outline: a running Hephaestus turn may hold what the connection made readable.
             eventPublisher.publishEvent(new AgentContextChangedEvent(workspaceId));
+        } else if (previous == IntegrationState.SUSPENDED) {
+            // A suspended connection keeps its stored content, which a turn can read. Its disconnect erases it.
+            eventPublisher.publishEvent(new AgentContextChangedEvent(workspaceId));
         }
     }
 }

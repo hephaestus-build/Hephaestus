@@ -7,6 +7,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.core.event.AgentContextChangedEvent;
 import de.tum.cit.aet.hephaestus.core.event.AiChoiceChangedEvent;
 import de.tum.cit.aet.hephaestus.core.event.RepositoryMonitoringChangedEvent;
+import de.tum.cit.aet.hephaestus.core.event.RepositoryWithdrawnFromWorkspaceEvent;
 import de.tum.cit.aet.hephaestus.core.event.ScmMirrorErasedEvent;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.ArrayList;
@@ -26,12 +27,14 @@ class ConversationContextChangesTest extends BaseUnitTest {
         changes.visibilityChanged(new AgentContextChangedEvent(1));
         changes.monitoringChanged(new RepositoryMonitoringChangedEvent(2, List.of(5L)));
         changes.mirrorErased(new ScmMirrorErasedEvent(3));
+        changes.repositoryWithdrawn(new RepositoryWithdrawnFromWorkspaceEvent(4, List.of(5L)));
 
         assertThat(published)
                 .containsExactly(
                         new ConversationLedgerEvents.ContextChanged(1),
                         new ConversationLedgerEvents.ContextChanged(2),
-                        new ConversationLedgerEvents.ContextChanged(3));
+                        new ConversationLedgerEvents.ContextChanged(3),
+                        new ConversationLedgerEvents.ContextChanged(4));
     }
 
     @Test

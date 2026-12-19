@@ -42,6 +42,7 @@ import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.ConversationSandboxRevo
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.SandboxOwnerFixtures;
 import de.tum.cit.aet.hephaestus.aimodels.agent.proxy.SandboxGatewayFixtures;
 import de.tum.cit.aet.hephaestus.core.event.AgentContextChangedEvent;
+import de.tum.cit.aet.hephaestus.core.event.RepositoryWithdrawnFromWorkspaceEvent;
 import de.tum.cit.aet.hephaestus.core.exception.GlobalControllerAdvice;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataWriteFence;
@@ -846,6 +847,20 @@ class TurnSandboxRunKindIntegrationTest extends AbstractWorkspaceIntegrationTest
                 beans.publishEvent(new ConversationLedgerEvents.ScopeChanged(workspace.getId(), developerAccountId)));
         assertThat(sandboxes.hasLive(workspace.getId(), run.sandbox().subjectKey()))
                 .isFalse();
+    }
+
+    /** A workspace can lose a repository's kept work without a monitor, so no monitoring change announces it. */
+    @Test
+    void shouldRevokeTheSandboxAndRefuseTheRunningAttemptWhenARepositoryIsWithdrawn() {
+        ask("Question");
+        SandboxRun run = claim();
+
+        var withdrawn = new RepositoryWithdrawnFromWorkspaceEvent(workspace.getId(), List.of(5L));
+        transactions.executeWithoutResult(status -> beans.publishEvent(withdrawn));
+
+        assertThat(sandboxes.hasLive(workspace.getId(), run.sandbox().subjectKey()))
+                .isFalse();
+        assertThatThrownBy(() -> held.write(run, true, turn -> turn.turnId())).isInstanceOf(StaleRunException.class);
     }
 
     /**

@@ -128,15 +128,18 @@ class CascadeTableTest extends BaseUnitTest {
             SANDBOX_RUNS + "shouldRevokeTheSandboxAndRefuseTheRunningAttemptWhenAnAccessChangeIsAnnounced";
 
     /** How each source erasure changes the context, which revokes the workspace's conversation sandboxes. */
-    private static final String CONTEXT_CHANGING_ERASURES = "A disconnect of an active connection deactivates it"
-            + " (ConnectionLifecycleEffects), a channel erasure revokes the channel's consent, and an admin's collection removal,"
-            + " an SCM mirror erasure and a repository removal announce the change. Each change revokes the"
-            + " workspace's conversation sandboxes.";
+    private static final String CONTEXT_CHANGING_ERASURES = "A disconnect of an active or a suspended connection"
+            + " (ConnectionLifecycleEffects), a channel erasure, an admin's collection removal, an SCM mirror erasure,"
+            + " a repository removal and a withdrawal of a repository's kept work announce the change. Each change"
+            + " revokes the workspace's conversation sandboxes. A document that Outline deleted, alone or with its"
+            + " collection, revokes the sandboxes of the accounts whose turns read it (ConversationSourceErasure).";
 
     /** Each source erasure's context change, entered through its cause, and the revocation that a change makes. */
     private static final List<String> CONTEXT_CHANGE_PROOFS = List.of(
             "connections.integration.core.connection.ConnectionServiceTest#"
                     + "disconnect_erasesUnderTheFenceAndKeepsTheFootprintForTheProviderTeardown",
+            "connections.integration.core.connection.ConnectionServiceTest#"
+                    + "disconnect_ofASuspendedConnection_tellsRunningTurnsTheContextChanged",
             "integration.slack.channel.SlackChannelConsentServiceTest#"
                     + "transitionToRevoked_tellsRunningTurnsTheContextChanged",
             "integration.outline.collection.OutlineCollectionAdminServiceTest#"
@@ -147,15 +150,9 @@ class CascadeTableTest extends BaseUnitTest {
                     + "shouldRemoveTheItemBeforeDeletingTheLastMonitoredRepository",
             NARROWING_PROOF,
             REVOCATION_PROOF,
-            WIRED_REVOCATION_PROOF);
-
-    /** The source erasure that reaches no sandbox. */
-    private static final String SUSPENDED_GAP = "Gap, owned by #5158: a disconnect of a suspended Slack or Outline"
-            + " connection, an Outline collection deleted upstream, and the withdrawal of a stopped repository's"
-            + " retained work publish no context change, so they reach no sandbox. The withdrawal publishes"
-            + " RepositoryWithdrawnFromWorkspaceEvent, which ConversationContextChanges does not consume, and with no"
-            + " monitor left no monitoring change follows. An SCM disconnect erases its mirror, which announces the"
-            + " change.";
+            WIRED_REVOCATION_PROOF,
+            SANDBOX_RUNS + "shouldRevokeTheSandboxAndRefuseTheRunningAttemptWhenARepositoryIsWithdrawn",
+            OUTLINE_SOURCE + "shouldStoreNoWordsOfAnAttemptWhoseDocumentIsTombstonedBeforeItEnds");
 
     /** Every server drops the partial answers of a workspace whose context changed, and so does every stream. */
     private static final List<String> PARTIAL_DROPPED = List.of(
@@ -213,10 +210,10 @@ class CascadeTableTest extends BaseUnitTest {
                                     + "shouldReplayAResultThatAnOlderServerStoredWithItsOutputAsItsNote"),
                     "A Slack disconnect erases every tool result that could have copied a message. A turn stores a"
                             + " context tool's result as its note, never its output, and this release's path renders an"
-                            + " older row's output as its note (ADR 0154). Gap, owned by #5158: a running turn can still"
-                            + " store an overflow summary that quotes its outputs after a source erasure commits, and"
-                            + " rows that an earlier release stored keep their output until the migration of ADR 0154"
-                            + " decision 5 converts them, or the copy retention erases them."),
+                            + " older row's output as its note (ADR 0154). A running turn stores no summary after the"
+                            + " erasure commits, because its sandbox is revoked. Rows that an earlier release stored"
+                            + " keep their output until the migration of ADR 0154 decision 5 converts them, or the copy"
+                            + " retention erases them."),
             new Cell(
                     CascadeCause.ERASURE,
                     CascadeDependent.CONVERSATION_COPY,
@@ -244,12 +241,12 @@ class CascadeTableTest extends BaseUnitTest {
             new Cell(
                     CascadeCause.SOURCE_ERASURE,
                     CascadeDependent.ANSWERING_TURN,
-                    Action.KEEP,
+                    Action.DISCARD,
                     Stream.concat(CONTEXT_CHANGE_PROOFS.stream(), Stream.of(SLACK_ENTRIES_PROOF))
                             .toList(),
                     CONTEXT_CHANGING_ERASURES + " The revocation refuses the attempt's next write, and a Slack"
-                            + " disconnect also stops every Slack turn. " + SUSPENDED_GAP + " A write in flight still"
-                            + " commits what it read."),
+                            + " disconnect also stops every Slack turn. The revocation waits for a write in flight,"
+                            + " which commits before the erasure."),
             new Cell(
                     CascadeCause.ERASURE,
                     CascadeDependent.ANSWERING_TURN,
@@ -329,10 +326,11 @@ class CascadeTableTest extends BaseUnitTest {
                             + " Slack disconnect, a channel erasure) erases the answers that showed feedback based on"
                             + " them or read advice from them, with what derives from those. An Outline tombstone,"
                             + " collection removal or disconnect erases every entry of an attempt that opened the"
-                            + " archive file that held the document, with what derives from those. Gap, owned by #5158"
-                            + " and #5277: an SCM mirror erasure and a repository removal erase no copying tool result,"
-                            + " and an Outline removal erases no answer that read only a result or feedback file of the"
-                            + " document, so such an answer keeps the conversation retention (personal-data map,"
+                            + " archive file that held the document, with what derives from those. Stated limit"
+                            + " (docs/user/privacy.mdx, Your conversation): an SCM mirror erasure, a repository removal"
+                            + " and the end of attached team evidence erase no answer that a person already has, and an"
+                            + " Outline removal erases no answer that read only a result or feedback file of the"
+                            + " document. Such an answer keeps the conversation retention (personal-data map,"
                             + " conversations)."),
             new Cell(
                     CascadeCause.ERASURE,
@@ -415,9 +413,9 @@ class CascadeTableTest extends BaseUnitTest {
             new Cell(
                     CascadeCause.SOURCE_ERASURE,
                     CascadeDependent.SANDBOX,
-                    Action.KEEP,
+                    Action.REVOKE,
                     CONTEXT_CHANGE_PROOFS,
-                    CONTEXT_CHANGING_ERASURES + " " + SUSPENDED_GAP),
+                    CONTEXT_CHANGING_ERASURES),
             new Cell(
                     CascadeCause.ERASURE,
                     CascadeDependent.SANDBOX,
