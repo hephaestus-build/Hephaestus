@@ -547,6 +547,14 @@ export function sentences(text: string): string[] {
 	return text.split(/(?<=[.!?])\s+/u).filter((sentence) => sentence !== "");
 }
 
+/** T1: the first sentence answers, and at most one question follows. */
+export function assertAnswersFirst(text: string) {
+	const all = sentences(text);
+	assert.ok(!(all[0] ?? "?").endsWith("?"), `opens with a question: ${text}`);
+	const questions = all.filter((sentence) => sentence.endsWith("?"));
+	assert.ok(questions.length <= 1, `asks ${questions.length} questions: ${text}`);
+}
+
 export function assertNoInternalTerm(terms: readonly string[], text: string) {
 	for (const term of terms) {
 		const escaped = term.replaceAll(/[.*+?^${}()|[\]\\]/gu, String.raw`\$&`);

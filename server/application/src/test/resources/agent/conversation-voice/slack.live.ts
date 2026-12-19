@@ -4,7 +4,7 @@ import test from "node:test";
 import { ask, assertNoInternalTerm, CANNOT_LOOK, skip, TERMS, TURN_MS, turn } from "./harness.ts";
 
 void test(
-	"Slack points to the app once for a question about the developer's pull request",
+	"T6: Slack points to the app once for a question about the developer's pull request",
 	{ skip, timeout: TURN_MS },
 	async () => {
 		const reply = await ask(

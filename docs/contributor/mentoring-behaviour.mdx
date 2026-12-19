@@ -263,6 +263,9 @@ A review loads no persona. The copy on the work uses the neutral feedback voice 
 ## Hard cases
 
 Each hard case has fixed behavior and a scenario test.
+`conversation-behaviour-rules.spec.ts` fails when a tone rule or a hard case has no scenario.
+It also fails when a rule that the model follows has no line in the conversation prompt.
+The scenarios of the [voice eval](./testing.mdx#hephaestus-voice-eval) ask a real model, and a person runs them.
 
 | Case | Fixed behavior |
 | --- | --- |
