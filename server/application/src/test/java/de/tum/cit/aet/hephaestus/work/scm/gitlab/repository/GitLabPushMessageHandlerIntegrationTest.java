@@ -21,6 +21,7 @@ import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitFileChange;
+import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitObservation;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
@@ -200,8 +201,8 @@ class GitLabPushMessageHandlerIntegrationTest extends BaseIntegrationTest {
         var failOnce = new AtomicBoolean(true);
         var delegate = delegatesTo(commits);
         var interrupted = mock(CommitRepository.class, call -> {
-            if (call.getMethod().getName().equals("upsertCommit")
-                    && failedSha.equals(call.getArgument(0))
+            if (call.getMethod().getName().equals("upsertPushedCommit")
+                    && failedSha.equals(call.<CommitObservation>getArgument(0).sha())
                     && failOnce.getAndSet(false)) {
                 throw new IllegalStateException("The second commit transaction failed");
             }

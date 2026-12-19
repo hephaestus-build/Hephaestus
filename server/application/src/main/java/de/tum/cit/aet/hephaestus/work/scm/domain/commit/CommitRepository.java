@@ -250,6 +250,42 @@ public interface CommitRepository extends JpaRepository<Commit, Long> {
             @Param("fromStoredEmail") boolean fromStoredEmail);
 
     /**
+     * Stores a commit as a push delivery describes it. A push can arrive after the sync or the Git capture of the same
+     * commit, and it carries less, so on a conflict it fills empty values and replaces none. The exception is an actor
+     * link: the push names the actor's login, which is better evidence than the stored email match.
+     */
+    @Modifying
+    @Transactional
+    @Query(value = """
+        INSERT INTO git_commit (sha, message, message_body, html_url, authored_at, committed_at,
+            additions, deletions, changed_files, last_sync_at, created_at, updated_at,
+            repository_id, author_id, committer_id, author_email, committer_email)
+        VALUES (:#{#commit.sha()}, COALESCE(CAST(:#{#commit.message()} AS text), ''),
+            CAST(:#{#commit.messageBody()} AS text), CAST(:#{#commit.htmlUrl()} AS text),
+            CAST(:#{#commit.authoredAt()} AS timestamptz), CAST(:#{#commit.committedAt()} AS timestamptz),
+            0, 0, :changedFiles, :now, NOW(), NOW(), :#{#commit.repositoryId()},
+            CAST(:#{#commit.author().userId()} AS bigint), CAST(:#{#commit.committer().userId()} AS bigint),
+            CAST(:#{#commit.author().email()} AS text), CAST(:#{#commit.committer().email()} AS text))
+        ON CONFLICT (sha, repository_id) DO UPDATE SET
+            message = CASE WHEN git_commit.message = '' AND git_commit.git_details_captured_at IS NULL
+                THEN EXCLUDED.message ELSE git_commit.message END,
+            message_body = COALESCE(git_commit.message_body, EXCLUDED.message_body),
+            html_url = COALESCE(git_commit.html_url, EXCLUDED.html_url),
+            changed_files = CASE WHEN git_commit.changed_files = 0 AND git_commit.git_details_captured_at IS NULL
+                THEN EXCLUDED.changed_files ELSE git_commit.changed_files END,
+            last_sync_at = EXCLUDED.last_sync_at,
+            updated_at = NOW(),
+            author_id = COALESCE(EXCLUDED.author_id, git_commit.author_id),
+            committer_id = COALESCE(EXCLUDED.committer_id, git_commit.committer_id),
+            author_email = COALESCE(git_commit.author_email, EXCLUDED.author_email),
+            committer_email = COALESCE(git_commit.committer_email, EXCLUDED.committer_email)
+        """, nativeQuery = true)
+    void upsertPushedCommit(
+            @Param("commit") CommitObservation commit,
+            @Param("changedFiles") int changedFiles,
+            @Param("now") Instant now);
+
+    /**
      * Find SHAs of commits that have no contributor rows yet.
      * These commits need metadata enrichment (multi-author data + PR links).
      */

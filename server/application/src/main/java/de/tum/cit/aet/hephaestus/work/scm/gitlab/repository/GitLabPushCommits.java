@@ -224,7 +224,6 @@ class GitLabPushCommits {
         int changedFiles = commit.changedFilesCount();
         String authorEmail = commit.author() != null ? commit.author().email() : null;
 
-        var author = new CommitObservation.Actor(null, authorEmail);
         var observation = new CommitObservation(
                 repository.getId(),
                 sha,
@@ -233,9 +232,10 @@ class GitLabPushCommits {
                 commit.url(),
                 authoredAt,
                 authoredAt,
-                author,
-                author);
-        observation.storePush(commitRepository, asFallback, changedFiles > 0 ? changedFiles : null);
+                new CommitObservation.Actor(null, authorEmail),
+                // The webhook does not name the committer. The author is often another person, so leave it to the sync.
+                new CommitObservation.Actor(null, null));
+        observation.storePush(commitRepository, asFallback, changedFiles);
 
         if (!asFallback) {
             persistWebhookFileChanges(sha, commit, repository);
@@ -259,7 +259,8 @@ class GitLabPushCommits {
         Commit commitEntity = commitRepository
                 .findByShaAndRepositoryId(sha, repository.getId())
                 .orElse(null);
-        if (commitEntity == null) {
+        // A Git capture owns the file list: the webhook's names would add a second row for each file.
+        if (commitEntity == null || commitEntity.getGitDetailsCapturedAt() != null) {
             return;
         }
 
