@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.agentruns.adapter;
 
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
-import de.tum.cit.aet.hephaestus.aimodels.agent.usage.UsageSourceType;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.JdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.LiveJdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCatalog;
@@ -62,13 +61,6 @@ public class AgentPersonDataCatalog implements PersonDataCatalog {
               OR (i.kind='docs.document' AND i.source_id=ANY(:documents))))
         """;
     private static final String SELECTED_JOBS = SUBJECT_JOBS + " UNION " + COPYING_JOBS;
-
-    /** The ledger source kinds of a review job's calls: its own model and each model kind of its practice scripts. */
-    private static final Object[] REVIEW_SOURCE_TYPES = Arrays.stream(UsageSourceType.values())
-            .filter(type -> type != UsageSourceType.CONVERSATION_TURN)
-            .map(Enum::name)
-            .distinct()
-            .toArray();
 
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper mapper;
@@ -253,19 +245,12 @@ public class AgentPersonDataCatalog implements PersonDataCatalog {
             eraseEvidence(selection);
         }
 
+        /** A turn's calls are never a job's: every other source kind can name the job as its source. */
         private void detachLedger(JobKey key) {
             jdbc.update(
                     "UPDATE llm_usage_event SET source_id=:detached, review_id=NULL"
-                            + " WHERE workspace_id=:workspace AND source_id=:job AND source_type=ANY(:types)",
-                    Map.of(
-                            "detached",
-                            UUID.randomUUID(),
-                            "workspace",
-                            key.workspaceId(),
-                            "job",
-                            key.id(),
-                            "types",
-                            new SqlArrayValue("varchar", REVIEW_SOURCE_TYPES)));
+                            + " WHERE workspace_id=:workspace AND source_id=:job AND source_type<>'CONVERSATION_TURN'",
+                    Map.of("detached", UUID.randomUUID(), "workspace", key.workspaceId(), "job", key.id()));
         }
 
         private void eraseEvidence(PersonDataSelection selection) {

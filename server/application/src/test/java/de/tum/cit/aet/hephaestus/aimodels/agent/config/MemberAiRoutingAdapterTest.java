@@ -423,6 +423,30 @@ class MemberAiRoutingAdapterTest extends BaseUnitTest {
         assertThat(admission.refusal(1L, 20L)).contains(ConversationRefusal.UNAVAILABLE);
     }
 
+    /** Conversation readiness reads this route: its tier is within Cloud exactly when an assignment can answer someone. */
+    @ParameterizedTest
+    @CsvSource({
+        "true, true, true, IN_HOUSE",
+        "false, true, true, CLOUD",
+        "false, false, true, UNDECLARED",
+        "false, false, false,",
+    })
+    void shouldRouteTheConversationOfNobodyToTheStrictestReadyTier(
+            boolean inHouse, boolean cloud, boolean undeclared, @Nullable DataHandlingTier expected) {
+        var off = resolvedBinding(ModelPurpose.CONVERSATION, DataHandlingTier.IN_HOUSE, 10);
+        off.setEnabled(inHouse);
+        var unavailable = resolvedBinding(ModelPurpose.CONVERSATION, DataHandlingTier.CLOUD, 20);
+        lenient().when(models.isAvailable(unavailable)).thenReturn(cloud);
+        var loose = resolvedBinding(ModelPurpose.CONVERSATION, DataHandlingTier.UNDECLARED, 30);
+        loose.setEnabled(undeclared);
+        when(bindings.findByWorkspaceIdAndPurpose(1L, ModelPurpose.CONVERSATION))
+                .thenReturn(List.of(loose, unavailable, off));
+
+        assertThat(routing.binding(1L, ModelPurpose.CONVERSATION, null)
+                        .map(WorkspaceModelAssignment::getDataHandlingTier))
+                .isEqualTo(Optional.ofNullable(expected));
+    }
+
     @Test
     void shouldUseAnEnabledAssignmentForTheTeamModel() {
         var inHouse = ready(ModelPurpose.CONVERSATION, DataHandlingTier.IN_HOUSE);
