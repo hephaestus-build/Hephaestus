@@ -201,10 +201,10 @@ export const SharedOrder = meta.story({
 		await expect(controlsOf(scope)).toStrictEqual([
 			"Group",
 			"Practice",
-			// It changes which practices the facet before it offers, so it sits beside that facet.
-			expect.stringMatching(/^Show turned-off practices/u),
 			"Created",
 			expect.stringMatching(/^Newest first/u),
+			// Its count grows when the practices arrive, so no control follows it.
+			expect.stringMatching(/^Show turned-off practices/u),
 		]);
 		await expect(controlsOf(filters)).toStrictEqual(["Status"]);
 		await expect(precedes(scope, filters)).toBe(true);

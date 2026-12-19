@@ -122,8 +122,8 @@ function ScopeOrderSelect({
 }
 
 /**
- * The scope's own controls, in the order every tab shows them: group, practice, date, and
- * on a list the time order.
+ * The scope's own controls, in the order every tab shows them: group, practice, date, on a list the
+ * time order, and the switch for the practices turned off today.
  * A part this tab cannot apply has no control; `ScopePills` keeps it visible as a muted pill. The
  * practice facet leaves out the practices turned off today, until the reader asks for them.
  */
@@ -166,13 +166,6 @@ function ScopeFacetControls({
 					emptyLabel={practices.isError ? "We could not load practices" : "No practices available"}
 				/>
 			)}
-			{applies.includes("practice") && inGroups.some((option) => option.turnedOff === true) && (
-				<ShowTurnedOffSwitch
-					checked={showTurnedOff}
-					onCheckedChange={setShowTurnedOff}
-					hidden={inGroups.length - practiceOptions.length}
-				/>
-			)}
 			{applies.includes("dates") && (
 				<DateRangeFacet
 					title={dateTitle}
@@ -182,6 +175,14 @@ function ScopeFacetControls({
 			)}
 			{ORDERED_TABS.includes(tab) && (
 				<ScopeOrderSelect scope={scope} onChange={onChange} ownOrder={ownOrder} />
+			)}
+			{/* Last and always there, so the practices move no other control when they arrive. */}
+			{applies.includes("practice") && (
+				<ShowTurnedOffSwitch
+					checked={showTurnedOff}
+					onCheckedChange={setShowTurnedOff}
+					hidden={inGroups.length - practiceOptions.length}
+				/>
 			)}
 		</>
 	);

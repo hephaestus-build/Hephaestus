@@ -42,7 +42,8 @@ test("a visitor filters People, follows public work, and returns to the same sco
 			.getByRole("cell", { name: "2", exact: true }),
 	).toBeVisible();
 
-	// A facet is a select-only combobox: its name is its title, and the search sits in its popup.
+	// A facet is a select-only combobox: its name is its title, its value is the choice it shows, and
+	// the search sits in its popup.
 	await page.getByRole("combobox", { name: "Repository", exact: true }).click();
 	await expect(page.getByRole("option", { name: "e2e-public/private", exact: true })).toHaveCount(
 		0,
@@ -88,7 +89,9 @@ test("a visitor filters People, follows public work, and returns to the same sco
 	await expect(page).toHaveURL(filteredAddress);
 	await page.reload();
 	await expect(
-		page.getByRole("button", { name: `Repository ${API_REPOSITORY}`, exact: true }),
+		page
+			.getByRole("combobox", { name: "Repository", exact: true })
+			.getByText(API_REPOSITORY, { exact: true }),
 	).toBeVisible();
 	await expect(
 		page

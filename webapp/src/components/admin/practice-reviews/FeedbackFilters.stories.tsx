@@ -1,11 +1,17 @@
+import { useState } from "react";
 import { expect, fn, screen, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import type { FacetSource } from "@/components/common/FacetMultiSelect";
+import { Button } from "@/components/ui/button";
 import { withStandardPage } from "@/stories/decorators";
 import { StatefulPatch } from "@/stories/stateful";
 
-import { clearedFeedbackFacets, FeedbackFilters } from "./FeedbackFilters";
+import {
+	clearedFeedbackFacets,
+	FeedbackFilters,
+	type FeedbackFiltersProps,
+} from "./FeedbackFilters";
 import { practiceGroups, workspacePractices } from "./fixtures";
 import { practiceFacetOptions } from "./ResultFilters";
 import { clearedScope } from "./review-scope";
@@ -156,6 +162,44 @@ export const WhileThePracticesLoad = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("combobox", { name: "Practice" })).toBeDisabled();
 	},
+});
+
+/** The toolbar with its practices still on their way, and a button that lets them arrive. */
+function ArrivingPractices(props: FeedbackFiltersProps) {
+	const [loading, setLoading] = useState(true);
+	return (
+		<>
+			<FeedbackFilters
+				{...props}
+				practices={loading ? { options: [], loading: true, isError: false } : props.practices}
+			/>
+			<Button onClick={() => setLoading(false)}>Load the practices</Button>
+		</>
+	);
+}
+
+/** The practices arrive while the reader is already at the toolbar, so no control may move. */
+export const ThePracticesArrive = meta.story({
+	parameters: { chromatic: { disableSnapshot: true } },
+	render: (args) => <ArrivingPractices {...args} />,
+	play: async ({ canvas, userEvent }) => {
+		const load = canvas.getByRole("button", { name: "Load the practices" });
+		const controls = [...canvas.getAllByRole("combobox"), ...canvas.getAllByRole("button")];
+		const places = () =>
+			controls.map((control) => {
+				const { left, top, width, height } = control.getBoundingClientRect();
+				return { control: control.textContent, left, top, width, height };
+			});
+		const before = places();
+		await userEvent.click(load);
+		await canvas.findByRole("switch", { name: /\(\d+ hidden\)$/u });
+		await expect(places()).toEqual(before);
+	},
+});
+
+/** On a phone the row wraps, and the practices still push nothing onto another line. */
+export const ThePracticesArriveOnAPhone = ThePracticesArrive.extend({
+	globals: { viewport: { value: "reflow" } },
 });
 
 export const ThePracticesCouldNotBeLoaded = meta.story({

@@ -302,7 +302,9 @@ export const TurnedOffPracticesHidden = meta.story({
 		await userEvent.keyboard("{Escape}");
 		await expect(practice).toHaveFocus();
 
-		// The switch sits beside the facet, so the keyboard reaches it without opening the list.
+		// The keyboard reaches the switch without opening the list: past the date and the order.
+		await userEvent.tab();
+		await userEvent.tab();
 		await userEvent.tab();
 		const show = canvas.getByRole("switch", {
 			name: /^Show turned-off practices \(\d+ hidden\)$/u,
