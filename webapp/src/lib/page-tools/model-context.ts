@@ -8,7 +8,7 @@ export interface ModelContextTool {
 		untrustedContentHint?: boolean;
 		consequentialHint?: boolean;
 	};
-	execute: (input: unknown) => unknown;
+	execute: (input: unknown, context?: { signal?: AbortSignal }) => unknown;
 }
 
 interface ModelContext {
