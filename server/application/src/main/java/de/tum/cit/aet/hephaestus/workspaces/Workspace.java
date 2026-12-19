@@ -52,6 +52,13 @@ public class Workspace {
     @ColumnDefault("false")
     private boolean adminPasskeyRequired;
 
+    /** Canonical PostgreSQL date ranges. Recovery keeps days reserved after the journal is pruned. */
+    @Column(name = "recovered_research_periods", columnDefinition = "text", insertable = false, updatable = false)
+    @Getter(AccessLevel.NONE)
+    @Setter(AccessLevel.NONE)
+    @ToString.Exclude
+    private @Nullable String recoveredResearchPeriods;
+
     @Column(name = "practice_catalog_installed_at")
     private @Nullable Instant practiceCatalogInstalledAt;
 

@@ -43,7 +43,9 @@ class RecoveryResearchSteps {
         List<UUID> unknown = new ArrayList<>();
         for (var fact : RecoveryOrder.of(replays, PrivacyJournalKind.RESEARCH_DATASET_RELEASED)) {
             UUID datasetId = RecoveryOrder.uuid(fact, "datasetId");
-            if (research.holdsDisclosure(datasetId)) continue;
+            if (research.restoreRelease(
+                    datasetId, RecoveryOrder.id(fact, "workspaceId"), RecoveryOrder.instant(fact, "releasedAt")))
+                continue;
             unknown.add(datasetId);
             withoutDisclosure.increment();
             // A dataset ID names no person.
