@@ -62,10 +62,6 @@ function mockConnection(kind: "GITHUB" | "GITLAB", installationId?: number) {
 	const workspace = {
 		...listed,
 		kind,
-		installationId,
-		gitlabWebhookRegistered: false,
-		hasPersonalAccessToken: installationId == null,
-		hasSlackToken: false,
 		publicActivityEnabled: false,
 		practiceReviewEventEnabled: false,
 		practiceReviewRequestEnabled: false,
@@ -77,6 +73,8 @@ function mockConnection(kind: "GITHUB" | "GITLAB", installationId?: number) {
 		displayName: kind === "GITLAB" ? "GitLab" : "GitHub",
 		connected: true,
 		connectable: true,
+		appInstallation: installationId != null,
+		credentialsStored: installationId == null,
 		connectionId: 7,
 		connectionState: "ACTIVE",
 		credentialsUnreadableSince: installationId == null ? listed.createdAt : undefined,
@@ -1997,15 +1995,8 @@ describe("source-control sync receipt", () => {
 });
 
 function mockSlackConnection(credentialsUnreadableSince?: string) {
-	const { entry, workspace } = mockConnection("GITHUB");
+	const { entry } = mockConnection("GITHUB");
 	server.use(
-		http.get("*/workspaces/:workspaceSlug", () =>
-			HttpResponse.json({
-				...workspace,
-				hasSlackToken: true,
-				slackConnectionId: 7,
-			}),
-		),
 		http.get("*/workspaces/:workspaceSlug/connections/catalog", () =>
 			HttpResponse.json([
 				{ ...entry, kind: "SLACK", displayName: "Slack", credentialsUnreadableSince },
@@ -2232,7 +2223,7 @@ describe("integration sync history", () => {
 					HttpResponse.json([workspaceListItem("acme"), workspaceListItem("other")]),
 				),
 				http.get("*/workspaces/:workspaceSlug/connections/catalog", () =>
-					HttpResponse.json([{ ...entry, kind }]),
+					HttpResponse.json([{ ...entry, kind, credentialsStored: false }]),
 				),
 				http.get("*/workspaces/:workspaceSlug/connections", () =>
 					HttpResponse.json([{ id: 7, kind: "OUTLINE", state: "SUSPENDED" }]),
@@ -2957,28 +2948,26 @@ const slackEntry: Wire<IntegrationCatalogEntry> = {
 	displayName: "Slack",
 	connected: true,
 	connectable: true,
+	appInstallation: false,
+	credentialsStored: true,
 	connectionId: 7,
 	connectionState: "ACTIVE",
 };
 
-/** A Slack connection whose workspace and catalog reads the test controls, monitoring #team-standup. */
+/** A Slack connection whose catalog read the test controls, monitoring #team-standup. */
 function serveSlackConnection(catalog: SlackRead<Wire<IntegrationCatalogEntry>[]>) {
-	const { workspace } = mockConnection("GITHUB");
-	const slackWorkspace = { ...workspace, hasSlackToken: true, slackConnectionId: 7 };
+	mockConnection("GITHUB");
 	const slack = serveSlackChannels(
 		{ status: 200, body: [standupChannel] },
 		{ status: 200, body: [] },
 	);
 	return {
 		...slack,
-		slackWorkspace,
-		workspace: serveSlackRead("*/workspaces/acme", { status: 200, body: slackWorkspace }),
 		catalog: serveSlackRead("*/workspaces/acme/connections/catalog", catalog),
 	};
 }
 
 describe("Slack connection reads", () => {
-	const workspaceKey = getWorkspaceQueryKey({ path: { workspaceSlug: "acme" } });
 	const catalogKey = getIntegrationCatalogQueryKey({ path: { workspaceSlug: "acme" } });
 
 	it("keeps a pending Add and its draft through a connection lookup outage, then retries the lookup", async () => {
@@ -2997,7 +2986,6 @@ describe("Slack connection reads", () => {
 			await user.click(within(dialog).getByRole("button", { name: "Add channel" }));
 			await waitFor(() => expect(adds.bodies).toStrictEqual([{ slackChannelId: "C0974LJBPBK" }]));
 			const catalogReads = slack.catalog.reads.count;
-			const workspaceReads = slack.workspace.reads.count;
 
 			slack.catalog.answer({ status: 503 });
 			await reread(queryClient, catalogKey);
@@ -3010,17 +2998,6 @@ describe("Slack connection reads", () => {
 				true,
 			);
 
-			slack.workspace.answer({ status: 503 });
-			await reread(queryClient, workspaceKey);
-			expect(slack.workspace.reads.count).toBe(workspaceReads + 1);
-			expect(queryClient.getQueryState(workspaceKey)?.status).toBe("error");
-			screen.getByText("We could not load the Slack connection");
-			expect(screen.getByRole("dialog")).toBe(dialog);
-			expect(reference).toHaveProperty("value", "C0974LJBPBK");
-			expect(within(dialog).getByRole("button", { name: "Adding…" })).toHaveProperty(
-				"disabled",
-				true,
-			);
 			expect(recorded.writes).toStrictEqual(["POST /workspaces/acme/slack/channels"]);
 
 			added.resolve(503);
@@ -3032,14 +3009,12 @@ describe("Slack connection reads", () => {
 
 			await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
 			await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-			slack.workspace.answer({ status: 200, body: slack.slackWorkspace });
 			slack.catalog.answer({ status: 200, body: [slackEntry] });
 			await user.click(screen.getByRole("button", { name: "Retry" }));
 			await waitFor(() =>
 				expect(screen.queryByText("We could not load the Slack connection")).toBeNull(),
 			);
 			expect(slack.catalog.reads.count).toBe(catalogReads + 2);
-			expect(slack.workspace.reads.count).toBe(workspaceReads + 2);
 			screen.getByText("Connected");
 			screen.getByText("#team-standup");
 			expect(screen.queryByRole("dialog")).toBeNull();
@@ -3050,112 +3025,95 @@ describe("Slack connection reads", () => {
 		}
 	});
 
-	it.each([
-		{ owner: "catalog", tokenStatus: "Token unreadable" },
-		{ owner: "workspace", tokenStatus: "Connected" },
-	] as const)(
-		"withdraws the open Remove and sync evidence when the $owner read is refused, and an outage does not bring them back",
-		async ({ owner, tokenStatus }) => {
-			const syncedAt = "2026-10-15T08:00:00Z";
-			const slack = serveSlackConnection({ status: 503 });
-			const owning = {
-				catalog: { read: slack.catalog, key: catalogKey, healthy: slack.workspace },
-				workspace: { read: slack.workspace, key: workspaceKey, healthy: slack.catalog },
-			}[owner];
-			serveSyncReads({
+	it("withdraws the open Remove and sync evidence when the connection read is refused, and an outage does not bring them back", async () => {
+		const syncedAt = "2026-10-15T08:00:00Z";
+		const slack = serveSlackConnection({ status: 503 });
+		serveSyncReads({
+			status: 200,
+			resources: [
+				{
+					id: 5,
+					externalId: "C06ARCHIVE6",
+					name: "team-archive",
+					type: "CHANNEL",
+					counts: [],
+					state: "SYNCED",
+					lastSyncedAt: syncedAt,
+				},
+			],
+			jobs: [
+				{
+					id: 51,
+					type: "RECONCILIATION",
+					trigger: "MANUAL",
+					status: "SUCCEEDED",
+					cancelRequested: false,
+					createdAt: syncedAt,
+					itemsProcessed: 31_337,
+				},
+			],
+		});
+		const { queryClient } = renderRouteAtWithRouter("/w/acme/admin/integrations/slack");
+		const recorded = recordWrites();
+		const user = userEvent.setup();
+		try {
+			await screen.findByText(
+				"We could not load the Slack connection",
+				undefined,
+				ROUTE_RENDER_WAIT,
+			);
+			expect(screen.queryByText("Slack channel monitoring")).toBeNull();
+			expect(screen.queryByText("team-archive")).toBeNull();
+
+			slack.catalog.answer({ status: 200, body: [slackEntry] });
+			await user.click(screen.getByRole("button", { name: "Retry" }));
+			await screen.findByText("team-archive");
+			await screen.findByText("31,337");
+			const removal = await openSlackRemove(user, "team-standup");
+			await user.type(within(removal).getByLabelText(/to confirm/u), "C02ACTIVE002");
+			const catalogReads = slack.catalog.reads.count;
+
+			slack.catalog.answer({ status: 403 });
+			await reread(queryClient, catalogKey);
+			await screen.findByText("You do not have access to the Slack connection");
+			expect(slack.catalog.reads.count).toBe(catalogReads + 1);
+			expect(screen.queryByText("team-archive")).toBeNull();
+			expect(screen.queryByText("31,337")).toBeNull();
+			expect(screen.queryByRole("alertdialog")).toBeNull();
+			expect(screen.queryByText("#team-standup")).toBeNull();
+			expect(screen.queryByRole("button", { name: "Add channel" })).toBeNull();
+			expect(screen.queryByRole("button", { name: /^(?:Reconnect|Disconnect) Slack/u })).toBeNull();
+			expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
+
+			slack.catalog.answer({ status: 503 });
+			await reread(queryClient, catalogKey);
+			await screen.findByText("We could not load the Slack connection");
+			expect(slack.catalog.reads.count).toBe(catalogReads + 2);
+			expect(screen.queryByText("team-archive")).toBeNull();
+			expect(screen.queryByText("31,337")).toBeNull();
+			expect(screen.queryByRole("alertdialog")).toBeNull();
+			expect(screen.queryByText("#team-standup")).toBeNull();
+			expect(screen.queryByRole("button", { name: "Add channel" })).toBeNull();
+			expect(screen.queryByRole("button", { name: /^(?:Reconnect|Disconnect) Slack/u })).toBeNull();
+
+			slack.catalog.answer({
 				status: 200,
-				resources: [
-					{
-						id: 5,
-						externalId: "C06ARCHIVE6",
-						name: "team-archive",
-						type: "CHANNEL",
-						counts: [],
-						state: "SYNCED",
-						lastSyncedAt: syncedAt,
-					},
-				],
-				jobs: [
-					{
-						id: 51,
-						type: "RECONCILIATION",
-						trigger: "MANUAL",
-						status: "SUCCEEDED",
-						cancelRequested: false,
-						createdAt: syncedAt,
-						itemsProcessed: 31_337,
-					},
-				],
+				body: [{ ...slackEntry, credentialsUnreadableSince: syncedAt }],
 			});
-			const { queryClient } = renderRouteAtWithRouter("/w/acme/admin/integrations/slack");
-			const recorded = recordWrites();
-			const user = userEvent.setup();
-			try {
-				await screen.findByText(
-					"We could not load the Slack connection",
-					undefined,
-					ROUTE_RENDER_WAIT,
-				);
-				expect(screen.queryByText("Slack channel monitoring")).toBeNull();
-				expect(screen.queryByText("team-archive")).toBeNull();
-
-				slack.catalog.answer({ status: 200, body: [slackEntry] });
-				await user.click(screen.getByRole("button", { name: "Retry" }));
-				await screen.findByText("team-archive");
-				await screen.findByText("31,337");
-				const removal = await openSlackRemove(user, "team-standup");
-				await user.type(within(removal).getByLabelText(/to confirm/u), "C02ACTIVE002");
-				const owningReads = owning.read.reads.count;
-
-				owning.read.answer({ status: 403 });
-				await reread(queryClient, owning.key);
-				await screen.findByText("You do not have access to the Slack connection");
-				expect(owning.read.reads.count).toBe(owningReads + 1);
-				expect(screen.queryByText("team-archive")).toBeNull();
-				expect(screen.queryByText("31,337")).toBeNull();
-				expect(screen.queryByRole("alertdialog")).toBeNull();
-				expect(screen.queryByText("#team-standup")).toBeNull();
-				expect(screen.queryByRole("button", { name: "Add channel" })).toBeNull();
-				expect(
-					screen.queryByRole("button", { name: /^(?:Reconnect|Disconnect) Slack/u }),
-				).toBeNull();
-				expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
-
-				owning.read.answer({ status: 503 });
-				await reread(queryClient, owning.key);
-				await screen.findByText("We could not load the Slack connection");
-				expect(owning.read.reads.count).toBe(owningReads + 2);
-				expect(screen.queryByText("team-archive")).toBeNull();
-				expect(screen.queryByText("31,337")).toBeNull();
-				expect(screen.queryByRole("alertdialog")).toBeNull();
-				expect(screen.queryByText("#team-standup")).toBeNull();
-				expect(screen.queryByRole("button", { name: "Add channel" })).toBeNull();
-				expect(
-					screen.queryByRole("button", { name: /^(?:Reconnect|Disconnect) Slack/u }),
-				).toBeNull();
-
-				slack.workspace.answer({ status: 200, body: slack.slackWorkspace });
-				slack.catalog.answer({
-					status: 200,
-					body: [{ ...slackEntry, credentialsUnreadableSince: syncedAt }],
-				});
-				const healthyReads = owning.healthy.reads.count;
-				await user.click(screen.getByRole("button", { name: "Retry" }));
-				await screen.findByText(tokenStatus);
-				screen.getByText("#team-standup");
-				await screen.findByText("team-archive");
-				await screen.findByText("31,337");
-				expect(screen.queryByText("We could not load the Slack connection")).toBeNull();
-				expect(screen.queryByRole("alertdialog")).toBeNull();
-				expect(owning.read.reads.count).toBe(owningReads + 3);
-				expect(owning.healthy.reads.count).toBe(healthyReads);
-				expect(slack.changes).toStrictEqual([]);
-				expect(recorded.writes).toStrictEqual([]);
-			} finally {
-				recorded.stop();
-			}
-		},
-	);
+			await user.click(screen.getByRole("button", { name: "Retry" }));
+			await screen.findByText("Token unreadable");
+			screen.getByText("#team-standup");
+			await screen.findByText("team-archive");
+			await screen.findByText("31,337");
+			expect(screen.queryByText("We could not load the Slack connection")).toBeNull();
+			expect(screen.queryByRole("alertdialog")).toBeNull();
+			expect(slack.catalog.reads.count).toBe(catalogReads + 3);
+			expect(slack.changes).toStrictEqual([]);
+			expect(recorded.writes).toStrictEqual([]);
+		} finally {
+			recorded.stop();
+		}
+	});
 });
 
 describe("source-control owning workspace reads", () => {

@@ -622,7 +622,6 @@ class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegratio
         assertThat(workspace.providerType()).isEqualTo(IdentityProviderType.GITLAB);
         assertThat(workspace.serverUrl()).isEqualTo(DEFAULT_INSTANCE);
         assertThat(workspace.status()).isEqualTo(Workspace.WorkspaceStatus.ACTIVE);
-        assertThat(workspace.hasPersonalAccessToken()).isTrue();
 
         Workspace persisted = workspaceRepository.findById(workspace.id()).orElseThrow();
         assertThat(persisted.getAccountLogin()).isEqualTo("my-group/my-project");
@@ -850,7 +849,6 @@ class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegratio
 
         assertThat(responseBody).isNotNull();
         assertThat(responseBody).doesNotContain(secretToken);
-        assertThat(responseBody).contains("\"hasPersonalAccessToken\":true");
     }
 
     @Test

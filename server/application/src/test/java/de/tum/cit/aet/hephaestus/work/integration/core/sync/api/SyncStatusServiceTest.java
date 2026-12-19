@@ -18,7 +18,9 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.connections.integration.core.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionFixtures;
+import de.tum.cit.aet.hephaestus.connections.integration.core.connection.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.integration.core.connection.api.ConnectionAdminService;
+import de.tum.cit.aet.hephaestus.connections.integration.core.spi.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.integration.core.spi.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.integration.core.framework.IntegrationManifestRegistry;
@@ -624,6 +626,8 @@ class SyncStatusServiceTest extends BaseUnitTest {
                 .orElseThrow();
         assertThat(githubEntry.connected()).isTrue();
         assertThat(githubEntry.connectionId()).isEqualTo(CONNECTION_ID);
+        assertThat(githubEntry.appInstallation()).isTrue();
+        assertThat(githubEntry.credentialsStored()).isFalse();
 
         IntegrationCatalogEntryDTO slackEntry = catalog.stream()
                 .filter(e -> e.kind() == IntegrationKind.SLACK)
@@ -631,6 +635,26 @@ class SyncStatusServiceTest extends BaseUnitTest {
                 .orElseThrow();
         assertThat(slackEntry.connected()).isFalse();
         assertThat(slackEntry.connectionId()).isNull();
+        assertThat(slackEntry.appInstallation()).isFalse();
+        assertThat(slackEntry.credentialsStored()).isFalse();
+    }
+
+    @Test
+    void catalog_saysWhichConnectionHasAStoredCredential() {
+        var token = new Connection(
+                connection.getWorkspace(),
+                IntegrationKind.GITHUB,
+                null,
+                new ConnectionConfig.GitHubPatConfig("acme", null, Set.of()));
+        token.setCredentials(new BearerToken("synthetic", null), new CredentialBundleConverter("x".repeat(32)));
+        when(connectionAdminService.manifests()).thenReturn(manifests);
+        when(manifests.registeredKinds()).thenReturn(Set.of(IntegrationKind.GITHUB));
+        when(manifests.manifestFor(any())).thenReturn(Optional.empty());
+        when(connectionAdminService.listForWorkspace(WORKSPACE_ID)).thenReturn(List.of(token));
+
+        assertThat(service.catalog(WORKSPACE_ID))
+                .extracting(IntegrationCatalogEntryDTO::appInstallation, IntegrationCatalogEntryDTO::credentialsStored)
+                .containsExactly(tuple(false, true));
     }
 
     @Test

@@ -57,6 +57,7 @@ import org.assertj.core.api.InstanceOfAssertFactories;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
@@ -730,6 +731,45 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
         assertThat(selectionChanges(workspace))
                 .extracting(ConnectionAudit::getDetail, ConnectionAudit::getActorAccountId)
                 .containsExactlyInAnyOrder(tuple("ALL → SELECTED", actor), tuple("SELECTED → ALL", actor));
+    }
+
+    @Test
+    @WithMentorUser
+    void shouldAnswerAMemberWithoutTheSetupOfTheConnections() {
+        User mentor = persistUser("mentor");
+        Workspace joined = seedActiveGitLabWorkspace("answer-member", 7404L);
+        ensureMembership(joined, mentor, Membership.WorkspaceRole.MEMBER);
+
+        Map<String, Object> answer = webTestClient
+                .get()
+                .uri("/workspaces/{workspaceSlug}", joined.getWorkspaceSlug())
+                .headers(TestAuthUtils.withCurrentUser())
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(new ParameterizedTypeReference<Map<String, Object>>() {})
+                .returnResult()
+                .getResponseBody();
+
+        // A new property is a fact that every member may read: an admin's fact belongs in the integrations catalog.
+        assertThat(answer)
+                .containsOnlyKeys(
+                        "id",
+                        "workspaceSlug",
+                        "workspaceAddress",
+                        "displayName",
+                        "publicActivityEnabled",
+                        "status",
+                        "accountLogin",
+                        "kind",
+                        "providerType",
+                        "serverUrl",
+                        "createdAt",
+                        "updatedAt",
+                        "practicesEnabled",
+                        "practiceReviewEventEnabled",
+                        "practiceReviewRequestEnabled",
+                        "teamMentorEnabled");
     }
 
     @Test

@@ -434,7 +434,6 @@ const workspace = {
 	displayName: "Acme",
 	accountLogin: WORKSPACE,
 	providerType: "GITHUB",
-	installationId: 11,
 	createdAt: CREATED,
 	updatedAt: CREATED,
 	status: "ACTIVE",
@@ -443,10 +442,6 @@ const workspace = {
 	practiceReviewRequestEnabled: true,
 	publicActivityEnabled: true,
 	teamMentorEnabled: true,
-	gitlabWebhookRegistered: false,
-	hasPersonalAccessToken: false,
-	hasSlackToken: true,
-	slackConnectionId: 2,
 } satisfies Wire<Workspace>;
 
 const sealedAt = "2026-07-01T10:00:00Z";
@@ -571,6 +566,8 @@ const integrations = [
 		kind: "GITHUB",
 		displayName: "GitHub",
 		connectable: true,
+		appInstallation: true,
+		credentialsStored: false,
 		connected: true,
 		connectionId: 1,
 		connectionState: "ACTIVE",
@@ -579,6 +576,8 @@ const integrations = [
 		kind: "SLACK",
 		displayName: "Slack",
 		connectable: true,
+		appInstallation: false,
+		credentialsStored: true,
 		connected: true,
 		connectionId: 2,
 		connectionState: "ACTIVE",
@@ -587,6 +586,8 @@ const integrations = [
 		kind: "OUTLINE",
 		displayName: "Outline",
 		connectable: true,
+		appInstallation: false,
+		credentialsStored: true,
 		connected: true,
 		connectionId: 3,
 		connectionState: "ACTIVE",
@@ -602,13 +603,19 @@ const gitLabWorkspace = {
 	accountLogin: GITLAB_WORKSPACE,
 	providerType: "GITLAB",
 	kind: "GITLAB",
-	installationId: undefined,
 	serverUrl: "https://gitlab.lrz.de",
-	gitlabWebhookRegistered: true,
 } satisfies Wire<Workspace>;
 
 const gitLabIntegrations = integrations.map((entry) =>
-	entry.kind === "GITHUB" ? { ...entry, kind: "GITLAB", displayName: "GitLab" } : entry,
+	entry.kind === "GITHUB"
+		? {
+				...entry,
+				kind: "GITLAB",
+				displayName: "GitLab",
+				appInstallation: false,
+				credentialsStored: true,
+			}
+		: entry,
 );
 
 const connections = integrations.map(

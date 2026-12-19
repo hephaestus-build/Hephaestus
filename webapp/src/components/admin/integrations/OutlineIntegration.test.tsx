@@ -168,7 +168,14 @@ beforeEach(() => {
 	server.use(
 		http.get("*/workspaces/demo/connections/catalog", () =>
 			HttpResponse.json([
-				{ kind: "OUTLINE", displayName: "Outline", connected: false, connectable: true },
+				{
+					kind: "OUTLINE",
+					displayName: "Outline",
+					connected: false,
+					connectable: true,
+					appInstallation: false,
+					credentialsStored: false,
+				},
 			]),
 		),
 	);

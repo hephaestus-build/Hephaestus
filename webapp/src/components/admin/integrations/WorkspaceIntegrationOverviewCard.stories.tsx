@@ -46,6 +46,8 @@ const meta = preview.meta({
 			displayName: "GitHub",
 			connected: true,
 			connectable: true,
+			appInstallation: false,
+			credentialsStored: true,
 			connectionId: 7,
 			connectionState: "ACTIVE",
 		},
@@ -201,6 +203,8 @@ export const ConnectionSuspended = meta.story({
 			displayName: "GitHub",
 			connected: true,
 			connectable: true,
+			appInstallation: false,
+			credentialsStored: true,
 			connectionId: 7,
 			connectionState: "SUSPENDED",
 		},
@@ -233,6 +237,8 @@ export const ConnectionPending = meta.story({
 			displayName: "Slack",
 			connected: true,
 			connectable: true,
+			appInstallation: false,
+			credentialsStored: false,
 			connectionId: 9,
 			connectionState: "PENDING",
 		},
@@ -251,6 +257,8 @@ export const ConnectionUninstalled = meta.story({
 			displayName: "Slack",
 			connected: true,
 			connectable: true,
+			appInstallation: false,
+			credentialsStored: false,
 			connectionId: 9,
 			connectionState: "UNINSTALLED",
 		},
@@ -264,7 +272,14 @@ export const ConnectionUninstalled = meta.story({
 
 export const ScmNotConnected = meta.story({
 	args: {
-		entry: { kind: "GITHUB", displayName: "GitHub", connected: false, connectable: true },
+		entry: {
+			kind: "GITHUB",
+			displayName: "GitHub",
+			connected: false,
+			connectable: true,
+			appInstallation: false,
+			credentialsStored: false,
+		},
 		status: undefined,
 	},
 	play: async ({ canvas }) => {
@@ -275,7 +290,14 @@ export const ScmNotConnected = meta.story({
 
 export const Disconnected = meta.story({
 	args: {
-		entry: { kind: "OUTLINE", displayName: "Outline", connected: false, connectable: true },
+		entry: {
+			kind: "OUTLINE",
+			displayName: "Outline",
+			connected: false,
+			connectable: true,
+			appInstallation: false,
+			credentialsStored: false,
+		},
 		status: undefined,
 	},
 });
@@ -283,7 +305,14 @@ export const Disconnected = meta.story({
 /** This instance has not enabled Outline, so the card links to no connect page. */
 export const NotEnabled = meta.story({
 	args: {
-		entry: { kind: "OUTLINE", displayName: "Outline", connected: false, connectable: false },
+		entry: {
+			kind: "OUTLINE",
+			displayName: "Outline",
+			connected: false,
+			connectable: false,
+			appInstallation: false,
+			credentialsStored: false,
+		},
 		status: undefined,
 	},
 	play: async ({ canvas }) => {
@@ -323,6 +352,8 @@ export const UnrecognizedKind = meta.story({
 			kind: "JIRA",
 			displayName: "Jira",
 			connectable: true,
+			appInstallation: false,
+			credentialsStored: true,
 			connected: true,
 			connectionId: 9,
 			connectionState: "ACTIVE",

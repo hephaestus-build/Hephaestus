@@ -37,9 +37,6 @@ const workspace: WorkspaceListItem = {
 
 const detail: Workspace = {
 	...workspace,
-	gitlabWebhookRegistered: false,
-	hasPersonalAccessToken: false,
-	hasSlackToken: false,
 	practiceReviewEventEnabled: true,
 	practiceReviewRequestEnabled: true,
 	publicActivityEnabled: false,

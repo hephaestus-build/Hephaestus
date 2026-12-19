@@ -36,9 +36,6 @@ function mockSlackPage() {
 	const listed = workspaceListItem("intro-course");
 	const workspace = {
 		...listed,
-		gitlabWebhookRegistered: false,
-		hasPersonalAccessToken: false,
-		hasSlackToken: false,
 		publicActivityEnabled: false,
 		practiceReviewEventEnabled: false,
 		practiceReviewRequestEnabled: false,

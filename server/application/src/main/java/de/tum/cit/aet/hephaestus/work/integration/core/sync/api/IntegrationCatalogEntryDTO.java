@@ -35,6 +35,18 @@ public record IntegrationCatalogEntryDTO(
         @Schema(description = "Connection state, if connected") @Nullable
         IntegrationState connectionState,
 
+        @NonNull
+        @Schema(
+                description =
+                        "Whether the connection is an installation of the GitHub App, which GitHub manages. False without a connection")
+        Boolean appInstallation,
+
+        @NonNull
+        @Schema(
+                description =
+                        "Whether a credential is stored for the connection. An installation of the GitHub App needs none")
+        Boolean credentialsStored,
+
         @Schema(
                 description =
                         "When the stored credential was first found unreadable with the server's keys; absent while it reads")

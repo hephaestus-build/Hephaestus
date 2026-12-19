@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.integration.core.sync.api;
 
 import de.tum.cit.aet.hephaestus.connections.integration.core.connection.Connection;
+import de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.integration.core.connection.api.ConnectionAdminService;
 import de.tum.cit.aet.hephaestus.connections.integration.core.spi.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
@@ -355,6 +356,8 @@ public class SyncStatusService {
                             connectableKinds.contains(kind),
                             c == null ? null : c.getId(),
                             c == null ? null : c.getState(),
+                            c != null && c.getConfig() instanceof ConnectionConfig.GitHubAppConfig,
+                            c != null && c.getCredentialsEncrypted() != null,
                             c == null ? null : c.credentialsUnreadableSince(),
                             c == null ? null : c.getAttentionProblem());
                 })
