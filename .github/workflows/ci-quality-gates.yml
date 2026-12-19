@@ -83,13 +83,18 @@ on:
         required: false
         type: string
         default: "false"
+      verified_legs:
+        description: "The JSON list of legs that the draft run of this merge commit passed, which skip here"
+        required: false
+        type: string
+        default: "[]"
 
 permissions: {}
 
 jobs:
   quality:
     name: Server
-    if: inputs.should_skip != 'true' && (inputs.application_server_changed == 'true' || inputs.pmd_canary == 'true')
+    if: inputs.should_skip != 'true' && (inputs.application_server_changed == 'true' || inputs.pmd_canary == 'true') && !contains(inputs.verified_legs, '"Quality / Server"')
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -357,7 +362,7 @@ jobs:
 
   webapp:
     name: Webapp
-    if: inputs.should_skip != 'true' && inputs.webapp_changed == 'true'
+    if: inputs.should_skip != 'true' && inputs.webapp_changed == 'true' && !contains(inputs.verified_legs, '"Quality / Webapp"')
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -374,7 +379,7 @@ jobs:
 
   webapp-tests-1:
     name: Webapp tests (1 of 3)
-    if: inputs.should_skip != 'true' && inputs.webapp_changed == 'true'
+    if: inputs.should_skip != 'true' && inputs.webapp_changed == 'true' && !contains(inputs.verified_legs, '"Quality / Webapp tests (1 of 3)"')
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -391,7 +396,7 @@ jobs:
 
   webapp-tests-2:
     name: Webapp tests (2 of 3)
-    if: inputs.should_skip != 'true' && inputs.webapp_changed == 'true'
+    if: inputs.should_skip != 'true' && inputs.webapp_changed == 'true' && !contains(inputs.verified_legs, '"Quality / Webapp tests (2 of 3)"')
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -408,7 +413,7 @@ jobs:
 
   webapp-tests-3:
     name: Webapp tests (3 of 3)
-    if: inputs.should_skip != 'true' && inputs.webapp_changed == 'true'
+    if: inputs.should_skip != 'true' && inputs.webapp_changed == 'true' && !contains(inputs.verified_legs, '"Quality / Webapp tests (3 of 3)"')
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -428,7 +433,7 @@ jobs:
   webapp-test-report:
     name: Webapp test report
     needs: [webapp-tests-1, webapp-tests-2, webapp-tests-3]
-    if: ${{ !cancelled() && inputs.should_skip != 'true' && inputs.webapp_changed == 'true' }}
+    if: ${{ !cancelled() && inputs.should_skip != 'true' && inputs.webapp_changed == 'true' && !contains(inputs.verified_legs, '"Quality / Webapp test report"') }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -445,7 +450,7 @@ jobs:
 
   extension:
     name: Extension
-    if: inputs.should_skip != 'true' && inputs.extension_changed == 'true'
+    if: inputs.should_skip != 'true' && inputs.extension_changed == 'true' && !contains(inputs.verified_legs, '"Quality / Extension"')
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -462,7 +467,7 @@ jobs:
 
   tooling:
     name: Tooling and docs
-    if: inputs.should_skip != 'true' && inputs.tooling_changed == 'true'
+    if: inputs.should_skip != 'true' && inputs.tooling_changed == 'true' && !contains(inputs.verified_legs, '"Quality / Tooling and docs"')
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -479,7 +484,7 @@ jobs:
 
   tooling-tests-1:
     name: Tooling and docs tests (1 of 2)
-    if: inputs.should_skip != 'true' && inputs.tooling_changed == 'true'
+    if: inputs.should_skip != 'true' && inputs.tooling_changed == 'true' && !contains(inputs.verified_legs, '"Quality / Tooling and docs tests (1 of 2)"')
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -496,7 +501,7 @@ jobs:
 
   tooling-tests-2:
     name: Tooling and docs tests (2 of 2)
-    if: inputs.should_skip != 'true' && inputs.tooling_changed == 'true'
+    if: inputs.should_skip != 'true' && inputs.tooling_changed == 'true' && !contains(inputs.verified_legs, '"Quality / Tooling and docs tests (2 of 2)"')
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -530,7 +535,7 @@ jobs:
 
   clean-install:
     name: "Clean install"
-    if: inputs.should_skip != 'true' && inputs.tooling_changed == 'true'
+    if: inputs.should_skip != 'true' && inputs.tooling_changed == 'true' && !contains(inputs.verified_legs, '"Quality / Clean install"')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -560,7 +565,8 @@ jobs:
     name: Evals tests
     if: >-
       (github.event_name == 'pull_request' || github.event_name == 'merge_group') &&
-      inputs.should_skip != 'true' && inputs.evals_changed == 'true'
+      inputs.should_skip != 'true' && inputs.evals_changed == 'true' &&
+      !contains(inputs.verified_legs, '"Quality / Evals tests"')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -578,7 +584,8 @@ jobs:
     name: Android
     if: >-
       (github.event_name == 'pull_request' || github.event_name == 'merge_group') &&
-      inputs.should_skip != 'true' && inputs.android_changed == 'true'
+      inputs.should_skip != 'true' && inputs.android_changed == 'true' &&
+      !contains(inputs.verified_legs, '"Quality / Android"')
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -598,7 +605,8 @@ jobs:
     name: Swift format
     if: >-
       (github.event_name == 'pull_request' || github.event_name == 'merge_group') &&
-      inputs.should_skip != 'true' && inputs.ios_changed == 'true'
+      inputs.should_skip != 'true' && inputs.ios_changed == 'true' &&
+      !contains(inputs.verified_legs, '"Quality / Swift format"')
     runs-on: ubuntu-latest
     # The runner pulls a job container before any step can set up the Docker Hub mirror, so this names
     # Docker Hub's image on the mirror directly: docs/contributor/ci-cd.mdx § Docker Hub images.
@@ -616,7 +624,8 @@ jobs:
     name: iOS
     if: >-
       (github.event_name == 'pull_request' || github.event_name == 'merge_group') &&
-      inputs.should_skip != 'true' && inputs.ios_changed == 'true'
+      inputs.should_skip != 'true' && inputs.ios_changed == 'true' &&
+      !contains(inputs.verified_legs, '"Quality / iOS"')
     # GitHub's macOS image with support for the Xcode 27 project format.
     runs-on: xcode-27
     timeout-minutes: 30
@@ -641,7 +650,7 @@ jobs:
   # fixtures. docs/contributor/ci-cd.mdx § API compatibility.
   client-generators:
     name: "Client generators"
-    if: inputs.should_skip != 'true' && inputs.client_generators_changed == 'true'
+    if: inputs.should_skip != 'true' && inputs.client_generators_changed == 'true' && !contains(inputs.verified_legs, '"Quality / Client generators"')
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:

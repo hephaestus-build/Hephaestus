@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.reviews.agent.job;
 
 import de.tum.cit.aet.hephaestus.agentruns.AgentCapacityProperties;
 import de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics;
+import de.tum.cit.aet.hephaestus.agentruns.practices.spi.ReviewAttemptNumber;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunBand;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunHandler;
@@ -113,17 +114,14 @@ public class ReviewRunKind implements AgentRunHandler {
         };
     }
 
-    /**
-     * The claim epoch of a review attempt. A review numbers its attempts from 0, as its stored results and evidence
-     * do; its run numbers its claims from 1. This and {@link #attempt} are the one conversion between the two.
-     */
+    /** The claim epoch of a review attempt ({@link ReviewAttemptNumber}). */
     public static int epoch(int attempt) {
-        return attempt + 1;
+        return ReviewAttemptNumber.toEpoch(attempt);
     }
 
-    /** The review attempt that the claim numbered {@code epoch} runs. */
+    /** The review attempt that the claim numbered {@code epoch} runs ({@link ReviewAttemptNumber}). */
     public static int attempt(int epoch) {
-        return epoch - 1;
+        return ReviewAttemptNumber.ofEpoch(epoch);
     }
 
     /**

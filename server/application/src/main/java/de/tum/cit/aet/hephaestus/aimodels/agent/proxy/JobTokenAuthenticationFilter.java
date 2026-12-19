@@ -31,12 +31,6 @@ import org.springframework.security.web.authentication.AuthenticationFilter;
 import org.springframework.security.web.util.matcher.IpAddressMatcher;
 
 public final class JobTokenAuthenticationFilter extends AuthenticationFilter {
-    /**
-     * The body of the {@code 409} for an attempt that no longer runs. No provider sends it, so a runner that reads it
-     * knows its attempt ended rather than that a provider refused a call; {@code pi-model-failure.ts} holds the same.
-     */
-    public static final String ATTEMPT_ENDED = "This attempt no longer holds its lease.";
-
     private static final String RUNTIME_PATH = "/internal/llm/runtime/";
     private static final String TURN_PATH = "/internal/llm/turn/";
 
@@ -73,9 +67,9 @@ public final class JobTokenAuthenticationFilter extends AuthenticationFilter {
                     MDC.put(StructuredLogKeys.RUN_EPOCH, Integer.toString(caller.epoch()));
                     if (caller.caller() == ProxyAttempt.Caller.REVIEW)
                         MDC.put(StructuredLogKeys.JOB_ATTEMPT, Integer.toString(ReviewRunKind.attempt(caller.epoch())));
-                    runs.find(new AgentRunRef(caller.runId(), caller.workspaceId()))
+                    runs.facts(new AgentRunRef(caller.runId(), caller.workspaceId()))
                             .ifPresent(run -> {
-                                String subject = run.getConcurrencyKey();
+                                String subject = run.concurrencyKey();
                                 MDC.put(StructuredLogKeys.SUBJECT_KEY, subject);
                                 if (subject.startsWith("review:"))
                                     MDC.put(StructuredLogKeys.REVIEW_ID, subject.substring(7));
@@ -90,7 +84,7 @@ public final class JobTokenAuthenticationFilter extends AuthenticationFilter {
                 accounting.gatewayRefused(SandboxGatewayRefusal.ATTEMPT_ENDED);
                 response.setStatus(HttpServletResponse.SC_CONFLICT);
                 response.setContentType(MediaType.TEXT_PLAIN_VALUE);
-                response.getWriter().write(ATTEMPT_ENDED);
+                response.getWriter().write(ProxyAttempt.ATTEMPT_ENDED);
             } else {
                 accounting.gatewayRefused(
                         failure instanceof JobTokenAuthenticationProvider.ForeignSandboxAddress

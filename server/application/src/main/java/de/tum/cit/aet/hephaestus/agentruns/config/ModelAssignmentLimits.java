@@ -4,12 +4,14 @@ import java.time.Duration;
 import java.util.Locale;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
+import org.springframework.modulith.NamedInterface;
 
 /**
  * The range a workspace administrator may set a binding's per-run timeout to, and the smallest model Hephaestus works with.
  * The timeout ceiling bounds how long any single agent run may last, so anything that must outlive a run derives its
  * window from it.
  */
+@NamedInterface(name = "catalog", propagate = false)
 public final class ModelAssignmentLimits {
 
     public static final int MIN_TIMEOUT_SECONDS = 30;

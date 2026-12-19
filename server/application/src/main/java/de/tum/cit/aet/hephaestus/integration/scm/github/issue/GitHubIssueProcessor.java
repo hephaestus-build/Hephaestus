@@ -185,7 +185,7 @@ public class GitHubIssueProcessor extends BaseGitHubProcessor {
         }
 
         // Resolve related entities BEFORE the upsert
-        User author = dto.author() != null ? findOrCreateUser(dto.author(), providerId) : null;
+        User author = dto.author() != null ? findOrCreateAuthor(dto.author(), providerId) : null;
         Milestone milestone = dto.milestone() != null ? findOrCreateMilestone(dto.milestone(), repository) : null;
         IssueType issueType = null;
         if (dto.issueType() != null && repository.getOrganization() != null) {

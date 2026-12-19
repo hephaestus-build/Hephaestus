@@ -98,17 +98,18 @@ public interface IssueCommentRepository extends JpaRepository<IssueComment, Long
     Optional<IssueComment> findByNativeIdAndProviderId(Long nativeId, Long providerId);
 
     /**
-     * Leaves a note as its author's erasure does: no author and no words. It flushes first and writes only these.
+     * Leaves a note as its author's erasure does: no author, no words, and the erased-text mark, so a later write that
+     * names another author or none cannot restore the words (#6208). It flushes first and writes only these.
      *
      * @return 1 when the note still had an author or words, else 0
      */
     @WorkspaceAgnostic(
             "Blanks one shared mirror row by its ID, which the caller found and locked by its provider and the provider's ID")
     @Modifying(flushAutomatically = true)
-    @Query("""
-        UPDATE IssueComment c SET c.author = NULL, c.body = NULL
-        WHERE c.id = :id AND (c.author IS NOT NULL OR c.body IS NOT NULL)
-        """)
+    @Query(value = """
+        UPDATE issue_comment SET author_id = NULL, body = NULL, authored_text_erased = true
+        WHERE id = :id AND (author_id IS NOT NULL OR body IS NOT NULL)
+        """, nativeQuery = true)
     int withhold(@Param("id") long id);
 
     /** Locks the comment, so a compare with its stored {@code updated_at} and the write after it are atomic. */
@@ -181,6 +182,7 @@ public interface IssueCommentRepository extends JpaRepository<IssueComment, Long
         @Nullable
         Instant getUpdatedAt();
 
+        @Nullable
         String getBody();
     }
 }

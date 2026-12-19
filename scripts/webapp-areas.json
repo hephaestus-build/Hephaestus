@@ -1,0 +1,193 @@
+{
+	"accounts": {
+		"components": ["admin/login-providers", "admin/users", "auth", "settings"],
+		"hooks": [
+			"use-account-danger-zone",
+			"use-browser-assistant-setting",
+			"use-leave-workspace",
+			"use-login-navigation",
+			"use-operator-statement",
+			"use-own-support-shares",
+			"use-passkey-settings",
+			"use-personal-ai-scope",
+			"use-sign-in-providers"
+		],
+		"lib": ["passkeys"]
+	},
+	"workspaces": {
+		"components": [
+			"admin/members",
+			"admin/onboarding",
+			"admin/settings",
+			"admin/workspaces",
+			"create-workspace",
+			"onboarding",
+			"workspace"
+		],
+		"hooks": [
+			"use-get-started-state",
+			"use-member-onboarding",
+			"use-public-activity-onboarding",
+			"use-workspace-creation",
+			"use-workspace-danger-zone",
+			"use-workspace-mcp-client-grants",
+			"use-workspace-passkey-settings",
+			"use-workspace-public-activity",
+			"use-workspace-setup",
+			"use-workspace-support-resources"
+		],
+		"lib": [
+			"onboarding-links",
+			"public-activity-choice",
+			"workspace-coverage",
+			"workspace-return-to"
+		]
+	},
+	"connections": {
+		"components": ["admin/github-installations", "admin/integrations"],
+		"hooks": [
+			"use-connection-sync",
+			"use-outline-integration",
+			"use-provider-resource-repairs",
+			"use-scm-integration",
+			"use-slack-consent-history",
+			"use-slack-integration",
+			"use-sync-events",
+			"use-sync-liveness"
+		],
+		"lib": ["scm-provider", "slack-channel-reference"]
+	},
+	"work": {
+		"components": ["activity", "our-work"],
+		"hooks": ["use-activity", "use-check-ins", "use-public-person-activity"]
+	},
+	"practices": {
+		"components": [
+			"admin/catalog",
+			"admin/practice-editor",
+			"admin/practices",
+			"practice-guidance"
+		],
+		"hooks": [
+			"practice-catalog-cache",
+			"practice-guidance-cache",
+			"use-bulk-reviewer-change",
+			"use-edit-in-hephaestus",
+			"use-practice-catalog-mutations",
+			"use-practice-catalog-reset",
+			"use-practice-editor",
+			"use-practice-feedback-mode-mutations",
+			"use-practice-repository",
+			"use-practice-repository-setting",
+			"use-practice-review-settings",
+			"use-review-readiness"
+		],
+		"lib": ["practice-repository"]
+	},
+	"reviews": {
+		"components": [
+			"admin/practice-reviews",
+			"admin/practice-scans",
+			"practice-focus",
+			"practice-problems",
+			"practice-profile",
+			"practice-trace",
+			"practices-across-the-workspace",
+			"profile",
+			"review-coverage"
+		],
+		"hooks": [
+			"practice-profile-overview-scope",
+			"use-feedback-controller",
+			"use-feedback-response-write",
+			"use-own-copy-on-the-work",
+			"use-practice-group-detail",
+			"use-practice-page-feedback",
+			"use-practice-profile-overview",
+			"use-practice-profile-reviews",
+			"use-practice-review-overview",
+			"use-practice-standings",
+			"use-request-practice-review",
+			"use-result-controller",
+			"use-review-controller",
+			"use-review-lineage",
+			"use-review-scope-sources",
+			"use-review-selection",
+			"use-review-tab-counts",
+			"use-scan-report",
+			"use-scans",
+			"use-scope-record-filter"
+		]
+	},
+	"conversation": {
+		"components": ["admin/support-shares", "conversation", "support-share"],
+		"hooks": [
+			"conversation-cache",
+			"use-conversation",
+			"use-conversation-live",
+			"use-conversation-read",
+			"use-support-share"
+		],
+		"lib": [
+			"carried-pages",
+			"composer-drafts",
+			"conversation-copy",
+			"conversation-entry",
+			"conversation-messages.en",
+			"conversation-search"
+		]
+	},
+	"teams": {
+		"components": ["admin/team-projects", "admin/teams", "team-place", "team-projects", "teams"]
+	},
+	"ai-models": {
+		"components": ["admin/instance-llm", "admin/llm", "admin/usage", "admin/workspace-llm"],
+		"lib": [
+			"admin-llm-model-save",
+			"llm-api-protocol-labels",
+			"llm-form-validation",
+			"llm-pricing",
+			"llm-provider-type",
+			"llm-tool-choice-test",
+			"reasoning-effort"
+		]
+	},
+	"operations": {
+		"components": [
+			"admin/audit",
+			"admin/instance",
+			"admin/privacy",
+			"admin/product-feedback",
+			"admin/research",
+			"product-feedback",
+			"public-usage"
+		],
+		"hooks": [
+			"use-auth-audit-read",
+			"use-config-audit-read",
+			"use-my-product-feedback",
+			"use-product-feedback",
+			"use-public-usage-published",
+			"use-waiting-product-feedback"
+		],
+		"lib": ["research-release"]
+	},
+	"site": {
+		"components": ["site"],
+		"hooks": ["use-legal-content"],
+		"lib": ["legal"]
+	},
+	"base": {
+		"components": [
+			"brand",
+			"command-palette",
+			"common",
+			"figma",
+			"icons",
+			"keyboard-shortcuts",
+			"layout",
+			"practice-vocabulary",
+			"ui"
+		]
+	}
+}

@@ -72,7 +72,22 @@ class GuardTriggerTimingDatabaseTest {
                     "clears an erased resolver by setting NEW.resolved_by_id; no writer names an unchanged key column"),
             Map.entry(
                     "item_event.trg_item_event_actor_skips_erased_user",
-                    "clears an erased actor by setting NEW.actor_user_id; no writer names an unchanged key column"));
+                    "clears an erased actor by setting NEW.actor_user_id; no writer names an unchanged key column"),
+            Map.entry(
+                    "issue.trg_issue_keeps_authored_text_erased",
+                    "rewrites NEW: keeps the mark and redacts a marked row or an erased author's text"),
+            Map.entry(
+                    "milestone.trg_milestone_keeps_authored_text_erased",
+                    "rewrites NEW: keeps the mark and redacts a marked row or an erased creator's text"),
+            Map.entry(
+                    "issue_comment.trg_issue_comment_keeps_authored_text_erased",
+                    "rewrites NEW: keeps the mark and redacts a marked row or an erased author's text"),
+            Map.entry(
+                    "pull_request_review.trg_pull_request_review_keeps_authored_text_erased",
+                    "rewrites NEW: keeps the mark and redacts a marked row or an erased author's text and GitLab ID"),
+            Map.entry(
+                    "pull_request_review_comment.trg_pull_request_review_comment_keeps_authored_text_erased",
+                    "rewrites NEW: keeps the mark and redacts a marked row or an erased author's text"));
 
     /** BEFORE (2) ROW (1) triggers that fire on UPDATE (16), on parent tables; a partition repeats its parent's. */
     private static final String BEFORE_UPDATE_ROW_TRIGGERS = """

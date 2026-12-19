@@ -986,6 +986,16 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
     }
 
     @Test
+    void shouldStoreNoRowForAnErasedPersonWhomTheMirrorNeverHeldWhenAMemberEventNamesThem() {
+        erase(LATE);
+
+        reportAccess(LATE, COURSE_ID, "DEVELOPER", 30);
+
+        assertThat(users.findByNativeIdAndProviderId(LATE, Objects.requireNonNull(gitLab.getId())))
+                .isEmpty();
+    }
+
+    @Test
     void shouldNeitherCountNorKeepAGroupMembershipTheDatabaseRefusedForAnErasure() {
         answer(
                 "GetGroupMembers " + COURSE,

@@ -14,6 +14,7 @@
  * `preview.meta`, `meta.story` and `extend` take. It follows the module constants and stories that a
  * story names or spreads.
  */
+import { existsSync } from "node:fs";
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 
@@ -22,7 +23,8 @@ import { parseSync } from "vite-plus";
 import { asRecord, asString, isRecord } from "./lib/json.ts";
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "..");
-const COMPONENT_TREES = ["webapp/src/components", "extension/src/components"];
+const AREAS = "webapp/src/areas";
+const COMPONENT_TREES = ["webapp/src/components", "extension/src/components", AREAS];
 
 export const STATES = ["loading", "error", "empty"] as const;
 export type State = (typeof STATES)[number];
@@ -665,6 +667,10 @@ async function storyStates(storyFile: string, program: Program): Promise<Readonl
 }
 
 async function componentFiles(root: string, tree: string): Promise<string[]> {
+	// The first area creates this tree. Every other tree must exist.
+	if (tree === AREAS && !existsSync(path.join(root, AREAS))) {
+		return [];
+	}
 	const entries = await readdir(path.join(root, tree), {
 		recursive: true,
 		withFileTypes: true,

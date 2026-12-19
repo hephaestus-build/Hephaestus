@@ -20,6 +20,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -118,7 +119,7 @@ public class ReviewAttemptsContentSource implements ContentSource {
         var candidates = jobs.recent(workspaceId, now.minus(LOOKBACK_DAYS, ChronoUnit.DAYS), PageRequest.of(0, 201));
         var read = candidates.stream().limit(200).toList();
         // Every run's assignments in one read; each work item's conversation permission once, however many runs it had.
-        var retainedByJob = assignments.retained(
+        var runs = assignments.retained(
                 workspaceId,
                 read.stream()
                         .map(job -> new ReviewAssignmentQuery.RetainedRun(
@@ -134,8 +135,11 @@ public class ReviewAttemptsContentSource implements ContentSource {
         // says so, so another developer's runs are not counted here.
         boolean attributionComplete = true;
         for (var job : read) {
+            UUID jobId = job.id();
+            // A team review's run is nobody's own attempt, so it is neither listed nor missing.
+            if (runs.teamJobs().contains(jobId)) continue;
             var asked = job.input().assignments();
-            var retained = retainedByJob.getOrDefault(job.id(), List.of());
+            var retained = runs.byJob().getOrDefault(jobId, List.of());
             if (retained.isEmpty() || (!asked.isEmpty() && retained.size() != asked.size())) {
                 attributionComplete = false;
                 continue;
@@ -156,7 +160,7 @@ public class ReviewAttemptsContentSource implements ContentSource {
             var item = pinned.get().item();
             var row = rows.addObject()
                     .put("reviewId", job.reviewId().toString())
-                    .put("jobId", job.id().toString())
+                    .put("jobId", jobId.toString())
                     .put("status", job.status().name())
                     .put("attempt", job.attempt())
                     .put("processingStatus", job.processingStatus().name())

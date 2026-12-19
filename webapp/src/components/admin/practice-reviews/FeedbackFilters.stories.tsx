@@ -1,11 +1,17 @@
+import { useState } from "react";
 import { expect, fn, screen, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import type { FacetSource } from "@/components/common/FacetMultiSelect";
+import { Button } from "@/components/ui/button";
 import { withStandardPage } from "@/stories/decorators";
 import { StatefulPatch } from "@/stories/stateful";
 
-import { clearedFeedbackFacets, FeedbackFilters } from "./FeedbackFilters";
+import {
+	clearedFeedbackFacets,
+	FeedbackFilters,
+	type FeedbackFiltersProps,
+} from "./FeedbackFilters";
 import { practiceGroups, workspacePractices } from "./fixtures";
 import { practiceFacetOptions } from "./ResultFilters";
 import { clearedScope } from "./review-scope";
@@ -102,7 +108,7 @@ export const ExactlyOneMatch = meta.story({
 
 export const ReportsAChosenDelivery = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
-		await userEvent.click(canvas.getByRole("button", { name: "Delivery" }));
+		await userEvent.click(canvas.getByRole("combobox", { name: "Delivery" }));
 		const listbox = await screen.findByRole("listbox", { name: "Delivery options" });
 		await userEvent.click(await within(listbox).findByRole("option", { name: /^Delivered/u }));
 		await expect(args.onPatch).toHaveBeenCalledWith({ state: ["DELIVERED"] });
@@ -124,7 +130,7 @@ export const Mobile = meta.story({
 
 export const ReportsAChosenPractice = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
-		await userEvent.click(canvas.getByRole("button", { name: "Practice" }));
+		await userEvent.click(canvas.getByRole("combobox", { name: "Practice" }));
 		const listbox = await screen.findByRole("listbox", { name: "Practice options" });
 		await userEvent.click(
 			await within(listbox).findByRole("option", { name: /Thin controllers/u }),
@@ -154,14 +160,52 @@ export const APracticeOnAPhone = meta.story({
 export const WhileThePracticesLoad = meta.story({
 	args: { practices: { options: [], loading: true, isError: false } },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("button", { name: "Practice" })).toBeDisabled();
+		await expect(canvas.getByRole("combobox", { name: "Practice" })).toBeDisabled();
 	},
+});
+
+/** The toolbar with its practices still on their way, and a button that lets them arrive. */
+function ArrivingPractices(props: FeedbackFiltersProps) {
+	const [loading, setLoading] = useState(true);
+	return (
+		<>
+			<FeedbackFilters
+				{...props}
+				practices={loading ? { options: [], loading: true, isError: false } : props.practices}
+			/>
+			<Button onClick={() => setLoading(false)}>Load the practices</Button>
+		</>
+	);
+}
+
+/** The practices arrive while the reader is already at the toolbar, so no control may move. */
+export const ThePracticesArrive = meta.story({
+	parameters: { chromatic: { disableSnapshot: true } },
+	render: (args) => <ArrivingPractices {...args} />,
+	play: async ({ canvas, userEvent }) => {
+		const load = canvas.getByRole("button", { name: "Load the practices" });
+		const controls = [...canvas.getAllByRole("combobox"), ...canvas.getAllByRole("button")];
+		const places = () =>
+			controls.map((control) => {
+				const { left, top, width, height } = control.getBoundingClientRect();
+				return { control: control.textContent, left, top, width, height };
+			});
+		const before = places();
+		await userEvent.click(load);
+		await canvas.findByRole("switch", { name: /\(\d+ hidden\)$/u });
+		await expect(places()).toEqual(before);
+	},
+});
+
+/** On a phone the row wraps, and the practices still push nothing onto another line. */
+export const ThePracticesArriveOnAPhone = ThePracticesArrive.extend({
+	globals: { viewport: { value: "reflow" } },
 });
 
 export const ThePracticesCouldNotBeLoaded = meta.story({
 	args: { practices: { options: [], loading: false, isError: true } },
 	play: async ({ canvas, userEvent }) => {
-		await userEvent.click(canvas.getByRole("button", { name: "Practice" }));
+		await userEvent.click(canvas.getByRole("combobox", { name: "Practice" }));
 		await screen.findByText("We could not load practices");
 	},
 });
@@ -215,7 +259,7 @@ export const SortIsNotAFilter = meta.story({
 export const ReportsAChosenGroup = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
 		const group = STORY_GROUPS.options[0];
-		await userEvent.click(canvas.getByRole("button", { name: "Group" }));
+		await userEvent.click(canvas.getByRole("combobox", { name: "Group" }));
 		const listbox = await screen.findByRole("listbox", { name: "Group options" });
 		await userEvent.click(
 			await within(listbox).findByRole("option", { name: new RegExp(group?.label ?? "", "u") }),
@@ -226,7 +270,7 @@ export const ReportsAChosenGroup = meta.story({
 
 export const SharedDestinations = meta.story({
 	play: async ({ canvas, userEvent }) => {
-		await userEvent.click(canvas.getByRole("button", { name: "Destination" }));
+		await userEvent.click(canvas.getByRole("combobox", { name: "Destination" }));
 		const options = within(await screen.findByRole("listbox", { name: "Destination options" }));
 		await options.findByRole("option", { name: /On the work/u });
 		options.getByRole("option", { name: /On the practice page/u });
@@ -236,11 +280,11 @@ export const SharedDestinations = meta.story({
 
 export const EveryFacetInOneRow = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
-		canvas.getByRole("button", { name: "Delivery" });
-		canvas.getByRole("button", { name: "Destination" });
+		canvas.getByRole("combobox", { name: "Delivery" });
+		canvas.getByRole("combobox", { name: "Destination" });
 		canvas.getByRole("combobox", { name: /Sort/u });
 		await expect(canvas.queryByRole("button", { name: /More filters/u })).toBeNull();
-		await userEvent.click(canvas.getByRole("button", { name: "Why withheld" }));
+		await userEvent.click(canvas.getByRole("combobox", { name: "Why withheld" }));
 		const listbox = await screen.findByRole("listbox", { name: "Why withheld options" });
 		await userEvent.click(await within(listbox).findByRole("option", { name: /Housekeeping/u }));
 		await expect(args.onPatch).toHaveBeenCalledWith({ withheldFamily: ["HOUSEKEEPING"] });

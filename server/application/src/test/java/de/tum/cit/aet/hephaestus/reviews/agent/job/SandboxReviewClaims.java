@@ -6,8 +6,10 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelAdmission;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelBudgets;
 import de.tum.cit.aet.hephaestus.agentruns.usage.LlmBudgetBlockReason;
+import de.tum.cit.aet.hephaestus.aimodels.agent.config.RunModelPortFixtures;
 import de.tum.cit.aet.hephaestus.aimodels.agent.proxy.LlmCallPermitsTestFixtures;
 import de.tum.cit.aet.hephaestus.aimodels.agent.proxy.LlmCallPools;
 import de.tum.cit.aet.hephaestus.mentor.agent.job.ReviewCompositionContinuation;
@@ -26,7 +28,7 @@ import tools.jackson.databind.json.JsonMapper;
 public final class SandboxReviewClaims {
     private SandboxReviewClaims() {}
 
-    /** @param policy whether the developer allows AI reviews, and the binding that the claim checks the model against */
+    /** @param policy whether the developer allows AI reviews, and the route that the claim checks the model against */
     public static ReviewJobClaimService claimService(ApplicationContext context, ReviewMemberAiPolicy policy) {
         var budgets = mock(RunModelBudgets.class);
         when(budgets.verdict(anyLong(), any())).thenReturn(LlmBudgetBlockReason.NONE);
@@ -39,7 +41,7 @@ public final class SandboxReviewClaims {
                 context.getBean(JsonMapper.class),
                 context.getBean(ReviewStart.class),
                 budgets,
-                null,
+                RunModelPortFixtures.keepingFrozenModels(context.getBean(RunModelAdmission.class)),
                 context.getBean(ReviewJobTelemetry.class),
                 poolAdmission(context, calls),
                 context.getBean(AgentRuns.class),

@@ -2,7 +2,10 @@ package de.tum.cit.aet.hephaestus.reviews.agent.job;
 
 import de.tum.cit.aet.hephaestus.agentruns.integration.core.spi.UsagePricingState;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunHold;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.ReviewCallUsage;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUsage;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewRuntimeRepository.CompositionClaim;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewQueueJob;
@@ -20,6 +23,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -44,8 +48,17 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class ReviewRuntimeQueryAdapter implements ReviewRuntimeQuery {
+    /** PostgreSQL's order of UUIDs, which is the order of their text. {@link UUID#compareTo} compares signed halves. */
+    private static final Comparator<ReviewUsageAttempt> BY_JOB_AND_ATTEMPT = Comparator.comparing(
+                    (ReviewUsageAttempt attempt) -> attempt.jobId().toString())
+            .thenComparingInt(ReviewUsageAttempt::attempt);
+
+    /** Zero at the scale of the ledger's costs. */
+    private static final BigDecimal NO_COST = new BigDecimal("0.000000");
+
     private final ReviewJobRepository jobs;
     private final ReviewRuntimeRepository runtime;
+    private final RunModelUsage modelUsage;
     private final ReviewTimingFactsQuery timingFacts;
 
     @Override
@@ -78,14 +91,58 @@ public class ReviewRuntimeQueryAdapter implements ReviewRuntimeQuery {
 
     @Override
     public ReviewUsageSnapshot usage(long workspaceId, UUID reviewId) {
-        return summarizeUsage(runtime.usage(workspaceId, reviewId));
+        return summarizeUsage(attempts(workspaceId, Set.of(reviewId)).getOrDefault(reviewId, List.of()));
     }
 
     @Override
     public Map<UUID, ReviewUsageSnapshot> usageByReview(long workspaceId, Set<UUID> reviewIds) {
         if (reviewIds.isEmpty()) return Map.of();
-        return runtime.usageByReview(workspaceId, reviewIds).entrySet().stream()
+        return attempts(workspaceId, reviewIds).entrySet().stream()
                 .collect(Collectors.toUnmodifiableMap(Map.Entry::getKey, entry -> summarizeUsage(entry.getValue())));
+    }
+
+    /**
+     * Each review's attempts with their model calls, and the last claim of its composition run also without a call. The
+     * claims are read before the ledger: a call that commits between the two reads is then counted, and no attempt is
+     * missing or listed twice. When a newer claim starts in between, the older one can stay as an attempt without calls.
+     */
+    private Map<UUID, List<ReviewUsageAttempt>> attempts(long workspaceId, Set<UUID> reviewIds) {
+        var claims = runtime.compositionClaims(workspaceId, reviewIds.toArray(UUID[]::new));
+        var called = modelUsage.reviewUsage(workspaceId, reviewIds);
+        var calledClaims = called.stream()
+                .map(usage -> new CompositionClaim(usage.reviewId(), usage.sourceId(), usage.sourceAttempt()))
+                .collect(Collectors.toSet());
+        Map<UUID, List<ReviewUsageAttempt>> attempts = new HashMap<>();
+        for (var usage : called)
+            attempts.computeIfAbsent(usage.reviewId(), ignored -> new ArrayList<>())
+                    .add(attempt(usage));
+        for (var claim : claims) {
+            if (calledClaims.contains(claim)) continue;
+            attempts.computeIfAbsent(claim.reviewId(), ignored -> new ArrayList<>())
+                    .add(withoutCalls(claim));
+        }
+        attempts.values().forEach(list -> list.sort(BY_JOB_AND_ATTEMPT));
+        return attempts;
+    }
+
+    private static ReviewUsageAttempt attempt(ReviewCallUsage usage) {
+        return new ReviewUsageAttempt(
+                usage.sourceId(),
+                usage.sourceAttempt(),
+                usage.calls(),
+                usage.inputTokens(),
+                usage.outputTokens(),
+                usage.reasoningTokens(),
+                usage.cacheReadTokens(),
+                usage.cacheWriteTokens(),
+                usage.costUsd(),
+                usage.pricingState(),
+                usage.includesUpperBound());
+    }
+
+    private static ReviewUsageAttempt withoutCalls(CompositionClaim claim) {
+        return new ReviewUsageAttempt(
+                claim.jobId(), claim.attempt(), 0, 0, 0, 0, 0, 0, NO_COST, UsagePricingState.NO_CHARGE, false);
     }
 
     private static ReviewUsageSnapshot summarizeUsage(List<ReviewUsageAttempt> attempts) {

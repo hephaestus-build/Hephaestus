@@ -78,4 +78,22 @@ class FeedbackStopReasonSidesTest {
     void shouldShowThePersonOnlyTheReasonsTheyCanActOn() {
         assertThat(FeedbackStopReason.PERSON_ACTIONABLE).containsExactlyInAnyOrderElementsOf(SHOWN);
     }
+
+    /** A new reason fails here until it is listed here or in {@link FeedbackStopReason#READ_AS_NOT_SENT_AGAIN}. */
+    @Test
+    void shouldMakeEveryReasonChooseWhetherItSaysWhatAPersonAnsweredOrSet() {
+        String shared = """
+                VOLUME_CAPPED CONVERSATION_EXPIRED DELIVERY_UNCONFIRMED ITEM_GONE ITEM_NOT_VISIBLE ITEM_CLOSED
+                ITEM_MERGED ITEM_STATE_INELIGIBLE ISSUE_SNAPSHOT_CHANGED PUBLIC_SUBJECT_INELIGIBLE
+                EMPTY_AFTER_SANITIZE INSTANCE_SILENCED FEEDBACK_OFF FEEDBACK_ON_REQUEST WORKSPACE_DISABLED
+                WORKSPACE_DELIVERY_PAUSED STALE_ROLLOUT_REVISION OUTSIDE_CURRENT_SCOPE APPROVAL_STALE
+                PRACTICE_REQUIRES_APPROVAL APPROVAL_RETIRED WORK_COPY_OFF BACKFILL_QUIET RESULT_MARKED_INCORRECT
+                REVIEWED_VERSION_CHANGED SOURCE_BRANCH_MISSING REVIEW_CANCELLED EVIDENCE_NOT_PERMITTED
+                NO_EVIDENCE UNCORROBORATED PUBLIC_HISTORY_CHANGED PUBLIC_DELIVERY_UNRESOLVED STEP_LIMIT
+                NOT_COMPOSED NOT_SENT_AGAIN DEADLINE_PASSED RESTORE_HELD LINEAGE_CLOSED
+                """;
+        assertThat(EnumSet.complementOf(EnumSet.copyOf(FeedbackStopReason.READ_AS_NOT_SENT_AGAIN)))
+                .extracting(FeedbackStopReason::name)
+                .containsExactlyInAnyOrder(shared.strip().split("\\s+"));
+    }
 }

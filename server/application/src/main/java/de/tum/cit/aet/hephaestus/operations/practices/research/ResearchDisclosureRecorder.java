@@ -63,13 +63,14 @@ class ResearchDisclosureRecorder {
             Instant windowTo,
             Instant useUntil,
             String contentSha256,
-            ResearchDataset.Counts counts) {}
+            ResearchDatasetAssembler.ReceiptCounts receiptCounts) {}
 
     /**
      * The authorisation cut. The participants' account rows are share-locked first, as every consent
      * write and purge locks them, so a withdrawal either committed before this read and refuses the
      * release, or waits until the receipt has committed and becomes a downstream removal. Each
-     * participant's current grant must be the very decision the snapshot read, not merely another yes.
+     * participant's current grant must be the very decision the snapshot read, not merely another yes. The file
+     * relies on no other person's grant: see {@link ReviewSubjectScope}.
      *
      * <p>The participants are then counted under the same locks, so the floor (ADR 0141 decision 2) holds for the
      * dataset that is released: a withdrawal that commits first refuses the release.
@@ -103,11 +104,11 @@ class ResearchDisclosureRecorder {
                 .createdByAccountId(adminId)
                 .createdAt(now)
                 .contentSha256(release.contentSha256())
-                .participantCount(release.counts().participants())
-                .resultCount(release.counts().results())
-                .problemCount(release.counts().problems())
-                .feedbackCount(release.counts().feedback())
-                .feedbackExcludedCount(release.counts().feedbackExcludedIncompleteBasis())
+                .participantCount(release.receiptCounts().participants())
+                .resultCount(release.receiptCounts().results())
+                .problemCount(release.receiptCounts().problems())
+                .feedbackCount(release.receiptCounts().feedback())
+                .feedbackExcludedCount(release.receiptCounts().feedbackExcluded())
                 .useUntil(release.useUntil())
                 .build());
         List<ResearchDisclosureSubject> rows = new ArrayList<>();
@@ -120,14 +121,7 @@ class ResearchDisclosureRecorder {
         subjects.saveAll(rows);
         subjects.flush();
         boolean audited = audit.recordRelease(
-                adminId,
-                release.workspaceId(),
-                release.datasetId(),
-                ResearchDataset.VERSION,
-                new ResearchDisclosureAudit.Counts(
-                        release.counts().participants(),
-                        release.counts().results(),
-                        release.counts().feedback()));
+                adminId, release.workspaceId(), release.datasetId(), ResearchDataset.VERSION, research.minPeople());
         if (!audited) {
             throw new ResponseStatusException(
                     HttpStatus.SERVICE_UNAVAILABLE, "The release could not be audited. Nothing was released.");
@@ -265,7 +259,7 @@ class ResearchDisclosureRecorder {
         if (recorded != requested.size()) {
             throw outstandingOnly();
         }
-        requireAudited(audit.recordRemoval(adminId, disclosure.getWorkspaceId(), datasetId, requested.size(), null));
+        requireAudited(audit.recordRemoval(adminId, disclosure.getWorkspaceId(), datasetId, null));
         journal.record(
                 PrivacyJournalKind.RESEARCH_REMOVAL_RECORDED,
                 Map.of(
@@ -287,7 +281,7 @@ class ResearchDisclosureRecorder {
         ResearchDisclosure disclosure = openForUpdate(datasetId);
         disclosure.close(closure, now);
         int removed = subjects.deleteForDisclosure(disclosure.getWorkspaceId(), datasetId);
-        requireAudited(audit.recordRemoval(adminId, disclosure.getWorkspaceId(), datasetId, removed, closure.name()));
+        requireAudited(audit.recordRemoval(adminId, disclosure.getWorkspaceId(), datasetId, closure.name()));
         if (removed > 0) {
             journal.record(
                     PrivacyJournalKind.RESEARCH_MAPPING_ERASED,

@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabUserLookup;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.graphql.GitLabPageInfo;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.issuecomment.GitLabIssueCommentProcessor;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.pullrequestreview.GitLabReviewReconciler;
+import de.tum.cit.aet.hephaestus.integration.scm.gitlab.pullrequestreview.RefusedReviewRetry;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.pullrequestreviewthread.GitLabPullRequestReviewThreadProcessor;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.user.GitLabUserService;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.workspace.GitLabProjectAdmission;
@@ -130,6 +131,12 @@ public class GitLabDiscussionSyncService {
 
     public record Sync(int notes, Outcome outcome) {}
 
+    /**
+     * Syncs all discussions as the read {@code read} admits it.
+     *
+     * @throws RefusedReviewRetry.Failed after the whole read, if the second attempt of a discussion failed. The other
+     *     discussions are stored, and the merge request's row records the missing notes.
+     */
     public Sync syncDiscussionsForMergeRequest(
             Long scopeId, Repository repository, int mrIid, PullRequest pr, GitLabProjectAdmission.ProjectRead read) {
         String projectPath = repository.getNameWithOwner();
@@ -150,9 +157,9 @@ public class GitLabDiscussionSyncService {
                     resolutions.add(resolution);
                 }
                 try {
-                    var stored = admission.write(
+                    var stored = RefusedReviewRetry.run(() -> admission.write(
                             read,
-                            () -> processDiscussion(discussionNode, pr, repository, provider, providerId, scopeId));
+                            () -> processDiscussion(discussionNode, pr, repository, provider, providerId, scopeId)));
                     if (stored.isEmpty()) {
                         notes.outcome = Outcome.NOT_ADMITTED;
                         continue;
@@ -171,6 +178,7 @@ public class GitLabDiscussionSyncService {
                             e.getClass().getSimpleName());
                     totals[2]++;
                     notes.refused = true;
+                    if (e instanceof RefusedReviewRetry.Failed failed) notes.retryFailed = failed;
                 }
             }
         });
@@ -219,6 +227,7 @@ public class GitLabDiscussionSyncService {
         }
 
         if (!recorded) return new Sync(totalSynced, Outcome.NOT_ADMITTED);
+        if (notes.retryFailed != null) throw notes.retryFailed;
         return new Sync(totalSynced, whole ? Outcome.forNotes(unstored) : outcome);
     }
 
@@ -360,6 +369,7 @@ public class GitLabDiscussionSyncService {
         private Outcome outcome = Outcome.WHOLE;
         private boolean internal;
         private boolean refused;
+        private RefusedReviewRetry.@Nullable Failed retryFailed;
 
         void observe(Map<String, Object> discussion) {
             if (!(discussion.get("notes") instanceof Map<?, ?> notes)
@@ -855,7 +865,7 @@ public class GitLabDiscussionSyncService {
         GitLabUserLookup author = userLookup((Map<String, Object>) noteNode.get("author"));
         return author == null || issueCommentProcessor.isErased(author, providerId)
                 ? null
-                : issueCommentProcessor.findOrCreateUser(author, providerId);
+                : issueCommentProcessor.findOrCreateAuthor(author, providerId);
     }
 
     private static @Nullable GitLabUserLookup userLookup(@Nullable Map<String, Object> user) {

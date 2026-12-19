@@ -473,9 +473,6 @@ de.tum.cit.aet.hephaestus.aimodels.agent.proxy.LlmProxyController -> de.tum.cit.
 # Mentor has no interface with mentor.agent.context.WorkspaceContextBuilder yet.
 de.tum.cit.aet.hephaestus.reviews.agent.handler.DefaultReviewExecutionHandler -> de.tum.cit.aet.hephaestus.mentor.agent.context.WorkspaceContextBuilder x3
 
-# Mentor has no interface with mentor.agent.conversation.turn.TurnRunsAdapter yet.
-de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.ConversationSandboxRevocations -> de.tum.cit.aet.hephaestus.mentor.agent.conversation.turn.TurnRunsAdapter x2
-
 # Mentor has no interface with mentor.practices.advice.AdviceRedaction yet.
 de.tum.cit.aet.hephaestus.reviews.practices.adapter.DerivedResultEraser -> de.tum.cit.aet.hephaestus.mentor.practices.advice.AdviceRedaction x3
 de.tum.cit.aet.hephaestus.reviews.practices.result.ResultRetentionService -> de.tum.cit.aet.hephaestus.mentor.practices.advice.AdviceRedaction x3
@@ -575,14 +572,6 @@ de.tum.cit.aet.hephaestus.reviews.agent.handler.DefaultReviewExecutionHandler ->
 
 # Work has no interface with work.agent.context.EvidenceCollectionException yet.
 de.tum.cit.aet.hephaestus.reviews.agent.job.PreparationFailure -> de.tum.cit.aet.hephaestus.work.agent.context.EvidenceCollectionException x1
-
-# Work has no interface with work.agent.context.PreparedEvidence yet.
-de.tum.cit.aet.hephaestus.agentruns.context.CapturedSourceFingerprints -> de.tum.cit.aet.hephaestus.work.agent.context.PreparedEvidence x5
-de.tum.cit.aet.hephaestus.agentruns.context.JobFolderIndexBuilder -> de.tum.cit.aet.hephaestus.work.agent.context.PreparedEvidence x2
-de.tum.cit.aet.hephaestus.mentor.agent.context.WorkspaceContextBuilder -> de.tum.cit.aet.hephaestus.work.agent.context.PreparedEvidence x1
-de.tum.cit.aet.hephaestus.mentor.agent.job.ReviewCompositionContinuation -> de.tum.cit.aet.hephaestus.work.agent.context.PreparedEvidence x2
-de.tum.cit.aet.hephaestus.reviews.agent.context.JobEvidenceFiles -> de.tum.cit.aet.hephaestus.work.agent.context.PreparedEvidence x15
-de.tum.cit.aet.hephaestus.reviews.agent.handler.DefaultReviewExecutionHandler -> de.tum.cit.aet.hephaestus.work.agent.context.PreparedEvidence x6
 
 # Work has no interface with work.integration.core.fabric.EvidenceSpool yet.
 de.tum.cit.aet.hephaestus.integration.scm.domain.workdir.GitTreeSnapshots -> de.tum.cit.aet.hephaestus.work.integration.core.fabric.EvidenceSpool x5

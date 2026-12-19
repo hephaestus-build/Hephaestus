@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.reviews.agent.adapter;
 
-import de.tum.cit.aet.hephaestus.agentruns.adapter.EvidenceFolderLease;
 import de.tum.cit.aet.hephaestus.agentruns.context.HistoryCopy;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCopyRecorder;
+import de.tum.cit.aet.hephaestus.reviews.agent.context.EvidenceFolderLease;
 import de.tum.cit.aet.hephaestus.reviews.agent.handler.spi.ReviewSourceNotReadyException;
 import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewRunKind;

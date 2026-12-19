@@ -4,7 +4,6 @@
 
 # AI Models has no port for the rows behind aimodels.agent.usage.LlmUsageEventRepository yet.
 de.tum.cit.aet.hephaestus.mentor.agent.conversation.turn.ConversationTurnCompletion -> de.tum.cit.aet.hephaestus.aimodels.agent.usage.LlmUsageEventRepository x4
-de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewAttemptOutputs -> de.tum.cit.aet.hephaestus.aimodels.agent.usage.LlmUsageEventRepository x4
 
 # Connections has no port for the rows behind connections.integration.core.connection.ConnectionRepository yet.
 de.tum.cit.aet.hephaestus.integration.core.webhook.ProviderEventReceiver -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionRepository x5

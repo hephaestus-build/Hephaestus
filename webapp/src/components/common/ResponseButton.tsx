@@ -1,7 +1,7 @@
 import type { ComponentProps } from "react";
 
 import type { BadgeVariant } from "@/components/common/status-def";
-import { Button } from "@/components/ui/button";
+import { ToggleGroupItem } from "@/components/ui/toggle-group";
 
 export type ResponseTone = "positive" | "negative" | "neutral";
 
@@ -26,15 +26,14 @@ const PRESSED_TONE = {
 	positive: "success",
 	negative: "destructive",
 	neutral: "neutral",
-} as const satisfies Record<ResponseTone, ComponentProps<typeof Button>["pressedTone"]>;
+} as const satisfies Record<ResponseTone, ComponentProps<typeof ToggleGroupItem>["pressedTone"]>;
 
 export interface ResponseButtonProps extends Omit<
-	ComponentProps<typeof Button>,
-	"variant" | "pressedTone" | "aria-pressed"
+	ComponentProps<typeof ToggleGroupItem>,
+	"variant" | "pressedTone"
 > {
+	/** The tone that the response wears once the group's value holds it. */
 	tone: ResponseTone;
-	/** Whether this is the response the reader chose; a pressed button wears its tone. */
-	pressed: boolean;
 	/**
 	 * A response that should not compete with the action beside it: no border or ground at rest and
 	 * muted until hovered, as `variant="quiet"` draws it. Pressed, it wears its tone all the same.
@@ -42,12 +41,11 @@ export interface ResponseButtonProps extends Omit<
 	quiet?: boolean;
 }
 
-export function ResponseButton({ tone, pressed, quiet = false, ...props }: ResponseButtonProps) {
+/** One response of a `ToggleGroup`, whose value says which one the reader chose. */
+export function ResponseButton({ tone, quiet = false, ...props }: ResponseButtonProps) {
 	return (
-		<Button
-			type="button"
-			variant={quiet ? "quiet" : "outline"}
-			aria-pressed={pressed}
+		<ToggleGroupItem
+			variant={quiet ? "quiet" : "button"}
 			pressedTone={PRESSED_TONE[tone]}
 			{...props}
 		/>

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, test } from "node:test";
@@ -167,7 +167,10 @@ for argument; do case "$argument" in syft-json=*) printf '%s' '${JSON.stringify(
 		);
 		await writeFile(
 			path.join(bin, "grype"),
-			`#!/bin/sh\nif [ "$1" = db ]; then printf '[]'; else printf '{"matches":[]}'; fi\n`,
+			`#!/bin/sh
+printf '%s %s\\n' "$GRYPE_DB_VALIDATE_AGE" "$GRYPE_DB_MAX_ALLOWED_BUILT_AGE" >> '${directory}/age'
+if [ "$1" = db ]; then printf '[]'; else printf '{"matches":[]}'; fi
+`,
 			{
 				mode: 0o755,
 			},
@@ -182,23 +185,39 @@ exit 3
 `,
 			{ mode: 0o755 },
 		);
-		const child = spawnSync(
-			process.execPath,
-			[
-				"--input-type=module",
-				"-e",
-				`
+		const scan = (age: Record<string, string>) =>
+			spawnSync(
+				process.execPath,
+				[
+					"--input-type=module",
+					"-e",
+					`
 import { scanAll } from ${JSON.stringify(new URL("lib/image-scan.ts", import.meta.url).href)};
 await scanAll([{ image: "server", reference: "registry.example/server:main", repository: "registry.example/server" }], ${JSON.stringify(directory)}, { annotate: false });
 `,
-			],
-			{ encoding: "utf8", env: { ...process.env, PATH: `${bin}:${process.env.PATH ?? ""}` } },
-		);
+				],
+				{
+					encoding: "utf8",
+					env: {
+						...process.env,
+						GRYPE_DB_VALIDATE_AGE: undefined,
+						...age,
+						PATH: `${bin}:${process.env.PATH ?? ""}`,
+					},
+				},
+			);
+		const child = scan({});
 		assert.notEqual(child.status, 0);
 		assert.match(child.stderr, /native identity acquisition failed/u);
 		assert.match(child.stderr, /produced no result/u);
 		assert.equal(await readFile(path.join(directory, "invocations"), "utf8"), "x");
 		assert.match(await readFile(path.join(directory, "arguments"), "utf8"), /--no-annotations/u);
+		// The 48-hour bound holds unless the setup installed the pinned snapshot, whose age nothing checks.
+		const age = path.join(directory, "age");
+		assert.equal(await readFile(age, "utf8"), "true 48h\n".repeat(2));
+		await rm(age);
+		scan({ GRYPE_DB_VALIDATE_AGE: "false" });
+		assert.equal(await readFile(age, "utf8"), "false 48h\n".repeat(2));
 	},
 );
 

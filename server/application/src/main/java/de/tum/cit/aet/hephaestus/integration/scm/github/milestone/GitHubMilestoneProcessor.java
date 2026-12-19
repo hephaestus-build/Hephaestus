@@ -181,7 +181,7 @@ public class GitHubMilestoneProcessor {
 
         // Set creator if provided
         if (creatorDto != null) {
-            User creator = findOrCreateUser(creatorDto, Objects.requireNonNull(context.providerId()));
+            User creator = findOrCreateCreator(creatorDto, Objects.requireNonNull(context.providerId()));
             milestone.setCreator(creator);
         }
 
@@ -278,7 +278,7 @@ public class GitHubMilestoneProcessor {
     }
 
     @Nullable
-    private User findOrCreateUser(GitHubUserDTO dto, Long providerId) {
-        return gitHubUserProcessor.findOrCreate(dto, providerId);
+    private User findOrCreateCreator(GitHubUserDTO dto, Long providerId) {
+        return gitHubUserProcessor.findOrCreateAuthor(dto, providerId);
     }
 }

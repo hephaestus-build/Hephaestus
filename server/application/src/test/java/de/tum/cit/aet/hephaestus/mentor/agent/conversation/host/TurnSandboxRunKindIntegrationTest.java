@@ -46,6 +46,7 @@ import de.tum.cit.aet.hephaestus.core.exception.GlobalControllerAdvice;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.mentor.agent.conversation.turn.ConversationSandboxRevoker;
 import de.tum.cit.aet.hephaestus.mentor.agent.conversation.turn.ConversationTurnCompletion;
 import de.tum.cit.aet.hephaestus.mentor.agent.conversation.turn.ConversationTurnStarter;
 import de.tum.cit.aet.hephaestus.mentor.agent.conversation.turn.ConversationTurnStarts;
@@ -800,6 +801,50 @@ class TurnSandboxRunKindIntegrationTest extends AbstractWorkspaceIntegrationTest
         assertThatThrownBy(() -> held.write(run, true, turn -> turn.turnId())).isInstanceOf(StaleRunException.class);
     }
 
+    /** A change that nobody wrapped in a transaction still revokes: the listener has a fallback. */
+    @Test
+    void shouldRevokeTheSandboxWhenAnAccessChangeIsAnnouncedWithoutATransaction() {
+        ask("Question");
+        SandboxRun run = claim();
+
+        beans.publishEvent(new ConversationLedgerEvents.ContextChanged(workspace.getId()));
+
+        assertThat(sandboxes.hasLive(workspace.getId(), run.sandbox().subjectKey()))
+                .isFalse();
+    }
+
+    @Test
+    void shouldKeepTheSandboxWhenTheAccessChangeRollsBack() {
+        ask("Question");
+        SandboxRun run = claim();
+
+        transactions.executeWithoutResult(status -> {
+            beans.publishEvent(new ConversationLedgerEvents.ContextChanged(workspace.getId()));
+            beans.publishEvent(new ConversationLedgerEvents.ScopeChanged(workspace.getId(), developerAccountId));
+            status.setRollbackOnly();
+        });
+
+        assertThat(sandboxes.hasLive(workspace.getId(), run.sandbox().subjectKey()))
+                .isTrue();
+    }
+
+    /** Only the sandboxes of the developer whose history went away lose their credentials. */
+    @Test
+    void shouldRevokeTheSandboxOfTheDeveloperWhoseHistoryIsRemoved() {
+        ask("Question");
+        SandboxRun run = claim();
+
+        transactions.executeWithoutResult(status -> beans.publishEvent(
+                new ConversationLedgerEvents.ScopeChanged(workspace.getId(), developerAccountId + 1_000_000)));
+        assertThat(sandboxes.hasLive(workspace.getId(), run.sandbox().subjectKey()))
+                .isTrue();
+
+        transactions.executeWithoutResult(status ->
+                beans.publishEvent(new ConversationLedgerEvents.ScopeChanged(workspace.getId(), developerAccountId)));
+        assertThat(sandboxes.hasLive(workspace.getId(), run.sandbox().subjectKey()))
+                .isFalse();
+    }
+
     /**
      * A developer's AI-choice change reaches the sandboxes of their workspaces through the application's own listeners,
      * entered through the account directory.
@@ -823,9 +868,9 @@ class TurnSandboxRunKindIntegrationTest extends AbstractWorkspaceIntegrationTest
         ask("Question");
         SandboxRun run = claim();
         var review = sandboxes.ensure(workspace.getId(), "review:" + UUID.randomUUID(), AgentSandboxKind.REVIEW);
-        var revocations = beans.getBean(ConversationSandboxRevocations.class);
+        var revoker = beans.getBean(ConversationSandboxRevoker.class);
         transactions.executeWithoutResult(
-                status -> revocations.contextChanged(new ConversationLedgerEvents.ContextChanged(workspace.getId())));
+                status -> revoker.contextChanged(new ConversationLedgerEvents.ContextChanged(workspace.getId())));
         assertThat(sandboxes.hasLive(workspace.getId(), run.sandbox().subjectKey()))
                 .isFalse();
         assertThat(sandboxes.hasLive(workspace.getId(), review.subjectKey())).isTrue();
@@ -915,7 +960,7 @@ class TurnSandboxRunKindIntegrationTest extends AbstractWorkspaceIntegrationTest
                     Thread.currentThread().interrupt();
                     throw new IllegalStateException(interrupted);
                 }
-                beans.getBean(ConversationSandboxRevocations.class)
+                beans.getBean(ConversationSandboxRevoker.class)
                         .contextChanged(new ConversationLedgerEvents.ContextChanged(workspace.getId()));
                 return future;
             }));

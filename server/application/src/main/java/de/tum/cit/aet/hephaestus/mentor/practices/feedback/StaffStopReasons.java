@@ -2,28 +2,13 @@ package de.tum.cit.aet.hephaestus.mentor.practices.feedback;
 
 import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.workspaces.practices.spi.FeedbackDestination;
-import java.util.EnumSet;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
 
-/**
- * The stop reasons as staff read them (ADR 0125 decision 1). What a person answered or set for themselves is private, so
- * those reasons read as one with reasons that no person caused. A narrower group would still say that the person
- * answered or changed a setting.
- */
+/** The stop reasons as staff read them: {@link FeedbackStopReason#READ_AS_NOT_SENT_AGAIN} says why they are grouped. */
 final class StaffStopReasons {
 
-    static final Set<FeedbackStopReason> NOT_SENT_AGAIN = Set.copyOf(EnumSet.of(
-            FeedbackStopReason.REACTED_DISAGREE,
-            FeedbackStopReason.REACTED_NOT_APPLICABLE,
-            FeedbackStopReason.NOTHING_NEW,
-            FeedbackStopReason.REPEATS_DELIVERED_NOTE,
-            FeedbackStopReason.COMPOSER_WITHHELD,
-            FeedbackStopReason.NO_AI,
-            FeedbackStopReason.DELIVERY_OFF,
-            FeedbackStopReason.PERSON_SUPPRESSED,
-            FeedbackStopReason.RECIPIENT_UNAVAILABLE,
-            FeedbackStopReason.CONSENT_WITHHELD));
+    static final Set<FeedbackStopReason> NOT_SENT_AGAIN = FeedbackStopReason.READ_AS_NOT_SENT_AGAIN;
 
     /** {@link #NOT_SENT_AGAIN} as an SQL list, for the reads that filter and count by the reason that staff read. */
     static final String NOT_SENT_AGAIN_SQL = "'REACTED_DISAGREE','REACTED_NOT_APPLICABLE','NOTHING_NEW',"
@@ -48,6 +33,6 @@ final class StaffStopReasons {
     }
 
     static @Nullable FeedbackStopReason shown(@Nullable FeedbackStopReason stored) {
-        return folded(stored) ? FeedbackStopReason.NOT_SENT_AGAIN : stored;
+        return stored == null ? null : stored.withoutPrivateCause();
     }
 }

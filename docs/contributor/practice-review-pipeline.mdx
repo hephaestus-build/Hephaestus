@@ -464,11 +464,12 @@ A staff read replaces it with a reason that also has other causes:
 
 | Stored | Staff read | Where |
 | --- | --- | --- |
-| The feedback reasons in `StaffStopReasons` | `NOT_SENT_AGAIN` | Feedback lists, filters, counts and detail |
+| The feedback reasons in `FeedbackStopReason.READ_AS_NOT_SENT_AGAIN` | `NOT_SENT_AGAIN` | Feedback lists, filters, counts and detail |
 | `CONSENT_WITHHELD` of a practice | `ROLE_UNAVAILABLE` | Reviews, coverage, item traces, trials and scan reports |
 | `MEMBER_AI_DECLINED` of an event | `NO_ACTIVE_PRACTICE` | Item traces and review events |
 | `MEMBER_AI_DECLINED` of a job | The message of a missing model | Review detail |
 
+A research dataset uses the first two rows too ([ADR 0141](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0141-research-datasets-build-on-the-research-module.md#amendment-of-2026-12-19-a-dataset-shows-no-disagreement)).
 Detail that occurs only with some of these reasons is left out: the checks, the send and the provider error.
 Add a new private reason to the mapping in the change that adds the reason.
 

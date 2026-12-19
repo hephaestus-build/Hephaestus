@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.agentruns.runtime;
 import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
 import java.time.Duration;
 import java.util.regex.Pattern;
+import org.springframework.modulith.NamedInterface;
 
 /**
  * Shared constants for the Pi sandbox workspace ABI documented at
@@ -10,6 +11,7 @@ import java.util.regex.Pattern;
  * they are the wire contract between the server-side workspace materialiser and the in-container
  * runner.
  */
+@NamedInterface(name = "sandbox", propagate = false)
 public final class SandboxLayout {
 
     private SandboxLayout() {}

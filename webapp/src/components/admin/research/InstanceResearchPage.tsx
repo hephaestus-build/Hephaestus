@@ -461,20 +461,7 @@ function ReleaseReceipt({ receipt }: { receipt: ResearchReleaseReceipt }) {
 				<dt className="text-muted-foreground">Use allowed through</dt>
 				<dd>{lastDayBefore(receipt.useUntil)} (UTC)</dd>
 				<dt className="text-muted-foreground">Participants</dt>
-				<dd className="tabular-nums">{receipt.counts.participants}</dd>
-				<dt className="text-muted-foreground">Observations, problems, feedback</dt>
-				<dd className="tabular-nums">
-					{receipt.counts.results}, {receipt.counts.problems}, {receipt.counts.feedback}
-				</dd>
-				{receipt.counts.feedbackExcludedIncompleteBasis > 0 && (
-					<>
-						<dt className="text-muted-foreground">Feedback left out</dt>
-						<dd className="tabular-nums">
-							{receipt.counts.feedbackExcludedIncompleteBasis}, because their support fell outside
-							the export
-						</dd>
-					</>
-				)}
+				<dd>{receipt.minimumParticipants} or more</dd>
 			</dl>
 		</section>
 	);

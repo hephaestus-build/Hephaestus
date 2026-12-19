@@ -1,11 +1,13 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 
 import { AxeBuilder } from "@axe-core/playwright";
 import type { Locator, Page } from "@playwright/test";
+import { z } from "zod";
 
 import { expect, test as base } from "./fixtures";
 import { asFirstVisit, asReturningReader } from "./screenshots/first-visit.ts";
 import { settled } from "./screenshots/settled.ts";
+import { E2E_API_URL } from "./urls.ts";
 
 /**
  * The integrated half of the accessibility evaluation in
@@ -20,7 +22,10 @@ import { settled } from "./screenshots/settled.ts";
 
 interface Surface {
 	name: string;
-	path: string;
+	/** The address, or how to make one for a page that opens something short-lived. */
+	path: string | (() => Promise<string>);
+	/** The page that says so when nothing is at the address. Every other surface must be a page that exists. */
+	missing?: boolean;
 }
 
 const PUBLIC: Surface[] = [
@@ -34,7 +39,7 @@ const PUBLIC: Surface[] = [
 	{ name: "Public workspace activity", path: "/w/e2e-public?range=all" },
 	{ name: "Sign-in problem", path: "/auth/error" },
 	{ name: "Unsubscribe", path: "/unsubscribe" },
-	{ name: "Not found", path: "/no-such-page" },
+	{ name: "Not found", path: "/no-such-page", missing: true },
 ];
 
 const SIGNED_IN: Surface[] = [
@@ -46,7 +51,14 @@ const SIGNED_IN: Surface[] = [
 	{ name: "Practice profile", path: "/w/e2e/practice-profile" },
 	{ name: "Activity", path: "/w/e2e/activity" },
 	{ name: "Workspace activity", path: "/w/e2e/workspace-activity" },
+	{ name: "Practices across the workspace", path: "/w/e2e/practices-across-the-workspace" },
 	{ name: "Teams", path: "/w/e2e/teams" },
+	{
+		name: "Project reviews",
+		path: "/w/e2e/team-projects/e2e0c0a0-0000-4000-8000-000000000010/reviews",
+	},
+	{ name: "Join a team project", path: "/join/e2e#e2e-fixture-join-link-not-a-secret-00000000" },
+	{ name: "Connect an editor", path: pairingPath },
 	{ name: "Ask Hephaestus", path: "/w/e2e/conversation" },
 	{ name: "Onboarding", path: "/w/e2e/onboarding" },
 	{ name: "Members", path: "/w/e2e/admin/members" },
@@ -72,7 +84,6 @@ const SIGNED_IN: Surface[] = [
 	{ name: "Instance overview", path: "/admin" },
 	{ name: "Instance users", path: "/admin/users" },
 	{ name: "Instance workspaces", path: "/admin/workspaces" },
-	{ name: "View as user", path: "/admin/workspaces/e2e/users" },
 	{ name: "Instance audit log", path: "/admin/audit" },
 	{ name: "Practice catalog", path: "/admin/catalog" },
 	{ name: "Instance AI models", path: "/admin/models" },
@@ -88,6 +99,9 @@ const MAX_TAB_STOPS = 400;
 
 // Every page names itself ahead of the product; the fallback is the product's name alone.
 const PAGE_TITLE = /^.+ · Hephaestus$/u;
+
+// An address that leads nowhere shows a page with a title of its own, which passes every other check here.
+const MISSING_PAGE = "We could not find this page";
 
 const AXE_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"];
 
@@ -120,9 +134,37 @@ const firstVisitTest = base.extend({
 	},
 });
 
+/**
+ * A pairing request lives five minutes, so the page gets a new one from the endpoint that the Figma plugin calls. The
+ * endpoint refuses a session cookie, so the call does not go through the signed-in browser context.
+ */
+async function pairingPath(): Promise<string> {
+	const response = await fetch(`${E2E_API_URL}/host/pairings`, {
+		method: "POST",
+		headers: { "Content-Type": "application/json" },
+		body: JSON.stringify({
+			clientKind: "FIGMA_PLUGIN",
+			deviceLabel: "Figma, accessibility check",
+			codeChallenge: createHash("sha256").update(randomUUID()).digest("base64url"),
+			codeChallengeMethod: "S256",
+		}),
+	});
+	expect(response.status).toBe(201);
+	const { pairingId } = z.object({ pairingId: z.uuid() }).parse(await response.json());
+	return `/pair?request=${pairingId}`;
+}
+
 async function open(page: Page, path: string) {
 	await page.goto(path);
 	await loaded(page);
+}
+
+async function openSurface(page: Page, { path }: Surface) {
+	await open(page, typeof path === "string" ? path : await path());
+}
+
+async function expectAddressExists(page: Page, { missing = false }: Surface) {
+	await expect(page.getByRole("heading", { name: MISSING_PAGE })).toHaveCount(missing ? 1 : 0);
 }
 
 /**
@@ -201,8 +243,11 @@ for (const [group, test, surfaces] of [
 				// A Tab walk, two scans and two reflow widths: more than the suite's default minute when
 				// the server is busy.
 				test.setTimeout(120_000);
-				await open(page, surface.path);
+				await openSurface(page, surface);
 
+				await test.step("the address leads to its page", async () => {
+					await expectAddressExists(page, surface);
+				});
 				await test.step("the page has a title of its own", async () => {
 					await expect(page).toHaveTitle(PAGE_TITLE);
 				});

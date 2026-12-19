@@ -42,6 +42,19 @@ It does not require that each change is judged against advisories that were publ
 5. **Renovate proposes the bump on its weekly schedule, as its own pull request, with no release-age wait.** It proposes only a new digest of the same tag. The tag is Trivy's database schema and moves with the Trivy version.
 6. **Exceptions do not change.** They keep a statement and at most 90 days for each entry.
 
+## Amendment of 2026-12-19: the snapshot also pins Grype's database
+
+The Java runtime scan of the server image reads Grype's database, which first still moved.
+A new Java runtime advisory could thus fail a merge group.
+The same file now pins one archive of that database as its URL with the SHA-256.
+Grype refuses an archive with another checksum.
+Decisions 2 to 6 apply to both databases.
+One bump pull request moves both, so the images are judged once.
+A scan of the pinned archive does not check its age. The release and the daily rescan keep the 48-hour bound.
+
+Anchore publishes a list of the newest archive only, and still serves archives of earlier months.
+No registry holds them, so Renovate reads that list through a custom datasource.
+
 ## Consequences
 
 - Good: an advisory that is published during the week cannot evict a correct change from the merge queue.
@@ -52,11 +65,11 @@ It does not require that each change is judged against advisories that were publ
 - Bad: the 7-day bound of ADR 0174 rarely applies. A change does not see an advisory that is newer than its snapshot, and the bump that brings it in judges the whole tree. Thus, an advisory puts no pressure on other changes before the bump merges.
 - Bad: if nobody completes a bump pull request, the snapshot gets older, and pull requests check against older advisories. The daily rescan and the release still use the newest database. The daily rescan fails when the snapshot is 14 days old, and `scheduled-failures.yml` opens an issue for the maintainers.
 - Bad: the bump pull request is the most expensive pull request of the week: it builds and scans every image.
-- Bad: the Grype database that the server image's Java runtime scan reads still moves. A new Java runtime advisory can still fail a merge group.
 
 ## Confirmation
 
 - `scripts/download-trivy-db.test.ts` checks that a pinned read fetches exactly the committed digest, refuses another registry or a malformed digest, and refuses a freshness bound. It also checks that the daily rescan fails on a snapshot that is 14 days old.
+- `scripts/setup-release-security-tools.test.ts` checks that a pinned read imports exactly the committed Grype archive and refuses one without a checksum.
 - `scripts/ci-image-database.test.ts` checks that a pull request and a merge group read the pinned snapshot, that a release candidate, a push and a dispatch read the newest database, and that a change to the pin judges the whole tree.
 - `scripts/ci-image-set.test.ts` evaluates the workflow's filters and conditions for a change to the pin alone: the pull request and the merge group build every image on both platforms.
 - `scripts/ci-contract-merge-queue.test.ts` runs the status gate: it fails when a run that must build images for a new snapshot skipped them.
@@ -67,8 +80,7 @@ It does not require that each change is judged against advisories that were publ
 
 - A bump pull request stays open for more than 14 days.
 - The Version PR or the daily rescan finds a finding that a pull request introduced, twice in one quarter.
-- A Java runtime advisory evicts a merge group.
-- Upstream stops keeping old digests pullable.
+- Upstream stops keeping old digests or old Grype archives available.
 
 ## Sources
 

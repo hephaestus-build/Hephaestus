@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.agentruns.gateway;
 
 import de.tum.cit.aet.hephaestus.agentruns.AgentCapacityProperties;
+import de.tum.cit.aet.hephaestus.agentruns.practices.spi.EndedRunInputs;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunNotifications;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.SandboxProperties;
@@ -8,7 +9,6 @@ import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxKind;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxes;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnAgentRuntime;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnBackgroundWork;
-import de.tum.cit.aet.hephaestus.reviews.agent.context.ReviewAttemptCustody;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Duration;
 import java.util.List;
@@ -40,7 +40,7 @@ class SandboxDispatchConfiguration {
             List<SandboxRunKind> kinds,
             SandboxProperties sandbox,
             AgentCapacityProperties capacity,
-            ReviewAttemptCustody custody,
+            EndedRunInputs inputs,
             RunAdmission admission,
             MeterRegistry meters) {
         return new SandboxDispatcher(
@@ -54,7 +54,7 @@ class SandboxDispatchConfiguration {
                         1,
                         AgentSandboxKind.CONVERSATION,
                         capacity.turns() == null ? Integer.MAX_VALUE : capacity.turns()),
-                custody,
+                inputs,
                 admission,
                 meters);
     }

@@ -236,7 +236,7 @@ export const OptionsLoadingKeepsPersistedTargetsNeutral = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Repository 101")).toBeVisible();
 		await expect(canvas.queryByText("Source unavailable")).not.toBeInTheDocument();
-		await expect(canvas.getByRole("button", { name: /^Choose repositories/u })).toBeDisabled();
+		await expect(canvas.getByRole("combobox", { name: "Choose repositories" })).toBeDisabled();
 	},
 });
 
@@ -317,8 +317,8 @@ export const NarrowingAppliesAfterOnePreview = meta.story({
 		await expect(canvas.getByRole("radiogroup", { name: "People" })).toHaveAccessibleDescription(
 			/Only eligible human members can be selected/u,
 		);
-		await expect(canvas.getByRole("button", { name: /^Choose repositories/u })).toBeVisible();
-		await expect(canvas.getByRole("button", { name: /^Choose people/u })).toBeVisible();
+		await expect(canvas.getByRole("combobox", { name: "Choose repositories" })).toBeVisible();
+		await expect(canvas.getByRole("combobox", { name: "Choose people" })).toBeVisible();
 		await expect(
 			canvas.getByText(/With no repositories selected, Hephaestus reviews no repository work/u),
 		).toBeVisible();

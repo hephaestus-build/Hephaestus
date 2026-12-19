@@ -284,7 +284,9 @@ public class FeedbackCompositionService {
                         .orElse(null);
         var readCopies = new ArrayList<HistoryCopy>();
         if (said != null)
-            said.entries().stream().map(entry -> copies.of(entry.feedback())).forEach(readCopies::add);
+            said.entries().stream()
+                    .map(entry -> copies.of(entry.feedback().custody()))
+                    .forEach(readCopies::add);
         retained.stream()
                 .map(entry -> new HistoryCopy(
                         entry.copyAuthorityComplete(),

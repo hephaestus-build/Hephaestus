@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.integration.scm.privacy;
 
-import de.tum.cit.aet.hephaestus.connections.integration.core.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.JdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataContributor;
@@ -59,7 +58,6 @@ public class ScmPersonDataCatalog implements PersonDataCatalog {
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper mapper;
     private final ErasedNamespaces namespaces;
-    private final IdentityProviderLookup providers;
 
     @Override
     public List<PersonDataContributor> contributors() {
@@ -166,7 +164,10 @@ public class ScmPersonDataCatalog implements PersonDataCatalog {
                         "id",
                         "",
                         0),
-                new JdbcPersonDataStore(
+                // The item text stores mark each row they redact. The mark never clears, and the database gives a
+                // marked row the same redaction on every later write (#6208). Each redaction is idempotent, so it runs
+                // again on a later pass of a request, and the restricted-identity sweep runs it on a racing write.
+                new StillMatchingJdbcPersonDataStore(
                         jdbc,
                         mapper,
                         "milestone",
@@ -174,9 +175,10 @@ public class ScmPersonDataCatalog implements PersonDataCatalog {
                         "t.creator_id = ANY(:users)",
                         "id,created_at,updated_at,closed_at,due_on,html_url,number,state,title,creator_id,repository_id,description,closed_issues_count,open_issues_count,last_sync_at,native_id,provider_id",
                         "id",
-                        "creator_id=NULL,title='Erased work',description=NULL,html_url=NULL",
-                        250),
-                new JdbcPersonDataStore(
+                        "creator_id=NULL,title='Erased work',description=NULL,html_url=NULL,authored_text_erased=TRUE",
+                        250,
+                        true),
+                new StillMatchingJdbcPersonDataStore(
                         jdbc,
                         mapper,
                         "issue_comment",
@@ -184,11 +186,28 @@ public class ScmPersonDataCatalog implements PersonDataCatalog {
                         "t.author_id = ANY(:users)",
                         "id,created_at,updated_at,author_association,html_url,author_id,issue_id,body,native_id,provider_id",
                         "id",
-                        "author_id=NULL,body=NULL",
-                        200),
-                new PullRequestReviewPersonDataStore(jdbc, mapper, providers),
+                        "author_id=NULL,body=NULL,authored_text_erased=TRUE",
+                        200,
+                        true),
+                // GitLab has no review object, so its sync derives a review's native_id from the reviewer's GitLab user
+                // ID. The review trigger therefore also gives a GitLab review the ID -id when this redaction marks it:
+                // sync IDs are never negative, and the primary key is unique, so the new ID derives from no one and
+                // collides with nothing (#6209). A GitHub review keeps the ID that GitHub issued. The trigger owns the
+                // rule because it reads identity_provider, which the integration core owns.
+                new StillMatchingJdbcPersonDataStore(
+                        jdbc,
+                        mapper,
+                        "pull_request_review",
+                        "pull_request_review",
+                        "t.author_id = ANY(:users)",
+                        "id,commit_id,html_url,is_dismissed,state,submitted_at,author_id,pull_request_id,body,created_at,"
+                                + "updated_at,author_can_push_to_repository,native_id,provider_id",
+                        "id",
+                        "author_id=NULL,body=NULL,authored_text_erased=TRUE",
+                        200,
+                        true),
                 // diff_hunk stays: it is the repository code that the comment points at, not the commenter's words.
-                new JdbcPersonDataStore(
+                new StillMatchingJdbcPersonDataStore(
                         jdbc,
                         mapper,
                         "pull_request_review_comment",
@@ -196,9 +215,10 @@ public class ScmPersonDataCatalog implements PersonDataCatalog {
                         "t.author_id = ANY(:users)",
                         "id,created_at,updated_at,author_association,commit_id,html_url,line,original_commit_id,original_line,original_start_line,path,start_line,author_id,pull_request_id,review_id,thread_id,in_reply_to_id,body,diff_hunk,outdated,native_id,provider_id,side,start_side",
                         "id",
-                        "author_id=NULL,body=NULL",
-                        200),
-                new JdbcPersonDataStore(
+                        "author_id=NULL,body=NULL,authored_text_erased=TRUE",
+                        200,
+                        true),
+                new StillMatchingJdbcPersonDataStore(
                         jdbc,
                         mapper,
                         "issue",
@@ -206,8 +226,9 @@ public class ScmPersonDataCatalog implements PersonDataCatalog {
                         "t.author_id = ANY(:users)",
                         "issue_type,id,created_at,updated_at,closed_at,comments_count,html_url,is_locked,number,state,title,additions,changed_files,commits,deletions,is_draft,is_merged,merged_at,author_id,milestone_id,repository_id,merged_by_id,last_sync_at,state_reason,body,parent_issue_id,sub_issues_total,sub_issues_completed,sub_issues_percent_completed,issue_type_id,merge_state_status,mergeable,review_decision,head_ref_name,head_ref_oid,base_ref_name,base_ref_oid,native_id,provider_id,merge_commit_sha,deleted_at,head_check_sha,head_check_state,reviewers_observed_at,head_check_observed_at,discussions_observed_at",
                         "id",
-                        "author_id=NULL,body=NULL,title='Erased work',html_url=NULL",
-                        250),
+                        "author_id=NULL,body=NULL,title='Erased work',html_url=NULL,authored_text_erased=TRUE",
+                        250,
+                        true),
                 new StillMatchingJdbcPersonDataStore(
                         jdbc,
                         mapper,

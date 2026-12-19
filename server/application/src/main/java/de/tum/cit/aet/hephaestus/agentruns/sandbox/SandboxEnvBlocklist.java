@@ -6,12 +6,14 @@ import java.util.Locale;
 import java.util.Set;
 import java.util.TreeSet;
 import org.jspecify.annotations.Nullable;
+import org.springframework.modulith.NamedInterface;
 
 /**
  * Blocklist of env-var names callers must not inject into a sandbox: library injection,
  * code-execution-via-tooling, proxy hijacking, credential exfiltration. Used by the practice review
  * sandbox. Matching folds ASCII case only.
  */
+@NamedInterface(name = "sandbox", propagate = false)
 public final class SandboxEnvBlocklist {
 
     static final Set<String> BLOCKED_NAMES;

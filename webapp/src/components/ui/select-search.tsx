@@ -1,0 +1,112 @@
+import {
+	SelectClear as SelectClearPrimitive,
+	SelectEmpty as SelectEmptyPrimitive,
+	SelectInput as SelectInputPrimitive,
+	SelectList as SelectListPrimitive,
+} from "@ui-sdk/react/select";
+import { SearchIcon, XIcon } from "lucide-react";
+import type * as React from "react";
+
+import { cn } from "cn";
+
+import type { AccessibleNameProps } from "@/components/ui/accessible-name";
+import { buttonVariants } from "@/components/ui/button";
+
+// The parts a searchable, clearable `Select` adds. They live apart from `select.tsx`, so a route
+// with only a plain `Select` does not load them (webapp/AGENTS.md § Routing, the bundle budget).
+
+/** Only a string: UI SDK also takes a function of the part's state, which no caller needs. */
+type Styled<P> = Omit<P, "className"> & { className?: string };
+
+/**
+ * The search field at the top of a select's list, with the list it filters, its empty message and a
+ * Clear beside the trigger. Opening the list focuses the field, and closing empties it.
+ *
+ * **Use it** for a select with more options than a reader scans at a glance, like a filter of
+ * practices or repositories, and with `multiple` for a filter that takes several.
+ * **Not for** a few options: use `Select` alone. Not for free text that need not match an option:
+ * use `Combobox`.
+ *
+ * Do: put `SelectClear` beside the trigger, where Tab reaches it. Don't: put a control inside the
+ * list: Tab from the field closes the list.
+ *
+ * [APG select-only combobox](https://www.w3.org/WAI/ARIA/apg/patterns/combobox/examples/combobox-select-only/) · [UI SDK](https://ui-sdk.dev/docs/components/select)
+ */
+function SelectInput({
+	className,
+	...props
+}: Styled<React.ComponentProps<typeof SelectInputPrimitive>>) {
+	return (
+		<div className="relative mx-1 mt-1">
+			<SearchIcon
+				aria-hidden
+				className="pointer-events-none absolute top-1/2 left-2 size-4 -translate-y-1/2 text-muted-foreground opacity-50"
+			/>
+			<SelectInputPrimitive
+				className={cn(
+					"h-8 w-full min-w-0 rounded-lg border border-border bg-input/30 pr-2 pl-7.5 text-sm outline-hidden disabled:cursor-not-allowed disabled:opacity-50",
+					className,
+				)}
+				{...props}
+			/>
+		</div>
+	);
+}
+
+type SelectListProps = Omit<
+	Styled<React.ComponentProps<typeof SelectListPrimitive>>,
+	"aria-label" | "aria-labelledby"
+> &
+	AccessibleNameProps;
+
+/**
+ * The listbox under a `SelectInput`, which scrolls while the search field stays in view. UI SDK hides
+ * the items the search does not match.
+ */
+function SelectList({ className, ...props }: SelectListProps) {
+	return (
+		<SelectListPrimitive
+			className={cn(
+				"max-h-72 scroll-py-1 overflow-x-hidden overflow-y-auto p-1 outline-none",
+				className,
+			)}
+			{...props}
+		/>
+	);
+}
+
+/** Shows a message while the search matches nothing. */
+function SelectEmpty({
+	className,
+	...props
+}: Styled<React.ComponentProps<typeof SelectEmptyPrimitive>>) {
+	return (
+		<SelectEmptyPrimitive
+			className={cn("py-6 text-center text-sm text-muted-foreground empty:hidden", className)}
+			{...props}
+		/>
+	);
+}
+
+type SelectClearProps = Omit<
+	Styled<React.ComponentProps<typeof SelectClearPrimitive>>,
+	"aria-label" | "aria-labelledby"
+> &
+	AccessibleNameProps;
+
+/**
+ * Selects nothing and returns focus to the trigger. It sits beside the trigger, where Tab reaches it:
+ * Tab from inside the list closes the list. Shown while something is selected. An X by default.
+ */
+function SelectClear({ className, children, ...props }: SelectClearProps) {
+	return (
+		<SelectClearPrimitive
+			className={cn(buttonVariants({ variant: "ghost", size: "icon-sm" }), className)}
+			{...props}
+		>
+			{children ?? <XIcon aria-hidden />}
+		</SelectClearPrimitive>
+	);
+}
+
+export { SelectClear, SelectEmpty, SelectInput, SelectList };

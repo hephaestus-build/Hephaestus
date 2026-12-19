@@ -20,7 +20,6 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.agentruns.catalog.LlmApiProtocol;
 import de.tum.cit.aet.hephaestus.agentruns.context.AttemptFolderBusyException;
-import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxGatewaySessions;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRun;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRunKind;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunAuthority;
@@ -28,12 +27,12 @@ import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.run.StaleRunException;
-import de.tum.cit.aet.hephaestus.agentruns.sandbox.SandboxWorkspaceManager;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxKind;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxes;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.spi.SandboxSpec;
 import de.tum.cit.aet.hephaestus.aimodels.agent.config.ConfigSnapshot;
 import de.tum.cit.aet.hephaestus.aimodels.agent.config.FrozenModel;
+import de.tum.cit.aet.hephaestus.aimodels.agent.config.RunModelPortFixtures;
 import de.tum.cit.aet.hephaestus.core.authority.AuthorityBoundary;
 import de.tum.cit.aet.hephaestus.core.authority.AuthorityRefusal;
 import de.tum.cit.aet.hephaestus.core.authority.AuthorityRefusedException;
@@ -109,7 +108,7 @@ class ReviewSandboxRunsTest extends BaseUnitTest {
                 mock(JobEvidenceFiles.class),
                 new SandboxGatewaySessions(),
                 mock(TransactionTemplate.class),
-                mapper,
+                RunModelPortFixtures.frozenModels(mapper),
                 results,
                 reviewRuns,
                 mock(AgentRuns.class),
@@ -148,7 +147,8 @@ class ReviewSandboxRunsTest extends BaseUnitTest {
                 runs,
                 mock(AttemptCopyReceipts.class),
                 measurements,
-                authority);
+                authority,
+                RunModelPortFixtures.frozenModels(new JsonMapper()));
 
         assertThatThrownBy(() -> runtime.context(run)).isSameAs(refused);
         verify(authority).endRefused(fence, refused);
@@ -230,12 +230,13 @@ class ReviewSandboxRunsTest extends BaseUnitTest {
                         mock(JobEvidenceFiles.class),
                         sessions,
                         transactions,
-                        mapper,
+                        RunModelPortFixtures.frozenModels(mapper),
                         results,
                         reviewRuns,
                         runs,
                         preparationLocks()),
-                mock(AgentRunAuthority.class));
+                mock(AgentRunAuthority.class),
+                RunModelPortFixtures.frozenModels(new JsonMapper()));
         var sandbox = new AgentSandboxes.LiveSandbox(
                 UUID.randomUUID(), 7, "review:" + UUID.randomUUID(), AgentSandboxKind.REVIEW);
         var run = new SandboxRun(sandbox, fence, AgentRunKind.REVIEW, 0);
@@ -322,12 +323,13 @@ class ReviewSandboxRunsTest extends BaseUnitTest {
                         mock(JobEvidenceFiles.class),
                         gatewaySessions,
                         transactions,
-                        mapper,
+                        RunModelPortFixtures.frozenModels(mapper),
                         results,
                         reviewRuns,
                         runs,
                         preparationLocks()),
-                mock(AgentRunAuthority.class));
+                mock(AgentRunAuthority.class),
+                RunModelPortFixtures.frozenModels(new JsonMapper()));
         var sandbox = new AgentSandboxes.LiveSandbox(
                 UUID.randomUUID(), 7, ReviewRunKind.subject(job.getReviewId()), AgentSandboxKind.REVIEW);
         var run = new SandboxRun(sandbox, fence, AgentRunKind.REVIEW, 0);
@@ -415,12 +417,13 @@ class ReviewSandboxRunsTest extends BaseUnitTest {
                         mock(JobEvidenceFiles.class),
                         gatewaySessions,
                         transactions,
-                        mapper,
+                        RunModelPortFixtures.frozenModels(mapper),
                         attemptResults,
                         reviewRuns,
                         runs,
                         preparationLocks()),
-                mock(AgentRunAuthority.class));
+                mock(AgentRunAuthority.class),
+                RunModelPortFixtures.frozenModels(new JsonMapper()));
         var sandbox = new AgentSandboxes.LiveSandbox(
                 UUID.randomUUID(), 7, ReviewRunKind.subject(job.getReviewId()), AgentSandboxKind.REVIEW);
         var run = new SandboxRun(sandbox, fence, AgentRunKind.REVIEW, 0);
@@ -464,7 +467,8 @@ class ReviewSandboxRunsTest extends BaseUnitTest {
                 mock(AgentRuns.class),
                 mock(AttemptCopyReceipts.class),
                 mock(ReviewAttemptMeasurements.class),
-                mock(AgentRunAuthority.class));
+                mock(AgentRunAuthority.class),
+                RunModelPortFixtures.frozenModels(new JsonMapper()));
         var sandbox = new AgentSandboxes.LiveSandbox(
                 UUID.randomUUID(), 7, ReviewRunKind.subject(job.getReviewId()), AgentSandboxKind.REVIEW);
         var run = new SandboxRun(sandbox, fence, AgentRunKind.REVIEW, 0);
@@ -513,7 +517,8 @@ class ReviewSandboxRunsTest extends BaseUnitTest {
                 runs,
                 receipts,
                 mock(ReviewAttemptMeasurements.class),
-                mock(AgentRunAuthority.class));
+                mock(AgentRunAuthority.class),
+                RunModelPortFixtures.frozenModels(new JsonMapper()));
         var run = new SandboxRun(
                 new AgentSandboxes.LiveSandbox(
                         UUID.randomUUID(), 7, "review:" + UUID.randomUUID(), AgentSandboxKind.REVIEW),

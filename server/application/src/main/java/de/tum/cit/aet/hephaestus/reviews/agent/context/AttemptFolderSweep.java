@@ -6,7 +6,6 @@ import static de.tum.cit.aet.hephaestus.reviews.agent.context.EvidenceFolders.de
 import static de.tum.cit.aet.hephaestus.reviews.agent.context.EvidenceFolders.directory;
 import static de.tum.cit.aet.hephaestus.reviews.agent.context.JobEvidenceFiles.TRACE_RETENTION;
 
-import de.tum.cit.aet.hephaestus.agentruns.adapter.EvidenceFolderLease;
 import de.tum.cit.aet.hephaestus.reviews.agent.adapter.EvidenceFolderPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobRepository;

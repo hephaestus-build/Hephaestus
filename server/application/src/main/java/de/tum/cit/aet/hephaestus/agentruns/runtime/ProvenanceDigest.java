@@ -17,7 +17,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.UUID;
+import org.springframework.modulith.NamedInterface;
 
+@NamedInterface(name = "sandbox", propagate = false)
 public final class ProvenanceDigest {
 
     private ProvenanceDigest() {}

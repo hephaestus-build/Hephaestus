@@ -1,11 +1,12 @@
 import { execFileSync } from "node:child_process";
-import { appendFile, chmod, mkdir, mkdtemp, rename, writeFile } from "node:fs/promises";
+import { appendFile, chmod, mkdir, mkdtemp, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 
 import { ciToolPin } from "./lib/ci-tool-catalog.ts";
 import { resolveCiTool } from "./lib/ci-tool-resolver.ts";
 import { requiredEnv } from "./lib/env.ts";
+import { asRecord, parseJson } from "./lib/json.ts";
 
 export async function installReleaseSecurityTools(): Promise<void> {
 	const arch = process.env.RUNNER_ARCH;
@@ -72,16 +73,48 @@ export async function installReleaseSecurityTools(): Promise<void> {
 		run(path.join(bin, tool), [tool === "trivy" ? "--version" : "version"]);
 	}
 	if (process.env.INSTALL_SYFT === "true") {
-		await updateGrypeDatabase(path.join(bin, "grype"));
+		await downloadGrypeDatabase(
+			path.join(bin, "grype"),
+			requiredEnv(process.env, "ADVISORY_DATABASE"),
+		);
 	}
 	await appendFile(githubPath, `${bin}\n`);
 }
 
+const GRYPE_ARCHIVE =
+	/^https:\/\/grype\.anchore\.io\/databases\/v6\/vulnerability-db_[\w.:-]+\.tar\.zst\?checksum=sha256:[a-f\d]{64}$/u;
+
+/** The Grype arguments that fetch the newest database, or the archive that the advisory snapshot pins. */
+export function grypeDatabaseArguments(database: string, snapshot: string): string[] {
+	if (database === "newest") {
+		return ["db", "update"];
+	}
+	if (database !== "pinned") {
+		throw new Error("grype-database must be newest or pinned");
+	}
+	const { grype } = asRecord(parseJson(snapshot), "advisory snapshot");
+	// Grype checks the archive against the checksum in the URL only when the URL carries one.
+	if (typeof grype !== "string" || !GRYPE_ARCHIVE.test(grype)) {
+		throw new Error(
+			"security/advisory-database.json must pin a Grype database archive with its SHA-256",
+		);
+	}
+	return ["db", "import", grype];
+}
+
 /** One download per job, so concurrent scans never write the database at once. */
-async function updateGrypeDatabase(grype: string): Promise<void> {
+export async function downloadGrypeDatabase(grype: string, database: string): Promise<void> {
+	const args = grypeDatabaseArguments(
+		database,
+		await readFile("security/advisory-database.json", "utf8"),
+	);
+	if (database === "pinned") {
+		// A snapshot ages until its bump merges, so the scans of this job do not check its age.
+		await appendFile(requiredEnv(process.env, "GITHUB_ENV"), "GRYPE_DB_VALIDATE_AGE=false\n");
+	}
 	for (let attempt = 1; ; attempt += 1) {
 		try {
-			execFileSync(grype, ["db", "update"], {
+			execFileSync(grype, args, {
 				env: { ...process.env, GRYPE_CHECK_FOR_APP_UPDATE: "false" },
 				stdio: "inherit",
 			});

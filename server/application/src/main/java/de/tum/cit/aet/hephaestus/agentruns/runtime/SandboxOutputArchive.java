@@ -12,6 +12,7 @@ import org.apache.commons.compress.archivers.tar.TarArchiveEntry;
 import org.apache.commons.compress.archivers.tar.TarArchiveInputStream;
 import org.apache.commons.compress.archivers.tar.TarConstants;
 import org.apache.commons.io.input.BoundedInputStream;
+import org.springframework.modulith.NamedInterface;
 
 /**
  * Reads bounded output files without filesystem extraction. Metadata extensions are refused before
@@ -19,6 +20,7 @@ import org.apache.commons.io.input.BoundedInputStream;
  * A writer therefore has to stay inside USTAR: every archive member name, {@code out/} prefix included,
  * is at most {@link org.apache.commons.compress.archivers.tar.TarConstants#NAMELEN} ASCII bytes.
  */
+@NamedInterface(name = "sandbox", propagate = false)
 public final class SandboxOutputArchive {
 
     public static final long MAX_OUTPUT_BYTES = 50L * 1024 * 1024;

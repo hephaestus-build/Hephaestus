@@ -1,7 +1,8 @@
 import { defineRule } from "@oxlint/plugins";
 import { propertyName } from "../property.ts";
 
-// Each entry covers one existing declaration. Remove it with the prop. A second occurrence in
+// Each entry covers one existing declaration. Its key starts below `src/components/`, or with `areas/` for a
+// component in an area. Remove it with the prop. A second occurrence in
 // the same file needs a fix even when a nested component already has a prop with that name.
 const existing = new Map<string, readonly string[]>([
 	["admin/catalog/CatalogGroupForm.tsx", ["isResetPending", "isKeepPending"]],
@@ -52,11 +53,15 @@ export const noFlatQueryProps = defineRule({
 		},
 	},
 	create(context) {
-		const file = context.filename.replaceAll("\\", "/").split("src/components/").at(1);
+		const file = /(?:^|\/)src\/(?:components\/|(?=areas\/))(?<file>.+)$/u.exec(
+			context.filename.replaceAll("\\", "/"),
+		)?.groups?.file;
 		if (
 			file === undefined ||
 			file.startsWith("ui/") ||
 			file === "common/panel-state.ts" ||
+			// An area's hooks and helpers are no more components than `src/hooks` and `src/lib` are.
+			/^areas\/[^/]+\/(?:hooks|lib)\//u.test(file) ||
 			/\.(?:test|stories)\.tsx?$/u.test(file)
 		) {
 			return {};

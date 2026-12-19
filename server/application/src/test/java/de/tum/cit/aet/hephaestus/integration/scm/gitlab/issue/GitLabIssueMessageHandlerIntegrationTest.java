@@ -179,6 +179,38 @@ class GitLabIssueMessageHandlerIntegrationTest extends BaseIntegrationTest {
         assertThat(stored).isNull();
     }
 
+    /** The first event of an erased person whom the mirror never held: an empty row, and an issue without text (#6208). */
+    @Test
+    void shouldStoreAnEmptyRowAndNoTextWhenTheFirstEventNamesAnErasedAuthor() throws IOException {
+        long providerId = persistedId(savedProvider);
+        databaseTestUtils.erase(providerId, Long.toString(NATIVE_USER_ID), null);
+
+        handleOnRoute(loadPayload("issue.open"));
+
+        Map<String, @Nullable Object> row = fixtureJdbc.queryForMap(
+                "SELECT * FROM \"user\" WHERE native_id=? AND provider_id=?", NATIVE_USER_ID, providerId);
+        assertThat(row)
+                .containsEntry("login", "erased:" + row.get("id"))
+                .containsEntry("type", "USER")
+                .containsEntry("avatar_url", "")
+                .containsEntry("html_url", "");
+        assertThat(row.entrySet())
+                .as("the columns that hold a value")
+                .filteredOn(column -> column.getValue() != null && !"".equals(column.getValue()))
+                .extracting(Map.Entry::getKey)
+                .containsExactlyInAnyOrder("id", "native_id", "provider_id", "login", "type");
+        assertThat(fixtureJdbc.queryForMap(
+                        "SELECT author_id,title,body,html_url,authored_text_erased FROM issue"
+                                + " WHERE repository_id=? AND number=?",
+                        savedRepo.getId(),
+                        ISSUE_IID))
+                .containsEntry("author_id", null)
+                .containsEntry("title", "Erased work")
+                .containsEntry("body", null)
+                .containsEntry("html_url", null)
+                .containsEntry("authored_text_erased", true);
+    }
+
     @Nested
     class EventType {
 

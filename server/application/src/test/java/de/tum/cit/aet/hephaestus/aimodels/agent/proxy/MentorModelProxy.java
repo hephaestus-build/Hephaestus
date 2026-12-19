@@ -5,7 +5,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxGatewayProperties;
+import de.tum.cit.aet.hephaestus.agentruns.gateway.GatewayLimits;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunAuthority;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.ConversationSandboxRevocations;
@@ -91,7 +91,7 @@ public final class MentorModelProxy {
                 context.getBean(AgentRuns.class),
                 context.getBean(ReviewSnapshotQuery.class),
                 context.getBean(ScanBudget.class),
-                context.getBean(SandboxGatewayProperties.class),
+                context.getBean(GatewayLimits.class),
                 mapper,
                 context.getBean(PracticeReviewProperties.class),
                 context.getBean(LlmUsageEventRepository.class),

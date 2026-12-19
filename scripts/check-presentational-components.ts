@@ -1,10 +1,11 @@
 /**
- * Components under the webapp and extension `src/components/**` are presentational: they take data as props and never
- * fetch. Fetching lives in the route file (or a `src/hooks/use-*.ts` it calls), which passes plain
+ * Components under the webapp and extension `src/components/**`, and in the webapp's areas, are
+ * presentational: they take data as props and never fetch. Fetching lives in the route file (or a `src/hooks/use-*.ts` it calls), which passes plain
  * props down. Their stories carry the second half of the rule: no MSW.
  *
  * Vitest cannot carry it: scanning the tree inside a worker starves the route tests sharing it.
  */
+import { existsSync } from "node:fs";
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { isSet } from "./lib/env.ts";
@@ -12,7 +13,10 @@ import { isSet } from "./lib/env.ts";
 /** Resolved from this file, so the script runs identically from the repo root and from `webapp/`. */
 const REPO_ROOT = path.resolve(import.meta.dirname, "..");
 const SOURCE_TREES = ["webapp/src", "extension/src"];
-const COMPONENT_TREES = SOURCE_TREES.map((tree) => `${tree}/components`);
+const AREAS = "webapp/src/areas";
+const COMPONENT_TREES = [...SOURCE_TREES.map((tree) => `${tree}/components`), AREAS];
+/** An area's hooks fetch for its routes, as `src/hooks` does. */
+const isAreaLogic = (file: string) => /^webapp\/src\/areas\/[^/]+\/(?:hooks|lib)\//u.test(file);
 
 /** Modules that reach the network. `@/api/types.gen` is pure types and stays allowed everywhere. */
 const FETCHING_MODULES = [
@@ -52,6 +56,10 @@ const BARE_IMPORT = /^import\s+["'](?<module>[^"']+)["']/gmu;
 const COMMENT_LINE = /^\s*(?:\/\/|\/\*|\*)/u;
 
 const listFiles = async (directory: string, suffixes: readonly string[]): Promise<string[]> => {
+	// The first area creates this tree. Every other tree must exist.
+	if (directory === AREAS && !existsSync(path.join(REPO_ROOT, AREAS))) {
+		return [];
+	}
 	const entries = await readdir(path.join(REPO_ROOT, directory), {
 		recursive: true,
 		withFileTypes: true,
@@ -141,7 +149,7 @@ const docsFailures: string[] = [];
 const componentTreeGroups = await Promise.all(
 	COMPONENT_TREES.map(async (tree) => listFiles(tree, [".ts", ".tsx"])),
 );
-const componentTree = componentTreeGroups.flat();
+const componentTree = componentTreeGroups.flat().filter((file) => !isAreaLogic(file));
 const componentFiles = componentTree.filter(
 	(file) => !file.endsWith(".stories.tsx") && !/\.test\.tsx?$/u.test(file),
 );

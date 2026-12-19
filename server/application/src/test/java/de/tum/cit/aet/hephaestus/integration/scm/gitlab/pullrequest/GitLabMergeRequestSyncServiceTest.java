@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.integration.scm.gitlab.pullrequest;
 import static de.tum.cit.aet.hephaestus.integration.scm.GraphQlResponseStubValidator.Vendor.GITLAB;
 import static de.tum.cit.aet.hephaestus.integration.scm.GraphQlResponseStubValidator.assertVendorCouldReturn;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.catchThrowableOfType;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -39,6 +40,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabSyncConstan
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.graphql.GitLabGraphQlConfig;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.credentials.GitLabCredentialHealth;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.credentials.GitLabCredentialHealthFilter;
+import de.tum.cit.aet.hephaestus.integration.scm.gitlab.pullrequestreview.RefusedReviewRetry;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.pullrequestreviewcomment.GitLabDiscussionSyncService;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.sync.backfill.BackfillBatchResult;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.workspace.GitLabAdmissionTestFixtures;
@@ -70,6 +72,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.graphql.client.ClientGraphQlResponse;
 import org.springframework.graphql.client.GraphQlClient;
@@ -865,5 +868,135 @@ class GitLabMergeRequestSyncServiceTest extends BaseUnitTest {
                         .body(body)
                         .build())))
                 .build();
+    }
+
+    /** The refusal comes from an erasure that committed during the write, so a second write reads it and succeeds. */
+    @Test
+    void shouldProcessAMergeRequestOnceMoreWhenAnErasureRefusedItsReview() {
+        Repository repository = repository();
+        scriptedResponses.add(response(nullable(List.of(mergeRequest(3), mergeRequest(4)))));
+        when(mergeRequestProcessor.processFromSync(any(), any()))
+                .thenThrow(refusedReview())
+                .thenReturn(new GitLabItemWrite.Stored<>(new PullRequest()));
+
+        assertThat(service.syncMergeRequests(SCOPE_ID, repository, null)).isEqualTo(SyncResult.completed(2));
+
+        assertThat(synced())
+                .extracting(GitLabMergeRequestProcessor.SyncMergeRequestData::iid)
+                .containsExactly("3", "3", "4");
+        assertThat(appender.list).noneMatch(event -> event.getLevel().isGreaterOrEqual(Level.WARN));
+    }
+
+    /**
+     * A merge request refused twice is named and skipped, and the pass stores the others. It then ends as an error with
+     * no resume cursor: a completion or a cursor would let the watermark pass a merge request that is not stored.
+     */
+    @Test
+    void shouldStoreTheOtherMergeRequestsButNotCompleteWhenOneIsRefusedAgain() {
+        Repository repository = new Repository();
+        repository.setId(7L);
+        repository.setNameWithOwner(FULL_PATH);
+        var read = GitLabAdmissionTestFixtures.permit(projectAdmission, SCOPE_ID, repository, 7L);
+        scriptedResponses.add(response(nullable(List.of(mergeRequest(3), mergeRequest(4))), List.of(), true));
+        scriptedResponses.add(response(nullable(List.of(mergeRequest(5)))));
+        when(mergeRequestProcessor.processFromSync(any(), any()))
+                .thenThrow(refusedReview(), refusedReview())
+                .thenReturn(new GitLabItemWrite.Stored<>(new PullRequest()));
+
+        assertThat(service.syncMergeRequests(SCOPE_ID, repository, null, null, read))
+                .isEqualTo(new RecentSyncResult(SyncResult.abortedError(2), null));
+
+        assertThat(synced())
+                .extracting(GitLabMergeRequestProcessor.SyncMergeRequestData::iid)
+                .containsExactly("3", "3", "4", "5");
+        assertThat(scriptedResponses).as("the pass reads the list to its end").isEmpty();
+        verify(graphQlClientProvider, never()).recordFailure(any());
+        assertThat(appender.list)
+                .filteredOn(event -> event.getLevel().isGreaterOrEqual(Level.WARN))
+                .singleElement()
+                .satisfies(event -> {
+                    assertThat(event.getKeyValuePairs().stream()
+                                    .collect(Collectors.toMap(pair -> pair.key, pair -> pair.value)))
+                            .containsExactlyInAnyOrderEntriesOf(Map.of(
+                                    "event.name",
+                                    "integration.mirror.write.refused",
+                                    "error.type",
+                                    "erased_reviewer",
+                                    "integration.scope.id",
+                                    SCOPE_ID,
+                                    "repository.id",
+                                    7L,
+                                    "merge_request.number",
+                                    "3"));
+                    assertThat(event.getThrowableProxy()).isNull();
+                });
+    }
+
+    /** The second attempt can fail for another reason. The merge request is not stored, so the pass does not complete. */
+    @Test
+    void shouldNotCompleteWhenTheSecondAttemptFailsForAnotherReason() {
+        Repository repository = new Repository();
+        repository.setId(7L);
+        repository.setNameWithOwner(FULL_PATH);
+        var read = GitLabAdmissionTestFixtures.permit(projectAdmission, SCOPE_ID, repository, 7L);
+        scriptedResponses.add(response(nullable(List.of(mergeRequest(3), mergeRequest(4)))));
+        when(mergeRequestProcessor.processFromSync(any(), any()))
+                .thenThrow(refusedReview(), new IllegalStateException("ordinary failure"))
+                .thenReturn(new GitLabItemWrite.Stored<>(new PullRequest()));
+
+        assertThat(service.syncMergeRequests(SCOPE_ID, repository, null, null, read))
+                .isEqualTo(new RecentSyncResult(SyncResult.abortedError(1), null));
+    }
+
+    /** The same for a discussion: the read ended, but the notes of one discussion are not stored. */
+    @Test
+    void shouldNotCompleteWhenTheSecondAttemptOfADiscussionFailed() {
+        Repository repository = new Repository();
+        repository.setId(7L);
+        repository.setNameWithOwner(FULL_PATH);
+        var read = GitLabAdmissionTestFixtures.permit(projectAdmission, SCOPE_ID, repository, 7L);
+        scriptedResponses.add(response(nullable(List.of(commentedMergeRequest(3), commentedMergeRequest(4)))));
+        when(mergeRequestProcessor.processFromSync(any(), any()))
+                .thenReturn(new GitLabItemWrite.Stored<>(new PullRequest()));
+        var failed = catchThrowableOfType(
+                RefusedReviewRetry.Failed.class,
+                () -> RefusedReviewRetry.run(() -> {
+                    throw refusedReview();
+                }));
+        when(discussionSyncService.syncDiscussionsForMergeRequest(any(), any(), anyInt(), any(), any()))
+                .thenThrow(failed)
+                .thenReturn(new GitLabDiscussionSyncService.Sync(1, Outcome.WHOLE));
+
+        assertThat(service.syncMergeRequests(SCOPE_ID, repository, null, null, read))
+                .isEqualTo(new RecentSyncResult(SyncResult.abortedError(1), null));
+
+        assertThat(synced())
+                .extracting(GitLabMergeRequestProcessor.SyncMergeRequestData::iid)
+                .as("the merge request itself is not written again, and the pass goes on")
+                .containsExactly("3", "4");
+    }
+
+    /** A capped list gives no cursor either: its window would close past the merge request that is not stored. */
+    @Test
+    void shouldNotResumeACappedListThatHoldsARefusedMergeRequest() {
+        Repository repository = new Repository();
+        repository.setId(7L);
+        repository.setNameWithOwner(FULL_PATH);
+        var read = GitLabAdmissionTestFixtures.permit(projectAdmission, SCOPE_ID, repository, 7L);
+        scriptCappedListing();
+        when(mergeRequestProcessor.processFromSync(any(), any()))
+                .thenThrow(refusedReview(), refusedReview())
+                .thenReturn(new GitLabItemWrite.Stored<>(new PullRequest()));
+
+        RecentSyncResult capped = service.syncMergeRequests(SCOPE_ID, repository, null, null, read);
+
+        assertThat(capped)
+                .isEqualTo(new RecentSyncResult(
+                        SyncResult.abortedError(GitLabSyncConstants.MAX_PAGINATION_PAGES - 1), null));
+    }
+
+    private static DataIntegrityViolationException refusedReview() {
+        return new DataIntegrityViolationException(
+                "insert", new SQLException("ERROR: A GitLab review requires a resolved author", "23514"));
     }
 }

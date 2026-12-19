@@ -1,7 +1,7 @@
 /**
  * Admission, findings and trial results.
  *
- * <p>Open while it shares a cycle with Agent Runs, AI Models and Mentor (ADR 0188).
+ * <p>Open while it shares a cycle with AI Models and Mentor (ADR 0188).
  *
  * <p>The target map of ADR 0188 has no dependency on AI Models, Delivery and Mentor. Remove these grants with their
  * last callers.
@@ -15,7 +15,14 @@
             "accounts::auth-spi",
             "accounts::auth-types",
             "agentruns",
+            "agentruns::catalog",
+            "agentruns::gateway",
+            "agentruns::history",
+            "agentruns::runs",
+            "agentruns::sandbox",
+            "agentruns::stage-telemetry",
             "agentruns::integration-core-spi",
+            "agentruns::proxy",
             "agentruns::run-model",
             "agentruns::spi",
             "aimodels",
