@@ -7,7 +7,7 @@ import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProvider;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.RepositoryObservationStore;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.graphql.GitLabProjectResponse;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.repository.GitLabProjectProcessor;
-import de.tum.cit.aet.hephaestus.workspace.adapter.WorkspaceSyncTargetProvider;
+import de.tum.cit.aet.hephaestus.workspace.adapter.RepositorySyncTargets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -26,7 +26,7 @@ class RepositoryAvailabilityIntegrationTest extends AbstractWorkspaceIntegration
     private RepositoryToMonitorRepository monitors;
 
     @Autowired
-    private WorkspaceSyncTargetProvider provider;
+    private RepositorySyncTargets provider;
 
     @Autowired
     private GitLabProjectProcessor gitLabProjects;

@@ -10,6 +10,7 @@ import com.tngtech.archunit.lang.SimpleConditionEvent;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnAgentRuntime;
 import jakarta.validation.constraints.NotNull;
 import java.util.Arrays;
+import java.util.Map;
 import java.util.Set;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
@@ -114,7 +115,8 @@ public final class HephaestusConditions {
      * @param exceptions simple class names that are exempt
      * @return condition that validates method count
      */
-    public static ArchCondition<JavaClass> haveAtMostBusinessMethods(int maxMethods, Set<String> exceptions) {
+    public static ArchCondition<JavaClass> haveAtMostBusinessMethods(
+            int maxMethods, Set<String> exceptions, Map<String, Integer> contracted) {
         return new ArchCondition<>("have at most " + maxMethods + " business methods") {
             @Override
             public void check(JavaClass javaClass, ConditionEvents events) {
@@ -135,12 +137,17 @@ public final class HephaestusConditions {
                         .filter(m -> !m.getName().equals("<clinit>"))
                         .count();
 
-                if (methodCount > maxMethods) {
+                // A contracted bean has an exact count, so its surface can only shrink with its contract.
+                Integer contract = contracted.get(javaClass.getSimpleName());
+                if (contract != null ? methodCount != contract : methodCount > maxMethods) {
                     events.add(SimpleConditionEvent.violated(
                             javaClass,
                             String.format(
-                                    "%s has %d business methods (max %d) - consider splitting",
-                                    javaClass.getSimpleName(), methodCount, maxMethods)));
+                                    "%s has %d business methods (%s %d) - consider splitting",
+                                    javaClass.getSimpleName(),
+                                    methodCount,
+                                    contract != null ? "contract" : "max",
+                                    contract != null ? contract : maxMethods)));
                 }
             }
         };

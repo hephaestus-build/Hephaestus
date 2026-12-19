@@ -13,9 +13,9 @@ import de.tum.cit.aet.hephaestus.workspace.Membership;
 import de.tum.cit.aet.hephaestus.workspace.MembershipRepository;
 import de.tum.cit.aet.hephaestus.workspace.Workspace;
 import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
-import de.tum.cit.aet.hephaestus.workspace.WorkspaceReviewRepositories;
 import de.tum.cit.aet.hephaestus.workspace.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspace.spi.MemberAiReadiness;
+import de.tum.cit.aet.hephaestus.workspace.spi.ReviewRepositoryScope;
 import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceAiAvailability;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
@@ -46,7 +46,7 @@ class WorkspaceOnboardingService {
     private final MemberAiReadiness aiReadiness;
     private final ConfigAuditPort audit;
     private final ConnectionService connections;
-    private final WorkspaceReviewRepositories reviewRepositories;
+    private final ReviewRepositoryScope reviewRepositories;
 
     @Transactional(readOnly = true)
     public WorkspaceOnboardingDTO state(WorkspaceContext context, long accountId) {

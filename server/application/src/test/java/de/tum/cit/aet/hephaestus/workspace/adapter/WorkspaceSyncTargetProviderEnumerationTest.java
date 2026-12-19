@@ -44,6 +44,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
 import org.springframework.context.ApplicationEventPublisher;
 
+/** The sync targets that the Work-side provider builds over the Workspaces sync scope, as one unit. */
 class WorkspaceSyncTargetProviderEnumerationTest extends BaseUnitTest {
 
     private static final ConnectionConfig.GitLabConfig GITLAB_CONFIG =
@@ -61,22 +62,24 @@ class WorkspaceSyncTargetProviderEnumerationTest extends BaseUnitTest {
     @Mock
     private ConnectionService connectionService;
 
-    private WorkspaceSyncTargetProvider provider;
+    private RepositorySyncTargets provider;
 
     @BeforeEach
     void setUp() {
-        provider = new WorkspaceSyncTargetProvider(
-                workspaceRepository,
-                repositoryToMonitorRepository,
-                mock(ResourceReaderRepository.class),
-                mock(PersonDataWriteFence.class),
-                workspaceScopeFilter,
-                connectionService,
-                mock(ReviewScopeRepositoryRepository.class),
-                mock(ApplicationEventPublisher.class),
-                new SimpleMeterRegistry(),
-                mock(PrivacyJournal.class),
-                mock(RepositoryObservationStore.class));
+        provider = new RepositorySyncTargets(
+                new WorkspaceSyncTargetProvider(
+                        workspaceRepository,
+                        repositoryToMonitorRepository,
+                        mock(ResourceReaderRepository.class),
+                        mock(PersonDataWriteFence.class),
+                        workspaceScopeFilter,
+                        connectionService,
+                        mock(ReviewScopeRepositoryRepository.class),
+                        mock(ApplicationEventPublisher.class),
+                        new SimpleMeterRegistry(),
+                        mock(PrivacyJournal.class),
+                        mock(RepositoryObservationStore.class)),
+                connectionService);
         lenient()
                 .when(workspaceScopeFilter.isRepositoryAllowed(any(Workspace.class), anyString()))
                 .thenReturn(true);
@@ -209,18 +212,20 @@ class WorkspaceSyncTargetProviderEnumerationTest extends BaseUnitTest {
                         null,
                         new SyncSchedulerProperties.FilterProperties(Set.of("acme/platform"), Set.of())),
                 List.of());
-        provider = new WorkspaceSyncTargetProvider(
-                workspaceRepository,
-                repositoryToMonitorRepository,
-                mock(ResourceReaderRepository.class),
-                mock(PersonDataWriteFence.class),
-                filter,
-                connectionService,
-                mock(ReviewScopeRepositoryRepository.class),
-                mock(ApplicationEventPublisher.class),
-                new SimpleMeterRegistry(),
-                mock(PrivacyJournal.class),
-                mock(RepositoryObservationStore.class));
+        provider = new RepositorySyncTargets(
+                new WorkspaceSyncTargetProvider(
+                        workspaceRepository,
+                        repositoryToMonitorRepository,
+                        mock(ResourceReaderRepository.class),
+                        mock(PersonDataWriteFence.class),
+                        filter,
+                        connectionService,
+                        mock(ReviewScopeRepositoryRepository.class),
+                        mock(ApplicationEventPublisher.class),
+                        new SimpleMeterRegistry(),
+                        mock(PrivacyJournal.class),
+                        mock(RepositoryObservationStore.class)),
+                connectionService);
         Workspace nested = workspace(9);
         nested.setAccountLogin("acme/platform");
         RepositoryToMonitor monitor =

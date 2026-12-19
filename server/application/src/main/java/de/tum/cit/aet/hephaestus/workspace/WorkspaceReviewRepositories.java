@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.integration.core.spi.MonitoredRepositoryQuery;
 import de.tum.cit.aet.hephaestus.workspace.settings.ReviewRepositoryTarget;
 import de.tum.cit.aet.hephaestus.workspace.settings.ReviewScopeMode;
+import de.tum.cit.aet.hephaestus.workspace.spi.ReviewRepositoryScope;
 import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceQueries;
 import java.util.Comparator;
 import java.util.List;
@@ -19,7 +20,7 @@ import org.springframework.transaction.annotation.Transactional;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
-public class WorkspaceReviewRepositories {
+public class WorkspaceReviewRepositories implements ReviewRepositoryScope {
     private final WorkspaceQueries workspaces;
     private final MonitoredRepositoryQuery monitored;
 
@@ -34,6 +35,7 @@ public class WorkspaceReviewRepositories {
                 .toList();
     }
 
+    @Override
     public boolean hasInScope(long workspaceId) {
         var workspace = workspaces
                 .findById(workspaceId)

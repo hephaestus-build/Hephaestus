@@ -8,22 +8,20 @@ import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind;
-import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionService;
-import de.tum.cit.aet.hephaestus.integration.core.connection.CredentialUnreadableException;
 import de.tum.cit.aet.hephaestus.integration.core.events.IntegrationAttentionChangedEvent.Problem;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ProofReason;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ProofState;
+import de.tum.cit.aet.hephaestus.integration.core.spi.RepositoryReadersProvider.Observations;
+import de.tum.cit.aet.hephaestus.integration.core.spi.RepositoryReadersProvider.ReaderListing;
+import de.tum.cit.aet.hephaestus.integration.core.spi.RepositoryReadersProvider.ReadersRead;
+import de.tum.cit.aet.hephaestus.integration.core.spi.RepositoryReadersProvider.RepositoryReads;
 import de.tum.cit.aet.hephaestus.integration.core.spi.RepositoryScopeProvider;
-import de.tum.cit.aet.hephaestus.integration.core.spi.SyncContextProvider;
-import de.tum.cit.aet.hephaestus.integration.core.spi.SyncCursorKind;
-import de.tum.cit.aet.hephaestus.integration.core.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.integration.core.spi.VisibilityClass;
 import de.tum.cit.aet.hephaestus.workspace.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspace.ResourceReaderRepository;
-import de.tum.cit.aet.hephaestus.workspace.SyncTargetFactory;
 import de.tum.cit.aet.hephaestus.workspace.Workspace;
 import de.tum.cit.aet.hephaestus.workspace.Workspace.WorkspaceStatus;
 import de.tum.cit.aet.hephaestus.workspace.WorkspaceKind;
@@ -32,6 +30,7 @@ import de.tum.cit.aet.hephaestus.workspace.WorkspaceScopeFilter;
 import de.tum.cit.aet.hephaestus.workspace.metrics.WorkspaceMetrics;
 import de.tum.cit.aet.hephaestus.workspace.settings.ReviewScopeRepository;
 import de.tum.cit.aet.hephaestus.workspace.settings.ReviewScopeRepositoryRepository;
+import de.tum.cit.aet.hephaestus.workspace.spi.RepositorySyncScope;
 import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
@@ -56,7 +55,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 @Component
-public class WorkspaceSyncTargetProvider implements SyncTargetProvider, RepositoryScopeProvider {
+public class WorkspaceSyncTargetProvider implements RepositorySyncScope, RepositoryScopeProvider {
 
     private static final Logger log = LoggerFactory.getLogger(WorkspaceSyncTargetProvider.class);
 
@@ -101,15 +100,6 @@ public class WorkspaceSyncTargetProvider implements SyncTargetProvider, Reposito
         this.practiceReviewRepositoryTargetRepository = practiceReviewRepositoryTargetRepository;
     }
 
-    private void logSkippedForUnreadableCredential(Workspace workspace, CredentialUnreadableException e) {
-        log.error(
-                "Skipping workspace from sync enumeration: reason=credentialUnreadable,"
-                        + " workspaceId={}, connectionId={}, kind={}",
-                workspace.getId(),
-                e.connectionId(),
-                e.kind());
-    }
-
     /**
      * A credential its provider refused pauses every sync of the scope until it is replaced or accepted
      * again: each call would only repeat the refusal. {@code IntegrationAttentionService} logs the change.
@@ -152,33 +142,20 @@ public class WorkspaceSyncTargetProvider implements SyncTargetProvider, Reposito
 
     @Override
     @Transactional(readOnly = true)
-    public List<SyncTarget> getSyncTargetsForScope(Long scopeId) {
+    public List<RepositoryToMonitor> monitorsForSync(Long scopeId) {
         return workspaceRepository
                 .findById(scopeId)
-                .map(ws -> {
-                    // Apply repository filter to respect monitoring
-                    // configuration (e.g., dev environment limits)
-                    List<RepositoryToMonitor> monitors =
-                            repositoryToMonitorRepository.findByWorkspaceId(scopeId).stream()
-                                    .filter(allowedIn(ws))
-                                    .toList();
-                    List<SyncTarget> targets = monitors.stream()
-                            .flatMap(rtm -> SyncTargetFactory.create(ws, rtm, connectionService).stream())
-                            .toList();
-                    if (targets.isEmpty() && !monitors.isEmpty()) {
-                        log.info(
-                                "Skipped sync targets: reason=noActiveConnection, workspaceId={}, monitorCount={}",
-                                scopeId,
-                                monitors.size());
-                    }
-                    return targets;
-                })
+                // Apply repository filter to respect monitoring
+                // configuration (e.g., dev environment limits)
+                .map(ws -> repositoryToMonitorRepository.findByWorkspaceId(scopeId).stream()
+                        .filter(allowedIn(ws))
+                        .toList())
                 .orElse(List.of());
     }
 
     @Override
     @Transactional(readOnly = true)
-    public boolean isScopeActiveForSync(Long scopeId) {
+    public boolean activeForSync(Long scopeId) {
         return workspaceRepository
                 .findById(scopeId)
                 .map(ws -> ws.getStatus() == WorkspaceStatus.ACTIVE && !credentialRefused(ws.getId()))
@@ -191,13 +168,13 @@ public class WorkspaceSyncTargetProvider implements SyncTargetProvider, Reposito
                 .map(RepositoryToMonitor::getWorkspace)
                 .filter(Objects::nonNull)
                 .map(Workspace::getId)
-                .filter(this::isScopeActiveForSync)
+                .filter(this::activeForSync)
                 .toList();
     }
 
     @Override
     @Transactional
-    public void updateSyncTimestamp(Long syncTargetId, SyncType syncType, Instant syncedAt) {
+    public void recordSynced(Long syncTargetId, SyncedPart syncType, Instant syncedAt) {
         repositoryToMonitorRepository
                 .findById(syncTargetId)
                 .ifPresentOrElse(
@@ -353,7 +330,7 @@ public class WorkspaceSyncTargetProvider implements SyncTargetProvider, Reposito
     }
 
     @Override
-    public void updateSyncError(Long syncTargetId, SyncPass pass, @Nullable String error) {
+    public void recordSyncError(Long syncTargetId, ErrorPass pass, @Nullable String error) {
         switch (pass) {
             case RECENT -> repositoryToMonitorRepository.updateRecentSyncError(syncTargetId, error);
             case HISTORICAL_BACKFILL ->
@@ -390,13 +367,13 @@ public class WorkspaceSyncTargetProvider implements SyncTargetProvider, Reposito
 
     @Override
     @Transactional(readOnly = true)
-    public Optional<SyncMetadata> getSyncMetadata(Long scopeId) {
-        return workspaceRepository.findById(scopeId).map(this::toSyncMetadata);
+    public Optional<Workspace> workspace(Long scopeId) {
+        return workspaceRepository.findById(scopeId);
     }
 
     @Override
     @Transactional
-    public void updateScopeSyncTimestamp(Long scopeId, SyncType syncType, Instant syncedAt) {
+    public void recordScopeSynced(Long scopeId, SyncedPart syncType, Instant syncedAt) {
         workspaceRepository
                 .findById(scopeId)
                 .ifPresentOrElse(
@@ -414,26 +391,9 @@ public class WorkspaceSyncTargetProvider implements SyncTargetProvider, Reposito
                                 scopeId));
     }
 
-    private SyncMetadata toSyncMetadata(Workspace workspace) {
-        // The organization login is the workspace's accountLogin, with no lookup of a linked organization.
-        // The accountLogin is always the GitHub account (org or user) that owns the repositories,
-        // so it's safe to use for organization-level operations like team sync.
-        // For user accounts, the team sync will simply find no teams (which is expected).
-        String orgLogin = workspace.getAccountLogin();
-
-        return new SyncMetadata(
-                workspace.getId(),
-                workspace.getDisplayName(),
-                orgLogin,
-                workspace.getOrganizationId(),
-                workspace.getIssueTypesSyncedAt(),
-                workspace.getIssueDependenciesSyncedAt(),
-                workspace.getSubIssuesSyncedAt());
-    }
-
     @Override
     @Transactional
-    public void updateUsersSyncTimestamp(Long scopeId, Instant syncedAt) {
+    public void recordUsersSynced(Long scopeId, Instant syncedAt) {
         workspaceRepository
                 .findById(scopeId)
                 .ifPresentOrElse(
@@ -448,7 +408,7 @@ public class WorkspaceSyncTargetProvider implements SyncTargetProvider, Reposito
 
     @Override
     @Transactional
-    public void updateTeamsSyncTimestamp(Long scopeId, Instant syncedAt) {
+    public void recordTeamsSynced(Long scopeId, Instant syncedAt) {
         workspaceRepository
                 .findById(scopeId)
                 .ifPresentOrElse(
@@ -463,34 +423,38 @@ public class WorkspaceSyncTargetProvider implements SyncTargetProvider, Reposito
 
     @Override
     @Transactional(readOnly = true)
-    public Optional<SyncTarget> findSyncTargetById(Long syncTargetId) {
-        return loadSyncTarget(syncTargetId);
-    }
-
-    private Optional<SyncTarget> loadSyncTarget(Long syncTargetId) {
-        return repositoryToMonitorRepository.findById(syncTargetId).flatMap(rtm -> {
-            var workspace = rtm.getWorkspace();
-            return workspace == null ? Optional.empty() : SyncTargetFactory.create(workspace, rtm, connectionService);
-        });
+    public Optional<RepositoryToMonitor> monitor(Long syncTargetId) {
+        return repositoryToMonitorRepository.findById(syncTargetId);
     }
 
     @Override
     @Transactional
-    public Optional<SyncTarget> restartCompletedBackfill(
+    public boolean restartCompletedBackfill(
             long workspaceId,
-            long syncTargetId,
+            Long syncTargetId,
             int providerCount,
             long storedCount,
             boolean repairIncompleteCoverage) {
-        if (repositoryToMonitorRepository.restartCompletedBackfill(
+        return repositoryToMonitorRepository.restartCompletedBackfill(
                         workspaceId, syncTargetId, providerCount, storedCount, repairIncompleteCoverage)
-                == 0) return Optional.empty();
-        return loadSyncTarget(syncTargetId);
+                != 0;
     }
 
     @Override
     @Transactional
-    public void updateIssueBackfillState(
+    public void recordBackfillState(
+            Long syncTargetId,
+            MonitoredWork work,
+            @Nullable Integer highWaterMark,
+            @Nullable Integer checkpoint,
+            @Nullable Instant lastRunAt) {
+        switch (work) {
+            case ISSUE -> updateIssueBackfillState(syncTargetId, highWaterMark, checkpoint, lastRunAt);
+            case PULL_REQUEST -> updatePullRequestBackfillState(syncTargetId, highWaterMark, checkpoint, lastRunAt);
+        }
+    }
+
+    private void updateIssueBackfillState(
             Long syncTargetId,
             @Nullable Integer highWaterMark,
             @Nullable Integer checkpoint,
@@ -519,9 +483,7 @@ public class WorkspaceSyncTargetProvider implements SyncTargetProvider, Reposito
                                         syncTargetId));
     }
 
-    @Override
-    @Transactional
-    public void updatePullRequestBackfillState(
+    private void updatePullRequestBackfillState(
             Long syncTargetId,
             @Nullable Integer highWaterMark,
             @Nullable Integer checkpoint,
@@ -552,7 +514,7 @@ public class WorkspaceSyncTargetProvider implements SyncTargetProvider, Reposito
 
     @Override
     @Transactional
-    public void removeSyncTarget(Long syncTargetId) {
+    public void removeMonitor(Long syncTargetId) {
         removeMonitor(syncTargetId, true);
     }
 
@@ -580,7 +542,7 @@ public class WorkspaceSyncTargetProvider implements SyncTargetProvider, Reposito
 
     @Override
     @Transactional
-    public boolean mergeSyncTarget(Long keptSyncTargetId, Long duplicateSyncTargetId) {
+    public boolean mergeMonitors(Long keptSyncTargetId, Long duplicateSyncTargetId) {
         RepositoryToMonitor kept =
                 repositoryToMonitorRepository.findById(keptSyncTargetId).orElse(null);
         RepositoryToMonitor duplicate =
@@ -629,7 +591,7 @@ public class WorkspaceSyncTargetProvider implements SyncTargetProvider, Reposito
 
     @Override
     @Transactional
-    public void reconcileSyncTargetIdentity(
+    public void reconcileMonitorIdentity(
             Long syncTargetId, @Nullable Long resolvedNativeId, @Nullable String resolvedNameWithOwner) {
         reconcileSyncTargetInTransaction(syncTargetId, resolvedNativeId, resolvedNameWithOwner);
     }
@@ -716,7 +678,7 @@ public class WorkspaceSyncTargetProvider implements SyncTargetProvider, Reposito
 
     @Override
     @Transactional
-    public void reconcileSyncTargetsForRepository(
+    public void reconcileMonitorsOfRepository(
             long providerId, @Nullable Long nativeId, @Nullable String newNameWithOwner) {
         if (nativeId == null || newNameWithOwner == null || newNameWithOwner.isBlank()) {
             return;
@@ -732,11 +694,9 @@ public class WorkspaceSyncTargetProvider implements SyncTargetProvider, Reposito
 
     @Override
     @Transactional
-    public void updateRecentWindow(
-            Long syncTargetId, SyncCursorKind kind, SyncTargetProvider.@Nullable RecentWindow window) {
+    public void recordRecentWindow(
+            Long syncTargetId, MonitoredWork kind, @Nullable String cursor, @Nullable Instant startedAt) {
         repositoryToMonitorRepository.findById(syncTargetId).ifPresent(rtm -> {
-            String cursor = window == null ? null : window.resumeCursor();
-            Instant startedAt = window == null ? null : window.startedAt();
             switch (kind) {
                 case ISSUE -> {
                     rtm.setIssueRecentCursor(cursor);
@@ -753,7 +713,7 @@ public class WorkspaceSyncTargetProvider implements SyncTargetProvider, Reposito
 
     @Override
     @Transactional
-    public void updateSyncCursor(Long syncTargetId, SyncCursorKind kind, @Nullable String cursor) {
+    public void recordSyncCursor(Long syncTargetId, MonitoredWork kind, @Nullable String cursor) {
         repositoryToMonitorRepository
                 .findById(syncTargetId)
                 .ifPresentOrElse(
@@ -776,7 +736,7 @@ public class WorkspaceSyncTargetProvider implements SyncTargetProvider, Reposito
 
     @Override
     @Transactional(readOnly = true)
-    public List<SyncSession> getSyncSessions(IntegrationKind kind) {
+    public List<Workspace> syncScopes(IntegrationKind kind) {
         List<Workspace> allWorkspaces = workspaceRepository.findAllByKind(WorkspaceKind.TEAM);
 
         return allWorkspaces.stream()
@@ -784,31 +744,23 @@ public class WorkspaceSyncTargetProvider implements SyncTargetProvider, Reposito
                 .filter(ws -> hasActiveProvider(ws, kind))
                 .filter(workspaceScopeFilter::isWorkspaceAllowed)
                 .filter(ws -> syncable(ws, kind))
-                .<SyncSession>mapMulti((ws, sessions) -> {
-                    try {
-                        sessions.accept(toSyncSession(ws));
-                    } catch (CredentialUnreadableException e) {
-                        logSkippedForUnreadableCredential(ws, e);
-                    }
-                })
                 .toList();
     }
 
     @Override
     @Transactional(readOnly = true)
-    public Optional<SyncSession> getSyncSession(Long scopeId, IntegrationKind kind) {
+    public Optional<Workspace> syncScope(Long scopeId, IntegrationKind kind) {
         return workspaceRepository
                 .findById(scopeId)
                 .filter(ws -> ws.getStatus() == WorkspaceStatus.ACTIVE)
                 .filter(ws -> hasActiveProvider(ws, kind))
                 .filter(workspaceScopeFilter::isWorkspaceAllowed)
-                .filter(ws -> syncable(ws, kind))
-                .map(this::toSyncSession);
+                .filter(ws -> syncable(ws, kind));
     }
 
     @Override
     @Transactional(readOnly = true)
-    public SyncStatistics getSyncStatistics() {
+    public SyncCounts syncCounts() {
         List<Workspace> allWorkspaces = workspaceRepository.findAllByKind(WorkspaceKind.TEAM);
 
         int total = allWorkspaces.size();
@@ -827,7 +779,7 @@ public class WorkspaceSyncTargetProvider implements SyncTargetProvider, Reposito
 
         int activeAndAllowed = activeGitHubWorkspaces.size() - skippedByFilter;
 
-        return new SyncStatistics(
+        return new SyncCounts(
                 total, skippedByStatus, skippedByFilter, activeAndAllowed, workspaceScopeFilter.isActive());
     }
 
@@ -841,40 +793,11 @@ public class WorkspaceSyncTargetProvider implements SyncTargetProvider, Reposito
                 : workspaceScopeFilter::isGitHubRepositoryAllowed;
     }
 
-    private SyncSession toSyncSession(Workspace workspace) {
+    @Override
+    public List<RepositoryToMonitor> allowedMonitors(Workspace workspace) {
         // Filter repositories by workspace scope
-        List<SyncTarget> syncTargets = workspace.getRepositoriesToMonitor().stream()
+        return workspace.getRepositoriesToMonitor().stream()
                 .filter(allowedIn(workspace))
-                .flatMap(rtm -> SyncTargetFactory.create(workspace, rtm, connectionService).stream())
                 .toList();
-
-        long workspaceId = workspace.getId();
-        Long installationId = connectionService
-                .findActiveGitHubAppConfig(workspaceId)
-                .map(ConnectionConfig.GitHubAppConfig::installationId)
-                .orElse(null);
-        String serverUrl = connectionService
-                .findActiveGitLabConfig(workspaceId)
-                .map(ConnectionConfig.GitLabConfig::serverUrl)
-                .or(() -> connectionService
-                        .findActiveGitHubAppConfig(workspaceId)
-                        .map(ConnectionConfig.GitHubAppConfig::serverUrl))
-                .or(() -> connectionService
-                        .findActiveGitHubPatConfig(workspaceId)
-                        .map(ConnectionConfig.GitHubPatConfig::serverUrl))
-                .orElse(null);
-
-        SyncContextProvider.SyncContext syncContext = new SyncContextProvider.SyncContext(
-                workspaceId, workspace.getWorkspaceSlug(), workspace.getDisplayName(), installationId);
-
-        return new SyncSession(
-                workspaceId,
-                workspace.getWorkspaceSlug(),
-                workspace.getDisplayName(),
-                workspace.getAccountLogin(),
-                installationId,
-                serverUrl,
-                syncTargets,
-                syncContext);
     }
 }

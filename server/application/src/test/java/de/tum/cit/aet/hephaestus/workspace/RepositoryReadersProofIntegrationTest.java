@@ -17,7 +17,7 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.RepositoryReadersProvider.
 import de.tum.cit.aet.hephaestus.integration.core.spi.VisibilityClass;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.RepositoryObservationStore;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.workspace.adapter.WorkspaceSyncTargetProvider;
+import de.tum.cit.aet.hephaestus.workspace.adapter.RepositorySyncTargets;
 import de.tum.cit.aet.hephaestus.workspace.metrics.WorkspaceMetrics;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -61,7 +61,7 @@ class RepositoryReadersProofIntegrationTest extends AbstractWorkspaceIntegration
     private ConnectionRepository connections;
 
     @Autowired
-    private WorkspaceSyncTargetProvider provider;
+    private RepositorySyncTargets provider;
 
     @Autowired
     private JdbcTemplate jdbc;

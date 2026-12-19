@@ -36,7 +36,7 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.test.util.ReflectionTestUtils;
 
 /**
- * Unit tests for {@link WorkspaceSyncTargetProvider#reconcileSyncTargetIdentity}, the correctness
+ * Unit tests for {@link WorkspaceSyncTargetProvider#reconcileMonitorIdentity}, the correctness
  * backstop that re-keys a monitor's {@code nameWithOwner} by its stable native id after an upstream
  * rename/transfer and refreshes the workspace's inbox consumer so events under the new name are
  * delivered instead of silently ACK-dropped.
@@ -115,7 +115,7 @@ class WorkspaceSyncTargetProviderReconcileTest extends BaseUnitTest {
         RepositoryToMonitor rtm = monitor(NATIVE_ID, OLD_NAME);
         when(repositoryToMonitorRepository.findById(SYNC_TARGET_ID)).thenReturn(Optional.of(rtm));
 
-        provider.reconcileSyncTargetIdentity(SYNC_TARGET_ID, NATIVE_ID, NEW_NAME);
+        provider.reconcileMonitorIdentity(SYNC_TARGET_ID, NATIVE_ID, NEW_NAME);
 
         assertThat(rtm.getNameWithOwner()).isEqualTo(NEW_NAME);
         verify(repositoryToMonitorRepository).saveAndFlush(rtm);
@@ -129,7 +129,7 @@ class WorkspaceSyncTargetProviderReconcileTest extends BaseUnitTest {
         when(repositoryToMonitorRepository.monitorHoldsAnotherInstancesId(SYNC_TARGET_ID, NATIVE_ID))
                 .thenReturn(true);
 
-        provider.reconcileSyncTargetIdentity(SYNC_TARGET_ID, NATIVE_ID, OLD_NAME);
+        provider.reconcileMonitorIdentity(SYNC_TARGET_ID, NATIVE_ID, OLD_NAME);
 
         assertThat(rtm.getNativeId()).isEqualTo(NATIVE_ID);
         verify(repositoryToMonitorRepository).saveAndFlush(rtm);
@@ -140,7 +140,7 @@ class WorkspaceSyncTargetProviderReconcileTest extends BaseUnitTest {
         RepositoryToMonitor rtm = monitor(111L, OLD_NAME);
         when(repositoryToMonitorRepository.findById(SYNC_TARGET_ID)).thenReturn(Optional.of(rtm));
 
-        provider.reconcileSyncTargetIdentity(SYNC_TARGET_ID, 222L, NEW_NAME);
+        provider.reconcileMonitorIdentity(SYNC_TARGET_ID, 222L, NEW_NAME);
 
         // A different id means a different repository — never rename by name alone.
         assertThat(rtm.getNameWithOwner()).isEqualTo(OLD_NAME);
@@ -160,7 +160,7 @@ class WorkspaceSyncTargetProviderReconcileTest extends BaseUnitTest {
         when(repositoryToMonitorRepository.findById(SYNC_TARGET_ID)).thenReturn(Optional.of(first));
         when(repositoryToMonitorRepository.findById(SYNC_TARGET_ID + 1)).thenReturn(Optional.of(second));
 
-        provider.reconcileSyncTargetsForRepository(PROVIDER_ID, NATIVE_ID, NEW_NAME);
+        provider.reconcileMonitorsOfRepository(PROVIDER_ID, NATIVE_ID, NEW_NAME);
 
         assertThat(first.getNameWithOwner()).isEqualTo(NEW_NAME);
         assertThat(second.getNameWithOwner()).isEqualTo(NEW_NAME);
@@ -168,7 +168,7 @@ class WorkspaceSyncTargetProviderReconcileTest extends BaseUnitTest {
 
     @Test
     void shouldNotRekeyByNameWhenTheWebhookCarriesNoStableId() {
-        provider.reconcileSyncTargetsForRepository(PROVIDER_ID, null, NEW_NAME);
+        provider.reconcileMonitorsOfRepository(PROVIDER_ID, null, NEW_NAME);
 
         verify(repositoryToMonitorRepository, never()).findByNativeIdOnSourceProvider(any(), any());
         verify(repositoryToMonitorRepository, never()).saveAndFlush(any());
@@ -178,7 +178,7 @@ class WorkspaceSyncTargetProviderReconcileTest extends BaseUnitTest {
     void shouldBeNoOpWhenSyncTargetMissing() {
         when(repositoryToMonitorRepository.findById(SYNC_TARGET_ID)).thenReturn(Optional.empty());
 
-        provider.reconcileSyncTargetIdentity(SYNC_TARGET_ID, NATIVE_ID, NEW_NAME);
+        provider.reconcileMonitorIdentity(SYNC_TARGET_ID, NATIVE_ID, NEW_NAME);
 
         verify(repositoryToMonitorRepository, never()).saveAndFlush(any());
     }
