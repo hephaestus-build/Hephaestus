@@ -16,5 +16,5 @@
 		"skipLibCheck": true,
 		"noEmit": true
 	},
-	"include": ["src/**/*.ts", "build.ts", "rest-oracle.ts"]
+	"include": ["src/**/*.ts", "build.ts", "eslint.config.ts", "rest-oracle.ts"]
 }

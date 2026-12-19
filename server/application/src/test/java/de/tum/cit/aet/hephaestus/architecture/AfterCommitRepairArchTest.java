@@ -44,10 +44,10 @@ class AfterCommitRepairArchTest extends HephaestusArchitectureTest {
                     new Repair(
                             RepairKind.POLL,
                             "The saved destination is republished by the scheduled repair; each workspace rechecks the current exclusion under its own lock.",
-                            "productfeedback.DestinationService.keepPrivateRepositoryOutOfWorkspaces",
+                            "operations.productfeedback.DestinationService.keepPrivateRepositoryOutOfWorkspaces",
                             true)),
             Map.entry(
-                    "core.auth.webauthn.PasskeySecurityEvents.success",
+                    "accounts.core.auth.webauthn.PasskeySecurityEvents.success",
                     new Repair(
                             RepairKind.ATOMIC,
                             "AuthEventWriter.writeInCurrentTransaction writes the success audit before commit; audit failure rolls back the passkey change.",

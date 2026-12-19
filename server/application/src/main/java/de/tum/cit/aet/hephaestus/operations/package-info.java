@@ -1,0 +1,35 @@
+/** Instance settings, release information, product reports and research disclosures. */
+@org.springframework.modulith.ApplicationModule(
+        displayName = "Operations",
+        allowedDependencies = {
+            "accounts::auth-spi",
+            "agent::draft-calls",
+            "agent::drafts",
+            "conversation",
+            "core",
+            "core::action",
+            "core::auth-audit",
+            "core::auth-spi",
+            "core::current-account",
+            "core::event",
+            "core::exception",
+            "core::image",
+            "core::operator-statement",
+            "core::person-data",
+            "core::public-activity",
+            "core::runtime",
+            "core::security",
+            "core::silent-mode",
+            "core::web",
+            "core::webapp-config",
+            "integration.core::spi",
+            "integration.scm::spi",
+            "notification::reports",
+            "practices",
+            "practices::model",
+            "practices::spi",
+            "workspace::context",
+            "workspace::spi",
+        })
+@org.jspecify.annotations.NullMarked
+package de.tum.cit.aet.hephaestus.operations;

@@ -140,24 +140,23 @@ const database = (conclusion: string | null = "success") => ({
 	conclusion,
 });
 
-void test("a baseline counts only when every numbered shard and the database tests passed", () => {
+void test("a baseline counts only when the database tests passed", () => {
 	assert.equal(passedSkippedSuites([shard(1), shard(2), shard(3), database()]), true);
-	// A draft or a stack layer: the shards and the database tests skipped, yet the run is green.
+	// A ready same-repository run leaves the numbered shards to the merge group.
 	assert.equal(
 		passedSkippedSuites([
-			shard(1, "skipped"),
-			shard(2, "skipped"),
-			shard(3, "skipped"),
-			database("skipped"),
+			{ name: "Server tests / Integration (review)", conclusion: "success" },
+			database(),
 		]),
-		false,
+		true,
 	);
+	// A draft or a stack layer: the database tests skipped, yet the run is green.
+	assert.equal(passedSkippedSuites([shard(1, "skipped"), database("skipped")]), false);
 	assert.equal(
 		passedSkippedSuites([{ name: "Server tests / Integration (review)", conclusion: "success" }]),
 		false,
 	);
-	assert.equal(passedSkippedSuites([shard(1), shard(2), database()]), false, "a missing shard");
 	assert.equal(passedSkippedSuites([shard(1), shard(2), shard(3)]), false, "no database tests");
-	assert.equal(passedSkippedSuites([shard(1), shard(2), shard(3), database("cancelled")]), false);
+	assert.equal(passedSkippedSuites([database("cancelled")]), false);
 	assert.equal(passedSkippedSuites([]), false);
 });

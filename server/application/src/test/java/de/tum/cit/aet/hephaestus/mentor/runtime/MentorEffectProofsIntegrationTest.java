@@ -6,11 +6,11 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.Identity;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.core.action.AgentActions;
-import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
-import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
-import de.tum.cit.aet.hephaestus.core.auth.domain.Identity;
-import de.tum.cit.aet.hephaestus.core.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataWriteFence;
@@ -94,6 +94,9 @@ class MentorEffectProofsIntegrationTest extends BaseIntegrationTest {
     private MentorEffectRepository effectRows;
 
     @Autowired
+    private MentorPlaceRepository places;
+
+    @Autowired
     private AgentActions actions;
 
     @Autowired
@@ -168,7 +171,7 @@ class MentorEffectProofsIntegrationTest extends BaseIntegrationTest {
         when(basis.isCurrentForAttempt(any(), any(), any(), any(), anyLong())).thenReturn(true);
         when(basis.isCurrent(any(), any(), any(), any())).thenReturn(true);
         effects = new MentorEffects(
-                effectRows, actions, authorization, coverage, coverageRows, meters, Clock.systemUTC());
+                effectRows, places, actions, authorization, coverage, coverageRows, meters, Clock.systemUTC());
         var rules = new MessageKindRules(
                 authorization,
                 bases(),
@@ -255,8 +258,7 @@ class MentorEffectProofsIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldReadBackAnAnswerAndItsRetractByTheKeyThatTheSendWrote() {
         String message = message();
-        UUID request = answered(ask(message));
-        answerText(request, "Use a guard clause.");
+        answered(ask(message));
         UUID answer = id(answerKey(message));
         settle(notice(), new EffectOutcome.Delivered("1700000001.000100"));
         String written = switch (check(proofs(Duration.ZERO), answer)) {
@@ -304,8 +306,30 @@ class MentorEffectProofsIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldMakeAnAnswerWaitForTheDeliveredNoticeAndThenRenderItsCommittedText() {
         String message = message();
-        UUID request = answered(ask(message));
-        answerText(request, "Use a guard clause.");
+        UUID request = ask(message);
+        String text = "Keep the guard clause.\nThen return `result`.";
+        var missing = meters.counter(MentorMetrics.ANSWER_TEXT_MISSING);
+        double before = missing.count();
+
+        answered(request, text);
+
+        var stored = owner.queryForMap("""
+                SELECT p.kind AS place_kind, p.workspace_id, p.binding_id, p.container_id, p.thread_root,
+                       m.id, m.native_id, m.owner_kind, m.kind, m.text
+                  FROM mentor_message m JOIN mentor_place p ON p.account_id = m.account_id AND p.id = m.place_id
+                 WHERE m.account_id = ? AND m.request_id = ?
+                """, account, request);
+        assertThat(stored)
+                .containsEntry("place_kind", "SLACK_DM")
+                .containsEntry("workspace_id", workspace)
+                .containsEntry("binding_id", binding)
+                .containsEntry("container_id", "D" + binding)
+                .containsEntry("thread_root", null)
+                .containsEntry("owner_kind", "PERSONAL")
+                .containsEntry("kind", "ANSWER")
+                .containsEntry(
+                        "native_id", Objects.requireNonNull(stored.get("id")).toString())
+                .containsEntry("text", text);
         UUID answer = id(answerKey(message));
 
         assertThat(check(proofs(Duration.ZERO), answer)).isEqualTo(new Proof.Refused(ProofRefusal.NOTICE_UNCONFIRMED));
@@ -314,11 +338,13 @@ class MentorEffectProofsIntegrationTest extends BaseIntegrationTest {
 
         assertThat(check(proofs(Duration.ZERO), answer)).isInstanceOfSatisfying(Proof.Allowed.class, allowed -> {
             assertThat(allowed.render()).isInstanceOfSatisfying(RenderProjection.Answer.class, rendered -> {
-                assertThat(rendered.text()).isEqualTo("Use a guard clause.");
+                assertThat(rendered.answerId()).isEqualTo(stored.get("id"));
+                assertThat(rendered.text()).isEqualTo(text);
                 assertThat(rendered.appContinuation()).isFalse();
             });
             assertThat(allowed.intent().basis()).isNotNull();
         });
+        assertThat(missing.count()).isEqualTo(before);
     }
 
     /**
@@ -328,8 +354,7 @@ class MentorEffectProofsIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldNotPostACommittedAnswerOnceItsQuestionIsEditedIntoDivertedText() {
         String message = message();
-        UUID request = answered(ask(message));
-        answerText(request, "Use a guard clause.");
+        answered(ask(message));
         settle(notice(), new EffectOutcome.Delivered("1700000001.000100"));
         UUID answer = id(answerKey(message));
         assertThat(check(proofs(Duration.ZERO), answer)).isInstanceOf(Proof.Allowed.class);
@@ -343,7 +368,10 @@ class MentorEffectProofsIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldRefuseAndCountAnAnswerWithoutItsCommittedTextAndNeverRenderIt() {
         String message = message();
-        answered(ask(message));
+        UUID request = ask(message);
+        answered(request);
+        assertThat(owner.update("DELETE FROM mentor_message WHERE account_id = ? AND request_id = ?", account, request))
+                .isOne();
         settle(notice(), new EffectOutcome.Delivered("1700000001.000100"));
 
         var proof = check(proofs(Duration.ZERO), id(answerKey(message)));
@@ -355,8 +383,7 @@ class MentorEffectProofsIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldRefuseAnAnswerWhoseAskerLostTheirAuthority() {
         String message = message();
-        UUID request = answered(ask(message));
-        answerText(request, "Use a guard clause.");
+        answered(ask(message));
         settle(notice(), new EffectOutcome.Delivered("1700000001.000100"));
         authorized = false;
 
@@ -463,8 +490,7 @@ class MentorEffectProofsIntegrationTest extends BaseIntegrationTest {
     void shouldReArmAFailedNoticeWhileAnAnswerWaitsSoTheSecondQuestionIsStillAnswered() {
         answered(ask(message()));
         String message = message();
-        UUID second = answered(ask(message));
-        answerText(second, "Name the variable after its unit.");
+        answered(ask(message), "Name the variable after its unit.");
         UUID failed = notice();
         endAction(noticeKey());
         settle(failed, new EffectOutcome.Unconfirmed());
@@ -515,8 +541,7 @@ class MentorEffectProofsIntegrationTest extends BaseIntegrationTest {
 
         UUID rearmed = notice();
         assertThat(rearmed).isNotEqualTo(failed);
-        answered(request);
-        answerText(request, "Split the method at the loop.");
+        answered(request, "Split the method at the loop.");
         UUID answer = id(answerKey(message));
         assertThat(check(proofs(Duration.ZERO), answer)).isEqualTo(new Proof.Refused(ProofRefusal.NOTICE_UNCONFIRMED));
 
@@ -644,22 +669,12 @@ class MentorEffectProofsIntegrationTest extends BaseIntegrationTest {
                 """, workspace, key);
     }
 
-    /** The commit's answer text, which B1b writes with the answer. */
-    private void answerText(UUID request, String text) {
-        UUID place = UUID.randomUUID();
-        owner.update("""
-                INSERT INTO mentor_place(id, account_id, kind, workspace_id, binding_id, container_id, created_at)
-                VALUES (?, ?, 'SLACK_DM', ?, ?, ?, now())
-                """, place, account, workspace, binding, "D" + binding + "-" + place);
-        UUID message = UUID.randomUUID();
-        owner.update("""
-                INSERT INTO mentor_message(id, account_id, place_id, kind, native_id, request_id, text, created_at)
-                VALUES (?, ?, ?, 'ANSWER', ?, ?, ?, now())
-                """, message, account, place, message.toString(), request, text);
+    private void answered(UUID request) {
+        answered(request, "Use a guard clause.");
     }
 
     /** Claims the question's attempt, freezes its route and binds an observation, then commits an answer. */
-    private UUID answered(UUID request) {
+    private void answered(UUID request, String text) {
         var leases = Objects.requireNonNull(new TransactionTemplate(transactions)
                 .execute(status -> attempts.claim(account, WorkClass.INTERACTIVE, 1, LEASE)));
         assertThat(leases).hasSize(1);
@@ -674,10 +689,9 @@ class MentorEffectProofsIntegrationTest extends BaseIntegrationTest {
                     observed_readers = ARRAY['U' || account_id] WHERE id = ?
                 """, lease.leaseEpoch(), lease.attemptId());
         var committed = new TransactionTemplate(transactions)
-                .execute(status -> attempts.commit(lease, new Outcome.Answered(new BasisRef(UUID.randomUUID()))));
+                .execute(status -> attempts.commit(lease, new Outcome.Answered(new BasisRef(UUID.randomUUID()), text)));
         assertThat(committed)
                 .isEqualTo(new CommitResult.Settled(MentorAttempt.EndReason.ANSWERED, MentorRequest.State.ANSWERED));
-        return request;
     }
 
     private UUID ask(String message) {

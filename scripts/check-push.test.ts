@@ -37,11 +37,12 @@ import { commandsOf, loadTasks } from "./lib/task-graph.ts";
 
 void test("workflow and docs edits run their static checks without complete suites or builds", async () => {
 	const selected = pushTasks([".github/workflows/cicd.yml", "docs/contributor/ci-cd.mdx"]);
-	assert.equal(selected.length, 17);
+	assert.equal(selected.length, 18);
 	for (const owner of [
 		"gate:agents-lint",
 		"gate:scripts-typecheck",
 		"gate:figma-plugin-typecheck",
+		"gate:figma-plugin-lint",
 		"gate:docs-lint",
 		"gate:prose",
 		"gate:docs-pages",
@@ -99,7 +100,7 @@ void test("a controller, the spec or the registry runs the API operation classif
 	const gate = "gate:api-operation-classification";
 	const tasks = await loadTasks();
 	for (const file of [
-		"server/application/src/main/java/de/tum/cit/aet/hephaestus/account/AccountController.java",
+		"server/application/src/main/java/de/tum/cit/aet/hephaestus/accounts/AccountController.java",
 		"server/openapi.yaml",
 		"server/public-api-operations.json",
 	]) {

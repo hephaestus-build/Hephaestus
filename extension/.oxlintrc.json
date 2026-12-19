@@ -74,6 +74,10 @@
 								"importNames": ["useMemo", "useCallback", "memo", "forwardRef"],
 								"allowTypeImports": true,
 								"message": "React Compiler memoises at build time; `ref` is a plain prop in React 19."
+							},
+							{
+								"name": "@storybook/react",
+								"message": "Import story types from the framework package `@storybook/react-vite`, not the renderer `@storybook/react`."
 							}
 						],
 						"patterns": [

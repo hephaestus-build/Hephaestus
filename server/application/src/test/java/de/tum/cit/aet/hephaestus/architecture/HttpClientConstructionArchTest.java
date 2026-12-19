@@ -35,6 +35,7 @@ class HttpClientConstructionArchTest extends HephaestusArchitectureTest {
     }
 
     @Test
+    @SuppressWarnings("removal") // The rule must keep naming the deprecated class.
     void shouldBuildEveryRestTemplateFromTheInjectedBuilder() {
         noClasses()
                 .should()

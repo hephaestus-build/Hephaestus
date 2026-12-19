@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.notification.email;
 
-import de.tum.cit.aet.hephaestus.core.auth.ratelimit.AuthRateLimitProperties.Limit;
-import de.tum.cit.aet.hephaestus.core.auth.ratelimit.BucketResolver;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.ratelimit.AuthRateLimitProperties.Limit;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.ratelimit.BucketResolver;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import java.time.Duration;
 import java.util.Optional;

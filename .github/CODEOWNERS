@@ -13,6 +13,7 @@
 
 # Auth and identity: ADR 0017.
 server/application/src/main/java/de/tum/cit/aet/hephaestus/core/auth/   @FelixTJDietrich @hephaestus-build/maintainer
+server/application/src/main/java/de/tum/cit/aet/hephaestus/accounts/core/auth/   @FelixTJDietrich @hephaestus-build/maintainer
 docs/decisions/0017-replace-keycloak-with-spring-native-auth.md          @FelixTJDietrich
 
 /.github/release-check-signers                                        @FelixTJDietrich

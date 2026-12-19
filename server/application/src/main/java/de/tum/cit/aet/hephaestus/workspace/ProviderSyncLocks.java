@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.workspace;
 
-import de.tum.cit.aet.hephaestus.core.auth.spi.GitProviderRegistry;
-import de.tum.cit.aet.hephaestus.core.auth.spi.PeopleRegistry;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.GitProviderRegistry;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.PeopleRegistry;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentity;
 import java.util.Collection;
 import java.util.Optional;
@@ -31,7 +31,10 @@ import org.springframework.transaction.annotation.Transactional;
  *       rows only after its workspaces (#6803). The personal space step is the one exception: it locks the person's
  *       personal workspace after the accounts. Its {@code prepareErasure} suspended that workspace first, so a writer
  *       that shares it then finds it inactive and locks no account row after it.
- *   <li>Connections and the rows below them come after, as {@code docs/contributor/transactions.mdx} lists them.
+ *   <li>Connections and the rows below them come after, as {@code docs/contributor/transactions.mdx} lists them. A
+ *       connection activation registers a namespace, which waits for the copy fence. So an admin connect, reconnect or
+ *       resume, an OAuth completion and a GitHub installation wait for that fence before their first row
+ *       ({@code SourceProviderNamespaces.holdBeforeConnection}).
  * </ol>
  *
  * <p>Call it before anything else in the transaction locks an account or a workspace row; a member event handler calls

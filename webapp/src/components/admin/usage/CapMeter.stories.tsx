@@ -1,4 +1,4 @@
-import type { StoryContext } from "@storybook/react";
+import type { StoryContext } from "@storybook/react-vite";
 import { expect } from "storybook/test";
 import preview from "#.storybook/preview";
 

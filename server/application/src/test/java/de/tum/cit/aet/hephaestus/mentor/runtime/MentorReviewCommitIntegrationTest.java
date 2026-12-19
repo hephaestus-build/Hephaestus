@@ -10,8 +10,8 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
-import de.tum.cit.aet.hephaestus.core.auth.domain.IdentityRepository;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCopyFence;
@@ -659,8 +659,9 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
         AttemptLease lease = leased();
         prepare(lease);
 
-        assertThatThrownBy(() -> commit(lease, new Outcome.Answered(null)))
-                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> commit(lease, new Outcome.Answered(null, "Use a guard clause.")))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageNotContaining("Use a guard clause.");
         assertThat(attempt(lease)).containsEntry("state", "LEASED");
         assertThat(request(lease)).containsEntry("state", "RUNNING");
     }

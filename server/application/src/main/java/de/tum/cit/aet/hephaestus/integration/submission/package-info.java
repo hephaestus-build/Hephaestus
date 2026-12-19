@@ -6,7 +6,7 @@
         displayName = "Integration · Submission",
         allowedDependencies = {
             "core",
-            "core::auth-spi",
+            "accounts::auth-spi",
             "core::config-audit-spi",
             "core::exception",
             "core::person-data",

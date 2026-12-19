@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.performance;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.core.auth.AuthProperties;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.AuthProperties;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.practices.scan.ScanReportTestData;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;

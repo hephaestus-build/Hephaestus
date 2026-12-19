@@ -4,7 +4,7 @@ import static de.tum.cit.aet.hephaestus.integration.core.spi.TeamSubmissionRefus
 import static de.tum.cit.aet.hephaestus.integration.core.spi.TeamSubmissionRefusedException.Reason.UNSUPPORTED_KIND;
 import static de.tum.cit.aet.hephaestus.integration.core.spi.TeamSubmissions.MAX_DOCUMENT_BYTES;
 
-import de.tum.cit.aet.hephaestus.core.auth.clientsession.InstalledClientKind;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.clientsession.InstalledClientKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SnapshotRefusal;
 import de.tum.cit.aet.hephaestus.integration.core.spi.TeamSubmissionRefusedException;

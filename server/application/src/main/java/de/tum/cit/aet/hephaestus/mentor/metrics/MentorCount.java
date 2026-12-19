@@ -56,6 +56,8 @@ public enum MentorCount {
     TEAM_CHOICE_DROPPED_UNKNOWN_CITATION(Meter.TEAM_CHOICE_DROPPED, "reason", "UNKNOWN_CITATION"),
     TEAM_CHOICE_DROPPED_MEMBER_NAME(Meter.TEAM_CHOICE_DROPPED, "reason", "MEMBER_NAME"),
     TEAM_CHOICE_DROPPED_GRADE_WORD(Meter.TEAM_CHOICE_DROPPED, "reason", "GRADE_WORD"),
+    // A posted team reply that offered no choice although the packet named problems that leave the team one.
+    TEAM_CHOICE_DECLINED(Meter.TEAM_CHOICE_DECLINED, null, null),
     // A review call that the model gateway refused, for any owner, by what the attempt ended with.
     REVIEW_CALL_REFUSED_PASSING(Meter.REVIEW_CALL_REFUSED, "refusal", "passing"),
     REVIEW_CALL_REFUSED_CONSENT_CHANGED(Meter.REVIEW_CALL_REFUSED, "refusal", "consent_changed"),
@@ -76,6 +78,7 @@ public enum MentorCount {
         TEAM_REPLY_REFUSED,
         TEAM_GUIDANCE_INVALID,
         TEAM_CHOICE_DROPPED,
+        TEAM_CHOICE_DECLINED,
         REVIEW_CALL_REFUSED
     }
 

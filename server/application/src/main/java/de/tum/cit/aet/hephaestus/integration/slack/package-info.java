@@ -11,11 +11,12 @@
             "core",
             // Hephaestus's Slack posts are outbox actions.
             "core::action",
-            "core::auth-reference",
+            "accounts::auth-reference",
             // SlackConversationIdentityResolver resolves a Slack (team, user) to the workspace developer login through
             // the
             // auth SPI ports only (GitProviderRegistry + AccountIdentityQuery + AccountMembershipQuery) —
             // never core.auth domain types.
+            "accounts::auth-spi",
             "core::auth-spi",
             // The grant of ADR 0161 is written under the authority guards that the mentor's capture holds.
             "core::authority-spi",

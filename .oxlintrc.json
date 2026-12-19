@@ -496,6 +496,13 @@
 
 	"overrides": [
 		{
+			// Figma's node methods need their node as `this`: a method taken off a node throws "Expected node, got
+			// undefined" in Figma, and in no test fake. The rule sees a method of the official typings, not a
+			// function-typed property of a structural copy, which declares `this:` instead.
+			"files": ["figma-plugin/**"],
+			"rules": { "typescript/unbound-method": "error" }
+		},
+		{
 			// A test that asserts a `javascript:` URL is rejected has to name one.
 			"files": ["**/*.test.ts", "**/*.test.tsx"],
 			"rules": { "no-script-url": "off" }

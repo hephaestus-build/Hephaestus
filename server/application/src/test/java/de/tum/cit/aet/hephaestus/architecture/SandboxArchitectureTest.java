@@ -44,7 +44,7 @@ class SandboxArchitectureTest extends HephaestusArchitectureTest {
                     .resideOutsideOfPackages(
                             "..agent.sandbox.kubernetes..",
                             "..core.database.backup.kubernetes..",
-                            "..core.release.kubernetes..")
+                            "..operations.core.release.kubernetes..")
                     .should()
                     .dependOnClassesThat()
                     .resideInAPackage("io.fabric8..")

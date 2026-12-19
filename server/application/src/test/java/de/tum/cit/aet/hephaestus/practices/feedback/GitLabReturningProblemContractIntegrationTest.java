@@ -2,11 +2,14 @@ package de.tum.cit.aet.hephaestus.practices.feedback;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.Identity;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.agent.catalog.LlmApiProtocol;
 import de.tum.cit.aet.hephaestus.agent.config.ConfigSnapshot;
 import de.tum.cit.aet.hephaestus.agent.config.FrozenModel;
 import de.tum.cit.aet.hephaestus.agent.context.JobEvidenceFiles;
 import de.tum.cit.aet.hephaestus.agent.context.PreparedEvidence;
+import de.tum.cit.aet.hephaestus.agent.handler.CompositionAdmissions;
 import de.tum.cit.aet.hephaestus.agent.handler.EvidenceSnapshotFixtures;
 import de.tum.cit.aet.hephaestus.agent.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.agent.handler.composition.FeedbackPackage;
@@ -19,11 +22,8 @@ import de.tum.cit.aet.hephaestus.agent.runtime.ProvenanceDigest;
 import de.tum.cit.aet.hephaestus.core.EntityTagPrecondition;
 import de.tum.cit.aet.hephaestus.core.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.core.action.ActionTestSupport;
-import de.tum.cit.aet.hephaestus.core.auth.domain.Identity;
-import de.tum.cit.aet.hephaestus.core.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCopyRecorder;
-import de.tum.cit.aet.hephaestus.core.settings.InstanceSettingsService;
 import de.tum.cit.aet.hephaestus.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.integration.core.connection.Connection;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionConfig;
@@ -49,6 +49,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.RepositoryRep
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.feedback.PostedText;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.feedback.ScriptedGitLabNotes;
+import de.tum.cit.aet.hephaestus.operations.core.settings.InstanceSettingsService;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.feedback.text.ComposedFeedback;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewAdmissionData;
@@ -114,6 +115,9 @@ class GitLabReturningProblemContractIntegrationTest extends BaseIntegrationTest 
 
     @Autowired
     private ResultAdmissionService admission;
+
+    @Autowired
+    private CompositionAdmissions compositionAdmissions;
 
     @Autowired
     private JobEvidenceFiles files;
@@ -197,8 +201,10 @@ class GitLabReturningProblemContractIntegrationTest extends BaseIntegrationTest 
         UUID first;
         try (var review = claimed(work, "1".repeat(40), 30, QUOTE)) {
             var admitted = admitStaged(review, notMet(review));
-            var context = admission.publicFeedbackHistory(review.identity()).publicationContext();
-            admission.publishPackage(review.identity(), composition(admitted, context));
+            var context = compositionAdmissions
+                    .publicFeedbackHistory(review.identity())
+                    .publicationContext();
+            compositionAdmissions.publishPackage(review.identity(), composition(admitted, context));
             ActionTestSupport.drain(executor, jdbc);
             first = FeedbackIds.onWork(work.workspaceId(), review.reviewId(), work.developerId());
         }
@@ -241,7 +247,9 @@ class GitLabReturningProblemContractIntegrationTest extends BaseIntegrationTest 
                     .containsExactly(note.getId());
             // The composer reads it so: T1 is closed as fixed, and as it was review 1's only note on the practice, the
             // piece no longer stands as that practice's advice, although its summary rests on the practice too.
-            var history = admission.publicFeedbackHistory(review.identity()).history();
+            var history = compositionAdmissions
+                    .publicFeedbackHistory(review.identity())
+                    .history();
             assertThat(history.feedback())
                     .filteredOn(entry -> entry.id().equals(first))
                     .singleElement()
@@ -259,8 +267,10 @@ class GitLabReturningProblemContractIntegrationTest extends BaseIntegrationTest 
                                         copy -> assertThat(copy.closedAsFixed()).isFalse());
                     });
 
-            var context = admission.publicFeedbackHistory(review.identity()).publicationContext();
-            admission.publishPackage(review.identity(), composition(admitted, context));
+            var context = compositionAdmissions
+                    .publicFeedbackHistory(review.identity())
+                    .publicationContext();
+            compositionAdmissions.publishPackage(review.identity(), composition(admitted, context));
             var third = FeedbackIds.onWork(work.workspaceId(), review.reviewId(), work.developerId());
             assertThat(feedback.findByIdAndWorkspaceId(third, work.workspaceId()))
                     .hasValueSatisfying(row -> assertThat(row.getStopReason()).isNull());
@@ -339,8 +349,10 @@ class GitLabReturningProblemContractIntegrationTest extends BaseIntegrationTest 
     private UUID publish(Work work) {
         try (var review = claimed(work, "1".repeat(40), 30, QUOTE)) {
             var admitted = admitStaged(review, notMet(review));
-            var context = admission.publicFeedbackHistory(review.identity()).publicationContext();
-            admission.publishPackage(review.identity(), composition(admitted, context));
+            var context = compositionAdmissions
+                    .publicFeedbackHistory(review.identity())
+                    .publicationContext();
+            compositionAdmissions.publishPackage(review.identity(), composition(admitted, context));
             ActionTestSupport.drain(executor, jdbc);
             return FeedbackIds.onWork(work.workspaceId(), review.reviewId(), work.developerId());
         }
@@ -660,7 +672,7 @@ class GitLabReturningProblemContractIntegrationTest extends BaseIntegrationTest 
                 identity,
                 new AdmissionRequestDTO(
                         3, review.reviewId(), identity.jobId(), identity.attempt(), List.of(result), List.of(), null));
-        return admission.admit(
+        return compositionAdmissions.admit(
                 identity,
                 new SealResultsRequestDTO(3, review.reviewId(), identity.jobId(), identity.attempt()),
                 () -> {});

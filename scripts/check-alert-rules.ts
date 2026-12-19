@@ -164,7 +164,7 @@ if (import.meta.main) {
 	// promtool from the Prometheus release image, pinned by its index digest: one pin for CI, Linux and
 	// macOS, and no binary to install.
 	const prometheusImage =
-		"prom/prometheus:v3.15.1-distroless@sha256:451a845bae1d51622b41af1780eb2ad911bbb79a9855bc8e9bb67fabbc03f934";
+		"prom/prometheus:v3.17.0-distroless@sha256:da69494562e9fa47571082e3f58f1441f39c5056095f374105ba71480a32245e";
 	const rules = fileURLToPath(new URL("../deploy/chart/hephaestus/files", import.meta.url));
 	const promtool = [
 		"run",

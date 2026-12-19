@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.notification.preferences;
 
-import de.tum.cit.aet.hephaestus.core.auth.spi.NotificationPreferencesExportQuery;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.NotificationPreferencesExportQuery;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;

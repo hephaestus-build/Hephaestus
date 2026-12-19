@@ -24,6 +24,7 @@ export default defineMain({
 		getAbsolutePath("@storybook/addon-vitest"),
 		getAbsolutePath("@storybook/addon-themes"),
 	],
+	core: { disableTelemetry: true },
 	framework: {
 		name: getAbsolutePath("@storybook/react-vite"),
 		options: {},

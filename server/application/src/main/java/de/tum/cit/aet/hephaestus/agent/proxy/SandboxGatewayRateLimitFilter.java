@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.agent.proxy;
 
-import de.tum.cit.aet.hephaestus.core.auth.ratelimit.AuthRateLimitProperties;
-import de.tum.cit.aet.hephaestus.core.auth.ratelimit.BucketResolver;
-import de.tum.cit.aet.hephaestus.core.auth.ratelimit.RateLimitResponse;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.ratelimit.AuthRateLimitProperties;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.ratelimit.BucketResolver;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.ratelimit.RateLimitResponse;
 import io.github.bucket4j.BucketConfiguration;
 import io.github.bucket4j.ConsumptionProbe;
 import jakarta.servlet.FilterChain;

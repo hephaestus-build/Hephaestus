@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.agent.sandbox.claim;
 
 import static org.mockito.Mockito.mock;
 
+import de.tum.cit.aet.hephaestus.accounts.core.auth.ratelimit.BucketResolver;
 import de.tum.cit.aet.hephaestus.agent.attempt.AttemptKeyFixtures;
 import de.tum.cit.aet.hephaestus.agent.attempt.AttemptSigningKey;
 import de.tum.cit.aet.hephaestus.agent.attempt.AttemptTokenIssuer;
@@ -38,7 +39,6 @@ import de.tum.cit.aet.hephaestus.agent.run.AgentRunAuthority;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.conversation.ConversationTurnRepository;
 import de.tum.cit.aet.hephaestus.core.action.ActionExecutor;
-import de.tum.cit.aet.hephaestus.core.auth.ratelimit.BucketResolver;
 import de.tum.cit.aet.hephaestus.core.exception.GlobalControllerAdvice;
 import de.tum.cit.aet.hephaestus.core.lock.ClusterLock;
 import de.tum.cit.aet.hephaestus.core.runtime.RuntimeRole;
@@ -131,7 +131,6 @@ public final class ComposeRunGateway implements AutoCloseable {
         var compositionAdmissions = context.getBean(CompositionAdmissions.class);
         var continuation = context.getBean(ReviewCompositionContinuation.class);
         var plans = new CompositionPlans(
-                admission,
                 compositionAdmissions,
                 continuation,
                 context.getBean(ReviewJobAssignments.class),
@@ -141,7 +140,6 @@ public final class ComposeRunGateway implements AutoCloseable {
                 custody,
                 new SimpleMeterRegistry());
         var sessions = new CompositionSessions(
-                admission,
                 compositionAdmissions,
                 context.getBean(PracticeReviewProperties.class),
                 context.getBean(JsonMapper.class),
@@ -149,7 +147,6 @@ public final class ComposeRunGateway implements AutoCloseable {
                 context.getBean(CompositionToolTrace.class),
                 plans);
         var closing = new CompositionClosing(
-                admission,
                 compositionAdmissions,
                 runs.capacity(),
                 context.getBean(MeterRegistry.class),

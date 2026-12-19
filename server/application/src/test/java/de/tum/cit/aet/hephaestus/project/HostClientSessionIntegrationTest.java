@@ -4,10 +4,10 @@ import static de.tum.cit.aet.hephaestus.project.HostSessionClient.problem;
 import static de.tum.cit.aet.hephaestus.project.HostSessionClient.stable;
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.core.auth.AccountService;
-import de.tum.cit.aet.hephaestus.core.auth.clientsession.HostScope;
-import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
-import de.tum.cit.aet.hephaestus.core.auth.mcp.McpAuthorizationFlow;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.AccountService;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.clientsession.HostScope;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.mcp.McpAuthorizationFlow;
 import de.tum.cit.aet.hephaestus.core.exception.ProblemType;
 import de.tum.cit.aet.hephaestus.project.dto.HostSessionDTO;
 import de.tum.cit.aet.hephaestus.project.dto.HostTeamDTO;

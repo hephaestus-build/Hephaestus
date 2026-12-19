@@ -7,7 +7,7 @@ import de.tum.cit.aet.hephaestus.practices.PracticeItemOptions;
 import de.tum.cit.aet.hephaestus.practices.review.model.Review;
 import de.tum.cit.aet.hephaestus.practices.review.model.ReviewItem;
 import de.tum.cit.aet.hephaestus.practices.spi.Currentness;
-import de.tum.cit.aet.hephaestus.practices.spi.FeedbackRepair;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewFeedbackRepairs;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewFreshness;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewItemState;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewKind;
@@ -35,7 +35,7 @@ public class ReviewStartService implements ReviewStart {
     private final PracticeItemOptions itemOptions;
     private final ItemEventService events;
     private final Clock clock;
-    private final FeedbackRepair repairs;
+    private final ReviewFeedbackRepairs repairs;
     private final ReviewFreshness membership;
     private final ReviewClosure closure;
     private final ReviewItemRepository memberships;

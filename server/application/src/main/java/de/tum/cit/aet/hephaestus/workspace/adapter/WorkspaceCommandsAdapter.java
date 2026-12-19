@@ -61,7 +61,8 @@ public class WorkspaceCommandsAdapter implements WorkspaceCommands {
 
     @Override
     public void patchGeneratedPaths(long workspaceId, Map<Long, List<String>> paths) {
-        for (var monitor : monitors.findByWorkspaceId(workspaceId)) {
+        if (paths.isEmpty()) return;
+        for (var monitor : monitors.lockForGeneratedPaths(workspaceId, paths.keySet())) {
             var patterns = paths.get(monitor.getId());
             if (patterns != null) monitor.setGeneratedPaths(patterns);
         }

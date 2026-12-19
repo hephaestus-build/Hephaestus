@@ -2,9 +2,10 @@
 <databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
                    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
                    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
-    <preConditions onFail="HALT" onError="HALT" onFailMessage="Database prerequisites failed. PostgreSQL 18 is required. This database was created by a Hephaestus release before 1.0.0-rc.1, and Hephaestus 1.x starts from 1.0.0-rc.1: install 1.0.0-rc.1 and complete its upgrade first, then upgrade to 1.x. A new installation needs an empty database. Follow the upgrade guide: https://docs.hephaestus.build/admin/upgrade.">
+    <preConditions onFail="HALT" onError="HALT" onFailMessage="Database prerequisites failed. PostgreSQL 18 or 19 is required. This database was created by a Hephaestus release before 1.0.0-rc.1, and Hephaestus 1.x starts from 1.0.0-rc.1: install 1.0.0-rc.1 and complete its upgrade first, then upgrade to 1.x. A new installation needs an empty database. Follow the upgrade guide: https://docs.hephaestus.build/admin/upgrade.">
         <dbms type="postgresql"/>
-        <sqlCheck expectedResult="18">SELECT current_setting('server_version_num')::integer / 10000</sqlCheck>
+        <!-- A bundled 18 cluster keeps running until its operator upgrades it to 19 (ADR 0189). -->
+        <sqlCheck expectedResult="1">SELECT count(*) WHERE current_setting('server_version_num')::integer / 10000 IN (18, 19)</sqlCheck>
         <!-- Global preconditions also run before changeLogSyncToTag; changeset preconditions do not. -->
         <or>
             <not>

@@ -115,8 +115,8 @@ void test("PR latency includes the shards and database checks while browser runs
 	assert.equal(isFastTier(database), false, "a run that exercised no server test is not sampled");
 	assert.equal(
 		isFastTier([unit, review, ...database, { name: "Server tests / Integration (1 of 8)" }]),
-		true,
-		"a server pull request runs the numbered shards",
+		false,
+		"a run with the numbered shards ran the merge group's server suites",
 	);
 	for (const name of ["Browser tests / Webapp", "Browser tests / Extension"]) {
 		assert.equal(isFastTier([review, ...database, { name }]), false, name);
@@ -214,16 +214,16 @@ void test("the revert criterion counts groups a queue-tier job failed, apart fro
 		...Array.from({ length: 14 }, () => ({ conclusion: "success", failedJobs: [] })),
 	];
 	assert.equal(queueTierFailures(enough).queueTierShare, 2 / 20);
-	// Every server pull request runs the shards and the database tests, so the merge group's failure of
-	// one of them is not a gap between the tiers.
-	for (const name of [
-		"Test (providers) / App Server: Integration (providers)",
-		"Server tests / Integration (3 of 8)",
-		"Build / Database migrations",
-	]) {
+	// A same-repository pull request leaves the numbered shards and the database tests to its merge group,
+	// so the merge group's failure of one of them is the queue tier's catch. A named shard is not numbered.
+	for (const [name, queue] of [
+		["Test (providers) / App Server: Integration (providers)", 0],
+		["Server tests / Integration (3 of 8)", 1],
+		["Build / Database migrations", 1],
+	] as const) {
 		assert.deepEqual(
 			queueTierFailures([{ conclusion: "failure", failedJobs: [name] }]),
-			{ groups: 1, queueTierFailed: 0, fastTierFailed: 1, queueTierShare: null },
+			{ groups: 1, queueTierFailed: queue, fastTierFailed: 1 - queue, queueTierShare: null },
 			name,
 		);
 	}
