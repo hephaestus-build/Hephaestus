@@ -42,7 +42,8 @@ public class LoginProvider {
 
     public enum ProviderType {
         GITHUB,
-        GITLAB,
+        /** Its user endpoint reports when the primary address was confirmed. */
+        GITLAB(Link.STANDARD, true),
         /** Link-only OIDC provider; attaching its identity requires an authenticated account. */
         SLACK(Link.TEAM),
         /** Link-only OAuth2 provider; Outline identity comes from POST /api/auth.info, without OIDC discovery. */
@@ -58,13 +59,24 @@ public class LoginProvider {
         }
 
         private final Link link;
+        private final boolean datesEmailConfirmation;
 
         ProviderType() {
             this(Link.STANDARD);
         }
 
         ProviderType(Link link) {
+            this(link, false);
+        }
+
+        ProviderType(Link link, boolean datesEmailConfirmation) {
             this.link = link;
+            this.datesEmailConfirmation = datesEmailConfirmation;
+        }
+
+        /** Whether {@code confirmed_at}, not {@code email_verified}, tells that an address is verified. */
+        public boolean datesEmailConfirmation() {
+            return datesEmailConfirmation;
         }
 
         public boolean requiresTeam() {

@@ -71,6 +71,26 @@ At its next start, the server creates the GitLab login provider if it does not e
 After that, the server ignores the client ID and secret of the chart.
 Change them under **Instance administration → Login providers**, as [Login provider secrets](./secret-custody#login-provider-secrets) describes.
 
+## Email addresses
+
+Hephaestus saves the primary email address of a GitLab user as verified when GitLab reports a confirmation date for the user.
+It sends account emails to that address, such as security notices and role changes.
+It never finds or joins accounts by address.
+
+The date says that GitLab confirmed the user. It does not say that the user proved this address.
+A self-managed GitLab instance also sets the date in these cases:
+
+- The **Email confirmation settings** of the instance are **Off**.
+- An administrator, a directory such as LDAP, or a sign-up through single sign-on (SSO) created the user.
+
+The date also stays when an administrator or a directory changes the address later.
+
+In these cases, the address can belong to another person, who then receives the account emails.
+A verified address belongs to one Hephaestus account, so that person gets no emails for an account of their own.
+
+For users who sign up themselves with a password, set **Email confirmation settings** to **Soft** or **Hard** in GitLab.
+The setting does not cover the other users, so check that the source of their addresses is correct.
+
 ## Token rotation
 
 Hephaestus checks the token of each GitLab workspace daily and rotates it before it expires.
