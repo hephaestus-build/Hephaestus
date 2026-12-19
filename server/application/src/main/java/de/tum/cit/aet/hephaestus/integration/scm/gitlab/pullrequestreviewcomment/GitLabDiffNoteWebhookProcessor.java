@@ -76,7 +76,7 @@ public class GitLabDiffNoteWebhookProcessor extends BaseGitLabProcessor {
     public boolean belongsToAnotherParent(long noteId, long providerId, @Nullable PullRequest parent) {
         return reviewCommentRepository
                 .findByNativeIdAndProviderId(noteId, providerId)
-                .filter(diff -> parent == null || !Objects.equals(parent.getId(), diff.getPullRequest().getId()))
+                .filter(diff -> parent == null || !Objects.equals(parent, diff.getPullRequest()))
                 .isPresent();
     }
 
@@ -114,7 +114,7 @@ public class GitLabDiffNoteWebhookProcessor extends BaseGitLabProcessor {
         // The first read must hold the comment lock. The later write sees this same managed instance.
         if (reviewCommentRepository
                 .findForUpdateByNativeIdAndProviderId(attrs.id(), Objects.requireNonNull(context.providerId()))
-                .filter(stored -> !Objects.equals(pr.getId(), stored.getPullRequest().getId()))
+                .filter(stored -> !Objects.equals(pr, stored.getPullRequest()))
                 .isPresent()) {
             log.warn("Skipped diff note: reason=belongsToAnotherMergeRequest, noteId={}", attrs.id());
             return null;

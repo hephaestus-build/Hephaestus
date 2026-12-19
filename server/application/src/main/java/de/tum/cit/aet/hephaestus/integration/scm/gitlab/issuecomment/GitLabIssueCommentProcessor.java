@@ -157,7 +157,7 @@ public class GitLabIssueCommentProcessor extends BaseGitLabProcessor {
             var comment = commentRepository
                     .findByNativeIdAndProviderId(noteId, providerId)
                     .orElse(null);
-            if (comment != null && (parent == null || !Objects.equals(parent.getId(), comment.getIssue().getId()))) return true;
+            if (comment != null && (parent == null || !Objects.equals(parent, comment.getIssue()))) return true;
         }
         return (checkBoth || !event.isDiffNote())
                 && diffNotes.belongsToAnotherParent(noteId, providerId, parent instanceof PullRequest pr ? pr : null);
@@ -314,8 +314,7 @@ public class GitLabIssueCommentProcessor extends BaseGitLabProcessor {
 
     /** Note ids are instance-wide: a stored note cannot move to another issue or merge request, nor be changed by one. */
     private static boolean belongsToAnotherParent(Optional<IssueComment> stored, Issue parent, long noteId) {
-        if (stored.map(IssueComment::getIssue)
-                .filter(issue -> !Objects.equals(issue.getId(), parent.getId()))
+        if (stored.filter(comment -> !Objects.equals(parent, comment.getIssue()))
                 .isEmpty()) return false;
         log.warn("Skipped note: reason=belongsToAnotherParent, noteId={}", noteId);
         return true;

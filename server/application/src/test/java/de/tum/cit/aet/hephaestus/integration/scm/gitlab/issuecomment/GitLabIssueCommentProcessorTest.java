@@ -388,6 +388,18 @@ class GitLabIssueCommentProcessorTest extends BaseUnitTest {
         verifyNoInteractions(entityManager, eventPublisher);
     }
 
+    @Test
+    void shouldLeaveAStoredNoteAloneWhenItsParentIsMissing() {
+        storedParent(false);
+        when(commentRepository.findForUpdateByNativeIdAndProviderId(NOTE_ID, PROVIDER_ID))
+                .thenReturn(Optional.of(new IssueComment()));
+
+        assertThat(process(false, event(false, EDITOR_NATIVE_ID, null, null))).isNull();
+
+        verify(commentRepository, never()).save(any(IssueComment.class));
+        verifyNoInteractions(eventPublisher);
+    }
+
     /** The sync locks the stored note, then checks the author, then withholds it, as the webhook does (#6206). */
     @Test
     void shouldWithholdAStoredNoteWhenASyncNamesAnErasedAuthor() {

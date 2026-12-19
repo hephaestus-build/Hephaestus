@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.domain.label.LabelRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreview.PullRequestReview;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreviewcomment.PullRequestReviewComment;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreviewcomment.PullRequestReviewCommentRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreviewthread.PullRequestReviewThread;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.Repository;
@@ -144,6 +145,21 @@ class GitLabDiffNoteWebhookProcessorTest extends BaseUnitTest {
         other.setNativeId(334_048L);
         other.setProvider(provider);
         when(pullRequestRepository.findForUpdateByRepositoryIdAndNumber(REPO_ID, MR_IID)).thenReturn(Optional.of(other));
+
+        assertThat(processor.processDiffNote(event(AUTHOR_NATIVE_ID, AUTHOR_NATIVE_ID, null), context)).isNull();
+
+        verifyNoInteractions(threadProcessor, reviewCommentProcessor, reviewReconciler);
+    }
+
+    @Test
+    void shouldNotBuildAThreadForAStoredDiffNoteWithNoParent() {
+        PullRequest pullRequest = new PullRequest();
+        pullRequest.setId(101L);
+        pullRequest.setNativeId(334_047L);
+        pullRequest.setProvider(provider);
+        when(pullRequestRepository.findForUpdateByRepositoryIdAndNumber(REPO_ID, MR_IID)).thenReturn(Optional.of(pullRequest));
+        when(reviewCommentRepository.findForUpdateByNativeIdAndProviderId(NOTE_ID, PROVIDER_ID))
+                .thenReturn(Optional.of(new PullRequestReviewComment()));
 
         assertThat(processor.processDiffNote(event(AUTHOR_NATIVE_ID, AUTHOR_NATIVE_ID, null), context)).isNull();
 
