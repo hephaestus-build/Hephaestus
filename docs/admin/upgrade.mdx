@@ -1213,6 +1213,8 @@ Use the steps below only if the log of the last attempt ends with one of these m
 - `the upgrade failed, and PostgreSQL 18 is unchanged`
 - `the <mode> upgrade needs <size> MiB`: the volume has too little free space.
 - `did not stop cleanly`: the recovery did not succeed, or the cluster is a restored backup that never started.
+  If the log also says `lock file "postmaster.pid" is empty`, a kill came while PostgreSQL created that file.
+  After step 2 below, remove the empty file: `on_volume 'test -s 18/docker/postmaster.pid || rm -f 18/docker/postmaster.pid'`.
 - `still wait for the archive`: the archive did not take all WAL files before PostgreSQL 18 stopped.
   Step 4 below starts the cluster with the earlier release, which archives them.
   [Repair the archive](./production-operations-runbook#alert-response) before you repeat the window.

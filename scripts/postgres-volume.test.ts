@@ -84,8 +84,8 @@ function volume(context: TestContext) {
 		);
 	}
 	program(
-		"lib/18/bin/pg_ctl",
-		`echo "pg_ctl $*" >>"${calls}"; case "$*" in *stop) [ -n "$CRASHES" ] || printf '${CLEAN}' >"$2/global/pg_control" ;; esac`,
+		"lib/18/bin/postgres",
+		`echo "postgres $*$(cat)" >>"${calls}"; [ -n "$CRASHES" ] || printf '${CLEAN}' >"$3/global/pg_control"`,
 	);
 	program(
 		"lib/19/bin/initdb",
@@ -250,9 +250,12 @@ void test(
 			const disk = volume(context);
 			disk.cluster("18", state);
 			assert.match(await outputOf(disk.upgrade("link")), /upgrading PostgreSQL 18 to 19/u, state);
-			const [start, stop] = disk.calls().split("\n");
-			assert.match(start ?? "", /listen_addresses= .*archive_mode=off.* start$/u, state);
-			assert.match(stop ?? "", /-m fast stop$/u, state);
+			// One server without input. fsync stays on, because nothing else syncs this cluster.
+			assert.equal(
+				disk.calls().split("\n", 1)[0],
+				`postgres --single -D ${disk.at("data/18/docker")} -c archive_mode=off template1`,
+				state,
+			);
 		}
 	},
 );
@@ -470,7 +473,7 @@ void test(
 		const upgrade = await disk.upgrade("link");
 		assert.equal(upgrade.status, 1);
 		assert.match(upgrade.output, /18 cluster is not complete, .*Repeat the restore/u);
-		assert.doesNotMatch(disk.calls(), /pg_ctl|initdb/u);
+		assert.doesNotMatch(disk.calls(), /postgres|initdb/u);
 
 		disk.cluster("19", CLEAN, "hephaestus-upgraded-from");
 		disk.record("19");
