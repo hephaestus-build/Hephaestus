@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.core.AuditLedger;
 import de.tum.cit.aet.hephaestus.core.Audited;
 import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.core.security.CurrentScmIdentityHolder;
+import de.tum.cit.aet.hephaestus.core.security.SecurityUtils;
 import de.tum.cit.aet.hephaestus.core.web.CursorPageDTO;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.UserInfoDTO;
 import de.tum.cit.aet.hephaestus.workspace.authorization.RequireAtLeastWorkspaceAdmin;
@@ -215,6 +216,11 @@ public class ActivityController {
                 .orElseThrow(() -> new EntityNotFoundException("SCM identity", "current account"));
     }
 
+    private static long currentAccount() {
+        return SecurityUtils.getCurrentAccountId()
+                .orElseThrow(() -> new EntityNotFoundException("Account", "current account"));
+    }
+
     @GetMapping("/members/{login}/open-work")
     @Operation(
             operationId = "getOpenWork",
@@ -225,6 +231,6 @@ public class ActivityController {
     public ResponseEntity<OpenWorkDTO> getOpenWork(
             WorkspaceContext workspaceContext,
             @Parameter(description = "The member's login") @PathVariable String login) {
-        return ResponseEntity.ok(openWorkService.openWork(workspaceContext.id(), login));
+        return ResponseEntity.ok(openWorkService.openWork(workspaceContext.id(), login, currentAccount()));
     }
 }

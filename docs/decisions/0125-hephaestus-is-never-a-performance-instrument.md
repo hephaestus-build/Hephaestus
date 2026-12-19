@@ -81,6 +81,7 @@ Option 4.
       It also counts while the last collaborator listing of the repository completed within the visibility bound.
       That listing must give the provider link of each current member a role that reads code.
       On GitLab, Guest does not read code.
+      Open work shows no counts of people, so it follows the signed-in reader alone, with the same proof.
     - No member-visible projection shows conversations, personal records or practice feedback.
     - The owner's item cards live on a separate owner-only route with its own cache (ADR 0150, proposed in #4862).
 12. **The copy on the work names its developer,** as the work itself does. The admin guide tells the operator that this copy is public to the employer.
