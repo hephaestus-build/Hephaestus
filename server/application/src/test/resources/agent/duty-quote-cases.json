@@ -107,5 +107,26 @@
     "questions": [],
     "quote": "Does the description name the goal of the change?",
     "quoted": false
+  },
+  {
+    "name": "a quote with a composed letter where the criteria have a decomposed one",
+    "criteria": "## Standard\nEach cafe\u0301 entry names its source.",
+    "questions": [],
+    "quote": "Each caf\u00e9 entry",
+    "quoted": false
+  },
+  {
+    "name": "a quote with a decomposed letter where the criteria have a composed one",
+    "criteria": "## Standard\nEach caf\u00e9 entry names its source.",
+    "questions": [],
+    "quote": "Each cafe\u0301 entry",
+    "quoted": false
+  },
+  {
+    "name": "a quote with the same composed letter as the criteria",
+    "criteria": "## Standard\nEach caf\u00e9 entry names its source.",
+    "questions": [],
+    "quote": "Each caf\u00e9 entry",
+    "quoted": true
   }
 ]

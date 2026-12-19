@@ -933,7 +933,8 @@ It always speaks for the record, which is part of every item.
 The runner checks the `criterionQuote` by the same rule first, at `submit_result` and at `upsert_problem`.
 It refuses the quote as `duty_quote_unverified` and names each problem, so that the session can quote the exact words.
 Such a refusal of a result counts toward the practice's limit of eight refusals.
-A quote that still does not match is withheld at admission.
+After eight refusals, the practice ends without a result.
+A wrong quote that still reaches admission is withheld there, and with it the whole result of the practice.
 `duty-quote-cases.json` holds the cases that both sides must decide alike.
 
 Every session can read the diff and the repository tree through Git.
