@@ -2128,8 +2128,8 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
 
     /**
      * Member Activity reads a monitored repository only while every current member may read it on the provider (ADR
-     * 0125 decision 11). A repository that one member cannot read leaves the work, the counts, the facets, the
-     * repository filter together, and the readable repository stays. Once that member may read it too, it shows again.
+     * 0125 decision 11). A repository that one member cannot read leaves the work, the counts, the facets and
+     * the repository filter together, and the readable repository stays. Once that member may read it too, it shows again.
      * Open work follows the signed-in reader alone.
      */
     @Nested

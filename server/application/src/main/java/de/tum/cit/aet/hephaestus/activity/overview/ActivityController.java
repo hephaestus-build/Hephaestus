@@ -41,7 +41,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 
 /**
  * Repository contributions and open work. Members read the activity of the monitored repositories that every
- * member may read on the provider (ADR 0125 decision 11).
+ * member may read on the provider (ADR 0125 decision 11). Open work follows the signed-in reader's access alone.
  */
 @WorkspaceScopedController
 @TeamOnly

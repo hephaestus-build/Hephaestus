@@ -15,7 +15,7 @@ Every workspace member can use it.
 
 Every workspace has both pages.
 They show a repository only when Hephaestus can confirm that every member may read it.
-**Needs you**, **Waiting on others** and **Assigned issues** are different: [they follow only your own access](#whose-access-counts-for-your-open-work).
+**Needs you**, **Waiting on others** and **Assigned issues** are different: [they list work in repositories that you may read](#whose-access-counts-for-your-open-work), also when another member may not.
 A repository that GitHub or GitLab recently reported as public counts.
 
 For a private repository, Hephaestus reads the list of its members from GitHub or GitLab.
@@ -59,12 +59,13 @@ When no listed work waits for you, the section says **Nothing needs you**.
 ### Whose access counts for your open work
 
 **Needs you**, **Waiting on others** and **Assigned issues** list work in each repository that Hephaestus can confirm you may read.
-The access of other members does not matter.
+Another member who cannot read the repository does not hide your work.
 
 A repository counts when it is public, or when a recent, complete list gives you a role that can read code.
-If you have not linked your GitHub or GitLab account, you see only work in public repositories.
+If you have not linked your account, Activity asks you to connect it.
 
-Work can be missing until Hephaestus has read the next complete list, for example after an update.
+When someone's access to a private repository changes, your work there can be missing until Hephaestus reads the next complete list.
+The same can happen after an update of Hephaestus.
 GitHub or GitLab still shows all your work.
 
 ### Waiting on others
