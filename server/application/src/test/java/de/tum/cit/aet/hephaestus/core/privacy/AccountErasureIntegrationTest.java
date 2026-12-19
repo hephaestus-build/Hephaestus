@@ -5,6 +5,16 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.AiChoice;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.Identity;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.IdentityRepository;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.export.AccountExport;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.export.AccountExportRepository;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.export.ExportGenerationWorker;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.jwt.IssuedJwt;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.jwt.IssuedJwtRepository;
 import de.tum.cit.aet.hephaestus.activity.ActivityFact;
 import de.tum.cit.aet.hephaestus.agent.adapter.EvidenceCaptures;
 import de.tum.cit.aet.hephaestus.agent.adapter.EvidenceFolderPersonDataCatalog;
@@ -18,7 +28,7 @@ import de.tum.cit.aet.hephaestus.agent.context.PreparedEvidence;
 import de.tum.cit.aet.hephaestus.agent.context.ReviewAttemptCustody;
 import de.tum.cit.aet.hephaestus.agent.conversation.turn.ConversationAdmission;
 import de.tum.cit.aet.hephaestus.agent.conversation.turn.ConversationRefusal;
-import de.tum.cit.aet.hephaestus.agent.conversation.turn.ConversationTurnAdmission;
+import de.tum.cit.aet.hephaestus.agent.conversation.turn.ConversationTurnStarter;
 import de.tum.cit.aet.hephaestus.agent.gateway.SandboxGatewaySessions;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewJobLifecycleService;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewJobRepository;
@@ -38,16 +48,6 @@ import de.tum.cit.aet.hephaestus.conversation.ConversationService;
 import de.tum.cit.aet.hephaestus.conversation.ConversationTurn;
 import de.tum.cit.aet.hephaestus.conversation.ConversationTurnClaims;
 import de.tum.cit.aet.hephaestus.conversation.ConversationTurnService;
-import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
-import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
-import de.tum.cit.aet.hephaestus.core.auth.domain.AiChoice;
-import de.tum.cit.aet.hephaestus.core.auth.domain.Identity;
-import de.tum.cit.aet.hephaestus.core.auth.domain.IdentityRepository;
-import de.tum.cit.aet.hephaestus.core.auth.export.AccountExport;
-import de.tum.cit.aet.hephaestus.core.auth.export.AccountExportRepository;
-import de.tum.cit.aet.hephaestus.core.auth.export.ExportGenerationWorker;
-import de.tum.cit.aet.hephaestus.core.auth.jwt.IssuedJwt;
-import de.tum.cit.aet.hephaestus.core.auth.jwt.IssuedJwtRepository;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataContributor;
@@ -411,7 +411,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                         Boolean.class,
                         previousStore,
                         requestId)));
-        erasureWithShipping(shipping).run(requestId);
+        erasure(shipping, beans.getBean(AccountDeletion.class)).run(requestId);
 
         var paused = personData.get(requestId).request();
         assertThat(paused.getState()).isEqualTo(PersonDataRequest.State.ERASING);
@@ -431,13 +431,50 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 .doesNotContain(withdrawnWords, withdrawn.getId().toString());
     }
 
-    private PersonDataService erasureWithShipping(PrivacyJournalShipping shipping) {
+    /** A direct purge marks the account through Accounts once, in the transaction that admits its erasure. */
+    @Test
+    void shouldMarkTheAccountThroughAccountsOnceWhenADirectPurgeAdmitsItsErasure() {
+        long accountId = Objects.requireNonNull(
+                accounts.saveAndFlush(new Account("Purged directly")).getId());
+        var bean = beans.getBean(AccountDeletion.class);
+        var marks = new ArrayList<String>();
+        var recording = new AccountDeletion() {
+            @Override
+            public void softDelete(Long id) {
+                marks.add("softDelete " + id);
+                bean.softDelete(id);
+            }
+
+            @Override
+            public void startErasure(long id) {
+                marks.add("startErasure " + id);
+                bean.startErasure(id);
+            }
+
+            @Override
+            public void startErasureOnce(long id) {
+                marks.add("startErasureOnce " + id);
+                bean.startErasureOnce(id);
+            }
+        };
+
+        erasure(beans.getBean(PrivacyJournalShipping.class), recording).eraseForAccount(accountId);
+
+        assertThat(marks).containsExactly("startErasureOnce " + accountId);
+        var tombstone = accounts.findById(accountId).orElseThrow();
+        assertThat(tombstone.getStatus()).isEqualTo(Account.Status.DELETED);
+        assertThat(tombstone.getDeletedAt())
+                .as("the mark set the deletion time")
+                .isNotNull();
+    }
+
+    private PersonDataService erasure(PrivacyJournalShipping shipping, AccountDeletion accountDeletion) {
         var service = new PersonDataService(
                 beans.getBean(PersonDataScopeResolver.class),
                 registry,
                 beans.getBean(PersonDataRequestRepository.class),
                 beans.getBean(PersonDataErasureHold.class),
-                issuedTokens,
+                accountDeletion,
                 beans.getBean(PlatformTransactionManager.class),
                 mapper,
                 jdbc,
@@ -2086,7 +2123,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 ownedTurn.getId(),
                 ownedTurn.getAttempt(),
                 Objects.requireNonNull(ownedTurn.getRunId()),
-                ConversationTurnAdmission.of(model, Objects.requireNonNull(model.priceSnapshot()))
+                ConversationTurnStarter.admission(model, Objects.requireNonNull(model.priceSnapshot()))
                         .toJson()));
 
         // A pending email to each person: the outbox holds it until it is sent or erased.
@@ -2901,7 +2938,8 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                         null));
         ConversationTurn turn = claims.claimNext().orElseThrow();
         var llm = LlmCatalogTestFixtures.admittedConversationConfig();
-        var admitted = ConversationTurnAdmission.of(llm, Objects.requireNonNull(llm.priceSnapshot()));
+        var price = Objects.requireNonNull(llm.priceSnapshot());
+        var admitted = ConversationTurnStarter.admission(llm, price);
 
         // The preview freezes the claimed turn before any call of it has a row.
         long providerId = Objects.requireNonNull(provider.getId());
@@ -2918,11 +2956,11 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 turn.getAttempt(),
                 Objects.requireNonNull(turn.getRunId()),
                 admitted.toJson()));
-        UUID ended = openCall(
-                workspaceId, turn.getRunId(), UsageSourceType.CONVERSATION_TURN, turn.getId(), null, admitted.price());
+        UUID ended =
+                openCall(workspaceId, turn.getRunId(), UsageSourceType.CONVERSATION_TURN, turn.getId(), null, price);
         completeCall(workspaceId, ended, 100_000, 0);
-        UUID stillOut = openCall(
-                workspaceId, turn.getRunId(), UsageSourceType.CONVERSATION_TURN, turn.getId(), null, admitted.price());
+        UUID stillOut =
+                openCall(workspaceId, turn.getRunId(), UsageSourceType.CONVERSATION_TURN, turn.getId(), null, price);
 
         personData.requestErasure(requestId, administratorId, false, false);
         personData.run(requestId);

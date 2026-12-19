@@ -1,8 +1,15 @@
 name: Download the Trivy database
 description: >-
-  Downloads a new advisory database with retries and registry fallback, or restores this run's
-  immutable snapshot; validates freshness when requested and can prepare the separate Java index.
+  Downloads the newest advisory database with retries and registry fallback, or the snapshot that
+  security/advisory-database.json pins, or restores this run's immutable copy; validates freshness
+  when requested and can prepare the separate Java index.
 inputs:
+  database:
+    description: >-
+      newest reads the moving tag. pinned reads the digest in security/advisory-database.json, so
+      the verdict on a change does not move with advisories published after its snapshot.
+    required: false
+    default: "newest"
   database-artifact:
     description: Immutable artifact ID for this run, or registry to download a new database.
     required: false
@@ -53,6 +60,7 @@ runs:
     - name: Download the Trivy database
       shell: bash
       env:
+        DATABASE: ${{ inputs.database }}
         DATABASE_ARTIFACT: ${{ inputs.database-artifact }}
         JAVA_DB: ${{ inputs.java-db }}
         MAX_AGE_HOURS: ${{ inputs.max-age-hours }}
@@ -72,6 +80,27 @@ runs:
           echo "::error::max-age-hours must be a whole number of hours"
           exit 1
         fi
+        case "$DATABASE" in
+          newest) ;;
+          pinned)
+            # A snapshot ages until its bump merges, so a freshness bound would refuse it. Evidence
+            # reads the newest database instead.
+            if [ -n "$MAX_AGE_HOURS" ]; then
+              echo "::error::a pinned snapshot has no freshness bound; evidence reads the newest database"
+              exit 1
+            fi
+            # The digest alone names the advisory set: the mirror republishes the same database
+            # under another digest, so the pinned read has no fallback registry.
+            TRIVY_DB_REPOSITORY=$(jq -er '"\(.repository):\(.tag)@\(.digest)"' \
+              "${GITHUB_WORKSPACE:-.}/security/advisory-database.json")
+            if ! [[ "$TRIVY_DB_REPOSITORY" =~ ^ghcr\.io/aquasecurity/trivy-db:[0-9]+@sha256:[0-9a-f]{64}$ ]]; then
+              echo "::error::security/advisory-database.json must pin a ghcr.io/aquasecurity/trivy-db digest"
+              exit 1
+            fi
+            export TRIVY_DB_REPOSITORY
+            ;;
+          *) echo "::error::database must be newest or pinned"; exit 1 ;;
+        esac
         if [ "$DATABASE_ARTIFACT" = registry ]; then
           for attempt in 1 2 3; do
             trivy image --timeout 90s --download-db-only && break

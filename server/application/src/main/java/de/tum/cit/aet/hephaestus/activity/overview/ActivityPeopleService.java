@@ -37,6 +37,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -65,7 +66,7 @@ public class ActivityPeopleService {
         return aggregate(scope, params, teams, repositories);
     }
 
-    /** The monitored repositories that member Activity reads: those {@link #readable} admits. */
+    /** The monitored repositories that member Activity reads: those {@link #readable(long, Collection)} admits. */
     List<ActivityRepositoryDTO> repositories(long workspace) {
         var monitored = queries.repositories(workspace);
         var readable = readable(
@@ -82,12 +83,24 @@ public class ActivityPeopleService {
      * for example after a listing failed or with a member who has no link to that provider, is left out.
      */
     Set<Long> readable(long workspace, Collection<Long> repositoryIds) {
+        return readable(workspace, repositoryIds, () -> memberships.currentAccountIds(workspace));
+    }
+
+    /**
+     * The repositories among {@code repositoryIds} that one account may read on the provider, with the same proof as
+     * {@link #readable(long, Collection)}. Only for what that account alone is shown: other members can lack access.
+     */
+    Set<Long> readableBy(long workspace, Collection<Long> repositoryIds, long accountId) {
+        return readable(workspace, repositoryIds, () -> List.of(accountId));
+    }
+
+    private Set<Long> readable(long workspace, Collection<Long> repositoryIds, Supplier<List<Long>> readers) {
         Set<Long> candidates = Set.copyOf(repositoryIds);
         Set<Long> readable = ids(queries.publicRepositories(workspace, visibility.maxAgeSeconds()), candidates);
         if (readable.size() == candidates.size()) return readable;
         var listed = ids(queries.readersListedRepositories(workspace, visibility.maxAgeSeconds()), candidates);
         listed.removeAll(readable);
-        if (!listed.isEmpty()) readable.addAll(scm.readByAll(listed, memberships.currentAccountIds(workspace)));
+        if (!listed.isEmpty()) readable.addAll(scm.readByAll(listed, readers.get()));
         return readable;
     }
 

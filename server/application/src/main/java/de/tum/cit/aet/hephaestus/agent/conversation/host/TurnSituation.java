@@ -1,14 +1,14 @@
 package de.tum.cit.aet.hephaestus.agent.conversation.host;
 
-import de.tum.cit.aet.hephaestus.agent.catalog.LlmModelResolver;
-import de.tum.cit.aet.hephaestus.agent.config.MemberAiRoutingAdapter;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.AccountDirectory;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.AccountIdentityQuery;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.agent.conversation.sandbox.TurnAttempt;
 import de.tum.cit.aet.hephaestus.agent.conversation.turn.ConversationTurnAdmission;
+import de.tum.cit.aet.hephaestus.agent.run.model.ModelTarget;
+import de.tum.cit.aet.hephaestus.agent.run.model.RunModelRoutes;
 import de.tum.cit.aet.hephaestus.conversation.ConversationAnchors;
 import de.tum.cit.aet.hephaestus.conversation.ConversationSituation;
-import de.tum.cit.aet.hephaestus.core.auth.spi.AccountDirectory;
-import de.tum.cit.aet.hephaestus.core.auth.spi.AccountIdentityQuery;
-import de.tum.cit.aet.hephaestus.core.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnAgentRuntime;
 import de.tum.cit.aet.hephaestus.integration.core.framework.IntegrationManifestRegistry;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IdentityProviderLookup;
@@ -53,7 +53,15 @@ public class TurnSituation {
     private final IntegrationManifestRegistry manifests;
     private final Clock clock;
     private final ConversationAnchors attachments;
-    private final MemberAiRoutingAdapter routing;
+    private final RunModelRoutes routes;
+
+    /**
+     * The developer's time zone, which every time in a turn's context is in. Only a turn with full access may read it:
+     * a restricted turn uses {@link AccountDirectory#DEFAULT_TIME_ZONE}.
+     */
+    ZoneId zone(TurnAttempt turn) {
+        return accounts.timeZone(turn.accountId()).orElse(AccountDirectory.DEFAULT_TIME_ZONE);
+    }
 
     /** Neither workspace documents nor the grant categories require account identities or attachments. */
     String restricted(TurnAttempt turn, ZoneId zone) {
@@ -70,10 +78,9 @@ public class TurnSituation {
     public String render(TurnAttempt turn, ZoneId zone, ConversationTurnAdmission.Route model) {
         String situation = situations.render(turn.workspaceId(), turn.turnId(), zone);
         // The admitted model receives this text, so it alone decides whether team work may be in it.
-        boolean onTeamModel = routing.isTeamModel(
+        boolean onTeamModel = routes.isTeamModel(
                 turn.workspaceId(),
-                new LlmModelResolver.ConnectionRef(
-                        model.connectionScope(), model.connectionId(), model.modelId(), turn.workspaceId()));
+                new ModelTarget(model.connectionScope(), model.connectionId(), model.modelId(), turn.workspaceId()));
         int close = situation.lastIndexOf(CLOSE);
         return situation.substring(0, close)
                 + identity(turn.accountId())

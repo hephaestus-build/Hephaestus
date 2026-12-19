@@ -85,7 +85,7 @@ The panels send tokens only to your Hephaestus instance, so this race does not e
   For a hidden section, the plugin counts the types of its direct children and reads nothing below them.
   The plugin reads no colour, authors, comments or plugin data. It uses a note’s position only to identify the table cell under its centre.
 - The manifest asks for `dynamic-page` document access, under which Figma refuses its synchronous document APIs.
-  Oxlint refuses the deprecated methods, and `src/dynamic-page.test.ts` refuses the properties that become read-only or write-only.
+  Figma's ESLint plugin (`eslint.config.ts`) refuses those APIs. Oxlint refuses a Figma method taken off its node: Figma throws when the method runs without its node.
 - Every relaunch and plugin-data call checks that the node has the method. Some FigJam table nodes lack them, and an unguarded call throws.
 - The only thing the plugin writes into a file is the **Review with Hephaestus** relaunch button, on an instructor's act.
 

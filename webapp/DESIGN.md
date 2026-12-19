@@ -87,7 +87,7 @@ Each layer uses only the layers above it.
 | Patterns | This document | A recipe for one need, such as a standard page, a drawer level or a loading region. § Composition owners lists them. |
 | Product workflows | `src/components/<area>/` and `src/routes/` | The screens. A route owns the data, and its components take props (`AGENTS.md` § Container/presentation split). |
 
-Two rules keep the layers apart:
+Three rules keep the layers apart:
 
 - **A product component takes its behavior from a primitive.**
   UI SDK is the only source of primitives (ADR 0171).
@@ -98,6 +98,23 @@ Two rules keep the layers apart:
   Do not import the SDK part in the product file.
 
   Check: `no-restricted-imports` in `.oxlintrc.json` refuses Base UI, Radix, cmdk, vaul, sonner, React Aria and Headless UI everywhere, and `@ui-sdk/react/<part>` outside `ui/`.
+
+- **Interaction is UI SDK's, not ours.**
+  A primitive in `ui/` is a UI SDK part with our look.
+  It holds design tokens, and CSS on `data-slot` and on the state attributes that the part writes (§ Behavior layer).
+  It adds no keyboard handler, focus move, ARIA state or interactive role of its own.
+  It writes no `role`, `aria-*` or `data-slot` on a UI SDK part: the part writes its own.
+  Pass state through the part's props, and style the part from the `data-slot` that it renders.
+  The exception is a name: `aria-label`, `aria-labelledby` and `aria-description` replace the name of a part, as UI SDK documents.
+  The rule also allows an attribute that a UI SDK docs page writes on a part itself, such as `role="region"` on `ScrollAreaViewport`. Each one is listed in the rule with its page.
+  Product code keeps the geometry, the words, the permissions and the business rules.
+  When no UI SDK component fits, compose `@ui-sdk/core` behaviors with `definePrimitive`.
+  Do not write the handlers by hand.
+
+  Check: `hephaestus/owned-interaction` counts the keyboard handlers, focus moves, ARIA state, interactive roles and attributes on UI SDK parts in each file of `src/`.
+  `tools/owned-interaction-baseline.json` records the count that each file can keep.
+  The baseline equals the code and only shrinks. When you remove interaction code, lower the entry of the file.
+  `node scripts/owned-interaction-ledger.ts` prints the baseline per directory.
 
 - **A color role that a component restates for dark mode is a missing token or variant.**
   Use the theme's `highlight-wash` and `success-wash` roles for tinted surfaces.

@@ -79,6 +79,7 @@ function previousApplicationReference(version: string): {
 	repository: string;
 	version: string;
 	agentRepository: string;
+	postgresRepository: string;
 } {
 	const { namespace } = releaseIdentityFor(version);
 	const repository = `${namespace}/${releasedName(version, "server")}`;
@@ -87,6 +88,7 @@ function previousApplicationReference(version: string): {
 		repository,
 		version,
 		agentRepository: `${namespace}/${releasedName(version, "agent")}`,
+		postgresRepository: `${namespace}/postgres`,
 	};
 }
 
@@ -154,12 +156,14 @@ appendFileSync(
 		`previous-app=${immutable(previousApplication.reference, previousApplication.repository)}`,
 		`previous-version=${previousApplication.version}`,
 		`previous-agent=${immutable(`${previousApplication.agentRepository}:${previousApplication.version}`, previousApplication.agentRepository)}`,
+		`previous-postgres=${immutable(`${previousApplication.postgresRepository}:${previousApplication.version}`, previousApplication.postgresRepository)}`,
 		...(latestApplication === undefined
-			? ["latest-app=", "latest-version=", "latest-agent="]
+			? ["latest-app=", "latest-version=", "latest-agent=", "latest-postgres="]
 			: [
 					`latest-app=${immutable(latestApplication.reference, latestApplication.repository)}`,
 					`latest-version=${latestApplication.version}`,
 					`latest-agent=${immutable(`${latestApplication.agentRepository}:${latestApplication.version}`, latestApplication.agentRepository)}`,
+					`latest-postgres=${immutable(`${latestApplication.postgresRepository}:${latestApplication.version}`, latestApplication.postgresRepository)}`,
 				]),
 		`candidate-app=${immutable(candidateApplication, applicationRepository)}`,
 		`postgres=${immutable(postgres, postgresRepository)}`,

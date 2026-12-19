@@ -57,7 +57,7 @@ export interface MessageScrollerOptions {
  *   row and the rows after it fit in the view: then at the end.
  * - **A new anchor** (a question the reader sent) scrolls to the same place. The spacer, the last child of
  *   the content, gives the answer room to grow into below it. While the anchor holds, a resize puts it
- *   back, until the reader scrolls on their own.
+ *   back, until a scroll moves it: by wheel, touch, key, focus or find in page.
  * - **Rows above** (an older page) leave what is on screen where it is.
  * - **A message to bring into view** waits for its row, also before the first page.
  *
@@ -73,9 +73,10 @@ export function createMessageScroller({ peek, controller }: MessageScrollerOptio
 	let firstRow: HTMLElement | null = null;
 	let placed = false;
 	let anchored: HTMLElement | null = null;
+	/** Where the engine last put the anchored row: a scroll that moves it from there is the reader's. */
+	let anchorTop = 0;
 	let pendingJump: string | null = null;
 	let reference: { element: HTMLElement; top: number } | null = null;
-	let commitFrame = 0;
 	let resizeFrame = 0;
 	let visibleFrame = 0;
 	const messages = new Map<string, HTMLElement>();
@@ -83,7 +84,6 @@ export function createMessageScroller({ peek, controller }: MessageScrollerOptio
 	const handled = new WeakSet<Element>();
 	let intersection: IntersectionObserver | null = null;
 
-	const scrollable = createStore({ end: false }, (a, b) => a.end === b.end);
 	const visibility = createStore<readonly string[]>(NONE, sameIds, () => {
 		observeVisibility();
 		return stopObservingVisibility;
@@ -128,23 +128,6 @@ export function createMessageScroller({ peek, controller }: MessageScrollerOptio
 	const spacerFor = (target: number) =>
 		viewport === null ? 0 : target + viewport.clientHeight - (viewport.scrollHeight - spacerHeight);
 
-	function commit() {
-		if (viewport !== null) {
-			const rest =
-				viewport.scrollHeight - spacerHeight - viewport.scrollTop - viewport.clientHeight;
-			scrollable.set({ end: rest > END_THRESHOLD });
-		}
-	}
-
-	function scheduleCommit() {
-		if (commitFrame === 0) {
-			commitFrame = requestAnimationFrame(() => {
-				commitFrame = 0;
-				commit();
-			});
-		}
-	}
-
 	/** The first row in view, and where it sits: what an arrival above puts back. */
 	function remember() {
 		if (viewport === null) {
@@ -175,7 +158,25 @@ export function createMessageScroller({ peek, controller }: MessageScrollerOptio
 		setSpacer(spacerFor(target));
 		anchored = row;
 		scrollTo(target);
-		reference = { element: row, top: topOf(row) };
+		anchorTop = topOf(row);
+		reference = { element: row, top: anchorTop };
+	}
+
+	/**
+	 * Lets go of the anchor on a scroll that moved it, unless the view grew and the browser clamped the
+	 * offset to the new end. The engine's own scrolls leave the row where `anchorTo` put it, and so does
+	 * the browser's scroll anchoring when rows arrive above.
+	 */
+	function releaseOnScroll() {
+		if (anchored === null || viewport === null) {
+			return;
+		}
+		const moved = topOf(anchored) - anchorTop;
+		const clamped =
+			moved > 0 && viewport.scrollTop >= viewport.scrollHeight - viewport.clientHeight - 1;
+		if (Math.abs(moved) > 1 && !clamped) {
+			anchored = null;
+		}
 	}
 
 	function jumpTo(row: HTMLElement) {
@@ -262,7 +263,6 @@ export function createMessageScroller({ peek, controller }: MessageScrollerOptio
 			}
 		}
 		remember();
-		commit();
 	}
 
 	/**
@@ -285,7 +285,6 @@ export function createMessageScroller({ peek, controller }: MessageScrollerOptio
 		} else {
 			trim();
 		}
-		commit();
 	}
 
 	const scheduleResize = () => {
@@ -359,8 +358,6 @@ export function createMessageScroller({ peek, controller }: MessageScrollerOptio
 				observer.disconnect();
 				stopObservingVisibility();
 				cancelAnimationFrame(resizeFrame);
-				cancelAnimationFrame(commitFrame);
-				commitFrame = 0;
 				viewport = null;
 			};
 		},
@@ -409,23 +406,17 @@ export function createMessageScroller({ peek, controller }: MessageScrollerOptio
 		},
 		/** Rows mounted with the scroller: the refs of the parts have attached by now. */
 		contentChanged,
-		/** The reader scrolls: by wheel, touch or key. */
-		release: () => {
-			anchored = null;
-		},
-		/** The reader scrolled: another row may be the first in view, and the room below may shrink. */
+		/** The view scrolled: the anchor may go, another row may be first in view, the room below may shrink. */
 		scrolled: () => {
+			releaseOnScroll();
 			trim();
 			remember();
-			scheduleCommit();
 		},
 		leaveAnchor,
-		scrollable,
 		visibility,
 		/**
 		 * Whether the end of the rows was in view before the view lost `shrunk` pixels at its bottom, read
-		 * from the layout now. `scrollable` would answer a frame late, after the shrink has already moved
-		 * the end out of view.
+		 * from the layout now: a state written after the shrink would already have the end out of view.
 		 */
 		endWasInView: (shrunk: number) =>
 			viewport !== null &&

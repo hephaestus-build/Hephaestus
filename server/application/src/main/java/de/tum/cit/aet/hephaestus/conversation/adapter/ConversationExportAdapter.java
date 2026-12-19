@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.conversation.adapter;
 
+import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.AccountConversationExport;
 import de.tum.cit.aet.hephaestus.conversation.ConversationEntryRepository;
-import de.tum.cit.aet.hephaestus.core.auth.spi.AccountConversationExport;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PendingAnswerRedactions;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import java.util.List;

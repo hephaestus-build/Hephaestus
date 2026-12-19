@@ -139,7 +139,7 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
         }
         ScmEventPayload.@Nullable IssueData previous = stored == null ? null : ScmEventPayload.IssueData.from(stored);
 
-        User author = resolveWebhookAuthor(event, Objects.requireNonNull(context.providerId()));
+        User author = findAuthor(attrs.authorId(), event.user(), Objects.requireNonNull(context.providerId()));
         Long providerId = Objects.requireNonNull(
                 Objects.requireNonNull(context.repository()).getProvider().getId());
         Long milestoneId = resolveWebhookMilestoneId(
@@ -544,43 +544,6 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
                 ? findOrCreateUser(event.user(), context.providerId())
                 : null;
         return EventContext.from(context.withActorUserId(actor != null ? actor.getId() : null));
-    }
-
-    /**
-     * Resolves the issue author from a webhook event.
-     * <p>
-     * GitLab webhook {@code user} is the <em>actor</em> (who triggered the event),
-     * not necessarily the issue author. The real author ID is in
-     * {@code object_attributes.author_id}.
-     * <p>
-     * Strategy:
-     * <ol>
-     *   <li>If the actor's ID matches {@code author_id}, use the actor DTO
-     *       (has full profile data) to upsert the user.</li>
-     *   <li>Otherwise look up the author by native ID from the database
-     *       (works when the author was previously synced).</li>
-     *   <li>If not found, return {@code null} — the {@code COALESCE} in the
-     *       upsert SQL will preserve any existing author.</li>
-     * </ol>
-     */
-    @Nullable
-    private User resolveWebhookAuthor(GitLabIssueEventDTO event, Long providerId) {
-        var attrs = event.objectAttributes();
-        if (attrs == null) {
-            return null;
-        }
-        Long authorId = attrs.authorId();
-        if (authorId == null) {
-            return null;
-        }
-
-        // If the actor IS the author, we have full profile data — upsert them
-        if (event.user() != null && authorId.equals(event.user().id())) {
-            return findOrCreateUser(event.user(), providerId);
-        }
-
-        // Otherwise, try to find the author by native ID (previously synced)
-        return userRepository.findByNativeIdAndProviderId(authorId, providerId).orElse(null);
     }
 
     @Nullable

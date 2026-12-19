@@ -3,8 +3,8 @@ package de.tum.cit.aet.hephaestus.practices.adapter;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
-import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.core.privacy.AccountDeletionAdmission;
 import de.tum.cit.aet.hephaestus.core.privacy.PersonDataRequest;
 import de.tum.cit.aet.hephaestus.core.privacy.PersonDataService;
@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProvider;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackCopyCleanupCustody;
+import de.tum.cit.aet.hephaestus.practices.model.EvidenceSources;
 import de.tum.cit.aet.hephaestus.practices.model.Result;
 import de.tum.cit.aet.hephaestus.practices.result.ResultPresentation;
 import de.tum.cit.aet.hephaestus.practices.result.ResultRepository;
@@ -412,7 +413,7 @@ class MigratedResultErasureIntegrationTest extends BaseIntegrationTest {
         String evidence = Objects.requireNonNull(
                 jdbc.queryForObject("SELECT evidence::text FROM result WHERE id=?", String.class, migrated.getId()));
         assertThat(evidence).doesNotContain(MIGRATED_SUMMARY);
-        assertThat(Result.sourceKinds(mapper.readTree(evidence), null)).isNull();
+        assertThat(EvidenceSources.sourceKinds(mapper.readTree(evidence), null)).isNull();
         var erased = results.findByIdAndWorkspaceId(migrated.getId(), migrated.getWorkspaceId())
                 .orElseThrow();
         assertThat(presentation.evidence(erased, true))

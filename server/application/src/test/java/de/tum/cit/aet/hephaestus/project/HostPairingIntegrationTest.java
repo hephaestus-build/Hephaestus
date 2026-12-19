@@ -9,11 +9,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.fail;
 
-import de.tum.cit.aet.hephaestus.core.auth.SessionRevocation;
-import de.tum.cit.aet.hephaestus.core.auth.clientsession.Pkce;
-import de.tum.cit.aet.hephaestus.core.auth.jwt.IssuedJwt;
-import de.tum.cit.aet.hephaestus.core.auth.mcp.McpAuthorizationFlow;
-import de.tum.cit.aet.hephaestus.core.auth.ratelimit.BucketResolver;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.SessionRevocation;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.clientsession.Pkce;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.jwt.IssuedJwt;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.mcp.McpAuthorizationFlow;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.ratelimit.BucketResolver;
 import de.tum.cit.aet.hephaestus.core.exception.ProblemType;
 import de.tum.cit.aet.hephaestus.project.dto.HostPairingDTO;
 import de.tum.cit.aet.hephaestus.project.dto.HostPairingRequestDTO;

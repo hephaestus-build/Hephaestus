@@ -7,7 +7,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.agent.context.AttemptCopyReceipts;
-import de.tum.cit.aet.hephaestus.agent.context.providers.ReviewHistoryContentSource;
+import de.tum.cit.aet.hephaestus.agent.context.providers.PublicHistoryContentSource;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewJobAssignments;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewJobRepository;
@@ -22,7 +22,6 @@ import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCompositionTrace.QuietDec
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCompositionTrace.Support;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.practices.spi.PreparedReviewOnWork;
-import de.tum.cit.aet.hephaestus.practices.spi.ReviewWriteGuard;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.List;
 import java.util.Map;
@@ -32,7 +31,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.SimpleTransactionStatus;
-import tools.jackson.databind.json.JsonMapper;
 
 class PreparedReviewTest extends BaseUnitTest {
     private final ReviewJob job = RuntimeReviewTestData.job();
@@ -40,19 +38,17 @@ class PreparedReviewTest extends BaseUnitTest {
     private final FeedbackCompositionService composition = mock(FeedbackCompositionService.class);
     private final AdmittedResultQuery proof = mock(AdmittedResultQuery.class);
     private final PlatformTransactionManager manager = mock(PlatformTransactionManager.class);
-    private final ResultAdmissionService admission = new ResultAdmissionService(
+    private final CompositionAdmissions admission = new CompositionAdmissions(
+            mock(ResultAdmissionService.class),
+            mock(AgentRuns.class),
             mock(ReviewJobRepository.class),
+            manager,
             proof,
             mock(ReviewJobAssignments.class),
             projection,
             mock(AttemptCopyReceipts.class),
-            mock(ReviewHistoryContentSource.class),
-            new JsonMapper(),
-            manager,
-            composition,
-            mock(ReviewWriteGuard.class),
-            mock(PracticeResultStaging.class),
-            mock(AgentRuns.class));
+            mock(PublicHistoryContentSource.class),
+            composition);
     private final UUID problemId = UUID.randomUUID();
     private final Support support = new Support(UUID.randomUUID(), problemId);
     private final FeedbackAnchor location = new FeedbackAnchor("Menu.java", 3, 3, CitationSide.NEW);
@@ -93,7 +89,7 @@ class PreparedReviewTest extends BaseUnitTest {
 
         assertThat(review.summary()).isNull();
         assertThat(review.notes())
-                .containsExactly(new ResultAdmissionService.PreparedNote("Move the read", List.of(support), anchor));
+                .containsExactly(new CompositionAdmissions.PreparedNote("Move the read", List.of(support), anchor));
     }
 
     @Test

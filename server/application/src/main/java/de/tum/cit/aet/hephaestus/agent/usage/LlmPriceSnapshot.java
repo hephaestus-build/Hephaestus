@@ -4,6 +4,8 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.UsagePricingState;
 import java.math.BigDecimal;
 import java.math.MathContext;
 import java.math.RoundingMode;
+import java.util.Objects;
+import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 
 public record LlmPriceSnapshot(
@@ -109,6 +111,27 @@ public record LlmPriceSnapshot(
         BigDecimal raw = bucket(inputBytes, inputRate, CALC).add(bucket(outputTokens, per1mOutputUsd, CALC), CALC);
         BigDecimal bound = raw.setScale(LEDGER_SCALE, RoundingMode.CEILING);
         return bound.compareTo(MAX_COST) > 0 ? MAX_COST : bound;
+    }
+
+    /**
+     * What a scan reserves for {@code inputTokens} input and {@code outputTokens} output tokens: input at its dearest
+     * rate, cache rates included, and a missing rate as zero. Exact: unlike {@link #upperBound}, it neither rounds to
+     * the ledger nor caps.
+     *
+     * @return zero for a model without charge; empty for an unpriced model, or a price that names no pricing state, as
+     *     a price read from JSON can
+     */
+    public Optional<BigDecimal> reservation(long inputTokens, long outputTokens) {
+        if (pricingState == UsagePricingState.NO_CHARGE) return Optional.of(BigDecimal.ZERO);
+        if (pricingState != UsagePricingState.PRICED) return Optional.empty();
+        var inputRate = Objects.requireNonNullElse(per1mInputUsd, BigDecimal.ZERO);
+        if (per1mCacheReadUsd != null) inputRate = inputRate.max(per1mCacheReadUsd);
+        if (per1mCacheWriteUsd != null) inputRate = inputRate.max(per1mCacheWriteUsd);
+        return Optional.of(inputRate
+                .multiply(BigDecimal.valueOf(inputTokens))
+                .add(Objects.requireNonNullElse(per1mOutputUsd, BigDecimal.ZERO)
+                        .multiply(BigDecimal.valueOf(outputTokens)))
+                .movePointLeft(6));
     }
 
     private static BigDecimal bucket(long tokens, @Nullable BigDecimal rate, MathContext mc) {

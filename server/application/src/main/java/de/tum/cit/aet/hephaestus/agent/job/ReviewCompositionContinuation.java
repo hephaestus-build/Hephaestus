@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.agent.AgentCapacityProperties;
 import de.tum.cit.aet.hephaestus.agent.context.AttemptCopyReceipts;
 import de.tum.cit.aet.hephaestus.agent.context.JobEvidenceFiles;
 import de.tum.cit.aet.hephaestus.agent.context.PreparedEvidence;
+import de.tum.cit.aet.hephaestus.agent.context.ReviewAttemptCustody.Retained;
 import de.tum.cit.aet.hephaestus.agent.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.agent.handler.spi.PreparedJobInputs;
 import de.tum.cit.aet.hephaestus.agent.runtime.ProvenanceDigest;
@@ -30,7 +31,7 @@ import tools.jackson.databind.ObjectMapper;
 /** Restores the original composition inputs of an admitted review without asking an item source to capture again. */
 @Component
 @ConditionalOnServerRole
-public class ReviewCompositionContinuation {
+public class ReviewCompositionContinuation implements KeptCompositionInputs {
     private final ReviewCompositionBasisRepository bases;
     private final JobEvidenceFiles files;
     private final AttemptCopyReceipts receipts;
@@ -113,9 +114,6 @@ public class ReviewCompositionContinuation {
                 .orElseThrow(() -> gone("The original inputs were removed"));
         return verified(job, basis);
     }
-
-    /** The verified inputs of a review, under the digest of the basis row that they were read from. */
-    public record Retained(String digest, Map<String, byte[]> files) {}
 
     private Retained verified(ReviewJob job, ReviewCompositionBasis basis) {
         var custody = Custody.of(basis);
@@ -247,6 +245,7 @@ public class ReviewCompositionContinuation {
      * cannot resume. After other outcomes a pending repair may resume, and a readable tool trace retains the inputs.
      */
     @Transactional
+    @Override
     public void forget(ReviewJob job) {
         var output = job.getOutput();
         if (job.compositionUnrecorded()

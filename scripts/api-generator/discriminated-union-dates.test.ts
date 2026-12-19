@@ -145,6 +145,27 @@ await test("generated card alternatives convert dates, also an alternative that 
 				copyState,
 			);
 		}
+		// The pending command is itself a union. Only a settled command has `settledAt`, so each
+		// alternative converts its own dates.
+		for (const state of ["DONE", "REFUSED"]) {
+			assert.deepEqual(
+				await transform({
+					copyState: "NONE",
+					item: { id: "1", removedAt: null },
+					pendingCommand: { state, confirmedAt: at, settledAt: at },
+				}),
+				{
+					copyState: "NONE",
+					item: { id: "1", removedAt: null },
+					pendingCommand: { state, confirmedAt: new Date(at), settledAt: new Date(at) },
+				},
+				state,
+			);
+		}
+		assert.deepEqual(await transform({ copyState: "NONE", pendingCommand: null }), {
+			copyState: "NONE",
+			pendingCommand: null,
+		});
 	} finally {
 		await rm(directory, { recursive: true, force: true });
 	}

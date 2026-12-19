@@ -68,9 +68,29 @@ An exception message is written for developers, so it reaches the client only fr
 The Semgrep rule `java-generic-exception-message-to-client` (`security/semgrep/errors.yaml`) refuses the message of a generic type in a problem detail, a `ResponseStatusException`, or an argument of a call in an `@ExceptionHandler` method.
 The rule sees one method at a time. It does not see a helper that reads `getMessage()` itself, so review such a helper by hand.
 
+## Which handler answers
+
+`ThrownTypeFirstExceptionResolver` (`core/exception`) selects the handler. MCP tools use the same rule, over the advices only.
+
+1. A handler that names the thrown exception, or a supertype of it, answers. The controller comes first, and then each advice in its `@Order`.
+2. If no handler names it, the handler that names the nearest cause answers.
+3. If no handler names a cause, the handler of `Exception` in `GlobalControllerAdvice` answers with status 500.
+
+Thus, a cause never changes the answer of an exception that has its own handler.
+Spring alone does not give this guarantee, because it matches the causes in one advice before it asks the next advice.
+
+Name the exception that is thrown, not its cause.
+For example, a request body that Jackson cannot read throws `HttpMessageNotReadableException`, and the `JacksonException` is only its cause.
+
+Two advices of equal order must not name the same exception, or a supertype of it, for one controller.
+Their package names would then select the answer, and a move would change it.
+`ThrownTypeFirstExceptionResolverTest` refuses such a pair.
+Give an advice that names its controllers `Ordered.HIGHEST_PRECEDENCE`.
+Without `@Order`, an advice has the same order as `GlobalControllerAdvice`.
+
 ## How `WorkspaceControllerAdvice` works
 
-1. The advice has no `basePackages` and has the highest precedence. Thus, it applies to every controller before `GlobalControllerAdvice`. Do not map a generic type, such as `IllegalArgumentException`, in it. That handler would take each `InvalidInputException` first and hide its message.
+1. The advice has no `basePackages`. Its order is one step after the advices with `Ordered.HIGHEST_PRECEDENCE`. Thus, it applies to every controller before `GlobalControllerAdvice`. Do not map a generic type, such as `IllegalArgumentException`, in it. That handler would take each `InvalidInputException` first and hide its message.
 2. Each `@ExceptionHandler` method matches a domain exception (for example `EntityNotFoundException`) and returns a configured `ProblemDetail` object. Spring automatically serializes it to JSON with the proper status code.
 3. The advice returns the message of a workspace domain exception only. An `IllegalArgumentException` goes to `GlobalControllerAdvice`, which returns a fixed detail. The server logs any unexpected `IllegalStateException` as a server error. Domain-specific violations, such as slug conflicts and lifecycle issues, have their own exception classes. Thus, the advice can return the correct HTTP semantics.
 4. Controllers simply throw exceptions (or let services throw) and never build ad-hoc `Map.of("error", ...)` responses again.
@@ -92,6 +112,10 @@ When you touch another REST controller:
 ### Shared advice for multiple controllers
 
 If controllers reuse the same exception hierarchy, point `@RestControllerAdvice` at the shared base package. Git provider controllers are an example. Every endpoint in that bounded context then inherits the mapper. Keep advice classes focused. Too many unrelated handlers in one class make maintenance difficult.
+
+A controller with routes that a sandbox calls carries `@SandboxRoute`.
+Then `AgentGatewayErrors` answers its failures as it answers the failures of every other sandbox route.
+`AgentGatewayErrorsScopeTest` fails when a route under `/internal/agent` or `/internal/llm` has no marker.
 
 ## Validation errors deserve structure, too
 

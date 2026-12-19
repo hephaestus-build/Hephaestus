@@ -67,7 +67,6 @@ public class CompositionSessions {
     private static final String PRIVATE_CONFLICT = "Every piece must rest on its basedOn and stay within the inputs"
             + " this turn supplied; correct the package and check it again.";
 
-    private final ResultAdmissionService admission;
     private final CompositionAdmissions compositionAdmissions;
     private final PracticeReviewProperties properties;
     private final ObjectMapper mapper;
@@ -80,18 +79,16 @@ public class CompositionSessions {
 
     @Autowired
     public CompositionSessions(
-            ResultAdmissionService admission,
             CompositionAdmissions compositionAdmissions,
             PracticeReviewProperties properties,
             ObjectMapper mapper,
             FeedbackRepair repairs,
             CompositionToolTrace toolTrace,
             CompositionPlans plans) {
-        this(admission, compositionAdmissions, properties, mapper, repairs, toolTrace, plans, READBACK_PAUSE);
+        this(compositionAdmissions, properties, mapper, repairs, toolTrace, plans, READBACK_PAUSE);
     }
 
     CompositionSessions(
-            ResultAdmissionService admission,
             CompositionAdmissions compositionAdmissions,
             PracticeReviewProperties properties,
             ObjectMapper mapper,
@@ -99,7 +96,6 @@ public class CompositionSessions {
             CompositionToolTrace toolTrace,
             CompositionPlans plans,
             Duration readbackPause) {
-        this.admission = admission;
         this.compositionAdmissions = compositionAdmissions;
         this.properties = properties;
         this.mapper = mapper;
@@ -445,7 +441,7 @@ public class CompositionSessions {
             if (!edit && accepted)
                 throw new IllegalArgumentException(
                         "This composition already published. Use a checked quiet edit or stop.");
-            var receipt = admission.publishPackage(identity, proposal);
+            var receipt = compositionAdmissions.publishPackage(identity, proposal);
             var readback = awaitReadback(job, call.deadline());
             return new Answered(
                     new ToolResult(
@@ -511,7 +507,7 @@ public class CompositionSessions {
                     if (!pause(call.deadline())) break;
                     observed = repairs.readbackStatus(job.getWorkspaceId(), job.getReviewId(), target);
                 }
-                context = Js.string(mapper.valueToTree(admission.publicFeedbackHistory(identity))
+                context = Js.string(mapper.valueToTree(compositionAdmissions.publicFeedbackHistory(identity))
                         .path("publicationContext"));
                 proposal =
                         new FeedbackPackage(proposal.basisResultIds(), proposal.composition(), true, context, target);
@@ -519,7 +515,7 @@ public class CompositionSessions {
             if (accepted && proposal.editOf() == null)
                 throw new IllegalArgumentException(
                         "Publication already accepted. Check a correction with editOf, or stop.");
-            admission.checkPackage(identity, proposal);
+            compositionAdmissions.checkPackage(identity, proposal);
             String id = proposal.draftId(job.getReviewId());
             return new Answered(
                     ToolResult.text(
@@ -603,7 +599,7 @@ public class CompositionSessions {
         try {
             var proposal = CompositionPackages.pieces(inspected.feedback, targets, piece -> primary(state, piece));
             var pending = state.nothingNew().getOrDefault(destination, List.of());
-            admission.checkPackage(
+            compositionAdmissions.checkPackage(
                     identity, CompositionPackages.withPrivateWithholdings(proposal, destination, pending));
             String id = proposal.draftId(job.getReviewId());
             return new Answered(
@@ -641,7 +637,7 @@ public class CompositionSessions {
         try {
             var pending = current.state().nothingNew().getOrDefault(destination, List.of());
             var batch = CompositionPackages.withPrivateWithholdings(proposal, destination, pending);
-            var receipt = admission.publishPackage(identity, batch);
+            var receipt = compositionAdmissions.publishPackage(identity, batch);
             // The atomic batch can also contain quiet decisions the server made outside this session: the receipt
             // names only the authored pieces and no digest.
             return new Answered(
@@ -843,7 +839,10 @@ public class CompositionSessions {
     /** The review on the work that this or an earlier attempt prepared, which the private feedback follows. */
     private ReviewOnWork.@Nullable ComposedReview priorReview(ReviewJob job, Admission state) {
         if (!state.publicReviewed()) return null;
-        return admission.preparedReview(job).map(ComposerTurns::review).orElse(null);
+        return compositionAdmissions
+                .preparedReview(job)
+                .map(ComposerTurns::review)
+                .orElse(null);
     }
 
     private ReviewCompositionTurn reviewTurn(
@@ -851,7 +850,7 @@ public class CompositionSessions {
             CompositionPlans.Plan plan,
             CompositionPlans.Basis basis) {
         // Read now, not at capture: feedback delivered while this review ran was said here too.
-        JsonNode read = mapper.valueToTree(admission.publicFeedbackHistory(identity));
+        JsonNode read = mapper.valueToTree(compositionAdmissions.publicFeedbackHistory(identity));
         return ComposerTurns.reviewTurn(
                 basis.files(),
                 basis.captured(),

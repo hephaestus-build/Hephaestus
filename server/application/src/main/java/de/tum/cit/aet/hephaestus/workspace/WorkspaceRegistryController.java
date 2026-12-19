@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.workspace;
 
-import de.tum.cit.aet.hephaestus.core.auth.spi.AdminPasskeyAccess;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.AdminPasskeyAccess;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.core.security.SecurityUtils;
 import de.tum.cit.aet.hephaestus.core.web.PublicApiUrls;

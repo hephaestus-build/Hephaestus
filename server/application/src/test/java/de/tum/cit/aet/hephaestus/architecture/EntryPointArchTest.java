@@ -24,8 +24,15 @@ class EntryPointArchTest extends HephaestusArchitectureTest {
     private static final Pattern ADAPTER = Pattern.compile(
             Pattern.quote(BASE_PACKAGE) + "\\.integration\\.(?!(?:core|identity)(?:\\.|$))[a-z]+(?:\\..*)?");
 
-    private static final List<String> DOMAIN_MODULES =
-            List.of("practices", "mentor", "conversation", "agent.job", "agent.scan", "productfeedback");
+    private static final List<String> DOMAIN_MODULES = List.of(
+            "practices",
+            "mentor",
+            "conversation",
+            "agent.job",
+            "agent.scan",
+            "operations.productfeedback",
+            "operations.practices.usage",
+            "operations.conversation.support");
 
     @Test
     void shouldAddNoNewEntryPointOrScheduler() {

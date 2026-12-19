@@ -259,6 +259,19 @@
 			"rules": { "hephaestus/no-raw-docs-url": "error" }
 		},
 		{
+			// Interaction behavior belongs to UI SDK parts (DESIGN.md § Layers). Tests and stories drive
+			// the page and are not product code; `src/api` and the route tree are ignored above.
+			"files": ["src/**/*.{ts,tsx}"],
+			"excludeFiles": [
+				"**/*.test.ts",
+				"**/*.test.tsx",
+				"**/*.stories.tsx",
+				"src/test/**",
+				"src/stories/**"
+			],
+			"rules": { "hephaestus/owned-interaction": "error" }
+		},
+		{
 			// A focus ring is a box-shadow, which forced colors drops; the outline is what it draws instead.
 			"files": ["src/**"],
 			"rules": { "hephaestus/focus-outline-in-forced-colors": "error" }
@@ -323,6 +336,10 @@
 								"message": "React Compiler memoises at build time; `ref` is a plain prop in React 19."
 							},
 							{
+								"name": "@storybook/react",
+								"message": "Import story types from the framework package `@storybook/react-vite`, not the renderer `@storybook/react`."
+							},
+							{
 								"name": "@ui-sdk/react/toast",
 								"allowTypeImports": true,
 								"message": "Send messages through `@/lib/toast` so errors and warnings stay until dismissed."
@@ -375,6 +392,10 @@
 								"importNames": ["useMemo", "useCallback", "memo", "forwardRef"],
 								"allowTypeImports": true,
 								"message": "React Compiler memoises at build time; `ref` is a plain prop in React 19."
+							},
+							{
+								"name": "@storybook/react",
+								"message": "Import story types from the framework package `@storybook/react-vite`, not the renderer `@storybook/react`."
 							},
 							{
 								"name": "@ui-sdk/react/toast",
@@ -437,6 +458,10 @@
 								"message": "React Compiler memoises at build time; `ref` is a plain prop in React 19."
 							},
 							{
+								"name": "@storybook/react",
+								"message": "Import story types from the framework package `@storybook/react-vite`, not the renderer `@storybook/react`."
+							},
+							{
 								"name": "@ui-sdk/react/toast",
 								"allowTypeImports": true,
 								"message": "Send messages through `@/lib/toast` so errors and warnings stay until dismissed."
@@ -491,6 +516,10 @@
 								"importNames": ["useMemo", "useCallback", "memo", "forwardRef"],
 								"allowTypeImports": true,
 								"message": "React Compiler memoises at build time; `ref` is a plain prop in React 19."
+							},
+							{
+								"name": "@storybook/react",
+								"message": "Import story types from the framework package `@storybook/react-vite`, not the renderer `@storybook/react`."
 							},
 							{
 								"name": "@ui-sdk/react/toast",
@@ -551,6 +580,10 @@
 								"importNames": ["useMemo", "useCallback", "memo", "forwardRef"],
 								"allowTypeImports": true,
 								"message": "React Compiler memoises at build time; `ref` is a plain prop in React 19."
+							},
+							{
+								"name": "@storybook/react",
+								"message": "Import story types from the framework package `@storybook/react-vite`, not the renderer `@storybook/react`."
 							},
 							{
 								"name": "@ui-sdk/react/toast",

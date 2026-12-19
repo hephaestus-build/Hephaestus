@@ -140,10 +140,7 @@ export const Empty = meta.story({
 	},
 });
 
-/**
- * Scrolling up brings the end button, and it takes the reader back to the end. Anyone who scrolls
- * with the wheel, the touch screen or the keyboard lets go of the row that the view held.
- */
+/** Scrolling up brings the end button, and it takes the reader back to the end. */
 export const ScrollToEnd = meta.story({
 	play: async ({ canvas, userEvent }) => {
 		const viewport = canvas.getByRole("region", { name: "Messages" });
@@ -157,7 +154,6 @@ export const ScrollToEnd = meta.story({
 			await expect(button).not.toHaveAttribute("data-visible");
 		});
 		await expect(button).toHaveAttribute("inert");
-		viewport.dispatchEvent(new WheelEvent("wheel", { deltaY: -2000, bubbles: true }));
 		viewport.scrollTop = 0;
 		await waitFor(async () => {
 			await expect(button).toHaveAttribute("data-visible");
@@ -257,8 +253,8 @@ export const ScrollingUpFromAShortAnswer = meta.story({
 		const bottomOf = (element: HTMLElement) =>
 			element.getBoundingClientRect().bottom - viewport.getBoundingClientRect().top;
 		await expect(bottomOf(answer)).toBeLessThan(viewport.clientHeight);
-		// A little up: the answer is still whole in view.
-		viewport.dispatchEvent(new WheelEvent("wheel", { deltaY: -20, bubbles: true }));
+		// A little up: the answer is still whole in view. The scroll comes with no wheel, touch or key, as
+		// a focus move or find in page does, and it still lets go of the question.
 		viewport.scrollTop -= 20;
 		await viewHeldStill(viewport);
 		await expect(bottomOf(answer)).toBeLessThan(viewport.clientHeight);
@@ -275,7 +271,6 @@ export const ScrollingUpFromAShortAnswer = meta.story({
 		await expect(bottomOf(answer)).toBeLessThan(viewport.clientHeight);
 		await expect(button).not.toHaveAttribute("data-visible");
 		// Far up: the answer is out of view.
-		viewport.dispatchEvent(new WheelEvent("wheel", { deltaY: -600, bubbles: true }));
 		viewport.scrollTop -= 600;
 		await waitFor(async () => {
 			await expect(button).toHaveAttribute("data-visible");
@@ -299,7 +294,6 @@ export const ScrollToEndUnderReducedMotion = meta.story({
 	play: async ({ canvas, userEvent }) => {
 		const viewport = canvas.getByRole("region", { name: "Messages" });
 		await viewHeldStill(viewport);
-		viewport.dispatchEvent(new WheelEvent("wheel", { deltaY: -2000, bubbles: true }));
 		viewport.scrollTop = 0;
 		const button = canvas.getByRole("button", { name: "Scroll to end", hidden: true });
 		await waitFor(async () => {
@@ -334,7 +328,6 @@ export const OlderRowsKeepPlace = meta.story({
 		const viewport = canvas.getByRole("region", { name: "Messages" });
 		const row = canvas.getByText("Message m 24");
 		await viewHeldStill(viewport);
-		viewport.dispatchEvent(new WheelEvent("wheel", { deltaY: -100, bubbles: true }));
 		viewport.scrollTop -= 100;
 		await nextFrame();
 		await viewHeldStill(viewport);

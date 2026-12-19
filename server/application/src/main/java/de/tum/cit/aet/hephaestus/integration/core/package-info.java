@@ -7,6 +7,7 @@
         type = org.springframework.modulith.ApplicationModule.Type.OPEN,
         allowedDependencies = {
             "core",
+            "accounts::auth-spi",
             "core::auth-spi",
             "core::authority-spi",
             "core::config-audit-spi",

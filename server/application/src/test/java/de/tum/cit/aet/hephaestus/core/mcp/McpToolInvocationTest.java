@@ -97,31 +97,24 @@ class McpToolInvocationTest {
     @Test
     void shouldAnswerWithTheReasonOfTheHandlerThatMatchesTheCause() {
         onRequest(new McpCallGrant(1L, UUID.randomUUID(), true, null));
-        McpTool wrapping = new McpTool() {
-            @Override
-            public McpSchema.Tool definition() {
-                return write.definition();
-            }
 
-            @Override
-            public McpSchema.CallToolResult call(Map<String, Object> arguments) {
-                throw new IllegalArgumentException("wrapped", new ConflictingChange());
-            }
-        };
-        var context = new StaticApplicationContext();
-        context.registerSingleton("conflicts", ConflictAdvice.class);
-        context.refresh();
-
-        var result = McpServerConfiguration.invoke(
-                wrapping,
-                new McpSchema.CallToolRequest("change_something", Map.of(), Map.of()),
-                new McpRefusals(context),
-                new McpToolMetrics(new SimpleMeterRegistry(), List.of(wrapping)),
-                uses::incrementAndGet);
+        var result =
+                invokeThrowing(new IllegalArgumentException("wrapped", new ConflictingChange()), ConflictAdvice.class);
 
         assertThat(result.isError()).isTrue();
         assertThat(((McpSchema.TextContent) result.content().getFirst()).text()).isEqualTo("Someone changed it first.");
         assertThat(uses).as("a call that its handler refuses is not a use").hasValue(0);
+    }
+
+    /** The advice that names the cause comes first here, as the package names of two advices can put it. */
+    @Test
+    void shouldAnswerWithTheReasonOfTheThrownExceptionWhateverCausedIt() {
+        onRequest(new McpCallGrant(1L, UUID.randomUUID(), true, null));
+
+        var result =
+                invokeThrowing(new StaleForm(new ConflictingChange()), ConflictAdvice.class, StaleFormAdvice.class);
+
+        assertThat(((McpSchema.TextContent) result.content().getFirst()).text()).isEqualTo("Load the form again.");
     }
 
     @Test
@@ -164,7 +157,7 @@ class McpToolInvocationTest {
         assertThat(calls).hasValue(1);
     }
 
-    private McpSchema.CallToolResult invokeThrowing(RuntimeException refusal) {
+    private McpSchema.CallToolResult invokeThrowing(RuntimeException refusal, Class<?>... advices) {
         McpTool throwing = new McpTool() {
             @Override
             public McpSchema.Tool definition() {
@@ -182,6 +175,7 @@ class McpToolInvocationTest {
             }
         };
         var context = new StaticApplicationContext();
+        for (var advice : advices) context.registerSingleton(advice.getSimpleName(), advice);
         context.refresh();
         return McpServerConfiguration.invoke(
                 throwing,
@@ -200,6 +194,22 @@ class McpToolInvocationTest {
         @ExceptionHandler(ConflictingChange.class)
         ProblemDetail conflict(ConflictingChange exception) {
             return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, "Someone changed it first.");
+        }
+    }
+
+    static final class StaleForm extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+
+        StaleForm(Throwable cause) {
+            super(cause);
+        }
+    }
+
+    @RestControllerAdvice
+    static final class StaleFormAdvice {
+        @ExceptionHandler(StaleForm.class)
+        ProblemDetail stale(StaleForm exception) {
+            return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, "Load the form again.");
         }
     }
 

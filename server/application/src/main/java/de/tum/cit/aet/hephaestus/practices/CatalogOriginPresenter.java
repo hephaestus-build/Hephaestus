@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.practices;
 
-import de.tum.cit.aet.hephaestus.core.auth.AccountReferenceService;
-import de.tum.cit.aet.hephaestus.core.auth.dto.AccountRefDTO;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.AccountReferenceService;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.dto.AccountRefDTO;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.catalog.CatalogEntryState;
 import de.tum.cit.aet.hephaestus.practices.catalog.CatalogPracticeDocument;

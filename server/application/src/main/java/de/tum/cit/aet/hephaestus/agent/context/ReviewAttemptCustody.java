@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.agent.context;
 
 import de.tum.cit.aet.hephaestus.agent.handler.ResultAdmissionService.AdmissionIdentity;
 import de.tum.cit.aet.hephaestus.agent.handler.spi.PreparedJobInputs;
-import de.tum.cit.aet.hephaestus.agent.job.ReviewCompositionContinuation;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewRunKind;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRunRef;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRunState;
@@ -39,6 +38,9 @@ public class ReviewAttemptCustody {
         this.runs = runs;
     }
 
+    /** The verified inputs of a review, under the digest of the basis row that they were read from. */
+    public record Retained(String digest, Map<String, byte[]> files) {}
+
     /**
      * The attempt's inputs: prepared by the first call, and held until {@link #release}. A later call of the same
      * attempt waits for the first one and answers the same inputs; calls of other attempts never wait for it. A
@@ -59,14 +61,13 @@ public class ReviewAttemptCustody {
      *
      * @return null when the attempt's inputs were released before or while they were read: they must not be used
      */
-    public @Nullable Map<String, byte[]> retained(
-            AdmissionIdentity attempt, String digest, Supplier<ReviewCompositionContinuation.Retained> read) {
+    public @Nullable Map<String, byte[]> retained(AdmissionIdentity attempt, String digest, Supplier<Retained> read) {
         Held inputs = held.get(attempt);
         return inputs == null ? read.get().files() : inputs.retained(digest, read);
     }
 
     /** Keeps the inputs that the attempt's restore verified, so its first composition route reads none again. */
-    public void retain(AdmissionIdentity attempt, ReviewCompositionContinuation.Retained inputs) {
+    public void retain(AdmissionIdentity attempt, Retained inputs) {
         Held kept = held.get(attempt);
         if (kept != null) kept.retain(inputs);
     }
@@ -125,7 +126,7 @@ public class ReviewAttemptCustody {
     /** One attempt's inputs, prepared once. */
     private static final class Held {
         private @Nullable PreparedJobInputs inputs;
-        private ReviewCompositionContinuation.@Nullable Retained retained;
+        private @Nullable Retained retained;
         private boolean closed;
 
         private final ReentrantLock preparation = new ReentrantLock();
@@ -163,7 +164,7 @@ public class ReviewAttemptCustody {
 
         /** The inputs kept under {@code digest}, or read now; null once released, also while they were read. */
         @Nullable
-        Map<String, byte[]> retained(String digest, Supplier<ReviewCompositionContinuation.Retained> read) {
+        Map<String, byte[]> retained(String digest, Supplier<Retained> read) {
             state.lock();
             try {
                 if (closed) return null;
@@ -183,7 +184,7 @@ public class ReviewAttemptCustody {
             }
         }
 
-        void retain(ReviewCompositionContinuation.Retained inputs) {
+        void retain(Retained inputs) {
             state.lock();
             try {
                 if (!closed) retained = inputs;

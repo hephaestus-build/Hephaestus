@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.FeedbackSendAction;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackSendState;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.practices.spi.PreparedPackage;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewFeedbackRepairs;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -34,7 +35,7 @@ import tools.jackson.databind.node.ObjectNode;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 @Transactional
-public class FeedbackRepairService implements FeedbackRepair {
+public class FeedbackRepairService implements FeedbackRepair, ReviewFeedbackRepairs {
     private static final int MAX_EDITS = 3;
     private final FeedbackRepository feedback;
     private final FeedbackCopyRepository copies;

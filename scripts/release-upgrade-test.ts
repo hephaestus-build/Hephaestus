@@ -78,7 +78,7 @@ const postgres = `${runId}-postgres`;
 // The provider recorder runs the drill's own TypeScript (`scripts/lib`) on the Node image of the capacity fixture.
 const recorder = `${runId}-providers`;
 const RECORDER_IMAGE =
-	"node:24.22.3-trixie-slim@sha256:4d00acb4bcc42c454c4eb801526f7ad7f772ea3bd4fd168c5cc2e384abcbb9d4";
+	"node:24.24.0-trixie-slim@sha256:dba4ec110a0d6a2f5c030319586a231e634325e344b80577e25f9cbf303aa6f7";
 const recorderFiles = mkdtempSync(nodePath.join(tmpdir(), "hephaestus-upgrade-providers-"));
 const RECORDER_CA = "/etc/hephaestus/upgrade-drill-ca.crt";
 /** The recorder's CA on this host, once `startRecorder` wrote it. */
@@ -1079,6 +1079,10 @@ try {
 		"POSTGRES_USER=root",
 		"--env",
 		"POSTGRES_PASSWORD=root",
+		// An installation of the previous release has a PostgreSQL 18 cluster, which the candidate's image keeps
+		// running. An empty volume would get 19, which a release before 19 refuses (ADR 0189).
+		"--env",
+		"HEPHAESTUS_POSTGRES_MAJOR=18",
 		postgresImage,
 	);
 

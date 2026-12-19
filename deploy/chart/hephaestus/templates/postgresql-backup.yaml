@@ -37,7 +37,7 @@ data:
     tls-server-auth=hephaestus-backup=hephaestus
 
     [hephaestus]
-    pg1-path=/var/lib/postgresql/18/docker
+    pg1-path={{ include "hephaestus.postgresqlDataDirectory" . }}
   # The backup Jobs' side: the repository, and PostgreSQL through its TLS server.
   client.conf: |
     [global]
@@ -49,11 +49,12 @@ data:
     pg1-host-cert-file=/etc/pgbackrest/tls/backup.crt
     pg1-host-key-file=/etc/pgbackrest/tls/backup.key
     pg1-host-ca-file=/etc/pgbackrest/tls/ca.crt
-    pg1-path=/var/lib/postgresql/18/docker
+    pg1-path={{ include "hephaestus.postgresqlDataDirectory" . }}
 {{- if ne (include "hephaestus.restoring" .) "true" }}
 ---
 # Creates the repository's stanza once per release, so that the WAL archive works from the start and
-# not from the first scheduled backup. The command is idempotent.
+# not from the first scheduled backup. The command is idempotent. After an upgrade to a new PostgreSQL major,
+# stanza-create refuses the existing stanza, and stanza-upgrade records the new major in it.
 apiVersion: batch/v1
 kind: Job
 metadata:
@@ -74,12 +75,16 @@ spec:
     {{- $resources := dict "requests" (dict "cpu" "10m" "memory" "64Mi" "ephemeral-storage" "64Mi") "limits" (dict "cpu" "1" "memory" "64Mi" "ephemeral-storage" "1Gi") }}
     {{- /* PostgreSQL can take long to answer, such as while it rebuilds its indexes, and the retries would not last. */}}
     {{- $wait := printf "until pg_isready --quiet --host %s --port %s --username hephaestus_backup_reporter; do sleep 5; done" (include "hephaestus.databaseHost" .) (include "hephaestus.databasePort" .) }}
-    {{- include "hephaestus.backup.pod" (dict "root" . "resources" $resources "command" (printf "%s; pgbackrest --stanza=hephaestus stanza-create && pgbackrest --stanza=hephaestus check" $wait)) | nindent 4 }}
+    {{- include "hephaestus.backup.pod" (dict "root" . "resources" $resources "command" (printf "%s; { pgbackrest --stanza=hephaestus stanza-create || pgbackrest --stanza=hephaestus stanza-upgrade; } && pgbackrest --stanza=hephaestus check" $wait)) | nindent 4 }}
 {{- end }}
 {{- if eq (include "hephaestus.restoring" .) "true" }}
 ---
 # The restore: PostgreSQL and every database role are stopped while it is enabled, so this Job alone
-# mounts the volume. --delta keeps the files that match the backup and replaces the rest.
+# mounts the volume. --delta keeps the files that match the backup and replaces the rest. An 18 cluster
+# that a link upgrade made part of a 19 one shares its files, so a restore into it would damage both.
+# The volume can hold a cluster of each major. The Job records the restored one as active only after pgBackRest
+# succeeded, so a restore that fails or is abandoned leaves the active one in place. The shell waits for pgBackRest in
+# the background, because it must end at once with its Pod: PostgreSQL can start on the volume after that.
 apiVersion: batch/v1
 kind: Job
 metadata:
@@ -110,10 +115,21 @@ spec:
             - sh
             - -c
             - >-
-              if [ -n "$RESTORE_TIME" ]; then
-              exec pgbackrest --stanza=hephaestus --delta --type=time --target="$RESTORE_TIME" --target-action=promote restore;
+              if [ -e {{ include "hephaestus.postgresqlDataDirectory" . }}/global/pg_control.old ]
+              {{- if eq (toString .Values.postgresql.majorVersion) "18" }} || [ -e /var/lib/postgresql/19/docker/hephaestus-linked ]{{ end }}; then
+              echo "The cluster on the volume shares its files with a newer one since a link upgrade. Move both aside first (docs/admin/upgrade.mdx § Return to PostgreSQL 18)." >&2;
+              exit 1;
               fi;
-              exec pgbackrest --stanza=hephaestus --delta restore
+              if [ -n "$RESTORE_TIME" ]; then
+              set -- --type=time --target="$RESTORE_TIME" --target-action=promote;
+              fi;
+              trap "exit 143" TERM;
+              pgbackrest --stanza=hephaestus --delta "$@" restore &
+              wait $! &&
+              . /usr/local/bin/postgres-major.sh &&
+              { postgres_has_cluster {{ .Values.postgresql.majorVersion }} || postgres_fail "the restored cluster is not PostgreSQL {{ .Values.postgresql.majorVersion }}, so the major that runs did not change. Set postgresql.majorVersion to the major of the restore time, and restore again."; } &&
+              postgres_write_record {{ .Values.postgresql.majorVersion }} &&
+              sync
           env:
             - name: RESTORE_TIME
               value: {{ $backup.restore.time | quote }}

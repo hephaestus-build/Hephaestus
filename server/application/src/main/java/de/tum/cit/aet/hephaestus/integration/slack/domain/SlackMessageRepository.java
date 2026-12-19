@@ -52,7 +52,7 @@ public interface SlackMessageRepository extends JpaRepository<SlackMessage, Long
             WHERE i.providerId=p.id AND i.account.id=a.id
               AND p.type=de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType.SLACK
               AND p.serverUrl='https://slack.com' AND i.providerUserKey=m.authorSlackUserId AND i.teamKey=m.slackTeamId
-              AND a.aiChoice=de.tum.cit.aet.hephaestus.core.auth.domain.AiChoice.NO_AI)
+              AND a.aiChoice=de.tum.cit.aet.hephaestus.accounts.core.auth.domain.AiChoice.NO_AI)
         """;
 
     /** The guard of every message read by or for AI: payloads, capture, conversation and readability. */

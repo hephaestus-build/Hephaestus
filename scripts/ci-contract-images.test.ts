@@ -440,6 +440,9 @@ void describe("ci-contract: images", () => {
 				`${consumer} checks out github.sha`,
 			);
 		}
+		// The source evidence reads `COMMIT` with git. On a pull request that is a parent of the checked-out
+		// merge commit, which a clone of depth 1 does not contain.
+		assert.match(preflight, /\n {10}fetch-depth: 2\n/u);
 		const upgrade = await readFile(".github/workflows/chart-upgrade.yml", "utf8");
 		assert.equal(checkoutRef(upgrade, ["jobs", "upgrade"]), `\${{ env.CHECKOUT }}`);
 		// A pull request checks out its merge commit. Every other caller passes the commit that its images
@@ -770,6 +773,37 @@ await test("CI reads Docker Hub images from the cache or through the mirror", as
 		const source = sources.get(`.github/workflows/${workflow}`) ?? "";
 		assert.ok(source.includes(`images: ${pinned}`), `${workflow} loads ${pinned}`);
 	}
+});
+
+// A Testcontainers fixture that pulls from Docker Hub at test time can stall past the test's timeout.
+await test("The integration jobs load every Docker Hub image that a test fixture starts", async () => {
+	const tests = parseDocument(await readFile(".github/workflows/ci-tests.yml", "utf8"));
+	const loaded = new Set(
+		String(
+			step(tests, ["jobs", "server-integration"], "./.github/actions/pinned-images").get("images"),
+		)
+			.split("\n")
+			.map((image) => image.trim()),
+	);
+	const pinned = new Set<string>();
+	for (const file of await posixGlob("server/application/src/test/java/**/*.java")) {
+		const source = await readFile(file, "utf8");
+		if (!source.includes("org.testcontainers")) {
+			continue;
+		}
+		for (const { groups } of source.matchAll(/"(?<image>[^"\s]+@sha256:[a-f0-9]{64})"/gu)) {
+			const image = groups?.image ?? "";
+			if (dockerHub(image)) {
+				pinned.add(image);
+			}
+		}
+	}
+	assert.ok(pinned.size > 0);
+	assert.deepEqual(
+		[...pinned].filter((image) => !loaded.has(image)),
+		[],
+		"ci-tests.yml loads these fixture images",
+	);
 });
 
 function envValue(scope: unknown, name: string): unknown {

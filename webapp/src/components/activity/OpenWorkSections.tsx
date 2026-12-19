@@ -85,10 +85,14 @@ export function OpenWorkSections({ state, providerType, reviewNow }: OpenWorkSec
 							reviewNow={reviewNow}
 						/>
 						{COUNTED.every((group) => ready.groups[group].length === 0) && (
-							<p className="flex items-center gap-2 text-sm text-muted-foreground">
-								<NothingIcon size={16} className={cn("shrink-0", ACTIVITY_TONES.success.text)} />
-								Nothing needs you
-							</p>
+							<div className="space-y-1 text-sm text-muted-foreground">
+								<p className="flex items-center gap-2">
+									<NothingIcon size={16} className={cn("shrink-0", ACTIVITY_TONES.success.text)} />
+									Nothing needs you
+								</p>
+								{/* The server leaves out work whose repository it cannot confirm, and does not say so. */}
+								<p>Hephaestus lists only work in repositories that it can confirm you may read.</p>
+							</div>
 						)}
 						<WaitingOnOthers
 							items={ready.groups}
@@ -119,7 +123,7 @@ export function OpenWorkSections({ state, providerType, reviewNow }: OpenWorkSec
 							providerType={providerType}
 							login={ready.login}
 							reviewNow={reviewNow}
-							empty="No issues assigned to you"
+							empty="No assigned issues to show"
 						/>
 						<Truncation lists={[{ list: ready.openWork.issues, of: "your assigned issues" }]} />
 					</div>

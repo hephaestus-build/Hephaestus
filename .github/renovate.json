@@ -340,6 +340,20 @@
 			"description": "The Scorecard action and the image it runs move in their own pull request, where scripts/check-scorecard-image.ts proves the new image pulls for linux/amd64 before it can merge",
 			"matchPackageNames": ["ossf/scorecard-action", "ghcr.io/ossf/scorecard-action"],
 			"groupName": "OpenSSF Scorecard"
+		},
+		{
+			"description": "A new advisory snapshot is its own pull request, with no release-age wait, and carries the fix or exception for each finding it adds (ADR 0190)",
+			"matchFileNames": ["security/advisory-database.json"],
+			"minimumReleaseAge": "0 days",
+			"prBodyNotes": [
+				"This snapshot judges the whole tree and every image again. Add a fix or an exception for each finding that it reports to this pull request: [Advisory snapshot](https://docs.hephaestus.build/contributor/vulnerability-remediation#advisory-snapshot)."
+			]
+		},
+		{
+			"description": "The snapshot tag is Trivy's database schema, which moves with the Trivy version in .github/ci-tools/trivy.json",
+			"matchFileNames": ["security/advisory-database.json"],
+			"matchUpdateTypes": ["major", "minor", "patch"],
+			"enabled": false
 		}
 	],
 	"customManagers": [
@@ -446,6 +460,15 @@
 			"description": "Track release image tags and digests",
 			"customType": "regex",
 			"managerFilePatterns": ["/^security/release-images\\.json$/"],
+			"matchStrings": [
+				"\"repository\": \"(?<depName>[^\"]+)\",\\s+\"tag\": \"(?<currentValue>[^\"]+)\",\\s+\"digest\": \"(?<currentDigest>sha256:[a-f0-9]{64})\""
+			],
+			"datasourceTemplate": "docker"
+		},
+		{
+			"description": "Track the advisory snapshot that pull requests and merge groups scan against",
+			"customType": "regex",
+			"managerFilePatterns": ["/^security/advisory-database\\.json$/"],
 			"matchStrings": [
 				"\"repository\": \"(?<depName>[^\"]+)\",\\s+\"tag\": \"(?<currentValue>[^\"]+)\",\\s+\"digest\": \"(?<currentDigest>sha256:[a-f0-9]{64})\""
 			],

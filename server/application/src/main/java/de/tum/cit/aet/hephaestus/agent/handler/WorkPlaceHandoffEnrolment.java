@@ -13,7 +13,6 @@ import de.tum.cit.aet.hephaestus.core.TransactionCallbacks;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.integration.core.framework.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemDescriptor;
-import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.practices.spi.AdmittedResultQuery;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination;
@@ -67,9 +66,6 @@ import tools.jackson.databind.ObjectMapper;
 @ConditionalOnServerRole
 public class WorkPlaceHandoffEnrolment {
     private static final Logger log = LoggerFactory.getLogger(WorkPlaceHandoffEnrolment.class);
-
-    /** The one item kind with a work place in 1.0: a GitHub pull request or a GitLab merge request. */
-    static final ItemKind PULL_REQUEST = new ItemKind("scm.pull_request");
 
     /** What the seal did with its handoff: the {@code outcome} and {@code reason} of its counter. */
     enum Decision {
@@ -188,7 +184,8 @@ public class WorkPlaceHandoffEnrolment {
         if (review.kind() != ReviewKind.ITEM
                 || review.origin() == ReviewOrigin.TRIAL
                 || review.origin() == ReviewOrigin.BACKFILL
-                || !PULL_REQUEST.equals(review.item().kind())) return Built.skipped(Decision.INELIGIBLE);
+                || !FeedbackProducerSelection.PULL_REQUEST.equals(review.item().kind()))
+            return Built.skipped(Decision.INELIGIBLE);
         var capabilities = items.descriptorFor(review.item().kind())
                 .map(ItemDescriptor::copyCapabilities)
                 .orElse(Set.of());

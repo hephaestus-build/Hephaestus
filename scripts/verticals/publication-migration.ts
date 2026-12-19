@@ -1,3 +1,4 @@
+import { repositoryPath } from "./paths.ts";
 import { application, owners, root, type Sources } from "./plan.ts";
 
 // Split the original ID once. A replacement must never become input to a second
@@ -71,9 +72,11 @@ ${sql(reverse, fixed)}
 }
 
 // db:reorder can advance only the timestamp. Extra files still fail the proof.
+// A glob returns native separators, so each candidate becomes a Git path before the comparison.
 export function migrationPath(expected: string, paths: Iterable<string>) {
 	const stamp = /\/\d{14}-move-/u;
-	for (const file of paths) {
+	for (const candidate of paths) {
+		const file = repositoryPath(candidate);
 		if (
 			file >= expected &&
 			file.replace(stamp, "/") === expected.replace(stamp, "/") &&

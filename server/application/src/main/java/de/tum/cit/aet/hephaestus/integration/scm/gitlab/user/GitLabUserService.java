@@ -162,7 +162,7 @@ public class GitLabUserService {
             return null;
         }
         if (GitLabRouteAdmission.current().isEmpty()) {
-            log.warn("Skipped user: reason=noAdmittedRoute, userId={}", dto.id());
+            log.warn("Skipped user: reason=noAdmittedRoute");
             return null;
         }
         return storeReportedUser(dto.id(), providerId);
@@ -184,7 +184,7 @@ public class GitLabUserService {
         Optional<GitLabUserLookup> reported = GitLabRouteAdmission.reportedUser(nativeId);
         String login = reported.map(GitLabUserLookup::username).orElse(null);
         if (reported.isEmpty() || login == null) {
-            log.warn("Skipped user: reason=notReportedByGitLab, userId={}", nativeId);
+            log.warn("Skipped user: reason=notReportedByGitLab");
             return null;
         }
         return upsertLookup(reported.get(), providerId);
@@ -218,8 +218,7 @@ public class GitLabUserService {
      * anything, so the listing stays complete without them and stale removal ends what they held.
      */
     public boolean isErased(GitLabUserLookup lookup, Long providerId) {
-        Long nativeId = nativeId(lookup);
-        return nativeId != null && erased.erased(providerId, nativeId);
+        return erased(providerId, userId(lookup));
     }
 
     /** The person whom a lookup names, as their person-data fence knows them, or empty when it names no readable user. */
@@ -266,13 +265,21 @@ public class GitLabUserService {
 
     /** The native ID a lookup names, or null when it names no readable user. */
     private static @Nullable Long nativeId(@Nullable GitLabUserLookup lookup) {
-        if (lookup == null || lookup.globalId() == null || lookup.username() == null) {
+        return lookup == null || lookup.username() == null ? null : userId(lookup);
+    }
+
+    /**
+     * GitLab's user ID in a lookup's global ID, also when the lookup has no username. It decides whether the lookup names
+     * an erased person.
+     */
+    public static @Nullable Long userId(@Nullable GitLabUserLookup lookup) {
+        if (lookup == null || lookup.globalId() == null) {
             return null;
         }
         try {
             return GitLabSyncConstants.extractNumericId(lookup.globalId());
         } catch (IllegalArgumentException e) {
-            log.warn("Skipped user resolution: reason=invalidGlobalId, gid={}", lookup.globalId());
+            log.warn("Skipped user resolution: reason=invalidGlobalId");
             return null;
         }
     }

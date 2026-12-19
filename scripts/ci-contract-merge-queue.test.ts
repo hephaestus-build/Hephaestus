@@ -256,22 +256,25 @@ void describe("ci-contract: merge-queue", () => {
 				`server change, ${JSON.stringify(filter)}`,
 			);
 		}
-		// Every pull request but a layer of a stack or a draft runs the numbered shards, as the merge group
-		// does, so a failing class shows on the pull request first. `ci:full` or a failed read selects them.
+		// A same-repository pull request leaves the numbered shards to its merge group, which runs them on
+		// the merged result. `ci:full`, a failed read or a release candidate selects them. A ready fork pull
+		// request runs them, because its author cannot add `ci:full`. A layer of a stack runs neither.
 		// The draft state is the live read, so a payload that still says draft does not decide it.
-		const draftOnly = { draft: "true", pullRequest: { draft: true } };
+		const own = { head: { repo: { full_name: "owner/repo" } } };
+		const forkHead = { head: { repo: { full_name: "contributor/repo" } } };
+		const draftOnly = { draft: "true", pullRequest: { ...own, draft: true } };
 		const fullIntegration = String(
 			orchestrator.getIn(["jobs", "detect-changes", "outputs", "full-integration"]),
 		);
 		// The rest of the queue tier stays with `ci:full` on a pull request.
 		for (const [event, run, shards, queue] of [
-			["pull_request", { full: "false", light: "false" }, "true", "false"],
-			["pull_request", { full: "true", light: "false" }, "true", "true"],
-			["pull_request", {}, "true", "true"],
-			["pull_request", { full: "true", light: "true" }, "false", "false"],
+			["pull_request", { full: "false", light: "false", pullRequest: own }, "false", "false"],
+			["pull_request", { full: "true", light: "false", pullRequest: own }, "true", "true"],
+			["pull_request", { pullRequest: own }, "true", "true"],
+			["pull_request", { full: "true", light: "true", pullRequest: own }, "false", "false"],
 			["pull_request", { full: "false", light: "false", ...draftOnly }, "false", "false"],
 			["pull_request", { full: "true", light: "false", ...draftOnly }, "true", "true"],
-			["pull_request", { pullRequest: { draft: true } }, "true", "true"],
+			["pull_request", { pullRequest: { ...own, draft: true } }, "true", "true"],
 			[
 				"pull_request",
 				{ full: "false", light: "false", ...draftOnly, releaseCandidate: "true" },
@@ -280,8 +283,31 @@ void describe("ci-contract: merge-queue", () => {
 			],
 			[
 				"pull_request",
-				{ full: "false", light: "false", draft: "false", pullRequest: { draft: true } },
+				{ full: "false", light: "false", draft: "false", pullRequest: forkHead },
 				"true",
+				"false",
+			],
+			[
+				"pull_request",
+				{
+					full: "false",
+					light: "false",
+					draft: "false",
+					pullRequest: { ...forkHead, draft: true },
+				},
+				"true",
+				"false",
+			],
+			[
+				"pull_request",
+				{ full: "false", light: "false", draft: "true", pullRequest: { ...forkHead, draft: true } },
+				"false",
+				"false",
+			],
+			[
+				"pull_request",
+				{ full: "false", light: "true", draft: "false", pullRequest: forkHead },
+				"false",
 				"false",
 			],
 			["merge_group", {}, "true", "true"],
@@ -331,14 +357,11 @@ void describe("ci-contract: merge-queue", () => {
 				if (/inputs\.(?:queue_tier|full_integration) == 'true'/u.test(condition)) {
 					const name = `${caller} / ${String(entry.value.get("name"))}`;
 					guarded.push(String(entry.key));
-					// Every server pull request runs the shards (`full_integration`) and the database tests
-					// (`database_tier`), so only the other guarded jobs count toward the revert criterion.
-					const everyServerPullRequest =
-						/inputs\.(?:full_integration|database_tier) == 'true'/u.test(condition);
-					assert.equal(
+					// A same-repository pull request leaves every guarded job to its merge group, so each counts
+					// toward the revert criterion.
+					assert.ok(
 						QUEUE_TIER_JOBS.some((pattern) => pattern.test(name)),
-						!everyServerPullRequest,
-						`report-ci-latency.ts counts ${name} as queue tier: ${String(!everyServerPullRequest)} expected`,
+						`report-ci-latency.ts counts ${name} as queue tier`,
 					);
 				}
 			}
@@ -1109,6 +1132,14 @@ void describe("ci-contract: merge-queue", () => {
 			asRecord(steps[1], "reporter comment").if,
 			"steps.pull-request.outputs.number != ''",
 		);
+		// A same-repository pull request leaves the shards and the database tests to the merge group, so the
+		// comment must not send the author to the merged result or a flake for their failure.
+		const comment = String(
+			asRecord(asRecord(steps[1], "reporter comment").with, "comment with").message,
+		);
+		assert.doesNotMatch(comment, /runs\s+the integration and database suites too/u);
+		assert.match(comment, /numbered integration shards,\s+or the database tests and drills/u);
+		assert.match(comment, /`ci:full`/u);
 		const gate = ["jobs", "all-ci-passed"];
 		assert.equal(
 			workflow.getIn([...gate, "outputs", "verdict"]),
@@ -1260,14 +1291,15 @@ void describe("ci-contract: merge-queue", () => {
 			"server-tests runs the suites for every unfiltered event",
 		);
 
-		// The image set may name one event, the merge group, whose Kubernetes legs install every image.
+		// The image set may name the merge group, whose Kubernetes legs install every image, and the push,
+		// which does not build again what a new advisory snapshot judged before it merged.
 		assert.deepEqual(
 			[
 				...String(workflow.getIn(["jobs", "detect-changes", "outputs", "all-images"])).matchAll(
 					/github\.event_name (?<operator>[!=]=) '(?<event>\w+)'/gu,
 				),
 			].map(({ groups }) => `${String(groups?.operator)} ${String(groups?.event)}`),
-			["== merge_group"],
+			["== merge_group", "!= push"],
 		);
 		// The caller owns which commit a run is a diff from; `ci-build.yml` derives nothing from
 		// the event.
@@ -1596,6 +1628,9 @@ void describe("ci-contract: merge-queue", () => {
 						"release-preflight": String(onVersionBranch),
 						"chart-upgrade": "false",
 						"sandbox-qualification": "false",
+						"advisory-snapshot": "false",
+						images: "true",
+						draft: "false",
 						publishable: "true",
 						should_skip: "false",
 						...releaseChecks,
@@ -1629,6 +1664,25 @@ void describe("ci-contract: merge-queue", () => {
 		assert.deepEqual(await imageCheck("skipped", true), fails);
 		assert.deepEqual(await imageCheck("success", true), passes);
 		assert.deepEqual(await imageCheck("skipped", false), passes);
+
+		// A new advisory snapshot needs a verdict on every image, on its pull request and in its merge
+		// group. A run that builds no image on purpose still passes.
+		const snapshot = async (result: string, outputs: Record<string, string> = {}) =>
+			verdict({ Docker: result }, false, undefined, undefined, false, false, false, {
+				"advisory-snapshot": "true",
+				...outputs,
+			});
+		for (const group of ["false", "true"]) {
+			assert.deepEqual(await snapshot("skipped", { MERGE_GROUP: group }), fails, group);
+			assert.deepEqual(await snapshot("success", { MERGE_GROUP: group }), passes, group);
+		}
+		for (const [output, value] of [
+			["images", "false"],
+			["draft", "true"],
+			["should_skip", "true"],
+		] as const) {
+			assert.deepEqual(await snapshot("skipped", { [output]: value }), passes, output);
+		}
 
 		// A rename-only head skips the other legs, so the gate requires the three it still runs.
 		const renamed = async (results: Record<string, string>) =>
@@ -1711,7 +1765,7 @@ void describe("ci-contract: merge-queue", () => {
 		// image builds have to publish both.
 		const architectures = String(workflow.getIn([...detection, "outputs", "platforms"]));
 		const shape =
-			/^\$\{\{ github\.event_name == '(?<event>\w+)' && steps\.release_candidate\.outputs\.release-candidate != 'true' && '\["linux\/amd64"\]' \|\| '\["linux\/amd64","linux\/arm64"\]' \}\}$/u.exec(
+			/^\$\{\{ github\.event_name == '(?<event>\w+)' && steps\.release_candidate\.outputs\.release-candidate != 'true' && steps\.filter\.outputs\.advisory-snapshot != 'true' && '\["linux\/amd64"\]' \|\| '\["linux\/amd64","linux\/arm64"\]' \}\}$/u.exec(
 				architectures,
 			);
 		assert.ok(shape, `this test cannot evaluate \`${architectures}\``);
@@ -1744,7 +1798,7 @@ void describe("ci-contract: merge-queue", () => {
 		const complete = String(workflow.getIn([...detection, "outputs", "all-images"]));
 		assert.match(
 			complete,
-			/^\$\{\{ steps\.alias_base\.outputs\.commit == '' \|\| steps\.release_candidate\.outputs\.release-candidate == 'true' \|\| \(github\.event_name == 'merge_group' && \(steps\.filter\.outputs\.kubernetes == 'true' \|\| steps\.filter\.outputs\.chart-upgrade == 'true' \|\| steps\.filter\.outputs\.sandbox-qualification == 'true' \|\| steps\.filter\.outputs\.release-evidence == 'true'\)\) \}\}$/u,
+			/^\$\{\{ steps\.alias_base\.outputs\.commit == '' \|\| steps\.release_candidate\.outputs\.release-candidate == 'true' \|\| \(github\.event_name == 'merge_group' && \(steps\.filter\.outputs\.kubernetes == 'true' \|\| steps\.filter\.outputs\.chart-upgrade == 'true' \|\| steps\.filter\.outputs\.sandbox-qualification == 'true' \|\| steps\.filter\.outputs\.release-evidence == 'true'\)\) \|\| \(github\.event_name != 'push' && steps\.filter\.outputs\.advisory-snapshot == 'true'\) \}\}$/u,
 		);
 		// A run builds every image when it resolved no commit to alias from, so which events can
 		// resolve one is read from the resolver's own condition rather than restated here.
@@ -2095,6 +2149,57 @@ void test("pnpm reuses only trusted native verification verdicts and still runs 
 			new Evaluator(parsed, context).evaluate().coerceString(),
 			String(expected),
 			`${event} ${ref} ${outcome} ${hit} ${mode}`,
+		);
+	}
+});
+
+void test("setup-node finds the pinned Node in a cache that only a main push saves", async () => {
+	const action = parseDocument(
+		await readFile(".github/actions/setup-toolchain/action.yml", "utf8"),
+	);
+	const steps = action.getIn(["runs", "steps"]);
+	assert.ok(isSeq(steps));
+	const restore = namedStep(action, ["runs"], "Restore Node.js");
+	const save = namedStep(action, ["runs"], "Save Node.js");
+	const node = steps.items.find(
+		(entry) => isMap(entry) && String(entry.get("uses")).startsWith("actions/setup-node@"),
+	);
+	assert.ok(steps.items.indexOf(restore) < steps.items.indexOf(node));
+	assert.ok(steps.items.indexOf(node) < steps.items.indexOf(save));
+	assert.equal(restore.has("if"), false, "every job that installs Node restores it");
+	assert.match(String(restore.get("uses")), /^actions\/cache\/restore@/u);
+	assert.match(String(save.get("uses")), /^actions\/cache\/save@/u);
+	assert.deepEqual(stepInputs(save).toJSON(), stepInputs(restore).toJSON());
+	// The version's directory holds the install and the marker file that setup-node looks for beside it.
+	assert.deepEqual(stepInputs(restore).toJSON(), {
+		path: `\${{ runner.tool_cache }}/node/\${{ steps.node.outputs.version }}`,
+		key: `node-v1-\${{ runner.os }}-\${{ runner.arch }}-\${{ steps.node.outputs.version }}`,
+	});
+	const parsed = new Parser(
+		new Lexer(String(save.get("if"))).lex().tokens,
+		["steps", "github"],
+		[],
+	).parse();
+	for (const [event, ref, hit, expected] of [
+		["push", "refs/heads/main", "false", true],
+		["push", "refs/heads/main", "true", false],
+		["push", "refs/heads/topic", "false", false],
+		["pull_request", "refs/pull/1/merge", "false", false],
+		["merge_group", "refs/heads/gh-readonly-queue/main/pr-1", "false", false],
+		["workflow_dispatch", "refs/heads/main", "false", false],
+	] as const) {
+		const context: unknown = JSON.parse(
+			JSON.stringify({
+				steps: { "node-cache": { outputs: { "cache-hit": hit } } },
+				github: { ref, event_name: event, event: { repository: { default_branch: "main" } } },
+			}),
+			data.reviver,
+		);
+		assert.ok(context instanceof data.Dictionary);
+		assert.equal(
+			new Evaluator(parsed, context).evaluate().coerceString(),
+			String(expected),
+			`${event} ${ref} ${hit}`,
 		);
 	}
 });

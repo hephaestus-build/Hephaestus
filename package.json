@@ -1,6 +1,6 @@
 {
 	"name": "hephaestus",
-	"version": "1.0.0-rc.29",
+	"version": "1.0.0-rc.30",
 	"private": true,
 	"type": "module",
 	"scripts": {
@@ -62,12 +62,12 @@
 		},
 		"runtime": {
 			"name": "node",
-			"version": "24.22.3",
+			"version": "24.24.0",
 			"onFail": "error"
 		}
 	},
 	"engines": {
-		"node": "24.22.3"
+		"node": "24.24.0"
 	},
 	"packageManager": "pnpm@12.18.0"
 }

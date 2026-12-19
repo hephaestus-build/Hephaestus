@@ -37,7 +37,6 @@ import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabItemWrite;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabProperties;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabSyncConstants;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabUserLookup;
-import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.dto.GitLabWebhookUser;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.pullrequest.dto.GitLabMergeRequestEventDTO;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.pullrequest.dto.GitLabMergeRequestReviewerDTO;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.user.GitLabUserService;
@@ -350,7 +349,7 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
             }
         }
 
-        User author = resolveWebhookAuthor(event, Objects.requireNonNull(context.providerId()));
+        User author = findAuthor(attrs.authorId(), event.user(), Objects.requireNonNull(context.providerId()));
         User mergedBy = resolveWebhookMergeUser(event, Objects.requireNonNull(context.providerId()));
         Long milestoneId = resolveWebhookMilestoneId(
                 attrs.milestoneId(),
@@ -920,29 +919,6 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
         }
 
         return new GitLabItemWrite.Stored<>(pr);
-    }
-
-    @Nullable
-    private User resolveWebhookAuthor(GitLabMergeRequestEventDTO event, Long providerId) {
-        var attrs = event.objectAttributes();
-        if (attrs == null) return null;
-        Long authorId = attrs.authorId();
-        GitLabWebhookUser eventUser = event.user();
-
-        // If the event user IS the author, use the webhook user data to upsert
-        if (eventUser != null && authorId != null && authorId.equals(eventUser.id())) {
-            return findOrCreateUser(eventUser, providerId);
-        }
-
-        // Otherwise, look up by authorId if available
-        if (authorId != null) {
-            return userRepository
-                    .findByNativeIdAndProviderId(authorId, providerId)
-                    .orElse(null);
-        }
-
-        // Fallback: try the event user
-        return findOrCreateUser(eventUser, providerId);
     }
 
     @Nullable

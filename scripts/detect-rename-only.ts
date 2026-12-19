@@ -127,24 +127,16 @@ export function ownDiff(head: string, base: string): Map<string, string> {
 }
 
 /**
- * Whether a run passed the suites that a rename-only head skips: every numbered integration shard and
+ * Whether a run passed the suites that a rename-only head skips and a ready run selects for a migration:
  * the database tests. A green run of a draft or a stack layer skipped them, so it proves nothing about
- * the migrations that the rename moves.
+ * the migrations that the rename moves. The caller lists only successful runs, so every other job that
+ * ran passed too. The numbered integration shards wait for the merge group.
  */
 export function passedSkippedSuites(
 	jobs: readonly { readonly name: string; readonly conclusion: string | null }[],
 ): boolean {
-	const shards = jobs.filter((job) =>
-		/^Server tests \/ Integration \(\d+ of \d+\)$/u.test(job.name),
-	);
-	const count = Number(/ of (?<count>\d+)\)$/u.exec(shards[0]?.name ?? "")?.groups?.count ?? 0);
 	const database = jobs.filter((job) => job.name === "Build / Database migrations");
-	return (
-		count > 0 &&
-		shards.length === count &&
-		database.length === 1 &&
-		[...shards, ...database].every((job) => job.conclusion === "success")
-	);
+	return database.length === 1 && database[0]?.conclusion === "success";
 }
 
 async function runJobs(repository: string, runId: number) {
@@ -209,7 +201,7 @@ async function decide(): Promise<Verdict> {
 	);
 	if (previous === undefined) {
 		return no(
-			"no earlier head of this pull request has a successful CI/CD run that passed the integration shards and the database tests",
+			"no earlier head of this pull request has a successful CI/CD run that passed the database tests",
 		);
 	}
 	git("fetch", "--no-tags", "--quiet", "origin", previous);

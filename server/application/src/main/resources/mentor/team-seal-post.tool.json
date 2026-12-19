@@ -30,22 +30,8 @@
         "options": {
           "type": "array",
           "items": {
-            "type": "object",
-            "properties": {
-              "id": {
-                "type": "string",
-                "pattern": "^[a-z0-9-]{1,16}$"
-              },
-              "text": {
-                "type": "string",
-                "maxLength": 280
-              }
-            },
-            "required": [
-              "id",
-              "text"
-            ],
-            "additionalProperties": false
+            "type": "string",
+            "maxLength": 280
           },
           "minItems": 2,
           "maxItems": 3

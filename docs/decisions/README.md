@@ -85,5 +85,6 @@ To read the numbers, titles and statuses as one table, run `vp run report:decisi
 - [ADR 0178](0178-ai-processing-is-authorized-for-each-purpose-under-the-tightest-rule.md) replaces ADR 0083 decisions 5 and 9–11 with authorization for each purpose. Its amendment of 2026-12-06 stays proposed.
 - [ADR 0180](0180-a-workspace-ends-on-one-date-and-its-archive-stays-readable.md) amends ADR 0126 decision 7 with an archived state, and ADR 0178 R6 with the sponsorship period. Its caps and funding model stay open.
 - [ADR 0179](0179-an-expectation-records-what-a-workspace-asks-of-people-apart-from-practices-goals-and-assignments.md) would amend ADR 0162 decision 2: a selected practice links to an Expectation only when a person sets one (proposed). Its amendment of 2026-12-07 is accepted.
+- [ADR 0190](0190-a-change-is-judged-against-the-advisory-snapshot-that-it-pins-and-a-release-against-the-newest-advisories.md) amends ADR 0174: a change reads the advisory snapshot that it pins.
 
 Template: [0000-template.md](0000-template.md).

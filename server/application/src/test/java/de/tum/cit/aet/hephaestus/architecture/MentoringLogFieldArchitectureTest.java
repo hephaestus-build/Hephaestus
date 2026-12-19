@@ -19,8 +19,8 @@ import com.tngtech.archunit.lang.ArchCondition;
 import com.tngtech.archunit.lang.ArchRule;
 import com.tngtech.archunit.lang.ConditionEvents;
 import com.tngtech.archunit.lang.SimpleConditionEvent;
-import de.tum.cit.aet.hephaestus.account.spi.KeptGoals;
-import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.spi.KeptGoals;
 import de.tum.cit.aet.hephaestus.mentor.metrics.MentorCount;
 import de.tum.cit.aet.hephaestus.mentor.metrics.MentorCounts;
 import de.tum.cit.aet.hephaestus.mentor.metrics.MentorReviewCounts;
@@ -79,9 +79,9 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
                             "org.springframework.modulith",
                             // Published ports. Modulith checks callers and AssessmentBoundaryArchitectureTest
                             // separately restricts raw observations, including records in practices.spi.
-                            BASE_PACKAGE + ".account.spi",
+                            BASE_PACKAGE + ".accounts.spi",
                             BASE_PACKAGE + ".conversation.spi",
-                            BASE_PACKAGE + ".core.auth.spi",
+                            BASE_PACKAGE + ".[accounts.core.auth.spi|core.auth.spi]",
                             BASE_PACKAGE + ".core.authority.spi",
                             BASE_PACKAGE + ".core.privacy.spi",
                             BASE_PACKAGE + ".core.egress",
@@ -154,8 +154,8 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
             "de.tum.cit.aet.hephaestus.core.action.DeliveryKeys$Kind",
             "de.tum.cit.aet.hephaestus.core.action.LaneAction",
             "de.tum.cit.aet.hephaestus.core.action.RestoreScope$SourceTime",
-            "de.tum.cit.aet.hephaestus.core.auth.domain.Account$Status",
-            "de.tum.cit.aet.hephaestus.core.auth.domain.AiChoice",
+            "de.tum.cit.aet.hephaestus.accounts.core.auth.domain.Account$Status",
+            "de.tum.cit.aet.hephaestus.accounts.core.auth.domain.AiChoice",
             "de.tum.cit.aet.hephaestus.core.exception.ProblemType",
             // The shared redaction lock accepts only a closed Taker label.
             "de.tum.cit.aet.hephaestus.core.redaction.TeamRedactionLock",

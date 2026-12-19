@@ -22,7 +22,7 @@ import de.tum.cit.aet.hephaestus.agent.context.AttemptCopyReceipts;
 import de.tum.cit.aet.hephaestus.agent.context.EvidenceFileReads;
 import de.tum.cit.aet.hephaestus.agent.context.HistoryCopies;
 import de.tum.cit.aet.hephaestus.agent.context.PublicFeedbackSnapshot;
-import de.tum.cit.aet.hephaestus.agent.context.providers.ReviewHistoryContentSource;
+import de.tum.cit.aet.hephaestus.agent.context.providers.PublicHistoryContentSource;
 import de.tum.cit.aet.hephaestus.agent.handler.composition.FeedbackPackage;
 import de.tum.cit.aet.hephaestus.agent.handler.composition.PinnedInlineAnchorQuery;
 import de.tum.cit.aet.hephaestus.agent.job.FeedbackProducerReason;
@@ -145,7 +145,7 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
     private final ReviewWriteGuard writeGuard = mock(ReviewWriteGuard.class);
     private final PracticeStagingStore stagingStore = mock(PracticeStagingStore.class);
     private final FeedbackRepair repairs = mock(FeedbackRepair.class);
-    private final ReviewHistoryContentSource history = mock(ReviewHistoryContentSource.class);
+    private final PublicHistoryContentSource history = mock(PublicHistoryContentSource.class);
     private final FeedbackCompositionService composition = new FeedbackCompositionService(
             feedback,
             mock(PreparedReviewQuery.class),
@@ -158,6 +158,7 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
     private final PlatformTransactionManager manager = mock(PlatformTransactionManager.class);
     private final ReviewJob job = RuntimeReviewTestData.job();
     private ResultAdmissionService service;
+    private CompositionAdmissions answers;
     private PracticeResultStaging staging;
     private ResultCorrections corrections;
 
@@ -186,7 +187,12 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
                 jobs,
                 legacyProducer(events));
         service = new ResultAdmissionService(
+                jobs, proof, assignments, receipts, mapper, manager, writeGuard, staging, runs);
+        answers = new CompositionAdmissions(
+                service,
+                runs,
                 jobs,
+                manager,
                 proof,
                 assignments,
                 new AdmittedResultProjectionService(
@@ -197,12 +203,7 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
                         mapper),
                 receipts,
                 history,
-                mapper,
-                manager,
-                composition,
-                writeGuard,
-                staging,
-                runs);
+                composition);
         corrections = new ResultCorrections(service, staging, jobs, receipts, mapper, manager);
         lenient().when(jobs.databaseClock()).thenAnswer(call -> Instant.now());
         lenient().when(members.endedPractices(anyLong(), any(), any())).thenReturn(Set.of(31L));
@@ -266,7 +267,7 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
         var basis = UUID.randomUUID();
 
         assertThatThrownBy(() ->
-                        service.publishPackage(identity(), new FeedbackPackage(List.of(basis), List.of(), false, null)))
+                        answers.publishPackage(identity(), new FeedbackPackage(List.of(basis), List.of(), false, null)))
                 .isInstanceOf(AdmissionConflictException.class);
 
         var order = inOrder(assignments, manager);
@@ -276,7 +277,7 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
 
     @Test
     void shouldNotSyncWhenAPackageIsOnlyChecked() {
-        assertThatThrownBy(() -> service.checkPackage(
+        assertThatThrownBy(() -> answers.checkPackage(
                         identity(), new FeedbackPackage(List.of(UUID.randomUUID()), List.of(), false, null)))
                 .isInstanceOf(AdmissionConflictException.class);
 
@@ -339,7 +340,7 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
                         null)),
                 true,
                 null);
-        var response = service.publishPackage(identity(), request);
+        var response = answers.publishPackage(identity(), request);
         assertThat(response.pieces().stream().map(PreparedFeedback::feedbackId).toList())
                 .containsExactly(feedbackId);
         assertThat(response.packageDigest()).isEqualTo("package-digest");
@@ -352,7 +353,7 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
     @Test
     void shouldRejectAnOldWorkerAttemptBeforePreparingAnything() {
         var stale = new ResultAdmissionService.AdmissionIdentity(job.getId(), 1, 1, LEASE);
-        assertThatThrownBy(() -> service.publishPackage(stale, new FeedbackPackage(List.of(), List.of(), false, null)))
+        assertThatThrownBy(() -> answers.publishPackage(stale, new FeedbackPackage(List.of(), List.of(), false, null)))
                 .isInstanceOf(ResultAdmissionService.StaleAttemptException.class);
         verifyNoInteractions(feedback, proof);
     }
@@ -371,7 +372,7 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
         var refused = new AuthorityRefusedException(new AuthorityRefusal(
                 AuthorityBoundary.CONTEXT_READ, AuthorityRefusal.Reason.WORKSPACE_AUTHORITY_NARROWED));
 
-        assertThatThrownBy(() -> service.admit(identity(), request, () -> {
+        assertThatThrownBy(() -> answers.admit(identity(), request, () -> {
                     throw refused;
                 }))
                 .isSameAs(refused);
@@ -410,7 +411,7 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
         var rechecks = new AtomicInteger();
 
         // The first recheck, after the seal, passes; authority narrows while the private read waits for its locks.
-        assertThatThrownBy(() -> service.admit(identity(), request, () -> {
+        assertThatThrownBy(() -> answers.admit(identity(), request, () -> {
                     if (rechecks.incrementAndGet() > 1) throw refused;
                 }))
                 .isSameAs(refused);
@@ -432,11 +433,11 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
             writes.incrementAndGet();
             return new AdmissionReceipt(List.of(), List.of());
         });
-        service.admit(identity(), request, () -> {});
-        service.admit(identity(), request, () -> {});
+        answers.admit(identity(), request, () -> {});
+        answers.admit(identity(), request, () -> {});
         assertThat(writes.get()).isEqualTo(1);
         job.setAdmissionDigest("another-payload");
-        assertThatThrownBy(() -> service.admit(identity(), request, () -> {}))
+        assertThatThrownBy(() -> answers.admit(identity(), request, () -> {}))
                 .isInstanceOf(AdmissionConflictException.class);
     }
 
@@ -451,7 +452,7 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
                 .thenReturn(
                         Optional.of(Map.of("context/original.txt", "Original work".getBytes(StandardCharsets.UTF_8))));
 
-        service.admit(identity(), request, () -> {});
+        answers.admit(identity(), request, () -> {});
 
         var saved = ArgumentCaptor.forClass(ReviewCompositionBasis.class);
         verify(bases).save(saved.capture());
@@ -465,7 +466,7 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
     void shouldKeepNoNewWriterInputCopyAfterTheOccasionDeadline() {
         var request = admissionWithRetainedInputs(Instant.now().minusSeconds(1));
 
-        service.admit(identity(), request, () -> {});
+        answers.admit(identity(), request, () -> {});
 
         verify(bases, never()).save(any());
     }
@@ -481,7 +482,7 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
                         Optional.of(Map.of("context/current.txt", "Current work".getBytes(StandardCharsets.UTF_8))));
         var before = Instant.now();
 
-        service.admit(identity(), request, () -> {});
+        answers.admit(identity(), request, () -> {});
 
         var after = Instant.now();
         var saved = ArgumentCaptor.forClass(ReviewCompositionBasis.class);
@@ -509,7 +510,7 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
         when(receipts.vouchesForOriginalCopy(basis.getCopyId(), job.getId(), 1L, 0))
                 .thenReturn(true);
 
-        service.admit(identity(), request, () -> {});
+        answers.admit(identity(), request, () -> {});
 
         assertThat(ResultAdmissionService.isAdmitted(job)).isTrue();
         assertThat(basis.getAdmissionDigest()).isEqualTo(job.getAdmissionDigest());
@@ -550,7 +551,7 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
         var acceptedAt = Instant.parse("2026-10-14T10:00:00Z");
         when(feedback.prepareAll(1, job.getReviewId(), List.of(), null))
                 .thenReturn(new PreparedPackage("empty-package", acceptedAt, List.of()));
-        var response = service.publishPackage(identity(), new FeedbackPackage(List.of(), List.of(), true, null));
+        var response = answers.publishPackage(identity(), new FeedbackPackage(List.of(), List.of(), true, null));
         assertThat(response.pieces().stream().map(PreparedFeedback::feedbackId).toList())
                 .isEmpty();
         assertThat(job.getPublicReviewDigest()).isEqualTo("empty-package");
@@ -566,7 +567,7 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
         var acceptedAt = Instant.parse("2026-10-14T10:00:00Z");
         when(feedback.prepareAll(1, job.getReviewId(), List.of(), null))
                 .thenReturn(new PreparedPackage("empty-package", acceptedAt, List.of()));
-        service.publishPackage(identity(), new FeedbackPackage(List.of(), List.of(), false, null));
+        answers.publishPackage(identity(), new FeedbackPackage(List.of(), List.of(), false, null));
         assertThat(job.getPublicReviewDigest()).isNull();
         verifyNoInteractions(members);
     }
@@ -586,7 +587,7 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
         when(feedback.privateProgress(1, job.getReviewId(), 5, List.of(carded, pending)))
                 .thenReturn(progress);
 
-        assertThat(service.privateProgress(job).decidedByDestination())
+        assertThat(answers.privateProgress(job).decidedByDestination())
                 .as("a page card decides its practice on the page only")
                 .containsExactly(Map.entry(FeedbackDestination.PRACTICE_PAGE, Set.of(carded)));
     }
@@ -778,7 +779,7 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
         // A seal that ignored the open assignment would succeed, so the test fails as a missing conflict.
         lenient().when(output.seal(job, List.of())).thenReturn(new AdmissionReceipt(List.of(), List.of()));
 
-        assertThatThrownBy(() -> service.admit(identity(), sealRequest(), () -> {}))
+        assertThatThrownBy(() -> answers.admit(identity(), sealRequest(), () -> {}))
                 .isInstanceOf(AdmissionConflictException.class);
 
         assertThat(ResultAdmissionService.isAdmitted(job)).isFalse();
@@ -795,7 +796,7 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
         job.setAdmissionAttempt(0);
         job.setAdmissionDigest(ProvenanceDigest.sha256Hex(mapper.writeValueAsBytes(request)));
 
-        assertThatThrownBy(() -> service.admit(continuing, request, () -> {}))
+        assertThatThrownBy(() -> answers.admit(continuing, request, () -> {}))
                 .isInstanceOf(AdmissionConflictException.class);
     }
 
@@ -813,7 +814,7 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
         when(receipts.vouchesForOriginalCopy(copy, job.getId(), 1L, 0)).thenReturn(true);
         when(output.seal(job, List.of())).thenReturn(new AdmissionReceipt(List.of(), List.of()));
 
-        var response = service.admit(identity(), sealRequest(), () -> {});
+        var response = answers.admit(identity(), sealRequest(), () -> {});
 
         verify(stagingStore).refuseCopy(1, job.getId(), 0, assignment.id());
         assertThat(response.withheld())
@@ -832,7 +833,7 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
         when(receipts.vouchesForOriginalCopy(copy, job.getId(), 1L, 0)).thenReturn(false);
         when(output.seal(job, List.of())).thenReturn(new AdmissionReceipt(List.of(), List.of()));
 
-        var response = service.admit(identity(), sealRequest(), () -> {});
+        var response = answers.admit(identity(), sealRequest(), () -> {});
 
         verify(stagingStore).refuseCopy(1, job.getId(), 0, assignment.id());
         assertThat(response.withheld())
@@ -849,7 +850,7 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
         when(receipts.vouchesForOriginalCopy(copy, job.getId(), 1L, 0)).thenReturn(true);
         when(output.seal(job, List.of(candidate))).thenReturn(new AdmissionReceipt(List.of(), List.of()));
 
-        var response = service.admit(identity(), sealRequest(), () -> {});
+        var response = answers.admit(identity(), sealRequest(), () -> {});
 
         verify(stagingStore, never()).refuseCopy(anyLong(), any(), anyInt(), any());
         assertThat(response.withheld()).isEmpty();
@@ -921,7 +922,7 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
         when(output.seal(job, List.of()))
                 .thenReturn(new AdmissionReceipt(List.of(), List.of(new WithheldItem(31, 2, "quote_unverified"))));
 
-        var response = service.admit(identity(), sealRequest(), () -> {});
+        var response = answers.admit(identity(), sealRequest(), () -> {});
 
         assertThat(response.withheld())
                 .containsExactly(new AdmissionResponseDTO.Withheld("clear-names", "2", "quote_unverified"));
@@ -940,7 +941,7 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
                 .put("reason", "source_unavailable");
         job.setCapture(capture);
 
-        var response = service.admittedResponse(job);
+        var response = answers.admittedResponse(job);
 
         assertThat(response.withheld())
                 .containsExactly(new AdmissionResponseDTO.Withheld("clear-names", "2", "source_unavailable"));
@@ -949,7 +950,7 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
 
     @Test
     void shouldRefuseAnAdmissionResponseWhenTheJobIsNotAdmitted() {
-        assertThatThrownBy(() -> service.admittedResponse(job)).isInstanceOf(AdmissionConflictException.class);
+        assertThatThrownBy(() -> answers.admittedResponse(job)).isInstanceOf(AdmissionConflictException.class);
     }
 
     @Test
@@ -1002,7 +1003,7 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
                         new FeedbackRepairStatus(UUID.randomUUID(), FeedbackRepairStatus.State.READBACK, 0, List.of()));
         var item = new ItemRefDTO("2", "docs.document", null, null, "Document", null, null, null, null, null);
         when(history.publicSameItemFeedback(job, List.of(assignment)))
-                .thenReturn(new ReviewHistoryContentSource.PublicHistoryRead(
+                .thenReturn(new PublicHistoryContentSource.PublicHistoryRead(
                         new PublicFeedbackSnapshot(
                                 Instant.now(), null, new PublicFeedbackSnapshot.History(item, List.of(listed))),
                         List.of(),
@@ -1061,7 +1062,7 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
         var target = UUID.randomUUID();
         var resultId = editableReview(listed(target, true, false));
 
-        assertThatThrownBy(() -> service.checkPackage(identity(), edit(resultId, target)))
+        assertThatThrownBy(() -> answers.checkPackage(identity(), edit(resultId, target)))
                 .isInstanceOf(AdmissionConflictException.class);
     }
 
@@ -1070,7 +1071,7 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
         var target = UUID.randomUUID();
         var resultId = editableReview(listed(target, false, true));
 
-        assertThatThrownBy(() -> service.checkPackage(identity(), edit(resultId, target)))
+        assertThatThrownBy(() -> answers.checkPackage(identity(), edit(resultId, target)))
                 .isInstanceOf(AdmissionConflictException.class);
     }
 
@@ -1078,7 +1079,7 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
     void shouldRefuseAnEditWhenThePublicHistoryDoesNotListTheTarget() {
         var resultId = editableReview(listed(UUID.randomUUID(), false, false));
 
-        assertThatThrownBy(() -> service.checkPackage(identity(), edit(resultId, UUID.randomUUID())))
+        assertThatThrownBy(() -> answers.checkPackage(identity(), edit(resultId, UUID.randomUUID())))
                 .isInstanceOf(AdmissionConflictException.class);
     }
 
@@ -1087,7 +1088,7 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
         var target = UUID.randomUUID();
         var resultId = editableReview(listed(target, false, false));
 
-        service.checkPackage(identity(), edit(resultId, target));
+        answers.checkPackage(identity(), edit(resultId, target));
 
         verify(repairs).check(any(), eq(target), any());
     }
@@ -1099,7 +1100,7 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
         when(repairs.status(1, job.getReviewId()))
                 .thenReturn(new FeedbackRepairStatus(target, FeedbackRepairStatus.State.READBACK, 0, List.of()));
 
-        service.checkPackage(identity(), edit(resultId, target));
+        answers.checkPackage(identity(), edit(resultId, target));
 
         verify(repairs).check(any(), eq(target), any());
     }

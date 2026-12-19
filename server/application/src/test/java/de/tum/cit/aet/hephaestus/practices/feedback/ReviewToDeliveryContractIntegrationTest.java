@@ -10,6 +10,10 @@ import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.Application;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.AiChoice;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.Identity;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.IdentityRepository;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.agent.AgentCapacityProperties;
 import de.tum.cit.aet.hephaestus.agent.catalog.LlmApiProtocol;
 import de.tum.cit.aet.hephaestus.agent.catalog.LlmAuthMode;
@@ -76,10 +80,6 @@ import de.tum.cit.aet.hephaestus.agent.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.core.EntityTagPrecondition;
 import de.tum.cit.aet.hephaestus.core.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.core.action.ActionTestSupport;
-import de.tum.cit.aet.hephaestus.core.auth.domain.AiChoice;
-import de.tum.cit.aet.hephaestus.core.auth.domain.Identity;
-import de.tum.cit.aet.hephaestus.core.auth.domain.IdentityRepository;
-import de.tum.cit.aet.hephaestus.core.auth.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCopyFence;
@@ -90,7 +90,6 @@ import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.core.runtime.AgentRuntimeWithoutCluster;
 import de.tum.cit.aet.hephaestus.core.runtime.RuntimeRole;
 import de.tum.cit.aet.hephaestus.core.security.SystemSecrets;
-import de.tum.cit.aet.hephaestus.core.settings.InstanceSettingsService;
 import de.tum.cit.aet.hephaestus.evidence.AppliesWhenCheck;
 import de.tum.cit.aet.hephaestus.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.evidence.SourceKind;
@@ -138,6 +137,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
 import de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef;
 import de.tum.cit.aet.hephaestus.mentor.spi.WorkPlaceCompositions;
 import de.tum.cit.aet.hephaestus.observability.LogCapture;
+import de.tum.cit.aet.hephaestus.operations.core.settings.InstanceSettingsService;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.PracticeQuestion;
@@ -830,7 +830,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                                     sent.readReceipts())),
                             List.of(),
                             null));
-            var sealed = admission.admit(
+            var sealed = compositionAdmissions.admit(
                     identity,
                     new SealResultsRequestDTO(3, review.reviewId(), identity.jobId(), identity.attempt()),
                     () -> {});
@@ -903,7 +903,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                     review.workspaceId(),
                     review.reviewId(),
                     review.practiceId());
-            var sealed = admission.admit(
+            var sealed = compositionAdmissions.admit(
                     review.identity(),
                     new SealResultsRequestDTO(
                             3, review.reviewId(), review.identity().jobId(), 0),
@@ -929,7 +929,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                     3, review.reviewId(), review.identity().jobId(), 0);
             Instant before = Instant.now();
             double writtenBefore = handoffs("written", "none");
-            admission.admit(review.identity(), seal, () -> {});
+            compositionAdmissions.admit(review.identity(), seal, () -> {});
             assertThat(handoffs("written", "none")).isEqualTo(writtenBefore + 1);
 
             var row = jdbc.queryForMap(
@@ -971,7 +971,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                     .anyMatch(path -> path.startsWith("context/staged/"));
 
             // A repeated seal answers as the first one did and hands nothing again.
-            admission.admit(review.identity(), seal, () -> {});
+            compositionAdmissions.admit(review.identity(), seal, () -> {});
             assertThat(jdbc.queryForList(
                             "SELECT id, payload_digest FROM work_place_handoff WHERE workspace_id=? AND review_id=?",
                             review.workspaceId(),
@@ -1247,8 +1247,10 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             // A contributor without an account, so the capture's custody admits the reviewer.
             users.save(TestUserFactory.createUser(reviewerNativeId, "reviewer-" + reviewerNativeId, provider));
             var response = admitStaged(earlier.identity(), request(earlier));
-            var context = admission.publicFeedbackHistory(earlier.identity()).publicationContext();
-            UUID delivered = admission
+            var context = compositionAdmissions
+                    .publicFeedbackHistory(earlier.identity())
+                    .publicationContext();
+            UUID delivered = compositionAdmissions
                     .publishPackage(earlier.identity(), composition(response, SUMMARY, context))
                     .pieces()
                     .getFirst()
@@ -1386,7 +1388,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                             result.resultId()),
                     null);
 
-            var prepared = admission.publishPackage(
+            var prepared = compositionAdmissions.publishPackage(
                     review.identity(),
                     new FeedbackPackage(List.of(result.resultId()), List.of(conversation), false, null));
 
@@ -1430,8 +1432,9 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
 
     private UUID published(ClaimedReview review, String summary) {
         var response = admitStaged(review.identity(), request(review));
-        var context = admission.publicFeedbackHistory(review.identity()).publicationContext();
-        return admission
+        var context =
+                compositionAdmissions.publicFeedbackHistory(review.identity()).publicationContext();
+        return compositionAdmissions
                 .publishPackage(review.identity(), composition(response, summary, context))
                 .pieces()
                 .getFirst()
@@ -1636,7 +1639,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
     void shouldCommitTheSealAndCountAFailureWhenTheHandoffCannotDecodeItsInputs() {
         try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
             admission.stage(review.identity(), request(review));
-            admission.admit(
+            compositionAdmissions.admit(
                     review.identity(),
                     new SealResultsRequestDTO(
                             3, review.reviewId(), review.identity().jobId(), 0),
@@ -1671,7 +1674,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
     void shouldCommitBothOfTwoRacingSealsAndWriteOneHandoff() throws Exception {
         try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
             admission.stage(review.identity(), request(review));
-            admission.admit(
+            compositionAdmissions.admit(
                     review.identity(),
                     new SealResultsRequestDTO(
                             3, review.reviewId(), review.identity().jobId(), 0),
@@ -1765,7 +1768,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                                     sent.readReceipts())),
                             List.of(),
                             null));
-            admission.admit(
+            compositionAdmissions.admit(
                     review.identity(),
                     new SealResultsRequestDTO(
                             3, review.reviewId(), review.identity().jobId(), 0),
@@ -2703,7 +2706,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             var answer = new AtomicReference<AdmissionResponseDTO>();
             withMentorSelected(
                     review,
-                    () -> answer.set(admission.admit(
+                    () -> answer.set(compositionAdmissions.admit(
                             review.identity(),
                             new SealResultsRequestDTO(
                                     3, review.reviewId(), review.identity().jobId(), 0),
@@ -2790,7 +2793,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
     }
 
     private void seal(ClaimedReview review) {
-        admission.admit(
+        compositionAdmissions.admit(
                 review.identity(),
                 new SealResultsRequestDTO(
                         3, review.reviewId(), review.identity().jobId(), 0),
@@ -2854,7 +2857,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
         try (var review = claimedReview(FeedbackMode.OFF)) {
             admission.stage(review.identity(), request(review));
             double nothingBefore = handoffs("skipped", "nothing_public");
-            admission.admit(
+            compositionAdmissions.admit(
                     review.identity(),
                     new SealResultsRequestDTO(
                             3, review.reviewId(), review.identity().jobId(), 0),
@@ -3012,7 +3015,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                         assertThat(value.evidence().isEmpty()).isTrue();
                         assertThat(value.reason()).isEqualTo("COPY_AUTHORITY_UNAVAILABLE");
                     });
-            var sealed = admission.admit(
+            var sealed = compositionAdmissions.admit(
                     review.identity(),
                     new SealResultsRequestDTO(
                             3, review.reviewId(), review.identity().jobId(), 0),
@@ -3430,7 +3433,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldRejectASealBeforeEveryPracticeHasEndedAndRejectAnotherWorkspace() {
         try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
-            assertThatThrownBy(() -> admission.admit(
+            assertThatThrownBy(() -> compositionAdmissions.admit(
                             review.identity(),
                             new SealResultsRequestDTO(
                                     3, review.reviewId(), review.identity().jobId(), 0),
@@ -3460,8 +3463,8 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             var request = new SealResultsRequestDTO(
                     3, review.reviewId(), review.identity().jobId(), 0);
             try (var workers = Executors.newFixedThreadPool(2)) {
-                var first = workers.submit(() -> admission.admit(review.identity(), request, () -> {}));
-                var second = workers.submit(() -> admission.admit(review.identity(), request, () -> {}));
+                var first = workers.submit(() -> compositionAdmissions.admit(review.identity(), request, () -> {}));
+                var second = workers.submit(() -> compositionAdmissions.admit(review.identity(), request, () -> {}));
                 var left = first.get(30, TimeUnit.SECONDS);
                 var right = second.get(30, TimeUnit.SECONDS);
                 assertThat(left.admitted())
@@ -3610,23 +3613,25 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             var ownResults = admitStaged(own.identity(), request(own));
             var foreignResults = admitStaged(other.identity(), request(other));
             var foreign = foreignResults.admitted().getFirst();
-            var context = admission.publicFeedbackHistory(own.identity()).publicationContext();
+            var context =
+                    compositionAdmissions.publicFeedbackHistory(own.identity()).publicationContext();
             var forged = composition(foreignResults, SUMMARY, context);
-            assertThatThrownBy(() -> admission.checkPackage(own.identity(), forged))
+            assertThatThrownBy(() -> compositionAdmissions.checkPackage(own.identity(), forged))
                     .isInstanceOf(AdmissionConflictException.class);
-            assertThatThrownBy(() -> admission.publishPackage(own.identity(), forged))
+            assertThatThrownBy(() -> compositionAdmissions.publishPackage(own.identity(), forged))
                     .isInstanceOf(AdmissionConflictException.class);
 
             assertThat(feedback.findByWorkspaceIdAndReviewIdOrderByCreatedAtAscIdAsc(own.workspaceId(), own.reviewId()))
                     .isEmpty();
-            assertThat(admission
+            assertThat(compositionAdmissions
                             .admittedResponse(
                                     jobs.findById(own.identity().jobId()).orElseThrow())
                             .admitted())
                     .extracting(AdmittedResultDTO::resultId)
                     .containsExactly(ownResults.admitted().getFirst().resultId());
             assertThat(resultIds(other)).containsExactly(foreign.resultId());
-            var accepted = admission.publishPackage(own.identity(), composition(ownResults, SUMMARY, context));
+            var accepted =
+                    compositionAdmissions.publishPackage(own.identity(), composition(ownResults, SUMMARY, context));
             var acceptedId = accepted.pieces().getFirst().feedbackId();
             assertThat(basis.findByWorkspaceIdAndFeedbackIdOrderByOrdinalAscIdAsc(own.workspaceId(), acceptedId))
                     .singleElement()
@@ -3717,8 +3722,11 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             assertThat(problems.findByWorkspaceIdAndResultIdOrderByPositionAsc(
                             review.workspaceId(), result.getFirst().getId()))
                     .hasSize(1);
-            var context = admission.publicFeedbackHistory(review.identity()).publicationContext();
-            var prepared = admission.publishPackage(review.identity(), composition(response, SUMMARY, context));
+            var context = compositionAdmissions
+                    .publicFeedbackHistory(review.identity())
+                    .publicationContext();
+            var prepared =
+                    compositionAdmissions.publishPackage(review.identity(), composition(response, SUMMARY, context));
             assertThat(basis.findByWorkspaceIdAndFeedbackIdOrderByOrdinalAscIdAsc(
                             review.workspaceId(),
                             prepared.pieces().stream()
@@ -3735,9 +3743,11 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
     void shouldCheckWithoutPreparingFeedbackAndRefusePublicationAfterItsLeaseExpires() {
         try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
             var response = admitStaged(review.identity(), request(review));
-            var context = admission.publicFeedbackHistory(review.identity()).publicationContext();
+            var context = compositionAdmissions
+                    .publicFeedbackHistory(review.identity())
+                    .publicationContext();
             var proposal = composition(response, SUMMARY, context);
-            admission.checkPackage(review.identity(), proposal);
+            compositionAdmissions.checkPackage(review.identity(), proposal);
             var id = FeedbackIds.onWork(review.workspaceId(), review.reviewId(), review.developerId());
             assertThat(feedback.findByIdAndWorkspaceId(id, review.workspaceId()))
                     .isEmpty();
@@ -3748,7 +3758,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                     .isNull();
             var job = jobs.findById(review.identity().jobId()).orElseThrow();
             RuntimeJobTestData.leaseUntil(jdbc, job, Instant.now().minusSeconds(1));
-            assertThatThrownBy(() -> admission.publishPackage(review.identity(), proposal))
+            assertThatThrownBy(() -> compositionAdmissions.publishPackage(review.identity(), proposal))
                     .isInstanceOf(ResultAdmissionService.StaleAttemptException.class);
             assertThat(feedback.findByIdAndWorkspaceId(id, review.workspaceId()))
                     .isEmpty();
@@ -3761,14 +3771,16 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
     void shouldRecheckPublicHistoryWhenPublishingAnAlreadyCheckedDraft() {
         try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
             var response = admitStaged(review.identity(), request(review));
-            var context = admission.publicFeedbackHistory(review.identity()).publicationContext();
+            var context = compositionAdmissions
+                    .publicFeedbackHistory(review.identity())
+                    .publicationContext();
             var proposal = composition(response, SUMMARY, context);
-            admission.checkPackage(review.identity(), proposal);
+            compositionAdmissions.checkPackage(review.identity(), proposal);
             var sibling = RetainedFeedbackTestData.onWork(
                     jdbc, feedback, review.item(), review.developerId(), FeedbackState.DELIVERED);
             copies.saveAndFlush(RetainedFeedbackTestData.posted(
                     sibling, FeedbackCopyKind.SUMMARY, 0, "PRR_other", "https://github.com/review/other"));
-            assertThatThrownBy(() -> admission.publishPackage(review.identity(), proposal))
+            assertThatThrownBy(() -> compositionAdmissions.publishPackage(review.identity(), proposal))
                     .isInstanceOf(PublicationContextRefusedException.class);
             assertThat(feedback.findByIdAndWorkspaceId(
                             FeedbackIds.onWork(review.workspaceId(), review.reviewId(), review.developerId()),
@@ -3783,11 +3795,13 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                 var other = claimedReview(FeedbackMode.AUTOMATIC)) {
             admitStaged(owner.identity(), request(owner));
             var foreign = admitStaged(other.identity(), request(other));
-            var context = admission.publicFeedbackHistory(owner.identity()).publicationContext();
+            var context = compositionAdmissions
+                    .publicFeedbackHistory(owner.identity())
+                    .publicationContext();
             var attack = composition(foreign, "CANARY_OTHER_WORKSPACE_COMPOSED_OUTPUT", context);
-            assertThatThrownBy(() -> admission.checkPackage(owner.identity(), attack))
+            assertThatThrownBy(() -> compositionAdmissions.checkPackage(owner.identity(), attack))
                     .isInstanceOf(AdmissionConflictException.class);
-            assertThatThrownBy(() -> admission.publishPackage(owner.identity(), attack))
+            assertThatThrownBy(() -> compositionAdmissions.publishPackage(owner.identity(), attack))
                     .isInstanceOf(AdmissionConflictException.class);
             var id = FeedbackIds.onWork(owner.workspaceId(), owner.reviewId(), owner.developerId());
             assertThat(feedback.findByIdAndWorkspaceId(id, owner.workspaceId())).isEmpty();
@@ -3881,7 +3895,8 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             var feedbackId = FeedbackIds.onWork(review.workspaceId(), review.reviewId(), review.developerId());
             var stale = "v1:" + review.developerId() + ":" + "0".repeat(64);
             // Before the review is publicly reviewed, the composition is checked against the history it was read from.
-            assertThatThrownBy(() -> admission.publishPackage(review.identity(), composition(response, SUMMARY, stale)))
+            assertThatThrownBy(() -> compositionAdmissions.publishPackage(
+                            review.identity(), composition(response, SUMMARY, stale)))
                     .isInstanceOfSatisfying(
                             PublicationContextRefusedException.class,
                             refused ->
@@ -3891,19 +3906,23 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             assertThat(jobs.findById(review.identity().jobId()).orElseThrow().getPublicReviewDigest())
                     .isNull();
 
-            var context = admission.publicFeedbackHistory(review.identity()).publicationContext();
-            var prepared = admission.publishPackage(review.identity(), composition(response, SUMMARY, context));
+            var context = compositionAdmissions
+                    .publicFeedbackHistory(review.identity())
+                    .publicationContext();
+            var prepared =
+                    compositionAdmissions.publishPackage(review.identity(), composition(response, SUMMARY, context));
 
             assertThat(prepared.pieces().stream()
                             .map(PreparedFeedback::feedbackId)
                             .toList())
                     .containsExactly(feedbackId);
-            assertThat(admission
+            assertThat(compositionAdmissions
                             .admittedResponse(
                                     jobs.findById(review.identity().jobId()).orElseThrow())
                             .publicReviewed())
                     .isTrue();
-            var replayed = admission.publishPackage(review.identity(), composition(response, SUMMARY, context));
+            var replayed =
+                    compositionAdmissions.publishPackage(review.identity(), composition(response, SUMMARY, context));
             assertThat(replayed.pieces().stream()
                             .map(PreparedFeedback::feedbackId)
                             .toList())
@@ -3911,7 +3930,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                             .map(PreparedFeedback::feedbackId)
                             .toList());
             assertThat(replayed.packageDigest()).isEqualTo(prepared.packageDigest());
-            assertThatThrownBy(() -> admission.publishPackage(
+            assertThatThrownBy(() -> compositionAdmissions.publishPackage(
                             review.identity(),
                             composition(response, "Different words for the same observation.", context)))
                     .isInstanceOfSatisfying(
@@ -3996,9 +4015,11 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
     void shouldStoreNoFeedbackWhenTheComposedTextLinksBeyondTheCompositionInput() {
         try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
             var response = admitStaged(review.identity(), request(review));
-            var context = admission.publicFeedbackHistory(review.identity()).publicationContext();
+            var context = compositionAdmissions
+                    .publicFeedbackHistory(review.identity())
+                    .publicationContext();
 
-            assertThatThrownBy(() -> admission.publishPackage(
+            assertThatThrownBy(() -> compositionAdmissions.publishPackage(
                             review.identity(),
                             composition(response, SUMMARY + " See [the fix](https://other.example.net/fix).", context)))
                     .isInstanceOfSatisfying(FeedbackTextRefusedException.class, refused -> {
@@ -4012,7 +4033,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             assertThat(jobs.findById(review.identity().jobId()).orElseThrow().getPublicReviewDigest())
                     .isNull();
             assertThat(
-                            admission
+                            compositionAdmissions
                                     .publishPackage(review.identity(), composition(response, SUMMARY, context))
                                     .pieces()
                                     .stream()
@@ -4034,14 +4055,12 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             // The final composition window has expired, so it withholds without a model call.
             var trace = mock(CompositionToolTrace.class);
             var closing = new CompositionClosing(
-                    admission,
                     compositionAdmissions,
                     agentRuns.capacity(),
                     meters,
                     mock(FeedbackRepair.class),
                     trace,
                     new CompositionPlans(
-                            admission,
                             compositionAdmissions,
                             continuation,
                             assignments,
@@ -4094,11 +4113,13 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
     void shouldReadTheAcceptedReviewOnTheWorkBackForAnAttemptThatComposesAfterIt() {
         try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
             var response = admitStaged(review.identity(), request(review));
-            var context = admission.publicFeedbackHistory(review.identity()).publicationContext();
-            admission.publishPackage(review.identity(), composition(response, SUMMARY, context));
+            var context = compositionAdmissions
+                    .publicFeedbackHistory(review.identity())
+                    .publicationContext();
+            compositionAdmissions.publishPackage(review.identity(), composition(response, SUMMARY, context));
             var job = jobs.findById(review.identity().jobId()).orElseThrow();
 
-            assertThat(admission.preparedReview(job)).hasValueSatisfying(prepared -> {
+            assertThat(compositionAdmissions.preparedReview(job)).hasValueSatisfying(prepared -> {
                 assertThat(prepared.summary()).isEqualTo(SUMMARY);
                 assertThat(prepared.summaryBasis())
                         .extracting(FeedbackCompositionTrace.Support::resultId)
@@ -4113,19 +4134,23 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
     void shouldReplayTheAcceptedPackageButWithholdItsSendWhenAnotherReviewPostedOnThePullRequestSinceAcceptance() {
         try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
             var response = admitStaged(review.identity(), request(review));
-            var context = admission.publicFeedbackHistory(review.identity()).publicationContext();
+            var context = compositionAdmissions
+                    .publicFeedbackHistory(review.identity())
+                    .publicationContext();
             var composed = composition(response, SUMMARY, context);
-            var prepared = admission.publishPackage(review.identity(), composed);
+            var prepared = compositionAdmissions.publishPackage(review.identity(), composed);
             var feedbackId = FeedbackIds.onWork(review.workspaceId(), review.reviewId(), review.developerId());
             var sibling = RetainedFeedbackTestData.onWork(
                     jdbc, feedback, review.item(), review.developerId(), FeedbackState.DELIVERED);
             copies.saveAndFlush(RetainedFeedbackTestData.posted(
                     sibling, FeedbackCopyKind.SUMMARY, 0, "IC_sibling", "https://github.com/comment"));
-            assertThat(admission.publicFeedbackHistory(review.identity()).publicationContext())
+            assertThat(compositionAdmissions
+                            .publicFeedbackHistory(review.identity())
+                            .publicationContext())
                     .isNotEqualTo(context);
 
             // An accepted public package replays by its digest; the history it was composed from is not read again.
-            var replayed = admission.publishPackage(review.identity(), composed);
+            var replayed = compositionAdmissions.publishPackage(review.identity(), composed);
 
             assertThat(replayed.pieces().stream()
                             .map(PreparedFeedback::feedbackId)
@@ -4157,8 +4182,10 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
     void shouldWithholdThePreparedObservationAsWorkCopyOffWhenTheWorkspaceTurnedTheCopyOffBeforeTheSend() {
         try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
             var response = admitStaged(review.identity(), request(review));
-            var context = admission.publicFeedbackHistory(review.identity()).publicationContext();
-            admission.publishPackage(review.identity(), composition(response, SUMMARY, context));
+            var context = compositionAdmissions
+                    .publicFeedbackHistory(review.identity())
+                    .publicationContext();
+            compositionAdmissions.publishPackage(review.identity(), composition(response, SUMMARY, context));
             var feedbackId = FeedbackIds.onWork(review.workspaceId(), review.reviewId(), review.developerId());
             jdbc.update("UPDATE workspace SET work_copy_enabled=false WHERE id=?", review.workspaceId());
 
@@ -4191,8 +4218,10 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
     void shouldWithholdThePreparedObservationWithoutPostingWhenThePullRequestMovedBeforeTheSend() {
         try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
             var response = admitStaged(review.identity(), request(review));
-            var context = admission.publicFeedbackHistory(review.identity()).publicationContext();
-            admission.publishPackage(review.identity(), composition(response, SUMMARY, context));
+            var context = compositionAdmissions
+                    .publicFeedbackHistory(review.identity())
+                    .publicationContext();
+            compositionAdmissions.publishPackage(review.identity(), composition(response, SUMMARY, context));
             var feedbackId = FeedbackIds.onWork(review.workspaceId(), review.reviewId(), review.developerId());
             var pull = pullRequests.findById(review.pullRequestId()).orElseThrow();
             pull.setHeadRefOid("d".repeat(40));
@@ -4224,8 +4253,10 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
     void shouldWithholdWithoutPostingWhenGitHubHasAPushThatThisServerHasNotSeen() {
         try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
             var response = admitStaged(review.identity(), request(review));
-            var context = admission.publicFeedbackHistory(review.identity()).publicationContext();
-            admission.publishPackage(review.identity(), composition(response, SUMMARY, context));
+            var context = compositionAdmissions
+                    .publicFeedbackHistory(review.identity())
+                    .publicationContext();
+            compositionAdmissions.publishPackage(review.identity(), composition(response, SUMMARY, context));
             var feedbackId = FeedbackIds.onWork(review.workspaceId(), review.reviewId(), review.developerId());
             // The push event is still in the inbox, or was lost in a restart: only GitHub has the new head.
             github.head(review.repository(), review.pullRequestNumber(), "d".repeat(40));
@@ -4252,8 +4283,10 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
     void shouldWriteNothingAndTryAgainLaterWhileGitHubCannotSayWhereThePullRequestIs() {
         try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
             var response = admitStaged(review.identity(), request(review));
-            var context = admission.publicFeedbackHistory(review.identity()).publicationContext();
-            admission.publishPackage(review.identity(), composition(response, SUMMARY, context));
+            var context = compositionAdmissions
+                    .publicFeedbackHistory(review.identity())
+                    .publicationContext();
+            compositionAdmissions.publishPackage(review.identity(), composition(response, SUMMARY, context));
             var feedbackId = FeedbackIds.onWork(review.workspaceId(), review.reviewId(), review.developerId());
             github.head(review.repository(), review.pullRequestNumber(), null);
 
@@ -4290,8 +4323,10 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
     void shouldFailWithoutWritingWhenGitHubNeverSaysWhereThePullRequestIsAndDeliverOnAnAdminRetry() {
         try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
             var response = admitStaged(review.identity(), request(review));
-            var context = admission.publicFeedbackHistory(review.identity()).publicationContext();
-            admission.publishPackage(review.identity(), composition(response, SUMMARY, context));
+            var context = compositionAdmissions
+                    .publicFeedbackHistory(review.identity())
+                    .publicationContext();
+            compositionAdmissions.publishPackage(review.identity(), composition(response, SUMMARY, context));
             var feedbackId = FeedbackIds.onWork(review.workspaceId(), review.reviewId(), review.developerId());
             github.head(review.repository(), review.pullRequestNumber(), null);
             jdbc.update("""
@@ -4326,8 +4361,10 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
     void shouldResumeThePostedCompositionFromItsOriginalInputsWithoutMeasuringAgain(boolean settled) {
         try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
             var response = admitStaged(review.identity(), request(review));
-            var context = admission.publicFeedbackHistory(review.identity()).publicationContext();
-            assertThat(admission
+            var context = compositionAdmissions
+                    .publicFeedbackHistory(review.identity())
+                    .publicationContext();
+            assertThat(compositionAdmissions
                             .publishPackage(review.identity(), composition(response, SUMMARY, context))
                             .pieces())
                     .isNotEmpty();
@@ -4477,8 +4514,8 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
     private ReviewJob completedCompositionAwaitingReadback(ClaimedReview review) throws Exception {
         var admitted = admitStaged(review.identity(), request(review));
         var publicationContext =
-                admission.publicFeedbackHistory(review.identity()).publicationContext();
-        admission.publishPackage(review.identity(), composition(admitted, SUMMARY, publicationContext));
+                compositionAdmissions.publicFeedbackHistory(review.identity()).publicationContext();
+        compositionAdmissions.publishPackage(review.identity(), composition(admitted, SUMMARY, publicationContext));
         ActionTestSupport.drain(executor, jdbc);
         RuntimeJobTestData.updateJobs(
                 jdbc,
@@ -4495,9 +4532,10 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
     void shouldResumeCompletedReadbackWhenTheAfterCommitStageDidNotRun() throws Exception {
         try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
             var admitted = admitStaged(review.identity(), request(review));
-            var publicationContext =
-                    admission.publicFeedbackHistory(review.identity()).publicationContext();
-            UUID feedbackId = admission
+            var publicationContext = compositionAdmissions
+                    .publicFeedbackHistory(review.identity())
+                    .publicationContext();
+            UUID feedbackId = compositionAdmissions
                     .publishPackage(review.identity(), composition(admitted, SUMMARY, publicationContext))
                     .pieces()
                     .getFirst()
@@ -4575,8 +4613,10 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
     void shouldKeepAStoppedRepairTerminalAfterDelivery(String reason) {
         try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
             var response = admitStaged(review.identity(), request(review));
-            var context = admission.publicFeedbackHistory(review.identity()).publicationContext();
-            UUID id = admission
+            var context = compositionAdmissions
+                    .publicFeedbackHistory(review.identity())
+                    .publicationContext();
+            UUID id = compositionAdmissions
                     .publishPackage(review.identity(), composition(response, SUMMARY, context))
                     .pieces()
                     .getFirst()
@@ -4620,14 +4660,16 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
     void shouldRefuseACompositionPackageForAReviewWhoseSealChoseAnotherProducer() {
         try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
             var response = admitStaged(review.identity(), request(review));
-            var context = admission.publicFeedbackHistory(review.identity()).publicationContext();
+            var context = compositionAdmissions
+                    .publicFeedbackHistory(review.identity())
+                    .publicationContext();
             var proposal = composition(response, SUMMARY, context);
             jdbc.update(
                     "UPDATE review_job SET feedback_producer='MENTOR' WHERE workspace_id=? AND id=?",
                     review.workspaceId(),
                     review.identity().jobId());
 
-            assertThatThrownBy(() -> admission.checkPackage(review.identity(), proposal))
+            assertThatThrownBy(() -> compositionAdmissions.checkPackage(review.identity(), proposal))
                     .isInstanceOf(AdmissionConflictException.class);
         }
     }
@@ -4636,8 +4678,10 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
     void shouldResumeOnlyTheLegacyCompositionOfAReviewThatNoSealPinnedToAnotherProducer() {
         try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
             var response = admitStaged(review.identity(), request(review));
-            var context = admission.publicFeedbackHistory(review.identity()).publicationContext();
-            admission.publishPackage(review.identity(), composition(response, SUMMARY, context));
+            var context = compositionAdmissions
+                    .publicFeedbackHistory(review.identity())
+                    .publicationContext();
+            compositionAdmissions.publishPackage(review.identity(), composition(response, SUMMARY, context));
             ActionTestSupport.drain(executor, jdbc);
             transactions.executeWithoutResult(status -> {
                 jdbc.update(
@@ -4673,8 +4717,10 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
     void shouldNotResumePostedFeedbackPastTheExistingRetryAllowance() {
         try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
             var response = admitStaged(review.identity(), request(review));
-            var context = admission.publicFeedbackHistory(review.identity()).publicationContext();
-            UUID id = admission
+            var context = compositionAdmissions
+                    .publicFeedbackHistory(review.identity())
+                    .publicationContext();
+            UUID id = compositionAdmissions
                     .publishPackage(review.identity(), composition(response, SUMMARY, context))
                     .pieces()
                     .getFirst()
@@ -4917,7 +4963,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             var published = sessions.tool(
                     job, review.identity(), toolCall(session, "publish_package", draft(draftId), deadline));
             assertThat(published.published()).as(published.text()).isTrue();
-            assertThat(admission.preparedReview(job))
+            assertThat(compositionAdmissions.preparedReview(job))
                     .hasValueSatisfying(
                             prepared -> assertThat(prepared.summary()).isEqualTo(SUMMARY));
 
@@ -5376,7 +5422,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                     review.identity().attempt());
             for (var resolution : List.of(FeedbackResolution.DISAGREE, FeedbackResolution.NOT_APPLICABLE)) {
                 answer(review, prior, resolution, Instant.now());
-                var replay = admission.admit(review.identity(), seal, () -> {});
+                var replay = compositionAdmissions.admit(review.identity(), seal, () -> {});
                 assertThat(replay.admitted()).isEqualTo(response.admitted());
                 assertThat(sealedRows(review, result.resultId())).isEqualTo(rows);
             }
@@ -6369,18 +6415,15 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
     }
 
     private CompositionSessions sessions() {
-        return new CompositionSessions(
-                admission, compositionAdmissions, reviewProperties, mapper, repairs, toolTrace, plans());
+        return new CompositionSessions(compositionAdmissions, reviewProperties, mapper, repairs, toolTrace, plans());
     }
 
     private CompositionClosing closing() {
-        return new CompositionClosing(
-                admission, compositionAdmissions, agentRuns.capacity(), meters, repairs, toolTrace, plans());
+        return new CompositionClosing(compositionAdmissions, agentRuns.capacity(), meters, repairs, toolTrace, plans());
     }
 
     private CompositionPlans plans() {
         return new CompositionPlans(
-                admission,
                 compositionAdmissions,
                 continuation,
                 assignments,
@@ -6682,7 +6725,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                             List.of(),
                             List.of(nonResult),
                             null));
-        return admission.admit(
+        return compositionAdmissions.admit(
                 identity,
                 new SealResultsRequestDTO(3, request.reviewId(), request.jobId(), request.attempt()),
                 () -> {});

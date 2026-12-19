@@ -14,12 +14,12 @@ class PracticeReviewModuleBoundaryTest {
         noClasses()
                 .that()
                 .resideInAnyPackage(
-                        BASE_PACKAGE + ".core..",
+                        BASE_PACKAGE + ".[accounts.core|core|operations.core]..",
                         BASE_PACKAGE + ".workspace..",
-                        BASE_PACKAGE + ".practices..",
+                        BASE_PACKAGE + ".[operations.practices|practices]..",
                         BASE_PACKAGE + ".agent..",
                         BASE_PACKAGE + ".evidence..",
-                        BASE_PACKAGE + ".conversation..",
+                        BASE_PACKAGE + ".[conversation|operations.conversation]..",
                         BASE_PACKAGE + ".integration.core..")
                 .should()
                 .dependOnClassesThat()

@@ -47,7 +47,7 @@ public interface MembershipRepository extends JpaRepository<Membership, Membersh
     @Query("""
         SELECT m.id.accountId FROM Membership m JOIN Account a ON a.id = m.id.accountId
         WHERE m.workspace.id = :workspaceId AND m.leftAt IS NULL
-          AND a.status <> de.tum.cit.aet.hephaestus.core.auth.domain.Account.Status.DELETED
+          AND a.status <> de.tum.cit.aet.hephaestus.accounts.core.auth.domain.Account.Status.DELETED
         ORDER BY m.id.accountId
         """)
     List<Long> findAccountIdsToRedact(@Param("workspaceId") long workspaceId);
@@ -57,7 +57,7 @@ public interface MembershipRepository extends JpaRepository<Membership, Membersh
         WHERE m.workspace.id = :workspaceId AND m.leftAt IS NULL
           AND m.role IN (de.tum.cit.aet.hephaestus.workspace.Membership.WorkspaceRole.ADMIN,
                          de.tum.cit.aet.hephaestus.workspace.Membership.WorkspaceRole.OWNER)
-          AND a.status = de.tum.cit.aet.hephaestus.core.auth.domain.Account.Status.ACTIVE
+          AND a.status = de.tum.cit.aet.hephaestus.accounts.core.auth.domain.Account.Status.ACTIVE
         ORDER BY m.id.accountId
         """)
     List<Long> findAdministratorAccountIds(@Param("workspaceId") long workspaceId);
@@ -66,7 +66,7 @@ public interface MembershipRepository extends JpaRepository<Membership, Membersh
         SELECT m.id.accountId FROM Membership m JOIN Account a ON a.id = m.id.accountId
         WHERE m.workspace.id = :workspaceId AND m.leftAt IS NULL
           AND m.role = de.tum.cit.aet.hephaestus.workspace.Membership.WorkspaceRole.OWNER
-          AND a.status = de.tum.cit.aet.hephaestus.core.auth.domain.Account.Status.ACTIVE
+          AND a.status = de.tum.cit.aet.hephaestus.accounts.core.auth.domain.Account.Status.ACTIVE
         ORDER BY m.id.accountId
         """)
     List<Long> findOwnerAccountIds(@Param("workspaceId") long workspaceId);
@@ -75,8 +75,8 @@ public interface MembershipRepository extends JpaRepository<Membership, Membersh
         SELECT COUNT(m) > 0 FROM Membership m JOIN Account a ON a.id = m.id.accountId
         WHERE m.workspace.id = :workspaceId AND m.id.accountId = :accountId
           AND m.leftAt IS NULL AND m.hidden = false
-          AND a.status IN (de.tum.cit.aet.hephaestus.core.auth.domain.Account.Status.ACTIVE,
-                           de.tum.cit.aet.hephaestus.core.auth.domain.Account.Status.UNCLAIMED)
+          AND a.status IN (de.tum.cit.aet.hephaestus.accounts.core.auth.domain.Account.Status.ACTIVE,
+                           de.tum.cit.aet.hephaestus.accounts.core.auth.domain.Account.Status.UNCLAIMED)
         """)
     boolean isActiveVisibleMember(@Param("workspaceId") long workspaceId, @Param("accountId") long accountId);
 
@@ -127,14 +127,14 @@ public interface MembershipRepository extends JpaRepository<Membership, Membersh
         WHERE m.workspace.id = :workspaceId AND m.id.accountId = :accountId AND m.leftAt IS NULL
           AND m.role IN (de.tum.cit.aet.hephaestus.workspace.Membership.WorkspaceRole.ADMIN,
                          de.tum.cit.aet.hephaestus.workspace.Membership.WorkspaceRole.OWNER)
-          AND a.status = de.tum.cit.aet.hephaestus.core.auth.domain.Account.Status.ACTIVE
+          AND a.status = de.tum.cit.aet.hephaestus.accounts.core.auth.domain.Account.Status.ACTIVE
         """)
     boolean isAdministrator(@Param("workspaceId") long workspaceId, @Param("accountId") long accountId);
 
     @Query("""
         SELECT COUNT(m) > 0 FROM Membership m JOIN Account a ON a.id = m.id.accountId
         WHERE m.workspace.id = :workspaceId AND m.id.accountId = :accountId AND m.leftAt IS NULL
-          AND a.status = de.tum.cit.aet.hephaestus.core.auth.domain.Account.Status.ACTIVE
+          AND a.status = de.tum.cit.aet.hephaestus.accounts.core.auth.domain.Account.Status.ACTIVE
         """)
     boolean isActiveMember(@Param("workspaceId") long workspaceId, @Param("accountId") long accountId);
 
@@ -142,9 +142,9 @@ public interface MembershipRepository extends JpaRepository<Membership, Membersh
         SELECT m.id.accountId FROM Membership m JOIN Account a ON a.id = m.id.accountId
         WHERE m.workspace.id = :workspaceId AND (:allAccounts = true OR m.id.accountId IN :accountIds)
           AND m.leftAt IS NULL AND m.hidden = false
-          AND (:anyAiChoice = true OR a.aiChoice IS NULL OR a.aiChoice <> de.tum.cit.aet.hephaestus.core.auth.domain.AiChoice.NO_AI)
-          AND a.status IN (de.tum.cit.aet.hephaestus.core.auth.domain.Account.Status.ACTIVE,
-                           de.tum.cit.aet.hephaestus.core.auth.domain.Account.Status.UNCLAIMED)
+          AND (:anyAiChoice = true OR a.aiChoice IS NULL OR a.aiChoice <> de.tum.cit.aet.hephaestus.accounts.core.auth.domain.AiChoice.NO_AI)
+          AND a.status IN (de.tum.cit.aet.hephaestus.accounts.core.auth.domain.Account.Status.ACTIVE,
+                           de.tum.cit.aet.hephaestus.accounts.core.auth.domain.Account.Status.UNCLAIMED)
           AND (:providerId IS NULL OR EXISTS (SELECT i.id FROM Identity i
                WHERE i.account.id = a.id AND i.providerId = :providerId AND i.disabledAt IS NULL))
         """)
@@ -219,9 +219,9 @@ public interface MembershipRepository extends JpaRepository<Membership, Membersh
     @Query("""
         SELECT count(m) FROM Membership m JOIN Account a ON a.id = m.id.accountId
         WHERE m.workspace.id = :workspaceId AND m.leftAt IS NULL
-          AND a.status IN (de.tum.cit.aet.hephaestus.core.auth.domain.Account.Status.ACTIVE,
-                           de.tum.cit.aet.hephaestus.core.auth.domain.Account.Status.UNCLAIMED,
-                           de.tum.cit.aet.hephaestus.core.auth.domain.Account.Status.BLOCKED)
+          AND a.status IN (de.tum.cit.aet.hephaestus.accounts.core.auth.domain.Account.Status.ACTIVE,
+                           de.tum.cit.aet.hephaestus.accounts.core.auth.domain.Account.Status.UNCLAIMED,
+                           de.tum.cit.aet.hephaestus.accounts.core.auth.domain.Account.Status.BLOCKED)
         """)
     long countViewableMembers(@Param("workspaceId") long workspaceId);
 

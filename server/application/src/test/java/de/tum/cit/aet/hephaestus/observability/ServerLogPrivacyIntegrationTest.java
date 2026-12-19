@@ -115,6 +115,7 @@ class ServerLogPrivacyIntegrationTest extends BaseIntegrationTest {
 
     @Test
     @ExtendWith(OutputCaptureExtension.class)
+    @SuppressWarnings("removal") // The test still covers RestTemplate, which Spring Security 7.2 reads through.
     void shouldKeepDecodedBodiesOutOfTheLogWhenSpringWebDebugIsEnabled(CapturedOutput output) throws Exception {
         String requestMarker = "mvc-body-canary";
         String responseMarker = requestMarker.toUpperCase(Locale.ROOT);

@@ -439,7 +439,7 @@ final class ComposerReplay {
             var descriptor = mock(ItemDescriptor.class);
             when(descriptor.copyCapabilities()).thenReturn(basis.capabilities());
             when(items.descriptorFor(any())).thenReturn(Optional.of(descriptor));
-            when(admission.privateProgress(job)).thenAnswer(invocation -> progress());
+            when(compositionAdmissions.privateProgress(job)).thenAnswer(invocation -> progress());
             when(compositionAdmissions.compositionAdmission(job))
                     .thenAnswer(invocation ->
                             new CompositionAdmissions.CompositionAdmission(admissionResponse(), Set.of(), Map.of()));
@@ -448,10 +448,11 @@ final class ComposerReplay {
                             new CompositionAdmissions.CompositionAdmission(admissionResponse(), Set.of(), Map.of()));
             JsonNode history = basis.history();
             if (history != null)
-                when(admission.publicFeedbackHistory(any()))
+                when(compositionAdmissions.publicFeedbackHistory(any()))
                         .thenReturn(MAPPER.treeToValue(history, PublicFeedbackSnapshot.class));
-            when(admission.publishPackage(any(), any())).thenAnswer(invocation -> accept(invocation.getArgument(1)));
-            when(admission.preparedReview(job)).thenAnswer(invocation -> preparedReview());
+            when(compositionAdmissions.publishPackage(any(), any()))
+                    .thenAnswer(invocation -> accept(invocation.getArgument(1)));
+            when(compositionAdmissions.preparedReview(job)).thenAnswer(invocation -> preparedReview());
             doAnswer(invocation -> {
                         reviewStops.add(invocation.getArgument(2));
                         return null;
@@ -462,13 +463,12 @@ final class ComposerReplay {
             inputs.remove(SandboxLayout.FEEDBACK_COMPOSITION_PATH);
             when(continuation.retainedInputs(job)).thenReturn(inputs);
             when(continuation.requireRetained(job)).thenReturn("b".repeat(64));
-            when(continuation.retained(job))
-                    .thenReturn(new ReviewCompositionContinuation.Retained("b".repeat(64), inputs));
+            when(continuation.retained(job)).thenReturn(new ReviewAttemptCustody.Retained("b".repeat(64), inputs));
         }
 
         CompositionSessions sessions() {
             return new CompositionSessions(
-                    admission, compositionAdmissions, properties, MAPPER, repairs, trace, plans(), Duration.ZERO);
+                    compositionAdmissions, properties, MAPPER, repairs, trace, plans(), Duration.ZERO);
         }
 
         CompositionClosing closing() {
@@ -476,12 +476,11 @@ final class ComposerReplay {
         }
 
         CompositionClosing closing(MeterRegistry meters) {
-            return new CompositionClosing(admission, compositionAdmissions, capacity, meters, repairs, trace, plans());
+            return new CompositionClosing(compositionAdmissions, capacity, meters, repairs, trace, plans());
         }
 
         private CompositionPlans plans() {
             return new CompositionPlans(
-                    admission,
                     compositionAdmissions,
                     continuation,
                     assignments,
@@ -505,7 +504,7 @@ final class ComposerReplay {
         }
 
         /** The review on the work as its prepared rows read back: the latest public package preparation accepted. */
-        private Optional<ResultAdmissionService.PreparedReview> preparedReview() {
+        private Optional<CompositionAdmissions.PreparedReview> preparedReview() {
             var review = accepted.stream()
                     .filter(FeedbackPackage::publicComposition)
                     .reduce((earlier, later) -> later)
@@ -519,10 +518,10 @@ final class ComposerReplay {
                     .map(FeedbackCompositionTrace.CopySupport::basedOn)
                     .orElse(List.of());
             int first = review.summary() == null ? 0 : 1;
-            var notes = new ArrayList<ResultAdmissionService.PreparedNote>();
+            var notes = new ArrayList<CompositionAdmissions.PreparedNote>();
             for (int index = 0; index < review.notes().size(); index++) {
                 var note = review.notes().get(index);
-                notes.add(new ResultAdmissionService.PreparedNote(
+                notes.add(new CompositionAdmissions.PreparedNote(
                         note.body(),
                         basis.apply(first + index),
                         new ComposedFeedback.Anchor(note.problemId(), note.citationIndex())));
@@ -531,7 +530,7 @@ final class ComposerReplay {
                     .filter(decision -> !decision.reason().equals(FeedbackCompositionTrace.QuietDecision.NOT_COMPOSED))
                     .toList();
             if (review.summary() == null && notes.isEmpty() && withheld.isEmpty()) return Optional.empty();
-            return Optional.of(new ResultAdmissionService.PreparedReview(
+            return Optional.of(new CompositionAdmissions.PreparedReview(
                     review.summary(), review.summary() == null ? List.of() : basis.apply(0), notes, withheld));
         }
 

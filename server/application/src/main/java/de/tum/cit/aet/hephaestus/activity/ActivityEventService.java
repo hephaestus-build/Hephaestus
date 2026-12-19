@@ -16,6 +16,7 @@ import java.util.concurrent.TimeUnit;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -178,6 +179,23 @@ public class ActivityEventService implements ActivityRecorder {
                 workspaceId,
                 actor != null ? actor.getId() : null);
         return true;
+    }
+
+    /** Withdraws every workspace's facts about a review that the mirror removed, in the caller's transaction. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public int withdrawReview(long reviewId) {
+        return eventRepository.deleteTargetEvents(ActivityTargetType.REVIEW.getValue(), reviewId);
+    }
+
+    /**
+     * Credits every workspace's facts about a comment to its corrected author, in the caller's transaction. They go when
+     * the comment names nobody, or a person whose data is being erased.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public int reattributeComment(ActivityTargetType target, long commentId, @Nullable Long authorId) {
+        return authorId != null && admission.holdActor(authorId)
+                ? eventRepository.moveTargetEvents(target.getValue(), commentId, authorId)
+                : eventRepository.deleteTargetEvents(target.getValue(), commentId);
     }
 
     /** Records deletions without actor or repository context; the target may be gone. */

@@ -170,7 +170,7 @@ void test("a partial CI tool update fails closed on every platform", async () =>
 	const parsed = parseJson(await readFile(".github/ci-tools/trivy.json", "utf8"));
 	assert.ok(isRecord(parsed) && isRecord(parsed.assets));
 	assert.ok(isRecord(parsed.assets["linux-x64"]));
-	parsed.assets["linux-x64"].version = "v0.76.2";
+	parsed.assets["linux-x64"].version = "v0.77.0";
 	assert.throws(() => selectCiToolPin("trivy", parsed, "linux-arm64"), /same release tag/u);
 });
 
@@ -178,21 +178,21 @@ void test("an asset update moves Trivy's URL, archive name and SHA-256 together"
 	const parsed = parseJson(await readFile(".github/ci-tools/trivy.json", "utf8"));
 	assert.ok(isRecord(parsed) && isRecord(parsed.assets));
 	const digests: Record<string, string> = {
-		"linux-x64": "bc0fc726e017b8927a62b2d3531d7a84ee01769daf5c99ed866dced54089fdbf",
-		"linux-arm64": "ab9d51f86e6a5fb936f605faff6b593ac51bc378fff4d3e8b9d58358b9c367c3",
+		"linux-x64": "c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6",
+		"linux-arm64": "fd74c0251b136a68532f1cdbe38c3a52c2da1b4f11b0b81f643babfbc36ca595",
 	};
 	for (const [platform, asset] of Object.entries(parsed.assets)) {
 		assert.ok(isRecord(asset));
-		asset.version = "v0.76.2";
+		asset.version = "v0.77.0";
 		asset.sha256 = digests[platform];
 	}
 	const pin = selectCiToolPin("trivy", parsed, "linux-x64");
-	assert.equal(pin.name, "trivy_0.76.2_Linux-64bit.tar.gz");
+	assert.equal(pin.name, "trivy_0.77.0_Linux-64bit.tar.gz");
 	assert.equal(
 		pin.url,
-		"https://github.com/aquasecurity/trivy/releases/download/v0.76.2/trivy_0.76.2_Linux-64bit.tar.gz",
+		"https://github.com/aquasecurity/trivy/releases/download/v0.77.0/trivy_0.77.0_Linux-64bit.tar.gz",
 	);
-	assert.equal(pin.sha256, "bc0fc726e017b8927a62b2d3531d7a84ee01769daf5c99ed866dced54089fdbf");
+	assert.equal(pin.sha256, "c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6");
 });
 
 void test("Gradle artifact updates use the repository JDK and retain human checksum review", async () => {
@@ -408,6 +408,32 @@ void test("what the chart and the release image set ship moves as its own group"
 		Array.isArray(rule.matchFileNames) &&
 			rule.matchFileNames.includes("security/release-images.json"),
 	);
+});
+
+void test("the advisory snapshot moves alone, at once and only to a new digest of its tag", () => {
+	assert.ok(Array.isArray(config.packageRules));
+	const rules = config.packageRules.filter(isRecord);
+	// Renovate merges every matching rule in order, so the last one that sets a field wins.
+	const effective = (updateType: string) => {
+		const merged: Record<string, unknown> = {};
+		for (const rule of rules) {
+			if (
+				strings(rule.matchFileNames)?.includes("security/advisory-database.json") === true &&
+				(rule.matchUpdateTypes === undefined ||
+					strings(rule.matchUpdateTypes)?.includes(updateType) === true)
+			) {
+				Object.assign(merged, rule);
+			}
+		}
+		return merged;
+	};
+	const digest = effective("digest");
+	assert.equal(digest.minimumReleaseAge, "0 days");
+	assert.equal(digest.groupName, undefined);
+	assert.notEqual(digest.enabled, false);
+	for (const updateType of ["major", "minor", "patch"]) {
+		assert.equal(effective(updateType).enabled, false, updateType);
+	}
 });
 
 void test("updates that need a port or a workflow decision wait for a maintainer on the dashboard", () => {
@@ -660,6 +686,10 @@ void test("every custom manager reads every file it claims to read", async () =>
 		["Track the Node.js pin in devEngines", ["package.json"]],
 		["Track the pnpm pin in devEngines", ["package.json"]],
 		["Track release image tags and digests", ["security/release-images.json"]],
+		[
+			"Track the advisory snapshot that pull requests and merge groups scan against",
+			["security/advisory-database.json"],
+		],
 		["Track the isolated Semgrep scanner image", [".github/workflows/semgrep.yml"]],
 		["Track the image that the pinned Scorecard action runs", [".github/workflows/scorecard.yml"]],
 		["Track the TruffleHog scanner image", [".github/workflows/ci-security-scan.yml"]],

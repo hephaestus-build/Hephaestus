@@ -1,0 +1,241 @@
+---
+config:
+    layout: elk
+---
+erDiagram
+    %% Generated automatically from PostgreSQL database schema
+    %% using scripts/generate-mermaid-erd.ts
+    %% To regenerate: vp run db:generate-erd-docs
+
+    direction LR
+
+    InstanceSetting {
+        BIGINT id PK
+        BOOLEAN silent_mode_engaged "NOT NULL"
+        VARCHAR(500) silent_mode_reason
+        TIMESTAMPTZ silent_mode_changed_at
+        BIGINT version "NOT NULL"
+        BIGINT silent_mode_changed_by_account_id FK
+        BOOLEAN public_activity_allowed
+        BOOLEAN public_usage_allowed
+        JSONB public_usage_withdrawn "NOT NULL"
+        VARCHAR(200) operator_name
+        VARCHAR(2000) operator_statement_url
+        BOOLEAN operator_not_employer "NOT NULL"
+        VARCHAR(4000) support_resources
+        TIMESTAMPTZ restore_point
+        TIMESTAMPTZ restored_at
+    }
+
+    ProductFeedback {
+        UUID id PK
+        BIGINT account_id FK,UK "NOT NULL"
+        BIGINT workspace_id FK
+        VARCHAR(16) kind "NOT NULL"
+        VARCHAR(5000) message "NOT NULL"
+        VARCHAR(500) page_path
+        TIMESTAMPTZ created_at "NOT NULL"
+        TIMESTAMPTZ submission_minute UK "NOT NULL"
+        VARCHAR(64) app_version
+        TIMESTAMPTZ resolved_at
+        BIGINT resolved_by_account_id FK
+    }
+
+    ProductFeedbackCleanup {
+        UUID id PK
+        VARCHAR(200) repository "NOT NULL"
+        BIGINT repository_id "NOT NULL"
+        BIGINT installation_id "NOT NULL"
+        UUID marker "NOT NULL"
+        BIGINT issue_number
+        VARCHAR(100) issue_node_id
+        BOOLEAN public_issue "NOT NULL"
+        TIMESTAMPTZ since "NOT NULL"
+        TIMESTAMPTZ created_at "NOT NULL"
+        TIMESTAMPTZ manual_since
+        VARCHAR(16) manual_step
+        TIMESTAMPTZ notified_at
+    }
+
+    ProductFeedbackConsent {
+        UUID id PK
+        BIGINT account_id "NOT NULL"
+        BOOLEAN allow_public "NOT NULL"
+        BOOLEAN mention "NOT NULL"
+        INTEGER notice_version "NOT NULL"
+        TIMESTAMPTZ created_at "NOT NULL"
+    }
+
+    ProductFeedbackDestination {
+        SMALLINT id PK
+        VARCHAR(200) public_repository
+        VARCHAR(200) private_repository
+        BIGINT llm_model_id
+        INTEGER daily_draft_limit "NOT NULL"
+        BOOLEAN paused "NOT NULL"
+        INTEGER notice_version "NOT NULL"
+        TEXT snapshot
+        TIMESTAMPTZ snapshot_at
+        TIMESTAMPTZ updated_at "NOT NULL"
+        BIGINT updated_by_account_id
+    }
+
+    ProductFeedbackFiling {
+        UUID feedback_id PK,FK
+        VARCHAR(16) state "NOT NULL"
+        VARCHAR(16) route
+        VARCHAR(32) reason
+        BOOLEAN allow_public "NOT NULL"
+        VARCHAR(39) mention_login
+        UUID consent_id
+        BOOLEAN risk_latch "NOT NULL"
+        INTEGER attempt "NOT NULL"
+        TIMESTAMPTZ next_attempt_at "NOT NULL"
+        TIMESTAMPTZ filed_after
+        TEXT prompt_input
+        TEXT answer
+        VARCHAR(39) publish_requested_by
+        TIMESTAMPTZ publish_requested_at
+        VARCHAR(200) promotion_repository
+        BIGINT promotion_repository_id
+        BIGINT promotion_installation_id
+        VARCHAR(100) promotion_repository_node_id
+        VARCHAR(500) page_route
+        TEXT draft
+        VARCHAR(200) removed
+        TIMESTAMPTZ drafted_at
+        BIGINT input_tokens "NOT NULL"
+        BIGINT output_tokens "NOT NULL"
+        VARCHAR(200) repository
+        BIGINT repository_id
+        VARCHAR(100) repository_node_id
+        BIGINT installation_id
+        VARCHAR(64) payload_hash
+        TIMESTAMPTZ first_attempt_at
+        BIGINT issue_number
+        VARCHAR(100) issue_node_id
+        VARCHAR(300) issue_url
+        BOOLEAN issue_open
+        VARCHAR(32) issue_state_reason
+        BIGINT last_comment_id
+        TIMESTAMPTZ followed_at
+        TIMESTAMPTZ created_at "NOT NULL"
+        TIMESTAMPTZ updated_at "NOT NULL"
+        BOOLEAN file_disclosed "NOT NULL"
+        VARCHAR(200) predecessor_repository
+        BIGINT predecessor_repository_id
+        BIGINT predecessor_installation_id
+        BIGINT predecessor_issue_number
+        VARCHAR(100) predecessor_issue_node_id
+        TIMESTAMPTZ draft_admitted_at
+        TEXT issue_title
+        TEXT issue_text
+        TIMESTAMPTZ drafting_started_at
+    }
+
+    ReleaseActivation {
+        BIGINT id PK
+        TIMESTAMPTZ activated_at "NOT NULL"
+        VARCHAR(16) channel "NOT NULL"
+        VARCHAR(40) commit_sha
+        VARCHAR(36) deployment_uid UK
+        VARCHAR(64) environment UK "NOT NULL"
+        VARCHAR(512) image
+        BIGINT revision UK
+        VARCHAR(128) version "NOT NULL"
+    }
+
+    ReleaseStart {
+        BIGINT id PK
+        VARCHAR(16) channel "NOT NULL"
+        VARCHAR(40) commit_sha
+        VARCHAR(64) environment "NOT NULL"
+        VARCHAR(512) image
+        TIMESTAMPTZ started_at "NOT NULL"
+        VARCHAR(128) version "NOT NULL"
+    }
+
+    ResearchDisclosure {
+        UUID id PK,UK
+        TIMESTAMPTZ closed_at
+        VARCHAR(16) closure
+        VARCHAR(64) content_sha256 "NOT NULL"
+        TIMESTAMPTZ created_at "NOT NULL"
+        BIGINT created_by_account_id
+        TIMESTAMPTZ cutoff_at "NOT NULL"
+        INTEGER feedback_count "NOT NULL"
+        INTEGER feedback_excluded_count "NOT NULL"
+        VARCHAR(32) notice_version "NOT NULL"
+        INTEGER participant_count "NOT NULL"
+        INTEGER problem_count "NOT NULL"
+        VARCHAR(40) purpose "NOT NULL"
+        VARCHAR(255) research_organization "NOT NULL"
+        INTEGER result_count "NOT NULL"
+        VARCHAR(64) schema_name "NOT NULL"
+        INTEGER schema_version "NOT NULL"
+        TIMESTAMPTZ use_until "NOT NULL"
+        TIMESTAMPTZ window_from "NOT NULL"
+        TIMESTAMPTZ window_to "NOT NULL"
+        BIGINT workspace_id FK,UK "NOT NULL"
+    }
+
+    ResearchDisclosureSubject {
+        UUID id PK
+        BIGINT account_id UK
+        UUID disclosure_id FK,UK "NOT NULL"
+        BIGINT grant_decision_id
+        VARCHAR(32) participant_key UK "NOT NULL"
+        VARCHAR(24) removal_reason
+        TIMESTAMPTZ removal_required_at
+        TIMESTAMPTZ removed_at
+        BIGINT workspace_id FK "NOT NULL"
+    }
+
+    SupportShare {
+        UUID id PK
+        BIGINT account_id FK "NOT NULL"
+        BIGINT recipient_account_id FK "NOT NULL"
+        BIGINT workspace_id FK "NOT NULL"
+        UUID turn_id "NOT NULL"
+        VARCHAR(64) text_digest
+        TIMESTAMPTZ created_at "NOT NULL"
+        TIMESTAMPTZ expires_at "NOT NULL"
+        TIMESTAMPTZ revoked_at
+        INTEGER read_count "NOT NULL"
+        TIMESTAMPTZ last_read_at
+    }
+
+    UsageRelease {
+        DATE period_start PK
+        JSONB figures "NOT NULL"
+        DATE period_end "NOT NULL"
+        TIMESTAMPTZ computed_at "NOT NULL"
+        SMALLINT schema_version "NOT NULL"
+    }
+
+    Account["Account · Accounts"]
+    Workspace["Workspace · Workspace (Tenancy)"]
+
+    %% Relationships
+    %% One-to-One relationships
+    ProductFeedback ||--|| ProductFeedbackFiling : has
+
+    %% One-to-Many relationships
+    Account ||--o{ InstanceSetting : has
+    Account ||--o{ ProductFeedback : account_id
+    Account ||--o{ ProductFeedback : resolved_by_account_id
+    Workspace ||--o{ ProductFeedback : has
+    Workspace ||--o{ ResearchDisclosure : has
+    ResearchDisclosure ||--o{ ResearchDisclosureSubject : has
+    Account ||--o{ SupportShare : account_id
+    Account ||--o{ SupportShare : recipient_account_id
+    Workspace ||--o{ SupportShare : has
+
+    %% Styling
+    classDef primaryEntity stroke-width:2px
+    classDef associationEntity stroke-width:1px
+    classDef metadataEntity stroke-width:1px
+    classDef referenceEntity stroke-dasharray:5 5
+
+    class Account referenceEntity
+    class Workspace referenceEntity

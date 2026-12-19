@@ -36,12 +36,18 @@ import de.tum.cit.aet.hephaestus.workspace.Workspace;
 import de.tum.cit.aet.hephaestus.workspace.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspace.spi.WorkspacePurgeBlockedException;
+import de.tum.cit.aet.hephaestus.workspace.spi.WorkspacePurgeContributor;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.aop.support.AopUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.jdbc.JdbcTestUtils;
 import tools.jackson.databind.ObjectMapper;
 
 class AgentWorkspacePurgeIntegrationTest extends BaseIntegrationTest {
@@ -85,6 +91,9 @@ class AgentWorkspacePurgeIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private ObjectMapper objectMapper;
 
+    @Autowired
+    private List<WorkspacePurgeContributor> contributors;
+
     private LlmModel sharedModel;
 
     @BeforeEach
@@ -106,6 +115,7 @@ class AgentWorkspacePurgeIntegrationTest extends BaseIntegrationTest {
 
         assertThat(jobRepository.findByIdAndWorkspaceId(purgedData.jobId(), purgedWorkspace.getId()))
                 .isEmpty();
+        assertThat(runsOf(purgedWorkspace)).isZero();
         assertThat(bindingRepository.findByWorkspaceId(purgedWorkspace.getId())).isEmpty();
         assertThat(modelRepository.findByWorkspaceId(purgedWorkspace.getId())).isEmpty();
         assertThat(connectionRepository.findByWorkspaceId(purgedWorkspace.getId()))
@@ -114,6 +124,7 @@ class AgentWorkspacePurgeIntegrationTest extends BaseIntegrationTest {
                 .isFalse();
 
         assertThat(jobRepository.findById(otherData.jobId())).isPresent();
+        assertThat(runsOf(otherWorkspace)).isOne();
         assertThat(bindingRepository.findByWorkspaceId(otherWorkspace.getId())).hasSize(1);
         assertThat(modelRepository.findByWorkspaceId(otherWorkspace.getId())).hasSize(1);
         assertThat(connectionRepository.findByWorkspaceId(otherWorkspace.getId()))
@@ -124,6 +135,26 @@ class AgentWorkspacePurgeIntegrationTest extends BaseIntegrationTest {
         assertThat(usageRepository.findById(purgedData.usageEventId())).isPresent();
         assertThat(usageRepository.findById(otherData.usageEventId())).isPresent();
         assertThat(instanceModelRepository.findById(sharedModel.getId())).isPresent();
+    }
+
+    /** Each owner deletes its own rows, so only the values keep a referencing row before the row it references. */
+    @Test
+    void shouldGiveTurnsReviewsRunsModelsAndSandboxesTheirOwnPlacesInThatOrder() {
+        var orders = contributors.stream()
+                .collect(Collectors.toMap(
+                        contributor -> AopUtils.getTargetClass(contributor).getSimpleName(),
+                        WorkspacePurgeContributor::getOrder));
+
+        assertThat(Stream.of(
+                                "ConversationWorkspacePurgeAdapter",
+                                "ReviewJobPurgeContributor",
+                                "AgentRunPurgeContributor",
+                                "WorkspaceModelPurgeContributor",
+                                "AgentSandboxPurgeContributor")
+                        .map(orders::get))
+                .doesNotContainNull()
+                .isSorted()
+                .doesNotHaveDuplicates();
     }
 
     @Test
@@ -144,6 +175,10 @@ class AgentWorkspacePurgeIntegrationTest extends BaseIntegrationTest {
                         "You cannot delete this workspace while AI runs are queued, running, or waiting for feedback"
                                 + " delivery. Cancel queued and running runs, wait for pending feedback delivery to"
                                 + " finish, then try again.");
+    }
+
+    private int runsOf(Workspace workspace) {
+        return JdbcTestUtils.countRowsInTableWhere(jdbc, "agent_run", "workspace_id = " + workspace.getId());
     }
 
     private AgentData seedAgentData(Workspace workspace, String suffix) {

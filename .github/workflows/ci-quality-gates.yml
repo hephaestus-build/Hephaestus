@@ -117,7 +117,7 @@ jobs:
       - uses: ./.github/actions/pinned-images
         if: env.QUALITY_LEG == 'tooling' && env.NODE_TEST_SHARD == ''
         with:
-          images: prom/prometheus:v3.15.1-distroless@sha256:451a845bae1d51622b41af1780eb2ad911bbb79a9855bc8e9bb67fabbc03f934
+          images: prom/prometheus:v3.17.0-distroless@sha256:da69494562e9fa47571082e3f58f1441f39c5056095f374105ba71480a32245e
       - uses: ./.github/actions/setup-ci-tool
         if: env.QUALITY_LEG == 'tooling' || env.QUALITY_LEG == 'windows'
         with:

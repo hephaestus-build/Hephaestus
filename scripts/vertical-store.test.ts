@@ -16,6 +16,7 @@ const directory = `${BASELINE_DIRECTORY}/`;
 const bypasses = `${directory}workspace-agnostic-bypasses.txt`;
 const reads = `${directory}legacy-native-table-reads.txt`;
 const keys = `${directory}legacy-foreign-keys.txt`;
+const splitKeys = `${directory}split-foreign-keys.txt`;
 const providers = `${directory}provider-coupling.txt`;
 const schedules = `${directory}domain-schedules.txt`;
 const dead = `${directory}dead-stores.txt`;
@@ -47,6 +48,7 @@ const before = new Map([
 		`${DEBT_MARKER}\naccount ${old} reads team of workspace x2\nworkspace ${root}.workspace.Team reads person of core x3\n`,
 	],
 	[keys, `${DEBT_MARKER}\nfk: person (core) -> team (workspace)\n`],
+	[splitKeys, `${DEBT_MARKER}\nsplit: team (workspace) -> person (core)${reason}\n`],
 	[frozen, `${DEBT_MARKER}\n# scope: projected\naccounts.Reader -> reviews.Other\n`],
 	[privateScm, `${DEBT_MARKER}\naccount.Reader -> workspace.Team$State${reason}\n`],
 	[legacyScm, `${DEBT_MARKER}\nworkspace.Team -> core.auth.Person$Nested${reason}\n`],
@@ -62,6 +64,7 @@ const expected = new Map([
 		`${DEBT_MARKER}\naccounts ${moved} reads team of workspace x2\nworkspace ${root}.workspace.Team reads person of accounts x3\n`,
 	],
 	[keys, `${DEBT_MARKER}\nfk: person (accounts) -> team (workspace)\n`],
+	[splitKeys, `${DEBT_MARKER}\nsplit: team (workspace) -> person (accounts)${reason}\n`],
 	[privateScm, `${DEBT_MARKER}\naccounts.Reader -> workspace.Team$State${reason}\n`],
 	[legacyScm, `${DEBT_MARKER}\nworkspace.Team -> accounts.core.auth.Person$Nested${reason}\n`],
 ]);

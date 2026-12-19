@@ -7,7 +7,10 @@ import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.dto.GitLabWebhook
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.dto.GitLabWebhookUser;
 import org.jspecify.annotations.Nullable;
 
-/** DTO for GitLab note webhook events ({@code object_kind: "note"}). */
+/**
+ * DTO for GitLab note webhook events ({@code object_kind: "note"}). The envelope {@code user} is who acted, which for
+ * an edit is the editor. Each {@code author_id} names the author of the note, or of its issue or merge request.
+ */
 @JsonIgnoreProperties(ignoreUnknown = true)
 public record GitLabNoteEventDTO(
         @JsonProperty("object_kind") String objectKind,
@@ -20,7 +23,7 @@ public record GitLabNoteEventDTO(
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record NoteAttributes(
             Long id,
-            String note,
+            @Nullable String note,
             @JsonProperty("noteable_type") String noteableType,
             boolean system,
             boolean internal,
@@ -30,7 +33,8 @@ public record GitLabNoteEventDTO(
             @JsonProperty("created_at") String createdAt,
             @JsonProperty("updated_at") String updatedAt,
             @Nullable @JsonProperty("discussion_id") String discussionId,
-            @Nullable String type) {}
+            @Nullable String type,
+            @Nullable @JsonProperty("author_id") Long authorId) {}
 
     /** Embedded issue data — enough fields for stub creation if the parent doesn't exist yet. */
     @JsonIgnoreProperties(ignoreUnknown = true)
@@ -43,7 +47,8 @@ public record GitLabNoteEventDTO(
             boolean confidential,
             String url,
             @JsonProperty("created_at") String createdAt,
-            @JsonProperty("updated_at") String updatedAt) {}
+            @JsonProperty("updated_at") String updatedAt,
+            @Nullable @JsonProperty("author_id") Long authorId) {}
 
     /** Embedded merge request data — enough fields for stub creation if the parent doesn't exist yet. */
     @JsonIgnoreProperties(ignoreUnknown = true)
@@ -59,7 +64,8 @@ public record GitLabNoteEventDTO(
             String url,
             @JsonProperty("created_at") String createdAt,
             @JsonProperty("updated_at") String updatedAt,
-            @Nullable @JsonProperty("detailed_merge_status") String detailedMergeStatus) {}
+            @Nullable @JsonProperty("detailed_merge_status") String detailedMergeStatus,
+            @Nullable @JsonProperty("author_id") Long authorId) {}
 
     public boolean isSystemNote() {
         return objectAttributes != null && objectAttributes.system();

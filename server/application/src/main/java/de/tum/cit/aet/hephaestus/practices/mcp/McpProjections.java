@@ -7,8 +7,6 @@ import de.tum.cit.aet.hephaestus.practices.dto.FeedbackModeAssignmentDTO;
 import de.tum.cit.aet.hephaestus.practices.dto.PracticeDTO;
 import de.tum.cit.aet.hephaestus.practices.dto.PracticeFileProblemDTO;
 import de.tum.cit.aet.hephaestus.practices.dto.PracticeRepositorySyncDTO;
-import de.tum.cit.aet.hephaestus.practices.review.PracticeReviewSettingsDTO;
-import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewPracticeDTO;
 import java.time.Instant;
 import java.util.List;
 import java.util.regex.Matcher;
@@ -87,13 +85,6 @@ final class McpProjections {
         }
     }
 
-    record PracticeStatus(
-            String slug, String status, @Nullable String reasonCode) {
-        static PracticeStatus of(ReviewPracticeDTO practice) {
-            return new PracticeStatus(practice.practiceSlug(), practice.status().name(), code(practice.reason()));
-        }
-    }
-
     /** One workspace practice with its full definition, as {@code get_practice} and every tool that changes one return it. */
     record Practice(
             String slug,
@@ -130,52 +121,6 @@ final class McpProjections {
                     version.definition(),
                     proposedVersionId);
         }
-    }
-
-    /** The workspace's review settings, as {@code get_review_settings} and every tool that changes them return them. */
-    record ReviewSettings(
-            String etag,
-            String deliveryStatus,
-            String defaultFeedbackMode,
-            @Nullable String defaultFeedbackModeOverride,
-            boolean workCopyEnabled,
-            boolean deliverToMerged,
-            int cooldownMinutes,
-            Scope reviewScope,
-            Summary scopeSummary) {
-        static ReviewSettings of(PracticeReviewSettingsDTO current) {
-            var scope = current.reviewScope();
-            var summary = current.scopeSummary();
-            var override = current.defaultFeedbackModeOverride();
-            return new ReviewSettings(
-                    current.etag(),
-                    current.deliveryStatus().name(),
-                    current.defaultFeedbackMode().name(),
-                    override == null ? null : override.name(),
-                    current.workCopyEnabled(),
-                    current.deliverToMerged(),
-                    current.cooldownMinutes(),
-                    new Scope(
-                            scope.repositories().name(),
-                            scope.people().name(),
-                            scope.selectedRepositories().stream()
-                                    .map(repository ->
-                                            new Repository(repository.repositoryItemId(), repository.baseBranches()))
-                                    .toList(),
-                            scope.accountIds()),
-                    new Summary(
-                            summary.selectedRepositories(),
-                            summary.monitoredRepositories(),
-                            summary.selectedPeople(),
-                            summary.eligiblePeople()));
-        }
-
-        record Scope(
-                String repositories, String people, List<Repository> selectedRepositories, List<String> accountIds) {}
-
-        record Repository(String repositoryItemId, List<String> baseBranches) {}
-
-        record Summary(int selectedRepositories, int monitoredRepositories, int selectedPeople, int eligiblePeople) {}
     }
 
     static @Nullable String code(@Nullable String stored) {
@@ -222,10 +167,6 @@ final class McpProjections {
         }
     }
 
-    static List<PracticeStatus> practices(List<ReviewPracticeDTO> practices) {
-        return practices.stream().map(PracticeStatus::of).toList();
-    }
-
     /** The JSON Schema fragments that the projections above produce. */
     static final String FEEDBACK_MODE_SCHEMA = """
             {"type": "object", "required": ["override", "effective", "source", "workCopyEnabled", "workCopyInEffect"], "additionalProperties": false,
@@ -240,12 +181,6 @@ final class McpProjections {
                             "kind": {"type": "string", "description": "The item kind. create_practice lists each kind with its name"},
                             "provider": {"type": ["string", "null"]},
                             "label": {"type": ["string", "null"], "description": "owner/name#number, or owner/name!number for a GitLab merge request, for source control items; null otherwise"}}}
-            """;
-
-    static final String PRACTICE_STATUS_SCHEMA = """
-            {"type": "object", "required": ["slug", "status", "reasonCode"], "additionalProperties": false,
-             "properties": {"slug": {"type": "string"}, "status": {"type": "string"},
-                            "reasonCode": {"type": ["string", "null"], "description": "A stop, withheld or practice readiness reason code (ADR 0069 sense)"}}}
             """;
 
     static final String PRACTICE_SCHEMA = """
@@ -283,24 +218,4 @@ final class McpProjections {
                "problems": {"type": "array", "items": %1$s,
                             "description": "Why the directory of the practice folders could not be read. The sync then changed nothing"}}}
             """.formatted(FILE_PROBLEM_SCHEMA);
-
-    static final String REVIEW_SETTINGS_SCHEMA = """
-            {"type": "object", "additionalProperties": false,
-             "required": ["etag", "deliveryStatus", "defaultFeedbackMode", "defaultFeedbackModeOverride", "workCopyEnabled", "deliverToMerged", "cooldownMinutes", "reviewScope", "scopeSummary"],
-             "properties": {
-               "etag": {"type": "string", "description": "Send this with a change to the settings"},
-               "deliveryStatus": {"type": "string", "description": "ACTIVE, or PAUSED when no new feedback leaves"},
-               "defaultFeedbackMode": {"type": "string"},
-               "defaultFeedbackModeOverride": {"type": ["string", "null"], "description": "The workspace's own default; null inherits the instance's"},
-               "workCopyEnabled": {"type": "boolean", "description": "Whether the workspace default lets a copy appear on the work. A default with no stored mode has it off"},
-               "deliverToMerged": {"type": "boolean"}, "cooldownMinutes": {"type": "integer"},
-               "reviewScope": {"type": "object", "required": ["repositories", "people", "selectedRepositories", "accountIds"], "additionalProperties": false,
-                 "properties": {"repositories": {"type": "string"}, "people": {"type": "string"},
-                   "selectedRepositories": {"type": "array", "items": {"type": "object", "required": ["repositoryItemId", "baseBranches"], "additionalProperties": false,
-                     "properties": {"repositoryItemId": {"type": "string"}, "baseBranches": {"type": "array", "items": {"type": "string"}}}}},
-                   "accountIds": {"type": "array", "items": {"type": "string"}}}},
-               "scopeSummary": {"type": "object", "required": ["selectedRepositories", "monitoredRepositories", "selectedPeople", "eligiblePeople"], "additionalProperties": false,
-                 "properties": {"selectedRepositories": {"type": "integer"}, "monitoredRepositories": {"type": "integer"},
-                                "selectedPeople": {"type": "integer"}, "eligiblePeople": {"type": "integer"}}}}}
-            """;
 }

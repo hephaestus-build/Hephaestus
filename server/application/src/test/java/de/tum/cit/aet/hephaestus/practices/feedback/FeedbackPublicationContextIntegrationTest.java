@@ -11,8 +11,9 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.agent.context.AttemptCopyReceipts;
 import de.tum.cit.aet.hephaestus.agent.context.HistoryCopies;
-import de.tum.cit.aet.hephaestus.agent.context.providers.ReviewHistoryContentSource;
+import de.tum.cit.aet.hephaestus.agent.context.providers.PublicHistoryContentSource;
 import de.tum.cit.aet.hephaestus.agent.handler.AdmittedResultProjectionService;
+import de.tum.cit.aet.hephaestus.agent.handler.CompositionAdmissions;
 import de.tum.cit.aet.hephaestus.agent.handler.FeedbackCompositionService;
 import de.tum.cit.aet.hephaestus.agent.handler.PracticeResultStaging;
 import de.tum.cit.aet.hephaestus.agent.handler.ResultAdmissionService;
@@ -65,9 +66,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.FeedbackSendAction;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackSendState;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackStopReason;
-import de.tum.cit.aet.hephaestus.practices.spi.HistoryCustodyQuery;
 import de.tum.cit.aet.hephaestus.practices.spi.PrivateFeedbackHistory;
-import de.tum.cit.aet.hephaestus.practices.spi.ResultHistoryQuery;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultMarkKind;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewAssignmentId;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewAssignmentSnapshot;
@@ -1379,11 +1378,11 @@ class FeedbackPublicationContextIntegrationTest extends AbstractFeedbackDelivery
      * The production service on the stored job, with its own history snapshot; only the review's assignments, the run's
      * lease and late-copy custody are stand-ins.
      */
-    private ResultAdmissionService admissionService(FeedbackHistoryQuery query) {
+    private CompositionAdmissions admissionService(FeedbackHistoryQuery query) {
         return admissionService(query, transactionManager);
     }
 
-    private ResultAdmissionService admissionService(FeedbackHistoryQuery query, PlatformTransactionManager manager) {
+    private CompositionAdmissions admissionService(FeedbackHistoryQuery query, PlatformTransactionManager manager) {
         var base = RuntimeReviewTestData.assignment(developerId, null);
         var item = new ItemRef(workspace.getId(), itemId, new ItemKind("scm.pull_request"), 42L, null, null);
         var assignment = new ReviewAssignmentSnapshot(
@@ -1408,26 +1407,31 @@ class FeedbackPublicationContextIntegrationTest extends AbstractFeedbackDelivery
         when(assignments.load(any(ReviewJob.class))).thenReturn(List.of(assignment));
         var files = mock(AttemptCopyReceipts.class);
         when(files.indexLateRead(any(), any(), any())).thenAnswer(call -> ((Supplier<?>) call.getArgument(1)).get());
-        var source = new ReviewHistoryContentSource(
-                mock(ResultHistoryQuery.class),
-                query,
-                new HistoryCopies(mock(PersonDataCopyRecorder.class)),
-                mock(HistoryCustodyQuery.class),
-                mock(RegisteredItemLabels.class),
-                mapper);
-        return new ResultAdmissionService(
+        var source = new PublicHistoryContentSource(
+                query, new HistoryCopies(mock(PersonDataCopyRecorder.class)), mock(RegisteredItemLabels.class), mapper);
+        var runs = mock(AgentRuns.class);
+        var proof = mock(AdmittedResultQuery.class);
+        var admission = new ResultAdmissionService(
                 jobRows,
-                mock(AdmittedResultQuery.class),
+                proof,
+                assignments,
+                files,
+                mapper,
+                manager,
+                mock(ReviewWriteGuard.class),
+                mock(PracticeResultStaging.class),
+                runs);
+        return new CompositionAdmissions(
+                admission,
+                runs,
+                jobRows,
+                manager,
+                proof,
                 assignments,
                 mock(AdmittedResultProjectionService.class),
                 files,
                 source,
-                mapper,
-                manager,
-                mock(FeedbackCompositionService.class),
-                mock(ReviewWriteGuard.class),
-                mock(PracticeResultStaging.class),
-                mock(AgentRuns.class));
+                mock(FeedbackCompositionService.class));
     }
 
     private static void await(CountDownLatch latch) {

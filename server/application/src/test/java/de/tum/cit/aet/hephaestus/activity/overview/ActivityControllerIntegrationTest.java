@@ -6,6 +6,12 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.assertj.core.api.SoftAssertions.assertSoftly;
 
+import de.tum.cit.aet.hephaestus.accounts.core.auth.AccountPurger;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.AccountService;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.Identity;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.IdentityRepository;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.AccountPublicActivity;
 import de.tum.cit.aet.hephaestus.activity.ActivityAutomation;
 import de.tum.cit.aet.hephaestus.activity.ActivityAutomationRepository;
 import de.tum.cit.aet.hephaestus.activity.ActivityEventRepository;
@@ -26,12 +32,6 @@ import de.tum.cit.aet.hephaestus.activity.overview.dto.ReviewerDTO;
 import de.tum.cit.aet.hephaestus.activity.overview.dto.ReviewerDTO.ReviewerState;
 import de.tum.cit.aet.hephaestus.activity.overview.dto.TeamRefDTO;
 import de.tum.cit.aet.hephaestus.activity.overview.dto.WorkItemDTO;
-import de.tum.cit.aet.hephaestus.core.auth.AccountPurger;
-import de.tum.cit.aet.hephaestus.core.auth.AccountService;
-import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
-import de.tum.cit.aet.hephaestus.core.auth.domain.Identity;
-import de.tum.cit.aet.hephaestus.core.auth.domain.IdentityRepository;
-import de.tum.cit.aet.hephaestus.core.auth.spi.AccountPublicActivity;
 import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.core.privacy.PersonDataRegistry;
 import de.tum.cit.aet.hephaestus.core.privacy.PersonDataRequest;
@@ -2128,9 +2128,9 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
 
     /**
      * Member Activity reads a monitored repository only while every current member may read it on the provider (ADR
-     * 0125 decision 11). A repository that one member cannot read leaves the work, the counts, the facets, the
-     * repository filter and open work together, and the readable repository stays. Once that member may read it too,
-     * it shows again.
+     * 0125 decision 11). A repository that one member cannot read leaves the work, the counts, the facets and
+     * the repository filter together, and the readable repository stays. Once that member may read it too, it shows again.
+     * Open work follows the signed-in reader alone.
      */
     @Nested
     class EveryMemberReads {
@@ -2262,6 +2262,86 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
 
             get("/people/" + outsider.getId(), uri -> uri).isOk().expectBody(Void.class);
             get("/people/" + outsider.getId() + "/work", uri -> uri).isOk().expectBody(Void.class);
+        }
+
+        /**
+         * Open work follows the signed-in reader's own access: not every member's, and not the access of the member
+         * whose login the request names. One member without a linked account hides nothing from the others.
+         */
+        @Test
+        void shouldShowOpenWorkToEachReaderWhoMayReadTheRepositoryWhileAnotherMemberHasNoLink() {
+            Repository privateRepository = repository("activity-org/private", true);
+            restricted.add(privateRepository.getId());
+            listed(privateRepository, "READ", List.of(caller, zoe));
+            long withAccess = accountId(caller);
+            long withoutAccess = accountId(ada);
+            long withoutLink = accountId(zoe);
+            jdbc.update("UPDATE identity SET disabled_at = now() WHERE account_id = ?", withoutLink);
+            monitored.setVisibility(Repository.Visibility.PUBLIC);
+            repositoryRepository.save(monitored);
+            jdbc.update(
+                    "UPDATE repository_to_monitor SET repository_visibility_confirmed_at = now(),"
+                            + " public_observation_at = now() WHERE id = ?",
+                    monitorId(monitored));
+            record(owner, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, -994L, DAY, monitored);
+            Long shown =
+                    pullRequest(owner, privateRepository, requesting(caller)).getId();
+            Long published = pullRequest(owner, monitored, requesting(caller)).getId();
+
+            assertSoftly(softly -> {
+                softly.assertThat(repositoryKeys())
+                        .as("the repositories that every member may read")
+                        .doesNotContain(privateRepository.getNameWithOwner());
+                softly.assertThat(reviewRequests(caller, withAccess))
+                        .as("the reader's own requests")
+                        .containsExactlyInAnyOrder(shown, published);
+                softly.assertThat(reviewRequests(caller, withoutAccess))
+                        .as("a reader without access who opens the login of a member with access")
+                        .containsExactly(published);
+                softly.assertThat(reviewRequests(caller, withoutLink))
+                        .as("a reader without a linked account")
+                        .containsExactly(published);
+            });
+        }
+
+        @Test
+        void shouldHideOpenWorkWhileTheAccessOfTheReaderIsNotConfirmed() {
+            Repository privateRepository = repository("activity-org/private", true);
+            restricted.add(privateRepository.getId());
+            long reader = accountId(caller);
+            Long request =
+                    pullRequest(owner, privateRepository, requesting(caller)).getId();
+
+            listed(privateRepository, "READ", List.of(caller));
+            assertThat(reviewRequests(caller, reader))
+                    .as("a recent complete listing")
+                    .containsExactly(request);
+
+            listed(privateRepository, "UNKNOWN", List.of(caller));
+            assertThat(reviewRequests(caller, reader))
+                    .as("a role without a mapping")
+                    .isEmpty();
+
+            listed(privateRepository, "READ", List.of(caller));
+            jdbc.update("UPDATE repository SET readers_listed_at = NULL WHERE id = ?", privateRepository.getId());
+            assertThat(reviewRequests(caller, reader))
+                    .as("a listing that did not complete")
+                    .isEmpty();
+
+            jdbc.update(
+                    "UPDATE repository SET readers_listed_at = now() - interval '49 hours' WHERE id = ?",
+                    privateRepository.getId());
+            assertThat(reviewRequests(caller, reader)).as("an expired listing").isEmpty();
+        }
+
+        /** The review requests that the member's open work shows to the signed-in account {@code reader}. */
+        private List<Long> reviewRequests(User member, long reader) {
+            return openWork(member, headers -> headers.setBearerAuth("mock-jwt-member-" + reader))
+                    .reviewRequests()
+                    .content()
+                    .stream()
+                    .map(WorkItemDTO::id)
+                    .toList();
         }
 
         private void assertOnlyCommonlyReadableWorkShows(
@@ -4168,13 +4248,17 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
     }
 
     private OpenWorkDTO openWork(User member) {
+        return openWork(member, TestAuthUtils.withCurrentUser());
+    }
+
+    private OpenWorkDTO openWork(User member, Consumer<HttpHeaders> reader) {
         return Objects.requireNonNull(webTestClient
                 .get()
                 .uri(
                         "/workspaces/{slug}/activity/members/{login}/open-work",
                         workspace.getWorkspaceSlug(),
                         member.getLogin())
-                .headers(TestAuthUtils.withCurrentUser())
+                .headers(reader)
                 .exchange()
                 .expectStatus()
                 .isOk()

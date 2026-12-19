@@ -10,9 +10,9 @@ import de.tum.cit.aet.hephaestus.agent.run.AgentRunFence;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRunHold;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRunLease;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRuns;
+import de.tum.cit.aet.hephaestus.agent.run.model.RunModelBudgets;
 import de.tum.cit.aet.hephaestus.agent.usage.LlmAdmissionService;
 import de.tum.cit.aet.hephaestus.agent.usage.LlmBudgetBlockReason;
-import de.tum.cit.aet.hephaestus.agent.usage.LlmBudgetService;
 import de.tum.cit.aet.hephaestus.agent.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.core.TransactionCallbacks;
 import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
@@ -61,7 +61,7 @@ public class ReviewJobClaimService {
     private final ReviewJobAssignments assignments;
     private final ObjectMapper objectMapper;
     private final ReviewStart reviewStart;
-    private final LlmBudgetService llmBudgetService;
+    private final RunModelBudgets budgets;
     private final @Nullable LlmAdmissionService llmAdmissionService;
     private final ReviewJobTelemetry jobTelemetry;
     private final ReviewPoolAdmission poolAdmission;
@@ -75,7 +75,7 @@ public class ReviewJobClaimService {
             ReviewJobAssignments assignments,
             ObjectMapper objectMapper,
             ReviewStart reviewStart,
-            LlmBudgetService llmBudgetService,
+            RunModelBudgets budgets,
             @Nullable LlmAdmissionService llmAdmissionService,
             ReviewJobTelemetry jobTelemetry,
             ReviewPoolAdmission poolAdmission,
@@ -90,7 +90,7 @@ public class ReviewJobClaimService {
         this.assignments = assignments;
         this.objectMapper = objectMapper;
         this.reviewStart = reviewStart;
-        this.llmBudgetService = llmBudgetService;
+        this.budgets = budgets;
         this.llmAdmissionService = llmAdmissionService;
         this.jobTelemetry = jobTelemetry;
     }
@@ -315,8 +315,7 @@ public class ReviewJobClaimService {
         if (job.spentAttempts() > maxRetries && (composing || retained))
             return claimToWithhold(job, fence, assigned, CompositionStop.RETRIES_EXHAUSTED);
 
-        LlmBudgetBlockReason blockReason =
-                llmBudgetService.decide(job.getWorkspaceId()).forFunding(claimedFundingSource(job, assigned));
+        LlmBudgetBlockReason blockReason = budgets.verdict(job.getWorkspaceId(), claimedFundingSource(job, assigned));
         if (blockReason != LlmBudgetBlockReason.NONE) {
             if (composing || assignments.readyToSeal(job, assigned))
                 return claimToWithhold(job, fence, assigned, CompositionStop.BUDGET);

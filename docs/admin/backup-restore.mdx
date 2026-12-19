@@ -248,6 +248,9 @@ Its lockdown SQL changes the control settings of the clone.
 2. Upgrade the release with `postgresql.backup.restore.enabled=true`.
    Set `postgresql.backup.restore.time` to restore the database as it was at that time, for example `2026-10-24 18:00:00+00`.
    Leave it empty to restore the latest backup and every archived WAL segment.
+   Set `postgresql.majorVersion` to the major version of PostgreSQL that ran at that time, and keep it for the next steps.
+   For a time before the [upgrade to PostgreSQL 19](./upgrade#upgrade-the-bundled-postgresql-to-19), set `18`.
+   After a link upgrade, first move both clusters aside, as [Return to PostgreSQL 18](./upgrade#return-to-postgresql-18) describes.
    While the setting is on, the server and PostgreSQL stop, and the backups pause.
 3. Wait for the Job `<release>-postgresql-backup-restore-<revision>` to complete:
 
@@ -257,6 +260,13 @@ Its lockdown SQL changes the control settings of the clone.
    ```
 
    The Job retries while PostgreSQL still shuts down.
+   It changes the major version that runs only after the restore succeeded.
+   Thus, if a restore of the other major version fails, you can turn it off and set the earlier `postgresql.majorVersion` again.
+   If a restore of the major version that ran fails after it began to write, run it again. That cluster is not complete.
+
+   If the log says `the restored cluster is not PostgreSQL <major>`, the backup is from the other major version.
+   To go back to a time before the upgrade, keep `18`, and set `postgresql.backup.restore.time` to a time before it.
+   Change `postgresql.majorVersion` only if you want the data of the other version. That restore overwrites its cluster on the volume.
 4. Upgrade with `postgresql.backup.restore.enabled=false`, `migration.enabled=false` and `server.stopped=true`.
    PostgreSQL alone replays the WAL up to the target.
 5. Wait until this command prints `f`. Readiness does not prove that the replay finished.

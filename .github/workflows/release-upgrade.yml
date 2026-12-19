@@ -44,8 +44,9 @@ jobs:
   upgrade:
     name: Migrate a seeded database
     runs-on: ubuntu-latest
-    # Two seeded upgrades when the latest published release differs from the supported starting release.
-    timeout-minutes: 40
+    # Two seeded upgrades when the latest published release differs from the supported starting release, and the
+    # PostgreSQL major upgrade.
+    timeout-minutes: 65
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -61,7 +62,7 @@ jobs:
       # The provider recorder runs on this Node image. scripts/release-upgrade-test.ts pins the same reference.
       - uses: ./.github/actions/pinned-images
         with:
-          images: node:24.22.3-trixie-slim@sha256:4d00acb4bcc42c454c4eb801526f7ad7f772ea3bd4fd168c5cc2e384abcbb9d4
+          images: node:24.24.0-trixie-slim@sha256:dba4ec110a0d6a2f5c030319586a231e634325e344b80577e25f9cbf303aa6f7
 
       - name: Log in to GitHub Container Registry
         uses: ./.github/actions/ghcr-login
@@ -82,6 +83,10 @@ jobs:
           GITHUB_SHA: ${{ github.sha }}
         run: node scripts/resolve-release-upgrade-images.ts
 
+      # upgrade-cluster.sh refuses to leave less than 15 % of the runner's disk free, and the drill pulls five images.
+      - name: Free disk space for the databases
+        run: node scripts/prepare-kubernetes-runner.ts
+
       - name: Test seeded upgrade
         env:
           PREVIOUS_APP: ${{ steps.images.outputs.previous-app }}
@@ -90,6 +95,17 @@ jobs:
           CANDIDATE_APP: ${{ steps.images.outputs.candidate-app }}
           POSTGRES_IMAGE: ${{ steps.images.outputs.postgres }}
         run: node scripts/release-upgrade-test.ts "$PREVIOUS_APP" "$CANDIDATE_APP" "$POSTGRES_IMAGE"
+
+      # The bundled PostgreSQL's major upgrade and each way back, to the release that installations run now.
+      - name: Test the PostgreSQL 19 upgrade and its ways back
+        if: ${{ !cancelled() && steps.images.outcome == 'success' }}
+        timeout-minutes: 25
+        env:
+          OLD_APP: ${{ steps.images.outputs.latest-app || steps.images.outputs.previous-app }}
+          OLD_POSTGRES: ${{ steps.images.outputs.latest-postgres || steps.images.outputs.previous-postgres }}
+          CANDIDATE_APP: ${{ steps.images.outputs.candidate-app }}
+          POSTGRES_IMAGE: ${{ steps.images.outputs.postgres }}
+        run: node scripts/postgres-major-upgrade-test.ts "$OLD_APP" "$OLD_POSTGRES" "$CANDIDATE_APP" "$POSTGRES_IMAGE"
 
       - name: Test seeded upgrade from the latest release
         # Also after a failed first upgrade, so one run reports both.

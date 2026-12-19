@@ -527,7 +527,7 @@ groups:
         labels:
           severity: warning
         annotations:
-          summary: The mentor refused an answer post because its committed answer text was missing
+          summary: The mentor refused to post an answer. Missing answer text indicates a defect.
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - alert: HephaestusMentorTeamPostsSilent
         expr: sum(increase(mentor_review_team_post_total{job="hephaestus",outcome="ANSWER_INVALID"}[1h])) >= 2
@@ -1548,6 +1548,23 @@ groups:
           severity: warning
         annotations:
           summary: A server container restarted three or more times in one hour
+          runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      # The bundled PostgreSQL's upgrade to a new major version failed (docs/admin/upgrade.mdx § If the upgrade fails).
+      # Its init container leaves the old cluster unchanged and runs again at each restart, so PostgreSQL stays down until
+      # the operator acts. One restart alone does not count: after a restart of the node, the next try continues the
+      # upgrade. The waiting reason CrashLoopBackOff would miss tries of more than 10 minutes, because the kubelet then
+      # resets its backoff and restarts at once. A finished container also runs again when its node restarts, and is not
+      # ready until it ends, so the hold lets that pass.
+      - alert: HephaestusPostgresUpgradeFailed
+        expr: >-
+          kube_pod_init_container_status_restarts_total{container="postgresql-upgrade"} >= 2
+          and on (namespace, pod, container)
+          kube_pod_init_container_status_ready{container="postgresql-upgrade"} == 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: The upgrade of the bundled PostgreSQL to a new major version failed, so PostgreSQL does not start
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - alert: HephaestusServerDown
         expr: >-

@@ -47,6 +47,34 @@ class ActivityEventServiceTest extends BaseUnitTest {
                 eventRepository, WorkspaceSummaryFixtures.summaries(workspaceRepository), meterRegistry, admission);
     }
 
+    /** A corrected comment's facts move to its author when the fence admits them (#6206). */
+    @Test
+    void reattributeCommentMovesTheFactsToAnAdmittedAuthor() {
+        when(eventRepository.moveTargetEvents("review_comment", 40L, 300L)).thenReturn(2);
+
+        assertThat(service.reattributeComment(ActivityTargetType.REVIEW_COMMENT, 40L, 300L))
+                .isEqualTo(2);
+
+        verify(eventRepository, never()).deleteTargetEvents(anyString(), anyLong());
+    }
+
+    /**
+     * An author whom the fence refuses, as an erased one, or no author at all, keeps no fact: the facts are deleted,
+     * never moved (#6206).
+     */
+    @Test
+    void reattributeCommentDeletesTheFactsWhenTheAuthorIsRefusedOrNobody() {
+        when(admission.holdActor(300L)).thenReturn(false);
+        when(eventRepository.deleteTargetEvents("issue_comment", 10L)).thenReturn(2);
+
+        assertThat(service.reattributeComment(ActivityTargetType.ISSUE_COMMENT, 10L, 300L))
+                .isEqualTo(2);
+        service.reattributeComment(ActivityTargetType.ISSUE_COMMENT, 10L, null);
+
+        verify(eventRepository, Mockito.times(2)).deleteTargetEvents("issue_comment", 10L);
+        verify(eventRepository, never()).moveTargetEvents(anyString(), anyLong(), anyLong());
+    }
+
     @Test
     void backfillAdmitsTheWholeBatchBeforeUpdatingOnlyPermittedAuthors() {
         when(eventRepository.unresolvedCommitAuthors(200L)).thenReturn(List.of(42L, 84L));

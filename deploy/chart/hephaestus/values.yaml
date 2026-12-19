@@ -114,6 +114,15 @@ postgresql:
   persistence:
     size: 20Gi
     storageClassName: ""
+  # The PostgreSQL major that the bundled cluster runs, 18 or 19. Empty keeps the major of the cluster on the
+  # volume, and an empty volume gets 19. It never moves an existing cluster to another major by itself
+  # (upgradeMode does). With backup.enabled, set it to the major that runs.
+  majorVersion: null
+  # Upgrades an 18 cluster to majorVersion 19 in this apply, which must stop every writer (server.stopped=true).
+  # Set it only for the upgrade, then remove it. copy leaves the 18 cluster unchanged and needs free space of its
+  # size. link needs little space, but once 19 starts, the 18 cluster never starts again: the way back is a
+  # restore. docs/admin/upgrade.mdx § Upgrade the bundled PostgreSQL to 19.
+  upgradeMode: null
   # How long a starting PostgreSQL may take to answer before Kubernetes restarts it. It replays its write-ahead log
   # after a restore, and it rebuilds indexes after an image with another glibc (docs/admin/upgrade.mdx).
   startupMinutes: 60
@@ -333,7 +342,7 @@ sandbox:
     enabled: false
     # A platform pin, like the controller of k3s-agent-sandbox.yaml, which it equals: a chart test
     # compares them, and scan-platform-images.ts checks that file's pin.
-    image: registry.k8s.io/agent-sandbox/agent-sandbox-controller:v1.0.14@sha256:31d7b52e203f7ee833e7d0050e2ba3a97be88c980387f7128c831798eb0a38d3
+    image: registry.k8s.io/agent-sandbox/agent-sandbox-controller:v1.0.15@sha256:31481ec7aaa0f41dfa051be08dd1229c33b2e81eb2c5cc6229ede91bd1f3a6f0
     resources:
       requests: { cpu: 10m, memory: 64Mi, ephemeral-storage: 64Mi }
       limits: { cpu: "1", memory: 256Mi, ephemeral-storage: 128Mi }

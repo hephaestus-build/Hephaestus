@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.workspace.context;
 
+import de.tum.cit.aet.hephaestus.core.exception.ThrownTypeFirstExceptionResolver;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalHttpReply;
 import de.tum.cit.aet.hephaestus.core.web.ApiPath;
 import java.lang.reflect.Method;
@@ -24,13 +25,19 @@ import org.springframework.web.servlet.mvc.method.annotation.ServletInvocableHan
  * <p>The API prefix is chosen by path, not by handler type as {@code PathMatchConfigurer#addPathPrefix} would: the
  * routes that keep their own root are path families that the Gateway also routes by path. Framework handlers, such as
  * the error controller and the OpenAPI description, keep their own paths.
- * Boot takes one registration, so this also installs the server privacy reply boundary for every handler.
+ * Boot takes one registration, so this also installs the server privacy reply boundary and the order in which the
+ * application's advices answer an exception.
  */
 @Configuration
 @RequiredArgsConstructor
 public class WorkspaceScopedWebMvcConfiguration implements WebMvcRegistrations {
 
     private final Optional<PrivacyJournalHttpReply> journalReply;
+
+    @Override
+    public ThrownTypeFirstExceptionResolver getExceptionHandlerExceptionResolver() {
+        return new ThrownTypeFirstExceptionResolver();
+    }
 
     @Override
     public @Nullable RequestMappingHandlerAdapter getRequestMappingHandlerAdapter() {

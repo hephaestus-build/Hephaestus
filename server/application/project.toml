@@ -5,7 +5,7 @@
 schema-version = "0.2"
 
 [io.buildpacks]
-builder = "paketobuildpacks/builder-noble-java-tiny@sha256:cd34e9cb5f55980b902d9b1c4a354a720b407a512b80caef9e70791b4ab6dbf6"
+builder = "paketobuildpacks/builder-noble-java-tiny@sha256:e07895a51330c2d2d7da9f9926c6e3b5aeca1b751af711cc4c2a43660f2da041"
 
 # Naming a group replaces the builder's order, so the java composite is listed before the
 # health-checker buildpack the builder does not bundle; it contributes the shell-free `thc` probe the
@@ -22,6 +22,12 @@ uri = "docker://paketobuildpacks/health-checker@sha256:7ef317843d076c93682a2f0f7
 [[io.buildpacks.build.env]]
 name = "BP_RESPONSE_HEADER_TIMEOUT"
 value = "60"
+
+# The chart mounts private CAs through SSL_CERT_FILE. Liberica imports them into the JVM
+# truststore without the separate helper for ca-certificates service bindings.
+[[io.buildpacks.build.env]]
+name = "BP_RUNTIME_CERT_BINDING_DISABLED"
+value = "true"
 
 # No BP_JVM_VERSION: the JVM buildpack takes the JVM line from the JAR manifest's Build-Jdk-Spec, which
 # Gradle writes from .java-version, and gate:toolchain refuses a value that restates it.
@@ -50,6 +56,13 @@ value = " "
 
 [[io.buildpacks.build.env]]
 name = "BP_HEALTH_CHECKER_ENABLED"
+value = "true"
+
+# Spring Cloud Bindings reads the platform's service bindings, and the server uses none. Its
+# environment post-processor does not load on Spring Boot 4.2, so the Spring Boot buildpack must not
+# add it, or the server fails to start.
+[[io.buildpacks.build.env]]
+name = "BP_SPRING_CLOUD_BINDINGS_DISABLED"
 value = "true"
 
 # The memory calculator sizes Metaspace from the number of classes that the JVM loads. By default it

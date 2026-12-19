@@ -386,6 +386,7 @@ export const alertRulesOn = {
 /** The bundled PostgreSQL's backups, to an S3 repository. */
 export const backupsOn = {
 	postgresql: {
+		majorVersion: 19,
 		backup: {
 			clientTlsSecret: "hephaestus-postgresql-backup-tls",
 			enabled: true,

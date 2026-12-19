@@ -1,9 +1,6 @@
 package de.tum.cit.aet.hephaestus.agent.gateway;
 
-import de.tum.cit.aet.hephaestus.agent.conversation.host.ConversationTurnController;
-import de.tum.cit.aet.hephaestus.agent.job.ReviewSandboxController;
 import de.tum.cit.aet.hephaestus.agent.proxy.JobTokenAuthenticationFilter;
-import de.tum.cit.aet.hephaestus.agent.proxy.ResultAdmissionController;
 import de.tum.cit.aet.hephaestus.agent.run.StaleRunException;
 import de.tum.cit.aet.hephaestus.core.authority.AuthorityRefusedException;
 import de.tum.cit.aet.hephaestus.core.exception.GlobalControllerAdvice;
@@ -35,13 +32,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
  * The answers that every route a sandbox calls gives the same way: the gateway, Hephaestus's turn, the review runtime, result
  * admission and the model proxy. It comes before the global advice, which would answer {@code 409} or {@code 500}.
  */
-@RestControllerAdvice(
-        basePackageClasses = {
-            AgentRunController.class,
-            ConversationTurnController.class,
-            ReviewSandboxController.class,
-            ResultAdmissionController.class
-        })
+@RestControllerAdvice(basePackageClasses = AgentRunController.class, annotations = SandboxRoute.class)
 @Order(Ordered.HIGHEST_PRECEDENCE)
 @ConditionalOnAgentRuntime
 public class AgentGatewayErrors {
@@ -85,8 +76,7 @@ public class AgentGatewayErrors {
 
     /**
      * An answer that a route already decided, such as preparation's {@code 503} with {@code Retry-After}, keeps its own
-     * status, headers and detail, as the global advice answers it. Spring matches a handler by an exception's causes
-     * too, so without this the cause would choose the answer instead, through {@link #database}.
+     * status, headers and detail, as the global advice answers it.
      */
     @ExceptionHandler(ErrorResponseException.class)
     ResponseEntity<ProblemDetail> decided(ErrorResponseException decided) {

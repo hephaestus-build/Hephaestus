@@ -1,0 +1,5 @@
+{
+	"repository": "ghcr.io/aquasecurity/trivy-db",
+	"tag": "2",
+	"digest": "sha256:e9d487ca12706345d8e44239ba7ee750425bedac1c4469f8ec96bbaa22b3f0f7"
+}

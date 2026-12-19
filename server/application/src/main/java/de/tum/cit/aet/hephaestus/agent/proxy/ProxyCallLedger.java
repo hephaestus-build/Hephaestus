@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.agent.run.AgentRunRef;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agent.run.StaleRunException;
 import de.tum.cit.aet.hephaestus.agent.usage.LlmAdmissionService;
+import de.tum.cit.aet.hephaestus.agent.usage.LlmPriceJson;
 import de.tum.cit.aet.hephaestus.agent.usage.LlmPriceSnapshot;
 import de.tum.cit.aet.hephaestus.agent.usage.LlmUsageRecorder;
 import de.tum.cit.aet.hephaestus.agent.usage.LlmUsageRecorder.CallUsage;
@@ -354,11 +355,11 @@ class ProxyCallLedger {
     }
 
     private OpenCall turnCall(ProxyRouting.BilledAttempt attempt, long workspaceId, UUID runId, Bound bound) {
-        var admission = turns.find(workspaceId, attempt.sourceId())
-                .flatMap(turn -> ConversationTurnAdmission.read(turn.admission()))
-                .orElse(null);
-        FrozenCharge charge =
-                admission == null ? FrozenCharge.UNKNOWN : new FrozenCharge(admission.model(), admission.price());
+        FrozenCharge charge = turns.find(workspaceId, attempt.sourceId())
+                .flatMap(turn -> ConversationTurnAdmission.read(turn.admission(), LlmPriceJson::isPrice))
+                .flatMap(admitted ->
+                        LlmPriceJson.read(admitted.price()).map(price -> new FrozenCharge(admitted.model(), price)))
+                .orElse(FrozenCharge.UNKNOWN);
         return new OpenCall(
                 workspaceId,
                 runId,

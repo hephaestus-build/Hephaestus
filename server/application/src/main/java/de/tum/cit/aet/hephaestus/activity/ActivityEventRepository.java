@@ -107,6 +107,25 @@ public interface ActivityEventRepository extends JpaRepository<ActivityEvent, UU
         """, nativeQuery = true)
     List<Long> unresolvedCommitAuthors(@Param("repositoryId") Long repositoryId);
 
+    /** Removes every workspace's facts about a mirror row that no longer exists or names nobody. */
+    @WorkspaceAgnostic("Mirror row IDs are instance-global: a removed row is gone in every workspace that recorded it")
+    @Modifying
+    @Query(
+            value = "DELETE FROM activity_event WHERE target_type = :targetType AND target_id = :targetId",
+            nativeQuery = true)
+    int deleteTargetEvents(@Param("targetType") String targetType, @Param("targetId") long targetId);
+
+    /** Credits every workspace's facts about a mirror row to the person who the row now names. */
+    @WorkspaceAgnostic(
+            "Mirror row IDs are instance-global: a corrected row is corrected in every workspace that recorded it")
+    @Modifying
+    @Query(
+            value = "UPDATE activity_event SET actor_id = :actorId WHERE target_type = :targetType"
+                    + " AND target_id = :targetId",
+            nativeQuery = true)
+    int moveTargetEvents(
+            @Param("targetType") String targetType, @Param("targetId") long targetId, @Param("actorId") long actorId);
+
     @Modifying
     @Query(
             value =

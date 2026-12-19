@@ -15,6 +15,7 @@ Every workspace member can use it.
 
 Every workspace has both pages.
 They show a repository only when Hephaestus can confirm that every member may read it.
+**Needs you**, **Waiting on others** and **Assigned issues** are different: [they list work in repositories that you may read](#whose-access-counts-for-your-open-work), also when another member may not.
 A repository that GitHub or GitLab recently reported as public counts.
 
 For a private repository, Hephaestus reads the list of its members from GitHub or GitLab.
@@ -25,7 +26,7 @@ Each member must also have linked their GitHub or GitLab account.
 On GitLab, the list does not include access through a group that was invited to the project.
 Hephaestus cannot confirm a member who has only that access.
 
-If Hephaestus cannot confirm one member, the pages show the work of that repository to nobody.
+If Hephaestus cannot confirm one member, the repository does not appear in counts, positions, filters or timelines for anyone.
 The repository appears again when a recent, complete list confirms every member.
 
 On GitLab, the pages say *merge request* where this page says *pull request*.
@@ -53,7 +54,19 @@ Each list shows the most recently updated work, and a line under it says how man
 | **Approved** | Your pull requests that reviewers approved |
 
 Each pull request shows its reviewers, with a mark for each review state: approved, changes requested, commented, or requested.
-When no work waits for you, the section says **Nothing needs you**.
+When no listed work waits for you, the section says **Nothing needs you**.
+
+### Whose access counts for your open work
+
+**Needs you**, **Waiting on others** and **Assigned issues** list work in each repository that Hephaestus can confirm you may read.
+Another member who cannot read the repository does not hide your work.
+
+A repository counts when it is public, or when a recent, complete list gives you a role that can read code.
+If you have not linked your account, Activity asks you to connect it.
+
+When someone's access to a private repository changes, your work there can be missing until Hephaestus reads the next complete list.
+The same can happen after an update of Hephaestus.
+GitHub or GitLab still shows all your work.
 
 ### Waiting on others
 
@@ -204,7 +217,10 @@ Requests to a hidden team appear under **Requested from your team** for its memb
 
 ### Workspace activity counts look lower than the real work
 
-The counts are complete only as far back as the line below the Workspace activity title says.
+Counts and positions can leave out repositories that not every member may read.
+[The two activity pages](#the-two-activity-pages) says when a repository counts.
+
+The counts are also complete only as far back as the line below the Workspace activity title says.
 Before any history is complete, the page says how many repositories are incomplete.
 
 ### A request is in the wrong group
