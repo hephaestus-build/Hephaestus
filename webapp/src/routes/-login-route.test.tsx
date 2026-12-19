@@ -15,15 +15,12 @@ import {
 } from "@/runtime/auth/account-deleted-notice";
 import { authClient } from "@/runtime/auth/auth-client";
 import { captureNavigation, restoreNavigation } from "@/test/navigation";
-import { ObserverStub } from "@/test/observers";
 import { expectPendingRetry, holdReadRetry } from "@/test/read-retry";
 import { ROUTE_RENDER_WAIT, loadRouteCode, renderRouteAtWithRouter } from "@/test/router-harness";
 
 beforeAll(async () => loadRouteCode("/", "/about", "/login"), ROUTE_RENDER_WAIT.timeout);
 
 beforeEach(() => {
-	// JSDOM has no viewport observer; the landing page uses it only for decorative motion.
-	vi.stubGlobal("IntersectionObserver", ObserverStub);
 	server.use(
 		unauthenticatedUser,
 		http.get("*/identity-providers", () =>
@@ -35,7 +32,6 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-	vi.unstubAllGlobals();
 	vi.restoreAllMocks();
 });
 
@@ -101,7 +97,7 @@ describe("contextual sign-in", () => {
 		await screen.findAllByRole("button", { name: "Sign in" }, ROUTE_RENDER_WAIT);
 		await userEvent.click(
 			within(
-				screen.getByRole("region", { name: /Get better at the work you already do/u }),
+				screen.getByRole("region", { name: "Start with the work in front of you." }),
 			).getByRole("button", {
 				name: "Sign in",
 			}),

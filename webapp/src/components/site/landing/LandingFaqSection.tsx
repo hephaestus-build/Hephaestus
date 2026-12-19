@@ -9,22 +9,22 @@ const faqItems = [
 	{
 		key: "ai-mentor",
 		q: "What does an AI mentor do?",
-		a: "It gives you feedback alongside the people who already mentor you, on the practices your team chose, such as writing clear issues or testing a change. When a review finds a problem it can point to in your work, it can suggest a next step. You can ask about the feedback in a conversation, and you decide what to do with it.",
+		a: "It can give you feedback alongside the people who already mentor you, on the practices your team chose, such as writing clear issues or testing a change. When a review finds a problem it can point to in your work, it can suggest a next step. You can ask about the feedback in a conversation, and you decide what to do with it.",
 	},
 	{
 		key: "audiences",
 		q: "Who is Hephaestus for?",
-		a: "Developers who want feedback on their own work and someone to ask why. Team leads and mentors who choose the practices their team values. Educators who use a workspace for a course or a project team, where a workspace admin chooses the practices and can approve comments before they post. Admins who run it on their own Kubernetes with the Helm chart.",
+		a: "Developers who want feedback on their own work and someone to ask why. Team leads, mentors and educators can use a workspace where a workspace admin chooses the practices. Operators can run Hephaestus on one Linux host or a Kubernetes cluster with the Helm chart.",
 	},
 	{
 		key: "practice-feedback",
 		q: "What is practice feedback?",
-		a: "It is feedback on how developers apply engineering practices. A practice is a defined way of working. Examples are scoping a change, writing an issue someone can act on, answering a reviewer, testing, handling failure, and changing dependencies deliberately. Feedback can cite code when a practice concerns it, such as testing or handling failure. A curated set of practices ships with Hephaestus. Each piece of feedback names the practice it came from and points back to what it saw.",
+		a: "It is feedback on how you apply a way of working your team agrees on, such as writing an issue someone can act on or testing a change. When a review finds a problem it can point to, Hephaestus can show the evidence and suggest a next step. A review can also finish without sending feedback.",
 	},
 	{
 		key: "code-review",
 		q: "How does Hephaestus work with code review?",
-		a: "Hephaestus comments on the practices behind the work, next to your reviewers’ comments. You decide what to do with each piece of feedback: fix the work, ask why, or disagree. Merge decisions stay with your reviewers.",
+		a: "Hephaestus can comment on the practices behind the work, next to your reviewers’ comments. You decide what to do with each piece of feedback: fix the work, ask why, or disagree. Merge decisions stay with your reviewers.",
 	},
 	{
 		key: "feedback-location",
@@ -34,7 +34,7 @@ const faqItems = [
 	{
 		key: "who-sees-feedback",
 		q: "Who sees my feedback?",
-		a: "Feedback describes your work and how to improve it, without scores, grades or ranks. Your Practice profile shows you the full feedback. Workspace admins see practice results without names. Each result links to the work, and that link can identify you. Your conversation with Hephaestus stays out of workspace admin pages. Instance admins cannot open your pages, your Practice profile or your conversation. They see a question of your conversation only when you share it with support. They can export the security log of sign-ins and, if you allowed research use, a research dataset under a code instead of your name. Feedback on the work is visible to everyone who can see that work, like any review comment.",
+		a: "Feedback describes your work and how to improve it, without scores, grades or ranks. Your Practice profile shows you the full feedback. Workspace admins see practice results without names. Each result links to the work, and that link can identify you. Your conversation with Hephaestus stays out of workspace admin pages. Instance admins cannot open your pages, your Practice profile or your conversation. They see a question of your conversation only when you share it with support. They can export the security log of sign-ins and, if you allowed research use, a research dataset under a code instead of your name. They can also export scan reports that quote repository files. Your instance operator can reach stored data to run the service and answer privacy requests. Feedback on the work is visible to everyone who can see that work, like any review comment.",
 	},
 	{
 		key: "conversation",
@@ -44,12 +44,12 @@ const faqItems = [
 	{
 		key: "project-data",
 		q: "What project data can Hephaestus use?",
-		a: "Workspace admins choose which repositories, Slack channels, and Outline collections to connect. Each member chooses In-house, Cloud or No AI for their work across their workspaces. That choice limits which configured models can process their work. You can turn off use of your Slack channel messages. Check the privacy information published by your instance operator for provider terms.",
+		a: "Workspace admins choose which repositories, Slack channels, and Outline collections to connect. Each member chooses which AI may answer their questions to Hephaestus: In-house, Cloud or No AI. The choice applies in every workspace. Hephaestus does not review the work of a member who chose No AI. You can turn off use of your Slack channel messages. Check the privacy information published by your instance operator for provider terms.",
 	},
 	{
 		key: "ai-limitations",
 		q: "How can I check the feedback?",
-		a: "AI writes the feedback and can make mistakes. Each piece of feedback points to the evidence in your work, so check the work it links to, ask a follow-up, or disagree and say why.",
+		a: "AI writes the feedback and can make mistakes. Check the evidence it cites, ask a follow-up, or disagree and say why.",
 	},
 	{
 		key: "cost",
@@ -59,17 +59,13 @@ const faqItems = [
 	{
 		key: "access",
 		q: "How can I use Hephaestus?",
-		a: "Self-host it with the Helm chart on your Kubernetes cluster, or sign in to a deployment your team already uses.",
+		a: "Run it on your own Linux host or Kubernetes cluster with the Helm chart, or sign in at the address your course or team gives you.",
 	},
 ];
 
 export function LandingFaqSection() {
 	return (
-		<section
-			id="faq"
-			aria-labelledby="landing-faq-heading"
-			className="w-full bg-linear-to-b from-background to-muted/30 py-12 md:py-20"
-		>
+		<section id="faq" aria-labelledby="landing-faq-heading" className="w-full py-10 sm:py-14">
 			<div className="mx-auto grid w-full max-w-6xl gap-10 px-4 md:px-6 lg:grid-cols-[0.7fr_1.3fr] lg:gap-16">
 				<div>
 					<h2

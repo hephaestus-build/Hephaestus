@@ -56,6 +56,7 @@ export const Card = meta.story({
 		await expect(
 			canvas.getByText("Bug fixes arrive without a test that would catch the bug again"),
 		).toBeVisible();
+		await expect(canvas.getByText(/Hephaestus can show a feedback card/u)).toBeVisible();
 		await expect(canvas.queryByRole("button", { name: /useful/iu })).toBeNull();
 		await expect(
 			canvas.getByText("The feedback card", { selector: "[aria-current]" }),

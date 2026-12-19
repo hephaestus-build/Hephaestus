@@ -1,0 +1,197 @@
+.stage {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	row-gap: 3rem;
+	padding: 1.25rem 0 3.5rem;
+}
+
+@media (width >= 64rem) {
+	.stage {
+		grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+		column-gap: 4rem;
+		align-items: center;
+		min-height: 40rem;
+		padding: 1.5rem 0 4.5rem;
+	}
+}
+
+/* The pen stroke under "AI mentor": a mask, so its colour stays the token's. It is drawn, not
+   animated, so it is in its final state at once. */
+.underlined {
+	position: relative;
+	white-space: nowrap;
+}
+
+.underlined::after {
+	content: "";
+	position: absolute;
+	right: 0.23em;
+	bottom: -0.1em;
+	left: -0.05em;
+	height: 0.2em;
+	background: var(--highlight);
+	mask: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 12' preserveAspectRatio='none'><path d='M3 8 C 40 3, 90 2, 130 4 S 185 7, 197 4' fill='none' stroke='black' stroke-width='5' stroke-linecap='round'/></svg>")
+		no-repeat center / 100% 100%;
+}
+
+.work {
+	position: relative;
+	width: min(100%, 34rem);
+	margin: 0 auto;
+}
+
+.code {
+	font-size: 0.75rem;
+	line-height: 1.75;
+}
+
+.codeText {
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+
+@media (width >= 30rem) {
+	.code {
+		font-size: 0.875rem;
+	}
+}
+
+/*
+ * The lines the mentor cited, washed and ringed by hand. The ring runs in the block's own padding:
+ * 0.45rem in from each side, where the lines keep 1rem (`px-4`), and in the padding above and
+ * below the two lines. Its corners are tight, so no corner cuts into a line number or a glyph.
+ */
+.cited {
+	position: relative;
+	margin-block: 0.2rem;
+	padding-block: 0.45rem;
+	background: var(--highlight-wash);
+}
+
+.ring {
+	position: absolute;
+	inset: 0 0.45rem;
+	width: calc(100% - 0.9rem);
+	height: 100%;
+	overflow: visible;
+	fill: none;
+	stroke: var(--highlight);
+	stroke-width: 2.5px;
+	stroke-linecap: round;
+	pointer-events: none;
+}
+
+.ring path {
+	vector-effect: non-scaling-stroke;
+}
+
+/* The note, pinned to the work: the brand's edge and hard blue shadow, a pointer up at the ring. */
+.note {
+	position: relative;
+	width: calc(100% - 1rem);
+	margin: 1rem 0 0 1rem;
+	padding: 1rem 1.15rem 1.15rem;
+	border: 2px solid var(--highlight);
+	border-radius: 1.25rem;
+	background: var(--card);
+	box-shadow: 0.4rem 0.45rem 0 var(--brand);
+	transform: rotate(0.8deg);
+}
+
+.note::before {
+	content: "";
+	position: absolute;
+	top: -0.62rem;
+	left: 3rem;
+	width: 1.05rem;
+	height: 1.05rem;
+	transform: rotate(45deg);
+	border-top: 2px solid var(--highlight);
+	border-left: 2px solid var(--highlight);
+	background: var(--card);
+}
+
+@media (width >= 64rem) {
+	.note {
+		width: 86%;
+		margin: 1.1rem 0 0 auto;
+	}
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	/* Once: the pen rings the lines it looked at, then the note settles. Text is never transparent,
+	   so it reads while the scene runs. Transforms and a stroke only: nothing moves the layout. */
+	.ring path {
+		stroke-dasharray: 1;
+		animation: draw-evidence-ring 760ms cubic-bezier(0.05, 0.7, 0.1, 1) 250ms both;
+	}
+
+	.note {
+		animation: settle-feedback-note 280ms cubic-bezier(0.05, 0.7, 0.1, 1) 700ms both;
+	}
+}
+
+@keyframes draw-evidence-ring {
+	from {
+		stroke-dashoffset: 1;
+	}
+	to {
+		stroke-dashoffset: 0;
+	}
+}
+
+@keyframes settle-feedback-note {
+	from {
+		transform: translate3d(0, 0.5rem, 0) rotate(0deg);
+	}
+	to {
+		transform: rotate(0.8deg);
+	}
+}
+
+/* The revised work and its follow-up. */
+
+.flow {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: 1.25rem;
+	align-items: center;
+}
+
+.arrow {
+	justify-self: center;
+	color: var(--highlight);
+	transform: rotate(90deg);
+}
+
+@media (width >= 48rem) {
+	.flow {
+		grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+		gap: 1.5rem;
+	}
+
+	.arrow {
+		transform: none;
+	}
+}
+
+.followUp {
+	position: relative;
+	padding: 1rem 1.15rem 1.15rem;
+	border: 2px solid var(--highlight);
+	border-radius: 1.25rem;
+	background: var(--card);
+	box-shadow: 0.4rem 0.45rem 0 var(--brand);
+}
+
+/* ---- Closing band: the page's one blue field. ---- */
+
+.bandMark {
+	width: 4.5rem;
+}
+
+.bandMark svg {
+	display: block;
+	width: 100%;
+	height: auto;
+}

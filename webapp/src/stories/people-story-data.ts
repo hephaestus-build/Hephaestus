@@ -49,10 +49,7 @@ export const STORY_PROJECT_LEAD = {
 	id: 101,
 	login: "robin-hale",
 	name: "Robin Hale",
-	title: "Project lead",
-	description:
-		"Robin started Hephaestus as a research project and leads the open-source project. The research studies how feedback on day-to-day software work can support developer learning.",
+	title: "project lead",
 	avatarUrl: storyAvatar(101),
-	htmlUrl: "https://github.com/robin-hale",
 	websiteUrl: "https://example.com/robin-hale",
 } satisfies ProjectManager;

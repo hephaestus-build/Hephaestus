@@ -25,6 +25,7 @@ interface Surface {
 
 const PUBLIC: Surface[] = [
 	{ name: "Landing", path: "/" },
+	{ name: "Worked example", path: "/example" },
 	{ name: "About", path: "/about" },
 	{ name: "Imprint", path: "/imprint" },
 	{ name: "Privacy", path: "/privacy" },

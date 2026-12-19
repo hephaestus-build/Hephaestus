@@ -1,3 +1,4 @@
+import { expect } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { STORY_CONTRIBUTOR, STORY_CONTRIBUTORS } from "@/stories/people-story-data";
@@ -31,6 +32,20 @@ export const IsError = meta.story({
 		contributors: [],
 		loading: false,
 		isError: true,
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("alert")).toHaveTextContent(
+			"We could not load the contributor list",
+		);
+	},
+});
+
+export const NoContributors = meta.story({
+	args: { contributors: [], loading: false, isError: false },
+	play: async ({ canvasElement }) => {
+		await expect(canvasElement).toHaveTextContent(
+			"Contributors — students, researchers and open-source contributors have built Hephaestus.",
+		);
 	},
 });
 

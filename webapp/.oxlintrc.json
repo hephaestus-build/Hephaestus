@@ -293,11 +293,7 @@
 		{
 			// Vocabulary maps are consumed indirectly, beyond the plugin's one-hop analysis.
 			// Scanning all strings everywhere misreads element ids such as "outline-token" as CSS.
-			"files": [
-				"src/lib/**",
-				"src/components/layout/Header.tsx",
-				"src/components/site/landing/LandingVisuals.tsx"
-			],
+			"files": ["src/lib/**", "src/components/layout/Header.tsx"],
 			// Docs heading slugs, such as "outline-integration", are not classes.
 			"excludeFiles": ["src/lib/doc-targets.ts"],
 			"rules": { "shadcn/no-raw-colors": ["error", { "scanAllStrings": true }] }

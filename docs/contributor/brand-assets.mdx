@@ -36,9 +36,8 @@ The exporter renders every output into a temporary directory.
 Only after all outputs render does it write to the repository.
 Thus, a failed or interrupted run leaves the committed assets unchanged.
 
-For README images, it starts its own Storybook on a free loopback port.
-It never uses a port that another checkout's Storybook can hold.
-It stops Storybook when it finishes, fails, or receives an interruption.
+For the README and docs home images, the exporter builds a static Storybook preview.
+Chromium reads the preview from the staging directory.
 
 Images with text include lockups, social cards, and README captures.
 These images rasterize slightly differently on macOS and CI's Linux runners.
@@ -48,8 +47,8 @@ If a local run changes only those images without an intended change, restore the
 Do not commit that difference.
 
 The README images capture the landing-page export stories, not just the static mark.
-The `feedback-scene` capture is WebP, because only the docs home page shows it.
-The `landing-hero` capture stays PNG for the GitHub README.
+The docs home page uses the `feedback-scene` WebP. It shows the added test and the follow-up feedback.
+The GitHub README uses the `landing-hero` PNG. It shows the pull request and the first note from Hephaestus.
 Changes to those stories, their component tree, or the shared theme also require regenerating the assets.
 
 Application icons use a tighter optical crop so Hephaestus remains legible at small sizes. Product UI,

@@ -54,7 +54,12 @@ describe("LandingFaqSection", () => {
 		const user = userEvent.setup();
 		render(<LandingFaqSection />);
 		await user.click(screen.getByRole("button", { name: "What project data can Hephaestus use?" }));
-		const answer = await screen.findByText(/Each member chooses In-house, Cloud or No AI/u);
+		const answer = await screen.findByText(
+			/Each member chooses which AI may answer their questions to Hephaestus/u,
+		);
+		expect(answer.textContent).toContain(
+			"Hephaestus does not review the work of a member who chose No AI.",
+		);
 		expect(answer.textContent).toContain("You can turn off use of your Slack channel messages.");
 		expect(answer.textContent).not.toContain("set per deployment");
 	});

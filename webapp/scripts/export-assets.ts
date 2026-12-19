@@ -1,11 +1,8 @@
-import { type ChildProcess, spawn } from "node:child_process";
-import { once } from "node:events";
+import { execFileSync } from "node:child_process";
 import { rmSync } from "node:fs";
 import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { setTimeout } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
@@ -38,7 +35,8 @@ const interFont = await readFile(
 );
 const FONT_FACE = `@font-face{font-family:Inter;font-style:normal;font-weight:100 900;src:url(data:font/woff2;base64,${interFont.toString("base64")}) format('woff2')}`;
 const SIGNAL_BLUE = "#315FDC";
-const STORYBOOK_STARTUP_MS = 120_000;
+// On this synthetic HTTP origin, MSW uses its in-page fallback for service workers.
+const STORYBOOK_ORIGIN = "http://storybook.invalid";
 
 interface ReadmeCapture {
 	name: string;
@@ -61,7 +59,7 @@ const readmeCaptures: ReadmeCapture[] = [
 	},
 	{
 		name: "feedback-scene",
-		storyId: "site-landing-landingherosection--scene-export",
+		storyId: "site-landing-landingexamplesection--scene-export",
 		selector: '[data-readme-export="feedback-scene"]',
 		viewportWidth: 1024,
 		expectedWidth: 896,
@@ -74,8 +72,7 @@ const readmeCaptures: ReadmeCapture[] = [
  * all of them rendered: a failed run leaves the committed assets exactly as they were.
  */
 const stagingDirectory = await mkdtemp(path.join(tmpdir(), "hephaestus-assets-"));
-// `exit` handlers run however the run ends — done, thrown, or stopped by a signal once the signal is
-// turned into an exit — so the staging directory and this run's Storybook never outlive it.
+// `exit` runs after success, a thrown error, or a handled signal. It removes the staged images and preview.
 process.on("exit", () => {
 	rmSync(stagingDirectory, { recursive: true, force: true });
 });
@@ -229,136 +226,49 @@ async function exportExtensionAssets(page: Page): Promise<void> {
 	});
 }
 
-/** A loopback port no other process holds right now, for this run's own Storybook. */
-async function freePort(): Promise<number> {
-	const probe = createServer().listen(0, "127.0.0.1");
-	await once(probe, "listening");
-	const address = probe.address();
-	probe.close();
-	await once(probe, "close");
-	if (address === null || typeof address === "string") {
-		throw new Error("Could not allocate a port for Storybook.");
-	}
-	return address.port;
-}
-
-/** This run's own Storybook, and the last lines it printed, for a failure to show. */
-interface Storybook {
-	url: string;
-	process: ChildProcess;
-	output: string[];
-	/** Set when the process could not be started at all. */
-	failure?: Error;
-}
-
-/**
- * Starts the Storybook CLI itself — not a package-manager wrapper — on a port allocated for this run.
- * `--exact-port` makes it exit rather than move to another port, so what answers there is this
- * process, never another worktree's Storybook.
- */
-async function startStorybook(): Promise<Storybook> {
-	const port = await freePort();
+/** Capture the same static Storybook preview that CI builds, without starting a local server. */
+async function buildStorybook(): Promise<string> {
+	const directory = path.join(stagingDirectory, "storybook");
 	const cli = fileURLToPath(import.meta.resolve("storybook/internal/bin/dispatcher"));
-	const child = spawn(
+	execFileSync(
 		process.execPath,
-		[
-			cli,
-			"dev",
-			"--port",
-			String(port),
-			"--exact-port",
-			"--host",
-			"127.0.0.1",
-			"--ci",
-			"--no-open",
-		],
-		{ cwd: webappDirectory, stdio: ["ignore", "pipe", "pipe"] },
+		[cli, "build", "--output-dir", directory, "--preview-only", "--loglevel", "warn"],
+		{ cwd: webappDirectory, stdio: "inherit" },
 	);
-	const storybook: Storybook = { url: `http://127.0.0.1:${port}`, process: child, output: [] };
-	const keep = (chunk: Buffer): void => {
-		storybook.output.push(
-			...chunk
-				.toString()
-				.split(/\r?\n/u)
-				.filter((line) => line.trim() !== ""),
-		);
-		storybook.output.splice(0, Math.max(0, storybook.output.length - 40));
-	};
-	child.stdout.on("data", keep);
-	child.stderr.on("data", keep);
-	child.on("error", (error) => {
-		storybook.failure = error;
-	});
-	// Leaving without the graceful stop below: Storybook ignores SIGTERM while it is still starting, and
-	// nothing of it is worth waiting for.
-	process.on("exit", () => {
-		if (running(child)) {
-			child.kill("SIGKILL");
+	const index: unknown = JSON.parse(await readFile(path.join(directory, "index.json"), "utf8"));
+	const entries =
+		index !== null && typeof index === "object" && "entries" in index ? index.entries : undefined;
+	for (const { storyId } of readmeCaptures) {
+		if (entries === null || typeof entries !== "object" || !Object.hasOwn(entries, storyId)) {
+			throw new Error(`Story ${storyId} is not in the Storybook index. Was it renamed?`);
 		}
-	});
-	return storybook;
-}
-
-function running(child: ChildProcess): boolean {
-	return child.exitCode === null && child.signalCode === null;
-}
-
-/** Stops this run's Storybook and waits for it to be gone; nothing else is signalled. */
-async function stopStorybook(child: ChildProcess): Promise<void> {
-	if (!running(child) || child.pid === undefined) {
-		return;
 	}
-	const exited = once(child, "exit");
-	child.kill();
-	const stopped = await Promise.race([exited.then(() => true), setTimeout(10_000, false)]);
-	if (!stopped && running(child)) {
-		child.kill("SIGKILL");
-		await exited;
-	}
-}
-
-/** Waits until this run's Storybook serves an index holding every story the export captures. */
-async function waitForStorybook(storybook: Storybook, storyIds: readonly string[]): Promise<void> {
-	const deadline = Date.now() + STORYBOOK_STARTUP_MS;
-	while (Date.now() < deadline) {
-		if (storybook.failure !== undefined) {
-			throw storybook.failure;
-		}
-		if (!running(storybook.process)) {
-			throw new Error(
-				`Storybook exited (${storybook.process.exitCode ?? storybook.process.signalCode ?? "no status"}) before it was ready.`,
-			);
-		}
-		const response = await fetch(`${storybook.url}/index.json`, {
-			signal: AbortSignal.timeout(5000),
-		}).catch(() => undefined);
-		if (response?.ok === true) {
-			const index: unknown = await response.json();
-			const entries =
-				index !== null && typeof index === "object" && "entries" in index
-					? index.entries
-					: undefined;
-			for (const storyId of storyIds) {
-				if (entries === null || typeof entries !== "object" || !(storyId in entries)) {
-					throw new Error(`Story ${storyId} is not in the Storybook index. Was it renamed?`);
-				}
-			}
-			return;
-		}
-		await setTimeout(500);
-	}
-	throw new Error(`Storybook did not start within ${STORYBOOK_STARTUP_MS / 1000} seconds.`);
+	return directory;
 }
 
 async function captureReadmeImage(
 	page: Page,
-	storybookUrl: string,
+	storybookDirectory: string,
 	capture: ReadmeCapture,
 	theme: "light" | "dark",
 ): Promise<void> {
 	const globals = encodeURIComponent(`theme:${theme}`);
+	await page.route("**/*", async (route) => {
+		const url = new URL(route.request().url());
+		const filename = path.resolve(storybookDirectory, `.${decodeURIComponent(url.pathname)}`);
+		const relative = path.relative(storybookDirectory, filename);
+		if (
+			url.origin !== STORYBOOK_ORIGIN ||
+			relative === ".." ||
+			relative.startsWith(`..${path.sep}`)
+		) {
+			await route.abort();
+			return;
+		}
+		await route.fulfill({ path: filename });
+	});
 	await page.goto(
-		`${storybookUrl}/iframe.html?id=${capture.storyId}&viewMode=story&globals=${globals}`,
+		`${STORYBOOK_ORIGIN}/iframe.html?id=${capture.storyId}&viewMode=story&globals=${globals}`,
 	);
 	// The story mounts after the preview shell loads, so its surface comes first. Then its fonts and
 	// eager images: a story has no data to wait for. One bound covers both, so a font that never loads
@@ -375,8 +285,7 @@ async function captureReadmeImage(
 	);
 	await page.addStyleTag({
 		content:
-			"*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important}" +
-			"[data-readme-actions]{display:none!important}",
+			"*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important}",
 	});
 	const bounds = await surface.boundingBox();
 	if (!bounds || Math.round(bounds.width) !== capture.expectedWidth) {
@@ -417,35 +326,20 @@ async function encodeWebp(page: Page, png: Buffer): Promise<Buffer> {
 }
 
 async function exportReadmeImages(activeBrowser: Browser): Promise<void> {
-	const storybook = await startStorybook();
-	try {
-		await waitForStorybook(
-			storybook,
-			readmeCaptures.map((capture) => capture.storyId),
-		);
-		for (const capture of readmeCaptures) {
-			for (const theme of ["light", "dark"] as const) {
-				const page = await activeBrowser.newPage({
-					viewport: { width: capture.viewportWidth, height: 800 },
-					deviceScaleFactor: 2,
-					colorScheme: theme,
-					reducedMotion: "reduce",
-				});
-				try {
-					await captureReadmeImage(page, storybook.url, capture, theme);
-				} finally {
-					await page.close();
-				}
+	const directory = await buildStorybook();
+	for (const capture of readmeCaptures) {
+		for (const theme of ["light", "dark"] as const) {
+			const page = await activeBrowser.newPage({
+				viewport: { width: capture.viewportWidth, height: 800 },
+				deviceScaleFactor: 2,
+				colorScheme: theme,
+				reducedMotion: "reduce",
+			});
+			try {
+				await captureReadmeImage(page, directory, capture, theme);
+			} finally {
+				await page.close();
 			}
 		}
-	} catch (error) {
-		throw new Error(
-			`README export failed. Storybook's last output:\n${storybook.output.join("\n")}`,
-			{
-				cause: error,
-			},
-		);
-	} finally {
-		await stopStorybook(storybook.process);
 	}
 }

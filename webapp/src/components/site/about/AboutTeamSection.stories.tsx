@@ -24,6 +24,7 @@ export const Default = meta.story({
 export const IsLoading = meta.story({
 	args: {
 		...Default.input.args,
+		contributors: [],
 		isContributorsLoading: true,
 	},
 });
@@ -31,6 +32,7 @@ export const IsLoading = meta.story({
 export const IsError = meta.story({
 	args: {
 		...Default.input.args,
+		contributors: [],
 		isContributorsError: true,
 	},
 });

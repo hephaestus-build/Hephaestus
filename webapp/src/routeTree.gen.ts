@@ -14,6 +14,7 @@ import { Route as SplatRouteImport } from './routes/$'
 import { Route as AuthenticatedRouteImport } from './routes/_authenticated'
 import { Route as AboutRouteImport } from './routes/about'
 import { Route as ConsentRouteImport } from './routes/consent'
+import { Route as ExampleRouteImport } from './routes/example'
 import { Route as ImprintRouteImport } from './routes/imprint'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as PrivacyRouteImport } from './routes/privacy'
@@ -117,6 +118,11 @@ const AboutRoute = AboutRouteImport.update({
 const ConsentRoute = ConsentRouteImport.update({
   id: '/consent',
   path: '/consent',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ExampleRoute = ExampleRouteImport.update({
+  id: '/example',
+  path: '/example',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ImprintRoute = ImprintRouteImport.update({
@@ -593,6 +599,7 @@ export interface FileRoutesByFullPath {
   '/$': typeof SplatRoute
   '/about': typeof AboutRoute
   '/consent': typeof ConsentRoute
+  '/example': typeof ExampleRoute
   '/imprint': typeof ImprintRoute
   '/login': typeof LoginRoute
   '/privacy': typeof PrivacyRoute
@@ -679,6 +686,7 @@ export interface FileRoutesByTo {
   '/$': typeof SplatRoute
   '/about': typeof AboutRoute
   '/consent': typeof ConsentRoute
+  '/example': typeof ExampleRoute
   '/imprint': typeof ImprintRoute
   '/login': typeof LoginRoute
   '/privacy': typeof PrivacyRoute
@@ -759,6 +767,7 @@ export interface FileRoutesById {
   '/_authenticated': typeof AuthenticatedRouteWithChildren
   '/about': typeof AboutRoute
   '/consent': typeof ConsentRoute
+  '/example': typeof ExampleRoute
   '/imprint': typeof ImprintRoute
   '/login': typeof LoginRoute
   '/privacy': typeof PrivacyRoute
@@ -847,6 +856,7 @@ export interface FileRouteTypes {
     | '/$'
     | '/about'
     | '/consent'
+    | '/example'
     | '/imprint'
     | '/login'
     | '/privacy'
@@ -933,6 +943,7 @@ export interface FileRouteTypes {
     | '/$'
     | '/about'
     | '/consent'
+    | '/example'
     | '/imprint'
     | '/login'
     | '/privacy'
@@ -1012,6 +1023,7 @@ export interface FileRouteTypes {
     | '/_authenticated'
     | '/about'
     | '/consent'
+    | '/example'
     | '/imprint'
     | '/login'
     | '/privacy'
@@ -1100,6 +1112,7 @@ export interface RootRouteChildren {
   AuthenticatedRoute: typeof AuthenticatedRouteWithChildren
   AboutRoute: typeof AboutRoute
   ConsentRoute: typeof ConsentRoute
+  ExampleRoute: typeof ExampleRoute
   ImprintRoute: typeof ImprintRoute
   LoginRoute: typeof LoginRoute
   PrivacyRoute: typeof PrivacyRoute
@@ -1148,6 +1161,13 @@ declare module '@tanstack/react-router' {
       path: '/consent'
       fullPath: '/consent'
       preLoaderRoute: typeof ConsentRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/example': {
+      id: '/example'
+      path: '/example'
+      fullPath: '/example'
+      preLoaderRoute: typeof ExampleRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/imprint': {
@@ -2004,6 +2024,7 @@ const rootRouteChildren: RootRouteChildren = {
   AuthenticatedRoute: AuthenticatedRouteWithChildren,
   AboutRoute: AboutRoute,
   ConsentRoute: ConsentRoute,
+  ExampleRoute: ExampleRoute,
   ImprintRoute: ImprintRoute,
   LoginRoute: LoginRoute,
   PrivacyRoute: PrivacyRoute,
