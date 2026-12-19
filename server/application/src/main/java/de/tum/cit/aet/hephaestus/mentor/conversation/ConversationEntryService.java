@@ -177,8 +177,34 @@ public class ConversationEntryService {
             throw new ConversationRejectedException(ConversationRejectedException.Reason.NOT_EDITABLE);
         }
         redaction.eraseCopiesOf(List.of(entry.getId()));
+        // The update cleared the persistence context. Use the revision the database assigned under the tree lock.
+        ConversationEntry edited = require(workspaceId, entry.getId());
+        journal.record(
+                PrivacyJournalKind.ENTRY_DELETED,
+                Map.of(
+                        "workspaceId",
+                        workspaceId,
+                        "accountId",
+                        accountId,
+                        "entryId",
+                        edited.getId(),
+                        "beforeRevision",
+                        (long) edited.getRevision()));
         changed(workspaceId, conversationId, accountId, entry.getId());
-        return require(workspaceId, entry.getId());
+        return edited;
+    }
+
+    /** A backup can hold the earlier words but cannot supply the replacement. Erase only the earlier revision. */
+    @Transactional
+    public void eraseBeforeRevision(long workspaceId, UUID entryId, long beforeRevision) {
+        var restored = entries.findByIdAndWorkspaceId(entryId, workspaceId);
+        if (restored.isEmpty()) return;
+        var entry = restored.get();
+        if (!isSlackQuestion(entry))
+            throw new ConversationRejectedException(ConversationRejectedException.Reason.NOT_EDITABLE);
+        if (entry.isRedacted() || entry.getRevision() >= beforeRevision) return;
+        // The restore can predate an account merge. The restored owner holds the copies and the export.
+        redaction.deleteHistory(workspaceId, entry.getAccountId(), List.of(entryId));
     }
 
     /** Holds the write fence of the conversation's owner ({@link ConversationService#holdWrite}). */

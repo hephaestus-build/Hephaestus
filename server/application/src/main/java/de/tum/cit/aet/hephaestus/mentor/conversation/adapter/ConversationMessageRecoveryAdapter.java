@@ -33,4 +33,9 @@ class ConversationMessageRecoveryAdapter implements RestoredMessageDeletions {
         entries.deleteMessage(workspaceId, entryId);
         return true;
     }
+
+    @Override
+    public void eraseBeforeRevision(long workspaceId, UUID entryId, long beforeRevision) {
+        entries.eraseBeforeRevision(workspaceId, entryId, beforeRevision);
+    }
 }

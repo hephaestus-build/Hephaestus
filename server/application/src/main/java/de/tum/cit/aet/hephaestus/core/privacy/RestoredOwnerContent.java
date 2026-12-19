@@ -79,7 +79,11 @@ final class RestoredOwnerContent {
             List<PersonDataRecovery.MessageDeletion> deletedMessages,
             List<PersonDataRecovery.ConversationDeletion> deletedConversations,
             Set<UUID> recordIds) {
-        for (var message : deletedMessages) messages.deleteAgain(message.workspaceId(), message.entryId());
+        for (var message : deletedMessages) {
+            @Nullable Long beforeRevision = message.beforeRevision();
+            if (beforeRevision == null) messages.deleteAgain(message.workspaceId(), message.entryId());
+            else messages.eraseBeforeRevision(message.workspaceId(), message.entryId(), beforeRevision);
+        }
         for (var deletion : deletedConversations)
             conversations.deleteAgain(
                     deletion.workspaceId(), deletion.accountId(), deletion.through(), deletion.entryIds());

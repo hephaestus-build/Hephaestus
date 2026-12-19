@@ -95,7 +95,7 @@ Keep the `team_work.retention.changed` records of a release that recorded no def
 | `CONNECTION_ERASED` | `workspaceId`, `connectionId` | `connection.erased` |
 | `WORKSPACE_PURGED` | `workspaceId` | `workspace.purged` |
 | `COLLECTION_ERASED` | `workspaceId`, `connectionId`, `collectionId` | `outline.collection_erased` |
-| `ENTRY_DELETED` | `workspaceId`, `entryId`: a conversation message, or a team member's question that its author took back. A question also has `accountId`, its author | `conversation.message_deleted` |
+| `ENTRY_DELETED` | `workspaceId`, `entryId` for a conversation message. A team question that its author took back also has `accountId`. An edit in a Slack direct message has both `accountId` and `beforeRevision` | `conversation.message_deleted` for a deletion, `privacy.journal.recorded` for an edit |
 | `CONVERSATION_DELETED` | `workspaceId`, `accountId`, `through`, and `entryIds` when you have the fact's object: a developer's whole conversation in a workspace. With `entryIds`, recovery erases those entries. Without them, it erases every entry of the conversation created at or before `through` | the fact's object in the journal bucket, or `conversation.deleted`: it gives `through` as `conversation.deleted_through`, and does not carry `entryIds` |
 | `RECORD_DELETED` | `recordId` | the fact's object in the journal bucket |
 | `TEAM_VERSION_WITHDRAWN` | `workspaceId`, `versionId` | the journal event |
@@ -184,7 +184,11 @@ Rules for these kinds:
   Without `collected`, recovery decides from the channel's consent history up to `erasedAt`.
   Without either time, recovery uses the recovery point as the copy cutoff.
   If an admin registered the channel again after `erasedAt`, recovery preserves its new consent and channel data.
-- `SLACK_MESSAGE_CHANGED`: a stored Slack message that its author edited or deleted in Slack. `change` is `EDITED` or `DELETED`.
+- `ENTRY_DELETED` for an edit in a Slack direct message. Copy all four fields from `privacy.journal.target.ids`.
+  The `entryId` in the references identifies the message. The outer `entryId` identifies this edit in the journal.
+  Keep each edit. The positive integer `beforeRevision` is the first revision to keep.
+  Without this field, recovery erases the entire message.
+- `SLACK_MESSAGE_CHANGED`: a stored message that its author edited or deleted in a monitored Slack channel. `change` is `EDITED` or `DELETED`.
 - `SESSION_REVOKED`: `target` is `ACCOUNT`, `SESSION`, `BROWSER_SESSION`, `TOKEN` or `MCP_GRANT`.
   For `SESSION`, `BROWSER_SESSION`, `TOKEN` and `MCP_GRANT`, give `sessionId`, `browserSessionId`, `tokenId` or `grantId`.
   `BROWSER_SESSION` is one signed-in browser. Recovery revokes every token of it in the restored database that has not expired.
@@ -346,10 +350,14 @@ What each fact does:
 - A purge deletes the data of the workspace, as the original purge did.
 - A collection erasure deletes the collection's mirrored documents and its registration, as the admin's erase did. No sync mirrors it again.
 - A message deletion erases the message's words and every summary that read them, as the developer's delete did.
+- For an edit in a Slack direct message, recovery erases a restored revision older than `beforeRevision`.
+  It also erases copies and answers that used those words.
+  Recovery expires the ready export that held those words. The journal holds no replacement text.
+  If the backup already holds the replacement or a later revision, recovery keeps it.
 - A goal deletion clears the exact goal and withdraws ready exports for that account. A later goal with a different ID stays.
 - A Slack channel erasure revokes the channel's consent, as the erasure did.
   It deletes the channel's messages, threads and stored events, and the conversation feedback that came from them.
-- A changed Slack message loses the words that the restore brought back.
+- A changed message in a monitored Slack channel loses the words that the restore brought back.
   A deleted one is deleted again.
   An edited one has no words until the next history read of its channel.
   That read stores the words that Slack shows then.
