@@ -233,6 +233,10 @@ class ResearchDisclosureControllerIntegrationTest extends RealAuthIntegrationTes
 
         var released = service.release(workspaceId(), day, day, useUntil(), adminId());
 
+        var refs = mapper.readTree(Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT refs::text FROM privacy_journal WHERE entry_id = ?", String.class, released.datasetId())));
+        assertThat(Instant.parse(refs.path("windowFrom").asString())).isEqualTo(day.atStartOfDay(ZoneOffset.UTC).toInstant());
+        assertThat(Instant.parse(refs.path("windowTo").asString())).isEqualTo(day.plusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant());
         var file = mapper.readTree(released.content());
         assertThat(file.path("participants").size()).isEqualTo(FLOOR + 1);
         assertThat(file.has("counts")).isFalse();
@@ -441,17 +445,24 @@ class ResearchDisclosureControllerIntegrationTest extends RealAuthIntegrationTes
     }
 
     @Test
-    void shouldStopAllExportsInAWorkspaceWhoseRestoreLostARelease() {
+    void shouldRefuseOnlyTheDaysReservedByARecoveredRelease() {
         prepareAdjacentDay();
         long before = researchAuditCount();
-        jdbc.update("UPDATE workspace SET recovered_research_periods = '{(,2026-03-01)}' WHERE id = ?", workspaceId());
+        jdbc.update("UPDATE workspace SET recovered_research_periods = ? WHERE id = ?",
+                "{[" + day + "," + day.plusDays(1) + ")}", workspaceId());
 
         send(Entry.RELEASE, request(Entry.RELEASE, token(admin, Instant.now())))
                 .expectStatus()
                 .isEqualTo(409)
                 .expectHeader()
-                .doesNotExist(HttpHeaders.CONTENT_DISPOSITION);
+                .doesNotExist(HttpHeaders.CONTENT_DISPOSITION)
+                .expectBody()
+                .jsonPath("$.type")
+                .isEqualTo(ProblemType.RESEARCH_WINDOW_OVERLAP.uri().toString());
         assertUnchanged(before);
+
+        prepareAdjacentDay();
+        send(Entry.RELEASE, request(Entry.RELEASE, token(admin, Instant.now()))).expectStatus().isOk();
     }
 
     @Test
