@@ -4,10 +4,10 @@ import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.core.ShownCount;
 import de.tum.cit.aet.hephaestus.core.SmallCounts;
 import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
-import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.workspace.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspace.dto.AdminWorkspaceViewDTO;
+import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceSourceConnection;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
@@ -20,17 +20,17 @@ public class WorkspaceAdminService {
 
     private final WorkspaceRepository workspaceRepository;
     private final MembershipRepository membershipRepository;
-    private final ConnectionService connectionService;
+    private final WorkspaceSourceConnection sourceConnection;
     private final AccountDirectory accounts;
 
     public WorkspaceAdminService(
             WorkspaceRepository workspaceRepository,
             MembershipRepository membershipRepository,
-            ConnectionService connectionService,
+            WorkspaceSourceConnection sourceConnection,
             AccountDirectory accounts) {
         this.workspaceRepository = workspaceRepository;
         this.membershipRepository = membershipRepository;
-        this.connectionService = connectionService;
+        this.sourceConnection = sourceConnection;
         this.accounts = accounts;
     }
 
@@ -50,8 +50,8 @@ public class WorkspaceAdminService {
     }
 
     private AdminWorkspaceViewDTO toView(Workspace ws) {
-        IdentityProviderType providerType = connectionService
-                .findActiveProviderKind(ws.getId())
+        IdentityProviderType providerType = sourceConnection
+                .activeKind(ws.getId())
                 .map(IdentityProviderType::from)
                 .orElse(null);
         var owner = membershipRepository.findAccountIdsByWorkspaceIdAndRole(ws.getId(), WorkspaceRole.OWNER).stream()

@@ -7,21 +7,18 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.LoginProviderQuery;
-import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.integration.core.spi.ConnectionQueries;
-import de.tum.cit.aet.hephaestus.integration.core.spi.ConnectionQueries.ConnectionView;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationState;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceLinkableConnections;
+import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceLinkableConnections.LinkableConnection;
 import java.util.List;
-import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
 
 class WorkspaceOnboardingLinksTest extends BaseUnitTest {
     @Mock
-    private ConnectionQueries connections;
+    private WorkspaceLinkableConnections connections;
 
     @Mock
     private LoginProviderQuery providers;
@@ -39,15 +36,9 @@ class WorkspaceOnboardingLinksTest extends BaseUnitTest {
         links = new WorkspaceOnboardingLinks(connections, providers, identities, registry);
     }
 
-    private ConnectionView slack() {
-        var connection = new ConnectionView(
-                9L,
-                IntegrationKind.SLACK,
-                IntegrationState.ACTIVE,
-                new ConnectionConfig.SlackConfig("T123", "Engineering", null, Set.of()),
-                "T123",
-                null);
-        return connection;
+    private LinkableConnection slack() {
+        return new LinkableConnection(
+                9L, IntegrationKind.SLACK, true, "https://slack.com", "T123", "Engineering", null);
     }
 
     private void identity(String type, String server, String team) {
@@ -59,7 +50,7 @@ class WorkspaceOnboardingLinksTest extends BaseUnitTest {
 
     @Test
     void shouldRequireTheWorkspaceSlackTeamNotAnySlackLink() {
-        when(connections.findByWorkspaceId(1L)).thenReturn(List.of(slack()));
+        when(connections.of(1L)).thenReturn(List.of(slack()));
         when(providers.enabledProviders())
                 .thenReturn(List.of(new LoginProviderQuery.Provider("slack", "Slack", "SLACK", "https://slack.com")));
         identity("SLACK", "https://slack.com", "OTHER");
@@ -73,7 +64,7 @@ class WorkspaceOnboardingLinksTest extends BaseUnitTest {
 
     @Test
     void shouldRecognizeVerifiedSlackLinkWhenItsLoginProviderIsDisabled() {
-        when(connections.findByWorkspaceId(1L)).thenReturn(List.of(slack()));
+        when(connections.of(1L)).thenReturn(List.of(slack()));
         identity("SLACK", "https://slack.com", "T123");
         assertThat(links.options(1L, 10L, List.of(9L))).singleElement().satisfies(link -> {
             assertThat(link.available()).isFalse();
@@ -83,14 +74,9 @@ class WorkspaceOnboardingLinksTest extends BaseUnitTest {
 
     @Test
     void shouldNotAcceptAnOutlineLinkFromAnotherServerWithTheSameTeamId() {
-        var connection = new ConnectionView(
-                9L,
-                IntegrationKind.OUTLINE,
-                IntegrationState.ACTIVE,
-                new ConnectionConfig.OutlineConfig("https://docs.example.org", null, null, Set.of()),
-                "team",
-                null);
-        when(connections.findByWorkspaceId(1L)).thenReturn(List.of(connection));
+        var connection = new LinkableConnection(
+                9L, IntegrationKind.OUTLINE, true, "https://docs.example.org", "team", null, null);
+        when(connections.of(1L)).thenReturn(List.of(connection));
         when(providers.enabledProviders())
                 .thenReturn(List.of(
                         new LoginProviderQuery.Provider("outline", "Outline", "OUTLINE", "https://docs.example.org")));
@@ -113,14 +99,8 @@ class WorkspaceOnboardingLinksTest extends BaseUnitTest {
 
     @Test
     void shouldRejectMalformedOriginsEvenWhenBothAreMalformed() {
-        var connection = new ConnectionView(
-                9L,
-                IntegrationKind.OUTLINE,
-                IntegrationState.ACTIVE,
-                new ConnectionConfig.OutlineConfig("not-a-url", null, null, Set.of()),
-                "team",
-                null);
-        when(connections.findByWorkspaceId(1L)).thenReturn(List.of(connection));
+        var connection = new LinkableConnection(9L, IntegrationKind.OUTLINE, true, "not-a-url", "team", null, null);
+        when(connections.of(1L)).thenReturn(List.of(connection));
         when(providers.enabledProviders())
                 .thenReturn(List.of(new LoginProviderQuery.Provider("outline", "Outline", "OUTLINE", "not-a-url")));
         assertThat(links.options(1L, 10L, List.of(9L))).singleElement().satisfies(link -> {

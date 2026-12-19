@@ -15,7 +15,6 @@ import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.AccountMembershipQuery;
 import de.tum.cit.aet.hephaestus.core.audit.spi.ConfigAuditPort;
-import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspace.Membership;
 import de.tum.cit.aet.hephaestus.workspace.MembershipRepository;
@@ -25,6 +24,7 @@ import de.tum.cit.aet.hephaestus.workspace.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspace.spi.MemberAiReadiness;
 import de.tum.cit.aet.hephaestus.workspace.spi.ReviewRepositoryScope;
 import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceAiAvailability;
+import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceSourceConnection;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
@@ -68,7 +68,7 @@ class WorkspaceOnboardingServiceTest extends BaseUnitTest {
     private ConfigAuditPort audit;
 
     @Mock
-    private ConnectionService connections;
+    private WorkspaceSourceConnection connections;
 
     @Mock
     private ReviewRepositoryScope reviewRepositories;

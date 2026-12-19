@@ -34,6 +34,15 @@ public class WorkspaceQueriesAdapter implements WorkspaceQueries, WorkspaceProvi
     }
 
     @Override
+    @Transactional(propagation = Propagation.SUPPORTS)
+    public boolean isActive(long workspaceId) {
+        return workspaces
+                .findById(workspaceId)
+                .map(workspace -> workspace.getStatus() == Workspace.WorkspaceStatus.ACTIVE)
+                .orElse(false);
+    }
+
+    @Override
     public Optional<ReviewWorkspace> findById(long workspaceId) {
         return workspaces.findById(workspaceId).map(WorkspaceQueriesAdapter::snapshot);
     }

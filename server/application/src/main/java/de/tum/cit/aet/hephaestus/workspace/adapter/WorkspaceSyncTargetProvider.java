@@ -8,8 +8,6 @@ import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind;
-import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionService;
-import de.tum.cit.aet.hephaestus.integration.core.events.IntegrationAttentionChangedEvent.Problem;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ProofReason;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ProofState;
@@ -31,6 +29,7 @@ import de.tum.cit.aet.hephaestus.workspace.metrics.WorkspaceMetrics;
 import de.tum.cit.aet.hephaestus.workspace.settings.ReviewScopeRepository;
 import de.tum.cit.aet.hephaestus.workspace.settings.ReviewScopeRepositoryRepository;
 import de.tum.cit.aet.hephaestus.workspace.spi.RepositorySyncScope;
+import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceSourceConnection;
 import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
@@ -64,7 +63,7 @@ public class WorkspaceSyncTargetProvider implements RepositorySyncScope, Reposit
     private final ResourceReaderRepository resourceReaderRepository;
     private final PersonDataWriteFence writeFence;
     private final WorkspaceScopeFilter workspaceScopeFilter;
-    private final ConnectionService connectionService;
+    private final WorkspaceSourceConnection sourceConnection;
     private final ApplicationEventPublisher eventPublisher;
     private final PrivacyJournal journal;
     private final Observations observations;
@@ -81,7 +80,7 @@ public class WorkspaceSyncTargetProvider implements RepositorySyncScope, Reposit
             ResourceReaderRepository resourceReaderRepository,
             PersonDataWriteFence writeFence,
             WorkspaceScopeFilter workspaceScopeFilter,
-            ConnectionService connectionService,
+            WorkspaceSourceConnection sourceConnection,
             ReviewScopeRepositoryRepository practiceReviewRepositoryTargetRepository,
             ApplicationEventPublisher eventPublisher,
             MeterRegistry meterRegistry,
@@ -95,7 +94,7 @@ public class WorkspaceSyncTargetProvider implements RepositorySyncScope, Reposit
         this.resourceReaderRepository = resourceReaderRepository;
         this.writeFence = writeFence;
         this.workspaceScopeFilter = workspaceScopeFilter;
-        this.connectionService = connectionService;
+        this.sourceConnection = sourceConnection;
         this.eventPublisher = eventPublisher;
         this.practiceReviewRepositoryTargetRepository = practiceReviewRepositoryTargetRepository;
     }
@@ -105,9 +104,7 @@ public class WorkspaceSyncTargetProvider implements RepositorySyncScope, Reposit
      * again: each call would only repeat the refusal. {@code IntegrationAttentionService} logs the change.
      */
     private boolean credentialRefused(long workspaceId) {
-        return Stream.of(IntegrationKind.GITHUB, IntegrationKind.GITLAB)
-                .flatMap(kind -> connectionService.findActive(workspaceId, kind).stream())
-                .anyMatch(connection -> connection.getAttentionProblem() == Problem.CREDENTIAL_REVOKED);
+        return sourceConnection.credentialRefused(workspaceId);
     }
 
     private boolean syncable(Workspace workspace, IntegrationKind kind) {
@@ -125,8 +122,8 @@ public class WorkspaceSyncTargetProvider implements RepositorySyncScope, Reposit
 
     private boolean hasActiveProvider(Workspace workspace, IntegrationKind kind) {
         try {
-            return connectionService
-                    .findActiveProviderKind(workspace.getId())
+            return sourceConnection
+                    .activeKind(workspace.getId())
                     .map(k -> k == kind)
                     .orElse(false);
         } catch (IllegalStateException e) {

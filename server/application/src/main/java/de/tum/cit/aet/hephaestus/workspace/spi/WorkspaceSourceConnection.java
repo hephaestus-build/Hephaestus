@@ -1,0 +1,53 @@
+package de.tum.cit.aet.hephaestus.workspace.spi;
+
+import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
+import java.util.Optional;
+
+/**
+ * What Workspaces reads about the source connection of a workspace: the GitHub or GitLab connection that its
+ * repositories come from. Connections implements it. It returns projections and never a credential.
+ */
+public interface WorkspaceSourceConnection {
+    /**
+     * The kind of the workspace's active source connection.
+     *
+     * @throws IllegalStateException when the workspace has more than one active source connection
+     */
+    Optional<IntegrationKind> activeKind(long workspaceId);
+
+    /** Whether a provider refused the credential of an active GitHub or GitLab connection of the workspace. */
+    boolean credentialRefused(long workspaceId);
+
+    /** The installation of the workspace's active GitHub App connection. */
+    Optional<Long> appInstallationId(long workspaceId);
+
+    /** The provider instance that the active source connection reads from. */
+    Optional<SourceInstance> activeInstance(long workspaceId);
+
+    /** The identity provider of {@link #activeInstance}, once anything from that instance was recorded. */
+    Optional<Long> activeIdentityProviderId(long workspaceId);
+
+    /**
+     * Whether a source connection of the workspace syncs now, or syncs again once its setup ends or it is resumed: a
+     * pending, active or suspended GitHub or GitLab connection.
+     */
+    boolean syncsMembers(long workspaceId);
+
+    /** Whether the active source connection holds the token that its sync reads with. */
+    SyncCredential syncCredential(long workspaceId);
+
+    /** @param serverUrl the instance's base URL, the public host when the connection names none */
+    record SourceInstance(IntegrationKind kind, String serverUrl) {}
+
+    sealed interface SyncCredential {
+        /** No active source connection, or one that needs no stored token, such as a GitHub App. */
+        record NotNeeded() implements SyncCredential {}
+
+        record Present() implements SyncCredential {}
+
+        /** A personal access token connection that stores no usable token. */
+        record Missing(IntegrationKind kind) implements SyncCredential {}
+
+        record Unreadable(long connectionId, IntegrationKind kind) implements SyncCredential {}
+    }
+}

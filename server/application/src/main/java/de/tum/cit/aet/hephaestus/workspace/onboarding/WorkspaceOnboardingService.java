@@ -8,7 +8,6 @@ import de.tum.cit.aet.hephaestus.core.audit.spi.ConfigAuditEntry;
 import de.tum.cit.aet.hephaestus.core.audit.spi.ConfigAuditPort;
 import de.tum.cit.aet.hephaestus.core.audit.spi.ConfigAuditSnapshot;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.workspace.Membership;
 import de.tum.cit.aet.hephaestus.workspace.MembershipRepository;
 import de.tum.cit.aet.hephaestus.workspace.Workspace;
@@ -17,6 +16,7 @@ import de.tum.cit.aet.hephaestus.workspace.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspace.spi.MemberAiReadiness;
 import de.tum.cit.aet.hephaestus.workspace.spi.ReviewRepositoryScope;
 import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceAiAvailability;
+import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceSourceConnection;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -45,7 +45,7 @@ class WorkspaceOnboardingService {
     private final WorkspaceAiAvailability availability;
     private final MemberAiReadiness aiReadiness;
     private final ConfigAuditPort audit;
-    private final ConnectionService connections;
+    private final WorkspaceSourceConnection connections;
     private final ReviewRepositoryScope reviewRepositories;
 
     @Transactional(readOnly = true)
@@ -91,8 +91,7 @@ class WorkspaceOnboardingService {
 
     private @Nullable Boolean workspaceSetupOpen(WorkspaceContext context) {
         if (context.roles().stream().noneMatch(role -> role.isAtLeast(Membership.WorkspaceRole.ADMIN))) return null;
-        return connections.findActiveProviderKind(context.id()).isEmpty()
-                || !reviewRepositories.hasInScope(context.id());
+        return connections.activeKind(context.id()).isEmpty() || !reviewRepositories.hasInScope(context.id());
     }
 
     private static boolean hasOpenRequiredLink(List<WorkspaceOnboardingDTO.WorkspaceOnboardingLinkDTO> linkOptions) {

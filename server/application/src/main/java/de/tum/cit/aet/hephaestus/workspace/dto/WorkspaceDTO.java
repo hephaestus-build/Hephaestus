@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.workspace.dto;
 
-import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionMetadataQuery;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.workspace.Workspace;
 import de.tum.cit.aet.hephaestus.workspace.Workspace.WorkspaceStatus;
+import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceConnectionSummaries;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import org.jspecify.annotations.NonNull;
@@ -82,7 +82,7 @@ public record WorkspaceDTO(
                         "Whether team mentoring is on. While it is on, an AI model can read the work that a team submits.")
         Boolean teamMentorEnabled) {
     public static WorkspaceDTO from(
-            Workspace workspace, ConnectionMetadataQuery.WorkspaceMetadata metadata, String workspaceAddress) {
+            Workspace workspace, WorkspaceConnectionSummaries.Summary metadata, String workspaceAddress) {
         var kind = metadata.kind();
         return new WorkspaceDTO(
                 workspace.getId(),
