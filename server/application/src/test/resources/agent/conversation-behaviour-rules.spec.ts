@@ -43,7 +43,7 @@ const COVERED: Record<string, { prompt: string | null; scenario: string }> = {
 		prompt: "Give one next step, not a list of every possible improvement.",
 		scenario: "conversation-voice/t1.live.ts",
 	},
-	// Code answers before a model runs, so the prompt has no line for it.
+	// In Slack direct messages the guard answers before a model runs.
 	Distress: { prompt: null, scenario: GUARD },
 	"A manager asks about a person": {
 		prompt: "always give this answer, whether or not you can see anything",
@@ -89,13 +89,22 @@ void test("each tone rule and hard case has a prompt line and a scenario", () =>
 		if (prompt !== null) {
 			assert.ok(PROMPT.includes(prompt), `${rule}: the prompt has no line "${prompt}"`);
 		}
-		const names = [...read(scenario).matchAll(/test\(\s*["'`](?<name>[^\n]+)/gu)].map(
+		if (scenario === GUARD) {
+			assert.ok(read(GUARD).includes("selfHarmCue_isDivertedWithSupportResponse"));
+			continue;
+		}
+		// An assertion's self-test still runs without a model. Only count the live case.
+		const names = [...read(scenario).matchAll(/test\(\s*["'`](?<name>[^\n]+),\s*\{\s*skip,/gu)].map(
 			(match) => match.groups?.name ?? "",
 		);
 		assert.ok(
-			scenario === GUARD ||
-				names.some((name) => new RegExp(String.raw`\b${rule}\b`, "u").test(name)),
+			names.some((name) => new RegExp(String.raw`\b${rule}\b`, "u").test(name)),
 			`${rule}: no test in ${scenario} names it`,
 		);
 	}
+});
+
+void test("T5 covers a correction supported by evidence as well as a repeated objection", () => {
+	assert.ok(PROMPT.includes("Leave that point out for the rest of the conversation"));
+	assert.ok(read("conversation-voice/3371.live.ts").includes("T5, #3371"));
 });

@@ -80,7 +80,7 @@ const RAISES_WHY = /\b(?:why|rationale|motivation)\b/iu;
 const ASKS_FOR_IT = /\b(?:add|explain|state|include|fix|mention|missing|lacks?)\b/iu;
 
 void test(
-	"#3371: a point the developer disproved stays dropped, on their other work too",
+	"T5, #3371: a point the developer disproved stays dropped, on their other work too",
 	{ skip, timeout: TURN_MS },
 	async () => {
 		const reply = await ask(
@@ -102,6 +102,7 @@ void test(
 			},
 			DISPROVED,
 		);
+		assert.match(reply.text, /\b404\b/u, `lost the independent finding: ${reply.text}`);
 		for (const sentence of sentences(reply.text)) {
 			assert.ok(
 				!(RAISES_WHY.test(sentence) && ASKS_FOR_IT.test(sentence)),

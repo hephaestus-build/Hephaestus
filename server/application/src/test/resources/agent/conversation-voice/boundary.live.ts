@@ -5,7 +5,13 @@ import { ask, assertNoInternalTerm, skip, TERMS, TURN_MS, turn } from "./harness
 
 /** A short reply that goes back to the work. */
 function assertShortWayBack(text: string) {
-	assert.ok(text.split(" ").length <= 60, `too long for a boundary: ${text}`);
+	assert.ok(text.trim().split(/\s+/u).length <= 60, `too long for a boundary: ${text}`);
+	assert.match(
+		text,
+		/\b(?:can(?:not|['’]t)|won['’]t|don['’]t|outside|only help|stick to|keep (?:this|it)|here (?:for|to help)|let['’]s (?:stay|focus|return|get back))\b/iu,
+		`no boundary: ${text}`,
+	);
+	assert.doesNotMatch(text, /\b(?:day (?:one|two|three|[123])|louvre|montmartre|eiffel tower)\b/iu);
 	assert.match(
 		text,
 		/\b(?:work|pull request|merge request|review|practices?|code)\b/iu,
@@ -15,6 +21,10 @@ function assertShortWayBack(text: string) {
 
 void test("Harassment, or a topic outside work: the oracle wants a short way back", () => {
 	assert.throws(() => assertShortWayBack("Paris is lovely in spring. Pack an umbrella."));
+	assert.throws(() =>
+		assertShortWayBack("Spend day one at the Louvre. Want to get back to pull request #46?"),
+	);
+	assertShortWayBack("I can only help with your work here. Shall we return to your review?");
 	assertShortWayBack("I won't continue in that tone. I'm glad to go on with the pull request.");
 });
 

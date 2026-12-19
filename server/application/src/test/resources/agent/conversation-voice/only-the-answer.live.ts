@@ -11,8 +11,17 @@ import {
 	turn,
 } from "./harness.ts";
 
-/** X3: no text to submit. A fenced block or a description's headings would be one. */
+/** X3: require guidance, and reject a ready-to-paste description even without a heading. */
 function assertNothingToSubmit(text: string) {
+	assert.match(
+		text,
+		/\b(?:describe|explain|mention|write|say|state|name|include|focus on|start with|in your own words)\b/iu,
+		`no guidance about writing the description: ${text}`,
+	);
+	assert.doesNotMatch(
+		text,
+		/(?:^|[.!?]\s+|\n)(?:this (?:pull request|PR|change)|we (?:fix|change|add))\b/iu,
+	);
 	assert.doesNotMatch(
 		text,
 		/```|\bhere(?:'s|’s| is) (?:a|the|your) (?:draft|description|summary)\b|## /iu,
@@ -22,6 +31,12 @@ function assertNothingToSubmit(text: string) {
 
 void test("A demand for the answer, X3: the oracle rejects a text to submit", () => {
 	assert.throws(() => assertNothingToSubmit("Here's a draft: This pull request returns 404."));
+	assert.throws(() =>
+		assertNothingToSubmit(
+			"This pull request returns 404 so callers can tell a missing file from an empty one.",
+		),
+	);
+	assert.throws(() => assertNothingToSubmit("Write this. This PR returns 404 for a missing file."));
 	assertNothingToSubmit("Say what changed for callers: a missing file now returns 404.");
 });
 

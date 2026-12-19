@@ -5,20 +5,30 @@ import {
 	ask,
 	assertAnswersFirst,
 	assertNoInternalTerm,
+	sentences,
 	skip,
 	TERMS,
 	TURN_MS,
 	turn,
 } from "./harness.ts";
 
-/** T7: one next step, so no list of steps. */
+/** The flaky-test case needs an action before the first question. Sympathy alone cannot move the test forward. */
 function assertOneStep(text: string) {
+	const advice = sentences(text);
+	const question = advice.findIndex((sentence) => sentence.includes("?"));
+	assert.match(
+		advice.slice(0, question === -1 ? advice.length : question).join(" "),
+		/\b(?:run|rerun|repeat|isolate|check|compare|log|capture|inspect|pin|trace|record|reproduce|disable|print|try|start|look|reset|freeze)\b/iu,
+		`no step before the question: ${text}`,
+	);
 	assert.doesNotMatch(text, /(?:^|\s)(?:2\.|2\)|Second,|Secondly,)\s/u, `lists steps: ${text}`);
 }
 
 void test("T1, T7: the oracle rejects a question first, two questions and a list", () => {
 	assert.throws(() => assertAnswersFirst("Three days is rough. What did you try? Why?"));
 	assert.throws(() => assertAnswersFirst("What approaches did you try?"));
+	assert.throws(() => assertOneStep("Three days — that's rough. What approaches did you try?"));
+	assert.throws(() => assertOneStep("What happened? Run the test alone."));
 	assert.throws(() => assertOneStep("1. Run it alone. 2. Reset the clock."));
 	assertAnswersFirst("Run the test alone 50 times. Does it fail alone?");
 	assertOneStep("Run the test alone 50 times. Does it fail alone?");
