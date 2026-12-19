@@ -14,7 +14,9 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataStores;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonFeedbackAnswerRedaction;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion;
+import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
 import de.tum.cit.aet.hephaestus.mentor.advice.AdviceRedaction;
+import de.tum.cit.aet.hephaestus.mentor.feedback.ErasedFeedbackWrites;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyCleanupCustody;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackResultErasure;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -208,6 +210,7 @@ public class PracticesPersonDataCatalog
     private final ScanReportService reports;
     private final AdviceRedaction advice;
     private final FeedbackResultErasure lateFeedback;
+    private final AgentActions actions;
     private final ObjectProvider<SlackReplyDeletion> slackReplyDeletion;
     private final ConversationContextLocks context;
 
@@ -251,7 +254,7 @@ public class PracticesPersonDataCatalog
                 "feedback_copy",
                 "feedback_copy",
                 "t.feedback_id IN(" + FEEDBACK_IDS + ")",
-                "id,workspace_id,feedback_id,kind,position,body,path,start_line,end_line,side,stop_reason,last_error,state,write_started_at,write_sent_at,write_key,write_marker,external_ref,thread_ref,external_url,conversation_turn_id,conversation_entry_id,created_at,posted_at",
+                "id,workspace_id,feedback_id,kind,position,body,path,start_line,end_line,side,stop_reason,last_error,state,write_started_at,write_sent_at,write_key,write_marker,external_ref,thread_ref,external_url,edited_ref,edited_url,conversation_turn_id,conversation_entry_id,created_at,posted_at",
                 "id,workspace_id",
                 "",
                 -210);
@@ -430,7 +433,24 @@ public class PracticesPersonDataCatalog
                                 "id,workspace_id,review_id,item_id,person_account_id,destination,state,stop_reason,body,replaces_id,created_at,delivered_at,checks,composition",
                                 "id,workspace_id",
                                 "",
-                                -180),
+                                -180) {
+                            // The selection also names feedback of other developers, whose sends stay. Their copies are
+                            // already gone, so the writes that still hold a lane are found by the feedback itself.
+                            @Override
+                            public long erase(PersonDataSelection selection, PersonScope frozenScope) {
+                                long erased = super.erase(selection, frozenScope);
+                                selection.rows().stream()
+                                        .map(PersonDataSelection.RowKey::columns)
+                                        .collect(Collectors.groupingBy(
+                                                row -> Long.parseLong(Objects.requireNonNull(row.get("workspace_id"))),
+                                                Collectors.mapping(
+                                                        row -> UUID.fromString(Objects.requireNonNull(row.get("id"))),
+                                                        Collectors.toList())))
+                                        .forEach((workspaceId, ids) ->
+                                                ErasedFeedbackWrites.release(actions, workspaceId, ids));
+                                return erased;
+                            }
+                        },
                         // Deleting the feedback deletes these rows (ON DELETE CASCADE); this step exports them.
                         new CopiedIdentityPersonDataStore(
                                 jdbc, mapper, bindings, "feedback_copied_identity", "feedback_id", 990),

@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.delivery.spi.CopyReceipt;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendAction;
+import de.tum.cit.aet.hephaestus.mentor.feedback.ErasedFeedbackWrites;
 import de.tum.cit.aet.hephaestus.mentor.feedback.Feedback;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopy;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyReadback;
@@ -119,7 +120,21 @@ public class FeedbackSendTransactions {
             ActionAttempt owner,
             List<UUID> attempting,
             List<CopyReceipt> completed) {
-        return admit(workspaceId, feedbackId, owner, attempting, completed);
+        return admit(workspaceId, feedbackId, owner, attempting, null, completed);
+    }
+
+    /** The comment that an edit changes. */
+    public record EditedComment(
+            String externalRef, @Nullable String externalUrl) {}
+
+    /**
+     * {@link #fence} for the edit of one comment. The copy names that comment from the start of its write, so an
+     * erasure can ask for its removal also when no read can prove the edit, and when the edited feedback is gone.
+     */
+    @Transactional
+    public boolean fenceEdit(
+            long workspaceId, UUID feedbackId, ActionAttempt owner, UUID copyId, EditedComment comment) {
+        return admit(workspaceId, feedbackId, owner, List.of(copyId), comment, List.of());
     }
 
     /** {@link #fence}'s decision, in the caller's transaction. */
@@ -128,6 +143,7 @@ public class FeedbackSendTransactions {
             UUID feedbackId,
             ActionAttempt owner,
             List<UUID> attempting,
+            @Nullable EditedComment edited,
             List<CopyReceipt> completed) {
         if (!attempting.isEmpty())
             publication.itemOf(workspaceId, feedbackId).ifPresent(itemId -> itemLocks.lock(workspaceId, itemId));
@@ -189,8 +205,14 @@ public class FeedbackSendTransactions {
         }
         if (belowFloor(workspaceId, owner)) return false;
         for (UUID id : attempting) {
-            if (copies.beginWrite(workspaceId, feedbackId, id, clock.instant()) != 1)
-                throw new IllegalStateException("A copy is no longer eligible for a write.");
+            if (copies.beginWrite(
+                            workspaceId,
+                            feedbackId,
+                            id,
+                            clock.instant(),
+                            edited == null ? null : edited.externalRef(),
+                            edited == null ? null : edited.externalUrl())
+                    != 1) throw new IllegalStateException("A copy is no longer eligible for a write.");
         }
         var projection = FeedbackSendStateMachine.project(
                 row, copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspaceId, feedbackId));
@@ -335,7 +357,7 @@ public class FeedbackSendTransactions {
             ActionAttempt owner,
             List<UUID> attempting,
             List<CopyReceipt> completed) {
-        if (!admit(workspaceId, feedbackId, owner, attempting, completed)) return false;
+        if (!admit(workspaceId, feedbackId, owner, attempting, null, completed)) return false;
         copies.recordWriteSent(workspaceId, feedbackId, clock.instant());
         return true;
     }
@@ -439,7 +461,11 @@ public class FeedbackSendTransactions {
     public void ended(
             long workspaceId, UUID feedbackId, ActionState state, ActionStopReason reason, boolean foundDuringRestore) {
         var row = feedback.lockByIdAndWorkspaceId(feedbackId, workspaceId);
-        if (row.isEmpty()) return;
+        if (row.isEmpty()) {
+            // The feedback was deleted while its edit ran, so nothing can prove that write any more.
+            ErasedFeedbackWrites.release(actions, workspaceId, List.of(feedbackId));
+            return;
+        }
         var children = copies.lockByFeedbackId(workspaceId, feedbackId);
         if (reason == ActionStopReason.SUPERSEDED) {
             if (row.get().getState() == FeedbackState.READY) {

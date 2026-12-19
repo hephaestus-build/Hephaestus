@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
@@ -9,8 +10,11 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.FeedbackRetentionProperties;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.connections.egress.SilentModeQuery;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyReadRequest;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyReadback;
@@ -23,9 +27,12 @@ import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackDecisionAction;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackDecisionInput;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackRepairStatus;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendAction;
+import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendState;
+import de.tum.cit.aet.hephaestus.mentor.adapter.PracticesPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackOwnCopyEditor;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackReadbackMeters;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackSendService;
+import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackSendTransactions;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackTargetResolver;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.PostedCopyCorrector;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCompositionTrace;
@@ -35,9 +42,12 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackRepair;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.mentor.spi.OnWorkFeedback;
 import de.tum.cit.aet.hephaestus.mentor.spi.PreparedPackage;
+import de.tum.cit.aet.hephaestus.reviews.result.ResultRetentionService;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -73,6 +83,15 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
 
     @Autowired
     FeedbackRetentionProperties retention;
+
+    @Autowired
+    ResultRetentionService retentionService;
+
+    @Autowired
+    FeedbackCopyCleanupCustody custody;
+
+    @Autowired
+    PracticesPersonDataCatalog personData;
 
     private boolean readbackUnavailable;
     private boolean movedByProvider;
@@ -506,6 +525,133 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
         if (applied) assertThat(copy.getExternalRef()).isEqualTo(originalRef);
         assertThat(provider.summaryCreates).isEqualTo(1);
         assertThat(provider.updates).isEqualTo(1);
+    }
+
+    /**
+     * #6504: the provider applied the edit or not, and no read can prove it. The copy names its comment, so the
+     * erasure asks for the removal of that comment, also after the edited feedback is gone.
+     */
+    @ParameterizedTest(name = "the provider applied the edit: {0}")
+    @ValueSource(booleans = {false, true})
+    void shouldNotHoldAnErasureForAnEditThatNoReadCanProve(boolean applied) {
+        prepare(false);
+        var transport = transport(false);
+        transport.sender().send(workspace.getId(), feedbackId);
+        String comment = Objects.requireNonNull(children().getFirst().getExternalUrl());
+        UUID revision = leaveAnEditUnproven(transport, applied);
+
+        assertThatCode(() -> custody.requireAcknowledged(workspace.getId(), List.of(feedbackId, revision)))
+                .doesNotThrowAnyException();
+        assertThat(feedback.expiredIds(workspace.getId(), tomorrow(), 100))
+                .as("retention reads the same rule")
+                .contains(feedbackId, revision);
+        assertThat(commentsToRemove()).as("the comment of both feedback, once").containsExactly(comment);
+
+        jdbc.update("DELETE FROM feedback WHERE workspace_id = ? AND id = ?", workspace.getId(), feedbackId);
+
+        assertThat(commentsToRemove())
+                .as("the edit names the comment without the edited feedback")
+                .containsExactly(comment);
+    }
+
+    @Test
+    void shouldReleaseTheWorkWhenRetentionDeletesAnEditThatNoReadCanProve() {
+        prepare(false);
+        var transport = transport(false);
+        transport.sender().send(workspace.getId(), feedbackId);
+        UUID revision = leaveAnEditUnproven(transport, false);
+        assertThat(resolutionOfTheNewestSend(revision)).isNull();
+
+        retentionService.purgeWorkspace(workspace.getId(), tomorrow());
+
+        assertThat(feedback.findById(revision)).isEmpty();
+        assertThat(resolutionOfTheNewestSend(revision)).isEqualTo("ERASED");
+    }
+
+    /** The attempt of the edit stops after its write started. The feedback is deleted before the action ends. */
+    @Test
+    void shouldReleaseTheWorkWhenTheFeedbackOfARunningEditIsDeleted() {
+        prepare(false);
+        transport(false).sender().send(workspace.getId(), feedbackId);
+        var posted = children().getFirst();
+        UUID revision = edit("cut-attempt");
+        var owner = claimSend(revision);
+        UUID copy = copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspace.getId(), revision)
+                .getFirst()
+                .getId();
+        var comment = new FeedbackSendTransactions.EditedComment(
+                Objects.requireNonNull(posted.getExternalRef()), posted.getExternalUrl());
+        assertThat(owner.fence()
+                        .beginWrite(() -> transactions.fenceEdit(workspace.getId(), revision, owner, copy, comment)))
+                .isTrue();
+
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            custody.release(workspace.getId(), List.of(revision));
+            feedback.deleteByWorkspaceIdAndIds(workspace.getId(), new UUID[] {revision});
+        });
+        assertThat(resolutionOfTheNewestSend(revision))
+                .as("the action still runs, so it has no uncertain write yet")
+                .isNull();
+        jdbc.update("UPDATE agent_action SET attempts = max_attempts WHERE id = ?", owner.id());
+        ActionTestSupport.record(context, owner, new ActionResult.Reread(Duration.ofSeconds(30)));
+
+        assertThat(resolutionOfTheNewestSend(revision)).isEqualTo("ERASED");
+    }
+
+    private UUID edit(String key) {
+        return repairs.prepare(changed("Cover the exception path."), feedbackId, key)
+                .pieces()
+                .getFirst()
+                .feedbackId();
+    }
+
+    /** Ends the send of an edit whose response was lost and that no later read confirms. */
+    private UUID leaveAnEditUnproven(Transport transport, boolean applied) {
+        UUID revision = edit("never-proven");
+        provider.updateFailure = applied ? Failure.AFTER_CREATE : Failure.BEFORE_CREATE;
+        transport.sender().send(workspace.getId(), revision);
+        provider.updateFailure = Failure.NONE;
+        // Without an answer, not even the new words on the comment prove the edit.
+        readbackUnavailable = applied;
+        for (int read = 0;
+                read < 50 && sends.findById(revision).orElseThrow().getState() != FeedbackSendState.DONE;
+                read++) {
+            ActionTestSupport.due(jdbc, executionLane(revision));
+            transport.sender().send(workspace.getId(), revision);
+        }
+        assertThat(sends.findById(revision).orElseThrow().getState()).isEqualTo(FeedbackSendState.DONE);
+        assertThat(copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspace.getId(), revision))
+                .singleElement()
+                .satisfies(copy -> {
+                    assertThat(copy.getState()).isEqualTo(FeedbackCopyState.WRITE_STARTED);
+                    assertThat(copy.getExternalRef()).isNull();
+                });
+        return revision;
+    }
+
+    private static Instant tomorrow() {
+        return Instant.now().plus(Duration.ofDays(1));
+    }
+
+    private @Nullable String resolutionOfTheNewestSend(UUID id) {
+        return jdbc.queryForObject(
+                "SELECT uncertainty_resolution FROM agent_action WHERE workspace_id = ?"
+                        + " AND starts_with(idempotency_key, ?) ORDER BY created_at DESC, id DESC LIMIT 1",
+                String.class,
+                workspace.getId(),
+                "feedback:" + id + ":");
+    }
+
+    /** What the developer's erasure asks an administrator to remove from the work. */
+    private List<String> commentsToRemove() {
+        var developer = new PersonScope(developerId, List.of(), List.of());
+        var store = personData.contributors().stream()
+                .filter(contributor -> contributor.store().equals("feedback_copy"))
+                .findFirst()
+                .orElseThrow();
+        return store.externalDeliveries(store.select(developer)).stream()
+                .map(PersonDataContributor.ExternalDelivery::locator)
+                .toList();
     }
 
     @Test

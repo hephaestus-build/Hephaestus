@@ -125,6 +125,15 @@ public class AgentActions {
         return uncertainty.resolveUncertainty(workspaceId, id, resolution);
     }
 
+    /**
+     * Ends the hold of every unresolved write whose idempotency key starts with one of these prefixes. The caller
+     * deletes their owners in the same transaction, so no later check can prove these writes.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public int resolveErased(long workspaceId, Collection<String> prefixes) {
+        return uncertainty.resolveErased(workspaceId, prefixes);
+    }
+
     public record RestoreCopy(
             String idempotencyKey,
             ActionState state,

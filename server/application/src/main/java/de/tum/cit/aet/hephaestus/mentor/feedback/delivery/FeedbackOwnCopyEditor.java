@@ -107,7 +107,8 @@ public class FeedbackOwnCopyEditor {
                 transactions.withholdCopies(workspace, feedbackId, owner, List.of(copy.getId()), reason);
                 continue;
             }
-            if (!writes.begin(() -> transactions.fence(workspace, feedbackId, owner, List.of(copy.getId()), List.of())))
+            var comment = new FeedbackSendTransactions.EditedComment(prior.nativeRef(), prior.url());
+            if (!writes.begin(() -> transactions.fenceEdit(workspace, feedbackId, owner, copy.getId(), comment)))
                 continue;
             var update = update(attempt, target, copy, prior);
             if (!copy.getId().equals(update.copyId())

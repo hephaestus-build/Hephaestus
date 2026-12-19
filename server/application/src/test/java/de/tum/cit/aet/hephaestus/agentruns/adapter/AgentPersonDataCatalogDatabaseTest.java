@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.spi.ReviewJobCancellation;
+import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
 import de.tum.cit.aet.hephaestus.mentor.adapter.PersonBindings;
 import de.tum.cit.aet.hephaestus.mentor.adapter.PracticesPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.mentor.advice.AdviceRedaction;
@@ -96,6 +97,7 @@ class AgentPersonDataCatalogDatabaseTest {
                 mock(ScanReportService.class),
                 mock(AdviceRedaction.class),
                 mock(FeedbackResultErasure.class),
+                mock(AgentActions.class),
                 new StaticListableBeanFactory().getBeanProvider(SlackReplyDeletion.class),
                 mock(ConversationContextLocks.class));
         var stores = new ArrayList<PersonDataContributor>(runtime.contributors());

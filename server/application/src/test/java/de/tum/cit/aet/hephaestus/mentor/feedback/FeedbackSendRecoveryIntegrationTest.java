@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionBacklogSampler;
@@ -29,6 +30,7 @@ import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackTarget;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackDraft;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics;
+import de.tum.cit.aet.hephaestus.reviews.adapter.PracticesScmMirrorErasureListener;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackResolution;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackUsefulness;
@@ -36,6 +38,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.LookupPresence;
+import de.tum.cit.aet.hephaestus.workspaces.event.ScmMirrorErasedEvent;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.sql.Timestamp;
@@ -49,12 +52,19 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
 class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegrationTest {
     /** The work that {@code deliveryTargets} resolves this test's item to. */
     private static final String TARGET = "github:123#31";
+
+    @Autowired
+    private ConversationContextLocks contextLocks;
+
+    @Autowired
+    private PracticesScmMirrorErasureListener mirrorErasure;
 
     @Test
     void shouldSettleTheUncertainWriteBeforeItsOwnWithdrawalRuns() {
@@ -314,6 +324,47 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
 
         assertThat(resolution(uncertain)).isEqualTo("FOUND");
         assertThat(blockedLanes()).isZero();
+    }
+
+    /**
+     * #6460: the recheck found the note, and its process stopped before it settled the earlier write. An erasure that
+     * keeps the developer's account then deletes the feedback.
+     */
+    @Test
+    void shouldReleaseTheWorkWhenAnErasureDeletesTheFeedbackBeforeItsRecheckSettles() {
+        prepare(true);
+        long workspaceId = workspace.getId();
+        var uncertain = leaveNoteUncertain();
+        store.recheck(workspaceId, feedbackId, developerId);
+        var reconciling = claimSend(feedbackId);
+        UUID note = children().get(1).getId();
+        transactions.receipt(
+                workspaceId,
+                feedbackId,
+                reconciling,
+                List.of(new CopyReceipt(
+                        note,
+                        CopyDisposition.PRESERVED_EXISTING,
+                        note.toString(),
+                        "https://example.test/notes/" + note,
+                        true,
+                        null)));
+        var later = queueLaterWrite();
+        assertThat(blockedLanes()).isEqualTo(1);
+
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            contextLocks.exclude(List.of(workspaceId));
+            mirrorErasure.onScmMirrorErased(new ScmMirrorErasedEvent(workspaceId));
+        });
+
+        assertThat(feedback.findById(feedbackId)).isEmpty();
+        assertThat(resolution(uncertain)).isEqualTo("ERASED");
+        assertThat(blockedLanes()).isZero();
+        // The retry of the stopped recheck finds no feedback and ends.
+        expireClaim();
+        sender.send(workspaceId, feedbackId);
+        assertThat(ActionTestSupport.claimLane(jdbc, mapper, workLane(), context))
+                .hasValueSatisfying(attempt -> assertThat(attempt.id()).isEqualTo(later));
     }
 
     @ParameterizedTest(name = "provider answers: {0}")

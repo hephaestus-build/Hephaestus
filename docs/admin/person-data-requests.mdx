@@ -485,6 +485,13 @@ The erasure cannot tell whether the comment is on the work, so it waits for the 
 A copy of feedback of migrated history stops the erasure of every person who was active in its workspace, not only of its developer.
 Feedback retention and the workspace purge wait for the copy in the same way.
 
+A copy that edits an earlier comment of Hephaestus does not stop the erasure.
+The report lists that comment for you to delete on the work, because it can hold the earlier or the new text.
+
+An old edit can still wait, because no record names its comment.
+Such an edit started on release 1.0.0-rc.31 or earlier, and the feedback that it edited is gone.
+Report the ids from the refusal to the maintainers.
+
 The erasure is admitted and keeps its hold.
 This applies to an erasure that you start, to an account deletion, and to an erasure that recovery replays after a restore.
 The request stops with the failure code `EXTERNAL_COPIES_REQUIRE_REMOVAL`, and it does not start again by itself.
@@ -521,6 +528,7 @@ JOIN feedback f ON f.id = c.feedback_id AND f.workspace_id = c.workspace_id
 JOIN review v ON v.id = f.review_id AND v.workspace_id = f.workspace_id
 WHERE jsonb_exists(v.checks, 'MIGRATION')
   AND c.posted_at IS NULL
+  AND c.edited_ref IS NULL
   AND (c.write_started_at IS NOT NULL OR c.state = 'WRITE_STARTED')
   AND NOT (c.state IN ('FAILED', 'WITHHELD') AND c.readback IS NOT DISTINCT FROM 'ABSENT')
   AND NOT (c.kind = 'CHAT_TURN' AND c.last_error IS NOT NULL)

@@ -1279,6 +1279,8 @@ Before the write, `EDIT_FEEDBACK` checks the original marker and the state of th
 GitHub and GitLab keep the comment ID and its replies.
 The editor reads back the new revision marker before it records delivery.
 If the provider cannot confirm the edit, the send records the uncertainty and reads again without another write.
+From the start of the write, the copy names the comment that it edits.
+So an edit that no read can prove holds no erasure, retention or workspace purge: the comment is known, whichever text it has.
 
 The public history of the work is the developer's delivered copies on the work of the same item, from other reviews.
 Its query selects only those rows, before it applies the limit.

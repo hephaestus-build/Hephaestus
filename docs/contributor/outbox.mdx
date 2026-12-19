@@ -75,6 +75,7 @@ The trigger `guard_agent_action` refuses every transition that `ActionState` doe
 
 An ended action keeps no payload.
 An uncertain write on the work can record its resolution once. Its original outcome stays in the row.
+Each path that deletes feedback and keeps its actions records `ERASED` in the same transaction, because no later check can prove the write.
 Every ended action has a `stop_reason`.
 
 ## The lease and the fence
