@@ -353,17 +353,27 @@ void test("the brief of a session without read tools says that it is all there i
 	const TREE = "scm.repository.tree";
 	const captured = scope(new Set([CORE, DIFF]), new Set([CORE, DIFF, TREE]));
 	const withTools = buildBrief(root, paths, captured);
-	const alone = buildBrief(root, paths, { ...captured, briefOnly: true });
+	const alone = buildBrief(root, paths, { ...captured, briefOnly: { partialKinds: new Set() } });
 
 	assert.match(withTools.text, /always readable through Git/u);
 	assert.match(
 		alone.text,
-		/holds every captured source of this practice whole, and nothing else is open to you/u,
+		/Every captured file of this practice is shown whole, and nothing else is open to you\./u,
 	);
+	assert.doesNotMatch(alone.text, /captured only in part/u);
 	assert.doesNotMatch(alone.text, /\bGit\b|readable|reading them again|checkout/u);
 	// Both sessions see the same files, under the same limits.
 	assert.deepEqual(alone.sources, withTools.sources);
 	assert.ok(alone.text.includes("```diff\ndiff --git a/a.ts b/a.ts"));
+
+	const inPart = buildBrief(root, paths, {
+		...captured,
+		briefOnly: { partialKinds: new Set([CORE, "scm.linked-work-items"]) },
+	});
+	assert.match(inPart.text, /- `scm\.pull-request\.core` \(captured only in part\): `context\//u);
+	assert.match(inPart.text, /never say that something is absent from it/u);
+	// The practice does not declare this one, so its brief does not speak of it.
+	assert.doesNotMatch(inPart.text, /linked-work-items/u);
 });
 
 void test("a file that the brief leaves out is named as unknown to a session without read tools", (t) => {
@@ -372,7 +382,10 @@ void test("a file that the brief leaves out is named as unknown to a session wit
 		"work/change/files.json": "x".repeat(500),
 	});
 	t.after(() => rmSync(root, { recursive: true, force: true }));
-	const declared = { ...scope(new Set([CORE, DIFF])), briefOnly: true } as const;
+	const declared = {
+		...scope(new Set([CORE, DIFF])),
+		briefOnly: { partialKinds: new Set<string>() },
+	};
 	const { text } = buildBrief(root, paths, declared, {
 		filePerChars: 200,
 		diffChars: 200,
@@ -382,7 +395,7 @@ void test("a file that the brief leaves out is named as unknown to a session wit
 		text,
 		/### Too large to show here\nYou cannot open them\.[^\n]*\n- `work\/change\/files\.json` \(1 KB\)/u,
 	);
-	assert.doesNotMatch(text, /`read`|EOF|holds every captured source of this practice whole/u);
+	assert.doesNotMatch(text, /`read`|EOF|Every captured file of this practice is shown whole/u);
 
 	const { text: index } = buildBrief(root, paths, declared, {
 		filePerChars: 10,

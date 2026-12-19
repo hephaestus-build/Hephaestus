@@ -190,8 +190,12 @@ Its system prompt is `QUESTION_PROMPT`, which names only `answer_question` and t
 When you change a rule for every review in `pi-orchestrator.md`, decide whether `QUESTION_PROMPT` needs it too.
 
 The brief of such a session says that nothing else is open to the model.
-It says that it holds every captured source of the practice whole, unless a size limit left a file out.
+It says that every captured file of the practice is shown whole, unless a size limit left a file out.
 Then it names that file as too large to show.
+It also names each source that was captured only in part.
+The prompt forbids a claim that something is absent from such a source.
+
+A correction in such a session names no read or search tool.
 
 `pi-question-review.ts` holds the loop and the derivation. The runner injects the model call and the check.
 

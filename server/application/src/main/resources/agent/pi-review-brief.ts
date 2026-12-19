@@ -39,8 +39,11 @@ export interface BriefScope {
 	declared: ReadonlySet<string>;
 	fileKinds: ReadonlyMap<string, string>;
 	available: ReadonlySet<string>;
-	/** The session has no tool that reads, so the brief is all that it can see. */
-	briefOnly?: true;
+	/**
+	 * Set for a session that has no tool that reads, so the brief is all that it can see. `partialKinds` are the sources
+	 * that the capture marks as less than whole.
+	 */
+	briefOnly?: { partialKinds: ReadonlySet<string> };
 }
 
 interface Candidate {
@@ -283,7 +286,11 @@ export function buildBrief(
 				`### Not captured — do not look for these\nNothing is known about what they would hold. Never read one as empty: a fact that depends on one is a collection gap.\n${absent.join(", ")}`,
 			);
 		}
-		parts.push(scope.briefOnly ? briefOnlyIndex(scope, withheld.length === 0) : ownIndex);
+		parts.push(
+			scope.briefOnly
+				? briefOnlyIndex(scope, scope.briefOnly.partialKinds, withheld.length === 0)
+				: ownIndex,
+		);
 		const text = parts.join("\n\n");
 		const cacheBoundaries: number[] = [];
 		let end = parts[0]?.length ?? 0;
@@ -346,11 +353,7 @@ function sourceIndex(paths: BriefPaths, scope: BriefScope): string {
 		if (!scope.available.has(kind)) {
 			return `- \`${kind}\`: not captured`;
 		}
-		const files = [...scope.fileKinds]
-			.filter(([, owner]) => owner === kind)
-			.map(([file]) => `\`${file}\``)
-			.toSorted();
-		return `- \`${kind}\`: ${files.length === 0 ? "captured, with no file" : files.join(", ")}`;
+		return `- \`${kind}\`: ${filesOf(scope, kind)}`;
 	});
 	const always = checkout
 		? "The change and the checkout are always readable through Git."
@@ -358,19 +361,38 @@ function sourceIndex(paths: BriefPaths, scope: BriefScope): string {
 	return `### The sources of this practice\nRead only these. ${always}\n${lines.join("\n")}`;
 }
 
-/** The same index for a session without read tools: what the brief holds, and that nothing else is open. */
-function briefOnlyIndex(scope: BriefScope, allShown: boolean): string {
+/**
+ * The index for a session without read tools: what the brief shows, and that nothing else is open. It names each source
+ * that the capture holds only in part, because the shown files cannot tell that something is missing from the capture.
+ */
+function briefOnlyIndex(
+	scope: BriefScope,
+	partialKinds: ReadonlySet<string>,
+	allShown: boolean,
+): string {
 	const lines = [...scope.declared].toSorted().map((kind) => {
 		if (!scope.available.has(kind)) {
 			return `- \`${kind}\`: not captured`;
 		}
-		return kind === TREE_SOURCE ? `- \`${kind}\`: not in this brief` : `- \`${kind}\``;
+		const part = partialKinds.has(kind) ? " (captured only in part)" : "";
+		const shown = kind === DIFF_SOURCE ? `\`${CHANGE_ROOT}/\`` : filesOf(scope, kind);
+		return `- \`${kind}\`${part}: ${shown}`;
 	});
-	const holds =
-		allShown && !scope.declared.has(TREE_SOURCE)
-			? "This brief holds every captured source of this practice whole, and nothing else is open to you."
-			: "Nothing but this brief is open to you.";
-	return `### The sources of this practice\n${holds}\n${lines.join("\n")}`;
+	const files = allShown
+		? "Every captured file of this practice is shown whole, and nothing else is open to you."
+		: "Nothing but this brief is open to you.";
+	const partial = [...scope.declared].some((kind) => partialKinds.has(kind))
+		? " A source that was captured only in part can hold more than its files show: never say that something is absent from it."
+		: "";
+	return `### The sources of this practice\n${files}${partial}\n${lines.join("\n")}`;
+}
+
+function filesOf(scope: BriefScope, kind: string): string {
+	const files = [...scope.fileKinds]
+		.filter(([, owner]) => owner === kind)
+		.map(([file]) => `\`${file}\``)
+		.toSorted();
+	return files.length === 0 ? "captured, with no file" : files.join(", ");
 }
 
 /** A fence inside the content would end the block early; a longer fence cannot be closed by it. */

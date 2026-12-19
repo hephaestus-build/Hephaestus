@@ -61,10 +61,26 @@ async function reviewByQuestions(
 	answers: readonly object[] = ANSWERS,
 	environment: Record<string, string> = {},
 	readsSources?: string[],
+	partial?: string,
 ) {
 	const cwd = realpathSync(mkdtempSync(path.join(tmpdir(), "pi-question-sessions-")));
 	t.after(() => rmSync(cwd, { recursive: true, force: true }));
 	stagePractices(cwd, [{ slug: "test-practice", questions: QUESTIONS, readsSources }]);
+	if (partial !== undefined) {
+		const manifest = readJsonFile(cwd, "evidence/manifest.json");
+		const sources = field(manifest, "sources");
+		assert.ok(Array.isArray(sources));
+		for (const source of sources.filter((entry) => field(entry, "kind") === partial)) {
+			Object.assign(source, {
+				state: {
+					availability: "AVAILABLE",
+					completeness: "PARTIAL",
+					limitations: ["NOT_CAPTURED"],
+				},
+			});
+		}
+		writeFileSync(path.join(cwd, "evidence/manifest.json"), JSON.stringify(manifest));
+	}
 	// The provider forces the tool that a session must call, as a deployment with forced tool choice does.
 	writeFileSync(
 		path.join(cwd, "pi-provider.json"),
@@ -143,9 +159,24 @@ void test("a practice with questions asks each in one forced answer call and sta
 	assert.deepEqual(capturedLines(cwd, "admission"), [1], exit.stderr);
 });
 
-/** The tools of a session that judges a whole practice. A question session offers none of them. */
+/** A last answer whose quote is not on the line it cites, as the runtime's own check reads it. */
+const UNCHECKED_NO = {
+	answer: "no",
+	summary: "The title names no ticket.",
+	citations: [cite("Remove logout")],
+	nextStep: "Name the ticket in the title.",
+	prerequisite: null,
+};
+
+const asked = (cwd: string) =>
+	capturedLines(cwd, "model-requests").map((call) => [
+		field(call, "question"),
+		field(call, "correction"),
+	]);
+
+/** The tools of a session that judges a whole practice, also as a call. A question session offers none of them. */
 const OTHER_TOOL =
-	/`(?:read|grep|find|ls|bash|codemode)`|\btools\.\w+\(|\b(?:bash|codemode|submit_result|upsert_problem|remove_problem|read_problem)\b/u;
+	/`(?:read|grep|find|ls|bash|codemode)`|\b(?:read|grep|find|ls)\(|\bgrep tool\b|\btools\.\w+\(|\b(?:bash|codemode|submit_result|upsert_problem|remove_problem|read_problem)\b/u;
 
 /** What tells a session that it can open something beside the brief: a file, the checkout or the change. */
 const OPEN_ELSEWHERE =
@@ -176,12 +207,104 @@ void test("a question session's brief is all that it can read, also when the rev
 		assert.doesNotMatch(turn, OPEN_ELSEWHERE);
 		assert.match(
 			turn,
-			/holds every captured source of this practice whole, and nothing else is open to you/u,
+			/Every captured file of this practice is shown whole, and nothing else is open to you\./u,
 		);
 		// The record that the answers cite is in the brief, under the path that they cite.
 		assert.ok(turn.includes("### `evidence/metadata.json`"));
+		assert.doesNotMatch(turn, /captured only in part|must have searched/u);
 	}
 });
+
+void test("a question session is told which source was captured only in part, and claims no absence from it", async (t) => {
+	const { cwd, exit } = await reviewByQuestions(t, ANSWERS, {}, undefined, "scm.pull-request.core");
+
+	const [call] = capturedLines(cwd, "model-requests");
+	const turn = String(field(call, "turn"));
+	assert.match(
+		turn,
+		/A source that was captured only in part can hold more than its files show: never say that something is absent from it\./u,
+		exit.stderr,
+	);
+	assert.match(
+		turn,
+		/- `scm\.pull-request\.core` \(captured only in part\): `evidence\/metadata\.json`/u,
+	);
+	assert.match(turn, /- `scm\.pull-request\.diff`: `work\/change\/`/u);
+	// The rule of the prompt names the same words as the brief.
+	assert.match(
+		String(field(call, "system")),
+		/captured only in part or too large to show\s+can hold more than you see: never say that something is absent from it/u,
+	);
+});
+
+/** The refusal that the second call of a question reads. */
+function correctionOf(cwd: string): string {
+	const call = capturedLines(cwd, "model-requests").find(
+		(entry) => field(entry, "correction") === true,
+	);
+	return String(field(call, "turn")).split("### Correction")[1] ?? "";
+}
+
+/** What a correction must not tell a session that can only answer. */
+const OTHER_WORK = /\bsubmit\b|\bsearch over\b|evidence\.search|COULD_NOT_DETERMINE|\bmanifest\b/u;
+
+for (const [what, citation] of [
+	["a record without its folder", { path: "metadata.json", startLine: 1, quote: "Add login" }],
+	["a record that does not exist", { path: "evidence/none.json", startLine: 1, quote: "Add" }],
+	["a line that does not hold the quote", cite("Remove logout")],
+	["a line past the end of the record", { ...cite("Add login"), startLine: 99, endLine: 98 }],
+	[
+		"a file of the checkout",
+		{ path: "repos/primary/src/Checked.java", startLine: 2, quote: "checked(token);" },
+	],
+	["a Git file", { path: "repos/primary/.git/HEAD", startLine: 1, quote: "ref" }],
+	["a changed line that differs", { path: "src/Auth.java", startLine: 10, quote: "secure();" }],
+] as const) {
+	void test(`the correction of an answer that cites ${what} names no tool that the session lacks`, async (t) => {
+		const wrong = { ...UNCHECKED_NO, answer: "yes", nextStep: null, citations: [citation] };
+		const { cwd, exit } = await reviewByQuestions(t, [wrong, ...ANSWERS.slice(1)]);
+
+		assert.deepEqual(asked(cwd).slice(0, 2), [
+			["1", false],
+			["1", true],
+		]);
+		const correction = correctionOf(cwd);
+		assert.doesNotMatch(correction, OTHER_TOOL, exit.stderr);
+		assert.doesNotMatch(correction, OTHER_WORK);
+		assert.match(correction, /Answer it again from the brief alone\./u);
+	});
+}
+
+for (const reason of [
+	"met_on_incomplete_capture",
+	"absence_not_searched",
+	"absence_hits_unexplained",
+	"absence_unbounded",
+]) {
+	void test(`admission's ${reason} asks a question session only for what an answer can do`, async (t) => {
+		// The first answer holds, so the correction is still left when the no is kept.
+		const { cwd, exit } = await reviewByQuestions(
+			t,
+			[ANSWERS[1] ?? {}, ANSWERS[2] ?? {}, ANSWERS[2] ?? {}],
+			{ PI_HOST_CHECK_REFUSALS: JSON.stringify([{ reason, message: "The claim says too much." }]) },
+		);
+
+		assert.deepEqual(
+			asked(cwd),
+			[
+				["1", false],
+				["2", false],
+				["2", true],
+			],
+			exit.stderr,
+		);
+		const correction = correctionOf(cwd);
+		assert.match(correction, /The claim says too much\./u);
+		assert.match(correction, /answer open/u);
+		assert.doesNotMatch(correction, OTHER_TOOL);
+		assert.doesNotMatch(correction, OTHER_WORK);
+	});
+}
 
 /** What admission refuses of the kept result. Its message quotes the work, as a real refusal can. */
 const SOURCE_UNAVAILABLE = [
@@ -199,12 +322,6 @@ function execution(cwd: string) {
 	assert.ok(entry);
 	return { stopReason: entry.stopReason, error: entry.error };
 }
-
-const asked = (cwd: string) =>
-	capturedLines(cwd, "model-requests").map((call) => [
-		field(call, "question"),
-		field(call, "correction"),
-	]);
 
 void test("a refusal of admission after the correction is spent stages the draft for admission to withhold", async (t) => {
 	const { cwd, exit } = await reviewByQuestions(t, ANSWERS, {
@@ -230,15 +347,6 @@ void test("a refusal of admission after the correction is spent stages the draft
 	// Admission's refusal text stays with admission: nothing staged carries it.
 	assert.doesNotMatch(JSON.stringify(capturedLines(cwd, "staging")), /capture left out/u);
 });
-
-/** A last answer whose quote is not on the line it cites, as the runtime's own check reads it. */
-const UNCHECKED_NO = {
-	answer: "no",
-	summary: "The title names no ticket.",
-	citations: [cite("Remove logout")],
-	nextStep: "Name the ticket in the title.",
-	prerequisite: null,
-};
 
 void test("a last answer that fails the runtime's check twice stops the review with a fixed error", async (t) => {
 	const { cwd, exit } = await reviewByQuestions(t, [UNCHECKED_NO, UNCHECKED_NO]);
