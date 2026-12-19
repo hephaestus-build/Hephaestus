@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunRef;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.run.StaleRunException;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.ProvenanceDigest;
+import de.tum.cit.aet.hephaestus.core.TransactionCallbacks;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.agent.context.AttemptCopyReceipts;
 import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJob;
@@ -206,6 +207,7 @@ public class ResultAdmissionService {
         }
         if (open.ended()) {
             staging.sealEnded(identity, owned, digest, open.team());
+            logWithheld(owned);
             return new Sealed(owned, false);
         }
         if (!assignments.open(owned).isEmpty()) throw new AdmissionConflictException();
@@ -266,7 +268,29 @@ public class ResultAdmissionService {
         owned.setAdmissionDigest(digest);
         owned.setAdmissionAttempt(identity.attempt());
         staging.finishSeal(identity, owned, digest, staged, open.team());
+        logWithheld(owned);
         return new Sealed(owned, tookStaged);
+    }
+
+    /**
+     * Logs each practice that a seal withheld, by its slug and reason code, once the seal commits: a seal that rolls
+     * back withheld nothing. The record holds no result text, which can quote the reviewed work.
+     */
+    private static void logWithheld(ReviewJob sealed) {
+        JsonNode capture = sealed.getCapture();
+        if (capture == null) return;
+        JsonNode withheld = capture.path("withheld");
+        UUID reviewId = sealed.getReviewId();
+        UUID jobId = sealed.getId();
+        int attempt = sealed.getAttempt();
+        TransactionCallbacks.afterCommit(() -> withheld.forEach(entry -> log.atInfo()
+                .addKeyValue("event.name", "practice_review.result.withheld")
+                .addKeyValue("review.id", reviewId)
+                .addKeyValue("job.id", jobId)
+                .addKeyValue("job.attempt", attempt)
+                .addKeyValue("practice.slug", entry.path("practiceSlug").asString())
+                .addKeyValue("review.withheld.reason", entry.path("reason").asString())
+                .log("Admission withheld a practice result")));
     }
 
     /**

@@ -18,6 +18,10 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import de.tum.cit.aet.hephaestus.agentruns.context.HistoryCopies;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
@@ -114,6 +118,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -121,6 +126,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
+import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -929,6 +935,47 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
 
         assertThat(response.withheld())
                 .containsExactly(new AdmissionResponseDTO.Withheld("clear-names", "2", "quote_unverified"));
+    }
+
+    @Test
+    void shouldLogEachWithheldPracticeByItsSlugAndReasonCodeAndNoResultText() {
+        sealable();
+        when(output.seal(job, List.of()))
+                .thenReturn(new AdmissionReceipt(List.of(), List.of(new WithheldItem(31, 2, "quote_unverified"))));
+        Logger logger = (Logger) LoggerFactory.getLogger(ResultAdmissionService.class);
+        ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        logger.addAppender(appender);
+        try {
+            service.seal(identity(), sealRequest());
+        } finally {
+            logger.detachAppender(appender);
+        }
+
+        var withheld = appender.list.stream()
+                .map(event -> Map.entry(event, keyValues(event)))
+                .filter(event -> "practice_review.result.withheld"
+                        .equals(event.getValue().get("event.name")))
+                .toList();
+        assertThat(withheld).singleElement().satisfies(event -> {
+            assertThat(event.getKey().getLevel()).isEqualTo(Level.INFO);
+            assertThat(event.getKey().getFormattedMessage()).isEqualTo("Admission withheld a practice result");
+            assertThat(event.getValue())
+                    .containsOnly(
+                            Map.entry("event.name", "practice_review.result.withheld"),
+                            Map.entry("review.id", job.getReviewId()),
+                            Map.entry("job.id", job.getId()),
+                            Map.entry("job.attempt", 0),
+                            Map.entry("practice.slug", "clear-names"),
+                            Map.entry("review.withheld.reason", "quote_unverified"));
+        });
+    }
+
+    private static Map<String, Object> keyValues(ILoggingEvent event) {
+        var pairs = event.getKeyValuePairs();
+        return pairs == null
+                ? Map.of()
+                : pairs.stream().collect(Collectors.toMap(pair -> pair.key, pair -> pair.value));
     }
 
     @Test
