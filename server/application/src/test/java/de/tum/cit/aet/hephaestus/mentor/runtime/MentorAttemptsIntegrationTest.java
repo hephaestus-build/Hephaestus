@@ -1419,6 +1419,107 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
         assertThat(stopped + answered).isEqualTo(6);
     }
 
+    /**
+     * An edit and the holder's commit race: an answer that commits first stays, and the edit of a settled question
+     * changes nothing; an edit that commits first ends the holder as stale, and the next claim answers the edited text.
+     */
+    @Test
+    void shouldSettleOnceWhenAnEditAndAnAnswerRace() {
+        var answering = wiring(authorization, store(), List.of(messageRules(currentBasis(true))));
+        for (int race = 0; race < 6; race++) {
+            String message = message();
+            UUID request = ask(message);
+            AttemptLease lease = claimOne(WorkClass.INTERACTIVE);
+            prepare(lease);
+            observe(lease);
+            var barrier = new CyclicBarrier(2);
+
+            var commit = CompletableFuture.supplyAsync(() -> {
+                await(barrier);
+                return commit(answering, lease, personalAnswer());
+            });
+            var edit = CompletableFuture.runAsync(() -> {
+                await(barrier);
+                admit(IngressKind.MESSAGE_EDITED, "x" + message, message, "1700000000.000200");
+            });
+            CommitResult result = commit.join();
+            edit.join();
+
+            if (result.equals(
+                    new CommitResult.Settled(MentorAttempt.EndReason.ANSWERED, MentorRequest.State.ANSWERED))) {
+                assertThat(owner.queryForMap(
+                                "SELECT version, state, delivery_fence FROM mentor_request WHERE id = ?", request))
+                        .containsEntry("version", 1)
+                        .containsEntry("state", "ANSWERED")
+                        .containsEntry("delivery_fence", null);
+                assertThat(attempt(request)).containsEntry("end_reason", "ANSWERED");
+            } else {
+                assertEditWon(answering, request, lease);
+            }
+        }
+    }
+
+    /** The edit of the race above when it surely commits first: the holder of the old text settles nothing. */
+    @Test
+    void shouldAnswerOnlyTheEditedTextWhenTheEditCommitsBeforeTheAnswer() {
+        var answering = wiring(authorization, store(), List.of(messageRules(currentBasis(true))));
+        String message = message();
+        UUID request = ask(message);
+        AttemptLease lease = claimOne(WorkClass.INTERACTIVE);
+        prepare(lease);
+        observe(lease);
+        admit(IngressKind.MESSAGE_EDITED, "x" + message, message, "1700000000.000200");
+
+        assertThat(commit(answering, lease, personalAnswer()))
+                .isInstanceOfSatisfying(
+                        CommitResult.Settled.class,
+                        settled -> assertThat(settled.end()).isEqualTo(MentorAttempt.EndReason.VERSION_STALE));
+
+        assertEditWon(answering, request, lease);
+    }
+
+    private void assertEditWon(MentorAttempts answering, UUID request, AttemptLease stale) {
+        assertThat(attempt(request, 1)).containsEntry("state", "ENDED").containsEntry("end_reason", "VERSION_STALE");
+        assertThat(requestState(request)).isNotEqualTo("ANSWERED");
+        AttemptLease edited = claimOne(WorkClass.INTERACTIVE);
+        assertThat(edited.requestId()).isEqualTo(request);
+        assertThat(edited.requestVersion()).isEqualTo(2);
+        prepare(edited);
+        observe(edited);
+        assertThat(commit(answering, stale, personalAnswer()))
+                .as("the stale holder commits again")
+                .isInstanceOf(CommitResult.Lost.class);
+        assertThat(commit(answering, edited, personalAnswer()))
+                .isEqualTo(new CommitResult.Settled(MentorAttempt.EndReason.ANSWERED, MentorRequest.State.ANSWERED));
+    }
+
+    /** A second question is answered while the first one still runs, and the first one is answered after it. */
+    @Test
+    void shouldAnswerASecondQuestionWhileTheFirstStaysLeased() {
+        var answering = wiring(authorization, store(), List.of(messageRules(currentBasis(true))));
+        UUID first = ask(message());
+        AttemptLease running = claimOne(WorkClass.INTERACTIVE);
+        prepare(running);
+        observe(running);
+        UUID second = ask(message());
+
+        var leases = claim(WorkClass.INTERACTIVE, 2);
+        assertThat(leases).singleElement().extracting(AttemptLease::requestId).isEqualTo(second);
+        prepare(leases.getFirst());
+        observe(leases.getFirst());
+        assertThat(commit(answering, leases.getFirst(), personalAnswer()))
+                .isEqualTo(new CommitResult.Settled(MentorAttempt.EndReason.ANSWERED, MentorRequest.State.ANSWERED));
+
+        assertThat(requestState(second)).isEqualTo("ANSWERED");
+        assertThat(attempt(first))
+                .containsEntry("state", "LEASED")
+                .containsEntry("lease_token", running.leaseToken())
+                .containsEntry("end_reason", null);
+        assertThat(renew(running, LEASE)).isTrue();
+        assertThat(commit(answering, running, personalAnswer()))
+                .isEqualTo(new CommitResult.Settled(MentorAttempt.EndReason.ANSWERED, MentorRequest.State.ANSWERED));
+    }
+
     /** B1: the holder of an attempt whose request a Stop settled first is fenced, and its answer is not recorded. */
     @Test
     void shouldFenceTheHolderWhoseRequestWasStoppedBeforeItCommitted() {

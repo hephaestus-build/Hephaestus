@@ -1,8 +1,10 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.conversation;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.AdditionalAnswers.delegatesTo;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.verify;
@@ -70,6 +72,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.ScopeStamp;
 import de.tum.cit.aet.hephaestus.mentor.spi.Transport;
 import de.tum.cit.aet.hephaestus.mentor.spi.VerifiedActor;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
@@ -83,6 +86,7 @@ import java.io.IOException;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
@@ -91,12 +95,19 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import mockwebserver3.Dispatcher;
 import mockwebserver3.MockResponse;
 import mockwebserver3.MockWebServer;
 import mockwebserver3.RecordedRequest;
+import org.awaitility.Awaitility;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.ObjectProvider;
@@ -346,34 +357,15 @@ class MentorSlackPinnedRouteIntegrationTest extends BaseIntegrationTest {
     @ParameterizedTest
     @ValueSource(strings = {"unchanged", "reinstalled", "disconnected"})
     void shouldPostNothingAfterTheBindingGenerationAdvances(String change) throws IOException {
-        String suffix =
-                UUID.randomUUID().toString().replace("-", "").substring(0, 12).toUpperCase(Locale.ROOT);
-        String team = "T" + suffix;
-        String asker = "U" + suffix;
-        String dm = "D" + suffix;
-        Workspace workspace =
-                workspaceRepository.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("pin-" + UUID.randomUUID()));
-        long workspaceId = Objects.requireNonNull(workspace.getId());
-        long account = Objects.requireNonNull(
-                accounts.saveAndFlush(new Account("Slack asker")).getId());
-        link(account, asker, team);
-        memberships.createMembership(workspace, account, WorkspaceRole.MEMBER);
-        long connection = Objects.requireNonNull(connections
-                .saveAndFlush(new Connection(
-                        workspace,
-                        IntegrationKind.SLACK,
-                        null,
-                        new ConnectionConfig.SlackConfig(null, null, null, Set.of())))
-                .getId());
-        install(connection, team, account, "first-token-" + suffix);
-        var binding = new Binding(workspaceId, connection, team);
-        // The first question in the direct message opens the person's notice, which stands for its receipt.
-        ask(binding, asker, account, dm, "100.000001");
-        UUID request = ask(binding, asker, account, dm, "100.000002");
-        UUID action = Objects.requireNonNull(owner.queryForObject(
-                "SELECT action_id FROM mentor_effect WHERE request_id = ? AND kind = 'RECEIPT'", UUID.class, request));
-        // The receipt waits a few seconds for a fast answer; this one is due now.
-        owner.update("UPDATE agent_action SET next_attempt_at = clock_timestamp() WHERE id = ?", action);
+        DueReceipt receipt = dueReceipt();
+        String suffix = receipt.suffix();
+        String team = receipt.team();
+        String asker = receipt.asker();
+        String dm = receipt.dm();
+        long workspaceId = receipt.workspaceId();
+        long account = receipt.account();
+        long connection = receipt.connection();
+        UUID action = receipt.action();
         long generation = guardGeneration(connection);
 
         switch (change) {
@@ -397,15 +389,7 @@ class MentorSlackPinnedRouteIntegrationTest extends BaseIntegrationTest {
         }
 
         var posts = new CopyOnWriteArrayList<String>();
-        try (MockWebServer slackApi = slackApi(team, dm, asker, posts);
-                var slack = new SlackMessageService(
-                        new SlackCredentialProvider(connectionService, credentialReader),
-                        new SlackRateLimitTracker(new SimpleMeterRegistry()),
-                        new OutboundEgressGuard(() -> false, () -> false),
-                        new SlackMetrics(new SimpleMeterRegistry()),
-                        new SlackProperties(slackApi.url("/").toString()))) {
-            var _ = executor(slack, context.getBean(MentorEffectProofs.class)).runNow(action);
-        }
+        run(receipt, context.getBean(MentorEffectProofs.class), posts);
 
         switch (change) {
             case "unchanged" -> {
@@ -451,6 +435,193 @@ class MentorSlackPinnedRouteIntegrationTest extends BaseIntegrationTest {
         }
     }
 
+    /**
+     * The asker leaves the workspace on another connection after the send proved its authority and before its write
+     * marker (#4907). The leave holds the workspace guard first: the fence writes no marker and posts nothing. Once the
+     * leave commits, the next attempt reads the authority again and refuses.
+     */
+    @Test
+    void shouldWriteNoMarkerWhenTheAskerLeavesBeforeTheFence() throws Exception {
+        DueReceipt receipt = dueReceipt();
+        var posts = new CopyOnWriteArrayList<String>();
+        var leaving = new AtomicReference<HeldTransaction>();
+        var atTheFence = beforeTheFence(
+                () -> leaving.set(HeldTransaction.holdIn(
+                        new TransactionTemplate(transactions),
+                        jdbc,
+                        () -> memberships.leave(receipt.workspaceId(), receipt.account()))),
+                () -> {});
+
+        try {
+            run(receipt, atTheFence, posts);
+            assertThat(leaving.get()).as("the send reached its fence").isNotNull();
+            assertThat(posts).isEmpty();
+            assertThat(markerOf(receipt)).isNull();
+            assertThat(outcomeOf(receipt)).containsEntry("outcome", null);
+        } finally {
+            if (leaving.get() != null) leaving.get().commitAfter(CompletableFuture.completedFuture(null));
+        }
+
+        dueNow(receipt.action());
+        run(receipt, context.getBean(MentorEffectProofs.class), posts);
+
+        assertThat(posts).isEmpty();
+        assertThat(markerOf(receipt)).isNull();
+        assertThat(outcomeOf(receipt))
+                .containsEntry("outcome", "REFUSED")
+                .containsEntry("outcome_reason", ProofRefusal.AUTHORIZATION_CHANGED.name());
+    }
+
+    /** The other order: the fence holds the workspace guard, so the leave waits until the write marker commits. */
+    @Test
+    void shouldHoldALeaveUntilTheMarkerOfTheAdmittedSendCommits() throws Exception {
+        DueReceipt receipt = dueReceipt();
+        var posts = new CopyOnWriteArrayList<String>();
+        var leave = new AtomicReference<CompletableFuture<Void>>();
+        var markerWhenTheAskerLeft = new AtomicReference<@Nullable Object>();
+        var atTheFence = beforeTheFence(() -> {}, () -> {
+            int fence = Objects.requireNonNull(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class));
+            leave.set(CompletableFuture.runAsync(() -> {
+                memberships.leave(receipt.workspaceId(), receipt.account());
+                markerWhenTheAskerLeft.set(markerOf(receipt));
+            }));
+            // Awaitility asks on its own thread, so on another connection than the fence's.
+            Awaitility.await()
+                    .atMost(Duration.ofSeconds(20))
+                    .until(() -> Boolean.TRUE.equals(owner.queryForObject(
+                            "SELECT EXISTS (SELECT FROM pg_stat_activity WHERE ? = ANY(pg_blocking_pids(pid)))",
+                            Boolean.class,
+                            fence)));
+            assertThat(leave.get()).as("the leave waits for the fence").isNotDone();
+        });
+
+        run(receipt, atTheFence, posts);
+        leave.get().get(20, TimeUnit.SECONDS);
+
+        assertThat(markerWhenTheAskerLeft.get()).isNotNull();
+        assertThat(posts).hasSize(1);
+        assertThat(outcomeOf(receipt)).containsEntry("outcome", "DELIVERED");
+    }
+
+    /**
+     * The person was a full member when intake admitted the question, but Slack no longer shows that only they read the
+     * direct message (#4906): nothing is posted, and the effect says that the readers are unproven.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"guest", "member of another organization", "shared direct message"})
+    void shouldPostNothingWhenSlackDoesNotProveTheReader(String reader) throws IOException {
+        DueReceipt receipt = dueReceipt();
+        var posts = new CopyOnWriteArrayList<String>();
+
+        run(receipt, context.getBean(MentorEffectProofs.class), reader, posts);
+
+        assertThat(posts).isEmpty();
+        assertThat(markerOf(receipt)).isNull();
+        assertThat(outcomeOf(receipt))
+                .containsEntry("outcome", "REFUSED")
+                .containsEntry("outcome_reason", ProofRefusal.READERS_UNPROVEN.name());
+    }
+
+    /** The asker's queued receipt, due now, on the Slack connection that the product's OAuth completion installed. */
+    private record DueReceipt(
+            String suffix,
+            String team,
+            String asker,
+            String dm,
+            long workspaceId,
+            long account,
+            long connection,
+            UUID action) {}
+
+    private DueReceipt dueReceipt() {
+        String suffix =
+                UUID.randomUUID().toString().replace("-", "").substring(0, 12).toUpperCase(Locale.ROOT);
+        String team = "T" + suffix;
+        String asker = "U" + suffix;
+        String dm = "D" + suffix;
+        Workspace workspace =
+                workspaceRepository.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("pin-" + UUID.randomUUID()));
+        long workspaceId = Objects.requireNonNull(workspace.getId());
+        long account = Objects.requireNonNull(
+                accounts.saveAndFlush(new Account("Slack asker")).getId());
+        link(account, asker, team);
+        memberships.createMembership(workspace, account, WorkspaceRole.MEMBER);
+        long connection = Objects.requireNonNull(connections
+                .saveAndFlush(new Connection(
+                        workspace,
+                        IntegrationKind.SLACK,
+                        null,
+                        new ConnectionConfig.SlackConfig(null, null, null, Set.of())))
+                .getId());
+        install(connection, team, account, "first-token-" + suffix);
+        var binding = new Binding(workspaceId, connection, team);
+        // The first question in the direct message opens the person's notice, which stands for its receipt.
+        ask(binding, asker, account, dm, "100.000001");
+        UUID request = ask(binding, asker, account, dm, "100.000002");
+        UUID action = Objects.requireNonNull(owner.queryForObject(
+                "SELECT action_id FROM mentor_effect WHERE request_id = ? AND kind = 'RECEIPT'", UUID.class, request));
+        // The receipt waits a few seconds for a fast answer; this one is due now.
+        dueNow(action);
+        return new DueReceipt(suffix, team, asker, dm, workspaceId, account, connection, action);
+    }
+
+    private void dueNow(UUID action) {
+        owner.update("UPDATE agent_action SET next_attempt_at = clock_timestamp() WHERE id = ?", action);
+    }
+
+    /** One attempt of the receipt's action against a Slack stand-in that records each post. */
+    private void run(DueReceipt receipt, MentorEffectProof proof, List<String> posts) throws IOException {
+        run(receipt, proof, "full member", posts);
+    }
+
+    private void run(DueReceipt receipt, MentorEffectProof proof, String reader, List<String> posts)
+            throws IOException {
+        try (MockWebServer slackApi = slackApi(receipt.team(), receipt.dm(), receipt.asker(), reader, posts);
+                var slack = new SlackMessageService(
+                        new SlackCredentialProvider(connectionService, credentialReader),
+                        new SlackRateLimitTracker(new SimpleMeterRegistry()),
+                        new OutboundEgressGuard(() -> false, () -> false),
+                        new SlackMetrics(new SimpleMeterRegistry()),
+                        new SlackProperties(slackApi.url("/").toString()))) {
+            var _ = executor(slack, proof).runNow(receipt.action());
+        }
+    }
+
+    /**
+     * The server's own proof, with {@code before} and {@code after} around the check that the write fence makes. The
+     * first check of an attempt runs before the render, the second one in the transaction of the write marker.
+     */
+    private MentorEffectProof beforeTheFence(ThrowingRunnable before, ThrowingRunnable after) {
+        MentorEffectProof server = context.getBean(MentorEffectProofs.class);
+        MentorEffectProof proof = mock(MentorEffectProof.class, delegatesTo(server));
+        var checks = new AtomicInteger();
+        doAnswer(call -> {
+                    boolean fence = checks.incrementAndGet() == 2;
+                    if (fence) before.run();
+                    Proof checked = server.check(call.getArgument(0), call.getArgument(1));
+                    if (fence) after.run();
+                    return checked;
+                })
+                .when(proof)
+                .check(any(), any());
+        return proof;
+    }
+
+    @FunctionalInterface
+    private interface ThrowingRunnable {
+        void run() throws Exception;
+    }
+
+    private @Nullable Object markerOf(DueReceipt receipt) {
+        return owner.queryForMap("SELECT write_started_at FROM agent_action WHERE id = ?", receipt.action())
+                .get("write_started_at");
+    }
+
+    private Map<String, @Nullable Object> outcomeOf(DueReceipt receipt) {
+        return owner.queryForMap(
+                "SELECT outcome, outcome_reason FROM mentor_effect WHERE action_id = ?", receipt.action());
+    }
+
     private Connection slackConnection(Workspace workspace, String team, String token) {
         var connection = new Connection(
                 workspace,
@@ -468,6 +639,15 @@ class MentorSlackPinnedRouteIntegrationTest extends BaseIntegrationTest {
 
     /** A direct message that holds the asker's questions in its thread, and records each post with its token. */
     private static MockWebServer slackApi(String team, String dm, String asker, List<String> posts) throws IOException {
+        return slackApi(team, dm, asker, "full member", posts);
+    }
+
+    /** As above, where Slack shows the reader as {@code reader}. */
+    private static MockWebServer slackApi(String team, String dm, String asker, String reader, List<String> posts)
+            throws IOException {
+        String readerTeam = reader.equals("member of another organization") ? "E" + team : team;
+        boolean guest = reader.equals("guest");
+        boolean shared = reader.equals("shared direct message");
         var server = new MockWebServer();
         server.setDispatcher(new Dispatcher() {
             @Override
@@ -476,12 +656,12 @@ class MentorSlackPinnedRouteIntegrationTest extends BaseIntegrationTest {
                 return switch (request.getUrl().encodedPath()) {
                     case "/api/auth.test" -> json("{\"ok\":true,\"team_id\":\"" + team + "\"}");
                     case "/api/users.info" -> json("""
-                                {"ok":true,"user":{"id":"%s","team_id":"%s","deleted":false,"is_restricted":false,
+                                {"ok":true,"user":{"id":"%s","team_id":"%s","deleted":false,"is_restricted":%s,
                                 "is_ultra_restricted":false,"is_bot":false,"is_app_user":false}}
-                                """.formatted(asker, team));
-                    case "/api/conversations.info" ->
-                        json("{\"ok\":true,\"channel\":{\"id\":\"%s\",\"is_im\":true,\"user\":\"%s\"}}"
-                                .formatted(dm, asker));
+                                """.formatted(asker, readerTeam, guest));
+                    case "/api/conversations.info" -> json("""
+                                {"ok":true,"channel":{"id":"%s","is_im":true,"is_ext_shared":%s,"user":"%s"}}
+                                """.formatted(dm, shared, asker));
                     case "/api/conversations.replies" -> json("""
                             {"ok":true,"has_more":false,
                             "messages":[{"ts":"100.000001","user":"%1$s","thread_ts":"90.000001"},

@@ -1011,6 +1011,21 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
                 .isEqualTo(ConversationEntry.Vote.NOT_HELPFUL);
     }
 
+    /** Slack sends a press again when it gets no answer in time. */
+    @Test
+    void shouldKeepOneVoteWhenSlackSendsTheSamePressTwice() {
+        service.handleDm(TEAM, CHANNEL, SLACK_USER, "How is my review practice?", "100.1", "100.1");
+        ConversationEntry answer = answerPostedAt("100.2");
+        long entries = entryRepository.count();
+
+        for (int sent = 0; sent < 2; sent++) {
+            service.handleFeedback(TEAM, CHANNEL, SLACK_USER, "HELPFUL:" + answer.getId());
+            assertThat(entryRepository.findById(answer.getId()).orElseThrow().getVote())
+                    .isEqualTo(ConversationEntry.Vote.HELPFUL);
+        }
+        assertThat(entryRepository.count()).isEqualTo(entries);
+    }
+
     @Test
     void shouldIgnoreTheVoteWhenAnotherSlackMemberPressesTheButton() {
         service.handleDm(TEAM, CHANNEL, SLACK_USER, "How is my review practice?", "100.1", "100.1");
