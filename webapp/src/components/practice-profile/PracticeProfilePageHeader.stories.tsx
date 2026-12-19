@@ -79,7 +79,7 @@ export const NothingReviewedYet = meta.story({
 		counts: { STRENGTH: 0, MIXED: 0, DEVELOPING: 0, NO_OPPORTUNITY: 0, NOT_OBSERVED: 16 },
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("No review yet")).toBeVisible();
+		await expect(canvas.getByText("No review recorded yet")).toBeVisible();
 		await expect(canvas.queryByRole("link", { name: /review/iu })).toBeNull();
 		await expect(
 			within(canvas.getByRole("list", { name: LEGEND }))
@@ -149,7 +149,7 @@ export const LatestReviewFailed = meta.story({
 	},
 });
 
-/** A workspace with no practices: the chip says no review has run, and the card has nothing to count. */
+/** A workspace with no practices: the chip shows no recorded review, and the card has nothing to count. */
 export const Empty = meta.story({
 	args: {
 		latestReview: undefined,
@@ -158,7 +158,7 @@ export const Empty = meta.story({
 		groupCount: 0,
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("No review yet")).toBeVisible();
+		await expect(canvas.getByText("No review recorded yet")).toBeVisible();
 		await expect(canvas.getByText("No practices set up yet")).toBeVisible();
 		await expect(canvas.queryByRole("list", { name: LEGEND })).toBeNull();
 		await expect(canvas.getByRole("link", { name: "See all practice groups" })).toBeVisible();
@@ -222,7 +222,7 @@ export const FirstReviewRunning = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Review running")).toBeVisible();
 		await expect(canvas.queryByRole("link", { name: /Review running/u })).toBeNull();
-		await expect(canvas.queryByText("No review yet")).toBeNull();
+		await expect(canvas.queryByText("No review recorded yet")).toBeNull();
 	},
 });
 
