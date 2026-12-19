@@ -44,16 +44,16 @@ const choices = [
 		key: "workspaceAlerts",
 		label: "Workspace connection alerts",
 		confirm:
-			"Turns emails about lost and recovered workspace connections on or off for your account.",
+			"Turns emails about workspace connections that need attention or recover on or off for your account.",
 		description:
-			"Get an email when Slack access is revoked or GitHub access is suspended in a workspace you administer, and when access recovers.",
+			"Get an email when a connection in a workspace you administer needs attention, such as a refused or expiring token, and when it recovers. These emails are on by default.",
 	},
 	{
 		key: "productFeedback",
 		label: "New product feedback",
 		confirm: "Turns emails about new product feedback on or off for your account.",
 		description:
-			"Get an email when new product feedback arrives. Review it in the private instance-admin inbox.",
+			"Get an email when new product feedback arrives. Review it in the private instance-admin inbox. These emails are off by default.",
 	},
 ] as const;
 
@@ -111,7 +111,7 @@ export function EmailPreferencesSection({ state, isAppAdmin }: EmailPreferencesS
 				<p className="text-sm text-muted-foreground">
 					{optOutOnly
 						? "You can turn off your existing email subscriptions below."
-						: "Updates on your own product feedback are on by default. Other optional emails are off until you choose to receive them. You can turn each kind off at any time. Essential account emails, such as account-deletion confirmations, are separate."}
+						: "You can turn each kind off at any time. Essential account emails, such as account-deletion confirmations, are separate."}
 				</p>
 			</div>
 			{state.status === "loading" && (

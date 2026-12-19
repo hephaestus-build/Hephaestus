@@ -1,0 +1,168 @@
+package de.tum.cit.aet.hephaestus.delivery.notification;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import de.tum.cit.aet.hephaestus.connections.integration.core.connection.Connection;
+import de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.integration.core.connection.IntegrationAttentionService;
+import de.tum.cit.aet.hephaestus.connections.integration.core.events.IntegrationAttentionChangedEvent.Problem;
+import de.tum.cit.aet.hephaestus.core.EntityTagPrecondition;
+import de.tum.cit.aet.hephaestus.core.action.ActionExecutor;
+import de.tum.cit.aet.hephaestus.core.action.ActionTestSupport;
+import de.tum.cit.aet.hephaestus.delivery.notification.email.CapturingJavaMailSender;
+import de.tum.cit.aet.hephaestus.delivery.notification.email.CapturingMailTestConfiguration;
+import de.tum.cit.aet.hephaestus.delivery.notification.preferences.NotificationSubscriptionKind;
+import de.tum.cit.aet.hephaestus.delivery.notification.preferences.NotificationSubscriptionService;
+import de.tum.cit.aet.hephaestus.delivery.notification.preferences.UpdateNotificationPreferencesDTO;
+import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.operations.core.settings.InstanceSettingsService;
+import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
+import de.tum.cit.aet.hephaestus.workspaces.AccountType;
+import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
+import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import jakarta.mail.Message;
+import jakarta.mail.MessagingException;
+import jakarta.mail.internet.InternetAddress;
+import jakarta.mail.internet.MimeMessage;
+import java.time.Instant;
+import java.util.List;
+import java.util.Objects;
+import java.util.Set;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.TestPropertySource;
+
+/** Who gets an email when a provider refuses a workspace's token, from the refusal to the relay. */
+@Import(CapturingMailTestConfiguration.class)
+@TestPropertySource(properties = "hephaestus.email.from=noreply@hephaestus.test")
+class WorkspaceAlertEmailIntegrationTest extends AbstractWorkspaceIntegrationTest {
+    @Autowired
+    private IntegrationAttentionService attention;
+
+    @Autowired
+    private ConnectionRepository connections;
+
+    @Autowired
+    private NotificationSubscriptionService subscriptions;
+
+    @Autowired
+    private CapturingJavaMailSender sender;
+
+    @Autowired
+    private InstanceSettingsService settings;
+
+    @Autowired
+    private ActionExecutor executor;
+
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    private Workspace workspace;
+    private Connection connection;
+    private long owner;
+
+    @BeforeEach
+    void setUp() {
+        var current = settings.get();
+        if (current.isSilentModeEngaged()) {
+            settings.updateSilentMode(
+                    false, null, null, EntityTagPrecondition.parse("\"" + current.getVersion() + "\""));
+        }
+        String suffix = UUID.randomUUID().toString();
+        var user = persistUser("alerts-" + suffix);
+        workspace = createWorkspace("alerts-" + suffix, "Alerts", "alerts-org", AccountType.ORG, user);
+        owner = verified(accountId(user));
+        connection = connections.save(new Connection(
+                workspace,
+                IntegrationKind.SLACK,
+                "T" + suffix,
+                new ConnectionConfig.SlackConfig("T" + suffix, "Alerts", null, Set.of())));
+    }
+
+    @Test
+    void shouldSendOneEmailForARefusedTokenToEachOwnerAndAdminWhoMadeNoChoice() {
+        long admin = member(WorkspaceRole.ADMIN);
+        long member = member(WorkspaceRole.MEMBER);
+
+        refuse();
+        refuse();
+
+        assertThat(emailsTo(owner)).hasSize(1);
+        assertThat(emailsTo(admin)).hasSize(1);
+        assertThat(emailsTo(member)).isEmpty();
+    }
+
+    @Test
+    void shouldSendNothingToAnAdminWhoTurnedTheEmailOff() {
+        long admin = member(WorkspaceRole.ADMIN);
+        subscriptions.update(
+                admin,
+                new UpdateNotificationPreferencesDTO(false, false, null),
+                EntityTagPrecondition.parse(subscriptions.get(admin).etag()),
+                false);
+
+        refuse();
+
+        assertThat(emailsTo(admin)).isEmpty();
+        assertThat(emailsTo(owner)).hasSize(1);
+    }
+
+    @Test
+    void shouldStopAfterTheUnsubscribeLinkOfTheFirstEmail() throws MessagingException {
+        refuse();
+        String link = emailsTo(owner).getFirst().getHeader("List-Unsubscribe")[0];
+        String token = subscriptions
+                .unsubscribeToken(owner, NotificationSubscriptionKind.WORKSPACE_ALERTS)
+                .orElseThrow();
+        assertThat(link).contains(token);
+        subscriptions.unsubscribe(token);
+
+        attention.report(connection.getId(), workspace.getId(), Problem.CREDENTIAL_REVOKED, true);
+        refuse();
+
+        assertThat(emailsTo(owner)).hasSize(1);
+    }
+
+    private void refuse() {
+        attention.report(connection.getId(), workspace.getId(), Problem.CREDENTIAL_REVOKED, false);
+        ActionTestSupport.drain(executor, jdbc);
+    }
+
+    private long member(WorkspaceRole role) {
+        long account = verified(Objects.requireNonNull(
+                persistAccount("Member " + UUID.randomUUID()).getId()));
+        workspaceMembershipService.createMembership(workspace, account, role);
+        return account;
+    }
+
+    private long verified(long accountId) {
+        var account = accountRepository.findById(accountId).orElseThrow();
+        account.setPrimaryEmail(address(accountId));
+        account.setPrimaryEmailVerifiedAt(Instant.now());
+        accountRepository.saveAndFlush(account);
+        return accountId;
+    }
+
+    private String address(long accountId) {
+        return "alerts-" + accountId + "-" + workspace.getWorkspaceSlug() + "@hephaestus.test";
+    }
+
+    private List<MimeMessage> emailsTo(long accountId) {
+        return sender.sent().stream()
+                .filter(message -> recipient(message).equals(address(accountId)))
+                .toList();
+    }
+
+    private static String recipient(MimeMessage message) {
+        try {
+            return ((InternetAddress) message.getRecipients(Message.RecipientType.TO)[0]).getAddress();
+        } catch (MessagingException exception) {
+            throw new IllegalStateException(exception);
+        }
+    }
+}

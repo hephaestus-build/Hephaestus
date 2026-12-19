@@ -39,6 +39,7 @@ public class WorkspaceAlertEmailListener implements EmailNotice<WorkspaceAlertEm
 
     @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
     public void on(WorkspaceAlertEmailRequested event) {
+        subscriptions.prepareWorkspaceAlerts(event.accountId());
         emails.enqueue(this, event);
     }
 
