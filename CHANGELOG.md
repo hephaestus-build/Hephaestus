@@ -1,5 +1,42 @@
 # Changelog
 
+## 1.0.0-rc.31
+
+### Minor Changes
+
+- On your practice page, a copy on the work now has one set of buttons. Before, when a later review of the same work updated the copy of an earlier review, the cards of both reviews offered **Withdraw** for the same copy. Now only the cards of the newer review have the buttons, and the older card says that a later review of this work updated the copy. If a workspace admin withdrew the newer cards, the older card keeps the buttons.
+
+  **API clients:** `GET /workspaces/{workspaceSlug}/practices/feedback/{feedbackId}/card` can return the new copy state `UPDATED_LATER` (`UpdatedLaterCard`), with only the work and no commands. The practice-page read can report `UPDATED_LATER` as a card's copy state.
+
+### Patch Changes
+
+- A review of a board, an issue, a thread or a team model no longer stops without a result only because the AI model said that the work introduced a problem. Only a pull request, or a review submitted on one, is a change. The AI model now gets one correction and names the problem as something that the practice asks for and the work lacks.
+- The upgrade step that records the people behind stored feedback now finishes in seconds on a large installation. In 1.0.0-rc.30, this step could run for a long time and fill the disk with temporary files. An installation that already completed it needs no action.
+- The AI model can now correct a quote of a practice's criteria that is not exact. Before, one changed word lost the whole result of that practice at once. Hephaestus now names the problem with the wrong quote and asks the model for the exact words. If the quote stays wrong, the review shows no result for that practice.
+- When you ask Hephaestus a question, the answer now names other people's work only from repositories that it can confirm you may read. This covers review requests, issues that others assigned to you, related issues and pull requests, reviews and comments that you wrote on other people's work, and the code that Hephaestus loads. A repository counts when it is public, or when a recent, complete list of its members gives you a role that can read code. On GitLab, that is Reporter or higher, and access only through an invited group does not count yet.
+
+  Your own pull requests, merge requests, issues and commits stay in answers as before, with their reviews and checks. This includes your own work in a repository that you can no longer read, as long as you are a member of the workspace.
+
+  After a change to anyone's access to a private repository, Hephaestus needs the next complete list. Until then, an answer can miss a review request there. Hephaestus then says that it found none in the repositories that it can see for you, not that nothing waits for you. It also no longer says that you gave no reviews this week or that your week was steady.
+
+- In a conversation, the question you sent stays at the top while its answer grows, until you scroll away from it.
+  Now any scroll lets go of it, also one from moving focus with Tab or from find in page.
+  Before, the conversation could pull the question back to the top after such a scroll.
+- A review in your own list always opens. Before, a review that you did not request answered "not found" when Hephaestus may no longer show its observations. It now shows each outcome without its text. A practice with **No standing yet** now says that it has no standing from your work in the last 90 days. Before, it said that no review had looked at it or that nothing could be judged, also when an older or hidden result said otherwise. Hephaestus in your conversations also no longer takes such a practice as not reviewed.
+- When you attach your team's work to a private question, you see “Thinking…” while Hephaestus answers. The reply appears all at once after a final access check. If Hephaestus can no longer read the evidence, it withholds the reply and keeps your question.
+- Problem responses no longer include `instance` unless an error sets one.
+- When a practice asks its questions one at a time, Hephaestus no longer tells the AI model that it can open files that it cannot open. The model now reads that it has only the captured work in front of it, and that it must say so when that does not settle a question.
+- A practice question that was saved with a space before or after it can now lead to a Not met. Before, Hephaestus always withheld that result. You do not have to save the practice again.
+- An error now always names the problem that Hephaestus found, not a lower-level cause of it. The API returns the documented status again in these cases:
+
+  - `503` with `Retry-After` when the preparation of a review meets a change by another request. The review then tries again. Before, the review attempt ended.
+  - `412` when you add a catalog practice or group that is gone. Reload the page.
+  - `412` when two requests save the same email subscriptions at the same time. Reload the page, then save again.
+  - `400` when Outline refuses a new API key. Use another key. Before, the error said that Hephaestus could not reach the Outline server.
+  - `500` when Hephaestus cannot read a stored passkey. Before, the error said that your passkey response was not valid.
+
+  Tools of the Hephaestus MCP server give the same reasons as the web app.
+
 ## 1.0.0-rc.30
 
 ### Minor Changes
