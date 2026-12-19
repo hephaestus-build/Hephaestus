@@ -1404,5 +1404,57 @@
 		"claimed": false,
 		"consulted": true,
 		"tied": true
+	},
+	{
+		"name": "an explanation after a comma is no second item when the search names the whole description",
+		"patterns": [
+			"(?i)uploadAvatar"
+		],
+		"subject": "callers of uploadAvatar",
+		"texts": [
+			"Nothing calls uploadAvatar, which leaves the avatar upload dead."
+		],
+		"claimed": false,
+		"consulted": true,
+		"tied": true
+	},
+	{
+		"name": "a list that a clause denies only for the change leaves the description to one searched word",
+		"patterns": [
+			"(?i)retry"
+		],
+		"subject": "a retry, timeout or backoff for the upload",
+		"texts": [
+			"The new client has no retry, timeout or backoff."
+		],
+		"claimed": false,
+		"consulted": true,
+		"tied": true
+	},
+	{
+		"name": "a list that a clause says exists leaves the description to one searched word",
+		"patterns": [
+			"(?i)retry"
+		],
+		"subject": "a retry, timeout or backoff for the upload",
+		"texts": [
+			"A retry, timeout or backoff exists in the new client."
+		],
+		"claimed": false,
+		"consulted": true,
+		"tied": true
+	},
+	{
+		"name": "a list that the review says it did not search for is no claim",
+		"patterns": [
+			"(?i)retry"
+		],
+		"subject": "a retry, timeout or backoff for the upload",
+		"texts": [
+			"I did not search for a retry, timeout or backoff elsewhere."
+		],
+		"claimed": false,
+		"consulted": true,
+		"tied": true
 	}
 ]

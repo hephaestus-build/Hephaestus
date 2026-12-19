@@ -101,9 +101,8 @@ final class AbsenceClaims {
             ",[ \\t\\r\\n\\u00A0]*(?:(?:and|or|nor)[ \\t\\r\\n\\u00A0]+)?|[ \\t\\r\\n\\u00A0]+(?:or|nor)[ \\t\\r\\n\\u00A0]+";
 
     /** Words that take a negated clause past the lines a result cites. They are wider than {@link #MARKERS}. */
-    static final String REPOSITORY_WIDE =
-            "\\b(?:no other|nothing|nobody|nowhere|anywhere|elsewhere|"
-                    + "no (?:files?|callers?|code|class(?:es)?|modules?|components?|services?)|exists|was found)\\b";
+    static final String REPOSITORY_WIDE = "\\b(?:no other|nothing|nobody|nowhere|anywhere|elsewhere|"
+            + "no (?:files?|callers?|code|class(?:es)?|modules?|components?|services?)|exists|was found)\\b";
 
     static final String PLAIN_SEARCH =
             "(?:\\(\\?i\\))?(?:\\\\b)?[\\p{L}\\p{N}_-]+(?:\\\\b)?(?:\\|(?:\\\\b)?[\\p{L}\\p{N}_-]+(?:\\\\b)?)*";
@@ -284,14 +283,16 @@ final class AbsenceClaims {
         return claims(subject, texts, consulted).stream()
                 .allMatch(claim -> backs(terms, claim)
                         && (claim.absent()
+                                || listItems(claim.text()).stream().allMatch(item -> named(terms, item))
                                 || describedItems(claim.text(), texts).stream().allMatch(item -> named(terms, item))));
     }
 
     /**
      * The items of what a result looked for that the result itself lists as absent beyond its cited lines, in a clause
      * that no marker matches: "No other file sets a retry or timeout" for "a retry or timeout for the upload". One
-     * such item says nothing that the search for the description does not already back. A clause that uses other words
-     * than the description is not caught.
+     * such item says nothing that the search for the description does not already back, and neither does any when the
+     * searches name each item of the description: what follows a comma can then be an explanation. A clause that uses
+     * other words than the description, or that the clause split cuts, is not caught.
      */
     private static List<String> describedItems(String description, List<String> texts) {
         var described = content(description);
@@ -316,9 +317,7 @@ final class AbsenceClaims {
     private static boolean backs(List<Term> terms, Claim claim) {
         if (CATEGORIES.matcher(claim.text()).find()) return false;
         List<String> items = claim.absent() ? listItems(claim.text()) : List.of();
-        return items.size() < 2
-                ? named(terms, claim.text())
-                : items.stream().allMatch(item -> named(terms, item));
+        return items.size() < 2 ? named(terms, claim.text()) : items.stream().allMatch(item -> named(terms, item));
     }
 
     /** The subjects that a claim lists after its negation, each with content words. */

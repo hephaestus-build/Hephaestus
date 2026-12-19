@@ -166,7 +166,11 @@ Two cases need a searched word for each subject:
   The clause also holds repository-wide words, such as "no other file" or "anywhere".
   `AbsenceClaims.REPOSITORY_WIDE` and `ABSENCE_REPOSITORY_WIDE` hold these words.
 
+The second case does not apply when the searches name each subject of the description.
+The text after a comma can then be an explanation.
+
 The second case compares words, so it misses a list in other words.
+It also misses a list that the clause split cuts, such as "a retry, a timeout, and a backoff".
 For example, "Nothing reads, exports or erases contact_phone" passes with the description "a reader, exporter or erasure step for contact_phone" and a search for `reader`.
 
 No plain search backs a claim about a category.

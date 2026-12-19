@@ -895,9 +895,10 @@ function firstUnsearched(
 		if (!backs(terms, claim)) {
 			return claim;
 		}
-		const item = claim.absent
-			? undefined
-			: describedItems(claim.text, texts).find((described) => !holdsTerm(terms, described));
+		const item =
+			claim.absent || listItems(claim.text).every((part) => holdsTerm(terms, part))
+				? undefined
+				: describedItems(claim.text, texts).find((described) => !holdsTerm(terms, described));
 		if (item !== undefined) {
 			return { text: item, subject: false, absent: true };
 		}
@@ -908,8 +909,9 @@ function firstUnsearched(
 /**
  * The items of what a result looked for that the result itself lists as absent beyond its cited lines, in a clause that
  * no marker matches: "No other file sets a retry or timeout" for "a retry or timeout for the upload". One such item
- * says nothing that the search for the description does not already back. A clause that uses other words than the
- * description is not caught. `AbsenceClaims.java` reads the same items.
+ * says nothing that the search for the description does not already back, and neither does any when the searches name
+ * each item of the description: what follows a comma can then be an explanation. A clause that uses other words than
+ * the description, or that the clause split cuts, is not caught. `AbsenceClaims.java` reads the same items.
  */
 function describedItems(description: string, texts: readonly string[]): string[] {
 	const described = new Set(content(description));
