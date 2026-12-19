@@ -222,6 +222,23 @@ class GitHubInstallationMessageHandlerIntegrationTest extends BaseIntegrationTes
     }
 
     @Test
+    void shouldKeepTheProviderPauseWhenTheCreatedEventCannotVerifyStatus(CapturedOutput output) throws IOException {
+        var event = loadPayload("installation.created");
+        var workspace = createWorkspaceFor(event);
+        workspace.suspendByProvider();
+        workspaceRepository.saveAndFlush(workspace);
+        when(appTokens.isInstallationSuspended(installationId(event)))
+                .thenThrow(new IllegalStateException("fixture provider unavailable"));
+
+        handler.handleEvent(event);
+
+        var paused = persistedWorkspace(event);
+        assertThat(paused.getStatus()).isEqualTo(Workspace.WorkspaceStatus.SUSPENDED);
+        assertThat(paused.getPausedByProviderAt()).isNotNull();
+        assertThat(output).contains("skipping status update").doesNotContain("fixture provider unavailable");
+    }
+
+    @Test
     void shouldNotProvisionWorkspaceWhenCreatedInstallationNoLongerExists() throws IOException {
         GitHubInstallationEventDTO event = loadPayload("installation.created");
         when(appTokens.isInstallationSuspended(installationId(event)))

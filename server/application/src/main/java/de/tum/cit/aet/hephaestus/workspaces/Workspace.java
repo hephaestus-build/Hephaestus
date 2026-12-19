@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.workspaces;
 import de.tum.cit.aet.hephaestus.core.Lifecycle;
 import de.tum.cit.aet.hephaestus.workspaces.exception.WorkspaceLifecycleViolationException;
 import de.tum.cit.aet.hephaestus.workspaces.settings.PracticeReviewSettings;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceResumeBlockedException;
 import de.tum.cit.aet.hephaestus.workspaces.validation.WorkspaceSlug;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
@@ -264,8 +265,12 @@ public class Workspace {
 
     /** Clears only the admin pause. Returns whether status changed. */
     public boolean resume() {
+        if (pausedByProviderAt != null) {
+            throw new WorkspaceResumeBlockedException(
+                    "The provider still suspends this workspace. Resume the installation at the provider first.");
+        }
         pausedByAdminAt = null;
-        return pausedByProviderAt == null && moveTo(WorkspaceStatus.ACTIVE, "resume");
+        return moveTo(WorkspaceStatus.ACTIVE, "resume");
     }
 
     /** A provider cannot release an admin pause, or lose its own pause when the admin acts. */

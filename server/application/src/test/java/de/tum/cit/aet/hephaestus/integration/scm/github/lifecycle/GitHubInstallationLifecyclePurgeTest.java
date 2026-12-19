@@ -33,6 +33,7 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceStatusFixture;
 import de.tum.cit.aet.hephaestus.workspaces.adapter.WorkspaceRootsAdapter;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceResumeBlockedException;
 import java.time.Instant;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
@@ -268,6 +269,18 @@ class GitHubInstallationLifecyclePurgeTest extends BaseUnitTest {
                 .hasMessage("IdentityProvider for GitHub not found");
 
         verifyNoInteractions(repositoryRepository);
+    }
+
+    @Test
+    void adminResumeCannotClearEitherPauseWhileTheProviderStillSuspendsWork() {
+        var workspace = workspace(11L, "acme");
+        workspace.suspend();
+        workspace.suspendByProvider();
+
+        assertThatThrownBy(workspace::resume).isInstanceOf(WorkspaceResumeBlockedException.class);
+        assertThat(workspace.getPausedByAdminAt()).isNotNull();
+        assertThat(workspace.getPausedByProviderAt()).isNotNull();
+        assertThat(workspace.getStatus()).isEqualTo(Workspace.WorkspaceStatus.SUSPENDED);
     }
 
     @Test

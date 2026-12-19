@@ -20,7 +20,8 @@ public interface ProvisioningListener {
 
     void onInstallationSuspended(Long installationId);
 
-    void onInstallationActivated(Long installationId);
+    /** Start the initial sync of an active workspace. Only a confirmed activation can clear a provider pause. */
+    void onInstallationSyncRequested(Long installationId, boolean activationConfirmed);
 
     void onRepositorySelectionChanged(Long installationId, String selection);
 
