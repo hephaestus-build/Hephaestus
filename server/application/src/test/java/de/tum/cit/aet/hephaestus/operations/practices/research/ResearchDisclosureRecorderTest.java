@@ -14,7 +14,7 @@ import de.tum.cit.aet.hephaestus.core.auth.spi.ResearchDisclosureAudit;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Instant;
-import java.util.List;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -36,9 +36,18 @@ class ResearchDisclosureRecorderTest extends BaseUnitTest {
                 consent,
                 audit,
                 mock(PrivacyJournal.class),
-                new ResearchProperties(2));
+                new ResearchProperties(21));
         var question = new ResearchQuestion("2026-10-04", "AET");
-        Map<Long, Long> grants = Map.of(1L, 101L, 2L, 102L, 3L, 103L);
+        Map<Long, Long> grants = new HashMap<>();
+        Map<Long, String> participants = new HashMap<>();
+        for (long account = 1; account <= 22; account++) {
+            grants.put(account, 100 + account);
+            participants.put(account, "p_" + account);
+        }
+        var snapshot = mock(ResearchSnapshot.class);
+        when(snapshot.question()).thenReturn(question);
+        when(snapshot.grants()).thenReturn(grants);
+        when(snapshot.cutoff()).thenReturn(NOW);
         when(consent.currentQuestion()).thenReturn(Optional.of(question));
         when(consent.lockCurrentGrants(any())).thenReturn(grants);
         when(disclosures.save(any())).thenAnswer(call -> call.getArgument(0));
@@ -54,19 +63,13 @@ class ResearchDisclosureRecorderTest extends BaseUnitTest {
                         NOW,
                         NOW.plusSeconds(86_400),
                         "a".repeat(64),
-                        new ResearchDatasetAssembler.ReceiptCounts(3, 3, 0, 0, 0)),
-                snapshot(question, grants),
-                Map.of(1L, "p_a", 2L, "p_b", 3L, "p_c"),
+                        new ResearchDatasetAssembler.ReceiptCounts(22, 22, 0, 0, 0)),
+                snapshot,
+                participants,
                 9L,
                 NOW);
 
         assertThat(released.getId()).isEqualTo(dataset);
-        verify(audit).recordRelease(9L, 41L, dataset, ResearchDataset.VERSION, 2);
-    }
-
-    private static ResearchSnapshot snapshot(ResearchQuestion question, Map<Long, Long> grants) {
-        return new ResearchSnapshot(
-                41L, NOW, question, grants, List.of(), List.of(), List.of(), List.of(), List.of(), Map.of(), List.of(),
-                List.of(), List.of(), List.of(), List.of(), List.of(), List.of());
+        verify(audit).recordRelease(9L, 41L, dataset, ResearchDataset.VERSION, 21);
     }
 }
