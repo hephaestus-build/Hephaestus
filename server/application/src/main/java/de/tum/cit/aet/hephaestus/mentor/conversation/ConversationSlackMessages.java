@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.conversation;
 
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonProcessingSuppression;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.mentor.practices.spi.ConversationClaims;
 import java.util.Arrays;
@@ -27,6 +28,7 @@ public class ConversationSlackMessages {
     private final ConversationTurnRepository turns;
     private final ConversationEntryViews views;
     private final ConversationClaims claims;
+    private final PersonProcessingSuppression personSuppression;
 
     /**
      * A turn asked in Slack, with where its reply goes.
@@ -188,6 +190,8 @@ public class ConversationSlackMessages {
         boolean unchanged =
                 entries.lockUnredactedQuestion(workspaceId, questionId, turnId).isPresent();
         if (!unchanged) return false;
+        // An admitted erasure of the person deletes the answers in their DM, so no new one may follow it (#5842).
+        if (personSuppression.isAccountSuppressed(root.get().getAccountId())) return false;
         requireDeliveryAllowed.run();
         return true;
     }

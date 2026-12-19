@@ -12,7 +12,10 @@ import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
-/** Exports each message's own text. The quotes in the answer's links stay in the payload. */
+/**
+ * Exports each message's own text. The quotes in the answer's links stay in the payload. Each answer that Hephaestus
+ * posted in the person's own Slack DM is a copy outside Hephaestus (#5842).
+ */
 class ConversationEntryPersonDataStore extends JdbcPersonDataStore {
     /** The selected rows as t and the entries that the app can still show as e. */
     private static final String SHOWN_ENTRIES = "conversation_entry t JOIN conversation_entry e ON e.id = t.id"
@@ -40,6 +43,17 @@ class ConversationEntryPersonDataStore extends JdbcPersonDataStore {
         // before the marker of their tree. The predicate stays whole: erasure still removes those rows.
         return querySelected(projection, SHOWN_ENTRIES, selection).stream()
                 .sorted(Comparator.comparing(row -> row.path("id").asString()))
+                .toList();
+    }
+
+    /** The reply deletion store takes over each one that names a message; the administrator gets the others. */
+    @Override
+    public List<ExternalDelivery> externalDeliveries(PersonDataSelection selection) {
+        return querySelected(
+                        ConversationSlackReplyLocators.POSTED_ROW, ConversationSlackReplyLocators.POSTED, selection)
+                .stream()
+                .map(ConversationSlackReplyLocators::delivery)
+                .distinct()
                 .toList();
     }
 }

@@ -105,7 +105,8 @@ A second delivery of the same preview changes nothing. Its entry has `first` set
 8. Tell the requester what stays outside the control of Hephaestus:
    - The original records at the provider, and provider comments that you did not remove.
    - A Slack reply of Hephaestus that it could not delete, and that you could not find. Only the person who received it sees it.
-   - Hephaestus's other answers in the person's own Slack direct messages, which did not show feedback about the person. The erasure erases their text in Hephaestus, but not in Slack.
+   - An answer of Hephaestus in the person's own Slack direct messages that Slack never confirmed. Hephaestus does not know whether Slack has it.
+   - The person's name inside text that another person wrote, for example in a comment, a commit message or a document. Hephaestus keeps the text as its author wrote it. Only a correction at the source changes it: the next sync brings the corrected text.
    - Delivered emails.
    - Backups, until they expire ([Backup retention](./backup-restore#backup-retention)).
    - Git authorship in the source repository. Only the owner of the repository can remove it there.

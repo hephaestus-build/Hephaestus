@@ -23,6 +23,7 @@ import java.sql.SQLRecoverableException;
 import java.sql.SQLTransientException;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -261,6 +262,7 @@ public class PersonDataService implements AccountErasure {
         }
         var selected = selections(r);
         requireUnchanged(r, selected);
+        addConfirmedReplies(r, selected, person);
         @Nullable PersonDataCopyUnresolved unresolved = null;
         try {
             requireExternalRemoval(selected, null, null, resolved);
@@ -486,6 +488,15 @@ public class PersonDataService implements AccountErasure {
                         var completed = completed(r);
                         if (!inventory.containsAll(completed.keySet()))
                             throw new IllegalStateException("Erasure contributor inventory changed");
+                        // A reply whose post was under way at the admission can be confirmed only now. No outbox posts
+                        // one during a recovery run.
+                        if (recovery == null
+                                && store.store().equals(SlackReplyDeletion.STORE)
+                                && !completed.containsKey(store.store())) {
+                            activeStore.set(store.store());
+                            addConfirmedReplies(r, frozen, scope(r));
+                            activeStore.set(null);
+                        }
                         var selection = Objects.requireNonNull(frozen.get(store.store()));
                         var previous = completed.get(store.store());
                         var erasing = PersonDataStoreReceipt.stillErases(store, completed, selection);
@@ -726,6 +737,37 @@ public class PersonDataService implements AccountErasure {
         return Snapshot.deliveries(ListedCopies.listed(registry, replies, rebuilt, r.getId(), scope(r))).stream()
                 .filter(delivery -> !shown.contains(delivery))
                 .toList();
+    }
+
+    /**
+     * Adds to the frozen replies each one that Slack confirmed since, so that Hephaestus deletes it too (#5842). A
+     * reply that is frozen already keeps its locator: without a recorded DM, the rows name the conversation's DM of
+     * now.
+     */
+    private void addConfirmedReplies(
+            PersonDataRequest r, Map<String, PersonDataSelection> selected, PersonScope person) {
+        for (var store : registry.stores()) {
+            if (!store.store().equals(SlackReplyDeletion.STORE)) continue;
+            var frozen = Objects.requireNonNull(selected.get(store.store()));
+            var known = frozen.rows().stream()
+                    .map(PersonDataService::replyMessage)
+                    .collect(Collectors.toSet());
+            var rows = new ArrayList<>(frozen.rows());
+            for (var row : store.select(person).rows()) if (known.add(replyMessage(row))) rows.add(row);
+            if (rows.size() == frozen.rows().size()) return;
+            selected.put(
+                    store.store(),
+                    new PersonDataSelection(
+                            rows, frozen.externalDeliveryRevision(), frozen.unerased(), frozen.erasedBefore()));
+            r.setSelectionsJson(mapper.writeValueAsString(selected));
+            r.setCountsJson(mapper.writeValueAsString(registry.counts(selected)));
+        }
+    }
+
+    /** The message timestamp and the question of a frozen reply, without the DM. */
+    private static String replyMessage(PersonDataSelection.RowKey reply) {
+        String locator = Objects.requireNonNull(reply.columns().get("locator"));
+        return locator.substring(locator.lastIndexOf('/'));
     }
 
     private void requireExternalRemoval(

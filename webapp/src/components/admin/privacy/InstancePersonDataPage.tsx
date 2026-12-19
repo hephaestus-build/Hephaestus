@@ -422,7 +422,8 @@ function RequestCard({
 							Slack replies that Hephaestus deletes
 						</h3>
 						<p className="text-sm text-muted-foreground">
-							These replies showed feedback about this person. Hephaestus deletes them during the
+							These are Hephaestus’s answers in this person’s own direct messages, and its replies
+							to others that showed feedback about this person. Hephaestus deletes them during the
 							erasure, so do not remove them by hand. A reply that it cannot delete is listed for
 							you.
 						</p>
@@ -459,10 +460,6 @@ function RequestCard({
 						))}
 					</TableBody>
 				</Table>
-				<p className="text-sm text-muted-foreground">
-					Hephaestus’s other answers in this person’s own Slack direct messages stay in Slack. The
-					erasure erases their text in Hephaestus.
-				</p>
 				{emptyStores.length > 0 && (
 					<Collapsible>
 						<CollapsibleTrigger render={<Button variant="ghost" size="sm" />}>

@@ -1089,7 +1089,10 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
         assertThat(deleted).containsExactly(postedReply(CHANNEL, shared), postedReply(CHANNEL, shared));
     }
 
-    /** A lost attempt posted nothing; the retry's reply holds only the retry's own claims. */
+    /**
+     * A lost attempt posted nothing, so its copy names no reply. The retry's reply is an answer in the developer's own
+     * DM, which the erasure deletes (#5842).
+     */
     @Test
     void shouldKeepALostAttemptsCopyInsideHephaestusWhenTheRetryPostsAReply() {
         Asked asked = ask(main, ConversationTurn.Surface.SLACK);
@@ -1102,11 +1105,138 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
         ConversationTurn retry = claims.claimNext().orElseThrow();
         admit(retry);
         end(retry, ConversationTurn.Status.DONE, List.of(answer("The image is pinned.")));
-        slackMessages.link(workspace.getId(), answers(retry).getFirst(), nextSlackTs());
+        String replyTs = nextSlackTs();
+        slackMessages.link(workspace.getId(), answers(retry).getFirst(), replyTs);
         completion.recordDelivery(workspace.getId(), retry.getId(), Set.of(), Set.of());
 
         assertThat(personData.preview(administrator, developer, List.of()).copies())
-                .isEmpty();
+                .containsExactly(new ListedCopy(
+                        workspace.getId(),
+                        "slack:" + TEAM + "/" + CHANNEL + "/" + replyTs + "?question=" + asked.question(),
+                        CopyHandler.HEPHAESTUS));
+    }
+
+    /**
+     * #5842: the erasure deletes each answer in the person's own DM that Slack confirmed: one that showed no feedback,
+     * one in a thread, and one whose words are redacted. An answer in a teammate's DM that showed nothing about the
+     * person stays.
+     */
+    @Test
+    void shouldDeleteEveryConfirmedAnswerInThePersonsOwnDm() {
+        Asked plain = answered(main, CHANNEL);
+        Conversation thread = conversations.openThread(
+                workspace.getId(), answers(plain.turn()).getFirst());
+        Asked threaded = answered(thread, CHANNEL);
+        Asked redacted = answered(main, CHANNEL);
+        redaction.redact(List.of(redacted.question()));
+        long mate = teammate("D0UNRELATED");
+        answered(conversations.findOrCreateMain(workspace.getId(), mate), "D0UNRELATED");
+
+        var preview = personData.preview(administrator, developer, List.of());
+        assertThat(preview.externalDeliveries()).isEmpty();
+        assertThat(preview.copies())
+                .containsExactlyInAnyOrder(
+                        new ListedCopy(workspace.getId(), postedReply(CHANNEL, plain), CopyHandler.HEPHAESTUS),
+                        new ListedCopy(workspace.getId(), postedReply(CHANNEL, threaded), CopyHandler.HEPHAESTUS),
+                        new ListedCopy(workspace.getId(), postedReply(CHANNEL, redacted), CopyHandler.HEPHAESTUS));
+        UUID request = preview.request().getId();
+        personData.requestErasure(request, administrator, false, false);
+        finishErasure(request);
+
+        assertComplete(request);
+        assertThat(deleted)
+                .containsExactlyInAnyOrder(
+                        postedReply(CHANNEL, plain), postedReply(CHANNEL, threaded), postedReply(CHANNEL, redacted));
+    }
+
+    /** #5842: Slack refuses to delete an answer, so the erasure lists it until the administrator resolves it. */
+    @Test
+    void shouldListAnOwnAnswerThatSlackDoesNotDelete() {
+        slack.add(new SlackReplyDeletion.Outcome.NotDeletable("token_revoked"));
+        Asked plain = answered(main, CHANNEL);
+        UUID request = previewId();
+        personData.requestErasure(request, administrator, false, false);
+        finishErasure(request);
+
+        var stopped = personData.get(request);
+        assertThat(stopped.request().getState()).isEqualTo(PersonDataRequest.State.FAILED);
+        assertThat(stopped.copies())
+                .containsExactly(
+                        new ListedCopy(workspace.getId(), postedReply(CHANNEL, plain), CopyHandler.DELETE_FAILED));
+
+        personData.requestErasure(request, administrator, false, true);
+        personData.run(request);
+        assertComplete(request);
+    }
+
+    /** #5842: a disconnect clears the conversation's DM, and the DM that the send recorded still reaches the answer. */
+    @Test
+    void shouldDeleteAnOwnAnswerByItsRecordedDmAfterADisconnect() {
+        Asked plain = answered(main, CHANNEL);
+        conversations.clearSlackIdentities(workspace.getId());
+        UUID request = previewId();
+        personData.requestErasure(request, administrator, false, false);
+        finishErasure(request);
+
+        assertComplete(request);
+        assertThat(deleted).containsExactly(postedReply(CHANNEL, plain));
+    }
+
+    /** #5842: an answer from before the recorded DM names no message after a disconnect: the administrator gets it. */
+    @Test
+    void shouldListAnOwnAnswerWhoseDmADisconnectCleared() {
+        answered(main, null);
+        conversations.clearSlackIdentities(workspace.getId());
+
+        var preview = personData.preview(administrator, developer, List.of());
+
+        assertThat(preview.copies())
+                .containsExactly(new ListedCopy(
+                        workspace.getId(), "slack:conversation/" + main.getId(), CopyHandler.ADMINISTRATOR));
+        UUID request = preview.request().getId();
+        assertThatThrownBy(() -> personData.requestErasure(request, administrator, false, false))
+                .isInstanceOf(ResponseStatusException.class);
+        personData.requestErasure(request, administrator, false, true);
+        personData.run(request);
+        assertComplete(request);
+        assertThat(deleted).isEmpty();
+    }
+
+    /** #5842: Slack confirms an answer after the preview froze the replies, before or after the admission. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldDeleteAnOwnAnswerThatSlackConfirmsAfterThePreview(boolean beforeTheAdmission) {
+        Asked underWay = ended(main, CHANNEL);
+        UUID request = previewId();
+        Asked plain;
+        if (beforeTheAdmission) {
+            plain = confirmed(underWay);
+            personData.requestErasure(request, administrator, false, false);
+        } else {
+            personData.requestErasure(request, administrator, false, false);
+            plain = confirmed(underWay);
+        }
+        finishErasure(request);
+
+        assertComplete(request);
+        assertThat(deleted).containsExactly(postedReply(CHANNEL, plain));
+    }
+
+    /** #5842: an answer whose send starts after the admission would stay in Slack, so it is not sent. */
+    @Test
+    void shouldSendNoNewAnswerToAPersonWhoseErasureIsAdmitted() {
+        Asked waiting = ended(main, null);
+        assertThat(admitsReply(waiting)).isTrue();
+        UUID request = previewId();
+
+        personData.requestErasure(request, administrator, false, false);
+
+        assertThat(admitsReply(waiting)).isFalse();
+    }
+
+    private boolean admitsReply(Asked asked) {
+        return Boolean.TRUE.equals(transactions.execute(tx -> slackMessages.admitReply(
+                workspace.getId(), asked.question(), asked.turn().getId(), TEAM, CHANNEL, () -> {})));
     }
 
     /**
@@ -1217,6 +1347,26 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
         // A receipt delivers the copy of the conversation's own person; another person's copy in the same answer
         // settles unconfirmed. Both name the reply by its ts, so the erasure deletes it either way.
         for (UUID shown : feedback) assertThat(settled(shown)).matches("(DELIVERED|UNCONFIRMED)/.*");
+        return new Asked(asked.turn(), asked.question(), asked.slackTs(), replyTs);
+    }
+
+    /** A Slack answer without feedback that Slack confirmed. With no channel, the send recorded none. */
+    private Asked answered(Conversation conversation, @Nullable String channel) {
+        Asked asked = ended(conversation, channel);
+        return confirmed(asked);
+    }
+
+    /** A Slack answer without feedback whose post Slack has not confirmed yet. */
+    private Asked ended(Conversation conversation, @Nullable String channel) {
+        Asked asked = ask(conversation, ConversationTurn.Surface.SLACK);
+        if (channel != null) sentTo(asked, channel);
+        end(asked.turn(), ConversationTurn.Status.DONE, List.of(answer("The image is pinned.")));
+        return asked;
+    }
+
+    private Asked confirmed(Asked asked) {
+        String replyTs = nextSlackTs();
+        slackMessages.link(workspace.getId(), answers(asked.turn()).getFirst(), replyTs);
         return new Asked(asked.turn(), asked.question(), asked.slackTs(), replyTs);
     }
 

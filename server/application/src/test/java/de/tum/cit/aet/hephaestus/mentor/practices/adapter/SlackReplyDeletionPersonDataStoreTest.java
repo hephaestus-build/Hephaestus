@@ -5,6 +5,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonConversationReplies;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataContributor.ExternalDelivery;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonScope;
@@ -15,12 +16,13 @@ import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
 
-/** Which replies an erasure freezes for Hephaestus to delete (#5447 C1). */
+/** Which replies an erasure freezes for Hephaestus to delete (#5447 C1, #5842). */
 class SlackReplyDeletionPersonDataStoreTest extends BaseUnitTest {
     private static final String REPLY =
             "slack:T0TEAM/D0DM/1700000000.000100?question=0b1c2d3e-0000-4000-8000-000000000001";
 
     private final ExternalFeedbackPersonDataStore copies = mock(ExternalFeedbackPersonDataStore.class);
+    private final PersonConversationReplies replies = mock(PersonConversationReplies.class);
     private final PersonScope person = new PersonScope(42L, List.of(), List.of());
 
     @Test
@@ -31,7 +33,8 @@ class SlackReplyDeletionPersonDataStoreTest extends BaseUnitTest {
         var selected = new PersonDataSelection(List.of());
         when(copies.select(person)).thenReturn(selected);
         when(copies.deletableSlackReplies(selected)).thenReturn(List.of(new ExternalDelivery(7L, REPLY)));
-        var store = new SlackReplyDeletionPersonDataStore(copies, beans.getBeanProvider(SlackReplyDeletion.class));
+        var store =
+                new SlackReplyDeletionPersonDataStore(copies, replies, beans.getBeanProvider(SlackReplyDeletion.class));
 
         var frozen = store.select(person);
 
@@ -41,21 +44,48 @@ class SlackReplyDeletionPersonDataStoreTest extends BaseUnitTest {
         assertThat(store.export(frozen, person)).isEmpty();
     }
 
+    /**
+     * #5842: an answer in the person's own DM is frozen once, also when a feedback copy names it too. One that names no
+     * message stays the administrator's.
+     */
+    @Test
+    void shouldFreezeEachOwnAnswerThatNamesAMessageOnce() {
+        String other = "slack:T0TEAM/D0DM/1700000000.000300?question=0b1c2d3e-0000-4000-8000-000000000002";
+        var beans = new StaticListableBeanFactory();
+        beans.addBean("deletion", (SlackReplyDeletion)
+                (workspace, locator, admit) -> new SlackReplyDeletion.Outcome.Deleted());
+        var selected = new PersonDataSelection(List.of());
+        when(copies.select(person)).thenReturn(selected);
+        when(copies.deletableSlackReplies(selected)).thenReturn(List.of(new ExternalDelivery(7L, REPLY)));
+        when(replies.ownAnswers(42L))
+                .thenReturn(List.of(
+                        new ExternalDelivery(7L, REPLY),
+                        new ExternalDelivery(8L, other),
+                        new ExternalDelivery(8L, "slack:conversation/0b1c2d3e-0000-4000-8000-000000000003")));
+        var store =
+                new SlackReplyDeletionPersonDataStore(copies, replies, beans.getBeanProvider(SlackReplyDeletion.class));
+
+        assertThat(store.select(person).rows())
+                .containsExactly(
+                        new PersonDataSelection.RowKey(Map.of("workspace_id", "7", "locator", REPLY)),
+                        new PersonDataSelection.RowKey(Map.of("workspace_id", "8", "locator", other)));
+    }
+
     /** Row 13: with Slack off on this server, nothing is frozen, and the replies stay the administrator's. */
     @Test
     void shouldFreezeNothingWithoutASlackConnection() {
         var store = new SlackReplyDeletionPersonDataStore(
-                copies, new StaticListableBeanFactory().getBeanProvider(SlackReplyDeletion.class));
+                copies, replies, new StaticListableBeanFactory().getBeanProvider(SlackReplyDeletion.class));
 
         assertThat(store.select(person).rows()).isEmpty();
-        verifyNoInteractions(copies);
+        verifyNoInteractions(copies, replies);
     }
 
     /** Row 18: live, so an erasure frozen before this store existed takes an empty selection for it. */
     @Test
     void shouldBeALiveStoreBeforeTheCopiesAreDeleted() {
         var store = new SlackReplyDeletionPersonDataStore(
-                copies, new StaticListableBeanFactory().getBeanProvider(SlackReplyDeletion.class));
+                copies, replies, new StaticListableBeanFactory().getBeanProvider(SlackReplyDeletion.class));
 
         assertThat(store.selectionMustStayUnchanged()).isFalse();
         assertThat(store.getOrder()).isLessThan(-210);
