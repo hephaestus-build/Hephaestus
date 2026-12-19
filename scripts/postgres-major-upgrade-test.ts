@@ -388,8 +388,9 @@ async function killedInProgram(
 		docker("create", "--name", source, candidatePostgres);
 		docker("cp", `${source}:${program}`, path.join(real, name));
 		docker("rm", "--force", source);
-		// pg_upgrade sends the output of its programs to its own log files.
-		writeFileSync(shimPath, `#!/bin/sh\n${shim.replace("echo HELD", "echo HELD >/proc/1/fd/1")}\n`);
+		// pg_upgrade sends the output of its programs to its own log files, and leaves its progress line open meanwhile.
+		const held = String.raw`printf '\nHELD\n' >/proc/1/fd/1`;
+		writeFileSync(shimPath, `#!/bin/sh\n${shim.replace("echo HELD", held)}\n`);
 		// The postgres user of the container is not the runner's.
 		for (const entry of [directory, real, shimPath, path.join(real, name)]) {
 			chmodSync(entry, 0o755);
