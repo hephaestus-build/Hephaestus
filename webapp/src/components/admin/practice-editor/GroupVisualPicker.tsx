@@ -152,7 +152,7 @@ export function GroupVisualPicker({
 							<VisualGrid.Search
 								placeholder="Search icons…"
 								aria-label="Search icons"
-								className="h-8 w-full min-w-0 rounded-lg border border-control-edge bg-transparent pr-2.5 pl-8 text-sm placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-focus-halo focus-visible:outline-hidden dark:bg-input/30"
+								className="h-8 w-full min-w-0 rounded-lg border border-control-edge bg-transparent pr-2.5 pl-8 text-base placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-focus-halo focus-visible:outline-hidden md:text-sm dark:bg-input/30"
 							/>
 						</div>
 						<VisualGrid.Items className="grid max-h-44 grid-cols-7 gap-1 overflow-y-auto pr-1">
