@@ -118,7 +118,10 @@ class RepositoryReadAccessAdapter implements RepositoryReadAccess {
                 readers.nativeIds().size());
     }
 
-    /** Each provider to which every account has an enabled link, with the users that they link. */
+    /**
+     * Each provider to which every account has an enabled link, with the users that they link. An account has at most one
+     * enabled link to a git provider ({@code uk_identity_account_provider}), so no second user can be missing here.
+     */
     private List<Readers> readers(Set<Long> accounts) {
         if (accounts.isEmpty()) return List.of();
         Map<Long, Map<Long, Long>> usersByProvider = new HashMap<>();

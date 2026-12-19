@@ -14,6 +14,10 @@ import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequestR
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.RequestedReviewer;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreview.PullRequestReview;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreview.PullRequestReviewRepository;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreviewcomment.PullRequestReviewComment;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreviewcomment.PullRequestReviewCommentRepository;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreviewthread.PullRequestReviewThread;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreviewthread.PullRequestReviewThreadRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.collaborator.RepositoryCollaborator.Permission;
@@ -47,7 +51,7 @@ import tools.jackson.databind.node.ObjectNode;
 
 /**
  * Which repositories the conversation documents name work from, on GitHub and GitLab. Other people's work needs proof
- * that the developer may read the repository; their own work leaves only on proof that they no longer may.
+ * that the developer may read the repository; their own work needs no confirmation.
  */
 class ConversationReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private static final Duration EXPIRED = Duration.ofDays(3);
@@ -87,6 +91,12 @@ class ConversationReadAccessIntegrationTest extends AbstractWorkspaceIntegration
 
     @Autowired
     private IssueCommentRepository comments;
+
+    @Autowired
+    private PullRequestReviewThreadRepository threads;
+
+    @Autowired
+    private PullRequestReviewCommentRepository inlineComments;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -168,8 +178,11 @@ class ConversationReadAccessIntegrationTest extends AbstractWorkspaceIntegration
         all.values().forEach(repository -> {
             PullRequest own = pullRequest(repository, developer);
             reviewed(own, teammate);
-            commented(own);
-            commented(pullRequest(repository, teammate));
+            PullRequest other = pullRequest(repository, teammate);
+            Stream.of(own, other).forEach(work -> {
+                commented(work);
+                commentedInline(work);
+            });
             Issue issue = issue(repository, developer);
             issue.addAssignee(developer);
             issues.save(issue);
@@ -189,12 +202,12 @@ class ConversationReadAccessIntegrationTest extends AbstractWorkspaceIntegration
                 .containsExactlyInAnyOrderElementsOf(all.keySet());
         List<String> commentedOn = new ArrayList<>(all.keySet());
         commentedOn.addAll(List.of("team/public", "team/listed"));
-        assertThat(activity.buildPayload(workspace.getId(), accountId(developer))
-                        .path("comments")
+        JsonNode done = activity.buildPayload(workspace.getId(), accountId(developer));
+        Map.of("comments", "on", "inlineComments", "pullRequest").forEach((list, work) -> assertThat(done.path(list)
                         .valueStream()
-                        .map(comment -> comment.path("on").path("repository").asString()))
-                .as("comments on own work everywhere, on other people's work only where access is confirmed")
-                .containsExactlyInAnyOrderElementsOf(commentedOn);
+                        .map(comment -> comment.path(work).path("repository").asString()))
+                .as("%s on own work everywhere, on other people's work only where access is confirmed", list)
+                .containsExactlyInAnyOrderElementsOf(commentedOn));
     }
 
     @ParameterizedTest
@@ -225,6 +238,56 @@ class ConversationReadAccessIntegrationTest extends AbstractWorkspaceIntegration
             assertThat(entry.path("closingIssuesStatus").asString())
                     .as(name)
                     .isEqualTo(confirmed ? "COMPLETE" : "UNKNOWN");
+        });
+    }
+
+    @ParameterizedTest
+    @EnumSource(
+            value = IdentityProviderType.class,
+            names = {"GITHUB", "GITLAB"})
+    void shouldLeaveOutSomeoneElsesRelatedWorkWhereTheRepositoryIsNotConfirmed(IdentityProviderType type) {
+        connect(type);
+        Map<String, Repository> all = everyProof();
+        all.forEach((name, repository) -> {
+            boolean confirmed = List.of("team/public", "team/listed").contains(name);
+            for (boolean own : List.of(true, false)) {
+                User author = own ? developer : teammate;
+                Issue issue = issue(in(all, "team/listed"), developer);
+                Issue parent = issue(repository, author);
+                Issue child = issue(repository, author);
+                Issue blocker = issue(repository, author);
+                Issue blocked = issue(repository, author);
+                PullRequest closing = pullRequest(repository, author);
+                issue.setParentIssue(parent);
+                issue.getBlockedBy().add(blocker);
+                issues.save(issue);
+                child.setParentIssue(issue);
+                issues.save(child);
+                blocked.getBlockedBy().add(issue);
+                issues.save(blocked);
+                closing.getClosingIssues().add(issue);
+                pullRequests.save(closing);
+
+                JsonNode detail = issueDetail
+                        .inspect(workspace.getId(), accountId(developer), issue.getId())
+                        .path("issue");
+
+                boolean shown = confirmed || own;
+                String which = name + " by " + author.getLogin();
+                assertThat(detail.path("parentIssue").path("number").asInt())
+                        .as("parent in %s", which)
+                        .isEqualTo(shown ? parent.getNumber() : 0);
+                Map.of(
+                                "/subIssues/items", child,
+                                "/blockedBy", blocker,
+                                "/blocking", blocked,
+                                "/closingPullRequests", closing)
+                        .forEach((list, related) -> assertThat(detail.at(list)
+                                        .valueStream()
+                                        .map(entry -> entry.path("number").asInt()))
+                                .as("%s in %s", list, which)
+                                .containsExactlyElementsOf(shown ? List.of(related.getNumber()) : List.of()));
+            }
         });
     }
 
@@ -354,6 +417,31 @@ class ConversationReadAccessIntegrationTest extends AbstractWorkspaceIntegration
         comment.setAuthorAssociation(AuthorAssociation.MEMBER);
         comment.setCreatedAt(yesterday);
         comments.save(comment);
+    }
+
+    private void commentedInline(PullRequest pullRequest) {
+        PullRequestReviewThread thread = new PullRequestReviewThread();
+        thread.setNativeId(nativeIds.incrementAndGet());
+        thread.setProvider(provider);
+        thread.setPullRequest(pullRequest);
+        thread.setState(PullRequestReviewThread.State.UNRESOLVED);
+        thread.setPath("src/Main.java");
+        thread.setLine(12);
+        thread.setCreatedAt(yesterday);
+        PullRequestReviewComment comment = new PullRequestReviewComment();
+        comment.setNativeId(nativeIds.incrementAndGet());
+        comment.setProvider(provider);
+        comment.setPullRequest(pullRequest);
+        comment.setThread(threads.save(thread));
+        comment.setAuthor(developer);
+        comment.setBody("An inline reply.");
+        comment.setPath("src/Main.java");
+        comment.setLine(12);
+        comment.setCommitId("a".repeat(40));
+        comment.setOriginalCommitId("a".repeat(40));
+        comment.setHtmlUrl(pullRequest.getHtmlUrl() + "#inline");
+        comment.setCreatedAt(yesterday);
+        inlineComments.save(comment);
     }
 
     private PullRequest pullRequest(Repository repository, User author) {
