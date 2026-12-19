@@ -47,7 +47,14 @@ await test("a table cell has no id, no visibility and no plugin-data or relaunch
 		{ type: "TABLE_CELL", row: 0, column: 1, width: 100 },
 	);
 	assert.equal(cell.parent, node);
-	for (const member of ["id", "visible", "getPluginData", "setRelaunchData", "getRelaunchData"]) {
+	for (const member of [
+		"id",
+		"visible",
+		"getPluginData",
+		"getSharedPluginData",
+		"setRelaunchData",
+		"getRelaunchData",
+	]) {
 		assert.equal(member in cell, false, member);
 	}
 	assert.notEqual(node.cellAt?.(0, 1), cell);
@@ -98,6 +105,11 @@ await test("plugin data and relaunch data stay on their node", () => {
 	const sticky = figmaNode({ id: "1:11", type: "STICKY", pluginData: { key: "value" } });
 	assert.equal(sticky.getPluginData("key"), "value");
 	assert.deepEqual(sticky.getPluginDataKeys(), ["key"]);
+	sticky.setSharedPluginData("hephaestus", "source", "shared");
+	assert.equal(sticky.getSharedPluginData("hephaestus", "source"), "shared");
+	assert.equal(sticky.getSharedPluginData("another", "source"), "");
+	sticky.setSharedPluginData("hephaestus", "source", "");
+	assert.equal(sticky.getSharedPluginData("hephaestus", "source"), "");
 	sticky.setRelaunchData({ review: "" });
 	assert.deepEqual(sticky.getRelaunchData(), { review: "" });
 });
