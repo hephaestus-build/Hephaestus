@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.reviews.practices.review;
 
-import de.tum.cit.aet.hephaestus.mentor.practices.feedback.FeedbackQueryFilter;
 import de.tum.cit.aet.hephaestus.reviews.practices.result.ResultQueryFilter;
 import de.tum.cit.aet.hephaestus.reviews.practices.reviewoutput.ReviewProblemFilterParams;
 import de.tum.cit.aet.hephaestus.reviews.practices.reviewoutput.ReviewResultFilterParams;
@@ -61,21 +60,7 @@ public record ReviewTabCountFilterParams(
                 null);
     }
 
-    FeedbackQueryFilter feedback() {
-        return new FeedbackQueryFilter(
-                reviewId,
-                itemId,
-                itemKind,
-                practiceSlug,
-                groupSlug,
-                null,
-                null,
-                null,
-                null,
-                null,
-                null,
-                null,
-                from,
-                to);
+    ReviewFeedbackTabCount.Scope feedback() {
+        return new ReviewFeedbackTabCount.Scope(reviewId, itemId, itemKind, practiceSlug, groupSlug, from, to);
     }
 }

@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.practices.review;
 
 import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
-import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.practices.review.dto.ReviewSetupRefDTO;
 import de.tum.cit.aet.hephaestus.reviews.practices.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.practices.review.report.ScanMembershipQueries;
@@ -159,19 +158,6 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
         long getPracticeId();
     }
 
-    /** The feedback counts of each review on the page, per state, in one read. */
-    @Query(
-            value = "SELECT f.review_id AS reviewId,f.state,count(*) AS count FROM feedback f WHERE"
-                    + " f.workspace_id=:ws AND f.review_id IN (:ids)"
-                    + " AND " + TeamAudience.FEEDBACK_AVAILABLE
-                    + " GROUP BY f.review_id,f.state",
-            nativeQuery = true)
-    List<ReviewFeedbackStateCount> feedbackCounts(long ws, Collection<UUID> ids, String endedReviews);
-
-    interface ReviewFeedbackStateCount extends FeedbackStateCount {
-        UUID getReviewId();
-    }
-
     interface ResultCounts {
         long getMet();
 
@@ -180,12 +166,6 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
         long getDoesNotApply();
 
         long getCouldNotDetermine();
-    }
-
-    interface FeedbackStateCount {
-        FeedbackState getState();
-
-        long getCount();
     }
 
     @WorkspaceAgnostic("The scan driver discovers active work across workspaces before scoped assignment checks")
