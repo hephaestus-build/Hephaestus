@@ -1,10 +1,12 @@
 package de.tum.cit.aet.hephaestus.workspaces.spi;
 
 import java.time.LocalDate;
+import org.jspecify.annotations.Nullable;
 
 /** Dates of research releases that the restored workspace has no receipt for. */
 public interface RecoveredResearchPeriods {
-    void reserveThrough(long workspaceId, LocalDate releasedOn);
+    /** Half-open UTC dates. A journal entry without dates has no lower bound. */
+    void reserve(long workspaceId, @Nullable LocalDate first, LocalDate until);
 
-    boolean blocksExport(long workspaceId);
+    boolean overlaps(long workspaceId, LocalDate first, LocalDate until);
 }

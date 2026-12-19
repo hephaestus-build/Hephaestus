@@ -8,6 +8,8 @@ import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -43,9 +45,12 @@ class RecoveryResearchSteps {
         List<UUID> unknown = new ArrayList<>();
         for (var fact : RecoveryOrder.of(replays, PrivacyJournalKind.RESEARCH_DATASET_RELEASED)) {
             UUID datasetId = RecoveryOrder.uuid(fact, "datasetId");
-            if (research.restoreRelease(
-                    datasetId, RecoveryOrder.id(fact, "workspaceId"), RecoveryOrder.instant(fact, "releasedAt")))
-                continue;
+            // Older receipts can only bound the last day. No release can cover a day later than its release day.
+            boolean dated = fact.refs().containsKey("windowFrom");
+            LocalDate first = dated ? day(fact, "windowFrom") : null;
+            LocalDate until =
+                    dated ? day(fact, "windowTo") : day(fact, "releasedAt").plusDays(1);
+            if (research.restoreRelease(datasetId, RecoveryOrder.id(fact, "workspaceId"), first, until)) continue;
             unknown.add(datasetId);
             withoutDisclosure.increment();
             // A dataset ID names no person.
@@ -72,6 +77,10 @@ class RecoveryResearchSteps {
                     RecoveryOrder.text(fact, "closure"),
                     RecoveryOrder.instant(fact, "closedAt"));
         return List.copyOf(unknown);
+    }
+
+    private static LocalDate day(Replay fact, String name) {
+        return RecoveryOrder.instant(fact, name).atOffset(ZoneOffset.UTC).toLocalDate();
     }
 
     private static Instant at(Replay fact, Instant restorePoint) {

@@ -95,10 +95,8 @@ public class ResearchDisclosureService {
         Instant now = clock.instant();
         requireWindow(firstDay, lastDay);
         requireFutureUse(useUntil, now);
-        if (periods.blocksExport(workspaceId)) {
-            throw new ResponseStatusException(
-                    HttpStatus.CONFLICT,
-                    "Exports stopped because a restore lost a research release record for this workspace.");
+        if (periods.overlaps(workspaceId, firstDay, lastDay.plusDays(1))) {
+            throw ResearchDisclosureRecorder.overlap();
         }
         Instant from = firstDay.atStartOfDay(ZoneOffset.UTC).toInstant();
         Instant to = lastDay.plusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant();

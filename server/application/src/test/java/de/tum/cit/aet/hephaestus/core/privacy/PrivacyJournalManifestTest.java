@@ -63,7 +63,8 @@ class PrivacyJournalManifestTest {
         assertThatThrownBy(() -> readBack(PrivacyJournalKind.RESEARCH_DATASET_RELEASED, dated))
                 .isInstanceOf(IllegalArgumentException.class);
         dated.put("windowTo", Instant.parse("2026-11-24T00:00:00Z"));
-        assertThat(readBack(PrivacyJournalKind.RESEARCH_DATASET_RELEASED, dated)).isEqualTo(dated);
+        assertThat(readBack(PrivacyJournalKind.RESEARCH_DATASET_RELEASED, dated))
+                .isEqualTo(dated);
         dated.put("windowTo", Instant.parse("2026-11-20T00:00:00Z"));
         assertThatThrownBy(() -> readBack(PrivacyJournalKind.RESEARCH_DATASET_RELEASED, dated))
                 .isInstanceOf(IllegalArgumentException.class);

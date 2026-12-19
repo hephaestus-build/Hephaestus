@@ -27,15 +27,21 @@ public interface WorkspaceRepository extends JpaRepository<Workspace, Long> {
     @Query(value = """
         UPDATE workspace SET recovered_research_periods = CAST(
             CAST(COALESCE(recovered_research_periods, '{}') AS datemultirange)
-            + datemultirange(daterange(NULL, CAST(:until AS date), '[)')) AS text)
+            + datemultirange(daterange(CAST(:first AS date), CAST(:until AS date), '[)')) AS text)
         WHERE id = :workspaceId
         """, nativeQuery = true)
-    void reserveResearchDays(@Param("workspaceId") long workspaceId, @Param("until") LocalDate until);
+    void reserveResearchDays(
+            @Param("workspaceId") long workspaceId,
+            @Param("first") @Nullable LocalDate first,
+            @Param("until") LocalDate until);
 
     @Query(value = """
-        SELECT EXISTS (SELECT 1 FROM workspace WHERE id = :workspaceId AND recovered_research_periods IS NOT NULL)
+        SELECT EXISTS (SELECT 1 FROM workspace WHERE id = :workspaceId
+            AND CAST(recovered_research_periods AS datemultirange)
+                && daterange(CAST(:first AS date), CAST(:until AS date), '[)'))
         """, nativeQuery = true)
-    boolean hasRecoveredResearchPeriods(@Param("workspaceId") long workspaceId);
+    boolean overlapsRecoveredResearchPeriods(
+            @Param("workspaceId") long workspaceId, @Param("first") LocalDate first, @Param("until") LocalDate until);
 
     @Query("SELECT w.supportResources FROM Workspace w WHERE w.id = :id")
     Optional<String> findSupportResources(@Param("id") long id);

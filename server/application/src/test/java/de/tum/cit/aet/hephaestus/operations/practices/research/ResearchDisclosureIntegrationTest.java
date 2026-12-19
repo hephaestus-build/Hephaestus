@@ -139,7 +139,7 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
         source = new ResearchDatasetSource(datasetRows, consent);
         recorder = new ResearchDisclosureRecorder(disclosures, subjects, consent, audit, journal, ANY_FLOOR);
         course = data.scenario();
-        at = Instant.now().minus(2, ChronoUnit.DAYS).truncatedTo(ChronoUnit.MICROS);
+        at = Instant.now().minus(2, ChronoUnit.DAYS).truncatedTo(ChronoUnit.DAYS);
     }
 
     private <T> T write(Supplier<T> work) {
