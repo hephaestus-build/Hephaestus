@@ -95,6 +95,7 @@ import {
 } from "./pi-provider.ts";
 import {
 	ANSWER_TOOL,
+	QUESTION_PROMPT,
 	answerOf,
 	answerToolSchema,
 	checkRefusal,
@@ -721,6 +722,11 @@ ${subject} Each captured record keeps the attribution it was captured with: its 
 `;
 }
 
+/** How a question session starts. It gets no task prompt: that one asks for a result through the governed tools. */
+function questionOpening(brief: string): string {
+	return `${brief}\n\n`;
+}
+
 // An error that the runner has no class for.
 const FATAL_EXIT = 2;
 
@@ -920,6 +926,13 @@ async function runReview(): Promise<void> {
 		const practice = practiceIndex.find((entry) => entry.slug === slug);
 		// A search that must be exhaustive over a source has to be able to read it.
 		return new Set([...(practice?.readsSources ?? []), ...(practice?.exhaustiveSources ?? [])]);
+	}
+
+	/** A scan has no questions: the server refuses them, and this keeps a scan's review its own. */
+	function questionsOf(slug: string): readonly PracticeQuestion[] | undefined {
+		return assignedInputs.get(slug)?.scope.kind === "SCAN"
+			? undefined
+			: practiceIndex.find((practice) => practice.slug === slug)?.questions;
 	}
 
 	function declaredSourcesOf(slug: string | null): DeclaredSources {
@@ -1196,7 +1209,7 @@ async function runReview(): Promise<void> {
 		return reviewState.size > 0;
 	}
 
-	function orchestratorWithPaths(text: string): string {
+	function promptWithPaths(text: string): string {
 		const {
 			contextRoot,
 			repositoryRoot,
@@ -2417,7 +2430,8 @@ async function runReview(): Promise<void> {
 				.join(", ");
 			return `- ${questions[at]?.text ?? ""}\n  yes: ${answer.summary} (cites ${cited})`;
 		});
-		return `${openingIfNeeded(brief)}${heading}
+		// Each question has a fresh session, so every turn carries the opening.
+		return `${questionOpening(brief)}${heading}
 
 ${assignmentText(assignedInputs.get(slug))}${criteriaOf([slug])}
 
@@ -2947,7 +2961,8 @@ ${callBudgetText(PER_PRACTICE_WORK)}`;
 		).getSettings();
 		// Disable instruction discovery; load only the server-staged orchestrator (see pi-agent-sandbox.ts).
 		const orchestratorPath = `${AGENT_DIR}/AGENTS.md`;
-		const orchestrator = orchestratorWithPaths(readFileSync(orchestratorPath, "utf8"));
+		const orchestrator = promptWithPaths(readFileSync(orchestratorPath, "utf8"));
+		const questionPrompt = promptWithPaths(QUESTION_PROMPT);
 		const modelRuntime = await ModelRuntime.create({
 			authPath: `${AGENT_DIR}/auth.json`,
 			modelsPath: `${AGENT_DIR}/models.json`,
@@ -3160,11 +3175,12 @@ ${callBudgetText(PER_PRACTICE_WORK)}`;
 		const allSlugs = loadPracticeSlugs();
 		practiceCoverageLedger = new PracticeCoverageLedger(PRACTICE_COVERAGE_PATH, allSlugs);
 		persistRecordedNotes();
-		// One brief for each declared set: practices that declare the same sources share its bytes.
+		// One brief for each declared set and kind of session: practices that share both share its bytes.
 		const briefs = new Map<string, ReturnType<typeof buildBrief>>();
 		function briefOf(slug: string): ReturnType<typeof buildBrief> {
 			const declared = declaredOf(slug);
-			const key = JSON.stringify([...declared].toSorted());
+			const briefOnly = questionsOf(slug) !== undefined;
+			const key = JSON.stringify([briefOnly, ...[...declared].toSorted()]);
 			const known = briefs.get(key);
 			if (known !== undefined) {
 				return known;
@@ -3175,7 +3191,12 @@ ${callBudgetText(PER_PRACTICE_WORK)}`;
 					contextRoot: taskEnvelope.paths.contextRoot,
 					repositoryRoot: taskEnvelope.paths.repositoryRoot,
 				},
-				{ declared, fileKinds: sourceFileSources, available: availableSourceKinds },
+				{
+					declared,
+					fileKinds: sourceFileSources,
+					available: availableSourceKinds,
+					...(briefOnly ? { briefOnly } : {}),
+				},
 			);
 			briefs.set(key, built);
 			return built;
@@ -3198,19 +3219,32 @@ ${callBudgetText(PER_PRACTICE_WORK)}`;
 			process.exit(1);
 		}
 
+		/** What a practice's session is told before its turn: the system prompt, and the start of the first message. */
+		function openingOf(practice: string | null) {
+			if (practice === null) {
+				return { system: orchestrator, text: "", cacheBoundaries: [] };
+			}
+			const { text: brief, cacheBoundaries } = briefOf(practice);
+			const [system, text] =
+				questionsOf(practice) === undefined
+					? [orchestrator, assessmentOpening(brief)]
+					: [questionPrompt, questionOpening(brief)];
+			const briefStart = text.indexOf(brief);
+			return { system, text, cacheBoundaries: cacheBoundaries.map((end) => briefStart + end) };
+		}
+
 		const cacheConfig = providerConfig;
 		function assessmentExtensions() {
 			const scope = sessionState();
 			const practice = scope.activePractice;
+			const opening = openingOf(practice);
 			const cacheExtension = assessmentCacheExtension(
 				cacheConfig,
 				modelRuntime,
-				practice === null ? "" : assessmentOpening(briefOf(practice).text),
+				opening.text,
 				taskEnvelope.workspaceId,
 				taskEnvelope.jobId,
-				practice === null
-					? []
-					: briefOf(practice).cacheBoundaries.map((end) => prompt.length + 2 + end),
+				opening.cacheBoundaries,
 			);
 			const practiceId =
 				practice === null
@@ -3270,7 +3304,7 @@ ${callBudgetText(PER_PRACTICE_WORK)}`;
 					modelRuntime,
 					model,
 					thinkingLevel,
-					systemPrompt: orchestrator,
+					systemPrompt: openingOf(sessionState().activePractice).system,
 					tools,
 					customTools: sessionTools.map((tool) => ({
 						...tool,
@@ -3428,6 +3462,7 @@ ${callBudgetText(PER_PRACTICE_WORK)}`;
 				practiceAt,
 				programOf,
 				briefOf,
+				questionsOf,
 				sourcesForPractice,
 				requiredSourcesOf,
 				jobFiles,

@@ -112,6 +112,7 @@ export interface ScopePractices {
 	practiceAt: (slug: string) => number | undefined;
 	programOf: (slug: string) => PracticeProgram;
 	briefOf: (slug: string) => ReturnType<typeof buildBrief>;
+	questionsOf: (slug: string) => readonly PracticeQuestion[] | undefined;
 	sourcesForPractice: (slug: string, sources: EvidenceSources) => EvidenceSources;
 	requiredSourcesOf: (slug: string) => RequiredSource[];
 	jobFiles: (inputs: PracticeInputs, evidence: EvidenceSources) => JobFiles | null;
@@ -314,6 +315,7 @@ export async function runScope(
 		practiceAt,
 		programOf,
 		briefOf,
+		questionsOf,
 		sourcesForPractice,
 		requiredSourcesOf,
 		jobFiles,
@@ -620,12 +622,6 @@ export async function runScope(
 			);
 		}
 		return review.draft;
-	}
-	/** A scan has no questions: the server refuses them, and this keeps a scan's review its own. */
-	function questionsOf(slug: string) {
-		return assignedInputs.get(slug)?.scope.kind === "SCAN"
-			? undefined
-			: practiceIndex.find((practice) => practice.slug === slug)?.questions;
 	}
 
 	async function reviewPractice(

@@ -497,11 +497,11 @@ function answerStream(delta: object, finishReason: string): string {
 		.concat("data: [DONE]\n\n");
 }
 
-/** The text of a request's user messages, in order. */
-function userText(request: unknown): string {
+/** The text of a request's messages with one of these roles, in order. */
+function textOf(request: unknown, ...roles: string[]): string {
 	const messages = field(request, "messages");
 	return (Array.isArray(messages) ? messages : [])
-		.filter((message) => field(message, "role") === "user")
+		.filter((message) => roles.includes(String(field(message, "role"))))
 		.flatMap((message): unknown[] => {
 			const content = field(message, "content");
 			return Array.isArray(content) ? content.map((part) => field(part, "text")) : [content];
@@ -608,8 +608,10 @@ async function runOnRealSdk(cwd: string): Promise<void> {
 				field(field(tool, "function"), "name"),
 			),
 			toolChoice: field(request, "tool_choice") ?? null,
-			question: /## Question (?<at>\d+) of/u.exec(userText(request))?.groups?.at ?? null,
-			correction: userText(request).includes("### Correction"),
+			question: /## Question (?<at>\d+) of/u.exec(textOf(request, "user"))?.groups?.at ?? null,
+			correction: textOf(request, "user").includes("### Correction"),
+			system: textOf(request, "system", "developer"),
+			turn: textOf(request, "user"),
 		});
 		if (process.env.PI_HOST_MODEL === "refuses") {
 			return Response.json({ error: { message: "refused" } }, { status: 400 });

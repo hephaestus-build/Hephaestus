@@ -184,6 +184,15 @@ It asks each question in a session of its own, and the only tool of that session
 The runner forces that tool on each call where the provider supports a forced tool choice.
 One call answers one question.
 
+A question session gets neither the orchestrator prompt nor the task prompt.
+Both tell the model to use tools that the session does not have.
+Its system prompt is `QUESTION_PROMPT`, which names only `answer_question` and tells the model to answer from the brief alone.
+When you change a rule for every review in `pi-orchestrator.md`, decide whether `QUESTION_PROMPT` needs it too.
+
+The brief of such a session says that nothing else is open to the model.
+It says that it holds every captured source of the practice whole, unless a size limit left a file out.
+Then it names that file as too large to show.
+
 `pi-question-review.ts` holds the loop and the derivation. The runner injects the model call and the check.
 
 The runner reviews by questions only when the brief supplies every relevant source whole.

@@ -143,6 +143,46 @@ void test("a practice with questions asks each in one forced answer call and sta
 	assert.deepEqual(capturedLines(cwd, "admission"), [1], exit.stderr);
 });
 
+/** The tools of a session that judges a whole practice. A question session offers none of them. */
+const OTHER_TOOL =
+	/`(?:read|grep|find|ls|bash|codemode)`|\btools\.\w+\(|\b(?:bash|codemode|submit_result|upsert_problem|remove_problem|read_problem)\b/u;
+
+/** What tells a session that it can open something beside the brief: a file, the checkout or the change. */
+const OPEN_ELSEWHERE =
+	/\bGit\b|\b(?:readable|reading them again|checkout|read a file|governed tools)\b/u;
+
+void test("a question session is told of its answer tool alone, and to answer from the brief alone", async (t) => {
+	const { cwd, exit } = await reviewByQuestions(t);
+
+	const calls = capturedLines(cwd, "model-requests");
+	assert.equal(calls.length, 3, exit.stderr);
+	for (const call of calls) {
+		const system = String(field(call, "system"));
+		assert.doesNotMatch(system, OTHER_TOOL);
+		assert.doesNotMatch(system, OPEN_ELSEWHERE);
+		assert.match(system, /`answer_question`/u);
+		assert.match(system, /Answer from the brief alone/u);
+	}
+});
+
+void test("a question session's brief is all that it can read, also when the review captured the checkout", async (t) => {
+	const { cwd, exit } = await reviewByQuestions(t);
+
+	const calls = capturedLines(cwd, "model-requests");
+	assert.equal(calls.length, 3, exit.stderr);
+	for (const call of calls) {
+		const turn = String(field(call, "turn"));
+		assert.doesNotMatch(turn, OTHER_TOOL);
+		assert.doesNotMatch(turn, OPEN_ELSEWHERE);
+		assert.match(
+			turn,
+			/holds every captured source of this practice whole, and nothing else is open to you/u,
+		);
+		// The record that the answers cite is in the brief, under the path that they cite.
+		assert.ok(turn.includes("### `evidence/metadata.json`"));
+	}
+});
+
 /** What admission refuses of the kept result. Its message quotes the work, as a real refusal can. */
 const SOURCE_UNAVAILABLE = [
 	{
