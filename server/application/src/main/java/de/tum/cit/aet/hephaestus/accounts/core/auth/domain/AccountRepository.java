@@ -129,11 +129,13 @@ public interface AccountRepository extends JpaRepository<Account, Long>, AuditAc
     /**
      * Resolve an account by {@code primary_email} — dev-login only ({@code DevLoginService}, for
      * idempotent repeat logins). The production login path NEVER resolves by email (nOAuth defence
-     * — email is forensic-only).
+     * — email is forensic-only). Accounts can have the same unverified address, so the oldest one answers.
      */
-    Optional<Account> findByPrimaryEmail(String primaryEmail);
+    @Query("SELECT a FROM Account a WHERE a.primaryEmail = :primaryEmail ORDER BY a.id LIMIT 1")
+    Optional<Account> findByPrimaryEmail(@Param("primaryEmail") String primaryEmail);
 
-    boolean existsByPrimaryEmailIgnoreCase(String primaryEmail);
+    /** Only a verified address is reserved, as {@code uq_account_verified_email_active} does. */
+    boolean existsByPrimaryEmailIgnoreCaseAndPrimaryEmailVerifiedAtIsNotNull(String primaryEmail);
 
     /** An unassigned contact email has no row to lock. */
     @Query(
