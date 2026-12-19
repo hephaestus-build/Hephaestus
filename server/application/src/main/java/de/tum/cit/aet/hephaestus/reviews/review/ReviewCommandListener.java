@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
-import de.tum.cit.aet.hephaestus.delivery.spi.ScmCommentReplySink;
+import de.tum.cit.aet.hephaestus.delivery.spi.ReviewCommandReplies;
 import de.tum.cit.aet.hephaestus.platform.errors.AccessForbiddenException;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
@@ -16,7 +16,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
 import java.nio.charset.StandardCharsets;
-import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -35,7 +34,7 @@ public class ReviewCommandListener {
     private static final String COULD_NOT_START = "it could not be started.";
 
     private final ReviewRequestService requests;
-    private final List<ScmCommentReplySink> replies;
+    private final ReviewCommandReplies replies;
     private final ReviewRepository reviews;
     private final ReviewItemRepository memberships;
 
@@ -83,11 +82,12 @@ public class ReviewCommandListener {
             refusal = refused(rejected, command.kind());
         }
         if (command.replyAddress() != null)
-            answer(
+            replies.reply(
                     command.kind(),
-                    command.replyAddress(),
+                    Long.toString(command.commentId()),
                     command.workspaceId(),
                     command.itemId(),
+                    command.replyAddress(),
                     "Hephaestus did not start a review: " + refusal);
     }
 
@@ -95,7 +95,6 @@ public class ReviewCommandListener {
      * A review that a comment requested answers that comment when it measured nothing, because then it sends no
      * feedback. One that measured something answers with its feedback.
      */
-    // Not joined: the answer is a provider call, and it must not hold a database connection.
     @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
     public void on(CommentRequestedReviewEnded ended) {
         var review = reviews.findByIdAndWorkspaceId(ended.reviewId(), ended.workspaceId())
@@ -108,26 +107,20 @@ public class ReviewCommandListener {
         boolean kept = review.getStatus() == ReviewStatus.COMPLETE
                 && counts.getReused() > 0
                 && counts.getReused() == counts.getListed();
+        // Older reviews without a native comment id cannot prove which command to answer.
+        if (!stored.path("commentId").isIntegralNumber()) return;
         var kind = IntegrationKind.valueOf(stored.path("kind").asString());
-        answer(
+        replies.reply(
                 kind,
-                stored.path("address").asString(),
+                Long.toString(stored.path("commentId").longValue()),
                 ended.workspaceId(),
                 review.getItemId(),
+                stored.path("address").asString(),
                 kept
                         ? "Nothing that the practices read has changed since the last review, so Hephaestus did not"
                                 + " review this " + work(kind) + " again. Its observations and feedback still stand."
                         : "Hephaestus could not review this " + work(kind) + " this time, so it has no new feedback."
                                 + " The review in Hephaestus says why.");
-    }
-
-    private void answer(IntegrationKind kind, String address, long workspaceId, long itemId, String text) {
-        replies.stream()
-                .filter(sink -> sink.kind() == kind)
-                .findFirst()
-                .ifPresentOrElse(
-                        sink -> sink.reply(workspaceId, itemId, address, text),
-                        () -> log.warn("No way to answer a request comment: kind={}", kind));
     }
 
     private static void refused(BotCommandReceivedEvent command, RuntimeException reason) {

@@ -25,6 +25,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.jackson.GitHubRepositoryOwnerMi
 import de.tum.cit.aet.hephaestus.work.scm.github.jackson.GitHubRequestedReviewerMixin;
 import de.tum.cit.aet.hephaestus.work.scm.github.jackson.GitHubStatusCheckRollupContextMixin;
 import de.tum.cit.aet.hephaestus.work.scm.github.metrics.GitHubMetrics;
+import de.tum.cit.aet.hephaestus.work.scm.spi.GitHubApiVersion;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.netty.resolver.DefaultAddressResolverGroup;
@@ -175,7 +176,7 @@ public class GitHubGraphQlConfig {
                 .baseUrl(GITHUB_GRAPHQL_URL)
                 .defaultHeader(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
                 .defaultHeader(HttpHeaders.ACCEPT, MediaType.APPLICATION_JSON_VALUE)
-                .defaultHeader("X-GitHub-Api-Version", "2022-11-28")
+                .defaultHeader(GitHubApiVersion.HEADER, GitHubApiVersion.VERSION)
                 .exchangeStrategies(strategies)
                 // Outermost, so it sees the answer after every retry.
                 .filter(credentialRefusalFilter)

@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.user.ErasedScmPeople;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.scm.github.user.GitHubAuthenticatedUserDTO;
+import de.tum.cit.aet.hephaestus.work.scm.spi.GitHubApiVersion;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.gitlab.GitLabTokenUserResponse;
 import de.tum.cit.aet.hephaestus.work.spi.BootstrapRepositoryLookup;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -130,7 +131,7 @@ public class WorkspaceProvisioningService implements WorkspaceProvisioning {
                 .clientConnector(WebClientConnectors.systemDns())
                 .baseUrl(GITHUB_API_BASE_URL)
                 .defaultHeader(HttpHeaders.ACCEPT, "application/vnd.github+json")
-                .defaultHeader("X-GitHub-Api-Version", "2022-11-28")
+                .defaultHeader(GitHubApiVersion.HEADER, GitHubApiVersion.VERSION)
                 .build();
     }
 

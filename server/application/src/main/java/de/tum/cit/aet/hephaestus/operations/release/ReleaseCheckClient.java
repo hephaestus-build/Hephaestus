@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.operations.release;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import de.tum.cit.aet.hephaestus.operations.release.ReleaseStatusDTO.LatestReleaseDTO;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.work.scm.spi.GitHubApiVersion;
 import java.time.Clock;
 import java.time.DateTimeException;
 import java.time.Duration;
@@ -79,7 +80,7 @@ public class ReleaseCheckClient {
         return builder.baseUrl("https://api.github.com/repos/" + REPOSITORY + "/releases/latest")
                 .defaultHeader(HttpHeaders.ACCEPT, "application/vnd.github+json")
                 .defaultHeader(HttpHeaders.USER_AGENT, "Hephaestus-release-check")
-                .defaultHeader("X-GitHub-Api-Version", "2022-11-28")
+                .defaultHeader(GitHubApiVersion.HEADER, GitHubApiVersion.VERSION)
                 .build();
     }
 

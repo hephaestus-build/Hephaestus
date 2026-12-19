@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1797721409749-1" author="hephaestus">
+        <comment>Allow the outbox to store the answer to a review command. Earlier executors leave this kind to the new release.</comment>
+        <sql>
+      SET LOCAL lock_timeout = '5s';
+      ALTER TABLE agent_action DROP CONSTRAINT ck_agent_action_kind,
+        ADD CONSTRAINT ck_agent_action_kind CHECK (kind IN ('EMAIL','FILE_ISSUE','DELIVER_FEEDBACK','EDIT_FEEDBACK',
+          'RETRACT_FEEDBACK','RESOLVE_FEEDBACK_THREAD','SLACK_POST','SLACK_NOTICE','SLACK_JOIN','SLACK_CONSENT',
+          'MENTOR_EFFECT','PUBLISH_REPORT','CLEANUP_ISSUE','TRANSFER_ISSUE','SLACK_REPLY_DELETE','REVIEW_COMMAND_REPLY')) NOT VALID;
+        </sql>
+        <rollback><stop>Pending replies need an executor that can send them. Restore the verified pre-upgrade database backup.</stop></rollback>
+    </changeSet>
+    <changeSet id="1797721409749-2" author="hephaestus">
+        <comment>Validate the action kinds after the expand lock is released.</comment>
+        <sql>ALTER TABLE agent_action VALIDATE CONSTRAINT ck_agent_action_kind;</sql>
+        <rollback>
+            SET LOCAL lock_timeout = '5s';
+      ALTER TABLE agent_action DROP CONSTRAINT ck_agent_action_kind,
+        ADD CONSTRAINT ck_agent_action_kind CHECK (kind IN ('EMAIL','FILE_ISSUE','DELIVER_FEEDBACK','EDIT_FEEDBACK',
+          'RETRACT_FEEDBACK','RESOLVE_FEEDBACK_THREAD','SLACK_POST','SLACK_NOTICE','SLACK_JOIN','SLACK_CONSENT',
+          'MENTOR_EFFECT','PUBLISH_REPORT','CLEANUP_ISSUE','TRANSFER_ISSUE','SLACK_REPLY_DELETE','REVIEW_COMMAND_REPLY')) NOT VALID;
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

@@ -31,6 +31,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHOrganization;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHRepository;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHRepositoryOwner;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHUser;
+import de.tum.cit.aet.hephaestus.work.scm.spi.GitHubApiVersion;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryReadersProvider.ReadersRead;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryScopeFilter;
@@ -160,7 +161,7 @@ public class GitHubRepositorySyncService {
             var identity = restClient
                     .get()
                     .uri("/repositories/{id}", nativeId)
-                    .header("X-GitHub-Api-Version", "2022-11-28")
+                    .header(GitHubApiVersion.HEADER, GitHubApiVersion.VERSION)
                     .headers(headers -> headers.setBearerAuth(graphQlClientProvider.getToken(scopeId)))
                     .retrieve()
                     .bodyToMono(RepositoryIdentity.class)

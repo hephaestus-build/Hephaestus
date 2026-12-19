@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.scm.github.common;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import de.tum.cit.aet.hephaestus.connections.spi.ProviderReply;
+import de.tum.cit.aet.hephaestus.work.scm.spi.GitHubApiVersion;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import java.time.Instant;
 import java.util.Map;
@@ -26,8 +27,6 @@ import org.springframework.web.reactive.function.client.WebClientResponseExcepti
  */
 @Component
 public class GitHubAccessReader {
-
-    private static final String API_VERSION = "2022-11-28";
 
     /** The organization roles that the organization member list the reconciliation reads contains. */
     private static final Set<String> ORGANIZATION_ROLES = Set.of("admin", "member");
@@ -137,7 +136,7 @@ public class GitHubAccessReader {
             var response = restClient
                     .get()
                     .uri("/orgs/{org}/teams/{team}/repos/{owner}/{repo}", organization, teamSlug, owner, repository)
-                    .header("X-GitHub-Api-Version", API_VERSION)
+                    .header(GitHubApiVersion.HEADER, GitHubApiVersion.VERSION)
                     // Without this media type GitHub answers a team with access with an empty 204.
                     .header("Accept", "application/vnd.github.v3.repository+json")
                     .headers(headers -> headers.setBearerAuth(tokens.getToken(scopeId)))
@@ -186,7 +185,7 @@ public class GitHubAccessReader {
             return Optional.ofNullable(restClient
                     .get()
                     .uri(uri, variables)
-                    .header("X-GitHub-Api-Version", API_VERSION)
+                    .header(GitHubApiVersion.HEADER, GitHubApiVersion.VERSION)
                     .headers(headers -> headers.setBearerAuth(tokens.getToken(scopeId)))
                     .retrieve()
                     .bodyToMono(type)
@@ -205,7 +204,7 @@ public class GitHubAccessReader {
             var response = restClient
                     .get()
                     .uri(uri, variables)
-                    .header("X-GitHub-Api-Version", API_VERSION)
+                    .header(GitHubApiVersion.HEADER, GitHubApiVersion.VERSION)
                     .headers(headers -> headers.setBearerAuth(tokens.getToken(scopeId)))
                     .retrieve()
                     .toBodilessEntity()

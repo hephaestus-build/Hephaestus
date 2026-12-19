@@ -10,6 +10,7 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.delivery.spi.ReviewCommandReplies;
 import de.tum.cit.aet.hephaestus.platform.errors.AccessForbiddenException;
 import de.tum.cit.aet.hephaestus.reviews.events.BotCommandReceivedEvent;
 import java.util.Arrays;
@@ -30,7 +31,10 @@ class ReviewCommandListenerLoggingTest {
         when(requests.requestByComment(anyLong(), anyLong(), any(), any(), any()))
                 .thenThrow(new AccessForbiddenException("Refused for " + CANARY));
         ReviewCommandListener listener = new ReviewCommandListener(
-                requests, List.of(), mock(ReviewRepository.class), mock(ReviewItemRepository.class));
+                requests,
+                mock(ReviewCommandReplies.class),
+                mock(ReviewRepository.class),
+                mock(ReviewItemRepository.class));
 
         Logger logger = (Logger) LoggerFactory.getLogger(ReviewCommandListener.class);
         ListAppender<ILoggingEvent> appender = new ListAppender<>();

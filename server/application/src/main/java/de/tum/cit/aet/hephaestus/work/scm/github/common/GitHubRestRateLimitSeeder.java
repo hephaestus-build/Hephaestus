@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.work.scm.github.common;
 
 import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.GITHUB_API_BASE_URL;
 
+import de.tum.cit.aet.hephaestus.work.scm.spi.GitHubApiVersion;
 import io.netty.resolver.DefaultAddressResolverGroup;
 import java.time.Duration;
 import java.time.Instant;
@@ -61,7 +62,7 @@ public class GitHubRestRateLimitSeeder {
                 .clientConnector(new ReactorClientHttpConnector(httpClient))
                 .baseUrl(GITHUB_API_BASE_URL)
                 .defaultHeader(HttpHeaders.ACCEPT, "application/vnd.github+json")
-                .defaultHeader("X-GitHub-Api-Version", "2022-11-28")
+                .defaultHeader(GitHubApiVersion.HEADER, GitHubApiVersion.VERSION)
                 .build();
     }
 

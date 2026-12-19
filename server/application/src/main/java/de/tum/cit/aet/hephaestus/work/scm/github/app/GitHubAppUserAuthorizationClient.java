@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.connections.egress.EgressExempt;
 import de.tum.cit.aet.hephaestus.connections.egress.EgressExemption;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.scm.github.GitHubProperties;
+import de.tum.cit.aet.hephaestus.work.scm.spi.GitHubApiVersion;
 import java.util.List;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
@@ -53,7 +54,7 @@ public class GitHubAppUserAuthorizationClient {
         this.api = restClients
                 .baseUrl(apiBaseUrl)
                 .defaultHeader(HttpHeaders.ACCEPT, "application/vnd.github+json")
-                .defaultHeader("X-GitHub-Api-Version", "2022-11-28")
+                .defaultHeader(GitHubApiVersion.HEADER, GitHubApiVersion.VERSION)
                 .build();
     }
 

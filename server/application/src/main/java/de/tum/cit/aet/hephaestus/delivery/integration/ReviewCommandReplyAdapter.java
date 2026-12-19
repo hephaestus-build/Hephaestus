@@ -1,0 +1,98 @@
+package de.tum.cit.aet.hephaestus.delivery.integration;
+
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.egress.OutboundEgressSuppressedException;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionAdapter;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionCheck;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionRequest;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionVariants;
+import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
+import de.tum.cit.aet.hephaestus.delivery.action.CheckResult;
+import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
+import de.tum.cit.aet.hephaestus.delivery.action.RestoreScope;
+import de.tum.cit.aet.hephaestus.delivery.spi.ReviewCommandReplies;
+import de.tum.cit.aet.hephaestus.delivery.spi.ScmCommentReplySink;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Component;
+import tools.jackson.databind.ObjectMapper;
+
+/** A command has one answer even if the event, the attempt or the provider's response is lost. */
+@Component
+@ConditionalOnServerRole
+@RequiredArgsConstructor
+class ReviewCommandReplyAdapter implements ReviewCommandReplies, ActionAdapter {
+    private final AgentActions actions;
+    private final List<ScmCommentReplySink> sinks;
+    private final ObjectMapper mapper;
+
+    record Payload(IntegrationKind provider, String command, long itemId, String address, String text) {}
+
+    @Override
+    public void reply(
+            IntegrationKind provider, String command, long workspaceId, long itemId, String address, String text) {
+        String key = "review-command:" + workspaceId + ":" + provider + ":" + command;
+        var payload = new Payload(provider, command, itemId, address, text);
+        actions.enqueue(ActionRequest.keyedByIdempotency(
+                kind(),
+                workspaceId,
+                key,
+                key,
+                mapper.valueToTree(payload),
+                new ActionRequest.Options(null, 10, null, null, RestoreScope.NotNeeded.INSTANCE)));
+    }
+
+    @Override
+    public ActionKind kind() {
+        return ActionKind.REVIEW_COMMAND_REPLY;
+    }
+
+    @Override
+    public ActionVariants variants() {
+        return ActionVariants.one(Payload.class);
+    }
+
+    private Optional<ScmCommentReplySink> sink(Payload payload) {
+        return sinks.stream().filter(s -> s.kind() == payload.provider()).findFirst();
+    }
+
+    @Override
+    public ActionResult execute(ActionAttempt attempt) {
+        long workspaceId = Objects.requireNonNull(attempt.workspaceId());
+        var payload = mapper.treeToValue(attempt.payload(), Payload.class);
+        var sink = sink(payload).orElse(null);
+        if (sink == null) return new ActionResult.Failed(ActionStopReason.NOT_CONFIGURED);
+        String marker = DeliveryKeys.replyMarker(attempt.deliveryKey());
+        // Even a new admission can follow a restore or the expiry of a previous receipt.
+        var target = sink.read(workspaceId, payload.address(), payload.command(), marker);
+        if (target.receipt() != null) return new ActionResult.Done(target.receipt());
+        if (!target.commandPresent()) return new ActionResult.Cancelled(ActionStopReason.WITHDRAWN);
+        if (!attempt.fence().beginWrite()) return new ActionResult.Abandoned();
+        try {
+            return new ActionResult.Done(sink.reply(workspaceId, payload.itemId(), target, payload.text(), marker));
+        } catch (OutboundEgressSuppressedException suppressed) {
+            return new ActionResult.Cancelled(ActionStopReason.SILENCED);
+        }
+        // The executor retries exceptions before the fence and schedules a readback for exceptions after it.
+    }
+
+    @Override
+    public CheckResult check(ActionCheck check) {
+        var payload = mapper.treeToValue(check.payload(), Payload.class);
+        var sink = sink(payload).orElse(null);
+        if (sink == null) return new CheckResult.Unknown();
+        var target = sink.read(
+                Objects.requireNonNull(check.workspaceId()),
+                payload.address(),
+                payload.command(),
+                DeliveryKeys.replyMarker(check.deliveryKey()));
+        return target.receipt() == null ? new CheckResult.Absent() : new CheckResult.Found(target.receipt());
+    }
+}

@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.connections.scm.github.common.GitHubEventType;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.work.scm.github.metrics.GitHubMetrics;
+import de.tum.cit.aet.hephaestus.work.scm.spi.GitHubApiVersion;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -199,7 +200,7 @@ public class GitHubWebhookRedelivery {
                 .requestFactory(factory)
                 .baseUrl(apiBaseUrl)
                 .defaultHeader(HttpHeaders.ACCEPT, "application/vnd.github+json")
-                .defaultHeader("X-GitHub-Api-Version", "2022-11-28")
+                .defaultHeader(GitHubApiVersion.HEADER, GitHubApiVersion.VERSION)
                 .build();
         this.requested = outcome(meterRegistry, "requested");
         this.refused = outcome(meterRegistry, "refused");

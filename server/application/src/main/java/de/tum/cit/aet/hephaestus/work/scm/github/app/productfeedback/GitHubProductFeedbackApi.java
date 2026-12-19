@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.connections.egress.EgressExempt;
 import de.tum.cit.aet.hephaestus.connections.egress.EgressExemption;
 import de.tum.cit.aet.hephaestus.connections.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.work.scm.github.app.GitHubAppTokenService;
+import de.tum.cit.aet.hephaestus.work.scm.spi.GitHubApiVersion;
 import de.tum.cit.aet.hephaestus.work.scm.spi.ProductFeedbackIssues.Held;
 import de.tum.cit.aet.hephaestus.work.scm.spi.ProductFeedbackIssues.Refused;
 import de.tum.cit.aet.hephaestus.work.scm.spi.ProductFeedbackIssues.Unknown;
@@ -60,7 +61,7 @@ final class GitHubProductFeedbackApi {
                                 .withRedirects(HttpRedirects.DONT_FOLLOW)))
                 .baseUrl(apiBaseUrl)
                 .defaultHeader(HttpHeaders.ACCEPT, "application/vnd.github+json")
-                .defaultHeader("X-GitHub-Api-Version", "2022-11-28")
+                .defaultHeader(GitHubApiVersion.HEADER, GitHubApiVersion.VERSION)
                 .build();
     }
 

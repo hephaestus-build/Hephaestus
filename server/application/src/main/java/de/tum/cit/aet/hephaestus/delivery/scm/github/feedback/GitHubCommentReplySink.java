@@ -3,13 +3,15 @@ package de.tum.cit.aet.hephaestus.delivery.scm.github.feedback;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.egress.OutboundEgressGateway;
 import de.tum.cit.aet.hephaestus.connections.egress.OutboundEgressGuard;
-import de.tum.cit.aet.hephaestus.connections.egress.OutboundEgressSuppressedException;
+import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ReplyRead;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFormatter;
 import de.tum.cit.aet.hephaestus.delivery.spi.ScmCommentReplySink;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvider;
+import de.tum.cit.aet.hephaestus.work.scm.spi.WorkMarkerPages;
+import de.tum.cit.aet.hephaestus.work.scm.spi.WorkMarkerReader.ReadFailure;
 import java.time.Duration;
-import lombok.extern.slf4j.Slf4j;
+import java.util.Map;
 import org.springframework.stereotype.Component;
 
 /**
@@ -20,7 +22,6 @@ import org.springframework.stereotype.Component;
 @Component
 @ConditionalOnServerRole
 @OutboundEgressGateway
-@Slf4j
 public class GitHubCommentReplySink implements ScmCommentReplySink {
     private static final Duration GRAPHQL_TIMEOUT = Duration.ofSeconds(10);
 
@@ -50,37 +51,57 @@ public class GitHubCommentReplySink implements ScmCommentReplySink {
         return IntegrationKind.GITHUB;
     }
 
+    private static final String COMMENTS = """
+            query CommandReplies($id: ID!, $after: String) {
+                node(id: $id) {
+                    ... on PullRequest {
+                        comments(first: 100, after: $after) {
+                            pageInfo { hasNextPage endCursor }
+                            nodes { id fullDatabaseId body viewerDidAuthor }
+                        }
+                    }
+                }
+            }
+            """;
+
     @Override
-    public void reply(long workspaceId, long itemId, String replyAddress, String text) {
-        try {
-            var pullRequest = GitHubSummaryWriter.parseSubjectExternalId(replyAddress);
-            String body = formatter.requestAnswer(workspaceId, itemId, text);
-            egressGuard.requireDeliveryAllowed("github.answer-request-comment");
-            String subject = pullRequestNodes.resolve(
-                    workspaceId, pullRequest.owner(), pullRequest.name(), pullRequest.number());
-            var response = gitHub.forScope(workspaceId)
-                    .documentName("AddPullRequestComment")
-                    .variable("subjectId", subject)
-                    .variable("body", body)
-                    .execute()
-                    .block(GRAPHQL_TIMEOUT);
-            if (response != null) gitHub.trackRateLimit(workspaceId, response);
-            if (response == null
-                    || !response.isValid()
-                    || !response.getErrors().isEmpty()
-                    || response.field("addComment.commentEdge.node.id").getValue() == null)
-                log.warn(
-                        "GitHub did not post the answer to a request comment: workspaceId={}, itemId={}",
-                        workspaceId,
-                        itemId);
-        } catch (OutboundEgressSuppressedException suppressed) {
-            log.debug("Silent Mode suppressed the answer to a request comment: workspaceId={}", workspaceId);
-        } catch (RuntimeException failure) {
-            log.warn(
-                    "Could not answer a request comment: workspaceId={}, itemId={}, error={}",
-                    workspaceId,
-                    itemId,
-                    failure.getClass().getSimpleName());
-        }
+    public Target read(long workspaceId, String address, String command, String marker) {
+        var pr = GitHubSummaryWriter.parseSubjectExternalId(address);
+        String subject = pullRequestNodes.resolve(workspaceId, pr.owner(), pr.name(), pr.number());
+        var client = gitHub.forScope(workspaceId);
+        var read = new ReplyRead(command, marker);
+        WorkMarkerPages.pages(
+                after -> {
+                    var response = WorkMarkerPages.request(client, COMMENTS, Map.of("id", subject), "after", after);
+                    gitHub.trackRateLimit(workspaceId, response);
+                    return WorkMarkerPages.graphField(response, "node.comments");
+                },
+                "hasNextPage",
+                "endCursor",
+                node -> read.accept(
+                        String.valueOf(node.get("fullDatabaseId")),
+                        WorkMarkerPages.string(node, "id"),
+                        WorkMarkerPages.body(node),
+                        node.get("viewerDidAuthor") instanceof Boolean own ? own : null));
+        return read.target(subject, null);
+    }
+
+    @Override
+    public String reply(long workspaceId, long itemId, Target target, String text, String marker) {
+        String body = formatter.requestAnswer(workspaceId, itemId, text) + "\n" + marker;
+        egressGuard.requireDeliveryAllowed("github.answer-request-comment");
+        var response = gitHub.forScope(workspaceId)
+                .documentName("AddPullRequestComment")
+                .variable("subjectId", target.subject())
+                .variable("body", body)
+                .execute()
+                .block(GRAPHQL_TIMEOUT);
+        if (response != null) gitHub.trackRateLimit(workspaceId, response);
+        if (response == null
+                || !response.isValid()
+                || !response.getErrors().isEmpty()
+                || !(response.field("addComment.commentEdge.node.id").getValue() instanceof String id)
+                || id.isBlank()) throw new ReadFailure("missing-reply-receipt");
+        return id;
     }
 }
