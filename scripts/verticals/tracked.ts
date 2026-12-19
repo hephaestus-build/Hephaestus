@@ -301,7 +301,14 @@ function coverage(
 		}
 		return handled;
 	}
-	for (const hit of block.matchAll(/"(?<pkg>[a-z][\w.]+)"(?<floor>\s+to\s+"[\d.]+")?/gu)) {
+	const readable = /"(?<pkg>[a-z][\w.]+)"(?<floor>\s+to\s+"[\d.]+")?/gu;
+	const unread = /\S+\s+to\s+[^\s,)]+/u.exec(
+		block.replaceAll(/\/\/[^\n]*|"[a-z][\w.]+"\s+to\s+"[\d.]+"/gu, ""),
+	)?.[0];
+	if (unread !== undefined) {
+		reference("unresolved coverage floor", file, unread);
+	}
+	for (const hit of block.matchAll(readable)) {
 		const name = hit.groups?.pkg ?? "";
 		const floor = hit.groups?.floor ?? "";
 		if (!name.startsWith(`${root}.`) && !floor) {

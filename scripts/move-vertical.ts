@@ -19,6 +19,7 @@ import {
 	plan,
 	recipe,
 	type Sources,
+	unmatchedRules,
 } from "./verticals/plan.ts";
 import { prove } from "./verticals/proof.ts";
 import { migrationPath } from "./verticals/publication-migration.ts";
@@ -76,7 +77,10 @@ function inspect(owner: string, files: Sources, base: string, purpose: Purpose) 
 	writeFileSync(`${dir}/paths.tsv`, `${manifest.join("\n")}\n`);
 	writeFileSync(`${dir}/blocked.txt`, report.blocked.map((line) => `${line}\n`).join(""));
 
-	writeFileSync(`${dir}/inventory.txt`, `${report.entries.join("\n")}\n`);
+	const unmatched = unmatchedRules(
+		git("ls-tree", "-rz", "--name-only", base, "--", application).split("\0"),
+	);
+	writeFileSync(`${dir}/inventory.txt`, `${[...report.entries, ...unmatched].join("\n")}\n`);
 	console.log(
 		`${owner}: ${move.paths.size} Java files, ${move.packages.size} packages, ${move.split.size} individual types. Recipe and inventory in ${dir}.`,
 	);

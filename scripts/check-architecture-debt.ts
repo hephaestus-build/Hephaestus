@@ -8,10 +8,11 @@ import { CAPTURE_LIMIT_BYTES } from "./lib/process.ts";
 import { snapshot as sourceSnapshot } from "./vertical-trees.ts";
 import { destination, main, mappedOwner, packageName } from "./verticals/plan.ts";
 import {
+	acceptsNewReasons,
 	BASELINE_DIRECTORY,
 	DEBT_MARKER,
 	isDebt,
-	isFrozenScm,
+	isFrozen,
 	projectStores,
 	storeEntry,
 	TABLE,
@@ -27,18 +28,40 @@ interface Entry {
 
 function entries(name: string, source: string): Map<string, Entry> {
 	const result = new Map<string, Entry>();
+	// The entries of a frozen list can share one reason: the comment directly above their block.
+	let heading = "";
 	for (const [index, raw] of source.split("\n").entries()) {
 		const entry = storeEntry(raw);
 		if (!entry) {
+			const comment = raw.trim();
+			heading = isFrozen(name) && comment !== DEBT_MARKER ? comment.replace(/^#\s*/u, "") : "";
 			continue;
 		}
-		const { key, count, reason } = entry;
+		const { key, count } = entry;
+		const reason = entry.reason || heading;
 		if (result.has(key)) {
 			throw new Error(`${name}:${String(index + 1)}: duplicate entry for ${key}.`);
 		}
 		result.set(key, { count, reason, line: index + 1 });
 	}
 	return result;
+}
+
+function size(list: ReadonlyMap<string, Entry>): number {
+	return [...list.values()].reduce((sum, entry) => sum + entry.count, 0);
+}
+
+function wording(text: string): string {
+	return text
+		.toLowerCase()
+		.replaceAll(/[^\p{L}\p{N}]+/gu, " ")
+		.trim();
+}
+
+function isCopied(key: string, reason: string, lists: readonly ReadonlyMap<string, Entry>[]) {
+	return lists.some((list) =>
+		[...list].some(([other, entry]) => other !== key && wording(entry.reason) === wording(reason)),
+	);
 }
 
 export interface DebtCount {
@@ -62,6 +85,10 @@ export function baselineCount(
 	base?: string,
 	projected?: string,
 ): DebtCount[] {
+	// Java ends a line at a lone carriage return too, so a comment could hide an entry from this gate.
+	if (/\r(?!\n)/u.test(source)) {
+		throw new Error(`${name}: remove the carriage return that does not end a line.`);
+	}
 	if (!isDebt(source)) {
 		if (base !== undefined && isDebt(base)) {
 			throw new Error(`${name}: restore the first line "${DEBT_MARKER}".`);
@@ -69,10 +96,12 @@ export function baselineCount(
 		return [];
 	}
 	const previous = entries(name, projected ?? base ?? "");
-	const frozen = base !== undefined && isFrozenScm(name);
+	const frozen = base !== undefined && isFrozen(name);
+	const ownReason = base !== undefined && acceptsNewReasons(name, size(previous));
+	const current = entries(name, source);
 	const problems: string[] = [];
 	let total = 0;
-	for (const [key, entry] of entries(name, source)) {
+	for (const [key, entry] of current) {
 		total += entry.count;
 		const old = previous.get(key);
 		if (old !== undefined && entry.count <= old.count) {
@@ -80,13 +109,17 @@ export function baselineCount(
 		}
 		if (frozen) {
 			problems.push(
-				`${name}:${String(entry.line)}: cannot add or replace a frozen SCM link: ${key}`,
+				`${name}:${String(entry.line)}: this list can only shrink, so it cannot take ${key}. Use an interface that the owner publishes, or add one to the owner: scripts/verticals/README.md#when-a-list-refuses-an-entry.`,
 			);
 		} else if (projected !== undefined) {
 			problems.push(`${name}:${String(entry.line)}: a package move cannot add or increase ${key}.`);
 		} else if (entry.reason === "") {
 			problems.push(
 				`${name}:${String(entry.line)}: ${key} (${String(old?.count ?? 0)} -> ${String(entry.count)}). Append " | " and a one-line reason for this exception.`,
+			);
+		} else if (ownReason && isCopied(key, entry.reason, [previous, current])) {
+			problems.push(
+				`${name}:${String(entry.line)}: ${key} repeats the reason of another entry. Say why this key needs its exception.`,
 			);
 		}
 	}
@@ -169,7 +202,9 @@ export function measure(cwd: string, revision: string | undefined): DebtCount[] 
 				count.problems.length === 0
 			) {
 				const before = baselineCount(name, base, base)[0]?.total ?? 0;
-				if (count.total > before) {
+				// A package move exposes keys that were inside one module. Each still needs a reason.
+				const exposed = name === "split-foreign-keys.txt" && (projected?.size ?? 0) > 0;
+				if (count.total > before && !exposed && !acceptsNewReasons(name, before)) {
 					throw new Error(`${name} grew from ${String(before)} to ${String(count.total)}`);
 				}
 			}

@@ -1,4 +1,6 @@
-import { type Move, packageName, type Sources, typeName } from "./plan.ts";
+import { mentor, mentorEvidence } from "./interfaces.ts";
+import { projectedDescriptor, nestedGrant } from "./nested.ts";
+import { type Move, packageName, root, type Sources, typeName } from "./plan.ts";
 import { migrationPath } from "./publication-migration.ts";
 import { publications } from "./publications.ts";
 import { javadocLinks, referenceExpression } from "./references.ts";
@@ -171,6 +173,31 @@ function externalFile(file: string, source: string, move: Move, stores: Sources)
 		.join("\n");
 }
 
+// Read nested permissions from the old declaration, independently of the
+// planned literal edits. In particular, "item" alone cannot identify its owner.
+function expectedDescriptor(file: string, source: string, move: Move, before: Sources) {
+	if (!file.endsWith("/package-info.java")) {
+		return source;
+	}
+	const carry = file === mentor ? mentorEvidence(before, move.paths) : undefined;
+	const projected = projectedDescriptor(file, source, move.paths);
+	const consumer = packageName(move.paths.get(file) ?? file).slice(root.length + 1);
+	return (carry ? projected.replace(carry.anchor, carry.replacement) : projected).replace(
+		/\ballowedDependencies\s*=\s*\{[^}]*\}/u,
+		(list) =>
+			list.replaceAll(
+				/(?:^[\t ]*)?"(?<key>[\w.:-]+)",?(?:[\t ]*\r?\n)?/gmu,
+				(token, key: string) => {
+					const grant = nestedGrant(key, move.paths);
+					if (grant === undefined) {
+						return token;
+					}
+					return grant.startsWith(`${consumer}::`) ? "" : token.replace(key, grant);
+				},
+			),
+	);
+}
+
 export function prove(before: Sources, after: Sources, move: Move) {
 	const remainder: string[] = [];
 	let ok = true;
@@ -199,7 +226,8 @@ export function prove(before: Sources, after: Sources, move: Move) {
 			}
 			continue;
 		}
-		const left = header(source);
+		const projected = expectedDescriptor(file, source, move, before);
+		const left = header(projected);
 		const right = header(result);
 		if (
 			!left ||
@@ -216,6 +244,8 @@ export function prove(before: Sources, after: Sources, move: Move) {
 		if (qualified !== right.body && withDocs !== right.body) {
 			ok = false;
 			remainder.push(`unexpected ${difference(target, left.body, right.body, qualified)}`);
+		} else if (projected !== source) {
+			remainder.push(`review ${difference(target, source, result)}`);
 		} else if (left.body !== right.body) {
 			remainder.push(`review ${difference(target, left.body, right.body)}`);
 		}
