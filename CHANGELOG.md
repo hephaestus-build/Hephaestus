@@ -1,5 +1,64 @@
 # Changelog
 
+## 1.0.0-rc.32
+
+### Minor Changes
+
+- See how Hephaestus can help you with the work you already do. The landing page shows feedback on a made-up pull request. Open the example of feedback without signing in to review the evidence and see how the author revised the work. The About page introduces the research question and the people behind the project.
+- A research dataset no longer carries totals for the whole dataset, and the export page shows the configured minimum of participants, such as "20 or more", instead of exact counts. A total can describe fewer than five people, and the totals of two exports with overlapping days could be subtracted. The file is now schema version 2 and has no `counts` field. Each review still lists its own counts. The new `minimumParticipants` field states the configured minimum. The research team counts the listed participants and rows itself. The audit entry of an export names the minimum that it met, not its counts.
+
+### Patch Changes
+
+- On a desktop, press Enter to send a message to Hephaestus. Command+Enter on a Mac and Control+Enter on other computers no longer send it. Shift+Enter still starts a new line. On a touch screen with a hardware keyboard, Enter starts a new line: press Command+Enter to send on an iPad, or Control+Enter on other tablets. The keyboard shortcuts list now shows Enter for a message to Hephaestus, and Command+Enter or Control+Enter for a touch screen and for feedback.
+- Each multi-choice filter, such as Group or Repository, now has its Clear button beside it, where the keyboard reaches it. Screen readers announce the filter by its name and read the chosen options as its value.
+- The buttons that rate or answer feedback are now one Tab stop for each row. Use the arrow keys to move between them. While your choice saves, its button keeps its name, and a screen reader hears it as pressed.
+- The Figma plugin shows the same panel to everyone.
+  The "For instructors" section is gone.
+  After Hephaestus starts a review of a section, a frame or a table, that section, frame or table gets a **Review with Hephaestus** button in Figma.
+  Select it and choose the button to open the plugin on it.
+  On the device that asked for the review, in the same file, the panel then shows the latest feedback of that work.
+  To recognize the file, the plugin stores a random file ID in it, which only the plugin reads.
+  On any other device, choose your team and the work.
+  Select work that has the button and choose **Remove the review button from the selected work** to take the button off.
+  The **Save the selection as** choice shows only when the team holds earlier work to add a version to.
+  The panel says that **Get feedback** sends the preview.
+- If you select a cell of a FigJam table, the Figma plugin now reads the whole table instead of sending nothing, and the preview says so. The selection line names a table with its real size, for example "Table, 3 rows × 3 columns".
+- When you connect a GitLab workspace, the access token field hides a shown token again as soon as you validate it or leave the page. **Validate token** now also works with an empty field: it says that the token is missing and takes you to the field.
+- When you choose the icon and color of a practice group, the arrow keys now move through the choices in all four directions, and the name of each color and icon shows as you move. The search ranks the icons and puts the best match first, and Enter chooses it. A browser assistant can no longer save a group's icon or color for you in Practice setup.
+- An erased person's issue, pull request, milestone, comment and review text stays erased when GitHub or GitLab sends the item again. Before, a refresh could write that text back. An item that an erased person writes after the erasure keeps no text either, also when Hephaestus never stored that person: it then stores an empty record with their GitHub or GitLab user ID, to recognize their work. Hephaestus does not review an erased person's issue, pull request or review. Other people lose the feedback about their part in that work: if a colleague reviewed the person's pull request, the erasure deletes the feedback about that review, as before. If a result about that work has no record of the person, it stays stored, but Hephaestus no longer shows its text or counts it in a practice profile. A new GitHub milestone of an erased person keeps its text until the next milestone sync reads its creator. GitLab milestones keep their text, because Hephaestus does not know who created them.
+
+  The upgrade marks erased items and erases the text of items that still name an erased person. It cannot find text that an earlier release wrote back without an author: that text stays readable. An earlier release linked a GitLab merge request, note or diff note to the sender of its event. If that sender is erased, their edit of another person's text is erased too. Hephaestus then does not review that merge request again, and no longer shows the feedback about it.
+
+  **Operators:** This upgrade is a stopped upgrade. Stop every role, run the migration, then start all roles on the new release. A server of the previous release can write erased text back beside the new schema. See _Stop every role before item text stays erased_ in the migration guide.
+
+- The key script of the k3s installer stops when `openssl` fails while it prints a key. Before, it could store the part that was already printed as the key.
+- A long name in a list of choices, such as a repository or a practice, now ends in "…" and no longer runs under its check mark.
+- In a conversation, earlier messages now load when you scroll to the very top, not when the oldest message comes into view.
+  The messages you are reading keep their place while the earlier ones arrive above them.
+- The chart's monitoring stack now runs VictoriaMetrics and vmalert v1.158.0, which include upstream security fixes.
+  VictoriaMetrics now accepts requests that create a snapshot or delete series only with `POST`.
+  If you roll back to an earlier release, queries do not find the metrics that were collected after the upgrade.
+- Your Practice profile now says **No review recorded yet** when a review stops before it records an observation about your work.
+- **?** and **G**, then a letter, now wait while a side panel is open, as they already did over a dialog. Close the panel, or use **Search**, to go to another page. Another key between **G** and the letter no longer cancels **G**.
+- The one-host k3s platform now runs cert-manager v1.22.0. The certificates of the platform keep their RSA keys and their key usages, so no certificate is issued again. The installer of this release updates cert-manager, and its pods restart once.
+- The one-host k3s platform now runs agent sandboxes on gVisor release 20261214.0. It fixes a Sentry crash when a file is created at the same moment as a synthetic file, and it sizes the default tmpfs limit of a sandbox from the sandbox's memory instead of the host's memory. The installer of this release replaces `runsc` and restarts k3s once.
+- The upgrade of the bundled PostgreSQL 18 to 19 now continues when its container restarts within 2 seconds of a kill. Before, it could take the lock file of the killed server for the new one. It then refused with `did not stop cleanly` and left PostgreSQL 18 unchanged, and only a later try continued.
+- The upgrade of the bundled PostgreSQL 18 to 19 now reserves 256 MiB of disk for each database that the installation added, not counting `postgres`, `template0` and `template1`. Before, it reserved 256 MiB in total, so a cluster with several such databases could take more space than the space check had counted. Nothing changes for a cluster with one such database. If you give the sizes to `hephaestus-postgres-upgrade-space.sh` yourself, `--sizes` now takes that count as a ninth number, at least 1.
+- The backup guide now warns that a restore can bring back erased data when the privacy journal has no copy outside the database. Set a journal bucket, or turn on chart backups, before you need a restore.
+- A team project without reviews now has an unbroken heading outline, so a screen reader can move from the page title to "No reviews yet".
+- When you start to change your answer to feedback and then select the answer that you already gave, Hephaestus keeps that answer. Before, it deleted the answer and its note.
+- Research audit entries no longer state how many participants they concern. A count can describe fewer than five people, and the audit log is visible to staff. New entries for recording a removal and for closing a dataset carry no count. The audit log view and its CSV export also leave out the counts that earlier research entries carry; the stored entries are unchanged.
+- A research dataset no longer shows that a participant disagreed with feedback, or that an answer or a personal setting held a review or feedback back. Other answers and the **Helpful** or **Not helpful** ratings stay. A dataset that you exported before this release can still show these facts. Delete every copy of it, close it under **Research datasets**, and export again.
+- In a research dataset, the review scopes `ATTRIBUTION_UNKNOWN` and `ASSIGNMENTS_NOT_RECORDED` no longer depend on anybody's consent. They follow only from what Hephaestus recorded about the review. If a person without a key in the file later withdraws research consent, these scopes stay correct and you owe no removal for that person.
+- The upgrade updates the saved deliveries between parts of the server to the new server packages. Pending deliveries, such as a review to start or an email to send, resume when every role runs the new release. Nothing changes in the app.
+
+  **Operators:** Stop every role for the upgrade. Run the migration before starting the new release. A server of the previous release that still runs after the migration saves deliveries under names that the new release cannot read. Reviews, notification emails and the cleanup after a disconnected provider can then stay pending.
+
+- ⌘B or Ctrl+B now waits while a dialog or a side panel is open, so it no longer folds the sidebar behind it. On a phone, the same keys still close the open navigation.
+- A person whose account came from a member sync can now get email from Hephaestus, such as security notices, role changes and product feedback updates. When they sign in with GitHub or OpenID Connect, Hephaestus saves the address that the provider verified, unless another account has it. An account that already signed in without an address gets it at its next such sign-in. An address that an account has without verification becomes verified when the provider verifies that same address. No other address replaces it. Sign-in with GitLab adds no verified address.
+- After a team review, Hephaestus no longer tells people in a conversation that the list of their own reviews may be incomplete.
+- On the review lists, "Show turned-off practices" now sits after the filters instead of inside the Practice list, so you can reach it from the keyboard without opening the list.
+
 ## 1.0.0-rc.31
 
 ### Minor Changes
