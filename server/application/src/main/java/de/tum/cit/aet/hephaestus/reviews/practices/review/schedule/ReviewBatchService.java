@@ -88,6 +88,10 @@ public class ReviewBatchService {
                 throw new ResponseStatusException(
                         HttpStatus.UNPROCESSABLE_CONTENT, "Use a new key for a different estimate.");
             }
+            // The request is audited, but replay changes nothing. The recorder omits the unchanged update.
+            var snapshot = ReviewBatchSnapshot.of(batch);
+            audit.record(ConfigAuditEntry.updated(
+                    ConfigAuditEntityType.REVIEW_BATCH, batch.getId(), context.id(), snapshot, snapshot));
             return estimate(batch, request, accountId);
         }
         var descriptor = requireKind(request.itemKind());

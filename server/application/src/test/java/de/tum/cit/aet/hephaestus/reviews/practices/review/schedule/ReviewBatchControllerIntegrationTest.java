@@ -16,6 +16,8 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.work.integration.core.item.Item;
 import de.tum.cit.aet.hephaestus.work.integration.core.item.ItemRepository;
 import de.tum.cit.aet.hephaestus.work.integration.core.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
+import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
 import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.time.Instant;
@@ -54,6 +56,9 @@ class ReviewBatchControllerIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     JdbcClient jdbc;
+
+    @Autowired
+    MembershipService memberships;
 
     @Autowired
     TransactionTemplate transactions;
@@ -351,6 +356,16 @@ class ReviewBatchControllerIntegrationTest extends BaseIntegrationTest {
                 .isEmpty();
         var first = estimate(key, input);
         var other = data.scenario();
+        memberships.createMembership(scenario.workspace(), other.account().getId(), WorkspaceRole.ADMIN);
+        http.post()
+                .uri(root() + "/practices/review-batches")
+                .headers(h -> h.setBearerAuth(ReviewIntegrationData.memberToken(other)))
+                .header("Idempotency-Key", key.toString())
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(input)
+                .exchange()
+                .expectStatus()
+                .isEqualTo(422);
         http.post()
                 .uri("/workspaces/" + other.workspace().getWorkspaceSlug() + "/practices/review-batches")
                 .headers(h -> h.setBearerAuth(ReviewIntegrationData.memberToken(other)))
@@ -365,6 +380,15 @@ class ReviewBatchControllerIntegrationTest extends BaseIntegrationTest {
                         .getId())
                 .isNotEqualTo(first.id());
         assertThat(estimate(key, input)).isEqualTo(first);
+        assertThat(jdbc.sql("""
+                        SELECT action FROM config_audit_event
+                         WHERE workspace_id = :workspace AND entity_type = 'REVIEW_BATCH' AND entity_id = :id
+                        """)
+                        .param("workspace", scenario.workspace().getId())
+                        .param("id", first.id().toString())
+                        .query(String.class)
+                        .list())
+                .containsExactly("CREATED");
     }
 
     @Test
