@@ -8,11 +8,17 @@ import tools.jackson.databind.JsonNode;
 /**
  * Admission of a route for a run that starts now, such as a conversation turn: AI Models locks the assignment and its
  * model, resolves them and freezes their price. A route whose model is gone answers {@code LlmModelUnavailableException},
- * as AI Models' own admission does.
+ * as AI Models' own admission does. After admission, a run asks whether the target's connection is paused.
  */
 public interface RunModelStarts {
     /** Admits the route for a run that starts now and freezes its price. */
     AdmittedRunModel admit(ModelRoute route);
+
+    /**
+     * Whether the target's provider connection refuses calls now, after failures. A connection that waits for its probe
+     * does not.
+     */
+    boolean isPaused(ModelTarget target);
 
     /** Whether {@code price} is a price that {@link #admit} froze and AI Models can bill from. Never throws. */
     boolean isPrice(@Nullable JsonNode price);
