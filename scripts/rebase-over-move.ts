@@ -29,7 +29,7 @@ export async function rebase(branch: string, ontoRef: string) {
 	// Prove the fork and every feature revision before touching any branch.
 	const commits = git("rev-list", "--reverse", `${base}..${tip}`).split("\n");
 	async function transform(ref: string) {
-		const { result, external } = await replay(owner, ref);
+		const { result, external } = await replay(owner, ref, "rebase");
 		return movedTree(ref, result, external);
 	}
 	const fork = await transform(base);
