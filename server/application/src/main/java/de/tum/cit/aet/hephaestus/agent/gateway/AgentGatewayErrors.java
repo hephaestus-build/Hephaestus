@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.agent.gateway;
 
-import de.tum.cit.aet.hephaestus.agent.conversation.host.ConversationTurnController;
 import de.tum.cit.aet.hephaestus.agent.proxy.JobTokenAuthenticationFilter;
 import de.tum.cit.aet.hephaestus.agent.run.StaleRunException;
 import de.tum.cit.aet.hephaestus.core.authority.AuthorityRefusedException;
@@ -33,9 +32,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
  * The answers that every route a sandbox calls gives the same way: the gateway, Hephaestus's turn, the review runtime, result
  * admission and the model proxy. It comes before the global advice, which would answer {@code 409} or {@code 500}.
  */
-@RestControllerAdvice(
-        basePackageClasses = {AgentRunController.class, ConversationTurnController.class},
-        annotations = SandboxRoute.class)
+@RestControllerAdvice(basePackageClasses = AgentRunController.class, annotations = SandboxRoute.class)
 @Order(Ordered.HIGHEST_PRECEDENCE)
 @ConditionalOnAgentRuntime
 public class AgentGatewayErrors {

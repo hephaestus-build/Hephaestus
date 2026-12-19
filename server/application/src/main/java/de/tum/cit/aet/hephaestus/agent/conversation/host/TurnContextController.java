@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.agent.conversation.host;
 
 import de.tum.cit.aet.hephaestus.agent.conversation.sandbox.TurnContextLoads;
+import de.tum.cit.aet.hephaestus.agent.gateway.SandboxRoute;
 import de.tum.cit.aet.hephaestus.agent.gateway.SandboxRun;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRunAuthority;
 import de.tum.cit.aet.hephaestus.agent.run.ReadsContext;
@@ -34,6 +35,7 @@ import tools.jackson.databind.node.ObjectNode;
  * here. A load's refusal is JSON with {@code ok: false}, which the model reads.
  */
 @RestController
+@SandboxRoute
 @RequestMapping("/internal/agent/runs/{runId}/turn/sandbox")
 @PreAuthorize("isAuthenticated()")
 @ConditionalOnAgentRuntime

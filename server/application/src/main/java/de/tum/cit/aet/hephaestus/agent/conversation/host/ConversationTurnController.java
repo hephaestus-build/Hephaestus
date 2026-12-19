@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.agent.conversation.host;
 
 import de.tum.cit.aet.hephaestus.agent.conversation.turn.ConversationTurnCompletion;
+import de.tum.cit.aet.hephaestus.agent.gateway.SandboxRoute;
 import de.tum.cit.aet.hephaestus.agent.gateway.SandboxRun;
 import de.tum.cit.aet.hephaestus.agent.run.ReadsContext;
 import de.tum.cit.aet.hephaestus.agent.usage.LlmUsageRecorder;
@@ -38,6 +39,7 @@ import tools.jackson.databind.JsonNode;
  * loop's word is not taken for that. The run's context, lease and end are the driver's ({@code AgentRunController}).
  */
 @RestController
+@SandboxRoute
 @RequestMapping("/internal/agent/runs/{runId}/turn")
 @PreAuthorize("isAuthenticated()")
 @ConditionalOnAgentRuntime
