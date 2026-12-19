@@ -8,13 +8,12 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
-import tools.jackson.databind.JsonNode;
 
 /**
  * What a read of results needs to place, authorize and summarize a result, without its evidence, explanation or
  * example: {@link Result#facts()} of a full record, or a history read's row.
  *
- * @param sourceKinds the {@linkplain Result#sourceKinds(JsonNode, JsonNode) source kinds that the result rests on};
+ * @param sourceKinds the {@linkplain EvidenceSources#sourceKinds source kinds that the result rests on};
  *     null withholds the result, because one of them is not named
  */
 @RawObservationAccess
