@@ -449,6 +449,7 @@ export const READY_REVIEW_READINESS: MemberReviewReadiness = {
 export const SHARED_TRANSITION_OVERVIEW: PracticeProfileOverview = {
 	latestReview: LATEST_REVIEW,
 	activeReview: null,
+	finishedWithoutObservations: null,
 	reviewReadiness: READY_REVIEW_READINESS,
 	reviewedItems: [pullRequest(22)],
 	window: { since: inStoryYear("09-02T09:00"), until: LATEST_REVIEW_AT },
@@ -515,6 +516,7 @@ export const SHARED_TRANSITION_OVERVIEW: PracticeProfileOverview = {
 export const OVERVIEW_FIXTURE: PracticeProfileOverview = {
 	latestReview: LATEST_REVIEW,
 	activeReview: null,
+	finishedWithoutObservations: null,
 	reviewReadiness: READY_REVIEW_READINESS,
 	reviewedItems: [pullRequest(22)],
 	window: { since: inStoryYear("09-02T09:00"), until: LATEST_REVIEW_AT },

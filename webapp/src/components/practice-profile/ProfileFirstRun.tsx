@@ -32,6 +32,8 @@ export interface ProfileFirstRunProps {
 	readiness: MemberReviewReadiness;
 	/** A review of the reader's work that is waiting or running and has recorded nothing yet. */
 	activeReview?: ProfileReviewRef;
+	/** The latest finished attempt, only when it recorded no observation about the reader. */
+	finishedWithoutObservations?: ProfileReviewRef;
 	/** Whether any review has recorded something about the reader's work. */
 	reviewed: boolean;
 	/** The way to the reader's AI choice; absent where they cannot change it, such as in a user view. */
@@ -178,6 +180,7 @@ export function firstRunContent(
 		workspaceName,
 		readiness,
 		activeReview,
+		finishedWithoutObservations,
 		reviewed,
 		aiChoiceLink,
 		requestReviewLink,
@@ -210,6 +213,15 @@ export function firstRunContent(
 		};
 	}
 
+	let attemptTitle: string | undefined;
+	if (finishedWithoutObservations !== undefined && !reviewed) {
+		const { status } = finishedWithoutObservations;
+		attemptTitle =
+			status === "FAILED" || status === "CANCELLED"
+				? "Your review stopped before the first observation"
+				: "Your review ended without an observation about your work";
+	}
+
 	if (blocker !== null && blocker !== "PERSON_ERASED") {
 		const copy = BLOCKERS[blocker];
 		const adminLink =
@@ -220,7 +232,7 @@ export function firstRunContent(
 			stage: "blocked",
 			blocker,
 			icon: <CircleSlashIcon />,
-			title: copy.title,
+			title: attemptTitle ?? copy.title,
 			description:
 				adminLink === undefined && copy.askAdmin !== undefined
 					? `${copy.description(workspaceName)} ${copy.askAdmin}`
@@ -235,7 +247,7 @@ export function firstRunContent(
 		return {
 			stage: "waiting",
 			icon: <MessageSquareTextIcon />,
-			title: NO_REVIEW_TITLE,
+			title: attemptTitle ?? NO_REVIEW_TITLE,
 			description: `Hephaestus reviews your work against the practices that ${workspaceName} chose.`,
 			action: (
 				<InlineLink

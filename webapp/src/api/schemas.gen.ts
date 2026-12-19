@@ -11133,6 +11133,20 @@ export const PracticeProfileOverviewSchema = {
 				$ref: "#/components/schemas/ProfileChange",
 			},
 		},
+		finishedWithoutObservations: {
+			anyOf: [
+				{
+					$ref: "#/components/schemas/ProfileReviewRef",
+					description:
+						"The latest finished review of the reader’s work without an observation about them. Only shown when no review is in progress without observations and no later observation exists. The time is when the review was ordered.",
+				},
+				{
+					type: "null",
+				},
+			],
+			description:
+				"The latest finished review of the reader’s work without an observation about them. Only shown when no review is in progress without observations and no later observation exists. The time is when the review was ordered.",
+		},
 		latestReview: {
 			anyOf: [
 				{
@@ -11170,6 +11184,7 @@ export const PracticeProfileOverviewSchema = {
 	required: [
 		"activeReview",
 		"changes",
+		"finishedWithoutObservations",
 		"latestReview",
 		"reviewReadiness",
 		"reviewedItems",

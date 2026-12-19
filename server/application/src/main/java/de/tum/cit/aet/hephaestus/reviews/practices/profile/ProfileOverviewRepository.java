@@ -19,22 +19,24 @@ public interface ProfileOverviewRepository extends Repository<Result, UUID> {
     List<FirstOpportunity> firstOpportunities(long ws, long account);
 
     /**
-     * The newest item review in flight whose frozen subject is the account and that has recorded no result about the
-     * account yet. The requester does not own a review; the subject that selection froze on its listed item does.
+     * A review in flight takes precedence. Otherwise show the latest finished attempt. Only the subject
+     * frozen on the work can see it here, even when somebody else requested the review.
      */
     @Query(value = """
         SELECT q.id AS reviewId,q.item_id AS itemId,q.ordered_at AS orderedAt,q.status AS status
-        FROM review q WHERE q.workspace_id=:ws AND q.kind='ITEM' AND q.origin<>'TRIAL' AND q.status IN ('QUEUED','RUNNING')
-          AND NOT q.cancel_requested AND q.""" + TeamAudience.REVIEW + """
+        FROM review q WHERE q.workspace_id=:ws AND q.kind='ITEM' AND q.origin<>'TRIAL' AND q.""" + TeamAudience.REVIEW + """
+          AND ((q.completed_at IS NULL AND NOT q.cancel_requested)
+            OR (q.completed_at IS NOT NULL AND q.ordered_at>:lastObservation))
           AND EXISTS(SELECT 1 FROM review_item m WHERE m.workspace_id=q.workspace_id AND m.review_id=q.id
-            AND m.state='LISTED' AND m.detail->>'developerId'=CAST(:account AS text))
+            AND (m.state='LISTED' OR q.completed_at IS NOT NULL)
+            AND m.item_id=q.item_id AND m.detail->>'developerId'=CAST(:account AS text))
           AND NOT EXISTS(SELECT 1 FROM result r WHERE r.workspace_id=q.workspace_id AND r.review_id=q.id
             AND r.person_account_id=:account)
-        ORDER BY q.ordered_at DESC,q.id DESC LIMIT 1
+        ORDER BY (q.completed_at IS NULL) DESC,q.ordered_at DESC,q.id DESC LIMIT 1
         """, nativeQuery = true)
-    Optional<ActiveReview> activeReview(long ws, long account);
+    Optional<ReviewAttempt> withoutObservations(long ws, long account, Instant lastObservation);
 
-    interface ActiveReview {
+    interface ReviewAttempt {
         UUID getReviewId();
 
         long getItemId();

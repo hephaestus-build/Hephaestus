@@ -26,6 +26,7 @@ const dayOne = [
 		HttpResponse.json({
 			latestReview: null,
 			activeReview: null,
+			finishedWithoutObservations: null,
 			reviewReadiness: {
 				blocker: null,
 				events: ["scm.pull_request.opened"],

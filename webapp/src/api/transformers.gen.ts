@@ -2425,6 +2425,11 @@ const practiceProfileOverviewSchemaResponseTransformer = (data: any) => {
 		data.activeReview = profileReviewRefSchemaResponseTransformer(data.activeReview);
 	}
 	data.changes = data.changes.map((item: any) => profileChangeSchemaResponseTransformer(item));
+	if (data.finishedWithoutObservations) {
+		data.finishedWithoutObservations = profileReviewRefSchemaResponseTransformer(
+			data.finishedWithoutObservations,
+		);
+	}
 	if (data.latestReview) {
 		data.latestReview = profileReviewRefSchemaResponseTransformer(data.latestReview);
 	}

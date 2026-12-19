@@ -65,6 +65,8 @@ export function useGetStartedState(workspaceSlug: string, here: string): GetStar
 										workspaceName,
 										readiness,
 										activeReview: underWay,
+										finishedWithoutObservations:
+											overview.data?.finishedWithoutObservations ?? undefined,
 										reviewed: false,
 										...firstRunLinks({ workspaceSlug, isAdmin, returnTo: here }),
 									},

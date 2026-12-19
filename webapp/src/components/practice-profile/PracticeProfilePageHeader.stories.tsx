@@ -204,6 +204,23 @@ export const ExplainsTheRing = meta.story({
 	},
 });
 
+export const FirstReviewStopped = meta.story({
+	args: {
+		latestReview: undefined,
+		attempt: {
+			reviewId: "7a1e2a3b-0000-4000-8000-000000000102",
+			at: inStoryYear("09-09T14:10"),
+			item: pullRequest(12),
+			status: "FAILED",
+			progress: null,
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Review failed")).toBeVisible();
+		await expect(canvas.queryByRole("link", { name: /Review failed/u })).toBeNull();
+	},
+});
+
 /**
  * A first review that has recorded nothing yet: the chip says it is under way, and is no link,
  * because the reviews of the reader's work list a review once it records something.
@@ -211,7 +228,7 @@ export const ExplainsTheRing = meta.story({
 export const FirstReviewRunning = meta.story({
 	args: {
 		latestReview: undefined,
-		activeReview: {
+		attempt: {
 			reviewId: "7a1e2a3b-0000-4000-8000-000000000102",
 			at: inStoryYear("09-09T14:10"),
 			item: pullRequest(12),
@@ -230,7 +247,7 @@ export const FirstReviewRunning = meta.story({
 export const FirstReviewContinuing = meta.story({
 	args: {
 		latestReview: undefined,
-		activeReview: {
+		attempt: {
 			reviewId: "7a1e2a3b-0000-4000-8000-000000000103",
 			at: inStoryYear("09-09T14:10"),
 			item: pullRequest(12),

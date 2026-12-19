@@ -2464,6 +2464,29 @@ async function reviewStep(count: string) {
 describe("Get started's first review", () => {
 	beforeEach(() => localStorage.removeItem(GET_STARTED_RECORD));
 
+	it("keeps a failed first attempt visible without counting an observation", async () => {
+		server.use(
+			http.get("*/workspaces/:workspaceSlug/practice-profile/overview", () =>
+				HttpResponse.json({
+					...OVERVIEW_FIXTURE,
+					reviewReadiness: READY_REVIEW_READINESS,
+					latestReview: null,
+					activeReview: null,
+					finishedWithoutObservations: { ...OVERVIEW_FIXTURE.latestReview, status: "FAILED" },
+				}),
+			),
+		);
+		await renderProfile();
+		await screen.findByText("Review failed", undefined, ROUTE_RENDER_WAIT);
+		screen.getByText("Your review stopped before the first observation");
+		expect(screen.queryByText("No review recorded yet")).toBeNull();
+		expect(screen.queryByRole("link", { name: /Review failed/u })).toBeNull();
+		const { text } = await reviewStep("0 of 1");
+		expect(text).toContain("To do");
+		expect(text).toContain("Your review stopped before the first observation");
+		expect(text).not.toContain("has reviewed your work");
+	});
+
 	it.each([
 		{ status: "FAILED", label: "To do", says: /Your latest review did not finish/u },
 		{ status: "CANCELLED", label: "To do", says: /Your latest review did not finish/u },

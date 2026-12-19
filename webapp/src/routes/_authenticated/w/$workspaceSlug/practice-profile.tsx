@@ -262,6 +262,7 @@ function PracticeProfile() {
 						workspaceName,
 						readiness: overview.reviewReadiness,
 						activeReview: overview.activeReview ?? undefined,
+						finishedWithoutObservations: overview.finishedWithoutObservations ?? undefined,
 						...firstRunLinks({
 							workspaceSlug,
 							isAdmin,

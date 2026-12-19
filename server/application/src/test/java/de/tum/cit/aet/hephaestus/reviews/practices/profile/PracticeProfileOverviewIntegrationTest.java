@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.work.integration.core.spi.ItemKind;
 import java.time.Instant;
 import java.util.Objects;
 import java.util.Set;
+import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -145,6 +146,105 @@ class PracticeProfileOverviewIntegrationTest extends BaseIntegrationTest {
                 .expectBody()
                 .jsonPath("$.latestReview.reviewId")
                 .isEqualTo(result.getReviewId().toString());
+    }
+
+    @Test
+    void shouldKeepTheFirstAttemptVisibleAfterPreparationFailsWithoutAnObservation() {
+        var review = data.activeReview(scenario, reader, ReviewStatus.QUEUED, Instant.now(), reader);
+        for (String status : new String[] {"QUEUED", "RUNNING"}) {
+            jdbc.sql("UPDATE review SET status=:status WHERE workspace_id=:ws AND id=:id")
+                    .param("status", status)
+                    .param("ws", scenario.workspace().getId())
+                    .param("id", review.getId())
+                    .update();
+            get("/practice-profile/overview")
+                    .expectStatus()
+                    .isOk()
+                    .expectBody()
+                    .jsonPath("$.activeReview.status")
+                    .isEqualTo(status)
+                    .jsonPath("$.finishedWithoutObservations")
+                    .isEmpty();
+        }
+        stopAttempt(review.getId());
+
+        get("/practice-profile/overview")
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.finishedWithoutObservations.reviewId")
+                .isEqualTo(review.getId().toString())
+                .jsonPath("$.finishedWithoutObservations.status")
+                .isEqualTo("FAILED")
+                .jsonPath("$.finishedWithoutObservations.progress")
+                .isEmpty()
+                .jsonPath("$.activeReview")
+                .isEmpty()
+                .jsonPath("$.latestReview")
+                .isEmpty()
+                .jsonPath("$.reviewedItems")
+                .isEmpty()
+                .jsonPath("$.changes")
+                .isEmpty();
+        get("/practice-profile/reviews")
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.totalElements")
+                .isEqualTo(0);
+
+        when(source.permits(any(), any())).thenReturn(false);
+        get("/practice-profile/overview")
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.finishedWithoutObservations")
+                .isEmpty();
+    }
+
+    @Test
+    void shouldNotCountThePersonWhoRequestedAnotherMembersReviewAsItsSubject() {
+        long other =
+                Objects.requireNonNull(data.member(scenario.workspace().getId()).getId());
+        stopAttempt(data.activeReview(scenario, other, ReviewStatus.RUNNING, Instant.now(), reader)
+                .getId());
+        get("/practice-profile/overview")
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.finishedWithoutObservations")
+                .isEmpty()
+                .jsonPath("$.latestReview")
+                .isEmpty();
+    }
+
+    @Test
+    void shouldRetireAStoppedAttemptWhenAReviewRecordsAnObservation() {
+        stopAttempt(data.activeReview(
+                        scenario, reader, ReviewStatus.RUNNING, Instant.now().minusSeconds(120), null)
+                .getId());
+        var recorded = data.result(scenario, ResultOutcome.MET, Instant.now());
+        get("/practice-profile/overview")
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.finishedWithoutObservations")
+                .isEmpty()
+                .jsonPath("$.latestReview.reviewId")
+                .isEqualTo(recorded.getReviewId().toString());
+    }
+
+    private void stopAttempt(UUID id) {
+        jdbc.sql(
+                        "UPDATE review_item SET state='WITHHELD', reason='PREPARATION_FAILED' WHERE workspace_id=:ws AND review_id=:id")
+                .param("ws", scenario.workspace().getId())
+                .param("id", id)
+                .update();
+        jdbc.sql(
+                        "UPDATE review SET status='FAILED', stop_reason='PREPARATION_FAILED', completed_at=now() WHERE workspace_id=:ws AND id=:id")
+                .param("ws", scenario.workspace().getId())
+                .param("id", id)
+                .update();
     }
 
     @Test

@@ -88,6 +88,24 @@ export const UnknownEventsOnly = meta.story({
 	},
 });
 
+export const FirstReviewStopped = meta.story({
+	args: {
+		finishedWithoutObservations: {
+			reviewId: "7a1e2a3b-0000-4000-8000-000000000101",
+			at: minutesBefore(3),
+			item: pullRequest(12),
+			status: "FAILED",
+			progress: null,
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(
+			canvas.getByText("Your review stopped before the first observation"),
+		).toBeVisible();
+		await expect(canvas.queryByText("No review recorded for your work yet")).toBeNull();
+	},
+});
+
 export const FirstReviewWaiting = meta.story({
 	args: {
 		activeReview: {

@@ -5702,6 +5702,10 @@ export type PracticeProfileOverview = {
 	 */
 	activeReview: ProfileReviewRef | null;
 	changes: Array<ProfileChange>;
+	/**
+	 * The latest finished review of the reader’s work without an observation about them. Only shown when no review is in progress without observations and no later observation exists. The time is when the review was ordered.
+	 */
+	finishedWithoutObservations: ProfileReviewRef | null;
 	latestReview: ProfileReviewRef | null;
 	/**
 	 * Whether and how this workspace reviews the reader's work; null when the request names no account, so no member's readiness can be stated

@@ -19,7 +19,7 @@ import { capitalise, hasText } from "@/lib/text";
 
 type OverviewInput = Pick<
 	PracticeProfileOverview,
-	"latestReview" | "changes" | "reviewReadiness" | "activeReview"
+	"latestReview" | "changes" | "reviewReadiness" | "activeReview" | "finishedWithoutObservations"
 >;
 
 export const EMPTY_OVERVIEW: OverviewInput = {
@@ -27,6 +27,7 @@ export const EMPTY_OVERVIEW: OverviewInput = {
 	latestReview: null,
 	reviewReadiness: null,
 	activeReview: null,
+	finishedWithoutObservations: null,
 };
 
 export interface ComposedOverview {
