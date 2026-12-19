@@ -63,7 +63,6 @@
 	"src/routes/-GetStartedOfferContainer.tsx": { "focus": 1 },
 	"src/routes/-GlobalConversationPanel.tsx": { "focus": 1 },
 	"src/routes/__root.tsx": { "keydown": 2 },
-	"src/routes/_authenticated/our-work.tsx": { "aria": 1 },
 	"src/routes/_authenticated/w/$workspaceSlug/team-projects/$teamProjectId/reviews/$reviewId/index.tsx": {
 		"focus": 1
 	},

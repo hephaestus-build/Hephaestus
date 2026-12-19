@@ -123,11 +123,6 @@ export interface ConversationTimelineProps {
 	/** Shown when the scope has no message yet. */
 	empty?: ReactNode;
 	/**
-	 * Below the messages, in the scroll, once they are read: an offer that follows the conversation,
-	 * such as the first agreement card.
-	 */
-	trail?: ReactNode;
-	/**
 	 * Below the messages once they are read. While the first read loads or has failed, a message sent
 	 * then has no page to land in, so it would not show; the skeleton or Retry stands in. A composer
 	 * with a `draftKey` keeps its words, so it gives them back once the messages are read.
@@ -468,17 +463,7 @@ function useSettledRows(keys: string[], tail: number): ReadonlySet<string> {
  * The same region announces the final paragraph when the stored answer replaces the stream.
  */
 export function ConversationTimeline(props: ConversationTimelineProps) {
-	const {
-		label,
-		state,
-		developer,
-		lead,
-		empty,
-		trail,
-		livePaused = false,
-		jumpTo,
-		workspaceName,
-	} = props;
+	const { label, state, developer, lead, empty, livePaused = false, jumpTo, workspaceName } = props;
 	const disclosureId = useId();
 	const composer = state.status === "ready" ? props.composer : undefined;
 	const [deleting, setDeleting] = useState<ConversationEntry | null>(null);
@@ -578,7 +563,6 @@ export function ConversationTimeline(props: ConversationTimelineProps) {
 									);
 								})}
 							</MessageScrollerContent>
-							{state.status === "ready" && trail}
 						</div>
 					</MessageScrollerViewport>
 					<MessageScrollerButton>

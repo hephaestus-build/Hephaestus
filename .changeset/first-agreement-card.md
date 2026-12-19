@@ -1,5 +1,4 @@
 ---
-"hephaestus": minor
 ---
 
-After you mark an answer Helpful for the first time, Hephaestus offers a weekly reflection under the conversation. It starts unticked, and one Save agrees what you ticked. **Not now** declines it, and the conversation does not offer it again. You can open the choices again on Our work.
+The web app no longer offers a weekly reflection after a Helpful answer, because Hephaestus does not send check-ins yet. No release had the offer, so people see no change.
