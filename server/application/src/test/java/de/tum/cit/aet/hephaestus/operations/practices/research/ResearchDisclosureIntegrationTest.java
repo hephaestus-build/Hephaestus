@@ -590,6 +590,57 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
         assertThat(unknown.usage()).doesNotContainKey(shared);
     }
 
+    /**
+     * A review labelled {@code ATTRIBUTION_UNKNOWN} says that every developer it names had a grant. Co-developer B has
+     * no row in the window and is not a participant, but the label relies on B's grant, so the release re-checks it.
+     */
+    @Test
+    void shouldRefuseWhenACoDeveloperWhoseGrantAScopeLabelReliesOnWithdrawsAfterTheSnapshot() {
+        long workspace = Objects.requireNonNull(course.workspace().getId());
+        long a = Objects.requireNonNull(course.account().getId());
+        var second = data.member(workspace);
+        long b = Objects.requireNonNull(second.getId());
+        decide(a, true, at.minus(10, ChronoUnit.DAYS));
+        decide(b, true, at.minus(10, ChronoUnit.DAYS));
+        Result own = data.result(course, ResultOutcome.NOT_MET, at);
+        Result earlier = data.result(
+                forPractice(second),
+                ResultOutcome.MET,
+                at.minus(30, ChronoUnit.DAYS),
+                at.minus(30, ChronoUnit.DAYS),
+                Objects.requireNonNull(own.getItemVersion()));
+        reuse(own, earlier);
+        // One listed assignment without a developer makes the review's attribution unknown.
+        Scenario unattributed = forPractice(course.account());
+        copyPracticeAssignment(
+                own,
+                unattributed.practice().getId(),
+                Objects.requireNonNull(
+                        unattributed.practice().getCurrentVersion().getId()));
+        jdbc.update(
+                "INSERT INTO review_item(workspace_id,review_id,practice_id,item_id,item_version,state,detail)"
+                        + " VALUES (?,?,?,?,?,'LISTED',CAST('{\"developerId\":null}' AS jsonb))",
+                workspace,
+                own.getReviewId(),
+                unattributed.practice().getId(),
+                course.item().getId(),
+                own.getItemVersion());
+        ResearchSnapshot snapshot = snapshot(workspace);
+        var row = subjectsOf(snapshot, own.getReviewId());
+        assertThat(row.developers()).containsExactlyInAnyOrder(a, b);
+        assertThat(ReviewSubjectScope.of(row, snapshot.grants().keySet()))
+                .isEqualTo(ReviewSubjectScope.ATTRIBUTION_UNKNOWN);
+
+        decide(b, false, Instant.now());
+
+        assertThatThrownBy(() -> authorize(snapshot, Instant.now().plus(30, ChronoUnit.DAYS)))
+                .isInstanceOf(ResponseStatusException.class)
+                .hasMessageContaining("Nothing was released");
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM research_disclosure WHERE workspace_id=?", Long.class, workspace))
+                .isZero();
+    }
+
     /** ADR 0141 decision 2, at the authorisation cut: below the floor nothing is recorded. */
     @Test
     void shouldRecordNothingWhenTheParticipantsAreFewerThanTheFloor() {
@@ -641,6 +692,36 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
         assertThat(jdbc.queryForObject(
                         "SELECT count(*) FROM research_disclosure_subject WHERE workspace_id=?", Long.class, workspace))
                 .isZero();
+    }
+
+    /**
+     * Here a person's only row in the window is feedback with incomplete support, and no exported review names them,
+     * so they are not a participant and the release does not re-check their grant under its locks. No released figure
+     * may describe them.
+     */
+    @Test
+    void shouldNotCountAnExcludedRowOfAPersonWhoWithdrewAfterTheSnapshot() {
+        long participant = Objects.requireNonNull(course.account().getId());
+        long workspace = Objects.requireNonNull(course.workspace().getId());
+        decide(participant, true, at.minus(10, ChronoUnit.DAYS));
+        data.result(course, ResultOutcome.NOT_MET, at);
+        var excludedOnly = data.member(workspace);
+        long excludedOnlyId = Objects.requireNonNull(excludedOnly.getId());
+        decide(excludedOnlyId, true, at.minus(10, ChronoUnit.DAYS));
+        // The support lies outside the window, so the feedback in the window is excluded, not exported.
+        Result outside = data.result(forPractice(excludedOnly), ResultOutcome.NOT_MET, at.minus(5, ChronoUnit.DAYS));
+        feedback(outside, "excluded");
+        ResearchSnapshot snapshot = snapshot(workspace);
+
+        decide(excludedOnlyId, false, Instant.now());
+
+        var released = authorize(snapshot, Instant.now().plus(30, ChronoUnit.DAYS));
+        var dataset = mapper.readValue(released.bytes(), ResearchDataset.class);
+        assertThat(released.keys()).containsOnlyKeys(participant);
+        assertThat(dataset.counts().feedbackExcludedIncompleteBasis())
+                .as("the withdrawn person's excluded row")
+                .isZero();
+        assertThat(released.disclosure().getFeedbackExcludedCount()).isZero();
     }
 
     @Test
