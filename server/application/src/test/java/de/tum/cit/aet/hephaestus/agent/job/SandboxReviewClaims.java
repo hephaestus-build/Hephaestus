@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.agent.job;
 
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -7,8 +8,8 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.agent.proxy.LlmCallPermitsTestFixtures;
 import de.tum.cit.aet.hephaestus.agent.proxy.LlmCallPools;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRuns;
-import de.tum.cit.aet.hephaestus.agent.usage.LlmBudgetDecision;
-import de.tum.cit.aet.hephaestus.agent.usage.LlmBudgetService;
+import de.tum.cit.aet.hephaestus.agent.run.model.RunModelBudgets;
+import de.tum.cit.aet.hephaestus.agent.usage.LlmBudgetBlockReason;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewAssignmentProgress;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewStart;
 import de.tum.cit.aet.hephaestus.workspace.spi.ActiveWorkspaceIds;
@@ -26,8 +27,8 @@ public final class SandboxReviewClaims {
 
     /** @param policy whether the developer allows AI reviews, and the binding that the claim checks the model against */
     public static ReviewJobClaimService claimService(ApplicationContext context, ReviewMemberAiPolicy policy) {
-        var budgets = mock(LlmBudgetService.class);
-        when(budgets.decide(anyLong())).thenReturn(LlmBudgetDecision.ALLOWED);
+        var budgets = mock(RunModelBudgets.class);
+        when(budgets.verdict(anyLong(), any())).thenReturn(LlmBudgetBlockReason.NONE);
         var calls = LlmCallPermitsTestFixtures.idle();
         return new ReviewJobClaimService(
                 context.getBean(ReviewJobRepository.class),

@@ -45,12 +45,12 @@ import de.tum.cit.aet.hephaestus.agent.run.AgentRunReaper;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRunStopReason;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agent.run.StaleRunException;
+import de.tum.cit.aet.hephaestus.agent.run.model.RunModelBudgets;
 import de.tum.cit.aet.hephaestus.agent.runtime.AgentResult;
 import de.tum.cit.aet.hephaestus.agent.runtime.PiResultParser;
 import de.tum.cit.aet.hephaestus.agent.sandbox.SandboxTestLimits;
 import de.tum.cit.aet.hephaestus.agent.sandbox.spi.SandboxResult;
-import de.tum.cit.aet.hephaestus.agent.usage.LlmBudgetDecision;
-import de.tum.cit.aet.hephaestus.agent.usage.LlmBudgetService;
+import de.tum.cit.aet.hephaestus.agent.usage.LlmBudgetBlockReason;
 import de.tum.cit.aet.hephaestus.agent.usage.LlmPriceSnapshot;
 import de.tum.cit.aet.hephaestus.agent.usage.LlmUsageEventRepository;
 import de.tum.cit.aet.hephaestus.agent.usage.UsageFundingSource;
@@ -1234,8 +1234,8 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
         when(policy.binding(any(), any())).thenReturn(Optional.of(new WorkspaceModelAssignment()));
         var assignments = mock(ReviewJobAssignments.class);
         when(assignments.load(any())).thenReturn(List.of(RuntimeReviewTestData.assignment(null, null)));
-        var budgets = mock(LlmBudgetService.class);
-        when(budgets.decide(anyLong())).thenReturn(LlmBudgetDecision.ALLOWED);
+        var budgets = mock(RunModelBudgets.class);
+        when(budgets.verdict(anyLong(), any())).thenReturn(LlmBudgetBlockReason.NONE);
         var pools = LlmCallPermitsTestFixtures.idle();
         return new ReviewJobClaimService(
                 jobRepository,

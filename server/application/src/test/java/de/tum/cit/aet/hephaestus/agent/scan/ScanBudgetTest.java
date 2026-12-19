@@ -2,6 +2,8 @@ package de.tum.cit.aet.hephaestus.agent.scan;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -14,11 +16,11 @@ import de.tum.cit.aet.hephaestus.agent.handler.RuntimeReviewTestData;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewMemberAiPolicy;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewMethodVerifier;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewRuntimeRepository;
+import de.tum.cit.aet.hephaestus.agent.run.model.RunModelBudgets;
 import de.tum.cit.aet.hephaestus.agent.usage.AdmittedLlmModel;
 import de.tum.cit.aet.hephaestus.agent.usage.LlmAdmissionService;
 import de.tum.cit.aet.hephaestus.agent.usage.LlmBudgetBlockReason;
 import de.tum.cit.aet.hephaestus.agent.usage.LlmBudgetDecision;
-import de.tum.cit.aet.hephaestus.agent.usage.LlmBudgetService;
 import de.tum.cit.aet.hephaestus.agent.usage.LlmPriceSnapshot;
 import de.tum.cit.aet.hephaestus.agent.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.integration.core.spi.UsagePricingState;
@@ -40,7 +42,7 @@ class ScanBudgetTest extends BaseUnitTest {
     private final ReviewRuntimeRepository runtime = mock(ReviewRuntimeRepository.class);
     private final ReviewMemberAiPolicy policy = mock(ReviewMemberAiPolicy.class);
     private final LlmAdmissionService admission = mock(LlmAdmissionService.class);
-    private final LlmBudgetService monthly = mock(LlmBudgetService.class);
+    private final RunModelBudgets monthly = mock(RunModelBudgets.class);
     private final ScanBudget budget = new ScanBudget(
             mock(ReviewMethodVerifier.class),
             new SandboxGatewayProperties(8081, 4194304, 120, 1000, 4096),
@@ -87,7 +89,7 @@ class ScanBudgetTest extends BaseUnitTest {
                                 BigDecimal.ONE,
                                 BigDecimal.ONE,
                                 BigDecimal.ONE)));
-        when(monthly.decide(1L)).thenReturn(monthlyDecision);
+        when(monthly.verdict(eq(1L), any())).thenAnswer(call -> monthlyDecision.forFunding(call.getArgument(1)));
     }
 
     @Test

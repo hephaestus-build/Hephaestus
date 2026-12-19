@@ -68,6 +68,7 @@ import de.tum.cit.aet.hephaestus.agent.run.AgentRunKind;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRunRef;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRunStopReason;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRuns;
+import de.tum.cit.aet.hephaestus.agent.run.model.RunModelBudgets;
 import de.tum.cit.aet.hephaestus.agent.runtime.AgentResult;
 import de.tum.cit.aet.hephaestus.agent.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.agent.sandbox.claim.AgentSandboxKind;
@@ -78,7 +79,6 @@ import de.tum.cit.aet.hephaestus.agent.sandbox.spi.SandboxResult;
 import de.tum.cit.aet.hephaestus.agent.usage.LlmAdmissionService;
 import de.tum.cit.aet.hephaestus.agent.usage.LlmBudgetBlockReason;
 import de.tum.cit.aet.hephaestus.agent.usage.LlmBudgetDecision;
-import de.tum.cit.aet.hephaestus.agent.usage.LlmBudgetService;
 import de.tum.cit.aet.hephaestus.agent.usage.LlmUsageEventRepository;
 import de.tum.cit.aet.hephaestus.agent.usage.LlmUsageRecorder;
 import de.tum.cit.aet.hephaestus.agent.usage.ModelCallFailure;
@@ -1176,8 +1176,8 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                         : SourceSuppression.NONE);
         var realPolicy = new ReviewMemberAiPolicy(
                 routing, mapper, preferences, suppression, assignments, (workspaceId, reviewId) -> true);
-        var budgets = mock(LlmBudgetService.class);
-        when(budgets.decide(anyLong())).thenReturn(LlmBudgetDecision.ALLOWED);
+        var budgets = mock(RunModelBudgets.class);
+        when(budgets.verdict(anyLong(), any())).thenReturn(LlmBudgetBlockReason.NONE);
         var claims = new ReviewJobClaimService(
                 jobs,
                 realPolicy,
@@ -1434,8 +1434,8 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
     }
 
     private ReviewJobClaimService claimService(ReviewJobRepository repository) {
-        var budgets = mock(LlmBudgetService.class);
-        when(budgets.decide(anyLong())).thenReturn(LlmBudgetDecision.ALLOWED);
+        var budgets = mock(RunModelBudgets.class);
+        when(budgets.verdict(anyLong(), any())).thenReturn(LlmBudgetBlockReason.NONE);
         var assignments = mock(ReviewJobAssignments.class);
         when(assignments.load(any())).thenReturn(List.of(RuntimeReviewTestData.assignment(null, null)));
         var metrics = new SimpleMeterRegistry();
@@ -1456,8 +1456,8 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
 
     /** The claim; a job of it has staged results when {@code staged} says so. */
     private ReviewJobClaimService teamClaims(boolean staged) {
-        var budgets = mock(LlmBudgetService.class);
-        when(budgets.decide(anyLong())).thenReturn(LlmBudgetDecision.ALLOWED);
+        var budgets = mock(RunModelBudgets.class);
+        when(budgets.verdict(anyLong(), any())).thenReturn(LlmBudgetBlockReason.NONE);
         var assignments = mock(ReviewJobAssignments.class);
         when(assignments.load(any())).thenReturn(List.of(RuntimeReviewTestData.assignment(null, null)));
         when(assignments.hasStaged(any())).thenReturn(staged);
@@ -1556,8 +1556,8 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         pool = context.getBean(LlmCallPoolRepository.class).saveAndFlush(pool);
         var selectedModel = Objects.requireNonNull(selected.getInstanceModel());
         jdbc.update("UPDATE llm_model SET call_pool_id=? WHERE id=?", pool.getId(), selectedModel.getId());
-        var budgets = mock(LlmBudgetService.class);
-        when(budgets.decide(anyLong())).thenReturn(LlmBudgetDecision.ALLOWED);
+        var budgets = mock(RunModelBudgets.class);
+        when(budgets.verdict(anyLong(), any())).thenReturn(LlmBudgetBlockReason.NONE);
         var assignments = mock(ReviewJobAssignments.class);
         when(assignments.load(any())).thenReturn(List.of(RuntimeReviewTestData.assignment(null, null)));
         var pools = LlmCallPermitsTestFixtures.pools(context);
@@ -2389,9 +2389,11 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldHoldPartlyStagedWorkWhileItsBudgetCanBeRaised() {
         var job = queued(binding(DataHandlingTier.IN_HOUSE));
-        var budgets = mock(LlmBudgetService.class);
-        when(budgets.decide(anyLong()))
-                .thenReturn(new LlmBudgetDecision(LlmBudgetBlockReason.EXHAUSTED, LlmBudgetBlockReason.EXHAUSTED));
+        var budgets = mock(RunModelBudgets.class);
+        when(budgets.verdict(anyLong(), any()))
+                .thenAnswer(
+                        call -> new LlmBudgetDecision(LlmBudgetBlockReason.EXHAUSTED, LlmBudgetBlockReason.EXHAUSTED)
+                                .forFunding(call.getArgument(1)));
         var snapshots = mock(ReviewJobAssignments.class);
         when(snapshots.hasStaged(any())).thenReturn(true);
         var metrics = new SimpleMeterRegistry();
@@ -2423,7 +2425,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         var job = queued(binding(DataHandlingTier.IN_HOUSE));
         // Every retry is spent: only the handoff that seals what is staged is left.
         jdbc.update("UPDATE agent_run SET attempt=? WHERE id=?", runs().reviewRetries() + 1, job.getRunId());
-        var budgets = mock(LlmBudgetService.class);
+        var budgets = mock(RunModelBudgets.class);
         var snapshots = mock(ReviewJobAssignments.class);
         when(snapshots.hasStaged(any())).thenReturn(true);
         when(snapshots.load(any())).thenReturn(List.of(RuntimeReviewTestData.assignment(null, null)));
@@ -2453,8 +2455,8 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldLeaseTheAttemptThatAClaimStartsOnTheDatabaseClock() {
         var job = queued(binding(DataHandlingTier.IN_HOUSE));
-        var budgets = mock(LlmBudgetService.class);
-        when(budgets.decide(anyLong())).thenReturn(LlmBudgetDecision.ALLOWED);
+        var budgets = mock(RunModelBudgets.class);
+        when(budgets.verdict(anyLong(), any())).thenReturn(LlmBudgetBlockReason.NONE);
         var assignmentSnapshots = mock(ReviewJobAssignments.class);
         when(assignmentSnapshots.load(any())).thenReturn(List.of(RuntimeReviewTestData.assignment(null, null)));
         var metrics = new SimpleMeterRegistry();
@@ -2732,9 +2734,11 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                 "UPDATE review_job SET admission_attempt=0, admission_digest=? WHERE id=?",
                 "a".repeat(64),
                 job.getId());
-        var budgets = mock(LlmBudgetService.class);
-        when(budgets.decide(anyLong()))
-                .thenReturn(new LlmBudgetDecision(LlmBudgetBlockReason.EXHAUSTED, LlmBudgetBlockReason.EXHAUSTED));
+        var budgets = mock(RunModelBudgets.class);
+        when(budgets.verdict(anyLong(), any()))
+                .thenAnswer(
+                        call -> new LlmBudgetDecision(LlmBudgetBlockReason.EXHAUSTED, LlmBudgetBlockReason.EXHAUSTED)
+                                .forFunding(call.getArgument(1)));
         var assignmentSnapshots = mock(ReviewJobAssignments.class);
         when(assignmentSnapshots.load(any())).thenReturn(List.of(RuntimeReviewTestData.assignment(null, null)));
         var metrics = new SimpleMeterRegistry();
@@ -2805,7 +2809,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                 assignments,
                 mapper,
                 context.getBean(ReviewStart.class),
-                mock(LlmBudgetService.class),
+                mock(RunModelBudgets.class),
                 admission,
                 new ReviewJobTelemetry(new SimpleMeterRegistry(), Tracer.NOOP),
                 SandboxReviewClaims.poolAdmission(context, idleCalls()),
@@ -2832,7 +2836,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                 assignments,
                 mapper,
                 context.getBean(ReviewStart.class),
-                mock(LlmBudgetService.class),
+                mock(RunModelBudgets.class),
                 admission,
                 new ReviewJobTelemetry(metrics, Tracer.NOOP),
                 SandboxReviewClaims.poolAdmission(context, idleCalls()),
@@ -2902,8 +2906,8 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                 bindings, preferences, resolver, WorkspacePortFixtures.queries(workspaces), suppression);
         var realPolicy = new ReviewMemberAiPolicy(
                 routing, mapper, preferences, suppression, assignments, (workspaceId, reviewId) -> true);
-        var budgets = mock(LlmBudgetService.class);
-        when(budgets.decide(anyLong())).thenReturn(LlmBudgetDecision.ALLOWED);
+        var budgets = mock(RunModelBudgets.class);
+        when(budgets.verdict(anyLong(), any())).thenReturn(LlmBudgetBlockReason.NONE);
         var claims = new ReviewJobClaimService(
                 jobs,
                 realPolicy,

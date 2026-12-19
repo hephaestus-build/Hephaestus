@@ -5,9 +5,9 @@ import de.tum.cit.aet.hephaestus.agent.gateway.SandboxGatewayProperties;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewMemberAiPolicy;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewMethodVerifier;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewRuntimeRepository;
+import de.tum.cit.aet.hephaestus.agent.run.model.RunModelBudgets;
 import de.tum.cit.aet.hephaestus.agent.usage.LlmAdmissionService;
 import de.tum.cit.aet.hephaestus.agent.usage.LlmBudgetBlockReason;
-import de.tum.cit.aet.hephaestus.agent.usage.LlmBudgetService;
 import de.tum.cit.aet.hephaestus.agent.usage.LlmPriceSnapshot;
 import de.tum.cit.aet.hephaestus.agent.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
@@ -31,7 +31,7 @@ public class ScanBudget {
     private final ReviewRuntimeRepository runtime;
     private final ReviewMemberAiPolicy policy;
     private final LlmAdmissionService admission;
-    private final LlmBudgetService monthly;
+    private final RunModelBudgets monthly;
     private final PracticeReviewProperties limits;
 
     /**
@@ -81,7 +81,7 @@ public class ScanBudget {
     }
 
     private boolean permitsMonthlySpend(long workspaceId, UsageFundingSource fundingSource) {
-        var reason = monthly.decide(workspaceId).forFunding(fundingSource);
+        var reason = monthly.verdict(workspaceId, fundingSource);
         if (reason == LlmBudgetBlockReason.UNPRICED_USAGE_BLOCKED)
             throw new ScanUsageUnverifiableException("The cost of earlier workspace model calls is unverifiable");
         return reason == LlmBudgetBlockReason.NONE;

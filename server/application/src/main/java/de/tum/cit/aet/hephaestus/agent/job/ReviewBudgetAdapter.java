@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.agent.job;
 
-import de.tum.cit.aet.hephaestus.agent.usage.LlmBudgetService;
+import de.tum.cit.aet.hephaestus.agent.run.model.RunModelBudgets;
+import de.tum.cit.aet.hephaestus.agent.usage.LlmBudgetBlockReason;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewBudget;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewKind;
@@ -13,12 +14,12 @@ import org.springframework.stereotype.Component;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 public class ReviewBudgetAdapter implements ReviewBudget {
-    private final LlmBudgetService budgets;
+    private final RunModelBudgets budgets;
 
     @Override
     public boolean canRequest(long workspaceId, ReviewKind kind, @Nullable BigDecimal budgetUsd) {
         if (kind == ReviewKind.SCAN && (budgetUsd == null || budgetUsd.signum() <= 0)) return false;
         // Request admission has no frozen funding source. The budget service checks both purses until it is known.
-        return !budgets.decide(workspaceId).blocks(null);
+        return budgets.verdict(workspaceId, null) == LlmBudgetBlockReason.NONE;
     }
 }
