@@ -713,6 +713,76 @@ class AccountProvisioningIntegrationTest extends RealAuthIntegrationTest {
     }
 
     @Test
+    void shouldKeepTheAddressOfAnAccountWhenTheProviderReportsAnotherOne() {
+        seedProvider("github-keeps-address", LoginProvider.ProviderType.GITHUB);
+        long accountId = signIn("github-keeps-address", "member", "first@contact.example", true);
+
+        signIn("github-keeps-address", "member", "second@contact.example", true);
+
+        assertThat(accountRepository.findById(accountId).orElseThrow().getPrimaryEmail())
+                .isEqualTo("first@contact.example");
+    }
+
+    @Test
+    void shouldSaveNoAddressOfASyncedMemberThatTheProviderDoesNotVerify() {
+        seedProvider("github-unverified", LoginProvider.ProviderType.GITHUB);
+        long onGitHub = syncMember("github-unverified", "member");
+        signIn("github-unverified", "member", "unverified@contact.example", false);
+        // GitLab's user endpoint reports an address and says nothing about its verification.
+        seedProvider("gitlab-unattested", LoginProvider.ProviderType.GITLAB);
+        long onGitLab = syncMember("gitlab-unattested", "member");
+        var gitLabUser = new DefaultOAuth2User(
+                List.of(new SimpleGrantedAuthority("ROLE_USER")),
+                Map.of("id", "member", "username", "member", "email", "unattested@contact.example"),
+                "id");
+        service.resolveOrProvision(
+                "gitlab-unattested", "member", gitLabUser, AuthIntentCookie.Intent.login(null, null));
+
+        assertThat(accountRepository.findAllById(List.of(onGitHub, onGitLab)))
+                .hasSize(2)
+                .allSatisfy(account -> {
+                    assertThat(account.getStatus()).isEqualTo(Account.Status.ACTIVE);
+                    assertThat(account.getPrimaryEmail()).isNull();
+                    assertThat(account.getPrimaryEmailVerifiedAt()).isNull();
+                });
+    }
+
+    @Test
+    void shouldSignInASyncedMemberWithoutTheAddressWhenAnotherAccountHasIt() {
+        seedProvider("github-address-taken", LoginProvider.ProviderType.GITHUB);
+        long owner = signIn("github-address-taken", "owner", "taken@contact.example", true);
+        long accountId = syncMember("github-address-taken", "member");
+
+        assertThat(signIn("github-address-taken", "member", "TAKEN@contact.example", true))
+                .isEqualTo(accountId);
+
+        assertThat(accountRepository.findById(accountId).orElseThrow().getPrimaryEmail())
+                .isNull();
+        assertThat(accountRepository.findById(owner).orElseThrow().getPrimaryEmail())
+                .isEqualTo("taken@contact.example");
+    }
+
+    @Test
+    void shouldTakeNoAddressFromALinkedSlackIdentity() {
+        seedProvider("slack-address", LoginProvider.ProviderType.SLACK);
+        long accountId = persistedId(
+                accountRepository.saveAndFlush(new Account("Member")).getId());
+        var slackUser = new DefaultOAuth2User(
+                List.of(new SimpleGrantedAuthority("ROLE_USER")),
+                Map.of("id", "U1", "team_id", "T1", "email", "slack@contact.example", "email_verified", true),
+                "id");
+
+        // The first callback links the identity and the second finds the link.
+        for (int callback = 0; callback < 2; callback++) {
+            service.resolveOrProvision("slack-address", "U1", slackUser, AuthIntentCookie.Intent.link(accountId, null));
+        }
+
+        assertThat(identityRepository.findActiveByAccountId(accountId)).hasSize(1);
+        assertThat(accountRepository.findById(accountId).orElseThrow().getPrimaryEmail())
+                .isNull();
+    }
+
+    @Test
     void deletingAccountCannotAttachANewNativeIdentityOrUpdateAnExistingLink() {
         seedProvider("github-deleting", LoginProvider.ProviderType.GITHUB);
         Account account = service.resolveOrProvision(

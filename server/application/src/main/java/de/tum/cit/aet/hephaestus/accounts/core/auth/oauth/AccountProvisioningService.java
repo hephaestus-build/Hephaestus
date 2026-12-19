@@ -265,6 +265,7 @@ public class AccountProvisioningService {
             }
             requireActiveAccountForWrite(accountId);
             identityRepository.touchLastLogin(link.getId(), clock.instant());
+            if (linkingAccountId == null) saveMissingEmail(account, registrationId, principal);
             log.info("auth.success: returning login provider={} accountId={}", registrationId, accountId);
             boolean linkedAuthority = absorbed || (linkingAccountId != null && reactivated);
             if (linkedAuthority) publishIdentityLinked(accountId);
@@ -318,6 +319,23 @@ public class AccountProvisioningService {
                     registrationId);
         }
         return new ProvisionResult(result, null);
+    }
+
+    /**
+     * A member sync creates an account without an address, so the sign-in that finds the account adds it. An address
+     * that the account has stays. Linking an identity is no source of contact data.
+     */
+    private void saveMissingEmail(Account account, String registrationId, OAuth2User principal) {
+        if (account.getPrimaryEmail() != null) return;
+        var resolved = verifiedEmailResolver.resolve(registrationId, principal);
+        String email = resolved.email();
+        if (email == null || !resolved.verified()) return;
+        // Only one account can have an address. The person signs in without it when another account does.
+        accountRepository.lockContactEmail(email);
+        if (accountRepository.existsByPrimaryEmailIgnoreCase(email)) return;
+        account.setPrimaryEmail(email);
+        account.setPrimaryEmailVerifiedAt(clock.instant());
+        accountRepository.save(account);
     }
 
     /**

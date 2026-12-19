@@ -79,6 +79,9 @@ class AccountProvisioningServiceTest extends BaseUnitTest {
         identityRepository = mock(IdentityRepository.class);
         gitProviderRegistry = mock(GitProviderRegistry.class);
         verifiedEmailResolver = mock(VerifiedEmailResolver.class);
+        lenient()
+                .when(verifiedEmailResolver.resolve(any(), any()))
+                .thenReturn(new VerifiedEmailResolver.ResolvedEmail(null, false));
         accountJitCreator = mock(AccountJitCreator.class);
         adminBootstrapPolicy = mock(AdminBootstrapPolicy.class);
         loginProviderRepository = mock(LoginProviderRepository.class);
