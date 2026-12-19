@@ -168,6 +168,8 @@ export const LowWindow = meta.story({
 		const list = screen.getByRole("listbox", { name: "Week options" });
 		const last = screen.getByRole("option", { name: "Week 14" });
 		await waitFor(async () => expect(search).toHaveFocus());
+		// The low window must shorten the list (`max-h-72`) before the keys scroll it.
+		await waitFor(async () => expect(list.clientHeight).toBeLessThan(288));
 		await userEvent.keyboard("{ArrowDown}".repeat(13));
 		await waitFor(async () => expect(last).toHaveAttribute("data-highlighted"));
 		await expect(list.scrollTop).toBeGreaterThan(0);
