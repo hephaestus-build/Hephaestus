@@ -140,6 +140,7 @@ jobs:
     runs-on: ubuntu-24.04
     permissions:
       contents: read
+      actions: read
       packages: write
     env:
       IMAGE_PLATFORM: linux/amd64
@@ -268,7 +269,7 @@ jobs:
 
       - name: Download the executable JAR
         if: ${{ !cancelled() && steps.prep.outcome == 'success' && contains(fromJSON(steps.prep.outputs.images), 'server') }}
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        uses: ./.github/actions/download-artifact-retry
         with:
           name: ${{ inputs.application-artifact }}
           path: ${{ runner.temp }}/application
@@ -468,6 +469,7 @@ jobs:
     runs-on: ubuntu-24.04-arm
     permissions:
       contents: read
+      actions: read
       packages: write
     env:
       IMAGE_PLATFORM: linux/arm64

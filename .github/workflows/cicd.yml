@@ -907,6 +907,7 @@ jobs:
               - '.github/actions/setup-caches/**'
               - '.github/actions/setup-browsers/**'
               - '.github/actions/restore-server-build/**'
+              - '.github/actions/download-artifact-retry/**'
               - '.github/actions/postgres-image/**'
             test-config:
               - '.github/workflows/cicd.yml'
@@ -1255,6 +1256,7 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: read
+      actions: read
       packages: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -1411,14 +1413,10 @@ jobs:
         run: node scripts/resolve-server-build.ts
       - name: Download the validated server build
         if: steps.reuse.outputs.artifact-id != ''
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        uses: ./.github/actions/download-artifact-retry
         with:
-          artifact-ids: ${{ steps.reuse.outputs.artifact-id }}
-          run-id: ${{ steps.reuse.outputs.run-id }}
-          github-token: ${{ github.token }}
+          artifact-id: ${{ steps.reuse.outputs.artifact-id }}
           path: server
-          merge-multiple: true
-          digest-mismatch: error
       - uses: ./.github/actions/setup-caches
         if: steps.reuse.outputs.artifact-id == ''
       # The server packages the built web app (ADR 0100): this is the one build of the web app that ships.
@@ -1469,6 +1467,7 @@ jobs:
     if: ${{ !cancelled() && needs.detect-changes.result == 'success' && needs.server-package.result == 'success' }}
     permissions:
       contents: read
+      actions: read
       checks: write
       packages: read
     with:
@@ -1496,6 +1495,7 @@ jobs:
       needs.detect-changes.outputs.server-tests == 'true'
     permissions:
       contents: read
+      actions: read
       checks: write
     with:
       should_skip: ${{ needs.detect-changes.outputs.should_skip }}
@@ -1515,6 +1515,7 @@ jobs:
     if: ${{ !cancelled() && needs.detect-changes.result == 'success' && needs.server-package.result == 'success' }}
     permissions:
       contents: read
+      actions: read
       checks: write
       packages: read
     with:
@@ -1544,6 +1545,7 @@ jobs:
       )
     permissions:
       contents: read
+      actions: read
       packages: write
       id-token: write
       attestations: write

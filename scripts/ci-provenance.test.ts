@@ -33,9 +33,10 @@ void test("image provenance can persist storage records through every reusable-w
 			continue;
 		}
 		// A platform build only pushes by digest; the merge job alone signs and attests.
+		// It reads Actions to download the packaged server and the advisory database of its run.
 		const build = workflow.getIn(["jobs", "build", "permissions"]);
 		assert.ok(isMap(build));
-		assert.deepEqual(build.toJSON(), { contents: "read", packages: "write" });
+		assert.deepEqual(build.toJSON(), { contents: "read", actions: "read", packages: "write" });
 		for (const job of jobs) {
 			const steps = workflow.getIn(["jobs", job, "steps"]);
 			assert.ok(isSeq(steps));
@@ -82,9 +83,10 @@ void test("artifact checks have no registry publishing permissions", async () =>
 	const workflow = parseDocument(await readFile(".github/workflows/cicd.yml", "utf8"));
 	const permissions = workflow.getIn(["jobs", "Build", "permissions"]);
 	assert.ok(isMap(permissions));
-	// The stage's cancel job lives in cicd.yml, so this call forwards no Actions permission.
+	// The stage's cancel job lives in cicd.yml, so this call can only read Actions: it downloads the packaged server.
 	assert.deepEqual(permissions.toJSON(), {
 		contents: "read",
+		actions: "read",
 		checks: "write",
 		packages: "read",
 	});

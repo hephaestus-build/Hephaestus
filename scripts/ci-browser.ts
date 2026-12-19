@@ -29,7 +29,7 @@ const PULL_RETRY_DELAYS_MS = [15_000, 45_000];
 export async function pullImage(
 	image: string,
 	pull: (image: string) => Promise<unknown> = async (reference) =>
-		run("docker", ["pull", reference]),
+		run("timeout", ["3m", "docker", "pull", reference]),
 	wait: (milliseconds: number) => Promise<unknown> = delay,
 ): Promise<void> {
 	for (const [index, milliseconds] of PULL_RETRY_DELAYS_MS.entries()) {

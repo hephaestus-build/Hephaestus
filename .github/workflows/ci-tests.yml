@@ -52,6 +52,7 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: read
+      actions: read
       checks: write
     env:
       TEST_TIER: unit
@@ -116,6 +117,7 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: read
+      actions: read
       checks: write
     env:
       TEST_TIER: architecture
@@ -128,6 +130,7 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: read
+      actions: read
       checks: write
     env:
       INTEGRATION_SHARD: "review"
@@ -211,6 +214,7 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: read
+      actions: read
       checks: write
     env:
       INTEGRATION_SHARD: "1"
@@ -223,6 +227,7 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: read
+      actions: read
       checks: write
     env:
       INTEGRATION_SHARD: "2"
@@ -235,6 +240,7 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: read
+      actions: read
       checks: write
     env:
       INTEGRATION_SHARD: "3"
@@ -247,6 +253,7 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: read
+      actions: read
       checks: write
     env:
       INTEGRATION_SHARD: "4"
@@ -259,6 +266,7 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: read
+      actions: read
       checks: write
     env:
       INTEGRATION_SHARD: "5"
@@ -271,6 +279,7 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: read
+      actions: read
       checks: write
     env:
       INTEGRATION_SHARD: "6"
@@ -283,6 +292,7 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: read
+      actions: read
       checks: write
     env:
       INTEGRATION_SHARD: "7"
@@ -295,6 +305,7 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: read
+      actions: read
       checks: write
     env:
       INTEGRATION_SHARD: "8"

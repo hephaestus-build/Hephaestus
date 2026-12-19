@@ -922,7 +922,7 @@ void describe("ci-contract: server", () => {
 					uses.some(
 						(action) =>
 							action === "./.github/actions/restore-server-build" ||
-							action.startsWith("actions/download-artifact@"),
+							action === "./.github/actions/download-artifact-retry",
 					),
 					`${name} does not hold the packaged server before its consumer`,
 				);
@@ -932,7 +932,7 @@ void describe("ci-contract: server", () => {
 		for (const name of ["webapp-e2e", "extension-e2e"]) {
 			const e2e = job(build, name);
 			assert.doesNotMatch(e2e, /needs:/u);
-			assert.equal((e2e.match(/actions\/download-artifact@/gu) ?? []).length, 1);
+			assert.equal((e2e.match(/actions\/download-artifact-retry$/gmu) ?? []).length, 1);
 			assert.match(e2e, /name: Upload diagnostics\s+if: always\(\)/u);
 			assert.match(e2e, /e2e-server\.log/u);
 			assert.match(e2e, /http:\/\/localhost:8080\/readyz/u);

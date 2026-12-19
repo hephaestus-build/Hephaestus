@@ -24,6 +24,8 @@ runs:
         echo "archive=$RUNNER_TEMP/pinned-images.tar" >> "$GITHUB_OUTPUT"
     - id: restore
       if: inputs.cache == 'true'
+      env:
+        SEGMENT_DOWNLOAD_TIMEOUT_MINS: "1"
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ${{ steps.key.outputs.archive }}
@@ -49,7 +51,7 @@ runs:
         for wait in 30 90 0; do
           failed=0
           for image in "${images[@]}"; do
-            docker image inspect "$image" > /dev/null 2>&1 || docker pull --quiet "$image" || failed=1
+            docker image inspect "$image" > /dev/null 2>&1 || timeout 3m docker pull --quiet "$image" || failed=1
           done
           if [[ "$failed" == 0 ]]; then
             break

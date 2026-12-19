@@ -154,6 +154,16 @@ Examples are the packaged server, the image digests, the release evidence and th
 If it still fails to upload, the job fails with an error that names the artifact.
 `scripts/ci-upload-artifact-retry.test.ts` lists the reports.
 
+The packaged server and the advisory database are the two large artifacts.
+Each job downloads them through `.github/actions/download-artifact-retry`, in up to three attempts.
+An attempt ends when the download stays below 1 MB/s for 30 seconds, or after three minutes.
+Thus, one slow connection costs the job some minutes, not its whole time limit.
+A job that uses this action needs the permission `actions: read`.
+
+Cache restores and the image pulls of the setup actions have a time limit too.
+A slow one ends as a cache miss or a failed pull.
+`scripts/ci-download-artifact-retry.test.ts` checks these limits and the permission.
+
 Do not publish Chromatic debug logs or diagnostic files.
 These files can contain signed URLs with credentials.
 
@@ -937,6 +947,7 @@ credential is still `GITHUB_TOKEN`, so these commits start no further workflow r
 | `setup-toolchain`              | Installs the Node.js version pinned in `package.json`, from a cache that `main` fills. With `install` set to `none`, it installs nothing else, so `node scripts/…` jobs reach no package registry. `frozen` adds pinned pnpm and restores its store cache. It caches the pnpm executable by platform and version, with two download retries on a miss. After the frozen install, it checks that the installed `vite-plus` is the version that `package.json` pins. Then it puts the lockfile's `vp` on `PATH`. With `directory`, a frozen install installs a second checkout of the same job from its own lockfile, and leaves the workspace's `vp` on `PATH`. Only the clean-install job installs the global launcher |
 | `setup-caches`                 | Sets up the JDK from `.java-version`, validates the wrapper and uses the official Gradle action for dependency and build caches. The trusted package job publishes caches. Consumers are read-only                                                                                                                                                                                                                                                     |
 | `restore-server-build`         | Downloads and validates the packaged JARs, compiled tests and resources. Outputs the executable JAR path without recompiling or installing local artifacts                                                                                                                                                                                                                                                                                             |
+| `download-artifact-retry` | Downloads one artifact by name or ID in up to three attempts, with a minimum speed and a time limit for each. Checks the digest that GitHub recorded |
 | `postgres-image` | Makes the database image available under a local tag. It pulls the image published for the base commit, or builds `docker/postgres` when the run changed it or no image is published. `start` runs right after checkout, in the background, so the pull overlaps the setup steps. `wait` runs before the first database step and fails if the resolution failed |
 | `setup-browsers`               | Pulls the digest-pinned Playwright image that matches the package version                                                                                                                                                                                                                                                                                                                                                                |
 | `setup-release-security-tools` | Installs Cosign, Trivy, and optionally Syft and Grype with its database for release-evidence jobs                                                                                                                                                                                                                                                                                                                                                                                  |

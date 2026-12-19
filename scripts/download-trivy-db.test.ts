@@ -162,14 +162,13 @@ void test(
 			}
 		}
 		assert.equal(
-			action.getIn(["runs", "steps", 1, "with", "artifact-ids"]),
+			action.getIn(["runs", "steps", 1, "with", "artifact-id"]),
 			`\${{ inputs.database-artifact }}`,
 		);
 		assert.equal(
 			action.getIn(["runs", "steps", 1, "with", "path"]),
 			`\${{ steps.cache.outputs.directory }}`,
 		);
-		assert.equal(action.getIn(["runs", "steps", 1, "with", "merge-multiple"]), true);
 		assert.equal(action.getIn(["runs", "steps", 1, "continue-on-error"]), undefined);
 	},
 );
