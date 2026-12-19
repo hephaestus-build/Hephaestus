@@ -293,7 +293,8 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
         legacy(migrated);
         Result current = data.result(course, ResultOutcome.NOT_MET, at);
         UUID piece = feedback(current, "SENTINEL_FEEDBACK_BODY https://sentinel.example");
-        // The developer marked the piece addressed, replaced that with a rating, then disagreed and kept the rating. The
+        // The developer marked the piece addressed, replaced that with a rating, then disagreed and kept the rating.
+        // The
         // rows go in newest first, so only the read's order exports them as answered.
         respond(workspace, piece, "DISAGREE", "UNHELPFUL", at.plusSeconds(20));
         respond(workspace, piece, null, "UNHELPFUL", at.plusSeconds(10));

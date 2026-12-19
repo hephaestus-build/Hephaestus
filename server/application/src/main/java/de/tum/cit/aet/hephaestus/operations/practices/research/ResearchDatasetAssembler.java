@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.operations.practices.research;
 
+import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackResolution;
+import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.operations.practices.research.ResearchPseudonyms.Kind;
 import de.tum.cit.aet.hephaestus.operations.practices.research.ResearchSnapshot.BasisRow;
 import de.tum.cit.aet.hephaestus.operations.practices.research.ResearchSnapshot.FeedbackRow;
@@ -18,6 +20,7 @@ import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -297,13 +300,22 @@ final class ResearchDatasetAssembler {
                     .computeIfAbsent(decision.feedbackId(), ignored -> new ArrayList<>())
                     .add(new ResearchDataset.Decision(decision.action(), day(decision.decidedAt())));
         }
+        // Only the person sees their disagreement, its existence included. So a Disagree reads as no resolution, and a
+        // response leaves only when the answer as exported changes. After an answer, a Disagree then reads as clearing
+        // that answer, which a person can also do without one. To repeat the earlier answer instead would export an
+        // answer that the person no longer gives.
         Map<UUID, List<ResearchDataset.Response>> responses = new HashMap<>();
+        Map<UUID, Answer> exported = new HashMap<>();
         for (var response : snapshot.responses()) {
             if (!feedbackIds.contains(response.feedbackId())) continue;
+            boolean disagree = FeedbackResolution.DISAGREE.name().equals(response.resolution());
+            var answer = new Answer(disagree ? null : response.resolution(), response.usefulness());
+            if (answer.equals(exported.getOrDefault(response.feedbackId(), Answer.NONE))) continue;
+            exported.put(response.feedbackId(), answer);
             responses
                     .computeIfAbsent(response.feedbackId(), ignored -> new ArrayList<>())
                     .add(new ResearchDataset.Response(
-                            response.resolution(), response.usefulness(), day(response.createdAt())));
+                            answer.resolution(), answer.usefulness(), day(response.createdAt())));
         }
         List<ResearchDataset.Feedback> feedbackRecords = keptFeedback.stream()
                 .map(feedback -> new ResearchDataset.Feedback(
@@ -313,7 +325,7 @@ final class ResearchDatasetAssembler {
                         keyOrNull(keys, Kind.ITEM, feedback.itemId()),
                         feedback.destination(),
                         feedback.state(),
-                        feedback.stopReason(),
+                        stopReason(feedback.stopReason()),
                         day(feedback.createdAt()),
                         dayOrNull(feedback.deliveredAt()),
                         keyOrNull(
@@ -328,9 +340,8 @@ final class ResearchDatasetAssembler {
                                         keyOrNull(keys, Kind.PROBLEM, basis.problemId())))
                                 .toList(),
                         sortedBy(decisions.getOrDefault(feedback.id(), List.of()), d -> d.date() + d.action()),
-                        sortedBy(
-                                responses.getOrDefault(feedback.id(), List.of()),
-                                r -> r.date() + r.resolution() + r.usefulness())))
+                        // In the order the person answered, as the read gives it. A day cannot order one day's answers.
+                        List.copyOf(responses.getOrDefault(feedback.id(), List.of()))))
                 .toList();
 
         var dataset = new ResearchDataset(
@@ -445,6 +456,20 @@ final class ResearchDatasetAssembler {
 
     private static <T> List<T> sortedBy(List<T> values, Function<T, String> key) {
         return values.stream().sorted(Comparator.comparing(key)).toList();
+    }
+
+    private record Answer(
+            @Nullable String resolution, @Nullable String usefulness) {
+        private static final Answer NONE = new Answer(null, null);
+    }
+
+    /** A reason that this server does not know may say what the person answered, so it leaves as none. */
+    private static @Nullable String stopReason(@Nullable String stored) {
+        return Arrays.stream(FeedbackStopReason.values())
+                .filter(reason -> reason.name().equals(stored))
+                .findFirst()
+                .map(reason -> reason.withoutPrivateCause().name())
+                .orElse(null);
     }
 
     static String day(Instant instant) {

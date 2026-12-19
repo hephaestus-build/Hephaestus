@@ -51,6 +51,9 @@ record ResearchDataset(
     static final List<String> LIMITATIONS = List.of(
             // Summaries, explanations, bodies, responses' comments, decision notes, mark reasons, evidence.
             "FREE_TEXT_EXCLUDED",
+            // A Disagree reads as no resolution. Feedback that an answer or a personal setting held back reads as
+            // NOT_SENT_AGAIN, as feedback that no person held back does.
+            "DISAGREEMENTS_EXCLUDED",
             // Usage belongs to a whole review. It is never split across, or allocated to, participants.
             "USAGE_WHOLE_REVIEW_NOT_ALLOCATED",
             // Whole-review facts are withheld unless every subject of the review is a participant.

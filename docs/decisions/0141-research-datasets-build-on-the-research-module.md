@@ -4,7 +4,7 @@
 **Date:** 2026-11-24
 **Authors:** Felix T.J. Dietrich
 
-**Amended by:** the [amendment of 2026-12-06](#amendment-of-2026-12-06-an-authorized-export-runs-without-a-default-second-approval) (accepted, Felix 12-05 call: no default second approval, rerun, provenance and receipt).
+**Amended by:** the [amendment of 2026-12-06](#amendment-of-2026-12-06-an-authorized-export-runs-without-a-default-second-approval) (accepted, Felix 12-05 call: no default second approval, rerun, provenance and receipt). The [amendment of 2026-12-19](#amendment-of-2026-12-19-a-dataset-shows-no-disagreement) applies ADR 0164 to datasets.
 
 **Builds on:**
 
@@ -170,6 +170,24 @@ Not enforced. The implementing issues add the checks below, and review of each i
 - **No basis is declared here.** Hephaestus records the basis that the institution names. It never declares a legal basis, authorizes real data use or changes the consent of an experiment.
 
 **Open (institution):** the basis for research and for evaluation reuse. The institution's data-protection function decides it. Consent stays a safeguard in the product.
+
+## Amendment of 2026-12-19: a dataset shows no disagreement
+
+A private disagreement is owner-only, its existence included ([ADR 0164](0164-staff-see-no-private-content-and-support-starts-with-the-person.md#amendment-of-2026-12-05-a-private-disagreement-stays-private), amendment of 2026-12-05).
+The research consent names "your responses to that feedback", but not disagreements.
+One person can be both admin and researcher, so a dataset must keep the same promise as a staff read.
+
+- **A `DISAGREE` resolution reads as no resolution.**
+  A response enters the dataset only when its exported resolution or rating changes.
+  So a Disagree, its edits and its retraction add no row of their own.
+  After an answer, a Disagree reads as a cleared answer. A person can also clear an answer without one.
+- **A stop reason reads as staff read it** (ADR 0125 decision 1).
+  An answer or a personal setting that held feedback back reads as `NOT_SENT_AGAIN`, with reasons that no person caused.
+- **The dataset names the rule** in its limitations, as `DISAGREEMENTS_EXCLUDED`.
+- The same rule holds for the response types of the `MENTORING_STRUCTURE` source (decision 6) and for study datasets.
+
+A study that needs disagreements needs a consent wording that names them.
+Every participant must then decide again ([Legal pages § When a new decision is required](../admin/legal-pages.mdx#when-a-new-decision-is-required)).
 
 ## Revisit trigger
 
