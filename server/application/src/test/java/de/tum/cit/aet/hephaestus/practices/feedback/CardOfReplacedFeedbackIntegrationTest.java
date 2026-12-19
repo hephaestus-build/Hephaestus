@@ -58,10 +58,10 @@ import tools.jackson.databind.node.MissingNode;
 import tools.jackson.databind.node.ObjectNode;
 
 /**
- * Each live copy on the person's work has one card on their practice page, and the copy decides which: the newest
- * feedback that reads it. A replaced card keeps the copy that no newer card reads, with the commands that take it off
- * the work and put it back. The page keeps a replaced card with its words for its answer, and otherwise shows only its
- * copy while the copy offers the person a command. No card leaves the page while its copy offers one.
+ * Each live copy on the person's work has one set of controls on their practice page, and the copy decides which cards
+ * have them. A replaced card keeps the copy that no newer card reads, with the commands that take it off the work and
+ * put it back. The page keeps a replaced card with its words for its answer, and otherwise shows only its copy while
+ * the copy offers the person a command. No card leaves the page while its copy offers one.
  */
 class CardOfReplacedFeedbackIntegrationTest extends AbstractCardCommandIntegrationTest {
 
@@ -376,6 +376,147 @@ class CardOfReplacedFeedbackIntegrationTest extends AbstractCardCommandIntegrati
         assertThat(notFound(withdraw(path(first)))).isEqualTo(unknown);
         assertThat(notFound(card(path(between)))).isEqualTo(unknown);
         assertThat(writes()).isEqualTo(writes);
+    }
+
+    /**
+     * The first review of the work posted a copy, with a card for one practice. A later review of the same work has a card
+     * for another practice and edited that copy in place. Both cards are current, and both walk to the edit. The copy has
+     * one set of controls, on the later card. The first card says "A later review of this work updated the copy", and
+     * takes no command.
+     */
+    @Test
+    void shouldGiveTheCopyThatALaterReviewEditedOneSetOfControls() {
+        var edited = editedByALaterReview();
+        long writes = writes();
+
+        var earlier = card(edited.first());
+        assertThat(earlier.path("copyState").asString()).isEqualTo("UPDATED_LATER");
+        assertThat(allowed(earlier)).isEmpty();
+        assertThat(onThePage(edited.first()).path("copy").path("state").asString())
+                .isEqualTo("UPDATED_LATER");
+        assertThat(rejected(send(
+                        edited.first(),
+                        UUID.randomUUID(),
+                        earlier.path("revision").asString(),
+                        "WITHDRAW")))
+                .isEqualTo("card-command.rejected.not-allowed-now");
+        assertThat(writes()).isEqualTo(writes);
+
+        var owner = card(edited.newest());
+        assertThat(owner.path("copyState").asString()).isEqualTo("POSTED");
+        assertThat(allowed(owner)).containsExactly("WITHDRAW");
+        assertThat(onThePage(edited.newest()).path("copy").path("state").asString())
+                .isEqualTo("POSTED");
+        accepted(send(edited.newest(), UUID.randomUUID(), owner.path("revision").asString(), "WITHDRAW"));
+        assertThat(jdbc.queryForList(
+                        "SELECT feedback_id FROM feedback_decision WHERE workspace_id = ? AND action = 'WITHDRAW'",
+                        UUID.class,
+                        workspace.getId()))
+                .containsExactly(edited.edit());
+        // The owner's connection: the app role reads a command only in the owner scope of its workspace.
+        assertThat(PostgreSQLTestContainer.ownerJdbc()
+                        .queryForList(
+                                "SELECT feedback_id FROM card_command WHERE workspace_id = ?",
+                                UUID.class,
+                                workspace.getId()))
+                .containsExactly(edited.newest());
+    }
+
+    /**
+     * The later card's withdrawal runs on the copy. Only the later card shows the open command, and only it serves the
+     * command by its operation ID.
+     */
+    @Test
+    void shouldShowTheOpenCommandOnTheCopyOnlyOnTheLaterCard() {
+        var edited = editedByALaterReview();
+        UUID operationId = UUID.randomUUID();
+
+        accepted(send(
+                edited.newest(),
+                operationId,
+                card(edited.newest()).path("revision").asString(),
+                "WITHDRAW"));
+
+        assertThat(card(edited.newest())
+                        .path("pendingCommand")
+                        .path("operationId")
+                        .asString())
+                .isEqualTo(operationId.toString());
+        var earlier = card(edited.first());
+        assertThat(earlier.path("copyState").asString()).isEqualTo("UPDATED_LATER");
+        assertThat(earlier.has("pendingCommand")).isFalse();
+        assertThat(notFound(commandOf(edited.first(), operationId))).isEqualTo(notFound(card(path(UUID.randomUUID()))));
+        assertThat(command(edited.newest(), operationId).path("state").asString())
+                .isEqualTo("PENDING");
+    }
+
+    /**
+     * An admin withdrew the later card, and a withdrawn card shows no copy controls. The earlier card keeps the copy and
+     * its Withdraw.
+     */
+    @Test
+    void shouldKeepTheControlsOnTheEarlierCardWhenTheLaterCardIsWithdrawn() {
+        var edited = editedByALaterReview();
+        jdbc.update(
+                "INSERT INTO feedback_decision(id,workspace_id,feedback_id,action,actor_account_id,note)"
+                        + " VALUES (?,?,?,'WITHDRAW',?,'Withdraw the wrong feedback')",
+                UUID.randomUUID(),
+                workspace.getId(),
+                edited.newest(),
+                anotherMember("Workspace admin"));
+        asThePerson();
+
+        var earlier = card(edited.first());
+
+        assertThat(earlier.path("copyState").asString()).isEqualTo("POSTED");
+        assertThat(allowed(earlier)).containsExactly("WITHDRAW");
+        assertThat(onThePage(edited.first()).path("copy").path("state").asString())
+                .isEqualTo("POSTED");
+        accepted(
+                send(edited.first(), UUID.randomUUID(), earlier.path("revision").asString(), "WITHDRAW"));
+        // The owner's connection: the app role reads a command only in the owner scope of its workspace.
+        assertThat(PostgreSQLTestContainer.ownerJdbc()
+                        .queryForList(
+                                "SELECT copy_feedback_id FROM card_command WHERE workspace_id = ? AND feedback_id = ?",
+                                UUID.class,
+                                workspace.getId(),
+                                edited.first()))
+                .containsExactly(edited.edit());
+    }
+
+    /** The cards of the first and the later review, and the edit of the first review's copy that both reach. */
+    private record Edited(UUID first, UUID newest, UUID edit) {}
+
+    /**
+     * The first review's card and posted copy, and a later review of the same work that edited the copy in place and has
+     * a card of its own.
+     */
+    private Edited editedByALaterReview() {
+        var first = posted();
+        withEvidence(first);
+        UUID later = review(itemId);
+        jdbc.update(
+                "UPDATE feedback SET state = 'REPLACED' WHERE workspace_id = ? AND id = ?",
+                workspace.getId(),
+                feedbackId);
+        var edit = feedback.saveAndFlush(Feedback.builder()
+                .id(FeedbackIds.onWork(workspace.getId(), later, developerId))
+                .workspaceId(workspace.getId())
+                .reviewId(later)
+                .itemId(itemId)
+                .developerId(developerId)
+                .destination(FeedbackDestination.ON_WORK)
+                .state(FeedbackState.DELIVERED)
+                .body("Name the failure case.")
+                .replacesId(feedbackId)
+                .composition(mapper.createObjectNode().put("editOf", feedbackId.toString()))
+                .createdAt(Instant.now())
+                .deliveredAt(Instant.now())
+                .build());
+        summary(edit, FeedbackCopyState.POSTED);
+        var newest = page(developerId, later, Instant.now());
+        withEvidence(newest);
+        return new Edited(first, newest, edit.getId());
     }
 
     /**

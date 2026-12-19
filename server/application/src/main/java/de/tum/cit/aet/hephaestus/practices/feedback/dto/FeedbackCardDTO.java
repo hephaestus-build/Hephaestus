@@ -23,7 +23,8 @@ import org.jspecify.annotations.Nullable;
             FeedbackCardDTO.Posted.class,
             FeedbackCardDTO.Withdrawn.class,
             FeedbackCardDTO.DeadlinePassed.class,
-            FeedbackCardDTO.Withheld.class
+            FeedbackCardDTO.Withheld.class,
+            FeedbackCardDTO.UpdatedLater.class
         },
         discriminatorProperty = "copyState",
         discriminatorMapping = {
@@ -34,7 +35,8 @@ import org.jspecify.annotations.Nullable;
             @DiscriminatorMapping(value = "POSTED", schema = FeedbackCardDTO.Posted.class),
             @DiscriminatorMapping(value = "WITHDRAWN", schema = FeedbackCardDTO.Withdrawn.class),
             @DiscriminatorMapping(value = "DEADLINE_PASSED", schema = FeedbackCardDTO.DeadlinePassed.class),
-            @DiscriminatorMapping(value = "WITHHELD", schema = FeedbackCardDTO.Withheld.class)
+            @DiscriminatorMapping(value = "WITHHELD", schema = FeedbackCardDTO.Withheld.class),
+            @DiscriminatorMapping(value = "UPDATED_LATER", schema = FeedbackCardDTO.UpdatedLater.class)
         })
 public sealed interface FeedbackCardDTO {
     String copyState();
@@ -334,6 +336,40 @@ public sealed interface FeedbackCardDTO {
 
         public Withheld(ItemRefDTO item, String reason) {
             this("WITHHELD", item, reason, "", List.of(), null);
+        }
+    }
+
+    /**
+     * A later review of the same work edited or replaced this feedback's copy, and that review's card reads it. This card
+     * offers no command: one copy has one set of controls.
+     */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    @Schema(name = "UpdatedLaterCardDTO")
+    record UpdatedLater(
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED, allowableValues = "UPDATED_LATER")
+            String copyState,
+
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
+            ItemRefDTO item,
+
+            @Schema(
+                    requiredMode = Schema.RequiredMode.REQUIRED,
+                    description = "Digest of every row the card read. A command names it.")
+            String revision,
+
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
+            List<CardCommandKind> allowedCommands,
+
+            @Nullable CardCommandDTO pendingCommand)
+            implements FeedbackCardDTO {
+        @Override
+        public UpdatedLater withCommands(
+                String revision, List<CardCommandKind> allowedCommands, @Nullable CardCommandDTO pendingCommand) {
+            return new UpdatedLater(copyState, item, revision, List.copyOf(allowedCommands), pendingCommand);
+        }
+
+        public UpdatedLater(ItemRefDTO item) {
+            this("UPDATED_LATER", item, "", List.of(), null);
         }
     }
 

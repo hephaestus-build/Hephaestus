@@ -2457,7 +2457,10 @@ export type FeedbackCard =
 	  } & DeadlinePassedCard)
 	| ({
 			copyState: "WITHHELD";
-	  } & WithheldCard);
+	  } & WithheldCard)
+	| ({
+			copyState: "UPDATED_LATER";
+	  } & UpdatedLaterCard);
 
 export type FeedbackCardCopyState =
 	| "NONE"
@@ -2467,7 +2470,8 @@ export type FeedbackCardCopyState =
 	| "POSTED"
 	| "WITHDRAWN"
 	| "DEADLINE_PASSED"
-	| "WITHHELD";
+	| "WITHHELD"
+	| "UPDATED_LATER";
 
 export type FeedbackCheck = {
 	allowed: boolean;
@@ -10399,6 +10403,21 @@ export type UpdateWorkspaceTokenRequest = {
 	 * SCM Personal Access Token for API access
 	 */
 	personalAccessToken: string;
+};
+
+/**
+ * A later review of the same work edited or replaced this feedback's copy, and that review's card reads it. This card
+ * offers no command: one copy has one set of controls.
+ */
+export type UpdatedLaterCard = {
+	allowedCommands: Array<CardCommandKind>;
+	copyState: "UPDATED_LATER";
+	item: ItemRef;
+	pendingCommand?: CardCommand;
+	/**
+	 * Digest of every row the card read. A command names it.
+	 */
+	revision: string;
 };
 
 /**

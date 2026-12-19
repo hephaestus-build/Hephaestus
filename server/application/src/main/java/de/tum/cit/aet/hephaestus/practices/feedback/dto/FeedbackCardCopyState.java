@@ -9,5 +9,6 @@ public enum FeedbackCardCopyState {
     POSTED,
     WITHDRAWN,
     DEADLINE_PASSED,
-    WITHHELD
+    WITHHELD,
+    UPDATED_LATER
 }

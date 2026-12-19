@@ -1405,6 +1405,14 @@ export const CopyWithheld = meta.story({
 	play: saysWhenClosed("The copy was not posted on the work."),
 });
 
+/** A later review of the same work updated the copy: the newer card manages it. */
+export const CopyUpdatedLater = meta.story({
+	args: { card: withCopy({ copyState: "UPDATED_LATER" }), copy: <NoCopyOnTheWork /> },
+	play: saysWhenClosed(
+		"A later review of this work updated the copy. Use the newer card for this work to manage it.",
+	),
+});
+
 export const CopyNeverPut = meta.story({
 	args: { card: withCopy({ copyState: "NONE" }), copy: <NoCopyOnTheWork /> },
 	play: async ({ canvas }) => {

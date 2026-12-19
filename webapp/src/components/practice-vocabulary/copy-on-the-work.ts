@@ -34,6 +34,8 @@ export type CopyOnTheWork =
 	| { copyState: "DEADLINE_PASSED"; item: ItemRef; composed: true; words: CopyWords }
 	| { copyState: "DEADLINE_PASSED"; item: ItemRef; composed: false }
 	| { copyState: "WITHHELD"; item: ItemRef; reason: string }
+	/** A later review of the same work updated the copy. Only that review's card has its commands. */
+	| { copyState: "UPDATED_LATER"; item: ItemRef }
 	/** A state that this build does not know: an open code. It says only what is certain. */
 	| { copyState: "UNKNOWN"; item: ItemRef };
 
@@ -82,6 +84,8 @@ export const COPY_STATE_TEXT: Record<Exclude<CopyState, "WITHDRAWN" | "UNKNOWN">
 		"Hephaestus could not confirm that the copy is on the work. An admin can check it again.",
 	DEADLINE_PASSED: "The copy was not posted in time.",
 	WITHHELD: "The copy was not posted on the work.",
+	UPDATED_LATER:
+		"A later review of this work updated the copy. Use the newer card for this work to manage it.",
 };
 
 /** The deadline is for the start of the write. The post can land after it. */

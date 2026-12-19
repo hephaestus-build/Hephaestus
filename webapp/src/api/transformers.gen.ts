@@ -235,6 +235,7 @@ import type {
 	UpdateConnectionStatusResponse,
 	UpdateConnectionSyncJobResponse,
 	UpdateConversationTurnStatusResponse,
+	UpdatedLaterCard,
 	UpdateFeaturesResponse,
 	UpdateOutlineCollectionStateResponse,
 	UpdatePracticeGroupResponse,
@@ -2789,7 +2790,10 @@ const feedbackCardSchemaResponseTransformer = (data: any) => {
 			  } & DeadlinePassedCard)
 			| ({
 					copyState: "WITHHELD";
-			  } & WithheldCard),
+			  } & WithheldCard)
+			| ({
+					copyState: "UPDATED_LATER";
+			  } & UpdatedLaterCard),
 	) => {
 		if (value.copyState === "NONE") {
 			if (value) {
@@ -3276,6 +3280,70 @@ const feedbackCardSchemaResponseTransformer = (data: any) => {
 			}
 		}
 		if (value.copyState === "WITHHELD") {
+			if (value) {
+				if (value.item) {
+					if (value.item.removedAt) {
+						value.item.removedAt = new Date(value.item.removedAt);
+					}
+				}
+			}
+			if (value) {
+				if (value.pendingCommand) {
+					if (value.pendingCommand.state === "PENDING") {
+						if (value.pendingCommand) {
+							if (value.pendingCommand.confirmedAt) {
+								value.pendingCommand.confirmedAt = new Date(value.pendingCommand.confirmedAt);
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.pendingCommand) {
+					if (value.pendingCommand.state === "DONE") {
+						if (value.pendingCommand) {
+							if (value.pendingCommand.confirmedAt) {
+								value.pendingCommand.confirmedAt = new Date(value.pendingCommand.confirmedAt);
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.pendingCommand) {
+					if (value.pendingCommand.state === "DONE") {
+						if (value.pendingCommand) {
+							if (value.pendingCommand.settledAt) {
+								value.pendingCommand.settledAt = new Date(value.pendingCommand.settledAt);
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.pendingCommand) {
+					if (value.pendingCommand.state === "REFUSED") {
+						if (value.pendingCommand) {
+							if (value.pendingCommand.confirmedAt) {
+								value.pendingCommand.confirmedAt = new Date(value.pendingCommand.confirmedAt);
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.pendingCommand) {
+					if (value.pendingCommand.state === "REFUSED") {
+						if (value.pendingCommand) {
+							if (value.pendingCommand.settledAt) {
+								value.pendingCommand.settledAt = new Date(value.pendingCommand.settledAt);
+							}
+						}
+					}
+				}
+			}
+		}
+		if (value.copyState === "UPDATED_LATER") {
 			if (value) {
 				if (value.item) {
 					if (value.item.removedAt) {

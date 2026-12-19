@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackStopReason;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -23,7 +24,7 @@ import org.springframework.stereotype.Component;
 
 /**
  * The walk that leads each practice-page feedback to the copy on the work that its card reads (CARD-COMMANDS § 11 G4
- * and G6), and which card reads each copy. Each live copy has one card: the copy row decides which.
+ * and G6), and which card reads each copy. Each copy has one set of controls: the copy row decides which card has them.
  */
 @Component
 @ConditionalOnServerRole
@@ -48,30 +49,66 @@ class FeedbackCopyWalk {
     }
 
     /**
-     * The practice-page feedback of {@code pages} that reads the copy of its row. {@code rowOf} names the row of each
-     * page, by the page's ID. Current feedback reads its copy, as every card of one review shows the copy of that review
-     * (CARD-COMMANDS § 2). A copy that no current feedback reads goes to the newest replaced feedback that reaches it,
-     * so a replacement on other work leaves the copy on the first work one card. Replaced feedback that reaches a copy
-     * that another card reads reads none.
+     * Which practice-page feedback of {@code pages} reads the copy of its row, and which current feedback leaves it to the
+     * cards of a later review. {@code rowOf} names the row of each page, by the page's ID. One copy has one set of
+     * controls (CARD-COMMANDS § 2):
+     *
+     * <ul>
+     *   <li>Current feedback of the review whose copy it is reads it, and every card of that review shares it.
+     *   <li>Without current feedback of the copy's review, the newest review among the current feedback reads it.
+     *   <li>An admin's withdrawal takes a card's copy controls away, so withdrawn current feedback ({@code withdrawn})
+     *       counts for this choice only when all current feedback of the copy is withdrawn.
+     *   <li>Every other current feedback reads none ({@code updatedLater}). Unless it is withdrawn, its review is older
+     *       than the one that reads the copy, as the walk only goes to newer rows. A withdrawn card shows no copy.
+     *   <li>A copy that no current feedback reads goes to the newest replaced feedback that reaches it, so a replacement
+     *       on other work leaves the copy on the first work one card. Replaced feedback that reaches a copy that another
+     *       card reads reads none.
+     * </ul>
      */
-    static Set<UUID> readers(Collection<Feedback> pages, Map<UUID, UUID> rowOf) {
-        var readers = new HashSet<UUID>();
-        var readByCurrent = new HashSet<UUID>();
+    static Readers readers(Collection<Feedback> pages, Map<UUID, Feedback> rowOf, Set<UUID> withdrawn) {
+        var reading = new HashSet<UUID>();
+        var updatedLater = new HashSet<UUID>();
+        var currentByRow = new HashMap<UUID, List<Feedback>>();
         for (var page : pages) {
             if (page.getState() == FeedbackState.REPLACED) continue;
-            readers.add(page.getId());
             var row = rowOf.get(page.getId());
-            if (row != null) readByCurrent.add(row);
+            if (row == null) reading.add(page.getId());
+            else
+                currentByRow
+                        .computeIfAbsent(row.getId(), _ -> new ArrayList<>())
+                        .add(page);
         }
+        currentByRow.values().forEach(current -> {
+            var copyReview = Objects.requireNonNull(rowOf.get(current.getFirst().getId()))
+                    .getReviewId();
+            var shown = current.stream()
+                    .filter(page -> !withdrawn.contains(page.getId()))
+                    .toList();
+            var candidates = shown.isEmpty() ? current : shown;
+            var owner = candidates.stream().anyMatch(page -> Objects.equals(page.getReviewId(), copyReview))
+                    ? copyReview
+                    : candidates.stream().min(NEWEST_FIRST).orElseThrow().getReviewId();
+            current.forEach(
+                    page -> (Objects.equals(page.getReviewId(), owner) ? reading : updatedLater).add(page.getId()));
+        });
         pages.stream()
                 .filter(page -> page.getState() == FeedbackState.REPLACED && rowOf.containsKey(page.getId()))
-                .filter(page -> !readByCurrent.contains(rowOf.get(page.getId())))
-                .collect(Collectors.groupingBy(page -> Objects.requireNonNull(rowOf.get(page.getId()))))
-                .values()
+                .collect(Collectors.groupingBy(
+                        page -> Objects.requireNonNull(rowOf.get(page.getId())).getId()))
+                .entrySet()
+                .stream()
+                .filter(copy -> !currentByRow.containsKey(copy.getKey()))
+                .map(Map.Entry::getValue)
                 .forEach(replaced ->
-                        replaced.stream().min(NEWEST_FIRST).ifPresent(newest -> readers.add(newest.getId())));
-        return readers;
+                        replaced.stream().min(NEWEST_FIRST).ifPresent(newest -> reading.add(newest.getId())));
+        return new Readers(Set.copyOf(reading), Set.copyOf(updatedLater));
     }
+
+    /**
+     * The practice-page feedback that reads the copy of its row, and the current feedback whose copy a later review's card
+     * reads.
+     */
+    record Readers(Set<UUID> reading, Set<UUID> updatedLater) {}
 
     /** Each review's on-work feedback: its composed copy, or the one that composition withheld under its own ID. */
     Map<UUID, Feedback> onWork(long workspaceId, List<UUID> reviewIds, long developerId) {

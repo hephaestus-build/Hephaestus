@@ -1169,10 +1169,13 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
                 "UPDATE feedback_copy SET write_marker=? WHERE id=?", marker(copy.getId(), generation), copy.getId());
     }
 
-    /** The marker of a copy that the send of {@code generation} planned; generation 1 is the test markers' own. */
-    private static String marker(UUID copyId, int generation) {
+    /**
+     * The marker of a copy on the fixture's work that the send of {@code generation} planned; generation 1 is the test
+     * markers' own.
+     */
+    private String marker(UUID copyId, int generation) {
         return DeliveryKeys.workMarker(
-                DeliveryKeys.copyLane(1, "github:123#31", 1, "package"),
+                DeliveryKeys.copyLane(1, "github:123#" + itemId, 1, "package"),
                 generation,
                 FeedbackTestMarkers.key(copyId.toString()),
                 "summary");
@@ -1279,11 +1282,23 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
         assertThat(problems.get(0).path("label").asString()).isEqualTo("Cover the failure case.");
     }
 
-    /** A card of a new review whose copy a newer send replaced before its first write. */
+    /** The source ID of the next other work; the fixture's own work has 42. */
+    private long nextSourceId = 43;
+
+    /**
+     * A card on work of its own, whose copy a newer send replaced before its first write. Cards on one work would share
+     * the one copy, and only one of them reads it.
+     */
     private UUID replacedThenStaged() {
-        UUID review = review();
-        var page = page(review, FeedbackState.DELIVERED, AT);
-        var replaced = onWork(review, FeedbackState.REPLACED, null, null);
+        createReviewOn(Objects.requireNonNull(jdbc.queryForObject(
+                "INSERT INTO item(workspace_id,kind,source_id,created_at) VALUES (?,'scm.pull_request',?,?)"
+                        + " RETURNING id",
+                Long.class,
+                workspace.getId(),
+                nextSourceId++,
+                Timestamp.from(AT))));
+        var page = page(reviewId, FeedbackState.DELIVERED, AT);
+        var replaced = onWork(reviewId, FeedbackState.REPLACED, null, null);
         copy(replaced, FeedbackCopyKind.SUMMARY, 0, FeedbackCopyState.WITHHELD);
         var newer = save(onWorkRow(review(), FeedbackState.READY, null));
         generation(copy(newer, FeedbackCopyKind.SUMMARY, 0, FeedbackCopyState.PLANNED), 2);
