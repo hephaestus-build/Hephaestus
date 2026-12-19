@@ -1542,10 +1542,21 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         String manifest = """
                 {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
                  {"kind":"RESEARCH_DATASET_RELEASED","refs":{"datasetId":"%s","workspaceId":%d,
-                  "receiptDigest":"%s","releasedAt":"2026-01-09T00:00:00Z","useUntil":"2026-03-02T00:00:00Z",
+                  "receiptDigest":"%s","releasedAt":"2026-01-09T00:00:00Z","useUntil":"%s",
                   "windowFrom":"2026-01-02T00:00:00Z","windowTo":"2026-01-04T00:00:00Z",
-                  "subjectLinks":[{"accountId":1,"rowKey":"row-1","grantId":1}]}}]}
-                """.formatted(missing, workspace.getId(), "a".repeat(64));
+                  "subjectLinks":[{"accountId":1,"rowKey":"row-1","grantId":1}]}},
+                 {"kind":"RESEARCH_DATASET_RELEASED","refs":{"datasetId":"%s","workspaceId":%d,
+                  "receiptDigest":"%s","releasedAt":"2026-01-10T00:00:00Z","useUntil":"2026-03-02T00:00:00Z",
+                  "windowFrom":"2026-01-06T00:00:00Z","windowTo":"2026-01-08T00:00:00Z",
+                  "subjectLinks":[{"accountId":2,"rowKey":"row-2","grantId":2}]}}]}
+                """.formatted(
+                        missing,
+                        workspace.getId(),
+                        "a".repeat(64),
+                        Instant.now().plus(30, ChronoUnit.DAYS),
+                        UUID.randomUUID(),
+                        workspace.getId(),
+                        "b".repeat(64));
 
         recover(manifest);
         recover(manifest);
@@ -1554,7 +1565,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                         "SELECT recovered_research_periods FROM workspace WHERE id = ?",
                         String.class,
                         workspace.getId()))
-                .isEqualTo("{[2026-01-02,2026-01-04)}");
+                .isEqualTo("{[2026-01-02,2026-01-04),[2026-01-06,2026-01-08)}");
         assertThat(jdbc.queryForObject(
                         "SELECT EXISTS(SELECT 1 FROM research_disclosure WHERE id = ?)", Boolean.class, missing))
                 .isFalse();

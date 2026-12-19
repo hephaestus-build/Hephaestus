@@ -275,7 +275,7 @@ final class PersonDataRecovery implements SmartLifecycle {
         // The last end of a workspace or a team project wins, so its facts need the order that the journal recorded.
         if ((recordedAt == null && fact.kind() == PrivacyJournalKind.TEAM_WORK_END_CHANGED)
                 || (recordedAt != null && recordedAt.isAfter(now))
-                || refs.values().stream().anyMatch(value -> value instanceof Instant time && time.isAfter(now))) {
+                || PrivacyJournalReferences.hasFutureEvent(fact.kind(), refs, now)) {
             throw new IllegalStateException();
         }
         UUID given = fact.entryId();

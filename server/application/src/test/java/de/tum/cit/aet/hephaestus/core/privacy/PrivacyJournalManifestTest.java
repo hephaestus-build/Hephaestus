@@ -76,6 +76,24 @@ class PrivacyJournalManifestTest {
     }
 
     @Test
+    void shouldDistinguishTheEndOfTodayAndTheUseDeadlineFromAFutureRelease() {
+        var now = Instant.parse("2026-12-19T13:00:00Z");
+        var midnight = Instant.parse("2026-12-20T00:00:00Z");
+        var later = Instant.parse("2026-12-21T00:00:00Z");
+        var kind = PrivacyJournalKind.RESEARCH_DATASET_RELEASED;
+        assertThat(PrivacyJournalReferences.hasFutureEvent(
+                        kind, Map.of("releasedAt", now, "windowTo", midnight, "useUntil", later), now))
+                .isFalse();
+        assertThat(PrivacyJournalReferences.hasFutureEvent(kind, Map.of("windowTo", later), now))
+                .isTrue();
+        assertThat(PrivacyJournalReferences.hasFutureEvent(kind, Map.of("releasedAt", midnight), now))
+                .isTrue();
+        assertThat(PrivacyJournalReferences.hasFutureEvent(
+                        PrivacyJournalKind.RESEARCH_MAPPING_ERASED, Map.of("closedAt", later), now))
+                .isTrue();
+    }
+
+    @Test
     void shouldPreserveExactNativeIdentityWhenThereIsNoAccount() {
         var identity = new PersonDataRecovery.NativeIdentity("SLACK", "https://slack.example.test", "U123", "T123");
         Map<String, Object> refs = Map.of("identities", List.of(identity), "externalCopiesRemoved", true);

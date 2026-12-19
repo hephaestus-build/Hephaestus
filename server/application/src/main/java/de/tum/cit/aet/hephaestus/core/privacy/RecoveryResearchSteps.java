@@ -22,7 +22,7 @@ import org.springframework.stereotype.Component;
 /**
  * The steps of the research disclosure facts. A release whose disclosure the restore lacks cannot be reapplied: the
  * restore holds no subject mapping for it, so each owed removal for it stays owed by the research steward. Recovery
- * counts it, names its dataset and goes on: a stop would block every restore of an instance with a released dataset.
+ * reserves the days of that release, counts it, names its dataset and goes on: a stop would block every restore of an instance with a released dataset.
  */
 @Component
 @Profile("erasure-recovery")
@@ -45,11 +45,11 @@ class RecoveryResearchSteps {
         List<UUID> unknown = new ArrayList<>();
         for (var fact : RecoveryOrder.of(replays, PrivacyJournalKind.RESEARCH_DATASET_RELEASED)) {
             UUID datasetId = RecoveryOrder.uuid(fact, "datasetId");
-            // Older receipts can only bound the last day. No release can cover a day later than its release day.
+            // The release timestamp precedes the database cutoff. Allow one extra day for UTC midnight.
             boolean dated = fact.refs().containsKey("windowFrom");
             LocalDate first = dated ? day(fact, "windowFrom") : null;
             LocalDate until =
-                    dated ? day(fact, "windowTo") : day(fact, "releasedAt").plusDays(1);
+                    dated ? day(fact, "windowTo") : day(fact, "releasedAt").plusDays(2);
             if (research.restoreRelease(datasetId, RecoveryOrder.id(fact, "workspaceId"), first, until)) continue;
             unknown.add(datasetId);
             withoutDisclosure.increment();

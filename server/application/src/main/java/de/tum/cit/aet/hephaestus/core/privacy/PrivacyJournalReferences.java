@@ -184,6 +184,20 @@ final class PrivacyJournalReferences {
         }
     }
 
+    /** A use deadline and the exclusive end of today's UTC period are not times when an event happened. */
+    static boolean hasFutureEvent(PrivacyJournalKind kind, Map<String, Object> refs, Instant now) {
+        for (var entry : refs.entrySet()) {
+            if (!(entry.getValue() instanceof Instant time) || !time.isAfter(now)) continue;
+            if (kind == PrivacyJournalKind.RESEARCH_DATASET_RELEASED) {
+                if (entry.getKey().equals("useUntil")) continue;
+                if (entry.getKey().equals("windowTo")
+                        && time.equals(now.truncatedTo(ChronoUnit.DAYS).plus(1, ChronoUnit.DAYS))) continue;
+            }
+            return true;
+        }
+        return false;
+    }
+
     /** Only top-level internal identifiers and the revision to keep belong in the recovery log. */
     static Map<String, Object> logTargetIds(Map<String, Object> validated) {
         Map<String, Object> ids = new HashMap<>();
