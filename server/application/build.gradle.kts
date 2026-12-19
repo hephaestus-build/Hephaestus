@@ -435,6 +435,11 @@ tasks.withType<Test>().configureEach {
     // test that runs main from changing the zone for later classes.
     systemProperty("user.timezone", "Europe/Berlin")
     systemProperty("hephaestus.test.postgres-image", testPostgresImage.get())
+    // The cached test contexts end with the JVM. Spring's exit hook would close each one after
+    // Testcontainers has
+    // removed PostgreSQL, when CI runs without Ryuk, and each close then waits 10 s for a
+    // connection.
+    systemProperty("spring.main.register-shutdown-hook", "false")
     releaseVersion.orNull?.let { systemProperty("hephaestus.releaseVersion", it) }
     // PersonalDataLogScan: a record with personal data or a credential fails the run.
     systemProperty("hephaestus.test.personal-data-scan", "fail")
