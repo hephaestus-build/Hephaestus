@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataStores;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonOwned;
 import de.tum.cit.aet.hephaestus.mentor.runtime.AttemptLease;
+import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttempt;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttempt.WorkClass;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttemptRepository;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttempts;
@@ -48,6 +49,7 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
 import java.util.Set;
+import java.util.UUID;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -377,13 +379,39 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
     @Test
     void shouldRecordWhatAnAttemptReadOnlyFromThePersonalCommitmentsReader() {
         assertThat(classes.stream()
-                        .flatMap(type -> type.getMethodCallsFromSelf().stream())
+                        .flatMap(type -> type.getCodeUnitAccessesFromSelf().stream())
                         .filter(call -> call.getTargetOwner().isAssignableTo(AttemptBasisWrites.class)
                                 && call.getName().equals("record"))
-                        .filter(call -> !call.getOriginOwner().isAssignableTo(PersonalCommitments.class))
+                        .filter(call -> !call.getOriginOwner().isAssignableTo(PersonalCommitments.class)
+                                || !call.getOrigin().getName().equals("forTurn"))
                         .map(call -> call.getDescription()))
                 .as("Record an attempt's basis only from PersonalCommitments.forTurn, inside the attempt's prepare")
                 .isEmpty();
+    }
+
+    /** Calling the reader directly would bypass the lease check even if the reader alone called record. */
+    @Test
+    void shouldReadPersonalCommitmentsOnlyFromThePacketBuiltAtPrepare() {
+        String runtime = MentorAttempts.class.getPackageName();
+        var commitments = classes.get(runtime + ".PersonalTurnCommitments");
+        var messages = classes.get(runtime + ".MessageKindRules");
+        var rules = classes.get(runtime + ".MentorRequestKindRules");
+        assertThat(callersOf(classes.get(PersonalCommitments.class), "forTurn"))
+                .containsOnly(commitments.getMethod("items", long.class, UUID.class));
+        assertThat(callersOf(commitments, "items"))
+                .containsOnly(messages.getMethod("packetItems", MentorRequest.class, MentorAttempt.class));
+        assertThat(callersOf(rules, "packetItems"))
+                .containsOnly(
+                        classes.get(MentorAttempts.class).getMethod("prepare", AttemptLease.class),
+                        classes.get(MentorTeamAttempts.class).getMethod("prepare", TeamAttemptLease.class));
+    }
+
+    private static Stream<JavaCodeUnit> callersOf(JavaClass target, String method) {
+        return classes.stream()
+                .flatMap(type -> type.getCodeUnitAccessesFromSelf().stream())
+                .filter(call -> call.getTargetOwner().isAssignableTo(target.getName())
+                        && call.getName().equals(method))
+                .map(JavaCodeUnitAccess::getOrigin);
     }
 
     /** A team's transaction holds its workspace before it binds the team, and it never binds an account. */

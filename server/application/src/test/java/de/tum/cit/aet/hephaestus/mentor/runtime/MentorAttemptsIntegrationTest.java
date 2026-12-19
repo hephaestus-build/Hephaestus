@@ -7,6 +7,8 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -335,6 +337,35 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
         assertThat(current(credential(first))).isFalse();
         assertThat(current(credential(second))).isTrue();
         assertThat(attempt(request)).containsEntry("claims", 2);
+    }
+
+    @Test
+    void shouldReadThePersonalPacketOnlyForTheHolderOfTheCurrentLease() {
+        ask(message());
+        var rules = spy(messageRules(currentBasis(true)));
+        var wiring = wiring(authorization, store(), List.of(rules));
+        AttemptLease held = claimOne(WorkClass.INTERACTIVE);
+
+        assertThat(prepare(wiring, withClaim(held, held.leaseEpoch(), UUID.randomUUID())))
+                .isInstanceOf(PrepareResult.Lost.class);
+        assertThat(prepare(wiring, withClaim(held, held.leaseEpoch() + 1, held.leaseToken())))
+                .isInstanceOf(PrepareResult.Lost.class);
+        verify(rules, never()).packetItems(any(), any());
+
+        assertThat(prepare(wiring, held)).isInstanceOf(PrepareResult.Prepared.class);
+        verify(rules).packetItems(any(), any());
+    }
+
+    private static AttemptLease withClaim(AttemptLease lease, long epoch, UUID token) {
+        return new AttemptLease(
+                lease.accountId(),
+                lease.attemptId(),
+                lease.requestId(),
+                lease.requestVersion(),
+                lease.workClass(),
+                epoch,
+                token,
+                lease.leasedUntil());
     }
 
     @Test
