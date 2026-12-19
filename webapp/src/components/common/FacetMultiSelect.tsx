@@ -110,10 +110,11 @@ export function FacetMultiSelect<TValue extends string | number>({
 						className,
 					)}
 				>
+					{/* With no choice the trigger mutes its text, which here is the facet's title, not a placeholder. */}
 					{variant === "toolbar" ? (
 						<>
-							<PlusCircleIcon aria-hidden />
-							{title}
+							<PlusCircleIcon aria-hidden className="text-foreground" />
+							<span className="text-foreground">{title}</span>
 							{selectedOptions.length > 0 && (
 								<>
 									<Separator
@@ -150,7 +151,7 @@ export function FacetMultiSelect<TValue extends string | number>({
 						</>
 					) : (
 						<span className="min-w-0 truncate text-left">
-							<span>{title}</span>
+							<span className="text-foreground">{title}</span>
 							{selectedOptions.length > 0 && (
 								<span className="text-muted-foreground">
 									:{" "}

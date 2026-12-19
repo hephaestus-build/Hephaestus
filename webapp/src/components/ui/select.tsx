@@ -221,7 +221,9 @@ function SelectItem({
 			)}
 			{...props}
 		>
-			<span className="flex flex-1 shrink-0 gap-2 whitespace-nowrap">{children}</span>
+			<span className="flex min-w-0 flex-1 items-center gap-2 whitespace-nowrap">
+				{typeof children === "string" ? <span className="truncate">{children}</span> : children}
+			</span>
 			<SelectItemIndicator className="pointer-events-none absolute right-2 flex size-4 items-center justify-center">
 				<CheckIcon className="pointer-events-none" />
 			</SelectItemIndicator>

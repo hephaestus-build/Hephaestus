@@ -38,6 +38,11 @@ function ControlledFacet<TValue extends string | number>(props: FacetMultiSelect
 	);
 }
 
+function verticalCenter(element: Element | null) {
+	const { top = Number.NaN, height = Number.NaN } = element?.getBoundingClientRect() ?? {};
+	return top + height / 2;
+}
+
 const meta = preview.meta({
 	component: FacetMultiSelect,
 	parameters: { layout: "centered" },
@@ -57,7 +62,13 @@ const meta = preview.meta({
 	],
 });
 
-export const Empty = meta.story();
+/** With no choice, the facet's title keeps the text color around it: it is a name, not a placeholder. */
+export const Empty = meta.story({
+	play: async ({ canvas, canvasElement }) => {
+		const title = within(canvas.getByRole("combobox", { name: "Event" })).getByText("Event");
+		await expect(getComputedStyle(title).color).toBe(getComputedStyle(canvasElement).color);
+	},
+});
 
 export const TwoSelected = meta.story({
 	args: { selected: ["LOGIN_SUCCESS", "ROLE_CHANGED"] },
@@ -75,7 +86,7 @@ export const ManySelected = meta.story({
 	},
 });
 
-/** An option carries the icon its status badge carries elsewhere. */
+/** An option carries the icon its status badge carries elsewhere, centered on the row when chosen too. */
 export const WithIcons = meta.story({
 	args: {
 		title: "Outcome",
@@ -94,6 +105,42 @@ export const WithIcons = meta.story({
 			},
 		],
 		selected: ["NOT_MET"],
+	},
+	play: async ({ canvas }) => {
+		await userEvent.click(canvas.getByRole("combobox", { name: "Outcome" }));
+		for (const name of ["Met", "Not met"]) {
+			const option = await screen.findByRole("option", { name });
+			await expect(verticalCenter(option.querySelector("svg"))).toBeCloseTo(
+				verticalCenter(option),
+				0,
+			);
+		}
+	},
+});
+
+/** An option longer than the list ends in "…" inside its row, clear of its check mark. */
+export const LongOption = meta.story({
+	args: {
+		title: "Practice",
+		options: [
+			{
+				value: "explain-the-ask",
+				label: "Review comments explain the ask and say what a good answer looks like",
+				description: "Collaboration",
+			},
+			{ value: "thin-controllers", label: "Thin controllers", description: "Code quality" },
+		],
+		selected: ["explain-the-ask"],
+	},
+	play: async ({ canvas }) => {
+		await userEvent.click(canvas.getByRole("combobox", { name: "Practice" }));
+		const option = await screen.findByRole("option", { name: /^Review comments/u });
+		const text = within(option).getByText(/^Review comments/u);
+		const check = option.querySelector("[data-slot='select-item-indicator']");
+		await expect(text.getBoundingClientRect().right).toBeLessThanOrEqual(
+			check?.getBoundingClientRect().left ?? Number.NaN,
+		);
+		await expect(text.scrollWidth).toBeGreaterThan(text.clientWidth);
 	},
 });
 
@@ -121,8 +168,11 @@ export const Disabled = meta.story({
 
 export const NoOptions = meta.story({
 	args: { variant: "field", title: "Workspaces", options: [], emptyLabel: "No workspaces yet" },
-	play: async ({ canvas }) => {
-		await userEvent.click(canvas.getByRole("combobox", { name: "Workspaces" }));
+	play: async ({ canvas, canvasElement }) => {
+		const trigger = canvas.getByRole("combobox", { name: "Workspaces" });
+		const title = within(trigger).getByText("Workspaces");
+		await expect(getComputedStyle(title).color).toBe(getComputedStyle(canvasElement).color);
+		await userEvent.click(trigger);
 		await expectSettledVisible(await screen.findByText("No workspaces yet"));
 	},
 });
