@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.dao.OptimisticLockingFailureException;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -67,8 +68,8 @@ public class ModelControllerAdvice {
 
     @ExceptionHandler(PersonalModelUnusableException.class)
     ProblemDetail handlePersonalModelUnusable(PersonalModelUnusableException exception) {
-        ProblemDetail problem = AgentProblems.conflict(
-                ProblemType.PERSONAL_MODEL_UNUSABLE,
+        ProblemDetail problem = ProblemType.PERSONAL_MODEL_UNUSABLE.problem(
+                HttpStatus.CONFLICT,
                 "Model cannot answer personal conversations",
                 exception.getMessage());
         if (exception.reason() != null) problem.setProperty("reason", exception.reason());
