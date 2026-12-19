@@ -38,9 +38,6 @@ de.tum.cit.aet.hephaestus.aimodels.agent.proxy.ProxyRoutingService -> de.tum.cit
 de.tum.cit.aet.hephaestus.aimodels.agent.proxy.ProxyCallLedger -> de.tum.cit.aet.hephaestus.mentor.conversation.spi.ConversationTurnAccess$TurnState x1
 de.tum.cit.aet.hephaestus.aimodels.agent.proxy.ProxyRoutingService -> de.tum.cit.aet.hephaestus.mentor.conversation.spi.ConversationTurnAccess$TurnState x4
 
-# Callers of mentor.practices.spi.TeamFeedbackPort. Cut them before their module closes.
-de.tum.cit.aet.hephaestus.reviews.agent.handler.FeedbackProducerSelection -> de.tum.cit.aet.hephaestus.mentor.practices.spi.TeamFeedbackPort x3
-
 # Callers of mentor.spi.FrozenRoute. Cut them before their module closes.
 de.tum.cit.aet.hephaestus.aimodels.agent.config.MentorReviewRouteAdapter -> de.tum.cit.aet.hephaestus.mentor.spi.FrozenRoute x9
 
@@ -73,25 +70,6 @@ de.tum.cit.aet.hephaestus.aimodels.agent.proxy.ProxyRoutingService -> de.tum.cit
 # Callers of mentor.spi.MentorDispatchFence$Admission. Cut them before their module closes.
 de.tum.cit.aet.hephaestus.aimodels.agent.proxy.ProxyRoutingService -> de.tum.cit.aet.hephaestus.mentor.spi.MentorDispatchFence$Admission x1
 de.tum.cit.aet.hephaestus.aimodels.agent.proxy.ProxyRoutingService$1 -> de.tum.cit.aet.hephaestus.mentor.spi.MentorDispatchFence$Admission x7
-
-# Callers of mentor.spi.MentorReviewIntake. Cut them before their module closes.
-de.tum.cit.aet.hephaestus.reviews.agent.handler.FeedbackProducerSelection -> de.tum.cit.aet.hephaestus.mentor.spi.MentorReviewIntake x4
-
-# Callers of mentor.spi.MentorReviewIntake$Outcome$Refused. Cut them before their module closes.
-de.tum.cit.aet.hephaestus.reviews.agent.handler.FeedbackProducerSelection -> de.tum.cit.aet.hephaestus.mentor.spi.MentorReviewIntake$Outcome$Refused x2
-
-# Callers of mentor.spi.MentorReviewIntake$Refusal. Cut them before their module closes.
-de.tum.cit.aet.hephaestus.reviews.agent.handler.FeedbackProducerSelection -> de.tum.cit.aet.hephaestus.mentor.spi.MentorReviewIntake$Refusal x3
-de.tum.cit.aet.hephaestus.reviews.agent.handler.FeedbackProducerSelection$1 -> de.tum.cit.aet.hephaestus.mentor.spi.MentorReviewIntake$Refusal x11
-
-# Callers of mentor.spi.MentorReviewIntake$SealedReview. Cut them before their module closes.
-de.tum.cit.aet.hephaestus.reviews.agent.handler.FeedbackProducerSelection -> de.tum.cit.aet.hephaestus.mentor.spi.MentorReviewIntake$SealedReview x1
-
-# Callers of mentor.spi.MentorReviewIntake$SealedWorkPlaceReview. Cut them before their module closes.
-de.tum.cit.aet.hephaestus.reviews.agent.handler.FeedbackProducerSelection -> de.tum.cit.aet.hephaestus.mentor.spi.MentorReviewIntake$SealedWorkPlaceReview x1
-
-# Callers of mentor.spi.MentorReviewIntake$WorkPlaceAdmission$Admitted. Cut them before their module closes.
-de.tum.cit.aet.hephaestus.reviews.agent.handler.FeedbackProducerSelection -> de.tum.cit.aet.hephaestus.mentor.spi.MentorReviewIntake$WorkPlaceAdmission$Admitted x1
 
 # Callers of mentor.spi.ModelCatalog. Cut them before their module closes.
 de.tum.cit.aet.hephaestus.aimodels.agent.config.MentorReviewRouteAdapter -> de.tum.cit.aet.hephaestus.mentor.spi.ModelCatalog x3
@@ -202,12 +180,3 @@ de.tum.cit.aet.hephaestus.aimodels.agent.config.MentorReviewRouteAdapter -> de.t
 # Callers of mentor.spi.SealedReviewRef. Cut them before their module closes.
 de.tum.cit.aet.hephaestus.aimodels.agent.config.MentorReviewRouteAdapter -> de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef x12
 de.tum.cit.aet.hephaestus.aimodels.agent.proxy.MentorReviewCallAdapter -> de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef x2
-
-# Callers of mentor.spi.TeamReviewIntake. Cut them before their module closes.
-de.tum.cit.aet.hephaestus.reviews.agent.handler.FeedbackProducerSelection -> de.tum.cit.aet.hephaestus.mentor.spi.TeamReviewIntake x4
-
-# Callers of mentor.spi.TeamReviewIntake$SealedTeamReview. Cut them before their module closes.
-de.tum.cit.aet.hephaestus.reviews.agent.handler.FeedbackProducerSelection -> de.tum.cit.aet.hephaestus.mentor.spi.TeamReviewIntake$SealedTeamReview x1
-
-# Callers of mentor.spi.TeamReviewIntake$TeamAdmission$Admitted. Cut them before their module closes.
-de.tum.cit.aet.hephaestus.reviews.agent.handler.FeedbackProducerSelection -> de.tum.cit.aet.hephaestus.mentor.spi.TeamReviewIntake$TeamAdmission$Admitted x1

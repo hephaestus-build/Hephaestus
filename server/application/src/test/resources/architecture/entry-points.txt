@@ -6,8 +6,6 @@ de.tum.cit.aet.hephaestus.integration.core.consumer.ProviderEventIntake | Provid
 de.tum.cit.aet.hephaestus.mentor.runtime.MentorIntake | Verified events enter the mentor through this transaction boundary.
 de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewSealedIntake | A sealed review needs an event bound to its reviewed account.
 de.tum.cit.aet.hephaestus.mentor.spi.MentorIngress | Transports share this port for verified events.
-de.tum.cit.aet.hephaestus.mentor.spi.MentorReviewIntake | This port records the reviewed account event in the seal transaction.
-de.tum.cit.aet.hephaestus.mentor.spi.TeamReviewIntake | Team reviews use a separate audience in the seal transaction.
 de.tum.cit.aet.hephaestus.reviews.practices.review.schedule.ReviewBatchDriver | The driver advances running batches independently of review creation.
 de.tum.cit.aet.hephaestus.reviews.practices.review.schedule.ReviewScheduler | This scheduler owns the existing review cadence.
 de.tum.cit.aet.hephaestus.reviews.practices.review.setup.SetupReviewScheduler | Review setups have an independent cadence and enable switch.

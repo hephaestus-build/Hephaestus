@@ -1,15 +1,17 @@
-package de.tum.cit.aet.hephaestus.mentor.practices.review;
+package de.tum.cit.aet.hephaestus.mentor.practices.adapter;
 
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.mentor.practices.spi.TeamFeedbackPort;
+import de.tum.cit.aet.hephaestus.mentor.practices.review.TeamFeedbackRepository;
+import de.tum.cit.aet.hephaestus.mentor.practices.review.TeamFeedbackState;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.TeamFeedbackPort;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
-import org.springframework.stereotype.Service;
+import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-@Service
+@Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 public class TeamFeedbackService implements TeamFeedbackPort {

@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.mentor.spi;
+package de.tum.cit.aet.hephaestus.reviews.practices.spi;
 
 import java.time.Instant;
 import java.util.UUID;
@@ -11,7 +11,7 @@ import java.util.UUID;
  * 0160, amendment of 2026-12-08). That event names the workspace and the reviewed item, and no person. Only the
  * mentor's recorded decision on it may start the work-place composer.
  */
-public interface MentorReviewIntake {
+public interface SealedReviewHandoff {
     /** MANDATORY: in the seal's transaction, which already holds the review's write lock. */
     Outcome admit(SealedReview sealed);
 

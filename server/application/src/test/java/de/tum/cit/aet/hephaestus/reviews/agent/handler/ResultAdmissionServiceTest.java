@@ -48,9 +48,6 @@ import de.tum.cit.aet.hephaestus.mentor.practices.spi.PreparedFeedback;
 import de.tum.cit.aet.hephaestus.mentor.practices.spi.PreparedPackage;
 import de.tum.cit.aet.hephaestus.mentor.practices.spi.PreparedReviewQuery;
 import de.tum.cit.aet.hephaestus.mentor.practices.spi.PrivateFeedbackProgress;
-import de.tum.cit.aet.hephaestus.mentor.practices.spi.TeamFeedbackPort;
-import de.tum.cit.aet.hephaestus.mentor.spi.MentorReviewIntake;
-import de.tum.cit.aet.hephaestus.mentor.spi.TeamReviewIntake;
 import de.tum.cit.aet.hephaestus.reviews.agent.context.AttemptCopyReceipts;
 import de.tum.cit.aet.hephaestus.reviews.agent.context.EvidenceFileReads;
 import de.tum.cit.aet.hephaestus.reviews.agent.job.FeedbackProducerReason;
@@ -94,6 +91,9 @@ import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewSnapshotQuery;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewWriteGuard;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.SealedReviewHandoff;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.SealedTeamReviewHandoff;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.TeamFeedbackPort;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.TeamResults;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.WithheldItem;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -1124,12 +1124,12 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
                 new FeedbackProducerProperties(),
                 pins,
                 mock(ReviewJobAssignments.class),
-                mock(MentorReviewIntake.class),
+                mock(SealedReviewHandoff.class),
                 events,
                 mock(ReviewSnapshotQuery.class),
                 mock(WorkspaceLocks.class),
                 mock(TeamItems.class),
-                mock(TeamReviewIntake.class),
+                mock(SealedTeamReviewHandoff.class),
                 mock(TeamFeedbackPort.class),
                 mock(TeamAiPermission.class),
                 mock(TeamResults.class));
