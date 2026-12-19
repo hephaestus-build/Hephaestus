@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.workspaces;
 
 import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.Identity;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.connections.integration.core.connection.Connection;
@@ -11,6 +12,9 @@ import de.tum.cit.aet.hephaestus.connections.integration.core.connection.Connect
 import de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProvider;
 import de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProviderRepository;
+import de.tum.cit.aet.hephaestus.connections.integration.core.connection.PatWorkspaceService;
+import de.tum.cit.aet.hephaestus.connections.integration.core.connection.identity.GitLabWorkspaceInstance;
+import de.tum.cit.aet.hephaestus.core.auth.web.AccountPrincipal;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationState;
@@ -20,6 +24,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.github.lifecycle.GitHubInstalla
 import de.tum.cit.aet.hephaestus.integration.scm.github.lifecycle.GitHubInstallationProvisioning;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
+import de.tum.cit.aet.hephaestus.workspaces.dto.CreateWorkspaceRequestDTO;
 import java.time.Instant;
 import java.util.Objects;
 import java.util.Set;
@@ -27,6 +32,9 @@ import java.util.UUID;
 import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.core.context.SecurityContext;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.web.authentication.preauth.PreAuthenticatedAuthenticationToken;
 
 public abstract class AbstractWorkspaceIntegrationTest extends BaseIntegrationTest {
 
@@ -65,6 +73,12 @@ public abstract class AbstractWorkspaceIntegrationTest extends BaseIntegrationTe
 
     @Autowired
     private ConnectionService activityConnectionService;
+
+    @Autowired
+    private PatWorkspaceService patWorkspaces;
+
+    @Autowired
+    private GitLabWorkspaceInstance gitLabWorkspaces;
 
     private final AtomicLong userIdGenerator = new AtomicLong(50_000);
 
@@ -147,6 +161,44 @@ public abstract class AbstractWorkspaceIntegrationTest extends BaseIntegrationTe
             throw new IllegalArgumentException("Owner user must be persisted before creating a workspace");
         }
         return workspaceService.createWorkspace(slug, displayName, accountLogin, accountType, owner.getId());
+    }
+
+    /**
+     * Creates a workspace with its personal access token connection the way a person does: signed in as the owner's
+     * account, which holds one link on the request's provider. A GitLab request links the account on the instance it
+     * names, or on the default instance.
+     */
+    protected Workspace createPatWorkspace(CreateWorkspaceRequestDTO request, User owner) {
+        long account = accountId(owner);
+        IdentityProvider provider = request.kind() == IntegrationKind.GITLAB
+                ? gitLabInstance(gitLabWorkspaces.require(request.serverUrl()))
+                : ensureGitHubProvider();
+        boolean linked = fixtureIdentities.findActiveByAccountId(account).stream()
+                .anyMatch(link -> Objects.equals(link.getProviderId(), provider.getId()));
+        if (!linked) {
+            Identity link = new Identity();
+            link.setAccount(accountRepository.findById(account).orElseThrow());
+            link.setProviderId(Objects.requireNonNull(provider.getId()));
+            link.setProviderUserKey("pat-owner-" + account);
+            fixtureIdentities.save(link);
+        }
+        SecurityContext previous = SecurityContextHolder.getContext();
+        SecurityContext signedIn = SecurityContextHolder.createEmptyContext();
+        AccountPrincipal principal = () -> account;
+        signedIn.setAuthentication(new PreAuthenticatedAuthenticationToken(principal, null));
+        SecurityContextHolder.setContext(signedIn);
+        try {
+            return patWorkspaces.createWorkspace(request).row();
+        } finally {
+            SecurityContextHolder.setContext(previous);
+        }
+    }
+
+    private IdentityProvider gitLabInstance(String serverUrl) {
+        return gitProviderRepository
+                .findByTypeAndServerUrl(IdentityProviderType.GITLAB, serverUrl)
+                .orElseGet(
+                        () -> gitProviderRepository.save(new IdentityProvider(IdentityProviderType.GITLAB, serverUrl)));
     }
 
     protected long accountId(User user) {
