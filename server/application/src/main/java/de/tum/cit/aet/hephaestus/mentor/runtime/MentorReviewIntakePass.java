@@ -81,6 +81,16 @@ public class MentorReviewIntakePass {
         return rows.sealedOf(lease.accountId(), lease.requestId()).flatMap(ReviewKindRules::ref);
     }
 
+    /**
+     * Whether an earlier step of the lease's request, under this or an earlier claim, stored the work's part
+     * ({@link MentorAttempts#keepWork}), so only the person's practice page is left.
+     */
+    @Transactional(readOnly = true)
+    public boolean workKept(AttemptLease lease) {
+        owners.ofJob(lease.accountId());
+        return rows.workKept(lease.accountId(), lease.requestId());
+    }
+
     /** Takes up to {@code limit} of the account's waiting events; returns how many it opened or recorded. */
     @Transactional
     public int admit(long account, int limit) {

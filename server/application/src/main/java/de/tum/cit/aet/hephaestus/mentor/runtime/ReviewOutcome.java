@@ -36,7 +36,7 @@ public enum ReviewOutcome {
     PROVIDER_UNAVAILABLE,
     /** The provider refused the call with a final client error, such as a revoked key. */
     PROVIDER_REFUSED,
-    /** No call was due, or the request failed before one could decide. */
+    /** No call was due, or the request or its attempt ended before one could decide. */
     NOT_RUN,
     /** Not one of the review's own observations fits the mentor's input budget, so nothing could rest on them. */
     TOO_LARGE,

@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.runtime;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
 import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
@@ -688,10 +689,11 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
 
     /**
      * A person whose words the review copied is erased after the page's answer passed its check: the commit finds the
-     * receipt no longer vouches, so it stores no feedback, and the request ends with that reason.
+     * receipt no longer vouches, so it stores no page feedback, and the attempt ends with that reason. The feedback for
+     * the work was stored before, so the request is answered by it.
      */
     @Test
-    void shouldStoreNoFeedbackWhenAPersonOnTheReceiptIsErasedBeforeTheCommit() {
+    void shouldStoreNoPageFeedbackWhenAPersonOnTheReceiptIsErasedBeforeTheCommit() {
         try (var review = claimedReview(FeedbackMode.AUTOMATIC, ReviewOrigin.REQUEST)) {
             sealedWithAFinding(review);
             assertThat(intake.admit(review.developerId(), 20)).isOne();
@@ -704,11 +706,67 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
 
             assertThat(runner.run(review.developerId())).isOne();
 
-            assertThat(requests(review)).containsExactly("FAILED BASIS_CHANGED NOT_RUN");
-            assertThat(feedback(review)).isEmpty();
-            drain();
-            assertThat(posts(review)).isEmpty();
+            assertThat(requests(review)).containsExactly("ANSWERED REVIEWED SUBMITTED");
+            assertThat(owner.queryForList(
+                            "SELECT r.advice_outcome || ' ' || a.end_reason FROM mentor_request r"
+                                    + " JOIN mentor_attempt a ON a.request_id = r.id WHERE r.review_id = ?",
+                            String.class,
+                            review.reviewId()))
+                    .containsExactly("NOT_RUN BASIS_CHANGED");
+            assertThat(feedback(review)).extracting(Feedback::destination).containsExactly("ON_WORK");
         }
+    }
+
+    /**
+     * An error while the author's page is decided leaves the stored feedback for the work exactly as it was. The claim
+     * after it asks for the page alone.
+     */
+    @Test
+    void shouldKeepTheStoredWorkFeedbackAndAskOnlyForThePageAfterAnErrorOnThePage() {
+        try (var review = claimedReview(FeedbackMode.AUTOMATIC, ReviewOrigin.REQUEST)) {
+            sealedWithAFinding(review);
+            assertThat(intake.admit(review.developerId(), 20)).isOne();
+            model = prompt -> raise(prompt, WORK_NOTE);
+            pageModel = this::withholdThePage;
+            afterPageCheck = () -> {
+                throw new IllegalStateException("the page failed");
+            };
+
+            assertThatIllegalStateException().isThrownBy(() -> runner.run(review.developerId()));
+
+            var stored = workFeedback(review);
+            assertThat(stored).singleElement().asString().contains(WORK_NOTE);
+            assertThat(owner.queryForList(
+                            "SELECT state || ' ' || work_outcome FROM mentor_request WHERE review_id = ?",
+                            String.class,
+                            review.reviewId()))
+                    .containsExactly("RUNNING SUBMITTED");
+            afterPageCheck = () -> {};
+            assertThat(owner.update(
+                            "UPDATE mentor_attempt SET leased_until = clock_timestamp() - interval '1 second'"
+                                    + " WHERE request_id = (SELECT id FROM mentor_request WHERE review_id = ?)",
+                            review.reviewId()))
+                    .isOne();
+
+            assertThat(runner.run(review.developerId())).isOne();
+
+            assertThat(asked)
+                    .extracting(call -> call.prompt() instanceof WorkPlaceCompositions.Prompt)
+                    .containsExactly(true, false, false);
+            assertThat(workFeedback(review)).isEqualTo(stored);
+            assertThat(requests(review)).containsExactly("ANSWERED REVIEWED SUBMITTED");
+            assertThat(feedback(review))
+                    .extracting(Feedback::destination)
+                    .containsExactlyInAnyOrder("ON_WORK", "PRACTICE_PAGE");
+        }
+    }
+
+    /** The review's whole feedback rows for the work, each as text. */
+    private List<@Nullable String> workFeedback(ClaimedReview review) {
+        return owner.queryForList(
+                "SELECT to_jsonb(f)::text FROM feedback f WHERE f.review_id = ? AND f.destination = 'ON_WORK' ORDER BY f.id",
+                String.class,
+                review.reviewId());
     }
 
     /**

@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.mentor.runtime;
 
 import de.tum.cit.aet.hephaestus.mentor.context.ContextPacket;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorEvent.Reason;
+import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackDraft;
 import de.tum.cit.aet.hephaestus.mentor.spi.FrozenRoute;
 import de.tum.cit.aet.hephaestus.mentor.spi.OnWorkFeedback;
 import de.tum.cit.aet.hephaestus.mentor.spi.PracticePageCompositions;
@@ -26,10 +27,11 @@ import org.springframework.stereotype.Component;
  * still be allowed to act on the review, and its route comes from the workspace's review assignment. Its commit holds
  * the review at position 4 (RV3 § 4).
  *
- * <p>For an author or a work place, the commit submits the checked feedback for the work through
- * {@link OnWorkFeedback}, inside the commit: a refused package rolls the whole commit back. For a team, a commit that
- * answers the request writes the post in the review's team thread. From the same checked reply, it can also revise or
- * retire the team's guidance. A person's advice and contact are not written in this layer.
+ * <p>The checked feedback for the work goes through {@link OnWorkFeedback} in the transaction that stores its outcome:
+ * for an author the step before the page ({@link #workKept}), for a work place the commit. A refused package rolls that
+ * transaction back. For a team, a commit that answers the request writes the post in the review's team thread. From the
+ * same checked reply, it can also revise or retire the team's guidance. A person's advice and contact are not written in
+ * this layer.
  */
 @Component
 @ConditionalOnServerRole
@@ -111,11 +113,12 @@ class ReviewKindRules implements MentorRequestKindRules {
     }
 
     /**
-     * Each call's answer is checked against what its session read, and preparation admits the feedback of both inside
-     * the commit. The commit rechecks only the sealed job's receipt, on which both sessions indexed every copy they
-     * read: feedback composed from the words of a person erased since is not stored. The receipt is the whole job's, so
-     * an erasure of a person whom only the page's read copied also stops the feedback for the work, as it selects the
-     * job's results. The commit holds the copy fence, so an erasure that starts after this check waits for it. A decision that carries no feedback holds no words.
+     * Each call's answer is checked against what its session read, and preparation admits its feedback inside the
+     * transaction that stores it. That transaction rechecks only the sealed job's receipt, on which both sessions
+     * indexed every copy they read: feedback composed from the words of a person erased since is not stored. The work's
+     * part is stored before the page's session reads anything, so no copy of that session can stop it. The transaction
+     * holds the copy fence, so an erasure that starts after this check waits for it. A decision that carries no feedback
+     * holds no words.
      */
     @Override
     public boolean basisCurrent(MentorRequest request, MentorAttempt attempt, Outcome outcome) {
@@ -171,9 +174,7 @@ class ReviewKindRules implements MentorRequestKindRules {
                 || request.getState() == MentorRequest.State.ANSWERED) return;
         @Nullable SealedReviewRef review = sealed(request);
         if (review == null) throw new IllegalStateException("An answered review request names no sealed review");
-        if (!work.isEmpty() && Outcome.Reviewed.submits(decision.work())) {
-            var _ = onWork.submit(review.workspaceId(), review.reviewId(), work);
-        }
+        submitWork(review, decision, work);
         if (!page.isEmpty() && Outcome.Reviewed.submits(decision.advice())) {
             try {
                 // One draft for each practice that the person did not meet, which can be more than one package holds.
@@ -187,6 +188,19 @@ class ReviewKindRules implements MentorRequestKindRules {
                 throw new PageRefused(refused);
             }
         }
+    }
+
+    /** Submits the checked feedback for the work. A refusal throws {@link OnWorkFeedback.Refused}, as at the commit. */
+    @Override
+    public void workKept(MentorRequest request, Outcome.Reviewed work) {
+        @Nullable SealedReviewRef review = sealed(request);
+        if (review == null) throw new IllegalStateException("A held review request names no sealed review");
+        submitWork(review, work.decision(), work.work());
+    }
+
+    private void submitWork(SealedReviewRef review, ReviewDecision decision, List<FeedbackDraft> work) {
+        if (work.isEmpty() || !Outcome.Reviewed.submits(decision.work())) return;
+        var _ = onWork.submit(review.workspaceId(), review.reviewId(), work);
     }
 
     /** Preparation refused the practice page's feedback; the work's feedback was not refused. */

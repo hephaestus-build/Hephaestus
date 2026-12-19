@@ -27,8 +27,8 @@ interface MentorReviewRepository extends Repository<MentorEvent, UUID> {
 
     /**
      * Up to {@code limit} accounts with a review attempt that a claim may take now, the one whose request ends first
-     * leading, across every account. An account whose attempt holds a live lease, or that already runs background work,
-     * is left out. IDs only: the caller binds each account before it reads a row of it.
+     * leading, across every account. An account with a due attempt is listed also while another of its attempts runs.
+     * IDs only: the caller binds each account before it reads a row of it.
      */
     @Query(value = "SELECT public.mentor_review_due(:limit, :maxClaims)", nativeQuery = true)
     List<Long> due(@Param("limit") int limit, @Param("maxClaims") int maxClaims);
@@ -187,6 +187,15 @@ interface MentorReviewRepository extends Repository<MentorEvent, UUID> {
                 AND r.id = :request AND r.kind = 'REVIEW'
             """, nativeQuery = true)
     Optional<Sealed> sealedOf(@Param("account") long account, @Param("request") UUID request);
+
+    /** Whether a review request has its work outcome stored. It locks nothing. */
+    @Query(value = """
+            SELECT EXISTS (
+                SELECT 1 FROM mentor_request
+                WHERE account_id = :account AND owner_kind = 'PERSONAL' AND id = :request AND kind = 'REVIEW'
+                    AND work_outcome IS NOT NULL)
+            """, nativeQuery = true)
+    boolean workKept(@Param("account") long account, @Param("request") UUID request);
 
     /** As {@link #sealedOf}, for a project team's review request. It locks nothing. */
     @Query(value = """

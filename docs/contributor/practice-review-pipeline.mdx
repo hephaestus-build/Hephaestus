@@ -1529,12 +1529,13 @@ Without those guards, a seal that chose `MENTOR` or `WORK_PLACE` would still sta
 
 ### The mentor's review call
 
-The mentor's review runner makes two model calls for each claim of a person's review attempt, in this order:
+The mentor's review runner makes two model calls for a person's review attempt, in this order:
 
 1. The work call (`WorkPlaceCompositions`) writes the feedback on the work.
    It runs only when the seal wrote a work-place handoff. Without one, the work's outcome is `HANDOFF_EXPIRED`, and the practice-page call still runs.
+   As soon as the answer is checked, the runner submits the feedback and stores the work outcome (`MentorAttempts.keepWork`). The attempt keeps its lease.
 2. The practice-page call (`PracticePageCompositions`) decides the author's practice page.
-   It runs after the work call, and nothing that it reads goes into the work call.
+   It runs after the work outcome is stored, and nothing that it reads goes into the work call.
    It runs only when the author has a result that did not meet its practice.
 
 The practice-page call reads the author's own results of the sealed review (`SealedReviewReads.forOwner`).
@@ -1548,20 +1549,28 @@ A card follows the rules of `PracticePageCards`, and the page's support must adm
 
 Each decision is stored, a withholding too.
 One package holds at most 30 pieces of feedback, so the commit submits a larger set in several packages.
-The commit submits the work's feedback, and then the page's feedback, to preparation.
+The commit at the end of the attempt submits the page's feedback to preparation.
 The request records the page's result as its advice outcome (`advice_outcome`): `SUBMITTED`, `NOTHING_TO_SAY`, `CHECK_REFUSED`, `ANSWER_INVALID`, a refusal of preparation, a refusal of the gateway, or `NOT_RUN` when no call was due.
 A refusal of the page's feedback does not stop the work's feedback.
+
+Nothing that happens after the work outcome is stored changes it:
+
+- An error while the page is decided lets the lease lapse. A later claim finds the stored work outcome and makes only the practice-page call.
+- If the attempt then ends without a decision about the page, the request still ends `ANSWERED` with its work outcome. The advice outcome is `NOT_RUN`, and the attempt's `end_reason` says why.
+
+A review's attempt does not use the leases that limit a person's own questions (`MentorAttempts.OWNER_LEASES`), and it takes none from them.
+Each review has at most one lease, and the reviews of one person can run at the same time.
+Thus the feedback on the work waits neither for the person's questions nor for the practice page of another review.
 
 The dispatch fence (`MentorDispatchFence`) rechecks, at the send, what that call read.
 For the work call, the work-place handoff must still be there.
 For both calls, the sealed job's receipt must still be held and name no erased person.
-A commit that carries feedback checks the same receipt again. If it no longer holds, the commit stores no feedback and the request ends with `BASIS_CHANGED`.
+Each step that stores feedback checks the same receipt again. If it no longer holds, that step stores no feedback and the attempt ends with `BASIS_CHANGED`.
 
 When the output limit cut an answer, the runner can ask once more with a lean call, as described below.
 A work place's review makes only the work call.
 
-Both calls share this one receipt. Thus the erasure of a person whose words only the practice-page call read also stops the feedback on the work.
-This can remove more than is necessary, but never less.
+Both calls share this one receipt. The work's feedback is stored before the practice-page call reads anything, so what that call copies cannot stop it.
 
 Each call goes through the model gateway inside the server. Its ledger row bills the attempt (`MENTOR_ATTEMPT`) and names the sealed review.
 The workspace's budget and the person's AI choice apply to it, as they apply to the review's own calls.
@@ -1613,13 +1622,11 @@ Every later match of the route compares the catalog too: the dispatch fence, the
 A person's own model is always an instance model.
 The route freezes a person's model limits. For a route that the workspace pays for, each call reads the model's limits again.
 
-A practice-page call that follows a work call must not lose the work's checked feedback.
-No private signal decides whether the feedback on the work is released, and the size of the private feedback can cause a refusal.
-Thus the runner divides the refusals of that call differently:
+When a practice-page call follows a stored work outcome, the runner divides its refusals differently:
 
 - A changed AI choice, authority or route, removed work, or a lost lease ends the attempt.
   The work call has the same rule.
-- For any other refusal, final or passing, the runner commits the work's feedback at once.
+- For any other refusal, final or passing, the runner ends the attempt at once.
   The reason becomes the advice outcome, and no later claim calls again for that page.
 
 | Advice outcome | The gateway refused the practice-page call because |
@@ -1635,7 +1642,7 @@ Thus the runner divides the refusals of that call differently:
 These outcomes keep missing practice-page feedback apart from `NOTHING_TO_SAY` and from `NOT_RUN`.
 Do not show one of them as missing evidence or as a review with nothing to improve.
 
-The practice-page call ends one minute before the lease does, so that the commit of the work's feedback still has time.
+The practice-page call ends one minute before the lease does, so that the commit of the advice outcome still has time.
 
 `mentor_review_call_refused_total` counts each refusal by its group and result, for a person, a work place and a team ([Metrics](/admin/metrics)).
 `ReviewCallRefusals` ends, counts and logs the refusal for all three.
