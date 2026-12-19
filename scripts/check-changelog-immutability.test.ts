@@ -4,6 +4,7 @@ import { test } from "node:test";
 
 import {
 	type ChangelogSnapshot,
+	CORRECTED_MIGRATION,
 	LEGACY_OWNER_POLICIES,
 	recoveryProblems,
 	violations,
@@ -102,6 +103,17 @@ void test("rejects ordinary edits, deletion, and reordering of released migratio
 		}),
 		[],
 	);
+});
+
+void test("accepts only the exact correction of the one released migration", () => {
+	const { path, released, corrected } = CORRECTED_MIGRATION;
+	const before = changed(current(), path, released);
+	assert.deepEqual(violations(before, changed(before, path, corrected)), []);
+	const refused = [`Released migration changed: ${path}`];
+	assert.deepEqual(violations(before, changed(before, path, "another edit")), refused);
+	assert.deepEqual(violations(before, changed(before, path)), refused);
+	const after = changed(current(), path, corrected);
+	assert.deepEqual(violations(after, changed(after, path, released)), refused);
 });
 
 void test("commenting out an include cannot retire migrations or remove the baseline", () => {

@@ -85,3 +85,7 @@ src/main/resources/db/changelog/next/20261124152315-feat-resource-visibility-cla
 
 # src/main/resources/db/changelog/next/20261125025001-feat-resource-readers.xml:109 native_id = p_native_id
 src/main/resources/db/changelog/next/20261125025001-feat-resource-readers.xml | native_id = p_native_id | 3c01259a95d1bc6d8d69dcb76f3b67e1699383b9802c36a20928e8ebedfec32c
+
+# src/main/resources/db/changelog/next/20261215034024-fix-feedback-copied-identities.xml:157 present.subject =
+# The same join compares provider_type and provider_origin, which identity_provider holds unique together.
+src/main/resources/db/changelog/next/20261215034024-fix-feedback-copied-identities.xml | present.subject = | 813bc8e2f3a97ce778780fe65c6971450d7738e617eedfa7eff4d9e9e5d06eae

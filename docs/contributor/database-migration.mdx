@@ -306,6 +306,10 @@ if history never changes underneath an instance that already ran part of it.
    Fresh installs silently get a different schema. Fix mistakes **forward** with a new changelog file. Liquibase [excludes preconditions, contexts and labels from checksums](https://www.liquibase.com/blog/what-affects-changeset-checksums).
    It ignores deleted changesets.
    Thus, those edits make installed instances inconsistent without an error.
+   There is one exception: `20261215034024-fix-feedback-copied-identities.xml`.
+   Its released statement filled the disk on a large installation. A later file cannot prevent this.
+   The corrected statement adds the same rows. Its `validCheckSum` accepts a database that ran the released one.
+   `CORRECTED_MIGRATION` in `scripts/check-changelog-immutability.ts` names the two exact contents of the file.
 2. **Keep `master.xml` fixed.**
    It holds the [1.0 baseline](#the-10-baseline) and one `includeAll`, which reads XML files directly from `db/changelog/next` in filename order.
    Name new files `YYYYMMDDHHMMSS-<slug>.xml` in UTC.
@@ -460,7 +464,7 @@ The 1.0 cutover dropped every earlier pending contraction.
    A merge group's base is the commit where it leaves `main`.
    Thus, a group behind another also judges the migrations of the groups ahead.
    A second run against the group ahead keeps this group's migrations after that group's.
-   No file under `db/changelog/` can change after it reaches the base branch.
+   No file under `db/changelog/` can change after it reaches the base branch, except the one that [rule 1](#changelog-immutability-policy) names.
    New migration files must have a valid UTC timestamp and sort after that branch’s existing migrations.
    The `<include>` of the baseline and the final `includeAll` cannot change.
    New explicit includes also fail the check.
@@ -637,7 +641,7 @@ It leaves out what no changelog decides: runtime partitions, sequence positions,
 The seeded release upgrade compares a fresh schema with an upgraded schema by these lines.
 The baseline's rows are not in the fingerprint, because administrators change them. `LiquibaseBaselineIntegrationTest` checks them on a fresh install.
 
-From 1.0.0 on, a released change set never changes, and `master.xml` never changes.
+From 1.0.0 on, a released change set never changes ([immutability policy](#changelog-immutability-policy), rule 1), and `master.xml` never changes.
 A future baseline needs a major release, an automated synchronization, and a decision record.
 
 ## Upgrade and recovery
