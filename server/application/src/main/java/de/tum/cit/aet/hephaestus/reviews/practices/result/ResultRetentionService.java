@@ -3,18 +3,15 @@ package de.tum.cit.aet.hephaestus.reviews.practices.result;
 import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.FeedbackRetentionProperties;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.mentor.practices.advice.AdviceRedaction;
-import de.tum.cit.aet.hephaestus.mentor.practices.feedback.FeedbackCopyCleanupCustody;
-import de.tum.cit.aet.hephaestus.mentor.practices.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.reviews.practices.review.PracticeTrialProperties;
 import de.tum.cit.aet.hephaestus.reviews.practices.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.practices.review.report.ScanReportRepository;
 import de.tum.cit.aet.hephaestus.reviews.practices.review.report.ScanReportService;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.AdviceStaleCause;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.FeedbackErasure;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Comparator;
-import java.util.List;
 import java.util.TreeSet;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -43,11 +40,9 @@ public class ResultRetentionService {
 
     private final ReviewRepository reviews;
     private final ResultRepository results;
-    private final FeedbackRepository feedback;
-    private final FeedbackCopyCleanupCustody custody;
+    private final FeedbackErasure erasure;
     private final ScanReportService reports;
     private final ScanReportRepository reportRows;
-    private final AdviceRedaction advice;
     private final FeedbackRetentionProperties retention;
     private final PracticeTrialProperties trials;
     private final PlatformTransactionManager transactions;
@@ -59,7 +54,7 @@ public class ResultRetentionService {
     public void purge() {
         var cutoff = clock.instant().minus(retention.feedbackRetention());
         var trialCutoff = clock.instant().minus(trials.retention());
-        var workspaces = new TreeSet<>(feedback.workspacesWithExpiredFeedback(cutoff));
+        var workspaces = new TreeSet<>(erasure.workspacesWithExpired(cutoff));
         workspaces.addAll(reviews.workspacesWithExpiredProof(cutoff, trialCutoff));
         for (var workspace : workspaces) {
             try {
@@ -77,16 +72,10 @@ public class ResultRetentionService {
     public void purgeWorkspace(long workspaceId, Instant cutoff) {
         var transaction = new TransactionTemplate(transactions);
         // Feedback first: a result stays while any feedback that cites it is kept.
-        List<UUID> expired;
+        Integer expired;
         do {
-            expired = transaction.execute(status -> {
-                var ids = feedback.expiredIds(workspaceId, cutoff, FEEDBACK_BATCH);
-                if (ids.isEmpty()) return ids;
-                custody.requireAcknowledged(workspaceId, ids);
-                feedback.deleteByWorkspaceIdAndIds(workspaceId, ids.toArray(UUID[]::new));
-                return ids;
-            });
-        } while (expired != null && expired.size() == FEEDBACK_BATCH);
+            expired = transaction.execute(status -> erasure.eraseExpired(workspaceId, cutoff, FEEDBACK_BATCH));
+        } while (expired != null && expired == FEEDBACK_BATCH);
         transaction.executeWithoutResult(status -> {
             for (var scan : reviews.expiredScanIds(workspaceId, cutoff)) reports.expire(workspaceId, scan);
         });
@@ -113,7 +102,7 @@ public class ResultRetentionService {
                 reports.eraseResultReferences(workspaceId, ids);
                 // Advice loses its text only for a result that is deleted here.
                 var deleted = results.withoutFeedbackBasis(workspaceId, ids.toArray(UUID[]::new));
-                advice.beforeResultsDeleted(workspaceId, deleted, AdviceStaleCause.RETENTION);
+                erasure.beforeResultsDeleted(workspaceId, deleted, AdviceStaleCause.RETENTION);
                 return results.deleteWithoutFeedbackBasis(workspaceId, deleted.toArray(UUID[]::new));
             });
         } while (erased != null && erased == RESULT_BATCH);

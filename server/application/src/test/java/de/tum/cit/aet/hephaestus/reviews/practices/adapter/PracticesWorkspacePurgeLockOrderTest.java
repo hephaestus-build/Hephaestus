@@ -5,7 +5,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.core.redaction.TeamRedactionLock;
-import de.tum.cit.aet.hephaestus.mentor.practices.feedback.FeedbackCopyCleanupCustody;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.FeedbackErasure;
 import de.tum.cit.aet.hephaestus.work.integration.core.spi.SubmittedVersions;
 import java.util.List;
 import java.util.UUID;
@@ -23,20 +23,20 @@ class PracticesWorkspacePurgeLockOrderTest {
     @Test
     void shouldCheckTheCopiesAfterTheResultLocks() {
         var rows = mock(PracticesPrivacyRepository.class);
-        var custody = mock(FeedbackCopyCleanupCustody.class);
+        var erasure = mock(FeedbackErasure.class);
         var submitted = mock(SubmittedVersions.class);
         var feedback = List.of(UUID.randomUUID());
         when(rows.workspaceFeedbackIds(WORKSPACE)).thenReturn(feedback);
 
-        new PracticesWorkspacePurgeAdapter(rows, custody, submitted, mock(TeamRedactionLock.class))
+        new PracticesWorkspacePurgeAdapter(rows, erasure, submitted, mock(TeamRedactionLock.class))
                 .deleteWorkspaceData(WORKSPACE);
 
-        var order = inOrder(submitted, rows, custody);
+        var order = inOrder(submitted, rows, erasure);
         order.verify(submitted).lockWorkspace(WORKSPACE);
         order.verify(rows).lockWorkspaceReviews(WORKSPACE);
         order.verify(rows).lockWorkspaceResults(WORKSPACE);
         order.verify(rows).workspaceFeedbackIds(WORKSPACE);
-        order.verify(custody).requireAcknowledged(WORKSPACE, feedback);
+        order.verify(erasure).requireAcknowledged(WORKSPACE, feedback);
         order.verify(rows).deleteWorkspaceFeedback(WORKSPACE);
     }
 }
