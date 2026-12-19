@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.mentor.runtime;
 
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import java.util.List;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
@@ -18,6 +19,15 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 class MentorAttemptBasisRecorder {
     private final MentorAttemptBasisRepository rows;
+
+    /**
+     * Forgets what an earlier claim of a personal attempt read, before the claim that prepares now reads again. A team's
+     * attempt keeps every read instead, and {@link MentorTeamAttempts} takes the latest.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void startPersonalRead(UUID attempt) {
+        var _ = rows.deleteEdges(attempt, OwnerKind.PERSONAL.name());
+    }
 
     @Transactional(propagation = Propagation.MANDATORY)
     public void record(MentorAttempt attempt, List<BasisEdge> edges) {

@@ -4,6 +4,7 @@ import static de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttempt.seconds;
 
 import de.tum.cit.aet.hephaestus.agentruns.run.personal.PersonalAttemptCredential;
 import de.tum.cit.aet.hephaestus.agentruns.run.personal.PersonalAttemptLeases;
+import de.tum.cit.aet.hephaestus.agentruns.run.personal.PersonalReadiness;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataWriteFence;
@@ -258,8 +259,8 @@ public class MentorAttempts implements PersonalAttemptLeases {
         @Nullable FrozenRoute route = frozen(attempt);
         if (route == null) {
             switch (Objects.requireNonNull(rules).admit(request, attempt)) {
-                case RouteAdmission.Refused ignored -> {
-                    return refuse(lease, End.failed(MentorRequest.EndReason.NOT_ADMITTED), request, rules);
+                case RouteAdmission.Refused(String code) -> {
+                    return refuse(lease, End.notAdmitted(code), request, rules);
                 }
                 case RouteAdmission.Admitted(FrozenRoute admitted) -> {
                     if (attempts.freeze(lease, admitted) != 1) {
@@ -467,6 +468,19 @@ public class MentorAttempts implements PersonalAttemptLeases {
                 default -> MentorAttempt.EndReason.AUTHORIZATION_CHANGED;
             };
             return new End(attempt, MentorRequest.State.FAILED, reason);
+        }
+
+        /**
+         * No route was admitted. An asker who became unavailable is the request's own reason, so nobody takes it for a
+         * setting that someone still has to make.
+         */
+        static End notAdmitted(String code) {
+            return new End(
+                    MentorAttempt.EndReason.NOT_ADMITTED,
+                    MentorRequest.State.FAILED,
+                    code.equals(PersonalReadiness.PERSON_UNAVAILABLE.name())
+                            ? MentorRequest.EndReason.OWNER_UNAVAILABLE
+                            : MentorRequest.EndReason.NOT_ADMITTED);
         }
 
         /** Another post already answers the source, so the request is answered and this attempt posts nothing. */

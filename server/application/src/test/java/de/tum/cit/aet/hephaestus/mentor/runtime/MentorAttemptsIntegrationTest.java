@@ -42,6 +42,8 @@ import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttempt.WorkClass;
 import de.tum.cit.aet.hephaestus.mentor.spi.Admission;
 import de.tum.cit.aet.hephaestus.mentor.spi.Audience;
 import de.tum.cit.aet.hephaestus.mentor.spi.AuthorityScope;
+import de.tum.cit.aet.hephaestus.mentor.spi.BasisEdgeRef;
+import de.tum.cit.aet.hephaestus.mentor.spi.BasisKind;
 import de.tum.cit.aet.hephaestus.mentor.spi.BasisRef;
 import de.tum.cit.aet.hephaestus.mentor.spi.Binding;
 import de.tum.cit.aet.hephaestus.mentor.spi.FrozenRoute;
@@ -52,12 +54,14 @@ import de.tum.cit.aet.hephaestus.mentor.spi.MentorEvidenceBasis;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorSourceEvidence;
 import de.tum.cit.aet.hephaestus.mentor.spi.MessageRef;
 import de.tum.cit.aet.hephaestus.mentor.spi.ModelCatalog;
+import de.tum.cit.aet.hephaestus.mentor.spi.PersonalCommitments;
 import de.tum.cit.aet.hephaestus.mentor.spi.Producer;
 import de.tum.cit.aet.hephaestus.mentor.spi.ProviderEventKey;
 import de.tum.cit.aet.hephaestus.mentor.spi.ScopeStamp;
 import de.tum.cit.aet.hephaestus.mentor.spi.Transport;
 import de.tum.cit.aet.hephaestus.mentor.spi.VerifiedActor;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
@@ -79,6 +83,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import org.awaitility.Awaitility;
@@ -166,6 +171,15 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private PersonalTurnCommitments commitments;
+
+    @Autowired
+    private MentorAttemptBasisRecorder basisRecorder;
+
+    @Autowired
+    private MentorAttemptBasisWrites basisWrites;
+
+    @Autowired
+    private JdbcTemplate jdbc;
 
     /**
      * The personal model admission (MB1a): it admits the route of {@link #personal} and authorizes its results while it
@@ -1399,6 +1413,104 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
         assertThat(prepare(wiring, claimOne(WorkClass.INTERACTIVE)))
                 .isEqualTo(new PrepareResult.Refused(MentorAttempt.EndReason.NOT_ADMITTED, MentorRequest.State.FAILED));
         assertThat(attempt(refused)).containsEntry("route_payer", null);
+        assertThat(requestEnd(refused)).isEqualTo("NOT_ADMITTED");
+    }
+
+    /** An asker who became unavailable is no setup gap: the request says so, and the attempt was still not admitted. */
+    @Test
+    void shouldEndAQuestionAsOwnerUnavailableWhenItsAskerBecameUnavailable() {
+        var wiring = wiring(authorization, store(), List.of(messageRules(currentBasis(true))));
+        personalDecision = new PersonalAdmission.Refused(PersonalReadiness.PERSON_UNAVAILABLE);
+        UUID refused = ask(message());
+
+        assertThat(prepare(wiring, claimOne(WorkClass.INTERACTIVE)))
+                .isEqualTo(new PrepareResult.Refused(MentorAttempt.EndReason.NOT_ADMITTED, MentorRequest.State.FAILED));
+
+        assertThat(attempt(refused)).containsEntry("route_payer", null).containsEntry("end_reason", "NOT_ADMITTED");
+        assertThat(requestEnd(refused)).isEqualTo("OWNER_UNAVAILABLE");
+    }
+
+    /** The sources under an answer come from these edges, so a reclaim must not leave what only the first claim read. */
+    @Test
+    void shouldNameOnlyWhatTheCurrentClaimReadWhenAReclaimPreparesAgain() {
+        var read = new AtomicReference<>(List.of("first", "both"));
+        PersonalCommitments reader = (accountId, attemptId) -> {
+            if (!read.get().isEmpty())
+                basisWrites.record(
+                        accountId,
+                        attemptId,
+                        read.get().stream()
+                                .map(id -> new BasisEdgeRef(BasisKind.ADVICE, id, "r1", Instant.EPOCH))
+                                .toList());
+            return List.of();
+        };
+        commitments = new PersonalTurnCommitments(
+                new StaticListableBeanFactory(Map.of("reader", reader)).getBeanProvider(PersonalCommitments.class),
+                basisRecorder);
+        var wiring = wiring(authorization, store(), List.of(messageRules(currentBasis(true))));
+        UUID request = ask(message());
+        AttemptLease first = claimOne(WorkClass.INTERACTIVE);
+        prepare(wiring, first);
+        assertThat(readBy(first)).containsExactly("first", "both");
+
+        lapse(first);
+        AttemptLease second = claimOne(WorkClass.INTERACTIVE);
+        read.set(List.of("both", "second"));
+        prepare(wiring, second);
+        assertThat(second.attemptId()).isEqualTo(first.attemptId());
+        assertThat(readBy(second)).containsExactly("both", "second");
+
+        lapse(second);
+        AttemptLease third = claimOne(WorkClass.INTERACTIVE);
+        read.set(List.of());
+        prepare(wiring, third);
+        assertThat(readBy(third)).isEmpty();
+        assertThat(attempt(request)).containsEntry("state", "LEASED").containsEntry("claims", 3);
+    }
+
+    /** #6019: the record shares the attempt until its transaction ends, so nothing renews or ends it meanwhile. */
+    @ParameterizedTest
+    @ValueSource(strings = {"renew", "commit"})
+    void shouldLetARenewAndACommitWaitWhileARecordHoldsTheAttempt(String writer) throws Exception {
+        UUID request = ask(message());
+        AttemptLease lease = claimOne(WorkClass.INTERACTIVE);
+        prepare(lease);
+        var wiring = wiring(authorization, store(), List.of(messageRules(currentBasis(true))));
+        var recording = HeldTransaction.holdIn(new TransactionTemplate(transactions), jdbc, () -> {
+            owners.ofJob(account);
+            basisWrites.record(
+                    account, lease.attemptId(), List.of(new BasisEdgeRef(BasisKind.ADVICE, "a1", "r1", Instant.EPOCH)));
+        });
+
+        CompletableFuture<Object> waiting = CompletableFuture.supplyAsync(() -> writer.equals("renew")
+                ? renew(lease, LEASE)
+                : commit(wiring, lease, new Outcome.Failed(Refusal.CAPACITY)));
+        recording.commitAfter(
+                waiting,
+                () -> assertThat(waiting)
+                        .as("the %s waits for the record", writer)
+                        .isNotDone());
+
+        assertThat(waiting.get(30, TimeUnit.SECONDS))
+                .isEqualTo(
+                        writer.equals("renew")
+                                ? true
+                                : new CommitResult.Settled(
+                                        MentorAttempt.EndReason.TEMPORARY, MentorRequest.State.FAILED));
+        assertThat(readBy(lease)).containsExactly("a1");
+        assertThat(requestState(request)).isEqualTo(writer.equals("renew") ? "RUNNING" : "FAILED");
+    }
+
+    private @Nullable String requestEnd(UUID request) {
+        return owner.queryForObject("SELECT end_reason FROM mentor_request WHERE id = ?", String.class, request);
+    }
+
+    /** What the attempt's basis names, in recorded order. */
+    private List<@Nullable String> readBy(AttemptLease lease) {
+        return owner.queryForList(
+                "SELECT ref_id FROM mentor_attempt_basis_edge WHERE attempt_id = ? ORDER BY ordinal",
+                String.class,
+                lease.attemptId());
     }
 
     /** B4: the schema refuses a personal route that misses any of its admitted terms. */
