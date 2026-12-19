@@ -244,15 +244,21 @@ void test("every CI image scan receives the producer's immutable artifact ID acr
 	assert.equal(restore.getIn(["with", "java-db"]), "true");
 });
 
-/** The Grype database that a job's scanner setup installs, as the workflow writes it. */
-function grypeDatabase(workflow: Document, job: string) {
-	const steps = workflow.getIn(["jobs", job, "steps"]);
-	assert.ok(isSeq(steps));
-	const setup = steps.items.find(
-		(step) => isMap(step) && step.get("uses") === "./.github/actions/setup-release-security-tools",
-	);
-	assert.ok(isMap(setup), job);
-	return setup.getIn(["with", "grype-database"]);
+/** Each job that installs Grype, with the database that the workflow selects for it. */
+function grypeDatabases(workflow: Document) {
+	const jobs = workflow.get("jobs");
+	assert.ok(isMap(jobs));
+	return jobs.items.flatMap(({ key, value }) => {
+		const steps = isMap(value) ? value.get("steps") : undefined;
+		return (isSeq(steps) ? steps.items : [])
+			.filter(isMap)
+			.filter(
+				(step) =>
+					step.get("uses") === "./.github/actions/setup-release-security-tools" &&
+					step.getIn(["with", "install-syft"]) !== "false",
+			)
+			.map((step) => ({ job: String(key), database: step.getIn(["with", "grype-database"]) }));
+	});
 }
 
 void test("a change is judged against its committed advisory snapshot, and a release against the newest database", async () => {
@@ -275,14 +281,17 @@ void test("a change is judged against its committed advisory snapshot, and a rel
 	}
 	// The Java runtime scan reads Grype's database of the same snapshot.
 	const selected = `\${{ needs.detect-changes.outputs.advisory-database }}`;
-	for (const job of ["upstream-images", "Release-preflight"]) {
-		assert.equal(grypeDatabase(main, job), selected, job);
-	}
+	assert.deepEqual(grypeDatabases(main), [
+		{ job: "upstream-images", database: selected },
+		{ job: "Release-preflight", database: selected },
+	]);
 	assert.equal(main.getIn(["jobs", "Docker", "with", "advisory-database"]), selected);
 	const images = parseDocument(
 		await readFile(".github/workflows/reusable-docker-build.yml", "utf8"),
 	);
-	assert.equal(grypeDatabase(images, "build"), `\${{ inputs.advisory-database }}`);
+	assert.deepEqual(grypeDatabases(images), [
+		{ job: "build", database: `\${{ inputs.advisory-database }}` },
+	]);
 	const producer = main.getIn(["jobs", "vulnerability-database", "steps"]);
 	assert.ok(isSeq(producer));
 	const download = producer.items.find((step) => isMap(step) && step.get("id") === "database");

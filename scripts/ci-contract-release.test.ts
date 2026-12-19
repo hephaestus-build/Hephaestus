@@ -838,6 +838,15 @@ void describe("ci-contract: release", () => {
 			await readFile(".github/actions/setup-release-security-tools/action.yml", "utf8"),
 		);
 		assert.equal(tools.getIn(["inputs", "grype-database", "default"]), "newest");
+		assert.match(
+			String(
+				namedStep(tools, ["runs"], "Install verified release security tools").getIn([
+					"env",
+					"ADVISORY_DATABASE",
+				]),
+			),
+			/^\$\{\{ inputs\.grype-database \}\}$/u,
+		);
 		const download = parseDocument(
 			await readFile(".github/actions/download-trivy-db/action.yml", "utf8"),
 		);
