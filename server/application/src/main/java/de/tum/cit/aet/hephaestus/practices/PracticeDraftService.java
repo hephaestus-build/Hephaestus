@@ -1,5 +1,8 @@
 package de.tum.cit.aet.hephaestus.practices;
 
+import de.tum.cit.aet.hephaestus.core.audit.spi.ConfigAuditEntityType;
+import de.tum.cit.aet.hephaestus.core.audit.spi.ConfigAuditEntry;
+import de.tum.cit.aet.hephaestus.core.audit.spi.ConfigAuditPort;
 import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.core.exception.InvalidInputException;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
@@ -42,6 +45,7 @@ public class PracticeDraftService {
     private final PracticeDrafts drafts;
     private final PracticeRepository rows;
     private final PracticeGroupRepository groups;
+    private final ConfigAuditPort audit;
 
     @Transactional
     public PracticeDraftDTO create(WorkspaceContext ctx, CreatePracticeRequestDTO input) {
@@ -113,6 +117,27 @@ public class PracticeDraftService {
                         row.getTried(),
                         row.getOwnTrialId()))
                 .toList();
+    }
+
+    /**
+     * Takes a proposal out of {@link #proposals} for every admin. The version and its trials stay, and saving the same
+     * definition again brings it back. Only a tried version is a proposal of a practice in use, so this refuses the
+     * current version, an earlier one and a draft.
+     */
+    @Transactional
+    public void dismissProposal(WorkspaceContext ctx, long versionId) {
+        var version = versionRows
+                .findByIdAndWorkspaceId(versionId, ctx.id())
+                .orElseThrow(() -> new EntityNotFoundException("Proposal", String.valueOf(versionId)));
+        if (!version.isTried())
+            throw new InvalidInputException("Only a proposal for a practice in use can be dismissed.");
+        boolean dismissedBefore = versionRows.dismissProposal(ctx.id(), versionId) == 0;
+        audit.record(ConfigAuditEntry.updated(
+                ConfigAuditEntityType.PRACTICE_DEFINITION,
+                version.getPractice().getId(),
+                ctx.id(),
+                new PracticeProposalSnapshot(version.getNumber(), dismissedBefore),
+                new PracticeProposalSnapshot(version.getNumber(), true)));
     }
 
     @Transactional

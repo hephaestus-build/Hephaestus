@@ -47,8 +47,10 @@ const meta = preview.meta({
 			},
 		},
 		pending: false,
+		dismissing: false,
 		onSelect: fn(),
 		onPublish: fn(),
+		onDismiss: fn(),
 	},
 });
 
@@ -59,6 +61,8 @@ export const ProposedChange = meta.story({
 		await expect(canvas.getByText(definitionOf().criteria)).toBeVisible();
 		await userEvent.click(canvas.getByRole("button", { name: "Make current" }));
 		await expect(args.onPublish).toHaveBeenCalledWith(proposal);
+		await userEvent.click(canvas.getByRole("button", { name: "Dismiss" }));
+		await expect(args.onDismiss).toHaveBeenCalledWith(proposal);
 	},
 });
 export const NoTrial = meta.story({
@@ -72,6 +76,7 @@ export const NoTrial = meta.story({
 		await expect(canvas.getByText("No finished trial for this version.")).toBeVisible();
 		await userEvent.click(canvas.getByRole("button", { name: "Put in use" }));
 		await expect(args.onPublish).toHaveBeenCalledWith(draft);
+		await expect(canvas.queryByRole("button", { name: "Dismiss" })).not.toBeInTheDocument();
 	},
 });
 export const EarlierVersion = meta.story({
@@ -85,6 +90,7 @@ export const CurrentVersionChanged = meta.story({
 	args: { versions: { "501": undefined } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: "Make current" })).toBeDisabled();
+		await expect(canvas.getByRole("button", { name: "Dismiss" })).toBeEnabled();
 	},
 });
 export const Empty = meta.story({ args: { state: { status: "ready", proposals: [] } } });
@@ -131,6 +137,13 @@ export const AnotherAdminRanTheTrial = meta.story({
 	},
 });
 export const Saving = meta.story({ args: { pending: true } });
+export const Dismissing = meta.story({
+	args: { dismissing: true },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("button", { name: "Dismissing…" })).toBeVisible();
+		await expect(canvas.getByRole("button", { name: "Make current" })).toBeDisabled();
+	},
+});
 export const NarrowViewport = meta.story({
 	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvasElement }) => {

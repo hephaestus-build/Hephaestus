@@ -23,9 +23,14 @@ export interface WorkspacePracticeProposalsProps {
 	selected?: PracticeProposal;
 	versions: Readonly<Record<string, Pick<PracticeVersion, "definition" | "number"> | undefined>>;
 	result?: TrialState;
+	/** A proposal is being put in use. */
 	pending: boolean;
+	/** A proposal is being dismissed. */
+	dismissing: boolean;
 	onSelect: (proposal: PracticeProposal | undefined) => void;
 	onPublish: (proposal: PracticeProposal) => void;
+	/** Takes a proposal for a practice in use out of the list. A draft has no such action: an admin deletes it. */
+	onDismiss: (proposal: PracticeProposal) => void;
 }
 
 function publication(draft: boolean, older: boolean) {
@@ -95,8 +100,10 @@ export function WorkspacePracticeProposals({
 	versions,
 	result,
 	pending,
+	dismissing,
 	onSelect,
 	onPublish,
+	onDismiss,
 }: WorkspacePracticeProposalsProps) {
 	if (state.status === "loading") {
 		return <Skeleton className="h-16 w-full" />;
@@ -143,7 +150,9 @@ export function WorkspacePracticeProposals({
 						</ItemDescription>
 					</ItemContent>
 					<ItemActions>
-						<CollapsibleTrigger render={<Button variant="outline" size="sm" disabled={pending} />}>
+						<CollapsibleTrigger
+							render={<Button variant="outline" size="sm" disabled={pending || dismissing} />}
+						>
 							{open ? "Hide" : "Review"} version {number}
 							<span className="sr-only"> of {proposal.slug}</span>
 						</CollapsibleTrigger>
@@ -188,14 +197,27 @@ export function WorkspacePracticeProposals({
 										? warning
 										: "Reload Practice setup to compare this version with the current one."}
 								</p>
-								<Button
-									pending={pending}
-									disabled={!draft && !current}
-									data-agent-confirm={`Put version ${number} of ${proposal.slug} in use`}
-									onClick={() => onPublish(proposal)}
-								>
-									{pending ? "Saving…" : action}
-								</Button>
+								<div className="flex flex-wrap gap-2">
+									<Button
+										pending={pending}
+										disabled={dismissing || (!draft && !current)}
+										data-agent-confirm={`Put version ${number} of ${proposal.slug} in use`}
+										onClick={() => onPublish(proposal)}
+									>
+										{pending ? "Saving…" : action}
+									</Button>
+									{!draft && (
+										<Button
+											variant="outline"
+											pending={dismissing}
+											disabled={pending}
+											data-agent-confirm={`Take version ${number} of ${proposal.slug} out of the list for every admin`}
+											onClick={() => onDismiss(proposal)}
+										>
+											{dismissing ? "Dismissing…" : "Dismiss"}
+										</Button>
+									)}
+								</div>
 							</div>
 						)}
 					</CollapsibleContent>

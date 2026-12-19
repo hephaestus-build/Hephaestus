@@ -6,7 +6,7 @@ import {
 	listPracticeProposalsOptions,
 	listPracticesOptions,
 } from "@/api/@tanstack/react-query.gen";
-import { activatePracticeDraft, updatePractice } from "@/api/sdk.gen";
+import { activatePracticeDraft, dismissPracticeProposal, updatePractice } from "@/api/sdk.gen";
 import type { PracticeProposal } from "@/api/types.gen";
 import { WorkspacePracticeProposals } from "@/components/admin/practices/WorkspacePracticeProposals";
 import { ConfirmAccessDialog } from "@/components/auth/ConfirmAccessDialog";
@@ -79,6 +79,21 @@ export default function PracticeProposals({ workspaceSlug }: { workspaceSlug: st
 			await Promise.all([refreshPractice(proposal.slug), proposals.refetch()]);
 		},
 	});
+	const dismiss = useMutation({
+		mutationFn: async ({ versionId }: PracticeProposal) =>
+			dismissPracticeProposal({ path: { workspaceSlug, versionId }, throwOnError: true }),
+		onSuccess: async () => {
+			select(undefined);
+			await proposals.refetch();
+			toast.success("Proposed change dismissed");
+		},
+		onError: async (problem) => {
+			toast.error("We could not dismiss the proposed change", {
+				description: problemDetailOf(problem),
+			});
+			await proposals.refetch();
+		},
+	});
 	return (
 		<>
 			<WorkspacePracticeProposals
@@ -89,6 +104,8 @@ export default function PracticeProposals({ workspaceSlug }: { workspaceSlug: st
 				pending={publish.isPending}
 				onSelect={select}
 				onPublish={publish.mutate}
+				dismissing={dismiss.isPending}
+				onDismiss={dismiss.mutate}
 			/>
 			<ConfirmAccessDialog {...recent.confirmation} />
 		</>

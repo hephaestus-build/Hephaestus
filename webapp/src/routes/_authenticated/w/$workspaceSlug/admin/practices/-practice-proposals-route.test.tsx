@@ -44,6 +44,10 @@ async function review(saved: PracticeProposal, versionNumber = 1) {
 						);
 			},
 		),
+		http.delete("*/workspaces/acme/practice-drafts/proposals/:versionId", ({ params }) => {
+			writes.push({ dismissed: params.versionId });
+			return new HttpResponse(null, { status: 204 });
+		}),
 		...practicesHandlers(draft ? [] : [practice]),
 		...practiceSetupHandlers(),
 	);
@@ -110,4 +114,31 @@ it("keeps a previously applied definition out of new proposals after a later edi
 	fireEvent.click(screen.getByRole("button", { name: "Restore this definition" }));
 	await screen.findByText("No drafts to review.", {}, ROUTE_RENDER_WAIT);
 	expect(writes).toStrictEqual([{ definition: proposal.definition, expectedVersionId: "501" }]);
+});
+
+it("dismisses a proposal without changing the practice", async () => {
+	const writes = await review(proposal);
+	fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+	await screen.findByText("No drafts to review.", {}, ROUTE_RENDER_WAIT);
+	expect(writes).toStrictEqual([{ dismissed: "505" }]);
+});
+
+it("says why a proposal was not dismissed and keeps it in the list", async () => {
+	const writes = await review(proposal);
+	server.use(
+		http.delete("*/workspaces/acme/practice-drafts/proposals/505", () =>
+			HttpResponse.json(
+				{ status: 400, detail: "Only a proposal for a practice in use can be dismissed." },
+				{ status: 400, headers: { "Content-Type": "application/problem+json" } },
+			),
+		),
+	);
+	fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+	await screen.findByText(
+		"Only a proposal for a practice in use can be dismissed.",
+		{},
+		ROUTE_RENDER_WAIT,
+	);
+	screen.getByRole("button", { name: /version 5/u });
+	expect(writes).toStrictEqual([]);
 });

@@ -651,6 +651,52 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
     }
 
     @Test
+    void shouldRemoveAProposalFromTheListAndBringItBackWithTheSameEdit() {
+        var live = createAndActivate(
+                Map.of("slug", "mcp-dismissed", "kind", "scm.pull_request", "definition", definition()));
+        String current = live.path("expectedVersionId").asString();
+        Map<String, Object> edit = Map.of(
+                "slug",
+                "mcp-dismissed",
+                "expectedVersionId",
+                current,
+                "definition",
+                Map.of("criteria", "Name the rollback."));
+        String proposed = structured(call(writeToken, "update_practice", edit))
+                .path("proposedVersionId")
+                .asString();
+
+        JsonNode removed =
+                structured(call(writeToken, "remove_practice_proposal", Map.of("versionId", proposed)));
+
+        assertThat(removed.path("removed").asString()).isEqualTo(proposed);
+        assertThat(slugs(structured(call(writeToken, "list_practice_proposals", Map.of()))
+                        .path("proposals")))
+                .isEmpty();
+        assertThat(structured(call(writeToken, "get_practice", Map.of("slug", "mcp-dismissed")))
+                        .path("expectedVersionId")
+                        .asString())
+                .isEqualTo(current);
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM config_audit_event WHERE workspace_id = ? AND mcp_client_grant_id = ?"
+                                + " AND 'dismissed' = ANY(changed_keys)",
+                        Long.class,
+                        workspace.getId(),
+                        grantOf(writeToken)))
+                .isEqualTo(1);
+
+        assertThat(call(writeToken, "remove_practice_proposal", Map.of("versionId", current))
+                        .path("isError")
+                        .asBoolean())
+                .isTrue();
+        assertThat(structured(call(writeToken, "update_practice", edit))
+                        .path("proposedVersionId")
+                        .asString())
+                .isEqualTo(proposed);
+        assertThat(proposal(proposed).path("slug").asString()).isEqualTo("mcp-dismissed");
+    }
+
+    @Test
     void shouldSayOnlyThatAnotherAdminTriedAProposal() {
         var live = createAndActivate(
                 Map.of("slug", "mcp-their-trial", "kind", "scm.pull_request", "definition", definition()));

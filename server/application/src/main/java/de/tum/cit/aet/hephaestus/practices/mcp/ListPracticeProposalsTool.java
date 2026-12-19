@@ -70,8 +70,8 @@ public class ListPracticeProposalsTool implements McpTool {
                         + " each definition saved beside a practice in use, such as a proposedVersionId of"
                         + " update_practice. Use it to find a proposal again. A saved definition stays listed, also after"
                         + " another edit of the practice, until an admin makes it current in the web app or the"
-                        + " practice's definition matches it again. This client cannot approve it or take it out of the"
-                        + " list. A practice edited in its repository lists no proposal. tried says whether a trial of it finished. Read"
+                        + " practice's definition matches it again, or until remove_practice_proposal takes it out of the"
+                        + " list. This client cannot approve it. A practice edited in its repository lists no proposal. tried says whether a trial of it finished. Read"
                         + " your own trial with get_practice_trial and ownTrialId.",
                 INPUT_SCHEMA,
                 OUTPUT_SCHEMA);

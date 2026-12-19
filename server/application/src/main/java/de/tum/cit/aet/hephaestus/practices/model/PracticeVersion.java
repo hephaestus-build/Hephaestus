@@ -110,6 +110,13 @@ public class PracticeVersion {
     @Column(name = "tried", nullable = false, updatable = false)
     private boolean tried;
 
+    /**
+     * When an admin took this tried version out of the proposals; null while it waits there. Saving the same definition
+     * again clears it. The version and its trials stay either way.
+     */
+    @Column(name = "dismissed_at", updatable = false)
+    private @Nullable Instant dismissedAt;
+
     /** The commit of the practice repository that the definition was read at; null for a version edited in Hephaestus. */
     @Column(name = "source_commit", length = 64, updatable = false)
     private @Nullable String sourceCommit;

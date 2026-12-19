@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1797706159205-1" author="hephaestus">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <columnExists tableName="practice_version" columnName="dismissed_at"/>
+            </not>
+        </preConditions>
+        <comment>The time when an admin took a proposal out of the list. A nullable column without a default rewrites no row, and the previous release does not read it. The lock timeout fails the step fast behind a long transaction, so that it can run again.</comment>
+        <sql>SET LOCAL lock_timeout = '5s'; ALTER TABLE public.practice_version ADD COLUMN dismissed_at TIMESTAMP(6) WITH TIME ZONE</sql>
+        <rollback>
+            <sql>SET LOCAL lock_timeout = '5s'; ALTER TABLE public.practice_version DROP COLUMN IF EXISTS dismissed_at</sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1797706159205-2" author="hephaestus">
+        <comment>A version stays immutable. Only the time of its dismissal can change, next to the fields that the guard already permitted. The statement can run again.</comment>
+        <sql splitStatements="false"><![CDATA[
+CREATE OR REPLACE FUNCTION public.guard_practice_version() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+BEGIN
+ IF (to_jsonb(NEW)-'created_by_account_id'-'name'-'review_digest'-'identity_key'-'comparability_class'-'dismissed_at')
+      IS DISTINCT FROM (to_jsonb(OLD)-'created_by_account_id'-'name'-'review_digest'-'identity_key'-'comparability_class'-'dismissed_at')
+    OR (NEW.created_by_account_id IS NOT NULL AND NEW.created_by_account_id IS DISTINCT FROM OLD.created_by_account_id)
+    OR (OLD.identity_key IS NOT NULL
+        AND (NEW.identity_key, NEW.comparability_class) IS DISTINCT FROM (OLD.identity_key, OLD.comparability_class)) THEN
+  RAISE EXCEPTION 'practice versions are immutable' USING ERRCODE='55000'; END IF;
+ RETURN NEW;
+END $$;
+]]></sql>
+        <rollback>
+            <sql splitStatements="false"><![CDATA[
+CREATE OR REPLACE FUNCTION public.guard_practice_version() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+BEGIN
+ IF (to_jsonb(NEW)-'created_by_account_id'-'name'-'review_digest'-'identity_key'-'comparability_class')
+      IS DISTINCT FROM (to_jsonb(OLD)-'created_by_account_id'-'name'-'review_digest'-'identity_key'-'comparability_class')
+    OR (NEW.created_by_account_id IS NOT NULL AND NEW.created_by_account_id IS DISTINCT FROM OLD.created_by_account_id)
+    OR (OLD.identity_key IS NOT NULL
+        AND (NEW.identity_key, NEW.comparability_class) IS DISTINCT FROM (OLD.identity_key, OLD.comparability_class)) THEN
+  RAISE EXCEPTION 'practice versions are immutable' USING ERRCODE='55000'; END IF;
+ RETURN NEW;
+END $$;
+]]></sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>
