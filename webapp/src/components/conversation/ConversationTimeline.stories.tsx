@@ -932,7 +932,6 @@ export const StreamingKeepsPlace = meta.story({
 		const jump = canvas.getByRole("button", { name: "Jump to latest" });
 		await canvas.findByText("Writing…", { selector: "span" });
 		// The reader scrolls up, as a wheel does, which the scroller reads as leaving the end.
-		viewport.dispatchEvent(new WheelEvent("wheel", { deltaY: -2000, bubbles: true }));
 		viewport.scrollTop = 0;
 		await waitFor(async () => {
 			await expect(jump).toHaveAttribute("data-visible");
@@ -977,7 +976,6 @@ export const RemoteQuestionKeepsPlace = meta.story({
 	play: async ({ canvas, userEvent }) => {
 		const viewport = canvas.getByRole("region", { name: "Your conversation" });
 		await canvas.findByText("And my latest one?");
-		viewport.dispatchEvent(new WheelEvent("wheel", { deltaY: -2000, bubbles: true }));
 		viewport.scrollTop = 0;
 		await nextFrame();
 		await userEvent.click(canvas.getByRole("button", { name: "Next" }));
@@ -1313,7 +1311,6 @@ export const LoadsEarlier = meta.story({
 			await expect(viewport.scrollTop).toBeGreaterThan(0);
 		});
 		// The reader scrolls up, as a wheel does, which releases the opening anchor.
-		viewport.dispatchEvent(new WheelEvent("wheel", { deltaY: -2000, bubbles: true }));
 		viewport.scrollTop = 0;
 		const { top } = oldest.getBoundingClientRect();
 		await canvas.findByText("The message the link points to");
