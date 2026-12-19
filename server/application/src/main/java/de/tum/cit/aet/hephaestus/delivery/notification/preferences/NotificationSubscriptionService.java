@@ -48,10 +48,10 @@ public class NotificationSubscriptionService {
      * stays. The lock on the account keeps a concurrent erasure from leaving a row behind.
      */
     @Transactional
-    public void prepareWorkspaceAlerts(long accountId) {
-        if (contacts.lockForNotification(accountId, true)) {
-            subscriptions.insertEnabled(accountId, NotificationSubscriptionKind.WORKSPACE_ALERTS.name());
-        }
+    public boolean prepareWorkspaceAlerts(long accountId) {
+        if (!contacts.lockForNotification(accountId, true)) return false;
+        subscriptions.insertEnabled(accountId, NotificationSubscriptionKind.WORKSPACE_ALERTS.name());
+        return true;
     }
 
     public List<Long> subscribedAccountIds(NotificationSubscriptionKind kind) {

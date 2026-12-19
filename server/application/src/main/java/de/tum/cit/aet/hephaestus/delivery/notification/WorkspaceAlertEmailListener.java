@@ -20,7 +20,6 @@ import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.springframework.modulith.events.ApplicationModuleListener;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Propagation;
 
 @Component
 @ConditionalOnServerRole
@@ -37,9 +36,10 @@ public class WorkspaceAlertEmailListener implements EmailNotice<WorkspaceAlertEm
     private final EmailUnsubscribeLinks unsubscribeLinks;
     private final Clock clock;
 
-    @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
+    // Keep the account lock until the outbox write commits, so erasure sees both rows.
+    @ApplicationModuleListener
     public void on(WorkspaceAlertEmailRequested event) {
-        subscriptions.prepareWorkspaceAlerts(event.accountId());
+        if (!subscriptions.prepareWorkspaceAlerts(event.accountId())) return;
         emails.enqueue(this, event);
     }
 

@@ -114,6 +114,7 @@ class WorkspaceAlertEmailIntegrationTest extends AbstractWorkspaceIntegrationTes
 
     @Test
     void shouldStopAfterTheUnsubscribeLinkOfTheFirstEmail() throws MessagingException {
+        long admin = member(WorkspaceRole.ADMIN);
         refuse();
         String link = emailsTo(owner).getFirst().getHeader("List-Unsubscribe")[0];
         String token = subscriptions
@@ -123,8 +124,10 @@ class WorkspaceAlertEmailIntegrationTest extends AbstractWorkspaceIntegrationTes
         subscriptions.unsubscribe(token);
 
         attention.report(connection.getId(), workspace.getId(), Problem.CREDENTIAL_REVOKED, true);
+        ActionTestSupport.drain(executor, jdbc);
         refuse();
 
+        assertThat(emailsTo(admin)).hasSize(3);
         assertThat(emailsTo(owner)).hasSize(1);
     }
 

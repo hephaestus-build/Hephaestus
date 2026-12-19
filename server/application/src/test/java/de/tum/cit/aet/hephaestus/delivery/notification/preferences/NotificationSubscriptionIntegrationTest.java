@@ -346,7 +346,7 @@ class NotificationSubscriptionIntegrationTest extends BaseIntegrationTest {
         var erased = accounts.save(AccountFixtures.withStatus("Erased administrator", status));
         long account = Objects.requireNonNull(erased.getId());
 
-        subscriptions.prepareWorkspaceAlerts(account);
+        assertThat(subscriptions.prepareWorkspaceAlerts(account)).isFalse();
 
         assertThat(repository.findAllByAccountIdOrderByKind(account)).isEmpty();
     }
