@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunRef;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.run.StaleRunException;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.ProvenanceDigest;
+import de.tum.cit.aet.hephaestus.core.TransactionCallbacks;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.agent.context.AttemptCopyReceipts;
 import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJob;
@@ -206,6 +207,7 @@ public class ResultAdmissionService {
         }
         if (open.ended()) {
             staging.sealEnded(identity, owned, digest, open.team());
+            logWithheld(owned);
             return new Sealed(owned, false);
         }
         if (!assignments.open(owned).isEmpty()) throw new AdmissionConflictException();
@@ -266,7 +268,34 @@ public class ResultAdmissionService {
         owned.setAdmissionDigest(digest);
         owned.setAdmissionAttempt(identity.attempt());
         staging.finishSeal(identity, owned, digest, staged, open.team());
+        logWithheld(owned);
         return new Sealed(owned, tookStaged);
+    }
+
+    /**
+     * Logs each practice that a seal ended without an admitted result, by its id and reason code, once the seal
+     * commits: a seal that rolls back ended nothing. The reason can also be a stop of the runtime, such as its budget.
+     * The record holds neither result text, which can quote the reviewed work, nor the slug, which an admin words.
+     */
+    private void logWithheld(ReviewJob sealed) {
+        JsonNode capture = sealed.getCapture();
+        if (capture == null || capture.path("withheld").isEmpty()) return;
+        JsonNode withheld = capture.path("withheld");
+        var practices = assignments.load(sealed).stream()
+                .collect(Collectors.toMap(
+                        value -> value.practiceSlug(), value -> value.id().practiceId(), (a, b) -> a));
+        UUID reviewId = sealed.getReviewId();
+        UUID jobId = sealed.getId();
+        int attempt = sealed.getAttempt();
+        TransactionCallbacks.afterCommit(() -> withheld.forEach(entry -> log.atInfo()
+                .addKeyValue("event.name", "practice_review.result.withheld")
+                .addKeyValue("review.id", reviewId)
+                .addKeyValue("job.id", jobId)
+                .addKeyValue("job.attempt", attempt)
+                .addKeyValue(
+                        "practice.id", practices.get(entry.path("practiceSlug").asString()))
+                .addKeyValue("review.withheld.reason", entry.path("reason").asString())
+                .log("A practice ended without an admitted result")));
     }
 
     /**

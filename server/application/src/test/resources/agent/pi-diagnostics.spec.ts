@@ -64,11 +64,23 @@ void test("the vocabulary rejects untrusted text, also when it has the shape of 
 		"[pi-runner] turn.finished  turn=1",
 		"[pi-runner] turn.finished turn=1 ",
 		"[pi-runner] turn.finished =1",
+		`[pi-runner] admission.withheld reasons=NO_EVIDENCE,${CANARY}`,
+		"[pi-runner] admission.withheld reasons=Mixed_Case",
+		"[pi-runner] admission.withheld reasons=NO_EVIDENCE,",
 	]) {
 		assert.ok(!isDiagnosticLine(line), line);
 	}
 	assert.ok(isDiagnosticLine("[pi-runner] review.fatal error=TypeError"));
 	assert.ok(isDiagnosticLine("[pi-runner] coverage.measured evaluated=2 eligible=3 ratio=0.667"));
+	assert.ok(
+		isDiagnosticLine(
+			"[pi-runner] admission.withheld withheld=2 reasons=NO_EVIDENCE,quote_unverified",
+		),
+	);
+	assert.equal(
+		formatDiagnostic("admission.withheld", { withheld: 1, reasons: `the summary ${CANARY}` }),
+		"[pi-runner] admission.withheld withheld=1 invalid=1",
+	);
 });
 
 void test("an error is named by its class and closed reason from the vocabulary, never by its message", () => {
