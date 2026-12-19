@@ -4,13 +4,11 @@
  * <p>A review's job waits on its agent run (ADR 0079): the server dispatches each due run's
  * sandbox, and the sandbox claims and runs it through the gateway.
  *
- * <p>Open while it shares a cycle with Mentor (ADR 0188).
- *
- * <p>The target map of ADR 0188 has no dependency on Mentor. Remove these grants with their last callers.
+ * <p>Each type that another module uses names its interface, without the types of its signatures: annotate a type with
+ * {@code propagate = false} (ADR 0188).
  */
 @ApplicationModule(
         displayName = "Agent Runs",
-        type = ApplicationModule.Type.OPEN,
         allowedDependencies = {
             "core",
             "core::action",
@@ -37,15 +35,10 @@
             "work::items",
             "integration.core::review-metrics",
             "work::spi",
-            "mentor::conversation",
-            "mentor::conversation-spi",
-            "mentor::conversation-turn",
-            "mentor::practices-spi",
             "workspaces",
             "workspaces::authorization",
             "workspaces::context",
             "workspaces::spi",
-            "mentor",
             "observability",
             "work",
         })

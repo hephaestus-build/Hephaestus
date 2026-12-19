@@ -20,6 +20,7 @@ for (const name of [
 	"hidden-types.txt",
 	"mentor-callers.txt",
 	"moved-entity-uses.txt",
+	"moved-cycle-modules.txt",
 	"open-modules.txt",
 ]) {
 	void test(`entries of ${name} can disappear but cannot be replaced even with a reason`, () => {
@@ -207,6 +208,34 @@ void test("a branch answers for its own entries, not for the ones that main remo
 		const explained = gate();
 		assert.equal(explained.status, 0, explained.stderr);
 		assert.match(explained.stdout, /split-foreign-keys: 12/u);
+
+		const modules = (list: string, ...names: string[]) =>
+			writeFileSync(
+				path.join(root, BASELINE_DIRECTORY, list),
+				[DEBT_MARKER, "# Why these modules are here.", ...names].join("\n"),
+			);
+		modules("open-modules.txt", "reviews", "runs");
+		modules("moved-cycle-modules.txt", "work");
+		commit("lists of modules");
+		git("update-ref", "refs/remotes/origin/main", "HEAD");
+		modules("moved-cycle-modules.txt", "runs", "work");
+		assert.match(gate().stderr, /moved-cycle-modules\.txt:3: .*cannot take runs/u, "still open");
+		modules("open-modules.txt", "reviews");
+		const closed = gate();
+		assert.equal(closed.status, 0, closed.stderr);
+		assert.match(closed.stdout, /moved-cycle-modules: 2\nopen-modules: 1/u);
+		modules("moved-cycle-modules.txt", "practices", "work");
+		assert.match(
+			gate().stderr,
+			/moved-cycle-modules\.txt:3: .*cannot take practices/u,
+			"a module that closes pays for no other name",
+		);
+		modules("moved-cycle-modules.txt", "runs", "work");
+		commit("close a module");
+		git("update-ref", "refs/remotes/origin/main", "HEAD");
+		modules("open-modules.txt", "reviews", "runs");
+		assert.match(gate().stderr, /open-modules\.txt:4: .*cannot take runs/u, "no way back");
+		modules("open-modules.txt", "reviews");
 
 		land(10);
 		listed(10, "new: a -> c | c stores a");

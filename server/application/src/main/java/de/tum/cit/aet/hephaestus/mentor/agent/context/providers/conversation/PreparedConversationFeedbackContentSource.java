@@ -49,7 +49,7 @@ public class PreparedConversationFeedbackContentSource implements ContentSource 
                     || entry.state() != FeedbackState.READY
                     || (entry.threadId() != null && !request.threadId().equals(entry.threadId()))
                     || entry.body() == null
-                    || !copies.record(copies.of(entry))) continue;
+                    || !copies.record(copies.of(entry.custody()))) continue;
             waiting++;
             if (rows.size() == 3) continue;
             var row = rows.addObject()

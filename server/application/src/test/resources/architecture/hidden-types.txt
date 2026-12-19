@@ -473,9 +473,6 @@ de.tum.cit.aet.hephaestus.aimodels.agent.proxy.LlmProxyController -> de.tum.cit.
 # Mentor has no interface with mentor.agent.context.WorkspaceContextBuilder yet.
 de.tum.cit.aet.hephaestus.reviews.agent.handler.DefaultReviewExecutionHandler -> de.tum.cit.aet.hephaestus.mentor.agent.context.WorkspaceContextBuilder x3
 
-# Mentor has no interface with mentor.agent.conversation.turn.TurnRunsAdapter yet.
-de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.ConversationSandboxRevocations -> de.tum.cit.aet.hephaestus.mentor.agent.conversation.turn.TurnRunsAdapter x2
-
 # Mentor has no interface with mentor.practices.advice.AdviceRedaction yet.
 de.tum.cit.aet.hephaestus.reviews.practices.adapter.DerivedResultEraser -> de.tum.cit.aet.hephaestus.mentor.practices.advice.AdviceRedaction x3
 de.tum.cit.aet.hephaestus.reviews.practices.result.ResultRetentionService -> de.tum.cit.aet.hephaestus.mentor.practices.advice.AdviceRedaction x3

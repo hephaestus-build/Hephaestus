@@ -2,12 +2,6 @@
 # Uses of a type that an open vertical publishes neither in its root package nor in a named interface (ADR 0188).
 # No change can add an entry, with or without a reason. Remove a line when the use goes away.
 
-# Agent Runs is open and has no interface with agentruns.context.JobFolderIndexBuilder yet.
-de.tum.cit.aet.hephaestus.mentor.agent.context.WorkspaceContextBuilder -> de.tum.cit.aet.hephaestus.agentruns.context.JobFolderIndexBuilder x3
-
-# Agent Runs is open and has no interface with agentruns.run.AgentRun yet.
-de.tum.cit.aet.hephaestus.aimodels.agent.proxy.JobTokenAuthenticationFilter -> de.tum.cit.aet.hephaestus.agentruns.run.AgentRun x1
-
 # AI Models is open and has no interface with aimodels.agent.catalog.LlmCallLimit yet.
 de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewPoolAdmission -> de.tum.cit.aet.hephaestus.aimodels.agent.catalog.LlmCallLimit x2
 

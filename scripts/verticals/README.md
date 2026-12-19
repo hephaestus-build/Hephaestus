@@ -166,6 +166,8 @@ Do not edit the list. Change the code:
    [ADR 0188](../../docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md) has the permitted dependencies.
 
 For `open-modules.txt` and `moved-cycle-modules.txt`, remove the dependency that opens the module or closes the cycle.
+One exchange is permitted. A change that closes a module removes its name from `open-modules.txt`.
+If the module is still in a longer cycle, the same change can add the name to `moved-cycle-modules.txt`.
 A new name of a listed type also changes its entry, so the gate refuses the rename.
 Remove the listed use first, or ask the maintainers.
 

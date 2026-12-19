@@ -56,7 +56,7 @@ public class PublicHistoryContentSource {
                     job.getWorkspaceId(), itemIds.getFirst(), viewer, job.getReviewId(), 100)) {
                 delivered.add(entry);
                 if (entry.body() == null) continue;
-                if (!copies.of(entry).complete())
+                if (!copies.of(entry.custody()).complete())
                     throw new ResultAdmissionService.PublicHistoryRefusedException(
                             "Historical feedback has no complete copy authority");
                 selected.add(entry);
@@ -82,8 +82,8 @@ public class PublicHistoryContentSource {
         return new PublicHistoryRead(
                 new PublicFeedbackSnapshot(
                         Instant.now(), publicationContext, new PublicFeedbackSnapshot.History(ref, projection)),
-                selected.stream().map(copies::of).toList(),
-                HistoryCopies.people(delivered));
+                selected.stream().map(entry -> copies.of(entry.custody())).toList(),
+                FeedbackHistoryEntry.people(delivered));
     }
 
     /**

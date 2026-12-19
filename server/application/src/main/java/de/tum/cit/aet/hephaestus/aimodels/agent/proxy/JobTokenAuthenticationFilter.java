@@ -67,9 +67,9 @@ public final class JobTokenAuthenticationFilter extends AuthenticationFilter {
                     MDC.put(StructuredLogKeys.RUN_EPOCH, Integer.toString(caller.epoch()));
                     if (caller.caller() == ProxyAttempt.Caller.REVIEW)
                         MDC.put(StructuredLogKeys.JOB_ATTEMPT, Integer.toString(ReviewRunKind.attempt(caller.epoch())));
-                    runs.find(new AgentRunRef(caller.runId(), caller.workspaceId()))
+                    runs.facts(new AgentRunRef(caller.runId(), caller.workspaceId()))
                             .ifPresent(run -> {
-                                String subject = run.getConcurrencyKey();
+                                String subject = run.concurrencyKey();
                                 MDC.put(StructuredLogKeys.SUBJECT_KEY, subject);
                                 if (subject.startsWith("review:"))
                                     MDC.put(StructuredLogKeys.REVIEW_ID, subject.substring(7));

@@ -1,11 +1,10 @@
 package de.tum.cit.aet.hephaestus.agentruns.sandbox.claim;
 
-import de.tum.cit.aet.hephaestus.mentor.agent.conversation.turn.TurnRunsAdapter;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLedgerEvents;
-import de.tum.cit.aet.hephaestus.mentor.conversation.spi.ConversationAccess;
+import de.tum.cit.aet.hephaestus.agentruns.practices.spi.ConversationContextShare;
+import de.tum.cit.aet.hephaestus.agentruns.practices.spi.ConversationSandboxAccess;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -14,27 +13,25 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.event.TransactionPhase;
-import org.springframework.transaction.event.TransactionalEventListener;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
-/** Revokes sandbox credentials in the transaction that changes what a workspace's turns may read. */
+/** The conversation sandboxes as their readers' access changes: what a change revokes, and what an erasure deletes. */
 @Component
 @NamedInterface(name = "sandbox", propagate = false)
-public class ConversationSandboxRevocations {
+public class ConversationSandboxRevocations implements ConversationSandboxAccess {
     private final AgentSandboxRepository sandboxes;
-    private final ConversationAccess conversations;
+    private final ConversationContextShare context;
     private final TransactionTemplate transactions;
     private final @Nullable AgentSandboxes owners;
 
     public ConversationSandboxRevocations(
             AgentSandboxRepository sandboxes,
-            ConversationAccess conversations,
+            ConversationContextShare context,
             PlatformTransactionManager transactions,
             @Nullable AgentSandboxes owners) {
         this.sandboxes = sandboxes;
-        this.conversations = conversations;
+        this.context = context;
         this.transactions = new TransactionTemplate(transactions);
         this.owners = owners;
     }
@@ -81,31 +78,19 @@ public class ConversationSandboxRevocations {
      * handoff, so an erasure waits for it.
      */
     public ModelCallAdmission admitModelCall(long workspaceId, UUID runId) {
-        if (!conversations.tryShareContext(workspaceId)) return ModelCallAdmission.BUSY;
+        if (!context.tryShare(workspaceId)) return ModelCallAdmission.BUSY;
         return sandboxes.servesRunLive(workspaceId, runId) ? ModelCallAdmission.ADMITTED : ModelCallAdmission.ENDED;
     }
 
-    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
-    public void historyRemoved(ConversationLedgerEvents.ScopeChanged change) {
-        String[] subjects = conversations.treeIds(change.workspaceId(), change.accountId()).stream()
-                .map(TurnRunsAdapter::subject)
-                .toArray(String[]::new);
-        if (subjects.length != 0) sandboxes.revokeConversationTree(change.workspaceId(), subjects);
+    @Override
+    public void revokeAll(long workspaceId) {
+        transactions.executeWithoutResult(status -> sandboxes.revokeConversations(workspaceId));
     }
 
-    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT, fallbackExecution = true)
-    public void contextChanged(ConversationLedgerEvents.ContextChanged change) {
-        List<Long> accounts = change.accountIds();
-        if (accounts == null) {
-            transactions.executeWithoutResult(status -> sandboxes.revokeConversations(change.workspaceId()));
-            return;
-        }
-        String[] subjects = accounts.stream()
-                .flatMap(account -> conversations.treeIds(change.workspaceId(), account).stream())
-                .map(TurnRunsAdapter::subject)
-                .toArray(String[]::new);
-        if (subjects.length != 0)
-            transactions.executeWithoutResult(
-                    status -> sandboxes.revokeConversationTree(change.workspaceId(), subjects));
+    @Override
+    public void revoke(long workspaceId, Collection<String> subjects) {
+        if (subjects.isEmpty()) return;
+        transactions.executeWithoutResult(
+                status -> sandboxes.revokeConversationTree(workspaceId, subjects.toArray(String[]::new)));
     }
 }

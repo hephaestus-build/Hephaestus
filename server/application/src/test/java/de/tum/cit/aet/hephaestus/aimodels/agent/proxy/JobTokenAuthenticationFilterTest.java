@@ -11,8 +11,11 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptJwt;
 import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptTokenVerifier;
 import de.tum.cit.aet.hephaestus.agentruns.proxy.ProxyAttempt;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRun;
+import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunBand;
+import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFacts;
+import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunRef;
+import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunState;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnRepository;
 import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJob;
@@ -61,14 +64,21 @@ class JobTokenAuthenticationFilterTest extends BaseUnitTest {
         var job = running();
         var jwt = jwt(job);
         var ref = new AgentRunRef(jwt.runId(), job.getWorkspaceId());
-        var run = mock(AgentRun.class);
         String subject = "review:" + job.getReviewId();
-        when(run.getConcurrencyKey()).thenReturn(subject);
+        var run = new AgentRunFacts(
+                AgentRunKind.REVIEW,
+                AgentRunBand.BACKGROUND,
+                subject,
+                AgentRunState.LEASED,
+                jwt.epoch(),
+                null,
+                Instant.EPOCH,
+                Instant.EPOCH);
         when(verifier.verify("valid-token")).thenReturn(jwt);
         when(jobs.findCall(job.getId(), job.getWorkspaceId()))
                 .thenAnswer(read -> Optional.of(RuntimeJobTestData.call(job)));
         when(runs.isCurrent(ref, jwt.epoch())).thenReturn(true);
-        when(runs.find(ref)).thenReturn(Optional.of(run));
+        when(runs.facts(ref)).thenReturn(Optional.of(run));
         var previous = Map.of("run.id", "parent", "review.id", "parent-review", "custom", "kept");
         MDC.setContextMap(previous);
 

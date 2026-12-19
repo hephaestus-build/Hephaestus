@@ -12,7 +12,6 @@ sfk_auth_event_account_id: auth_event (core) -> account (accounts) | auth_event 
 sfk_auth_event_acting_account_id: auth_event (core) -> account (accounts) | auth_event referenced account within core before the Accounts move.
 sfk_auth_event_identity: auth_event (core) -> identity (accounts) | auth_event referenced identity within core before the Accounts move.
 sfk_auth_event_viewed_account: auth_event (core) -> account (accounts) | auth_event referenced account within core before the Accounts move.
-sfk_composer_transcript_part_run: composer_transcript_part (mentor) -> agent_run (agentruns) | mentor and agentruns declare each other. Remove the line when this cycle closes.
 sfk_config_audit_event_acting_account_id: config_audit_event (core) -> account (accounts) | config_audit_event referenced account within core before the Accounts move.
 sfk_config_audit_event_actor_account_id: config_audit_event (core) -> account (accounts) | config_audit_event referenced account within core before the Accounts move.
 sfk_config_audit_event_mcp_client_grant: config_audit_event (core) -> mcp_client_grant (accounts) | config_audit_event referenced mcp_client_grant within core before the Accounts move.
