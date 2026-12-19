@@ -97,7 +97,8 @@ function volume(context: TestContext) {
 		`${step}
 		case "$*" in *--check*) exit ;; *--link*) /bin/mv "${at("data/18/docker/global/pg_control")}" "${at("data/18/docker/global/pg_control.old")}" ;; esac
 		[ "$WORKS" != fails ] || exit 1
-		[ -z "$PEAK" ] || { echo "$PEAK" >"${at("taken")}"; until [ "$(wc -l <"${at("sampled")}" 2>/dev/null || echo 0)" -ge 2 ]; do sleep; done; echo 1024 >"${at("taken")}"; }`,
+		[ -z "$PEAK" ] || { echo "$PEAK" >"${at("taken")}"; tries=0
+			until [ "$(wc -l <"${at("sampled")}" 2>/dev/null || echo 0)" -ge 2 ] || [ "$tries" = 250 ]; do tries=$((tries + 1)); sleep; done; echo 1024 >"${at("taken")}"; }`,
 	);
 	// The shell starts a background program with SIGINT ignored, and only a program with a handler of its own hears it.
 	program(
@@ -146,6 +147,10 @@ function volume(context: TestContext) {
 			if (!(error instanceof Error && "code" in error)) {
 				throw error;
 			}
+			assert.ok(
+				!("killed" in error && error.killed === true),
+				`timeout: ${readFileSync(output, "utf8")}`,
+			);
 			// A signal leaves no code.
 			status = error.code;
 		}
@@ -254,23 +259,22 @@ void test("the upgrade refuses an 18 cluster that it cannot or must not recover"
 });
 
 void test("the upgrade leaves WAL that waits for the archive to the release", async (context) => {
-	const disk = volume(context);
-	disk.cluster("18", "in production");
-	mkdirSync(disk.at("data/18/docker/pg_wal/archive_status"), { recursive: true });
-	const status = (name: string) =>
-		disk.at("data/18/docker/pg_wal/archive_status", `000000010000000000000001.${name}`);
-	writeFileSync(status("ready"), "");
-	const refused = await disk.upgrade("link");
-	assert.equal(refused.status, 1);
-	assert.match(refused.output, /still wait for the archive/u);
-	assert.match(
-		refused.output,
-		/did not stop cleanly .*Start it once with the release that ran it/u,
-	);
-	assert.doesNotMatch(disk.calls(), /pg_ctl/u);
-	// The archive has them all, as after the old server of pg_upgrade was killed.
-	renameSync(status("ready"), status("done"));
-	assert.match(await outputOf(disk.upgrade("link")), /upgrading PostgreSQL 18 to 19/u);
+	// PostgreSQL also stops cleanly when the archive fails or takes too long.
+	for (const state of [CLEAN, "in production"]) {
+		const disk = volume(context);
+		disk.cluster("18", state);
+		mkdirSync(disk.at("data/18/docker/pg_wal/archive_status"), { recursive: true });
+		const status = (name: string) =>
+			disk.at("data/18/docker/pg_wal/archive_status", `000000010000000000000001.${name}`);
+		writeFileSync(status("ready"), "");
+		const refused = await disk.upgrade("link");
+		assert.equal(refused.status, 1, state);
+		assert.match(refused.output, /still wait for the archive, and PostgreSQL 18 is unchanged/u);
+		assert.equal(disk.calls(), "", state);
+		// The archive has them all, as after the old server of pg_upgrade was killed.
+		renameSync(status("ready"), status("done"));
+		assert.match(await outputOf(disk.upgrade("link")), /upgrading PostgreSQL 18 to 19/u, state);
+	}
 });
 
 void test("the new cluster is on the disk before it becomes active, and active before the record", async (context) => {
@@ -280,6 +284,10 @@ void test("the new cluster is on the disk before it becomes active, and active b
 		const upgraded = await disk.upgrade(mode, { WORKS: "1", PEAK: `${50 * MIB}` });
 		assert.equal(upgraded.status, 0, upgraded.output);
 		assert.match(upgraded.output, /took up to 50 MiB of free space/u, mode);
+		const marker = mode === "link" ? "hephaestus-linked" : "hephaestus-upgraded-from";
+		for (const name of ["pg_hba.conf", "postgresql.auto.conf", marker]) {
+			assert.ok(existsSync(disk.at("data/19/docker", name)), `${mode} ${name}`);
+		}
 		const calls = disk.calls();
 		assert.equal(
 			calls.slice(calls.indexOf("initdb")),

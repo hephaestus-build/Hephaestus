@@ -75,24 +75,23 @@ fi
 if ! postgres_complete "$postgres_previous"; then
 	postgres_fail "the PostgreSQL $postgres_previous cluster is not complete, such as after a restore that did not end, so no release can start it. Repeat the restore, and upgrade again after that. Follow $postgres_volume_docs."
 fi
+# A clean stop archives the WAL first, but PostgreSQL gives up if the archive fails or takes too long. pg_upgrade and
+# the recovery below run the old server without an archive, so PostgreSQL would recycle this WAL, and the archive would
+# get a gap. An interrupted upgrade thus leaves no such file, and its next try continues.
+set -- "$old"/pg_wal/archive_status/????????????????????????.ready
+if [ -e "$1" ]; then
+	postgres_fail "WAL files of the PostgreSQL $postgres_previous cluster still wait for the archive, and PostgreSQL $postgres_previous is unchanged. Start it with the release that ran it, repair the archive, stop it, and upgrade again. Follow $postgres_docs."
+fi
 cluster_state() {
 	postgres_controldata "$postgres_previous" | sed -n 's/^Database cluster state: *//p'
 }
 # pg_upgrade runs the old server itself, so an upgrade that was killed, as by a restart of the node, leaves the cluster
 # "in production", and so does a loss of power. Crash recovery needs only the WAL in the data directory. A restored
-# backup has the same state, but it needs its archive and the operator's target, so only the release may start it. The
-# same holds for WAL that still waits for the archive: without one, PostgreSQL recycles it, and the archive gets a gap.
-# pg_upgrade runs the old server without an archive, so its own interruption leaves no such file.
-waits_for_archive() {
-	set -- "$old"/pg_wal/archive_status/*.ready
-	[ -e "$1" ]
-}
+# backup has the same state, but it needs its archive and the operator's target, so only the release may start it.
 state=$(cluster_state)
 case $state in
 	'in production' | 'in crash recovery' | 'shutting down')
-		if waits_for_archive; then
-			echo "postgresql-upgrade: WAL files of the PostgreSQL $postgres_previous cluster still wait for the archive, so only its release may start it"
-		elif [ ! -e "$old/backup_label" ] && [ ! -e "$old/recovery.signal" ] && [ ! -e "$old/standby.signal" ]; then
+		if [ ! -e "$old/backup_label" ] && [ ! -e "$old/recovery.signal" ] && [ ! -e "$old/standby.signal" ]; then
 			echo "postgresql-upgrade: the PostgreSQL $postgres_previous cluster did not stop cleanly (state: $state). It starts once to recover, without a port and without its archive."
 			sockets=$(mktemp -d)
 			"$old_bin/pg_ctl" -D "$old" -w -t 86400 \
