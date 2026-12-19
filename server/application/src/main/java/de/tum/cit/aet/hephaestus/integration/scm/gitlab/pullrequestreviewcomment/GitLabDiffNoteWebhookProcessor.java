@@ -2,14 +2,12 @@ package de.tum.cit.aet.hephaestus.integration.scm.gitlab.pullrequestreviewcommen
 
 import de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProvider;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.common.ProcessingContext;
-import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.label.LabelRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreviewcomment.PullRequestReviewComment;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreviewcomment.PullRequestReviewCommentRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreviewthread.PullRequestReviewThread;
-import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.BaseGitLabProcessor;
@@ -21,14 +19,12 @@ import de.tum.cit.aet.hephaestus.integration.scm.gitlab.pullrequestreview.GitLab
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.pullrequestreviewthread.GitLabPullRequestReviewThreadProcessor;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.user.GitLabUserService;
 import java.time.Instant;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -37,7 +33,7 @@ import org.springframework.transaction.annotation.Transactional;
  * <p>
  * When a diff note webhook arrives, we:
  * <ol>
- *   <li>Find the parent MR (PullRequest) by repository + IID</li>
+ *   <li>Check the native ID of the live merge request in the admitted project</li>
  *   <li>Create/find a thread using the discussion_id from the webhook payload</li>
  *   <li>Create the review comment within that thread</li>
  * </ol>
@@ -76,6 +72,14 @@ public class GitLabDiffNoteWebhookProcessor extends BaseGitLabProcessor {
         this.reviewReconciler = reviewReconciler;
     }
 
+    /** A note on an issue or a missing parent cannot claim an existing merge request comment. */
+    public boolean belongsToAnotherParent(long noteId, long providerId, @Nullable PullRequest parent) {
+        return reviewCommentRepository
+                .findByNativeIdAndProviderId(noteId, providerId)
+                .filter(diff -> parent == null || !Objects.equals(parent.getId(), diff.getPullRequest().getId()))
+                .isPresent();
+    }
+
     /**
      * Processes a diff note webhook event for a merge request.
      */
@@ -90,32 +94,30 @@ public class GitLabDiffNoteWebhookProcessor extends BaseGitLabProcessor {
             return null;
         }
         Long providerId = Objects.requireNonNull(context.providerId());
-        if (skipsNoteOfErasedAuthor(attrs.authorId(), providerId)) {
-            // Only a note of the hook's own merge request, which this skip never creates.
-            pullRequestRepository
-                    .findByRepositoryIdAndNumber(
-                            Objects.requireNonNull(context.repository()).getId(), embeddedMr.iid())
-                    .ifPresent(pr -> reviewCommentProcessor.withholdErasedNote(
-                            attrs.id(), providerId, pr, Objects.requireNonNull(context.scopeId())));
+        PullRequest pr = pullRequestRepository
+                .findForUpdateByRepositoryIdAndNumber(
+                        Objects.requireNonNull(context.repository()).getId(), embeddedMr.iid())
+                .orElse(null);
+        if (pr == null
+                || pr.getDeletedAt() != null
+                || !pr.getNativeId().equals(embeddedMr.id())
+                || !Objects.equals(pr.getProvider().getId(), context.providerId())) {
+            log.warn("Skipped diff note: reason=unverifiedParent, noteId={}", attrs.id());
             return null;
         }
 
-        // Find parent MR, creating a minimal stub if it doesn't exist yet
-        // (diff note webhooks can arrive before the MR webhook)
-        PullRequest pr = pullRequestRepository
-                .findByRepositoryIdAndNumber(
-                        Objects.requireNonNull(context.repository()).getId(), embeddedMr.iid())
-                .orElse(null);
-
-        if (pr == null) {
-            pr = createMinimalPullRequestWithRetry(embeddedMr, event, context);
-            if (pr == null) {
-                log.warn(
-                        "Skipped diff note: reason=failedToCreateParent, mrIid={}, noteId={}",
-                        embeddedMr.iid(),
-                        attrs.id());
-                return null;
-            }
+        if (skipsNoteOfErasedAuthor(attrs.authorId(), providerId)) {
+            reviewCommentProcessor.withholdErasedNote(
+                    attrs.id(), providerId, pr, Objects.requireNonNull(context.scopeId()));
+            return null;
+        }
+        // The first read must hold the comment lock. The later write sees this same managed instance.
+        if (reviewCommentRepository
+                .findForUpdateByNativeIdAndProviderId(attrs.id(), Objects.requireNonNull(context.providerId()))
+                .filter(stored -> !Objects.equals(pr.getId(), stored.getPullRequest().getId()))
+                .isPresent()) {
+            log.warn("Skipped diff note: reason=belongsToAnotherMergeRequest, noteId={}", attrs.id());
+            return null;
         }
 
         IdentityProvider provider = Objects.requireNonNull(context.provider());
@@ -232,72 +234,5 @@ public class GitLabDiffNoteWebhookProcessor extends BaseGitLabProcessor {
         // Delegates to BaseGitLabProcessor which handles both webhook format
         // ("2026-01-31 19:03:35 +0100") and ISO-8601 ("2026-01-31T19:03:35Z")
         return parseGitLabTimestamp(value);
-    }
-
-    /**
-     * Creates a minimal stub PullRequest from the embedded MR data in a note webhook,
-     * with retry on concurrent creation (DataIntegrityViolationException).
-     */
-    @Nullable
-    private PullRequest createMinimalPullRequestWithRetry(
-            GitLabNoteEventDTO.EmbeddedMergeRequest dto, GitLabNoteEventDTO event, ProcessingContext context) {
-        try {
-            return createMinimalPullRequest(dto, event, context);
-        } catch (DataIntegrityViolationException e) {
-            log.debug("Concurrent MR creation, looking up: iid={}", dto.iid());
-            return pullRequestRepository
-                    .findByRepositoryIdAndNumber(
-                            Objects.requireNonNull(context.repository()).getId(), dto.iid())
-                    .orElse(null);
-        }
-    }
-
-    @Nullable
-    private PullRequest createMinimalPullRequest(
-            GitLabNoteEventDTO.EmbeddedMergeRequest dto, GitLabNoteEventDTO event, ProcessingContext context) {
-        Repository repository = Objects.requireNonNull(context.repository());
-        if (repository == null || dto.id() == null) return null;
-
-        Issue.State mappedState = convertMrState(dto.state());
-
-        PullRequest pr = new PullRequest();
-        pr.setNativeId(dto.id());
-        pr.setProvider(Objects.requireNonNull(context.provider()));
-        pr.setNumber(dto.iid());
-        pr.setTitle(Objects.requireNonNullElse(sanitize(dto.title()), ""));
-        pr.setBody(sanitize(dto.description()));
-        pr.setState(mappedState);
-        pr.setHtmlUrl(dto.url());
-        pr.setAuthor(findAuthor(dto.authorId(), event.user(), Objects.requireNonNull(context.providerId())));
-        pr.setDraft(dto.draft());
-        pr.setMerged(mappedState == Issue.State.MERGED);
-        pr.setAdditions(0);
-        pr.setDeletions(0);
-        pr.setChangedFiles(0);
-        pr.setCommits(0);
-        pr.setHeadRefName(dto.sourceBranch());
-        pr.setBaseRefName(dto.targetBranch());
-        pr.setCreatedAt(parseGitLabTimestamp(dto.createdAt()));
-        pr.setUpdatedAt(parseGitLabTimestamp(dto.updatedAt()));
-        pr.setRepository(repository);
-        pr.setLastSyncAt(Instant.now());
-
-        PullRequest saved = pullRequestRepository.save(pr);
-        log.info(
-                "Created stub PullRequest from diff note webhook: prId={}, iid={}, repo={}",
-                saved.getId(),
-                saved.getNumber(),
-                repository.getNameWithOwner());
-        return saved;
-    }
-
-    private static Issue.State convertMrState(@Nullable String state) {
-        if (state == null) return Issue.State.OPEN;
-        return switch (state.toLowerCase(Locale.ROOT)) {
-            case "opened" -> Issue.State.OPEN;
-            case "closed" -> Issue.State.CLOSED;
-            case "merged" -> Issue.State.MERGED;
-            default -> Issue.State.OPEN;
-        };
     }
 }

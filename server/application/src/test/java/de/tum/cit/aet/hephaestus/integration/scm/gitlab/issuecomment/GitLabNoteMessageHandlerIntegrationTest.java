@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.connections.integration.core.connection.Connect
 import de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProvider;
 import de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.integration.core.events.BotCommandReceivedEvent;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationState;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.common.ProcessingContext;
@@ -25,6 +26,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.Issue.UnstoredNote
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issuecomment.IssueComment;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issuecomment.IssueCommentRepository;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.organization.OrganizationRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequest;
@@ -62,6 +64,8 @@ import de.tum.cit.aet.hephaestus.testconfig.ScriptedGraphQlClient;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.work.integration.core.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
@@ -137,6 +141,9 @@ class GitLabNoteMessageHandlerIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private GitLabNoteMessageHandler handler;
+
+    @Autowired
+    private ItemIndexService items;
 
     @Autowired
     private IssueCommentRepository commentRepository;
@@ -576,6 +583,222 @@ class GitLabNoteMessageHandlerIntegrationTest extends BaseIntegrationTest {
     }
 
     @Nested
+    class ParentIdentity {
+
+        @ParameterizedTest
+        @ValueSource(strings = {"issue", "merge_request"})
+        void shouldIgnoreRepeatedNotesForAnotherItemAtTheNumber(String type) throws IOException {
+            boolean issue = type.equals("issue");
+            var payload = payload(issue ? "note.issue.create" : "note.mergerequest.create");
+            long other = (issue ? NATIVE_ISSUE_ID : NATIVE_MR_ID) + 1;
+            ((ObjectNode) payload.get(type)).put("id", other);
+            var note = (ObjectNode) payload.get("object_attributes");
+            note.put("noteable_id", other);
+            deliver(payload);
+            deliver(payload);
+            note.put("internal", true);
+            deliver(payload);
+
+            long id = issue ? savedIssue.getId() : savedPr.getId();
+            var stored = issueRepository.findById(id).orElseThrow();
+            assertThat(stored.getDiscussionUnstoredNotes()).isNull();
+            assertThat(commentRepository.findByNativeIdAndProviderId(
+                            issue ? NATIVE_NOTE_ID : NATIVE_MR_NOTE_ID, providerId()))
+                    .isEmpty();
+            assertThat(eventListener.inRepository(ScmDomainEvent.CommentEvent.class, savedRepo.getId()))
+                    .isEmpty();
+        }
+
+        @ParameterizedTest
+        @CsvSource({
+            "merge_request,id",
+            "merge_request,iid",
+            "merge_request,target_project_id",
+            "project,id",
+            "object_attributes,noteable_id",
+            "object_attributes,project_id",
+            "object_attributes,noteable_type"
+        })
+        void shouldNotGuessTheParentOfAnIncompleteCommand(String object, String field) throws IOException {
+            registerMergeRequest();
+            var payload = command();
+            ((ObjectNode) payload.get(object)).remove(field);
+            deliver(payload);
+            assertNoCommandOrComment();
+        }
+
+        @ParameterizedTest
+        @CsvSource({
+            "merge_request,id",
+            "merge_request,target_project_id",
+            "object_attributes,noteable_id",
+            "object_attributes,project_id",
+            "project,id"
+        })
+        void shouldRefuseContradictoryParentIdentifiers(String object, String field) throws IOException {
+            registerMergeRequest();
+            var payload = command();
+            ((ObjectNode) payload.get(object)).put(field, 999999L);
+            deliver(payload);
+            assertNoCommandOrComment();
+        }
+
+        @Test
+        void shouldNotAttachAnOldCommandOrItsDiffThreadToAnotherMergeRequest() throws IOException {
+            registerMergeRequest();
+            var payload = command();
+            ((ObjectNode) payload.get("merge_request")).put("id", NATIVE_MR_ID + 1);
+            var note = (ObjectNode) payload.get("object_attributes");
+            note.put("noteable_id", NATIVE_MR_ID + 1);
+            deliver(payload);
+            note.put("type", "DiffNote");
+            note.putObject("position").put("new_path", "file.java").put("new_line", 1);
+            deliver(payload);
+
+            assertNoCommandOrComment();
+            assertThat(reviewCommentRepository.findByNativeIdAndProviderId(NATIVE_MR_NOTE_ID, providerId()))
+                    .isEmpty();
+            assertThat(threadRepository.findByNativeIdAndProviderId(InlineDiscussions.THREAD_NATIVE_ID, providerId()))
+                    .isEmpty();
+            assertThat(eventListener.inRepository(ScmDomainEvent.ReviewEvent.class, savedRepo.getId()))
+                    .isEmpty();
+        }
+
+        @Test
+        void shouldNotPublishACommandWhenItsNoteAlreadyBelongsToAnIssue() throws IOException {
+            registerMergeRequest();
+            handleOnRoute(loadPayload("note.issue.create"));
+            var payload = command();
+            var note = (ObjectNode) payload.get("object_attributes");
+            note.put("id", NATIVE_NOTE_ID);
+            deliver(payload);
+            note.put("type", "DiffNote");
+            note.putObject("position").put("new_path", "file.java").put("new_line", 1);
+            deliver(payload);
+
+            assertThat(commands()).isEmpty();
+            assertThat(reviewCommentRepository.findByNativeIdAndProviderId(NATIVE_NOTE_ID, providerId()))
+                    .isEmpty();
+            var comment = commentRepository
+                    .findByNativeIdAndProviderId(NATIVE_NOTE_ID, providerId())
+                    .orElseThrow();
+            assertThat(comment.getBody()).isEqualTo(FIXTURE_NOTE_BODY);
+            assertThat(Objects.requireNonNull(comment.getIssue()).getId()).isEqualTo(savedIssue.getId());
+        }
+
+        @Test
+        void shouldWithholdCommandsWhileTheParentIsDeleted() throws IOException {
+            registerMergeRequest();
+            assertThat(issueRepository.tombstonePullRequestsByRepositoryIdAndNumbers(
+                            savedRepo.getId(), List.of(MR_IID), Instant.now()))
+                    .isOne();
+            deliver(command());
+            assertNoCommandOrComment();
+            assertThat(pullRequestRepository
+                            .findById(savedPr.getId())
+                            .orElseThrow()
+                            .getDeletedAt())
+                    .isNotNull();
+        }
+
+        @Test
+        void shouldPublishForTheAdmittedWorkspaceItemAndOriginalActor() throws IOException {
+            long itemId = registerMergeRequest();
+            var payload = command();
+            ((ObjectNode) payload.get("merge_request")).put("source_project_id", 999999L);
+            deliver(payload);
+
+            assertThat(commands()).singleElement().satisfies(command -> {
+                assertThat(command.itemId()).isEqualTo(itemId);
+                assertThat(command.providerId()).isEqualTo(providerId());
+                assertThat(command.authorNativeId()).isEqualTo(NATIVE_USER_ID);
+                assertThat(command.commentId()).isEqualTo(NATIVE_MR_NOTE_ID);
+            });
+        }
+
+        @Test
+        void shouldNotAskForAReviewAfterALaterEditRemovedTheCommand() throws IOException {
+            registerMergeRequest();
+            handleOnRoute(loadPayload("note.mergerequest.update"));
+            deliver(command());
+            assertThat(commands()).isEmpty();
+            assertThat(commentRepository
+                            .findByNativeIdAndProviderId(NATIVE_MR_NOTE_ID, providerId())
+                            .orElseThrow()
+                            .getBody())
+                    .isEqualTo(FIXTURE_MR_NOTE_UPDATED_BODY);
+        }
+
+        @Test
+        void shouldNotTakeANativeIdFromAnotherGitLabInstance() throws IOException {
+            var other = gitProviderRepository
+                    .findByTypeAndServerUrl(IdentityProviderType.GITLAB, "https://other.example.com")
+                    .orElseGet(() -> gitProviderRepository.save(
+                            new IdentityProvider(IdentityProviderType.GITLAB, "https://other.example.com")));
+            transactionTemplate.executeWithoutResult(status ->
+                    issueRepository.findById(savedIssue.getId()).orElseThrow().setProvider(other));
+            handleOnRoute(loadPayload("note.issue.create"));
+            assertThat(commentRepository.findByNativeIdAndProviderId(NATIVE_NOTE_ID, providerId()))
+                    .isEmpty();
+            assertThat(eventListener.inRepository(ScmDomainEvent.CommentEvent.class, savedRepo.getId()))
+                    .isEmpty();
+        }
+
+        @Test
+        void shouldKeepAnIssueAndMergeRequestWithTheSameNumberAndNativeIdSeparate() throws IOException {
+            var payload = payload("note.issue.create");
+            ((ObjectNode) payload.get("issue")).put("id", NATIVE_MR_ID).put("iid", MR_IID);
+            ((ObjectNode) payload.get("object_attributes")).put("noteable_id", NATIVE_MR_ID);
+            deliver(payload);
+            handleOnRoute(loadPayload("note.mergerequest.create"));
+
+            var issue = issueRepository
+                    .findByRepositoryIdAndNumber(savedRepo.getId(), MR_IID)
+                    .orElseThrow();
+            assertThat(issue.getId()).isNotEqualTo(savedPr.getId());
+            assertThat(issue.getNativeId()).isEqualTo(NATIVE_MR_ID);
+            assertThat(eventListener.inRepository(ScmDomainEvent.CommentCreated.class, savedRepo.getId()))
+                    .extracting(ScmDomainEvent.CommentCreated::issueId)
+                    .containsExactly(issue.getId(), savedPr.getId());
+        }
+
+        private long providerId() {
+            return Objects.requireNonNull(savedProvider.getId());
+        }
+
+        private long registerMergeRequest() {
+            return items.upsert(
+                            new ItemRegistration(workspaceId, ScmItemEvents.PULL_REQUEST, savedPr.getId(), null, null))
+                    .itemId();
+        }
+
+        private List<BotCommandReceivedEvent> commands() {
+            return eventListener.of(BotCommandReceivedEvent.class, BotCommandReceivedEvent::workspaceId, workspaceId);
+        }
+
+        private void assertNoCommandOrComment() {
+            assertThat(commands()).isEmpty();
+            assertThat(commentRepository.findByNativeIdAndProviderId(NATIVE_MR_NOTE_ID, providerId()))
+                    .isEmpty();
+        }
+
+        private ObjectNode command() throws IOException {
+            var payload = payload("note.mergerequest.create");
+            ((ObjectNode) payload.get("object_attributes")).put("note", "/hephaestus review");
+            return payload;
+        }
+
+        private void deliver(ObjectNode payload) {
+            handleOnRoute(objectMapper.treeToValue(payload, GitLabNoteEventDTO.class));
+        }
+    }
+
+    private ObjectNode payload(String fixture) throws IOException {
+        return (ObjectNode)
+                objectMapper.readTree(new ClassPathResource("gitlab/" + fixture + ".json").getContentAsByteArray());
+    }
+
+    @Nested
     class SkippedNotes {
 
         @ParameterizedTest
@@ -665,6 +888,21 @@ class GitLabNoteMessageHandlerIntegrationTest extends BaseIntegrationTest {
 
             assertThat(reviewState(APPROVAL_NATIVE_ID)).isEqualTo(PullRequestReview.State.APPROVED);
             assertThat(reviewStatesOf(FIXTURE_AUTHOR_LOGIN)).doesNotContain(PullRequestReview.State.CHANGES_REQUESTED);
+        }
+
+        @Test
+        void shouldNotChangeAReviewDecisionForAnotherMergeRequestAtTheNumber() throws IOException {
+            setReviewDecision(ReviewDecision.APPROVED);
+            var payload = payload("note.mergerequest.system.requested_changes");
+            ((ObjectNode) payload.get("merge_request")).put("id", NATIVE_MR_ID + 1);
+            ((ObjectNode) payload.get("object_attributes")).put("noteable_id", NATIVE_MR_ID + 1);
+            receive(objectMapper.treeToValue(payload, GitLabNoteEventDTO.class));
+
+            long nativeId = GitLabReviewReconciler.generateChangesRequestedNativeId(
+                    "gid://gitlab/Note/4538603", NATIVE_USER_ID);
+            assertThat(reviewState(nativeId)).isNull();
+            assertThat(reviewDecision()).isEqualTo(ReviewDecision.APPROVED);
+            assertThat(reviewState(APPROVAL_NATIVE_ID)).isEqualTo(PullRequestReview.State.APPROVED);
         }
 
         @Test

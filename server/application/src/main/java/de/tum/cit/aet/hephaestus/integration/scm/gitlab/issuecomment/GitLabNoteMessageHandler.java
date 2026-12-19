@@ -9,8 +9,6 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.item.ScmPullRequestItems;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequest;
-import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequestRepository;
-import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.BaseGitLabProcessor;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabEventAction;
@@ -43,7 +41,6 @@ public class GitLabNoteMessageHandler extends AbstractIntegrationMessageHandler<
     private final GitLabDiffNoteWebhookProcessor diffNoteProcessor;
     private final GitLabMergeRequestReadiness mergeRequestReadiness;
     private final GitLabWebhookContextResolver contextResolver;
-    private final PullRequestRepository pullRequestRepository;
     private final GitLabUserService userService;
     private final GitLabReviewReconciler reviewReconciler;
     private final ApplicationEventPublisher eventPublisher;
@@ -54,7 +51,6 @@ public class GitLabNoteMessageHandler extends AbstractIntegrationMessageHandler<
             GitLabDiffNoteWebhookProcessor diffNoteProcessor,
             GitLabMergeRequestReadiness mergeRequestReadiness,
             GitLabWebhookContextResolver contextResolver,
-            PullRequestRepository pullRequestRepository,
             GitLabUserService userService,
             GitLabReviewReconciler reviewReconciler,
             EventPayloadDeserializer deserializer,
@@ -73,7 +69,6 @@ public class GitLabNoteMessageHandler extends AbstractIntegrationMessageHandler<
         this.contextResolver = contextResolver;
         this.userService = userService;
         this.reviewReconciler = reviewReconciler;
-        this.pullRequestRepository = pullRequestRepository;
         this.eventPublisher = eventPublisher;
         this.pullRequestItems = pullRequestItems;
     }
@@ -93,16 +88,10 @@ public class GitLabNoteMessageHandler extends AbstractIntegrationMessageHandler<
         // A system note is not a comment, but the three that record a review decision on a merge
         // request are the only place GitLab says who approved, withdrew an approval or requested
         // changes, and when; the sync reads the same notes, so the record agrees either way.
-        if (event.isSystemNote()) {
-            if ("MergeRequest".equals(event.noteableType())
-                    && GitLabReviewReconciler.isReviewDecision(
-                            event.objectAttributes().note())) {
-                recordReviewDecision(event);
-            } else {
-                log.debug(
-                        "Skipped system note: noteId={}",
-                        event.objectAttributes().id());
-            }
+        if (event.isSystemNote()
+                && (!"MergeRequest".equals(event.noteableType())
+                        || !GitLabReviewReconciler.isReviewDecision(
+                                event.objectAttributes().note()))) {
             return;
         }
 
@@ -123,7 +112,8 @@ public class GitLabNoteMessageHandler extends AbstractIntegrationMessageHandler<
         GitLabEventAction action = event.actionType();
         String noteableType = event.noteableType();
 
-        if (action == GitLabEventAction.UNKNOWN) {
+        if (!"Issue".equals(noteableType) && !"MergeRequest".equals(noteableType)) return;
+        if (!event.isSystemNote() && action == GitLabEventAction.UNKNOWN) {
             log.debug(
                     "Skipped note with unknown action: projectPath={}, noteId={}",
                     safeProjectPath,
@@ -143,38 +133,33 @@ public class GitLabNoteMessageHandler extends AbstractIntegrationMessageHandler<
             return;
         }
 
+        var parent = issueCommentProcessor.resolveParent(event, context);
+        if (parent == null) return;
+        if (event.isSystemNote()) {
+            if (parent instanceof PullRequest pull) recordReviewDecision(event, pull);
+            return;
+        }
         if (event.isInternalNote()) {
-            issueCommentProcessor.recordInternalNote(event, context);
+            issueCommentProcessor.recordInternalNote(parent, context);
             return;
         }
 
-        // A note that is exactly the review command asks for a review, as a GitHub comment does.
-        if ("MergeRequest".equals(noteableType)
-                && action == GitLabEventAction.CREATE
-                && ReviewCommand.matches(event.objectAttributes().note())) {
-            handleBotCommand(event, context, safeProjectPath);
+        // A stored note can belong to another parent, or a later edit may already have removed the command.
+        String body;
+        if (event.isDiffNote()) {
+            var comment = diffNoteProcessor.processDiffNote(event, context);
+            if (comment == null) return;
+            body = comment.getBody();
+        } else {
+            var comment = issueCommentProcessor.processNote(event, parent, context);
+            if (comment == null) return;
+            body = comment.getBody();
         }
-
-        switch (noteableType) {
-            case "Issue" -> issueCommentProcessor.processIssueNote(event, context);
-            case "MergeRequest" -> {
-                if (event.isDiffNote()) {
-                    diffNoteProcessor.processDiffNote(event, context);
-                } else {
-                    issueCommentProcessor.processMergeRequestNote(event, context);
-                }
-            }
-            case "Commit" ->
-                log.debug(
-                        "Skipped commit note: projectPath={}, noteId={}",
-                        safeProjectPath,
-                        event.objectAttributes().id());
-            case null, default ->
-                log.debug(
-                        "Skipped note with unsupported noteable type: projectPath={}, noteableType={}, noteId={}",
-                        safeProjectPath,
-                        noteableType,
-                        event.objectAttributes().id());
+        if (parent instanceof PullRequest pull
+                && action == GitLabEventAction.CREATE
+                && ReviewCommand.matches(event.objectAttributes().note())
+                && ReviewCommand.matches(body)) {
+            handleBotCommand(event, context, pull, safeProjectPath);
         }
     }
 
@@ -183,41 +168,15 @@ public class GitLabNoteMessageHandler extends AbstractIntegrationMessageHandler<
      * {@code merge_request.detailed_merge_status} is the merge request's, not its author's: GitLab reports
      * {@code requested_changes} there on every note while anyone's request for changes stands.
      */
-    private void recordReviewDecision(GitLabNoteEventDTO event) {
+    private void recordReviewDecision(GitLabNoteEventDTO event, PullRequest pullRequest) {
         var note = Objects.requireNonNull(event.objectAttributes());
         String body = note.note();
-        var mr = event.mergeRequest();
-        var project = event.project();
-        String projectPath = project == null ? null : project.pathWithNamespace();
-        if (body == null
-                || mr == null
-                || mr.iid() == null
-                || projectPath == null
-                || projectPath.isBlank()
-                || note.id() == null) {
-            return;
-        }
-        ProcessingContext context =
-                contextResolver.resolve(projectPath, event.actionType().getValue(), "note");
-        Repository repository = context == null ? null : context.repository();
-        Long providerId = context == null ? null : context.providerId();
-        if (repository == null || providerId == null) {
-            return;
-        }
+        if (body == null) return;
         Instant at = BaseGitLabProcessor.parseGitLabTimestamp(note.createdAt());
-        User author = userService.findOrCreateUser(event.user(), providerId);
-        PullRequest pullRequest = pullRequestRepository
-                .findByRepositoryIdAndNumber(repository.getId(), mr.iid())
-                .orElse(null);
-        if (at == null || author == null || pullRequest == null) {
-            log.debug(
-                    "Skipped review-decision note: reason=unresolved, noteId={}, mrIid={}, authorPresent={}, mrPresent={}",
-                    note.id(),
-                    mr.iid(),
-                    author != null,
-                    pullRequest != null);
-            return;
-        }
+        if (at == null) return;
+        User author = userService.findOrCreateUser(
+                event.user(), Objects.requireNonNull(pullRequest.getProvider().getId()));
+        if (author == null) return;
         // The same GID the GraphQL sync gives the note, so a later sync finds the row this made.
         if (reviewReconciler.recordSystemNote(
                 pullRequest,
@@ -228,29 +187,10 @@ public class GitLabNoteMessageHandler extends AbstractIntegrationMessageHandler<
         }
     }
 
-    private void handleBotCommand(GitLabNoteEventDTO event, ProcessingContext context, String safeProjectPath) {
-        var attrs = event.objectAttributes();
-        if (attrs == null) {
-            return;
-        }
-        var mr = event.mergeRequest();
-        if (mr == null || mr.iid() == null) {
-            log.warn(
-                    "Bot command on MR note but no embedded merge_request data: projectPath={}, noteId={}",
-                    safeProjectPath,
-                    attrs.id());
-            return;
-        }
-
-        var repository = context.repository();
-        if (repository == null) {
-            log.warn("Bot command: cannot resolve repository, projectPath={}, noteId={}", safeProjectPath, attrs.id());
-            return;
-        }
-
-        // Dropped here rather than published unattributed: a command without a named author cannot
-        // be
-        // authorized downstream, and the subscriber would still spend real budget on it.
+    private void handleBotCommand(
+            GitLabNoteEventDTO event, ProcessingContext context, PullRequest pull, String safeProjectPath) {
+        var attrs = Objects.requireNonNull(event.objectAttributes());
+        // A command without a named author cannot be authorized downstream.
         var user = event.user();
         Long providerId = context.providerId();
         Long scopeId = context.scopeId();
@@ -258,7 +198,7 @@ public class GitLabNoteMessageHandler extends AbstractIntegrationMessageHandler<
             log.warn(
                     "Bot command: no identifiable author on the note payload, projectPath={}, mrIid={}, noteId={}",
                     safeProjectPath,
-                    mr.iid(),
+                    pull.getNumber(),
                     attrs.id());
             return;
         }
@@ -266,24 +206,24 @@ public class GitLabNoteMessageHandler extends AbstractIntegrationMessageHandler<
         // An erased person's note is stored nowhere, so their command publishes nothing either.
         if (BaseGitLabProcessor.skipped(userService.erased(providerId, user.id()))) return;
 
-        log.debug("Review command detected: scopeId={}, mrIid={}, noteId={}", scopeId, mr.iid(), attrs.id());
+        log.debug("Review command detected: scopeId={}, mrIid={}, noteId={}", scopeId, pull.getNumber(), attrs.id());
 
         String username = user.username();
         if (username == null) {
-            log.warn("Bot command: note author has no username, projectPath={}, mrIid={}", safeProjectPath, mr.iid());
+            log.warn(
+                    "Bot command: note author has no username, projectPath={}, mrIid={}",
+                    safeProjectPath,
+                    pull.getNumber());
             return;
         }
 
         // The scope is the workspace whose connection received the note; only its own item may be reviewed.
-        var item = pullRequestRepository
-                .findByRepositoryIdAndNumber(repository.getId(), mr.iid())
-                .flatMap(pull -> pullRequestItems.find(scopeId, pull.getId()))
-                .orElse(null);
+        var item = pullRequestItems.find(scopeId, pull.getId()).orElse(null);
         if (item == null) {
             log.warn(
                     "Bot command: the workspace has no item for this merge request, projectPath={}, mrIid={}",
                     safeProjectPath,
-                    mr.iid());
+                    pull.getNumber());
             return;
         }
 
@@ -294,6 +234,6 @@ public class GitLabNoteMessageHandler extends AbstractIntegrationMessageHandler<
                 providerId,
                 user.id().longValue(),
                 attrs.id(),
-                GitLabCommentReplySink.address(mr.id(), attrs.discussionId())));
+                GitLabCommentReplySink.address(pull.getNativeId(), attrs.discussionId())));
     }
 }

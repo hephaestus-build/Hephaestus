@@ -116,7 +116,9 @@ class GitLabDiffNoteWebhookProcessorTest extends BaseUnitTest {
     void shouldAttributeTheDiffNoteToItsAuthorWhenSomeoneElseEditsIt() {
         PullRequest pullRequest = new PullRequest();
         pullRequest.setId(101L);
-        when(pullRequestRepository.findByRepositoryIdAndNumber(REPO_ID, MR_IID)).thenReturn(Optional.of(pullRequest));
+        pullRequest.setNativeId(334_047L);
+        pullRequest.setProvider(provider);
+        when(pullRequestRepository.findForUpdateByRepositoryIdAndNumber(REPO_ID, MR_IID)).thenReturn(Optional.of(pullRequest));
         threadExists();
         User author = user(300L, AUTHOR_NATIVE_ID);
         when(userRepository.findByNativeIdAndProviderId(AUTHOR_NATIVE_ID, PROVIDER_ID))
@@ -137,55 +139,24 @@ class GitLabDiffNoteWebhookProcessorTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldStoreTheMergeRequestAuthorWhenADiffNoteCreatesAMergeRequestStub() {
-        when(pullRequestRepository.findByRepositoryIdAndNumber(REPO_ID, MR_IID)).thenReturn(Optional.empty());
-        when(pullRequestRepository.save(any(PullRequest.class))).thenAnswer(invocation -> {
-            PullRequest pullRequest = invocation.getArgument(0);
-            pullRequest.setId(101L);
-            return pullRequest;
-        });
-        threadExists();
-        User commenter = user(300L, AUTHOR_NATIVE_ID);
-        when(gitLabUserService.findOrCreateUser(any(GitLabWebhookUser.class), anyLong()))
-                .thenReturn(commenter);
-        User parentAuthor = user(400L, PARENT_AUTHOR_NATIVE_ID);
-        when(userRepository.findByNativeIdAndProviderId(PARENT_AUTHOR_NATIVE_ID, PROVIDER_ID))
-                .thenReturn(Optional.of(parentAuthor));
+    void shouldRefuseADiffNoteForAnotherMergeRequestAtTheSameNumber() {
+        PullRequest other = new PullRequest();
+        other.setNativeId(334_048L);
+        other.setProvider(provider);
+        when(pullRequestRepository.findForUpdateByRepositoryIdAndNumber(REPO_ID, MR_IID)).thenReturn(Optional.of(other));
 
-        processor.processDiffNote(event(AUTHOR_NATIVE_ID, AUTHOR_NATIVE_ID, PARENT_AUTHOR_NATIVE_ID), context);
+        assertThat(processor.processDiffNote(event(AUTHOR_NATIVE_ID, AUTHOR_NATIVE_ID, null), context)).isNull();
 
-        ArgumentCaptor<PullRequest> stub = ArgumentCaptor.forClass(PullRequest.class);
-        verify(pullRequestRepository).save(stub.capture());
-        assertThat(stub.getValue().getAuthor()).isSameAs(parentAuthor);
-        assertThat(stub.getValue().getBody()).isEqualTo("This MR implements OAuth2 authentication.");
-        assertThat(handedOver().author()).isSameAs(commenter);
-    }
-
-    /** A stub stores nobody as its author when the payload names none: the commenter never stands in (#6206). */
-    @Test
-    void shouldStoreNobodyAsTheStubAuthorWhenThePayloadNamesNone() {
-        when(pullRequestRepository.findByRepositoryIdAndNumber(REPO_ID, MR_IID)).thenReturn(Optional.empty());
-        when(pullRequestRepository.save(any(PullRequest.class))).thenAnswer(invocation -> {
-            PullRequest pullRequest = invocation.getArgument(0);
-            pullRequest.setId(101L);
-            return pullRequest;
-        });
-        threadExists();
-        when(gitLabUserService.findOrCreateUser(any(GitLabWebhookUser.class), anyLong()))
-                .thenReturn(user(300L, AUTHOR_NATIVE_ID));
-
-        processor.processDiffNote(event(AUTHOR_NATIVE_ID, AUTHOR_NATIVE_ID, null), context);
-
-        ArgumentCaptor<PullRequest> stub = ArgumentCaptor.forClass(PullRequest.class);
-        verify(pullRequestRepository).save(stub.capture());
-        assertThat(stub.getValue().getAuthor()).isNull();
+        verifyNoInteractions(threadProcessor, reviewCommentProcessor, reviewReconciler);
     }
 
     @Test
     void shouldHandOverNoAuthorWhenTheDiffNoteNamesNone() {
         PullRequest pullRequest = new PullRequest();
         pullRequest.setId(101L);
-        when(pullRequestRepository.findByRepositoryIdAndNumber(REPO_ID, MR_IID)).thenReturn(Optional.of(pullRequest));
+        pullRequest.setNativeId(334_047L);
+        pullRequest.setProvider(provider);
+        when(pullRequestRepository.findForUpdateByRepositoryIdAndNumber(REPO_ID, MR_IID)).thenReturn(Optional.of(pullRequest));
         threadExists();
 
         processor.processDiffNote(event(EDITOR_NATIVE_ID, null, null), context);
@@ -203,7 +174,9 @@ class GitLabDiffNoteWebhookProcessorTest extends BaseUnitTest {
     void shouldStartTheReviewWithTheFirstNoteThatTheThreadStores() {
         PullRequest pullRequest = new PullRequest();
         pullRequest.setId(101L);
-        when(pullRequestRepository.findByRepositoryIdAndNumber(REPO_ID, MR_IID)).thenReturn(Optional.of(pullRequest));
+        pullRequest.setNativeId(334_047L);
+        pullRequest.setProvider(provider);
+        when(pullRequestRepository.findForUpdateByRepositoryIdAndNumber(REPO_ID, MR_IID)).thenReturn(Optional.of(pullRequest));
         threadExists();
         User author = user(300L, AUTHOR_NATIVE_ID);
         when(gitLabUserService.findOrCreateUser(any(GitLabWebhookUser.class), anyLong()))
@@ -226,10 +199,12 @@ class GitLabDiffNoteWebhookProcessorTest extends BaseUnitTest {
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void shouldWriteNothingForADiffNoteOfAnErasedAuthor(boolean mergeRequestStored) {
-        when(gitLabUserService.erased(PROVIDER_ID, AUTHOR_NATIVE_ID)).thenReturn(true);
+        if (mergeRequestStored) when(gitLabUserService.erased(PROVIDER_ID, AUTHOR_NATIVE_ID)).thenReturn(true);
         PullRequest pullRequest = new PullRequest();
         pullRequest.setId(101L);
-        when(pullRequestRepository.findByRepositoryIdAndNumber(REPO_ID, MR_IID))
+        pullRequest.setNativeId(334_047L);
+        pullRequest.setProvider(provider);
+        when(pullRequestRepository.findForUpdateByRepositoryIdAndNumber(REPO_ID, MR_IID))
                 .thenReturn(mergeRequestStored ? Optional.of(pullRequest) : Optional.empty());
 
         assertThat(processor.processDiffNote(
@@ -248,7 +223,9 @@ class GitLabDiffNoteWebhookProcessorTest extends BaseUnitTest {
     void shouldHandTheWriterGitLabsAuthorIdWhenTheAuthorResolvesToNobody() {
         PullRequest pullRequest = new PullRequest();
         pullRequest.setId(101L);
-        when(pullRequestRepository.findByRepositoryIdAndNumber(REPO_ID, MR_IID)).thenReturn(Optional.of(pullRequest));
+        pullRequest.setNativeId(334_047L);
+        pullRequest.setProvider(provider);
+        when(pullRequestRepository.findForUpdateByRepositoryIdAndNumber(REPO_ID, MR_IID)).thenReturn(Optional.of(pullRequest));
         threadExists();
 
         processor.processDiffNote(event(EDITOR_NATIVE_ID, AUTHOR_NATIVE_ID, null), context);
@@ -297,7 +274,7 @@ class GitLabDiffNoteWebhookProcessorTest extends BaseUnitTest {
                 "2026-02-01 10:00:00 +0100",
                 DISCUSSION_ID,
                 "DiffNote",
-                noteAuthorId);
+                noteAuthorId, 334_047L, 246765L);
         var mergeRequest = new GitLabNoteEventDTO.EmbeddedMergeRequest(
                 334_047L,
                 MR_IID,
@@ -311,7 +288,7 @@ class GitLabDiffNoteWebhookProcessorTest extends BaseUnitTest {
                 "2026-01-31 19:03:54 +0100",
                 "2026-01-31 19:03:56 +0100",
                 null,
-                parentAuthorId);
+                parentAuthorId, 246765L);
         return new GitLabNoteEventDTO(
                 "note",
                 "note",
