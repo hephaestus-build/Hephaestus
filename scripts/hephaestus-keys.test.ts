@@ -257,9 +257,11 @@ await test(
 		assert.notEqual(unreachable.status, 0);
 		assert.deepEqual(unreachable.secret, {});
 
-		const brokenOpenssl = run({ tools: { openssl: "#!/bin/sh\nexit 1\n" } });
-		assert.notEqual(brokenOpenssl.status, 0);
-		assert.deepEqual(brokenOpenssl.secret, {}, "no key with an empty value");
+		for (const openssl of ["#!/bin/sh\nexit 1\n", "#!/bin/sh\necho 3f9a\nexit 1\n"]) {
+			const broken = run({ tools: { openssl } });
+			assert.notEqual(broken.status, 0);
+			assert.deepEqual(broken.secret, {}, "no key with an empty or cut value");
+		}
 	},
 );
 
