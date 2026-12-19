@@ -11,8 +11,8 @@ import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptTokenVerifier;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.AgentConcurrentWriteAdvice;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.AgentGatewayErrorFixtures;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.AgentRunController;
-import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxGatewayConfiguration;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxGatewayConnector;
+import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxGatewayTestConfiguration;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRunArgumentResolver;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunAuthority;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
@@ -754,7 +754,7 @@ class ConversationTurnGatewayIntegrationTest extends AbstractWorkspaceIntegratio
         ServletWebSecurityAutoConfiguration.class,
         SecurityFilterAutoConfiguration.class
     })
-    @Import(SandboxGatewayConfiguration.class)
+    @Import(SandboxGatewayTestConfiguration.class)
     static class GatewayApplication implements WebMvcConfigurer {
         private final AgentRuns runs;
         private final AgentRunAuthority authority;
