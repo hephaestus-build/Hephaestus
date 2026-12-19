@@ -131,9 +131,9 @@ class SandboxGatewaySessionsTest {
         var job = UUID.randomUUID();
         byte[] result = resultTar();
         var received =
-                receiver.receiveAttempt(job, 0, "agent:test", new ByteArrayInputStream(result), contentDigest(result));
+                receiver.receiveAttempt(job, 3, "agent:test", new ByteArrayInputStream(result), contentDigest(result));
         assertThat(received.files()).containsOnlyKeys("observations.json");
-        assertThat(bound).containsExactly(job + "#0@agent:test");
+        assertThat(bound).containsExactly(job + "#3@agent:test");
         assertThat(told).hasSize(1);
     }
 
