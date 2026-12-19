@@ -119,6 +119,7 @@ Their synced work stays.
 ## GitLab instances and workspaces
 
 `config.gitlab.oauthBaseUrl` names the one GitLab instance of the install.
+The GitLab instance must be at the root of its host. The server does not start with a URL that has a path, such as `https://example.com/gitlab`.
 Hephaestus reads every GitLab project, member, and event from that instance, and it refuses a workspace on another instance.
 An instance admin can add a login provider for another GitLab instance under **Instance administration → Login providers**.
 That provider allows sign-in only, not workspaces.
