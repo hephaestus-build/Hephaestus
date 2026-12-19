@@ -56,7 +56,8 @@ public class ModelControllerAdvice {
     /** {@code declaredTier} lets the client name the tier from its own label registry. */
     @ExceptionHandler(ModelAssignmentSlotMismatchException.class)
     ProblemDetail handleBindingSlotMismatch(ModelAssignmentSlotMismatchException exception) {
-        ProblemDetail problem = refusedChoice("Model does not fill this row", exception);
+        ProblemDetail problem = AgentProblems.conflict(
+                ProblemType.MODEL_ASSIGNMENT_SLOT_MISMATCH, "Model does not fill this row", exception.getMessage());
         DataHandlingTier declaredTier = exception.declaredTier();
         if (declaredTier != null) {
             problem.setProperty("declaredTier", declaredTier);
@@ -66,13 +67,13 @@ public class ModelControllerAdvice {
 
     @ExceptionHandler(PersonalModelUnusableException.class)
     ProblemDetail handlePersonalModelUnusable(PersonalModelUnusableException exception) {
-        ProblemDetail problem = refusedChoice("Model cannot answer yet", exception);
-        problem.setProperty("problem", exception.problem());
+        ProblemDetail problem = AgentProblems.conflict(
+                ProblemType.PERSONAL_MODEL_UNUSABLE,
+                "Model cannot answer personal conversations",
+                exception.getMessage());
+        if (exception.reason() != null) problem.setProperty("reason", exception.reason());
+        if (exception.declaredTier() != null) problem.setProperty("declaredTier", exception.declaredTier());
         return problem;
-    }
-
-    private static ProblemDetail refusedChoice(String title, RuntimeException exception) {
-        return AgentProblems.conflict(ProblemType.MODEL_ASSIGNMENT_SLOT_MISMATCH, title, exception.getMessage());
     }
 
     @ExceptionHandler(LlmConnectionInUseException.class)

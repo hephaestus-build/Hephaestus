@@ -17,6 +17,7 @@ const PERSONAL: PersonalAiSettings = {
 	monthlyBudgetUsd: 200,
 	personMonthlyBudgetUsd: 5,
 	models: [{ id: 7, displayName: "Chosen model", tier: "CLOUD" }],
+	etag: '"1"',
 };
 
 function mockPage(connections: LlmConnection[] = [], models: LlmModel[] = []) {
@@ -47,6 +48,12 @@ afterEach(async () => {
 async function renderModelsRoute() {
 	queryClient = renderRouteAt("/admin/models");
 	return screen.findByRole("heading", { name: "AI models" }, ROUTE_RENDER_WAIT);
+}
+
+/** The card of the instance's other model settings has a button of the same name. */
+function saveButton() {
+	const form = screen.getByRole("form", { name: "Questions outside a workspace" });
+	return within(form).getByRole("button", { name: "Save settings" });
 }
 
 /** A connection with no models on it turns off without a confirm, so every fixture here has one. */
@@ -710,14 +717,17 @@ describe("instance AI models route", () => {
 			await user.click(within(form).getByRole("button", { name: "Save settings" }));
 		}
 
-		it("leaves a cleared budget out of the request and shows what the server saved", async () => {
+		const personBudget = () =>
+			screen.getByRole<HTMLInputElement>("textbox", { name: PERSON_BUDGET });
+
+		it("sends a cleared budget as null from the version it loaded, and keeps focus on Save", async () => {
 			const user = userEvent.setup();
 			const saves: unknown[] = [];
 			mockPage();
 			server.use(
 				http.put("*/admin/llm/personal", async ({ request }) => {
-					saves.push(await request.json());
-					return HttpResponse.json({ ...PERSONAL, personMonthlyBudgetUsd: undefined });
+					saves.push({ from: request.headers.get("If-Match"), body: await request.json() });
+					return HttpResponse.json({ ...PERSONAL, personMonthlyBudgetUsd: undefined, etag: '"2"' });
 				}),
 			);
 			await renderModelsRoute();
@@ -725,7 +735,83 @@ describe("instance AI models route", () => {
 			await clearPersonBudgetAndSave(user);
 
 			await screen.findByText("Not set up: a budget is missing.");
-			expect(saves).toStrictEqual([{ cloudModelId: 7, monthlyBudgetUsd: 200 }]);
+			expect(saves).toStrictEqual([
+				{
+					from: '"1"',
+					body: {
+						inHouseModelId: null,
+						cloudModelId: 7,
+						monthlyBudgetUsd: 200,
+						personMonthlyBudgetUsd: null,
+					},
+				},
+			]);
+			expect(document.activeElement).toBe(saveButton());
+		});
+
+		it("keeps an edit through a refetch that brings nothing new", async () => {
+			const user = userEvent.setup();
+			let reads = 0;
+			mockPage();
+			server.use(
+				http.get("*/admin/llm/personal", () => {
+					reads += 1;
+					return HttpResponse.json({
+						...PERSONAL,
+						models: [...PERSONAL.models, { id: 8, displayName: `Read ${reads}`, tier: "CLOUD" }],
+					});
+				}),
+			);
+			await renderModelsRoute();
+			await user.clear(
+				await screen.findByRole("textbox", { name: PERSON_BUDGET }, ROUTE_RENDER_WAIT),
+			);
+
+			await act(async () => queryClient?.refetchQueries());
+
+			expect(reads).toBe(2);
+			expect(personBudget().value).toBe("");
+			expect(screen.queryByText("These settings changed elsewhere")).toBeNull();
+		});
+
+		it("shows another admin's pause beside the edit, and saves over it only when asked again", async () => {
+			const user = userEvent.setup();
+			const paused = { ...PERSONAL, monthlyBudgetUsd: 0, etag: '"2"' };
+			const from: (string | null)[] = [];
+			mockPage();
+			server.use(
+				http.put(
+					"*/admin/llm/personal",
+					({ request }) => {
+						from.push(request.headers.get("If-Match"));
+						server.use(http.get("*/admin/llm/personal", () => HttpResponse.json(paused)));
+						return HttpResponse.json(
+							{ status: 412, title: "Precondition Failed" },
+							{ status: 412 },
+						);
+					},
+					{ once: true },
+				),
+				http.put("*/admin/llm/personal", ({ request }) => {
+					from.push(request.headers.get("If-Match"));
+					return HttpResponse.json({ ...paused, personMonthlyBudgetUsd: undefined, etag: '"3"' });
+				}),
+			);
+			await renderModelsRoute();
+
+			await clearPersonBudgetAndSave(user);
+
+			await screen.findByText("These settings changed elsewhere");
+			screen.getByText("Paused: a budget is 0.");
+			expect(personBudget().value).toBe("");
+			await user.click(saveButton());
+			expect(from).toStrictEqual(['"1"']);
+
+			await user.click(screen.getByRole("button", { name: "Keep editing my changes" }));
+			await user.click(saveButton());
+
+			await screen.findByText("Not set up: a budget is missing.");
+			expect(from).toStrictEqual(['"1"', '"2"']);
 		});
 
 		it("keeps a refused edit on screen and says why the server refused it", async () => {
@@ -745,9 +831,7 @@ describe("instance AI models route", () => {
 
 			await screen.findByText("This model has no complete price.");
 			expect(screen.getByRole<HTMLInputElement>("textbox", { name: PERSON_BUDGET }).value).toBe("");
-			screen.getByText(
-				"Set up only for people who allow cloud models, because no in-house model can answer.",
-			);
+			screen.getByText(/^Setup is complete only for people who allow cloud models/u);
 		});
 	});
 });

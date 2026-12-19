@@ -11,6 +11,7 @@ public class LlmModelInUseException extends RuntimeException {
     private static final long serialVersionUID = 1L;
 
     public LlmModelInUseException(Long modelId) {
-        super("You cannot delete LLM model " + modelId + " because one or more model bindings still use it.");
+        super("You cannot delete LLM model " + modelId
+                + " because a workspace still assigns it, or Questions outside a workspace still uses it.");
     }
 }

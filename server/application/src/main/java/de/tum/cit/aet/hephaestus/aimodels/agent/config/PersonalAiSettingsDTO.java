@@ -28,7 +28,10 @@ public record PersonalAiSettingsDTO(
         BigDecimal personMonthlyBudgetUsd,
 
         @NonNull @Schema(description = "The models that can be chosen, and each chosen one even when it no longer can")
-        List<ModelDTO> models) {
+        List<ModelDTO> models,
+
+        @NonNull @Schema(description = "The revision that a change must name in If-Match")
+        String etag) {
     @Schema(name = "PersonalAiModel", description = "A model of the instance, as personal conversations can use it")
     public record ModelDTO(
             @NonNull Long id,

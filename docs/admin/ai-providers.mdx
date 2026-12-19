@@ -80,18 +80,25 @@ Under **Settings** on **AI models**:
 A person can let their AI choice also cover questions that they ask outside a workspace.
 Your provider account pays for these questions, and no workspace budget is used.
 People cannot ask such a question yet. This page prepares the models and the budgets.
+Each person must also confirm in their own settings that their AI choice covers these questions.
 
 1. Open **Instance administration → AI models**, and find **Questions outside a workspace**.
 2. Select an **In-house model**, a **Cloud model**, or both. A model that cannot answer shows the reason in the list, and you cannot select it.
-3. Enter the **Monthly budget for everyone (USD)** and the **Monthly budget for each person (USD)**. There is no default.
+3. Enter the **Monthly budget for everyone (USD)** and the **Monthly budget for each person (USD)**. There is no default. A month is a calendar month in UTC.
 4. Select **Save settings**.
+
+A model can answer when all of these are true:
+
+- The model and its connection are active.
+- Its context window and its output limit are known.
+- It has all four rates, or **No metered API cost**.
 
 A person who allows only in-house models gets the in-house model.
 A person who also allows cloud models gets the cloud model, or the in-house model if no cloud model can answer.
 
 To pause these questions, set a budget to 0.
 To turn them off, clear a budget, or select **No model** in both lists.
-You cannot delete a model that is selected here.
+If another admin saves these settings while you edit them, the page shows what they saved and keeps your changes. Select **Discard my changes** or **Keep editing my changes**.
 
 ## Check that it worked
 
@@ -119,7 +126,7 @@ When a provider withdraws a model, add its replacement before you remove it.
 3. Turn off the old model.
 
 Do not change the old model's upstream ID to the new one, because past usage must keep its model.
-A model that a workspace still assigns cannot be deleted.
+A model that a workspace still assigns, or that is selected for **Questions outside a workspace**, cannot be deleted.
 
 ## Undo
 

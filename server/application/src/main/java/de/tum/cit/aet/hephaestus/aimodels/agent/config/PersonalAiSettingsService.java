@@ -6,11 +6,12 @@ import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.LlmModel;
 import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.LlmModelPrice;
 import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.LlmModelPriceRepository;
 import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.LlmModelRepository;
+import de.tum.cit.aet.hephaestus.core.EntityTagPrecondition;
 import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.core.auth.spi.LlmSettingsAudit;
-import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -42,9 +43,14 @@ public class PersonalAiSettingsService {
         return view(settings.get());
     }
 
-    /** The settings row stays locked from here on, so no dispatch grant reads new budgets with an old model. */
+    /**
+     * The settings row stays locked from the check of {@code expected} on, so a change that started from older settings
+     * never undoes a newer one, and no dispatch grant reads new budgets with an old model.
+     */
     @Transactional
-    public PersonalAiSettingsDTO update(UpdatePersonalAiSettingsRequestDTO request) {
+    public PersonalAiSettingsDTO update(
+            UpdatePersonalAiSettingsRequestDTO request, @Nullable EntityTagPrecondition expected) {
+        EntityTagPrecondition.requireExact(expected, tag(settings.lock(), chosen()));
         InstanceLlmSettings saved =
                 settings.setPersonalBudgets(request.monthlyBudgetUsd(), request.personMonthlyBudgetUsd());
         assign(DataHandlingTier.IN_HOUSE, request.inHouseModelId());
@@ -69,23 +75,18 @@ public class PersonalAiSettingsService {
             return;
         }
         if (current != null && modelId.equals(current.getModel().getId())) return;
-        LlmModel model = models.findByIdWithConnection(modelId)
-                .orElseThrow(() -> new EntityNotFoundException("LlmModel", modelId));
+        LlmModel model = models.findByIdWithConnection(modelId).orElseThrow(PersonalModelUnusableException::gone);
         DataHandlingTier declared = model.getDataHandlingTier();
-        if (declared == DataHandlingTier.UNDECLARED) throw ModelAssignmentSlotMismatchException.undeclared();
-        if (declared != tier) throw ModelAssignmentSlotMismatchException.declaredAs(declared);
+        if (declared != tier) throw PersonalModelUnusableException.declaredAs(declared);
         PersonalModelProblem problem = PersonalAdmissionPolicy.problem(PersonalAdmissionPolicy.Slot.of(
                 tier, model, prices.findByModelIdAndEffectiveToIsNull(modelId).orElse(null)));
-        if (problem != null) throw new PersonalModelUnusableException(problem);
+        if (problem != null) throw PersonalModelUnusableException.because(problem);
         if (current == null) assignments.save(new PersonalModelAssignment(tier, model, Instant.now()));
         else current.reassign(model, Instant.now());
     }
 
     private PersonalAiSettingsDTO view(InstanceLlmSettings instance) {
-        Map<DataHandlingTier, Long> chosen = assignments.findAllWithModel().stream()
-                .collect(Collectors.toMap(
-                        PersonalModelAssignment::getTier,
-                        slot -> Objects.requireNonNull(slot.getModel().getId())));
+        Map<DataHandlingTier, Long> chosen = chosen();
         List<LlmModel> offered = models.findAllWithConnection().stream()
                 .filter(model -> model.getDataHandlingTier() != DataHandlingTier.UNDECLARED
                         || chosen.containsValue(model.getId()))
@@ -108,6 +109,29 @@ public class PersonalAiSettingsService {
                                 model.getDataHandlingTier(),
                                 PersonalAdmissionPolicy.problem(PersonalAdmissionPolicy.Slot.of(
                                         model.getDataHandlingTier(), model, current.get(model.getId())))))
-                        .toList());
+                        .toList(),
+                EntityTagPrecondition.format(tag(instance, chosen)));
+    }
+
+    private Map<DataHandlingTier, Long> chosen() {
+        return assignments.findAllWithModel().stream()
+                .collect(Collectors.toMap(
+                        PersonalModelAssignment::getTier,
+                        slot -> Objects.requireNonNull(slot.getModel().getId())));
+    }
+
+    /** The four values themselves: the settings row has other settings, whose changes must not refuse this form. */
+    private static String tag(InstanceLlmSettings instance, Map<DataHandlingTier, Long> chosen) {
+        return "%s_%s_%s_%s"
+                .formatted(
+                        chosen.get(DataHandlingTier.IN_HOUSE),
+                        chosen.get(DataHandlingTier.CLOUD),
+                        plain(instance.getPersonalMonthlyBudgetUsd()),
+                        plain(instance.getPersonalAccountMonthlyBudgetUsd()));
+    }
+
+    /** Without trailing zeros, so a budget has one tag before and after the database sets its scale. */
+    private static @Nullable String plain(@Nullable BigDecimal budget) {
+        return budget == null ? null : budget.stripTrailingZeros().toPlainString();
     }
 }

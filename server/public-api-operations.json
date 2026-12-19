@@ -307,6 +307,10 @@
 		"access": "internal"
 	},
 	{
+		"operation": "GET /admin/llm/personal",
+		"access": "internal"
+	},
+	{
 		"operation": "GET /admin/llm/settings",
 		"access": "internal"
 	},
@@ -1880,6 +1884,10 @@
 	},
 	{
 		"operation": "PUT /admin/llm/models/{id}/sharing",
+		"access": "internal"
+	},
+	{
+		"operation": "PUT /admin/llm/personal",
 		"access": "internal"
 	},
 	{

@@ -605,20 +605,26 @@ function PersonalAiSettingsSection() {
 			queryClient.setQueryData(adminGetPersonalAiSettingsQueryKey(), saved);
 			toast.success("Settings saved");
 		},
-		onError: (error) =>
-			toast.error("We could not save settings", { description: problemDetailOf(error) }),
+		onError: (error) => {
+			// A newer version (412) or a model that changed (409): the form shows what is saved now, beside the edit.
+			void queryClient.invalidateQueries({ queryKey: adminGetPersonalAiSettingsQueryKey() });
+			toast.error("We could not save settings", { description: problemDetailOf(error) });
+		},
 	});
 
 	let personalState: PersonalAiSettingsState = { status: "loading" };
-	if (personalQuery.isError) {
-		personalState = { status: "error", error: personalQuery.error, ...readRetry(personalQuery) };
-	} else if (personalQuery.data) {
+	if (personalQuery.data) {
 		personalState = {
 			status: "ready",
 			settings: personalQuery.data,
 			pending: updatePersonal.isPending,
-			onSave: (body) => updatePersonal.mutate({ body }),
+			refreshFailure: personalQuery.isError
+				? { error: personalQuery.error, ...readRetry(personalQuery) }
+				: undefined,
+			onSave: (body, etag) => updatePersonal.mutate({ headers: { "If-Match": etag }, body }),
 		};
+	} else if (personalQuery.isError) {
+		personalState = { status: "error", error: personalQuery.error, ...readRetry(personalQuery) };
 	}
 
 	return <PersonalAiSettingsCard state={personalState} />;

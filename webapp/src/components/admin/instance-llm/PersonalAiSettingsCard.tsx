@@ -1,3 +1,4 @@
+import { AlertCircleIcon } from "lucide-react";
 import { type SubmitEvent, useState } from "react";
 
 import type {
@@ -8,12 +9,14 @@ import type {
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
 import { definitionFor } from "@/components/common/status-def";
 import { StatusBadge } from "@/components/common/StatusBadge";
+import { useFocusOnLeave } from "@/components/common/use-focus-on-leave";
 import {
 	DATA_HANDLING_DEFS,
 	type DataHandlingTier,
 	UNKNOWN_DATA_HANDLING_DEF,
 } from "@/components/practice-vocabulary/data-handling-defs";
 import { PERSONAL_MODEL_PROBLEM_DEFS } from "@/components/practice-vocabulary/personal-model-problem-defs";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
 	Card,
@@ -40,6 +43,7 @@ import {
 	SelectValue,
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
+import type { RefreshFailure } from "@/runtime/tanstack-query/infinite-list";
 
 export type PersonalAiSettingsState =
 	| { status: "loading" }
@@ -48,7 +52,10 @@ export type PersonalAiSettingsState =
 			status: "ready";
 			settings: PersonalAiSettings;
 			pending: boolean;
-			onSave: (body: UpdatePersonalAiSettingsRequest) => void;
+			/** Set when the latest read failed, so `settings` are the last known ones. */
+			refreshFailure?: RefreshFailure;
+			/** Replaces the settings that carry `etag`, the ones that the admin's change started from. */
+			onSave: (body: UpdatePersonalAiSettingsRequest, etag: string) => void;
 	  };
 
 export interface PersonalAiSettingsCardProps {
@@ -61,16 +68,19 @@ const NO_MODEL = "none";
 /** The server keeps budgets as NUMERIC(10,2). */
 const BUDGET_LIMIT_USD = 100_000_000;
 
-/**
- * The models and the two monthly budgets behind questions that people ask outside a workspace. The
- * form remounts on every saved answer, so it never shows a value the server did not keep.
- */
+const EVERYONE_BUDGET = "Monthly budget for everyone (USD)";
+const PERSON_BUDGET = "Monthly budget for each person (USD)";
+const HEADING_ID = "personal-ai-settings-heading";
+
+/** The models and the two monthly budgets behind questions that people ask outside a workspace. */
 export function PersonalAiSettingsCard({ state }: PersonalAiSettingsCardProps) {
 	return (
 		<Card aria-busy={state.status === "loading" || undefined}>
 			<CardHeader>
 				<CardTitle>
-					<h2>Questions outside a workspace</h2>
+					<h2 id={HEADING_ID} tabIndex={-1}>
+						Questions outside a workspace
+					</h2>
 				</CardTitle>
 				<CardDescription>
 					The instance pays for these questions, and no workspace budget is used. They need a model
@@ -95,48 +105,82 @@ export function PersonalAiSettingsCard({ state }: PersonalAiSettingsCardProps) {
 					/>
 				</CardContent>
 			)}
-			{state.status === "ready" && (
-				<PersonalAiSettingsForm key={savedKey(state.settings)} {...state} />
-			)}
+			{state.status === "ready" && <PersonalAiSettingsForm {...state} />}
 		</Card>
 	);
 }
 
-function savedKey(saved: PersonalAiSettings): string {
-	return [
-		saved.inHouseModelId,
-		saved.cloudModelId,
-		saved.monthlyBudgetUsd,
-		saved.personMonthlyBudgetUsd,
-	].join("|");
+/** The four values that a change replaces, as the form holds them. */
+type Values = Omit<PersonalAiSettings, "models" | "etag">;
+
+function valuesOf(settings: PersonalAiSettings): Values {
+	return {
+		inHouseModelId: settings.inHouseModelId,
+		cloudModelId: settings.cloudModelId,
+		monthlyBudgetUsd: settings.monthlyBudgetUsd,
+		personMonthlyBudgetUsd: settings.personMonthlyBudgetUsd,
+	};
 }
 
+function sameValues(one: Values, other: Values): boolean {
+	return (
+		one.inHouseModelId === other.inHouseModelId &&
+		one.cloudModelId === other.cloudModelId &&
+		one.monthlyBudgetUsd === other.monthlyBudgetUsd &&
+		one.personMonthlyBudgetUsd === other.personMonthlyBudgetUsd
+	);
+}
+
+/**
+ * One form for the life of the card, so focus stays on Save and an edit survives a later read. `base`
+ * is the saved state that the edit started from. Another admin's change is a conflict only when it
+ * meets an edit: an untouched form shows the new values.
+ */
 function PersonalAiSettingsForm({
-	settings: saved,
+	settings,
 	pending,
+	refreshFailure,
 	onSave,
 }: Extract<PersonalAiSettingsState, { status: "ready" }>) {
-	const [inHouseModelId, setInHouseModelId] = useState(saved.inHouseModelId);
-	const [cloudModelId, setCloudModelId] = useState(saved.cloudModelId);
-	const [monthlyBudgetUsd, setMonthlyBudgetUsd] = useState(saved.monthlyBudgetUsd);
-	const [personMonthlyBudgetUsd, setPersonMonthlyBudgetUsd] = useState(
-		saved.personMonthlyBudgetUsd,
-	);
+	const [base, setBase] = useState(settings);
+	const [draft, setDraft] = useState(() => valuesOf(settings));
+	const [sent, setSent] = useState<Values>();
+	const keepFocusOnForm = useFocusOnLeave(HEADING_ID);
+
+	const saved = valuesOf(settings);
+	const untouched = sameValues(draft, valuesOf(base));
+	// An edit made while the save ran goes on from what that save stored.
+	const ownChange = sameValues(draft, saved) || (sent !== undefined && sameValues(sent, saved));
+	const conflict = settings.etag !== base.etag && !untouched && !ownChange;
+	if (settings.etag !== base.etag && !conflict) {
+		setBase(settings);
+		setSent(undefined);
+		if (untouched) {
+			setDraft(saved);
+		}
+	}
 
 	const invalid =
-		budgetError(monthlyBudgetUsd) !== null || budgetError(personMonthlyBudgetUsd) !== null;
-	const dirty =
-		inHouseModelId !== saved.inHouseModelId ||
-		cloudModelId !== saved.cloudModelId ||
-		monthlyBudgetUsd !== saved.monthlyBudgetUsd ||
-		personMonthlyBudgetUsd !== saved.personMonthlyBudgetUsd;
+		budgetError(draft.monthlyBudgetUsd) !== null ||
+		budgetError(draft.personMonthlyBudgetUsd) !== null;
+	const canSave = !invalid && !conflict && !sameValues(draft, saved);
+	const change = (values: Partial<Values>) => setDraft((current) => ({ ...current, ...values }));
 
 	const handleSubmit = (event: SubmitEvent<HTMLFormElement>) => {
 		event.preventDefault();
-		if (invalid || !dirty || pending) {
+		if (!canSave || pending) {
 			return;
 		}
-		onSave({ inHouseModelId, cloudModelId, monthlyBudgetUsd, personMonthlyBudgetUsd });
+		setSent(draft);
+		onSave(
+			{
+				inHouseModelId: draft.inHouseModelId ?? null,
+				cloudModelId: draft.cloudModelId ?? null,
+				monthlyBudgetUsd: draft.monthlyBudgetUsd ?? null,
+				personMonthlyBudgetUsd: draft.personMonthlyBudgetUsd ?? null,
+			},
+			base.etag,
+		);
 	};
 
 	return (
@@ -147,44 +191,77 @@ function PersonalAiSettingsForm({
 			onSubmit={handleSubmit}
 		>
 			<CardContent className="flex flex-col gap-6">
-				<p className="text-sm text-muted-foreground">{savedOutcome(saved)}</p>
+				{refreshFailure !== undefined && (
+					<QueryErrorAlert title="These settings may be out of date" {...refreshFailure} />
+				)}
+				<p className="text-sm text-muted-foreground">{savedOutcome(settings)}</p>
+				{conflict && (
+					<Alert variant="warning" role="alert">
+						<AlertCircleIcon />
+						<AlertTitle>These settings changed elsewhere</AlertTitle>
+						<AlertDescription className="flex flex-col gap-2">
+							<p>Your changes are not saved. These settings are saved now:</p>
+							<SavedValues settings={settings} />
+							<div className="flex flex-wrap gap-2">
+								<Button
+									ref={keepFocusOnForm}
+									type="button"
+									variant="outline"
+									size="sm"
+									onClick={() => {
+										setBase(settings);
+										setDraft(saved);
+									}}
+								>
+									Discard my changes
+								</Button>
+								<Button
+									ref={keepFocusOnForm}
+									type="button"
+									variant="outline"
+									size="sm"
+									onClick={() => setBase(settings)}
+								>
+									Keep editing my changes
+								</Button>
+							</div>
+						</AlertDescription>
+					</Alert>
+				)}
 				<FieldGroup>
 					<ModelField
 						tier="IN_HOUSE"
 						description="Answers people who allow only in-house models."
-						models={saved.models}
+						models={settings.models}
 						savedId={saved.inHouseModelId}
-						value={inHouseModelId}
-						disabled={pending}
-						onChange={setInHouseModelId}
+						value={draft.inHouseModelId}
+						onChange={(inHouseModelId) => change({ inHouseModelId })}
 					/>
 					<ModelField
 						tier="CLOUD"
 						description="Answers people who also allow cloud models. Without it, they get the in-house model."
-						models={saved.models}
+						models={settings.models}
 						savedId={saved.cloudModelId}
-						value={cloudModelId}
-						disabled={pending}
-						onChange={setCloudModelId}
+						value={draft.cloudModelId}
+						onChange={(cloudModelId) => change({ cloudModelId })}
 					/>
 					<BudgetField
-						label="Monthly budget for everyone (USD)"
+						label={EVERYONE_BUDGET}
 						description="What all these questions together may cost in one calendar month (UTC). 0 pauses them."
-						value={monthlyBudgetUsd}
-						disabled={pending}
-						onChange={setMonthlyBudgetUsd}
+						value={draft.monthlyBudgetUsd}
+						onChange={(monthlyBudgetUsd) => change({ monthlyBudgetUsd })}
 					/>
 					<BudgetField
-						label="Monthly budget for each person (USD)"
+						label={PERSON_BUDGET}
 						description="What one person may use of that budget in one calendar month (UTC). 0 pauses them."
-						value={personMonthlyBudgetUsd}
-						disabled={pending}
-						onChange={setPersonMonthlyBudgetUsd}
+						value={draft.personMonthlyBudgetUsd}
+						onChange={(personMonthlyBudgetUsd) => change({ personMonthlyBudgetUsd })}
 					/>
 				</FieldGroup>
 			</CardContent>
 			<CardFooter className="justify-end">
-				<Button pending={pending} type="submit" disabled={invalid || !dirty || pending}>
+				{/* A saved form has nothing to save, and the reader who just pressed Save keeps the focus. */}
+				<Button pending={pending} type="submit" disabled={!canSave} focusableWhenDisabled>
 					{pending ? "Saving…" : "Save settings"}
 				</Button>
 			</CardFooter>
@@ -192,8 +269,34 @@ function PersonalAiSettingsForm({
 	);
 }
 
+/** What another admin saved, beside the edit that this admin has not saved. */
+function SavedValues({ settings }: { settings: PersonalAiSettings }) {
+	const modelName = (id: number | undefined) =>
+		settings.models.find((model) => model.id === id)?.displayName ?? "No model";
+	const rows = [
+		[modelLabel("IN_HOUSE"), modelName(settings.inHouseModelId)],
+		[modelLabel("CLOUD"), modelName(settings.cloudModelId)],
+		[EVERYONE_BUDGET, settings.monthlyBudgetUsd ?? "Not set"],
+		[PERSON_BUDGET, settings.personMonthlyBudgetUsd ?? "Not set"],
+	] as const;
+	return (
+		<dl>
+			{rows.map(([label, value]) => (
+				<div key={label} className="flex flex-wrap gap-x-2">
+					<dt>{label}:</dt>
+					<dd className="font-medium">{value}</dd>
+				</div>
+			))}
+		</dl>
+	);
+}
+
 function tierLabel(tier: AssignableTier): string {
 	return definitionFor(DATA_HANDLING_DEFS, tier, UNKNOWN_DATA_HANDLING_DEF).label;
+}
+
+function modelLabel(tier: AssignableTier): string {
+	return `${tierLabel(tier)} model`;
 }
 
 interface ModelFieldProps {
@@ -202,26 +305,17 @@ interface ModelFieldProps {
 	models: PersonalAiModel[];
 	savedId: number | undefined;
 	value: number | undefined;
-	disabled: boolean;
 	onChange: (modelId: number | undefined) => void;
 }
 
-function ModelField({
-	tier,
-	description,
-	models,
-	savedId,
-	value,
-	disabled,
-	onChange,
-}: ModelFieldProps) {
-	const label = `${tierLabel(tier)} model`;
+function ModelField({ tier, description, models, savedId, value, onChange }: ModelFieldProps) {
+	const label = modelLabel(tier);
 	const chosen = models.find((model) => model.id === value);
 	const items = [
 		{ value: NO_MODEL, label: "No model" },
-		// The saved model stays in the list when an edit in the catalog moved it to another tier.
+		// The saved and the chosen model stay in the list when an edit in the catalog moved them to another tier.
 		...models
-			.filter((model) => model.tier === tier || model.id === savedId)
+			.filter((model) => model.tier === tier || model.id === savedId || model.id === value)
 			.map((model) => ({
 				value: String(model.id),
 				label:
@@ -243,7 +337,6 @@ function ModelField({
 			<Select
 				items={items}
 				value={value === undefined ? NO_MODEL : String(value)}
-				disabled={disabled}
 				onValueChange={(next) => onChange(next === NO_MODEL ? undefined : Number(next))}
 			>
 				<SelectTrigger className="w-full @md/field-group:w-56">
@@ -294,11 +387,10 @@ interface BudgetFieldProps {
 	label: string;
 	description: string;
 	value: number | undefined;
-	disabled: boolean;
 	onChange: (valueUsd: number | undefined) => void;
 }
 
-function BudgetField({ label, description, value, disabled, onChange }: BudgetFieldProps) {
+function BudgetField({ label, description, value, onChange }: BudgetFieldProps) {
 	const error = budgetError(value);
 	return (
 		<Field orientation="responsive" invalid={error !== null}>
@@ -310,7 +402,6 @@ function BudgetField({ label, description, value, disabled, onChange }: BudgetFi
 			<NumberInput
 				step={0.01}
 				value={value ?? null}
-				disabled={disabled}
 				className="w-full @md/field-group:w-56"
 				onValueChange={(next) => onChange(next ?? undefined)}
 			>
@@ -356,7 +447,8 @@ function savedOutcome(saved: PersonalAiSettings): string {
 	if (saved.monthlyBudgetUsd === 0 || saved.personMonthlyBudgetUsd === 0) {
 		return "Paused: a budget is 0.";
 	}
-	return inHouse
-		? "Set up for everyone who allows AI."
-		: "Set up only for people who allow cloud models, because no in-house model can answer.";
+	const reach = inHouse
+		? "Setup is complete."
+		: "Setup is complete only for people who allow cloud models, because no in-house model can answer.";
+	return `${reach} People cannot ask these questions yet. Each person must also allow AI, and confirm in their settings that it may be used outside a workspace.`;
 }

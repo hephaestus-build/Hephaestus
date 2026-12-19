@@ -286,6 +286,7 @@ export const instanceHandlers = [
 	http.get("*/admin/llm/settings", () =>
 		HttpResponse.json({ allowWorkspaceConnections: true, allowedEgressHosts: "" }),
 	),
+	http.get("*/admin/llm/personal", () => HttpResponse.json({ models: [], etag: '"1"' })),
 	http.get("*/admin/llm/usage", ({ request }) =>
 		HttpResponse.json({
 			month: new URL(request.url).searchParams.get("month") ?? "2026-12",

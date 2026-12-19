@@ -85,13 +85,15 @@ public class LlmCatalogAuditAdapter implements LlmConnectionAudit, LlmModelAudit
             @Nullable Long cloudModelId,
             @Nullable BigDecimal monthlyBudgetUsd,
             @Nullable BigDecimal personMonthlyBudgetUsd) {
-        record(
-                AuthEvent.EventType.LLM_SETTINGS_CHANGED,
-                details(
-                        "personalInHouseModelId", inHouseModelId,
-                        "personalCloudModelId", cloudModelId,
-                        "personalMonthlyBudgetUsd", monthlyBudgetUsd,
-                        "personalPersonMonthlyBudgetUsd", personMonthlyBudgetUsd));
+        // In the caller's transaction, so the log never names a budget or a model that a rollback undid.
+        event(
+                        AuthEvent.EventType.LLM_SETTINGS_CHANGED,
+                        details(
+                                "personalInHouseModelId", inHouseModelId,
+                                "personalCloudModelId", cloudModelId,
+                                "personalMonthlyBudgetUsd", monthlyBudgetUsd,
+                                "personalPersonMonthlyBudgetUsd", personMonthlyBudgetUsd))
+                .recordInCurrentTransaction();
     }
 
     @Override
@@ -100,11 +102,14 @@ public class LlmCatalogAuditAdapter implements LlmConnectionAudit, LlmModelAudit
     }
 
     private void record(AuthEvent.EventType type, Map<String, Object> details) {
-        authEventLogger
+        event(type, details).record();
+    }
+
+    private AuthEventLogger.Draft event(AuthEvent.EventType type, Map<String, Object> details) {
+        return authEventLogger
                 .event(type, AuthEvent.Result.SUCCESS)
                 .actingAccount(SecurityUtils.getCurrentAccountId().orElse(null))
-                .details(JSON.writeValueAsString(details))
-                .record();
+                .details(JSON.writeValueAsString(details));
     }
 
     private static Map<String, Object> connectionDetails(Long connectionId, String slug) {

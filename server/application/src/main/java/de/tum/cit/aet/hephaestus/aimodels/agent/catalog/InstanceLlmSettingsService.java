@@ -55,10 +55,13 @@ public class InstanceLlmSettingsService {
         return saved;
     }
 
-    /**
-     * Replaces the two budgets of personal conversations; {@code null} leaves them not set up. The row stays locked for
-     * the rest of the caller's transaction, as every personal dispatch grant needs it.
-     */
+    /** The row as it is now, locked for the rest of the caller's transaction, as every personal dispatch grant needs it. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public InstanceLlmSettings lock() {
+        return lockedRow();
+    }
+
+    /** Replaces the two budgets of personal conversations; {@code null} leaves them not set up. */
     @Transactional(propagation = Propagation.MANDATORY)
     public InstanceLlmSettings setPersonalBudgets(@Nullable BigDecimal shared, @Nullable BigDecimal person) {
         InstanceLlmSettings settings = lockedRow();

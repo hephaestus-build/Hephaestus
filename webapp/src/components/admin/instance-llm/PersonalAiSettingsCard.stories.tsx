@@ -1,7 +1,9 @@
-import { expect, fn, screen, userEvent } from "storybook/test";
+import { useState } from "react";
+import { expect, fn, screen, userEvent, waitFor } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import type { PersonalAiSettings } from "@/api/types.gen";
+import { Button } from "@/components/ui/button";
 import { expectSettledVisible } from "@/stories/overlay";
 
 import { PersonalAiSettingsCard } from "./PersonalAiSettingsCard";
@@ -18,12 +20,32 @@ const configured = {
 	monthlyBudgetUsd: 200,
 	personMonthlyBudgetUsd: 5,
 	models,
+	etag: '"1"',
 } satisfies PersonalAiSettings;
+
+const NEXT_STEPS =
+	"People cannot ask these questions yet. Each person must also allow AI, and confirm in their settings that it may be used outside a workspace.";
 
 const onSave = fn();
 
 const ready = (settings: PersonalAiSettings, pending = false) =>
 	({ status: "ready", settings, pending, onSave }) as const;
+
+/** The card beside a button that saves as another admin, who pauses the questions. */
+function WithAnotherAdmin() {
+	const [settings, setSettings] = useState<PersonalAiSettings>(configured);
+	return (
+		<div className="flex flex-col gap-4">
+			<PersonalAiSettingsCard state={ready(settings)} />
+			<Button
+				variant="outline"
+				onClick={() => setSettings({ ...configured, monthlyBudgetUsd: 0, etag: '"2"' })}
+			>
+				Another admin saves
+			</Button>
+		</div>
+	);
+}
 
 const meta = preview.meta({
 	component: PersonalAiSettingsCard,
@@ -39,28 +61,26 @@ const meta = preview.meta({
 	],
 });
 
-/** Saving sends all four values, because the server replaces the settings as a whole. */
+/** Saving sends all four values and the version that they started from. */
 export const Default = meta.story({
 	play: async ({ canvas }) => {
 		const save = canvas.getByRole("button", { name: "Save settings" });
-		await expect(canvas.getByText("Set up for everyone who allows AI.")).toBeVisible();
-		await expect(save).toBeDisabled();
+		await expect(canvas.getByText(`Setup is complete. ${NEXT_STEPS}`)).toBeVisible();
+		await expect(save).toHaveAttribute("aria-disabled", "true");
 		const budget = canvas.getByRole("textbox", { name: "Monthly budget for each person (USD)" });
 		await userEvent.clear(budget);
 		await userEvent.type(budget, "7.5");
 		await userEvent.click(save);
-		await expect(onSave).toHaveBeenCalledWith({
-			inHouseModelId: 1,
-			cloudModelId: 2,
-			monthlyBudgetUsd: 200,
-			personMonthlyBudgetUsd: 7.5,
-		});
+		await expect(onSave).toHaveBeenCalledWith(
+			{ inHouseModelId: 1, cloudModelId: 2, monthlyBudgetUsd: 200, personMonthlyBudgetUsd: 7.5 },
+			configured.etag,
+		);
 	},
 });
 
 /** A fresh instance. A model that cannot answer is listed with the reason, and cannot be chosen. */
 export const NotSetUp = meta.story({
-	args: { state: ready({ models }) },
+	args: { state: ready({ models, etag: configured.etag }) },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Not set up: no model is chosen.")).toBeVisible();
 		await userEvent.click(canvas.getByRole("combobox", { name: "Cloud model" }));
@@ -74,7 +94,7 @@ export const NotSetUp = meta.story({
 
 /** No model is registered, so each list holds only "No model". */
 export const NoModels = meta.story({
-	args: { state: ready({ models: [] }) },
+	args: { state: ready({ models: [], etag: configured.etag }) },
 });
 
 export const BudgetMissing = meta.story({
@@ -96,7 +116,7 @@ export const OnlyCloudModel = meta.story({
 	play: async ({ canvas }) => {
 		await expect(
 			canvas.getByText(
-				"Set up only for people who allow cloud models, because no in-house model can answer.",
+				`Setup is complete only for people who allow cloud models, because no in-house model can answer. ${NEXT_STEPS}`,
 			),
 		).toBeVisible();
 	},
@@ -131,7 +151,78 @@ export const AmountRefused = meta.story({
 		await expect(
 			canvas.getByText("Enter an amount with at most two decimal places."),
 		).toBeVisible();
-		await expect(canvas.getByRole("button", { name: "Save settings" })).toBeDisabled();
+		await expect(canvas.getByRole("button", { name: "Save settings" })).toHaveAttribute(
+			"aria-disabled",
+			"true",
+		);
+	},
+});
+
+/** Another admin paused the questions while this admin edited a budget. Nothing is saved over the pause. */
+export const ChangedElsewhere = meta.story({
+	render: () => <WithAnotherAdmin />,
+	play: async ({ canvas }) => {
+		const person = canvas.getByRole("textbox", { name: "Monthly budget for each person (USD)" });
+		await userEvent.clear(person);
+		await userEvent.type(person, "7.5");
+		await userEvent.click(canvas.getByRole("button", { name: "Another admin saves" }));
+		const alert = await canvas.findByRole("alert");
+		await expect(alert).toHaveTextContent("These settings changed elsewhere");
+		await expect(alert).toHaveTextContent("Monthly budget for everyone (USD):0");
+		await expect(person).toHaveValue("7.5");
+		await expect(canvas.getByRole("button", { name: "Save settings" })).toHaveAttribute(
+			"aria-disabled",
+			"true",
+		);
+	},
+});
+
+/** Keeping the edit starts it from the new version: the save names that version, and the keyboard stays in the card. */
+export const ChangedElsewhereKeepEditing = meta.story({
+	...ChangedElsewhere.input,
+	play: async (context) => {
+		await ChangedElsewhere.input.play(context);
+		const { canvas } = context;
+		canvas.getByRole("button", { name: "Keep editing my changes" }).focus();
+		await userEvent.keyboard("{Enter}");
+		await waitFor(async () => expect(canvas.queryByRole("alert")).toBeNull());
+		await waitFor(async () =>
+			expect(canvas.getByRole("heading", { name: "Questions outside a workspace" })).toHaveFocus(),
+		);
+		await userEvent.click(canvas.getByRole("button", { name: "Save settings" }));
+		await expect(onSave).toHaveBeenLastCalledWith(
+			{ inHouseModelId: 1, cloudModelId: 2, monthlyBudgetUsd: 200, personMonthlyBudgetUsd: 7.5 },
+			'"2"',
+		);
+	},
+});
+
+export const ChangedElsewhereDiscard = meta.story({
+	...ChangedElsewhere.input,
+	play: async (context) => {
+		await ChangedElsewhere.input.play(context);
+		const { canvas } = context;
+		await userEvent.click(canvas.getByRole("button", { name: "Discard my changes" }));
+		await waitFor(async () => expect(canvas.queryByRole("alert")).toBeNull());
+		await expect(
+			canvas.getByRole("textbox", { name: "Monthly budget for everyone (USD)" }),
+		).toHaveValue("0");
+		await expect(
+			canvas.getByRole("textbox", { name: "Monthly budget for each person (USD)" }),
+		).toHaveValue("5");
+	},
+});
+
+/** The last read failed, so the form shows the last known settings and keeps an edit. */
+export const RefreshFailed = meta.story({
+	args: {
+		state: {
+			...ready(configured),
+			refreshFailure: { error: new TypeError("Failed to fetch"), pending: false, onRetry: fn() },
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("These settings may be out of date")).toBeVisible();
 	},
 });
 

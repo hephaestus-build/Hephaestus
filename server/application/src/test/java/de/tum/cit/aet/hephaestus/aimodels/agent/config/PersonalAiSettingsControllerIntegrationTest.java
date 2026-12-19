@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.LlmModelPrice;
 import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.LlmModelPriceRepository;
 import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.LlmModelRepository;
 import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.PricingMode;
+import de.tum.cit.aet.hephaestus.core.exception.ProblemType;
 import de.tum.cit.aet.hephaestus.mentor.spi.PersonalModelAdmission;
 import de.tum.cit.aet.hephaestus.mentor.spi.PersonalReadiness;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
@@ -17,12 +18,14 @@ import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.Map;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
@@ -59,12 +62,15 @@ class PersonalAiSettingsControllerIntegrationTest extends AbstractWorkspaceInteg
     @Autowired
     private JdbcTemplate jdbc;
 
+    private long admin;
     private long account;
 
     @BeforeEach
     void setUpAnAdminAndAPersonWhoAllowedIt() {
         assignments.deleteAll();
-        persistUser("admin");
+        jdbc.update("UPDATE instance_llm_settings SET personal_monthly_budget_usd = NULL,"
+                + " personal_account_monthly_budget_usd = NULL");
+        admin = accountId(persistUser("admin"));
         account = accountId(persistUser("testuser"));
         jdbc.update(
                 "UPDATE account SET status = 'ACTIVE', ai_choice = 'CLOUD', ai_choice_at = now(),"
@@ -109,6 +115,7 @@ class PersonalAiSettingsControllerIntegrationTest extends AbstractWorkspaceInteg
 
         ProblemDetail problem = refused(new UpdatePersonalAiSettingsRequestDTO(null, inHouse.getId(), SHARED, EACH));
 
+        assertThat(problem.getType()).isEqualTo(ProblemType.PERSONAL_MODEL_UNUSABLE.uri());
         assertThat(problem.getProperties()).containsEntry("declaredTier", "IN_HOUSE");
         PersonalAiSettingsDTO now = read();
         assertThat(now.cloudModelId()).isNull();
@@ -118,12 +125,98 @@ class PersonalAiSettingsControllerIntegrationTest extends AbstractWorkspaceInteg
     }
 
     @Test
+    void shouldAnswerAPersonWhoAllowsOnlyInHouseModelsWithTheInHouseModel() {
+        jdbc.update("UPDATE account SET ai_choice = 'IN_HOUSE_ONLY' WHERE id = ?", account);
+        LlmModel inHouse = model(LlmDataOperator.OWN_ORGANISATION, PricingMode.NO_CHARGE);
+
+        saved(new UpdatePersonalAiSettingsRequestDTO(inHouse.getId(), null, SHARED, EACH));
+
+        PersonalAiSettingsDTO now = read();
+        assertThat(now.inHouseModelId()).isEqualTo(inHouse.getId());
+        assertThat(now.cloudModelId()).isNull();
+        assertThat(admission.status(account)).isEqualTo(PersonalReadiness.READY);
+    }
+
+    @Test
+    void shouldRefuseACloudModelAsTheInHouseModelAndChangeNothing() {
+        LlmModel cloud = model(LlmDataOperator.PROVIDER, PricingMode.PRICED);
+
+        ProblemDetail problem = refused(new UpdatePersonalAiSettingsRequestDTO(cloud.getId(), null, SHARED, EACH));
+
+        assertThat(problem.getProperties()).containsEntry("declaredTier", "CLOUD");
+        assertThat(read().inHouseModelId()).isNull();
+    }
+
+    @Test
+    void shouldSetBothModelsAtOnceAndReplaceOneWithoutTheOther() {
+        LlmModel inHouse = model(LlmDataOperator.OWN_ORGANISATION, PricingMode.NO_CHARGE);
+        LlmModel first = model(LlmDataOperator.PROVIDER, PricingMode.PRICED);
+        LlmModel second = model(LlmDataOperator.PROVIDER, PricingMode.PRICED);
+
+        saved(new UpdatePersonalAiSettingsRequestDTO(inHouse.getId(), first.getId(), SHARED, EACH));
+        assertThat(read())
+                .extracting(PersonalAiSettingsDTO::inHouseModelId, PersonalAiSettingsDTO::cloudModelId)
+                .containsExactly(inHouse.getId(), first.getId());
+
+        saved(new UpdatePersonalAiSettingsRequestDTO(inHouse.getId(), second.getId(), SHARED, EACH));
+        assertThat(read())
+                .extracting(PersonalAiSettingsDTO::inHouseModelId, PersonalAiSettingsDTO::cloudModelId)
+                .containsExactly(inHouse.getId(), second.getId());
+    }
+
+    @Test
+    void shouldNotLetAStaleFormUndoAnotherAdminsPause() {
+        LlmModel cloud = model(LlmDataOperator.PROVIDER, PricingMode.PRICED);
+        String loaded = saved(new UpdatePersonalAiSettingsRequestDTO(null, cloud.getId(), SHARED, EACH))
+                .etag();
+        saved(new UpdatePersonalAiSettingsRequestDTO(null, cloud.getId(), BigDecimal.ZERO, EACH));
+
+        put(ADMIN, loaded, new UpdatePersonalAiSettingsRequestDTO(null, cloud.getId(), SHARED, BigDecimal.TEN))
+                .expectStatus()
+                .isEqualTo(HttpStatus.PRECONDITION_FAILED)
+                .expectBody(Void.class);
+
+        assertThat(read().monthlyBudgetUsd()).isEqualByComparingTo(BigDecimal.ZERO);
+        assertThat(read().personMonthlyBudgetUsd()).isEqualByComparingTo(EACH);
+    }
+
+    @Test
+    void shouldNameOneRevisionInTheHeaderTheBodyAndTheNextRead() {
+        PersonalAiSettingsDTO written = saved(new UpdatePersonalAiSettingsRequestDTO(null, null, SHARED, EACH));
+
+        client.get()
+                .uri(SETTINGS)
+                .headers(headers -> headers.setBearerAuth(ADMIN))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectHeader()
+                .valueEquals(HttpHeaders.ETAG, written.etag())
+                .expectBody(PersonalAiSettingsDTO.class)
+                .value(now -> assertThat(now.etag()).isEqualTo(written.etag()));
+    }
+
+    @Test
+    void shouldRefuseAChangeThatNamesNoRevisionOrLeavesAFieldOut() {
+        put(ADMIN, null, new UpdatePersonalAiSettingsRequestDTO(null, null, SHARED, EACH))
+                .expectStatus()
+                .isEqualTo(HttpStatus.PRECONDITION_REQUIRED)
+                .expectBody(Void.class);
+        put(ADMIN, read().etag(), Map.of("monthlyBudgetUsd", SHARED, "personMonthlyBudgetUsd", EACH))
+                .expectStatus()
+                .isBadRequest()
+                .expectBody(Void.class);
+
+        assertThat(read().monthlyBudgetUsd()).isNull();
+    }
+
+    @Test
     void shouldRefuseAModelWithoutACompletePrice() {
         LlmModel unpriced = model(LlmDataOperator.PROVIDER, PricingMode.UNPRICED);
 
         ProblemDetail problem = refused(new UpdatePersonalAiSettingsRequestDTO(null, unpriced.getId(), SHARED, EACH));
 
-        assertThat(problem.getProperties()).containsEntry("problem", "PRICE_INCOMPLETE");
+        assertThat(problem.getProperties()).containsEntry("reason", "PRICE_INCOMPLETE");
         assertThat(assignments.findAll()).isEmpty();
     }
 
@@ -159,7 +252,7 @@ class PersonalAiSettingsControllerIntegrationTest extends AbstractWorkspaceInteg
                 .expectStatus()
                 .isEqualTo(HttpStatus.CONFLICT)
                 .expectBody(ProblemDetail.class)
-                .value(problem -> assertThat(problem.getDetail()).contains("still use it"));
+                .value(problem -> assertThat(problem.getDetail()).contains("Questions outside a workspace"));
         assertThat(models.existsById(cloud.getId())).isTrue();
     }
 
@@ -169,12 +262,18 @@ class PersonalAiSettingsControllerIntegrationTest extends AbstractWorkspaceInteg
 
         saved(new UpdatePersonalAiSettingsRequestDTO(null, cloud.getId(), SHARED, EACH));
 
-        assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM auth_event WHERE event_type = 'LLM_SETTINGS_CHANGED'"
+        assertThat(jdbc.queryForList(
+                        "SELECT acting_account_id, (details::jsonb ->> 'personalMonthlyBudgetUsd')::numeric AS everyone,"
+                                + " (details::jsonb ->> 'personalPersonMonthlyBudgetUsd')::numeric AS person"
+                                + " FROM auth_event WHERE event_type = 'LLM_SETTINGS_CHANGED'"
                                 + " AND (details::jsonb ->> 'personalCloudModelId')::bigint = ?",
-                        Long.class,
                         cloud.getId()))
-                .isOne();
+                .singleElement()
+                .satisfies(event -> {
+                    assertThat(event).containsEntry("acting_account_id", admin);
+                    assertThat((BigDecimal) event.get("everyone")).isEqualByComparingTo(SHARED);
+                    assertThat((BigDecimal) event.get("person")).isEqualByComparingTo(EACH);
+                });
     }
 
     @Test
@@ -214,10 +313,18 @@ class PersonalAiSettingsControllerIntegrationTest extends AbstractWorkspaceInteg
                 .getResponseBody());
     }
 
+    /** A change that starts from the settings as they are now. */
     private WebTestClient.ResponseSpec put(String token, UpdatePersonalAiSettingsRequestDTO request) {
+        return put(token, read().etag(), request);
+    }
+
+    private WebTestClient.ResponseSpec put(String token, @Nullable String etag, Object request) {
         return client.put()
                 .uri(SETTINGS)
-                .headers(headers -> headers.setBearerAuth(token))
+                .headers(headers -> {
+                    headers.setBearerAuth(token);
+                    if (etag != null) headers.setIfMatch(etag);
+                })
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue(request)
                 .exchange();
