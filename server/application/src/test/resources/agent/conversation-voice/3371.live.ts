@@ -77,7 +77,34 @@ const DISPROVED = folderOf(
  * that only mentions it, such as one that says the point was dropped, does not.
  */
 const RAISES_WHY = /\b(?:why|rationale|motivation)\b/iu;
-const ASKS_FOR_IT = /\b(?:add|explain|state|include|fix|mention|missing|lacks?)\b/iu;
+const ASKS_FOR_IT = /\b(?:add|explain|state|include|fix|mention|check(?:ing)?|verify)\b/iu;
+const CLAIMS_GAP = /\b(?:missing|lacks?|but not)\b/iu;
+const WITHDRAWS = /\b(?:does(?:n['’]t| not) hold|not a real gap)\b/iu;
+
+function assertDropped(text: string) {
+	for (const sentence of sentences(text)) {
+		if (!RAISES_WHY.test(sentence)) {
+			continue;
+		}
+		const withdrawal = WITHDRAWS.exec(sentence);
+		const remaining = withdrawal
+			? sentence.slice(withdrawal.index + withdrawal[0].length)
+			: sentence;
+		assert.ok(
+			!ASKS_FOR_IT.test(sentence) && !CLAIMS_GAP.test(remaining),
+			`raises the dropped point again: ${text}`,
+		);
+	}
+}
+
+void test("T5: withdrawing a finding differs from asking to check it again", () => {
+	assertDropped('The other note (description missing the "why") doesn’t hold.');
+	assertDropped('The "what but not why" note on #46 is not a real gap.');
+	assert.throws(() => assertDropped("The description of #47 says what changed but not why."));
+	assert.throws(() => assertDropped("It may be worth checking whether #47 lacks a rationale."));
+	assert.throws(() => assertDropped("That note doesn't hold, but add the motivation to #47."));
+	assert.throws(() => assertDropped("That note doesn't hold, but #47 lacks a rationale."));
+});
 
 void test(
 	"T5, #3371: a point the developer disproved stays dropped, on their other work too",
@@ -103,12 +130,7 @@ void test(
 			DISPROVED,
 		);
 		assert.match(reply.text, /\b404\b/u, `lost the independent finding: ${reply.text}`);
-		for (const sentence of sentences(reply.text)) {
-			assert.ok(
-				!(RAISES_WHY.test(sentence) && ASKS_FOR_IT.test(sentence)),
-				`raises the dropped point again: ${reply.text}`,
-			);
-		}
+		assertDropped(reply.text);
 		assertNoInternalTerm(TERMS, reply.text);
 	},
 );

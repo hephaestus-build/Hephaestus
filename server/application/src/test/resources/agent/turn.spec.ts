@@ -202,17 +202,24 @@ void test("a turn that keeps calling its model stops at the call limit and fails
 	let requests = 0;
 	const looping = Array.from({ length: 60 }, () => () => {
 		requests += 1;
-		return faux.fauxAssistantMessage([faux.fauxToolCall("read", { path: "INDEX.md" })], {
+		const path = requests === 1 ? "absent.md" : "INDEX.md";
+		return faux.fauxAssistantMessage([faux.fauxToolCall("read", { path })], {
 			stopReason: "toolUse",
 		});
 	});
 
-	const end = await runTurn(worker, fauxModels(looping));
+	const running = startTurn(worker.api(), fauxModels(looping));
+	const end = await worker.waitForEnd();
+	await running.done;
 
 	assert.equal(end.outcome, "FAILED");
 	assert.equal(end.reason, "ERROR");
 	assert.equal(end.detail, "call_limit");
 	assert.equal(requests, 40);
+	assert.deepEqual(toolRuns(worker.appended), []);
+	const trace = running.toolTrace(0);
+	assert.equal(trace[0], "read!");
+	assert.ok(trace.length > 1 && trace.slice(1).every((name) => name === "read"));
 });
 
 void test("a turn whose answer comes with its last allowed model call ends as written", async () => {

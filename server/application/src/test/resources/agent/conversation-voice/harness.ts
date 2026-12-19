@@ -509,12 +509,12 @@ export async function ask(
 	} finally {
 		fixtureTools.delete(running.folder);
 	}
-	const tools = toolRuns(worker.appended);
 	if (end.detail === "call_limit") {
-		const trace = tools.map((tool) => (tool.isError ? `${tool.name}!` : tool.name));
+		const trace = running.toolTrace(context.entries.length);
 		console.log(`eval ${name} call_limit tools=${trace.join(",")}`);
 	}
 	assert.equal(end.outcome, "DONE", `the turn ended ${end.outcome}: ${end.detail ?? ""}`);
+	const tools = toolRuns(worker.appended);
 	repository?.appended?.(worker.appended);
 	const reply = replyOf(worker.appended);
 	const looked = tools.flatMap((tool) => {
