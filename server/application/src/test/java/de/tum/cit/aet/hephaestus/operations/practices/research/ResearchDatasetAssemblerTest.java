@@ -574,7 +574,7 @@ class ResearchDatasetAssemblerTest extends BaseUnitTest {
         assertThat(ReviewSubjectScope.of(new ReviewSubjectRow(review, 2, 0, 1, Set.of(PARTICIPANT)), participants))
                 .isEqualTo(ReviewSubjectScope.ATTRIBUTION_UNKNOWN);
         assertThat(ReviewSubjectScope.of(
-                        new ReviewSubjectRow(review, 2, 1, 0, Set.of(PARTICIPANT, OUTSIDER)), participants))
+                        new ReviewSubjectRow(review, 2, 0, 0, Set.of(PARTICIPANT, OUTSIDER)), participants))
                 .isEqualTo(ReviewSubjectScope.INCLUDES_NON_PARTICIPANT);
         assertThat(ReviewSubjectScope.of(new ReviewSubjectRow(review, 0, 0, 0, Set.of(PARTICIPANT)), participants))
                 .isEqualTo(ReviewSubjectScope.ASSIGNMENTS_NOT_RECORDED);
@@ -788,20 +788,27 @@ class ResearchDatasetAssemblerTest extends BaseUnitTest {
         });
     }
 
-    /** Both labels say that each developer named for the review had a grant, so the release must re-check B's. */
+    /**
+     * B is no participant and gets no key, so a withdrawal by B after the release can owe no removal. The label must
+     * therefore read the same with and without a grant of B.
+     */
     @ParameterizedTest
     @CsvSource({"0, 0, ASSIGNMENTS_NOT_RECORDED", "2, 1, ATTRIBUTION_UNKNOWN"})
-    void shouldRelyOnTheGrantOfADeveloperWhoOnlySupportsAScopeLabel(
+    void shouldLabelAReviewOfUnknownPeopleWithoutRelyingOnAnybodysGrant(
             int assignments, int unattributed, ReviewSubjectScope scope) {
-        var assembled = sharedReview(
-                Map.of(PARTICIPANT, 77_001L, SECOND, 77_003L),
-                new ReviewSubjectRow(review, assignments, unattributed, 0, Set.of(PARTICIPANT, SECOND)));
+        for (Map<Long, Long> grants :
+                List.of(Map.of(PARTICIPANT, 77_001L, SECOND, 77_003L), Map.of(PARTICIPANT, 77_001L))) {
+            var assembled = sharedReview(
+                    grants,
+                    new ReviewSubjectRow(review, assignments, unattributed, 0, Set.of(PARTICIPANT, SECOND)));
 
-        assertThat(assembled.dataset().reviews())
-                .singleElement()
-                .satisfies(r -> assertThat(r.subjectScope()).isEqualTo(scope.name()));
-        assertThat(assembled.participantKeys()).containsOnlyKeys(PARTICIPANT);
-        assertThat(assembled.labelledBy()).containsExactly(SECOND);
+            assertThat(assembled.dataset().reviews()).singleElement().satisfies(r -> {
+                assertThat(r.subjectScope()).isEqualTo(scope.name());
+                assertThat(r.usage().unavailableReason()).isEqualTo(scope.name());
+                assertThat(r.practices().getFirst().assignments()).isNull();
+            });
+            assertThat(assembled.participantKeys()).containsOnlyKeys(PARTICIPANT);
+        }
     }
 
     @Test
