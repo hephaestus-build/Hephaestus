@@ -233,6 +233,7 @@ de.tum.cit.aet.hephaestus.accounts.auth.AccountSummaryQueryService
 de.tum.cit.aet.hephaestus.accounts.auth.AuthSessionService
 de.tum.cit.aet.hephaestus.accounts.auth.PeopleRegistryService
 de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthAuditService
+de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEventPartitionMaintenance
 de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEventRepository
 de.tum.cit.aet.hephaestus.accounts.auth.clientsession.ClientHostSessions
 de.tum.cit.aet.hephaestus.accounts.auth.clientsession.ClientSessionCleanupJob
@@ -271,7 +272,6 @@ de.tum.cit.aet.hephaestus.accounts.auth.webauthn.PasskeyChallengeRepository
 de.tum.cit.aet.hephaestus.accounts.auth.webauthn.PasskeyCredentialRepository
 de.tum.cit.aet.hephaestus.accounts.auth.webauthn.PasskeyRecoveryCodeRepository
 de.tum.cit.aet.hephaestus.operations.browserfaults.BrowserFaultsController
-de.tum.cit.aet.hephaestus.platform.persistence.AuthEventPartitionMaintenance
 de.tum.cit.aet.hephaestus.platform.persistence.DatabaseSizeMonitor
 de.tum.cit.aet.hephaestus.platform.persistence.MaintenanceBarrierMonitor
 de.tum.cit.aet.hephaestus.platform.persistence.WalArchiveMonitor

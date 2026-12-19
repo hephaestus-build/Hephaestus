@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.accounts.audit.ConfigAuditRetentionJob;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditAction;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditActorKind;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntityType;
+import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEventPartitionMaintenance;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountFeature;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountFeatureRepository;
@@ -17,7 +18,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.platform.persistence.AuthEventPartitionMaintenance;
+import de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics;
 import de.tum.cit.aet.hephaestus.platform.runtime.ShedLockConfig;
 import de.tum.cit.aet.hephaestus.practices.adapter.ReviewPracticeFilterConfiguration;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
@@ -27,6 +28,8 @@ import de.tum.cit.aet.hephaestus.testconfig.TestCacheConfiguration;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Arrays;
@@ -74,6 +77,7 @@ import tools.jackson.databind.ObjectMapper;
     ConfigAuditRetentionJob.class,
     ShedLockConfig.class,
     AuthEventPartitionMaintenance.class,
+    PrivacyJobMetrics.class,
     ProductionSchemaContractIntegrationTest.JsonConfiguration.class,
 })
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
@@ -511,6 +515,11 @@ class ProductionSchemaContractIntegrationTest {
         @Bean
         ObjectMapper objectMapper() {
             return new ObjectMapper();
+        }
+
+        @Bean
+        MeterRegistry meterRegistry() {
+            return new SimpleMeterRegistry();
         }
     }
 }

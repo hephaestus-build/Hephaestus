@@ -58,6 +58,7 @@ loads, `create_parent` builds current+2 ahead with a default, an insert lands in
 ## Confirmation
 
 `ProductionSchemaContractIntegrationTest#shouldRecreateTheNewestAuthEventPartitionWhenMaintenanceRuns` fails when the in-app maintenance no longer creates partitions.
+`AuthEventPartitionMaintenanceDatabaseTest` fails when a session in UTC leaves a gap between two months, or when a skipped maintenance raises no error.
 Nothing checks that the image does not preload `pg_partman_bgw`. Review of `docker/postgres/` catches that.
 
 ## Update — 2026-09-17
@@ -92,3 +93,11 @@ The scheduling decision above stands. [Database roles](../admin/kubernetes.mdx#d
 
 The image is built from `postgres:18-trixie`, not `postgres:18-bookworm`.
 Its OpenSSL 3.5 gives PostgreSQL the hybrid post-quantum group `X25519MLKEM768`, which OpenSSL 3.0 does not have.
+
+## Update — 2026-12-23
+
+pg_partman computes the limits of a month in the time zone of the session.
+When it cannot maintain a table, it logs a warning and returns without an error.
+`maintain_auth_event_partitions()` therefore sets `Europe/Berlin`, the zone of the server and of the existing months.
+It raises an error when pg_partman did not complete the run.
+The server counts each run as the privacy job `auth_event_retention`, which `HephaestusPrivacyJobFailing` watches.

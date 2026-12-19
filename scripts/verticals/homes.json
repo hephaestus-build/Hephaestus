@@ -963,6 +963,7 @@
 		"operations.usage.UsageReleaseRepository": "reviews.adapter",
 		"operations.webvitals.WebVitalsDTOs": "platform.telemetry",
 		"operations.webvitals.WebVitalsMetrics": "platform.telemetry",
+		"platform.persistence.AuthEventPartitionMaintenance": "accounts.auth.audit",
 		"reviews.practices.adapter.PracticePurgeRepository": "practices.adapter",
 		"reviews.practices.adapter.PracticeWorkspacePurgeContributor": "practices.adapter",
 		"reviews.practices.adapter.ResearchPracticeRepository": "practices.adapter",
