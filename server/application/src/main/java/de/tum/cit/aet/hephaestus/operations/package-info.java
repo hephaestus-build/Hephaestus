@@ -6,6 +6,7 @@
             "aimodels::draft-calls",
             "aimodels::drafts",
             "mentor::conversation-support",
+            "mentor::practices-spi",
             "core",
             "core::action",
             "core::auth-audit",
