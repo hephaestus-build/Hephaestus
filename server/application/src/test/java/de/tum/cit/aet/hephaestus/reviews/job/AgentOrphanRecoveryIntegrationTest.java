@@ -90,6 +90,7 @@ import de.tum.cit.aet.hephaestus.reviews.result.ResultProofMapper;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.runtime.PiResultParser;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoundModelSlot;
+import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackProducer;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
@@ -156,6 +157,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.system.CapturedOutput;
@@ -730,6 +732,32 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
         assertThat(jdbc.queryForObject(
                         "SELECT status||'/'||stop_reason FROM review WHERE id=?", String.class, ended.getReviewId()))
                 .isEqualTo("PARTIAL/COMPOSITION_UNCONFIRMED");
+    }
+
+    /** The seal of such a producer is the review's last step, so no destination was due after it (#5551). */
+    @ParameterizedTest
+    @EnumSource(value = FeedbackProducer.class, names = "LEGACY", mode = EnumSource.Mode.EXCLUDE)
+    void shouldCompleteAReviewThatLosesItsRunAfterASealThatComposesNothing(FeedbackProducer producer) {
+        UUID jobId = runningJobOwnedBy("dead-replica-13", Instant.now().minus(Duration.ofMinutes(5)), 8);
+        Result observed = admitWithResult(jobId);
+        jdbc.update("UPDATE review_job SET feedback_producer=? WHERE id=?", producer.name(), jobId);
+        expireLeasesOf("dead-replica-13");
+        var unrecorded = meterRegistry.counter(
+                AgentMetrics.AGENT_JOB_COMPOSITION_STOPPED, "cause", "retries_exhausted", "outcome", "unrecorded");
+        double unrecordedBefore = unrecorded.count();
+
+        reaper.reap();
+        settle();
+
+        ReviewJob ended = jobRepository.findById(jobId).orElseThrow();
+        assertThat(ended.getStatus()).isEqualTo(ReviewJobStatus.COMPLETED);
+        assertThat(unrecorded.count()).isEqualTo(unrecordedBefore);
+        assertThat(practiceResultRepository.findById(observed.getId())).isPresent();
+        assertThat(jdbc.queryForObject(
+                        "SELECT status||'/'||COALESCE(stop_reason,'-') FROM review WHERE id=?",
+                        String.class,
+                        ended.getReviewId()))
+                .isEqualTo("COMPLETE/-");
     }
 
     @Test

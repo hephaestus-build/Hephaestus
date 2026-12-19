@@ -3,9 +3,12 @@ package de.tum.cit.aet.hephaestus.practices;
 import de.tum.cit.aet.hephaestus.practices.model.Practice;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
+import java.util.Collection;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.hibernate.Session;
 import org.jspecify.annotations.Nullable;
@@ -29,6 +32,13 @@ public class PracticeDrafts {
     @Transactional(readOnly = true)
     public Optional<Practice> find(long workspaceId, String slug) {
         return inSessionWithDrafts(() -> practices.findByWorkspaceIdAndSlug(workspaceId, slug));
+    }
+
+    /** The slug of each practice, active or draft, by practice ID. */
+    @Transactional(readOnly = true)
+    public Map<Long, String> slugs(long workspaceId, Collection<Long> ids) {
+        return inSessionWithDrafts(() -> practices.findByWorkspaceIdAndIdIn(workspaceId, ids)).stream()
+                .collect(Collectors.toMap(Practice::getId, Practice::getSlug));
     }
 
     /** Runs {@code work} in the caller's session with draft practices visible, and hides them again after. */

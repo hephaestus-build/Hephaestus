@@ -1579,6 +1579,28 @@ tests:
               summary: A sandbox token arrived from another address than its sandbox's, and the server took the sandbox back
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
 
+  # One failed pass at minute 5 recovers. From minute 40, one job fails in every pass.
+  - name: a review that never settles fires, a single failed settlement does not
+    interval: 1m
+    input_series:
+      - series: 'agent_review_settlement_failures_total{job="hephaestus",instance="server:9090"}'
+        values: "0x4 1x34 2+6x40"
+    alert_rule_test:
+      - eval_time: 14m
+        alertname: HephaestusReviewSettlementFailing
+        exp_alerts: []
+      - eval_time: 25m
+        alertname: HephaestusReviewSettlementFailing
+        exp_alerts: []
+      - eval_time: 60m
+        alertname: HephaestusReviewSettlementFailing
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: The server repeatedly failed to close ended reviews. Check the affected jobs.
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+
   # Server A reconciles every minute; server B stops at minute 10.
   - name: a server whose evidence reconcile stopped fires, a reconciling server does not
     interval: 1m
