@@ -13,6 +13,7 @@ import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
+import org.springframework.web.reactive.function.client.WebClientRequestException;
 
 /**
  * {@link RunModelUsage} from the ledger. Reads join the caller's transaction; {@code latestFailure} and the
@@ -37,9 +38,11 @@ class RunModelUsageAdapter implements RunModelUsage {
                 .findFirstByWorkspaceIdAndSourceTypeAndSourceIdAndSourceAttemptOrderByStartedAtDescIdDesc(
                         workspaceId, UsageSourceType.MENTOR_ATTEMPT, attemptId, attempt)
                 .map(LlmUsageEvent::getCallFailure)
-                // The ledger records this kind when our own capacity lease ended during the answer, so it does not show
-                // that the provider failed. A call that a paused connection refuses has no row.
-                .filter(failure -> !failure.kind().equals(ModelCallFailure.UPSTREAM_PAUSED))
+                // A local deadline, interruption or capacity pause can also leave a call without a status.
+                // The proxy records a failed upstream connection by the exception's simple name.
+                .filter(failure -> failure.kind().equals(ModelCallFailure.UPSTREAM_STATUS)
+                        || failure.kind().equals(ModelCallFailure.UPSTREAM_STALLED)
+                        || failure.kind().equals(WebClientRequestException.class.getSimpleName()))
                 .map(ProviderOutage::of)
                 .orElse(null);
     }

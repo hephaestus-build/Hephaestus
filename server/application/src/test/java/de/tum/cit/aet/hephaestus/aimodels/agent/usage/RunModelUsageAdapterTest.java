@@ -90,6 +90,20 @@ class RunModelUsageAdapterTest extends BaseUnitTest {
         assertThat(usage.latestMentorAttemptOutage(7L, attemptId, 1)).isNull();
     }
 
+    @Test
+    void shouldRequireEvidenceOfAnUpstreamFailureWhenThereIsNoStatus() {
+        UUID attemptId = UUID.randomUUID();
+        lastCall(attemptId, 1, new ModelCallFailure("ReactiveException", null));
+        lastCall(attemptId, 2, new ModelCallFailure("InterruptedException", null));
+        lastCall(attemptId, 3, new ModelCallFailure("WebClientRequestException", null));
+        lastCall(attemptId, 4, new ModelCallFailure(ModelCallFailure.UPSTREAM_STALLED, null));
+
+        assertThat(usage.latestMentorAttemptOutage(7L, attemptId, 1)).isNull();
+        assertThat(usage.latestMentorAttemptOutage(7L, attemptId, 2)).isNull();
+        assertThat(usage.latestMentorAttemptOutage(7L, attemptId, 3)).isEqualTo(ProviderOutage.UNREACHABLE);
+        assertThat(usage.latestMentorAttemptOutage(7L, attemptId, 4)).isEqualTo(ProviderOutage.UNREACHABLE);
+    }
+
     private void lastCall(UUID attemptId, int attempt, @Nullable ModelCallFailure failure) {
         var call = mock(LlmUsageEvent.class);
         when(call.getCallFailure()).thenReturn(failure);

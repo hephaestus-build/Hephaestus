@@ -190,23 +190,28 @@ class MentorTeamRuntimeIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * The provider failed the call of a team attempt's last claim, with a server error or with no answer in time: the
-     * request and the team's record name the provider. An empty answer with status 200 is an answer, so they do not.
+     * A provider's timeout or server error names the provider in the team's record. An empty answer and a call that
+     * our own deadline cut short give no such evidence.
      */
     @ParameterizedTest
-    @CsvSource({"ERROR, PROVIDER_UNAVAILABLE", "TIMEOUT, PROVIDER_UNAVAILABLE", "EMPTY, ATTEMPTS_EXHAUSTED"})
+    @CsvSource({
+        "ERROR, PROVIDER_UNAVAILABLE",
+        "TIMEOUT, PROVIDER_UNAVAILABLE",
+        "DEADLINE, ATTEMPTS_EXHAUSTED",
+        "EMPTY, ATTEMPTS_EXHAUSTED"
+    })
     void shouldNameTheProviderWhenItFailedTheLastClaimOfATeamReview(String failure, String reason) throws Exception {
         try (var upstream = new MockWebServer()) {
             upstream.start();
             upstream.enqueue(
                     switch (failure) {
-                        case "ERROR" ->
+                        case "ERROR", "TIMEOUT" ->
                             new MockResponse.Builder()
-                                    .code(503)
+                                    .code(failure.equals("TIMEOUT") ? 408 : 503)
                                     .addHeader("Content-Type", "application/json")
                                     .body("{}")
                                     .build();
-                        case "TIMEOUT" ->
+                        case "DEADLINE" ->
                             new MockResponse.Builder()
                                     .headersDelay(1, TimeUnit.MINUTES)
                                     .build();

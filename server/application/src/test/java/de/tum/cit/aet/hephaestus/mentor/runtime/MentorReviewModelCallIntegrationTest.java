@@ -518,7 +518,7 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
      * ends the request and names the provider, and no later run claims or calls again.
      */
     @ParameterizedTest
-    @ValueSource(ints = {503, 429})
+    @ValueSource(ints = {503, 429, 408})
     void shouldNameTheProviderWhenItFailsTheLastClaimToo(int status) {
         for (int claim = 1; claim <= MentorAttempt.MAX_CLAIMS; claim++) {
             upstream.enqueue(failure(status));
@@ -546,9 +546,9 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
         assertThat(providerEndings()).isOne();
     }
 
-    /** The provider sends nothing until the last claim's time is over: it timed out, so the ending names it. */
+    /** A wait for capacity can leave only seconds for the call. Our deadline alone says nothing about the provider. */
     @Test
-    void shouldNameTheProviderWhenItDoesNotAnswerTheLastClaimInTime() {
+    void shouldNotNameTheProviderWhenOurOwnDeadlineEndsTheLastCall() {
         spendEveryClaimButTheLast();
         upstream.enqueue(answer().newBuilder().headersDelay(1, TimeUnit.MINUTES).build());
         var last = lastClaim();
@@ -558,8 +558,8 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
 
         assertThat(control()).isOne();
         assertThat(upstream.getRequestCount()).isOne();
-        assertThat(request()).containsEntry("state", "FAILED").containsEntry("end_reason", "PROVIDER_UNAVAILABLE");
-        assertThat(providerEndings()).isOne();
+        assertThat(request()).containsEntry("state", "FAILED").containsEntry("end_reason", "ATTEMPTS_EXHAUSTED");
+        assertThat(providerEndings()).isZero();
     }
 
     /**

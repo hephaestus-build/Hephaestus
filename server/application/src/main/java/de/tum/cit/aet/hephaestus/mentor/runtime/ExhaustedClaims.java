@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.runtime;
 
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUsage;
+import de.tum.cit.aet.hephaestus.core.TransactionCallbacks;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.mentor.metrics.MentorCount;
 import de.tum.cit.aet.hephaestus.mentor.metrics.MentorCounts;
@@ -9,8 +10,6 @@ import io.micrometer.core.instrument.MeterRegistry;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
  * Why a request failed whose last claim lapsed, in the same way for a person, a work place and a team. The control pass
@@ -53,11 +52,6 @@ class ExhaustedClaims {
             case ReviewScope.WorkPlace _ -> MentorCount.PROVIDER_UNAVAILABLE_WORK_PLACE;
             case ReviewScope.Team _ -> MentorCount.PROVIDER_UNAVAILABLE_TEAM;
         };
-        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-            @Override
-            public void afterCommit() {
-                counts.increment(count);
-            }
-        });
+        TransactionCallbacks.afterCommit(() -> counts.increment(count));
     }
 }
