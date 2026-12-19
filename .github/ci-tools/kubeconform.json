@@ -1,15 +1,16 @@
 {
-	"version": "0.8.0",
-	"url": "https://github.com/yannh/kubeconform/releases/download/v0.8.0/",
+	"githubRelease": "yannh/kubeconform",
 	"assets": {
 		"linux-x64": {
-			"name": "kubeconform-linux-amd64.tar.gz",
+			"version": "v0.8.0",
 			"sha256": "9bc2bffbf71f261128533edaf912153948b7ff238f9a531ae6d34466ec287883",
+			"name": "kubeconform-linux-amd64.tar.gz",
 			"member": "kubeconform"
 		},
 		"linux-arm64": {
-			"name": "kubeconform-linux-arm64.tar.gz",
+			"version": "v0.8.0",
 			"sha256": "1f53fc8e81258197a35e8603054162a5af1de8c5af13746c71ab680d9534ed87",
+			"name": "kubeconform-linux-arm64.tar.gz",
 			"member": "kubeconform"
 		}
 	}
