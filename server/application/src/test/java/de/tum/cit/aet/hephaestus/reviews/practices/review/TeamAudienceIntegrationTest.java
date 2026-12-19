@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.mentor.practices.feedback.Feedback;
 import de.tum.cit.aet.hephaestus.mentor.practices.feedback.FeedbackBasis;
 import de.tum.cit.aet.hephaestus.mentor.practices.feedback.FeedbackBasisRepository;
 import de.tum.cit.aet.hephaestus.mentor.practices.feedback.FeedbackRepository;
+import de.tum.cit.aet.hephaestus.mentor.practices.feedback.TeamFeedbackAudience;
 import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.reviews.practices.model.Result;
@@ -77,6 +78,7 @@ class TeamAudienceIntegrationTest extends BaseIntegrationTest {
     private UUID operationalFeedback;
     private UUID teamFeedback;
     private UUID restsOnTeam;
+    private UUID ofTeamReview;
 
     @BeforeEach
     void setUp() {
@@ -94,9 +96,13 @@ class TeamAudienceIntegrationTest extends BaseIntegrationTest {
         olderFeedback = feedbackOn(older.getReviewId(), older);
         operationalFeedback = feedbackOn(operational.getReviewId(), operational);
         teamFeedback = feedbackOn(ofTeam.getReviewId(), ofTeam);
-        // The fragments' team filter, behind the basis trigger: feedback of another review resting on a team result.
+        // The fragments' team filter, behind the basis trigger: feedback of another review resting on a team result,
+        // and
+        // feedback of a team review resting on another result.
         restsOnTeam = feedbackRow(operational.getReviewId(), ofTeam);
         rows.basisAcrossTheBoundary(restsOnTeam, ofTeam, 0);
+        ofTeamReview = feedbackRow(ofTeam.getReviewId(), older);
+        rows.basisAcrossTheBoundary(ofTeamReview, older, 0);
     }
 
     @Test
@@ -157,14 +163,14 @@ class TeamAudienceIntegrationTest extends BaseIntegrationTest {
             query.select(row.<UUID>get("id"))
                     .where(
                             cb.equal(row.get("workspaceId"), ws),
-                            TeamAudience.feedbackShown().toPredicate(row, query, cb));
+                            TeamFeedbackAudience.feedbackShown().toPredicate(row, query, cb));
             return em.createQuery(query).getResultList();
         });
 
         for (var shown : List.of(sql, Objects.requireNonNull(jpql), Objects.requireNonNull(criteria))) {
             assertThat(shown)
                     .containsExactlyInAnyOrder(olderFeedback, operationalFeedback)
-                    .doesNotContain(teamFeedback, restsOnTeam);
+                    .doesNotContain(teamFeedback, restsOnTeam, ofTeamReview);
         }
     }
 
