@@ -18,6 +18,7 @@ import type {
 import { buildFeedbackModeFixture } from "@/components/admin/practices/practice-feedback-mode/fixtures";
 import {
 	adaAccount,
+	reviewBatch,
 	reviewSchedule,
 	reviewSettings,
 } from "@/components/admin/practices/review/fixtures";
@@ -281,6 +282,42 @@ describe("review route", () => {
 
 		screen.getByText("2 practices: 1 set to off and 1 set to automatic. 1 practice set by hand.");
 		expect(screen.queryByText("States the motivation")).toBeNull();
+	});
+
+	it("retries a lost estimate with the original dates and key and starts a fresh estimate after success", async () => {
+		const sent: { key: string | null; body: string }[] = [];
+		const path = "*/workspaces/:workspaceSlug/practices/review-batches";
+		const record = async (request: Request) => {
+			sent.push({ key: request.headers.get("Idempotency-Key"), body: await request.text() });
+		};
+		stubWorkspace([
+			http.post(
+				path,
+				async ({ request }) => {
+					await record(request);
+					return HttpResponse.json({ status: 503 }, { status: 503 });
+				},
+				{ once: true },
+			),
+			http.post(path, async ({ request }) => {
+				await record(request);
+				return HttpResponse.json(reviewBatch(), { status: 201 });
+			}),
+		]);
+		renderRouteAt("/w/acme/admin/practices/review?section=past-work");
+		const estimate = await screen.findByRole(
+			"button",
+			{ name: "Estimate this review" },
+			ROUTE_RENDER_WAIT,
+		);
+		for (const count of [1, 2, 3]) {
+			await waitFor(() => expect(estimate.hasAttribute("disabled")).toBe(false), ROUTE_RENDER_WAIT);
+			await userEvent.click(estimate);
+			await waitFor(() => expect(sent).toHaveLength(count), ROUTE_RENDER_WAIT);
+		}
+		expect(sent[0]?.key).toMatch(/^[a-f0-9-]{36}$/u);
+		expect(sent[1]).toStrictEqual(sent[0]);
+		expect(sent[2]?.key).not.toBe(sent[0]?.key);
 	});
 
 	// Unmounted section elements run no hooks; a closed section must not fetch its data.

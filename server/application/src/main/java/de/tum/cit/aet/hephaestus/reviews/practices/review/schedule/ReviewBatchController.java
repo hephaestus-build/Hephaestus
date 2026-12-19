@@ -50,12 +50,20 @@ public class ReviewBatchController {
     }
 
     @PostMapping
-    @Operation(operationId = "createReviewBatch", summary = "Create a review batch")
+    @Operation(
+            operationId = "createReviewBatch",
+            summary = "Create a review batch",
+            description =
+                    "Send a new UUID in Idempotency-Key for each estimate. Retry with the same key and input to receive the original estimate.")
+    @ApiResponse(responseCode = "409", description = "The estimate for this key is still in progress")
+    @ApiResponse(responseCode = "422", description = "The key belongs to another request")
     @ApiResponse(responseCode = "201", description = "Created")
     @Audited(ledger = AuditLedger.CONFIG_AUDIT, type = "REVIEW_BATCH")
     public ResponseEntity<ReviewBatchDTO> create(
-            WorkspaceContext ws, @Valid @RequestBody CreateReviewBatchRequestDTO input) {
-        return ResponseEntity.status(201).body(batches.create(ws, input));
+            WorkspaceContext ws,
+            @RequestHeader("Idempotency-Key") UUID key,
+            @Valid @RequestBody CreateReviewBatchRequestDTO input) {
+        return ResponseEntity.status(201).body(batches.create(ws, key, input));
     }
 
     @PatchMapping("/{batchId}/status")
