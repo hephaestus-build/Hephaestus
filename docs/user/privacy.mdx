@@ -17,7 +17,7 @@ If the notice or the contact is missing, ask the organization that runs your ins
 | Your data | Other members | Workspace admins | Instance admins | Anyone |
 | --- | --- | --- | --- | --- |
 | Practice profile and its feedback | No | That feedback exists and its delivery state, not its text and not whom it is about | How much feedback was delivered, in review summaries. The feedback view needs their own admin or owner role in the workspace, the same as workspace admins | No |
-| Practice observations | Only inside unnamed counts | With no name, but each result still shows the work it is about | Only with their own admin or owner role in the workspace, the same as workspace admins | No |
+| Practice observations | Team findings for current team members, otherwise only unnamed counts | The Observations and Problems tabs show operational reviews and reviews of teams the admin belongs to | Only with their own admin or owner role in the workspace, the same as workspace admins | No |
 | Your answers to feedback | No | No, a **Disagree** included | In a workspace that they open as an admin, the same as workspace admins. If you allow research use, a research dataset also holds your other answers and your ratings, but never a **Disagree**. | No |
 | Your conversation with Hephaestus | No | No | Only a question and its answers that you share with one of them, until the share ends | No |
 | Security events, such as your sign-ins, with IP address and browser | No | No | Yes, and they can export them | No |
@@ -31,8 +31,11 @@ If the notice or the contact is missing, ask the organization that runs your ins
   It does not show a count of 1 to 4 developers.
   A bar with such a part shows only its total.
   Members can still sometimes tell how your work went. [Small counts](./practices-across-the-workspace.mdx#small-counts) says when.
-- **Workspace admins** see practice results, problems and the delivery status of feedback on practice pages without names.
-  They cannot filter them by person.
+- **Workspace admins** see observations and problems from operational reviews, such as scans and trials.
+  The **Observations** and **Problems** tabs leave out personal reviews, even for workspace owners.
+  Admins see team findings only while they belong to the team.
+  They also see the delivery status of feedback on practice pages without names.
+  They cannot filter by person.
   Practice reviews leave out feedback for your conversations, including whether and when you received it.
   Each result still shows the work it is about, and GitHub or GitLab shows who wrote that work.
   Feedback on the work names you, as the work itself does.

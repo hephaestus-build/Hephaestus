@@ -79,9 +79,9 @@ class ReviewResultListVisibilityIntegrationTest extends BaseIntegrationTest {
         long ws = scenario.workspace().getId();
         long account = Objects.requireNonNull(scenario.account().getId());
         var at = Instant.parse("2026-01-01T00:00:00Z");
-        var visible = data.result(scenario, ResultOutcome.NOT_MET, at);
-        var hidden = data.result(data.onOtherWork(scenario), ResultOutcome.NOT_MET, at.plusSeconds(1));
-        var foreign = data.result(data.scenario(), ResultOutcome.NOT_MET, at);
+        var visible = data.operationalResult(scenario, ResultOutcome.NOT_MET, at);
+        var hidden = data.operationalResult(data.onOtherWork(scenario), ResultOutcome.NOT_MET, at.plusSeconds(1));
+        var foreign = data.operationalResult(data.scenario(), ResultOutcome.NOT_MET, at);
         data.mark(foreign, ResultMarkKind.ACCEPTED, Objects.requireNonNull(foreign.getDeveloperId()));
         var retired = data.mark(visible, ResultMarkKind.INCORRECT, account);
         marks.remove(ws, visible.getId(), retired.getId(), account, "Corrected the review decision");
@@ -143,7 +143,9 @@ class ReviewResultListVisibilityIntegrationTest extends BaseIntegrationTest {
         long ws = scenario.workspace().getId();
         var at = Instant.parse("2026-01-01T00:00:00Z");
         for (int index = 0; index < 2; index++) {
-            feedback(data.result(data.onOtherWork(scenario), ResultOutcome.NOT_MET, at.plusSeconds(index)), false);
+            feedback(
+                    data.operationalResult(data.onOtherWork(scenario), ResultOutcome.NOT_MET, at.plusSeconds(index)),
+                    false);
         }
         when(evidenceAuthorization.permitsAll(eq(ws), anyCollection(), eq(SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW)))
                 .thenAnswer(invocation -> {
@@ -155,7 +157,7 @@ class ReviewResultListVisibilityIntegrationTest extends BaseIntegrationTest {
         for (int index = 2; index < 8; index++) {
             var work = data.onOtherWork(scenario);
             var developer = data.member(ws);
-            var result = data.result(
+            var result = data.operationalResult(
                     new ReviewIntegrationData.Scenario(work.workspace(), developer, work.practice(), work.item()),
                     ResultOutcome.NOT_MET,
                     at.plusSeconds(index));
@@ -184,7 +186,7 @@ class ReviewResultListVisibilityIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldReturnEachFeedbackStateCountInItsWireField() {
         var scenario = data.scenario();
-        var result = data.result(scenario, ResultOutcome.NOT_MET, Instant.parse("2026-01-01T00:00:00Z"));
+        var result = data.operationalResult(scenario, ResultOutcome.NOT_MET, Instant.parse("2026-01-01T00:00:00Z"));
         long ws = scenario.workspace().getId();
         when(evidenceAuthorization.permitsAll(eq(ws), anyCollection(), eq(SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW)))
                 .thenReturn(Set.of());

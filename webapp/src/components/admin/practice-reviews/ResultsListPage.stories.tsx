@@ -351,15 +351,13 @@ export const Loading = meta.story({
 	},
 });
 
-// An empty review history needs different wording from filters that matched no results.
-export const NoResultsYet = meta.story({
+// An empty staff list says nothing about whether a personal review recorded an observation.
+export const NoResultsListed = meta.story({
 	parameters: { chromatic: { viewports: [1440] } },
 	args: { results: pool([]) },
 	play: async ({ canvas }) => {
-		await canvas.findByText("No observations yet");
-		await expect(
-			canvas.getByText("Observations appear after a practice review completes."),
-		).toBeVisible();
+		await canvas.findByText("No observations listed");
+		await expect(canvas.getByText(/Personal reviews stay off this list/u)).toBeVisible();
 	},
 });
 

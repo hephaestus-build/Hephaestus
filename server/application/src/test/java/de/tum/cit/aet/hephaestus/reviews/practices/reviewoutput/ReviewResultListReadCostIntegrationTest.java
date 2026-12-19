@@ -64,12 +64,12 @@ class ReviewResultListReadCostIntegrationTest extends BaseIntegrationTest {
                 account.toString(), new String[0], "result-read-cost-token"));
         var at = Instant.parse("2026-01-01T00:00:00Z");
         var ids = new ArrayList<UUID>();
-        var first = data.result(scenario, ResultOutcome.NOT_MET, at);
+        var first = data.operationalResult(scenario, ResultOutcome.NOT_MET, at);
         ids.add(first.getId());
         var accepted = data.mark(first, ResultMarkKind.ACCEPTED, account);
-        ids.add(data.result(data.onOtherWork(scenario), ResultOutcome.NOT_MET, at.plusSeconds(1))
+        ids.add(data.operationalResult(data.onOtherWork(scenario), ResultOutcome.NOT_MET, at.plusSeconds(1))
                 .getId());
-        var foreign = data.result(data.scenario(), ResultOutcome.NOT_MET, at);
+        var foreign = data.operationalResult(data.scenario(), ResultOutcome.NOT_MET, at);
 
         var small = reads.measure(() -> results.list(
                 scenario.workspace().getId(), ResultQueryFilter.ALL, ResultSort.NEWEST, PageRequest.of(0, 32)));
@@ -85,7 +85,7 @@ class ReviewResultListReadCostIntegrationTest extends BaseIntegrationTest {
                         .acceptedAt())
                 .isEqualTo(accepted.getCreatedAt());
         for (int index = 2; index < 8; index++) {
-            ids.add(data.result(otherDeveloperWork(scenario), ResultOutcome.NOT_MET, at.plusSeconds(index))
+            ids.add(data.operationalResult(otherDeveloperWork(scenario), ResultOutcome.NOT_MET, at.plusSeconds(index))
                     .getId());
         }
 
@@ -112,9 +112,9 @@ class ReviewResultListReadCostIntegrationTest extends BaseIntegrationTest {
         var scenario = data.scenario();
         var at = Instant.parse("2026-01-01T00:00:00Z");
         for (int index = 0; index < 2; index++) {
-            data.result(data.onOtherWork(scenario), ResultOutcome.NOT_MET, at.plusSeconds(index));
+            data.operationalResult(data.onOtherWork(scenario), ResultOutcome.NOT_MET, at.plusSeconds(index));
         }
-        var foreign = data.result(data.scenario(), ResultOutcome.NOT_MET, at);
+        var foreign = data.operationalResult(data.scenario(), ResultOutcome.NOT_MET, at);
         var path = "/workspaces/" + scenario.workspace().getWorkspaceSlug() + "/practices/reviews/results?size=32";
         var small = requests.measure(
                 http,
@@ -128,7 +128,7 @@ class ReviewResultListReadCostIntegrationTest extends BaseIntegrationTest {
                         .jsonPath("$.content.length()")
                         .isEqualTo(2));
         for (int index = 2; index < 8; index++) {
-            data.result(otherDeveloperWork(scenario), ResultOutcome.NOT_MET, at.plusSeconds(index));
+            data.operationalResult(otherDeveloperWork(scenario), ResultOutcome.NOT_MET, at.plusSeconds(index));
         }
 
         var larger = requests.measure(
@@ -165,10 +165,10 @@ class ReviewResultListReadCostIntegrationTest extends BaseIntegrationTest {
         SecurityContextHolder.setContext(MockSecurityContextUtils.createSecurityContext(
                 account.toString(), new String[0], "problem-read-cost-token"));
         var at = Instant.parse("2026-01-01T00:00:00Z");
-        var first = data.result(scenario, ResultOutcome.NOT_MET, at);
+        var first = data.operationalResult(scenario, ResultOutcome.NOT_MET, at);
         var accepted = data.mark(first, ResultMarkKind.ACCEPTED, account);
-        data.result(data.onOtherWork(scenario), ResultOutcome.NOT_MET, at.plusSeconds(1));
-        data.result(data.scenario(), ResultOutcome.NOT_MET, at);
+        data.operationalResult(data.onOtherWork(scenario), ResultOutcome.NOT_MET, at.plusSeconds(1));
+        data.operationalResult(data.scenario(), ResultOutcome.NOT_MET, at);
         var every = new ProblemQueryFilter(null, null, null, false, ReviewListSort.NEWEST);
 
         var small = reads.measure(() -> results.listProblems(
@@ -179,7 +179,7 @@ class ReviewResultListReadCostIntegrationTest extends BaseIntegrationTest {
                 .singleElement()
                 .satisfies(row -> assertThat(row.acceptedAt()).isEqualTo(accepted.getCreatedAt()));
         for (int index = 2; index < 8; index++) {
-            data.result(otherDeveloperWork(scenario), ResultOutcome.NOT_MET, at.plusSeconds(index));
+            data.operationalResult(otherDeveloperWork(scenario), ResultOutcome.NOT_MET, at.plusSeconds(index));
         }
 
         var larger = reads.measure(() -> results.listProblems(

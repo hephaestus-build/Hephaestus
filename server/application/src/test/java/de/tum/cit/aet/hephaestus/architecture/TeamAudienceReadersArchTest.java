@@ -124,8 +124,8 @@ class TeamAudienceReadersArchTest extends HephaestusArchitectureTest {
     // Normalized as the annotation SQL is: its string literals are blanked, so 'TEAM' reads as ''. That is why
     // TeamAudience.REVIEW is not here: blanked, it would accept a filter on any audience. The others carry the alias
     // team_audience_review, which nothing else uses, and name the alias of the row they guard: r or f.
-    private static final List<String> RESULT_FRAGMENTS =
-            normalized(TeamAudience.RESULT, TeamAudience.RESULT_READABLE, TeamAudience.JPQL_RESULT);
+    private static final List<String> RESULT_FRAGMENTS = normalized(
+            TeamAudience.RESULT, TeamAudience.RESULT_READABLE, TeamAudience.STAFF_RESULT, TeamAudience.JPQL_RESULT);
     private static final List<String> FEEDBACK_FRAGMENTS =
             normalized(TeamAudience.FEEDBACK, TeamAudience.FEEDBACK_READABLE, TeamAudience.JPQL_FEEDBACK);
 

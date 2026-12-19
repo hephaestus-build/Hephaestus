@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.reviews.practices.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.practices.result.ProblemRepository;
 import de.tum.cit.aet.hephaestus.reviews.practices.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.practices.review.ProductItemQuery;
+import de.tum.cit.aet.hephaestus.reviews.practices.review.TeamReviewRows;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.BoundModelSlot;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.FrozenModel;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ResultOutcome;
@@ -35,6 +36,7 @@ import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.practices.spi.FeedbackDestination;
+import de.tum.cit.aet.hephaestus.workspaces.practices.spi.ReviewAudience;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
@@ -46,6 +48,7 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -219,6 +222,10 @@ public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceI
 
     protected Result negativeResult() {
         return result(ResultOutcome.NOT_MET, null, null);
+    }
+
+    protected void allowStaffMarks(Result result) {
+        new TeamReviewRows(JdbcClient.create(jdbc)).audience(result.getReviewId(), ReviewAudience.OPERATIONAL, null);
     }
 
     protected Result resultWithStateFilter(String dimension, String value) {

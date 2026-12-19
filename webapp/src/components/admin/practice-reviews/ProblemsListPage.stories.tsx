@@ -104,7 +104,8 @@ export const LoadingMore = meta.story({
 export const Empty = meta.story({
 	args: { problems: loadedList([]) },
 	play: async ({ canvas }) => {
-		await canvas.findByText("No problems yet");
+		await canvas.findByText("No problems listed");
+		await expect(canvas.getByText(/Personal reviews stay off this list/u)).toBeVisible();
 	},
 });
 
