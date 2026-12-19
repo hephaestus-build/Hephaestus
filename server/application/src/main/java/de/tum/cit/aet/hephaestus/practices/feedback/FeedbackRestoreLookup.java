@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.practices.feedback;
 
+import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.core.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.core.action.DeliveryMarkers;
-import de.tum.cit.aet.hephaestus.core.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;

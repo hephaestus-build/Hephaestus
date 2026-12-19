@@ -1,9 +1,9 @@
 # debt: shrink-only
 # Mapped entities without a detected constructor, factory call or SQL insert. Remove a line when a writer lands.
 de.tum.cit.aet.hephaestus.agent.config.PersonalModelAssignment | The personal model lookup needs the tier mapping even when no assignment exists.
-de.tum.cit.aet.hephaestus.core.auth.domain.AccountFeature | The account flags map existing opt-ins that replaced realm roles.
+de.tum.cit.aet.hephaestus.accounts.core.auth.domain.AccountFeature | The account flags map existing opt-ins that replaced realm roles.
 de.tum.cit.aet.hephaestus.core.privacy.PrivacyJournalBackupHorizonRow | The backup job supplies the recovery horizon outside the application.
-de.tum.cit.aet.hephaestus.core.release.ReleaseStart | Older servers still record starts in this table after a downgrade.
+de.tum.cit.aet.hephaestus.operations.core.release.ReleaseStart | Older servers still record starts in this table after a downgrade.
 de.tum.cit.aet.hephaestus.mentor.contact.MentorContactSettings | Contact policy falls back to defaults for accounts without saved settings.
 de.tum.cit.aet.hephaestus.practices.growth.GrowthPoint | The growth history maps one outcome per practice and work item. No writer was detected.
 de.tum.cit.aet.hephaestus.project.ProjectTeamPlacement | The placement mapping tracks pending team assignments. No writer was detected.

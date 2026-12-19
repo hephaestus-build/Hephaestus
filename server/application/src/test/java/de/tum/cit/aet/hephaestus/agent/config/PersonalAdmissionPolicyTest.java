@@ -2,12 +2,12 @@ package de.tum.cit.aet.hephaestus.agent.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.AiChoice;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.CommittedConsentQuery.Consent;
 import de.tum.cit.aet.hephaestus.agent.catalog.LlmModelPrice;
 import de.tum.cit.aet.hephaestus.agent.catalog.ModelLimits;
 import de.tum.cit.aet.hephaestus.agent.catalog.PricingMode;
-import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
-import de.tum.cit.aet.hephaestus.core.auth.domain.AiChoice;
-import de.tum.cit.aet.hephaestus.core.auth.spi.CommittedConsentQuery.Consent;
 import de.tum.cit.aet.hephaestus.mentor.spi.PersonalAdmission;
 import de.tum.cit.aet.hephaestus.mentor.spi.PersonalReadiness;
 import de.tum.cit.aet.hephaestus.mentor.spi.PersonalResultAuthority;

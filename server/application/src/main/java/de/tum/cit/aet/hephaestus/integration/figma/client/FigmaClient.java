@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.integration.figma.client;
 
+import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.PinnedOAuthApp;
 import de.tum.cit.aet.hephaestus.core.WebClientConnectors;
-import de.tum.cit.aet.hephaestus.core.auth.spi.PinnedOAuthApp;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ProviderReply;
 import java.net.URI;

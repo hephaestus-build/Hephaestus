@@ -17,8 +17,8 @@ import com.tngtech.archunit.lang.ArchCondition;
 import com.tngtech.archunit.lang.ArchRule;
 import com.tngtech.archunit.lang.ConditionEvents;
 import com.tngtech.archunit.lang.SimpleConditionEvent;
-import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
-import de.tum.cit.aet.hephaestus.core.auth.spi.PeopleRegistry;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.PeopleRegistry;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionRepository;
@@ -55,7 +55,7 @@ class ProviderSyncLockOrderArchitectureTest extends HephaestusArchitectureTest {
 
     private static final Set<String> ADMITS_A_HUMAN = Set.of("ensureHuman", "claim");
 
-    private static final String IDENTITY_KEY_LOCK = "de.tum.cit.aet.hephaestus.core.auth.IdentityKeyLock";
+    private static final String IDENTITY_KEY_LOCK = "de.tum.cit.aet.hephaestus.accounts.core.auth.IdentityKeyLock";
 
     private static final Set<String> HOLDS_KEYS = Set.of("holdBeforeEnsuring", "ensureHuman", "claim");
 

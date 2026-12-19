@@ -111,7 +111,9 @@ It references a plain id column with no JPA association, so name it `sfk_<table>
 A reference against the edge is a plain id with no foreign key.
 The higher module then writes both rows in one transaction through the lower module's port.
 `ForeignKeyDirectionDatabaseTest` fails on a table without an owner, and on a foreign key against an edge.
-Main's earlier foreign keys against an edge are listed in `legacy-foreign-keys.txt`. A key that touches a mentoring module has no exception ([System design § Mentoring modules](./system-design#mentoring-modules)).
+Main's earlier foreign keys against an edge are listed in `legacy-foreign-keys.txt`.
+Keys that first crossed a boundary when Accounts and Operations split out are listed in `split-foreign-keys.txt`.
+A key that touches a mentoring module has no exception ([System design § Mentoring modules](./system-design#mentoring-modules)).
 
 ## Personal-data map
 

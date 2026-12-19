@@ -1,0 +1,13 @@
+# debt: shrink-only
+# The accounts split exposed these foreign keys within core.
+# Each reason names both tables before the Accounts move. Remove the entry when the key goes away.
+sfk_account_public_activity_hidden_by_default_account: account_public_activity_hidden_by_default (core) -> account (accounts) | account_public_activity_hidden_by_default referenced account within core before the Accounts move.
+sfk_agent_action_subject_account: agent_action (core) -> account (accounts) | agent_action referenced account within core before the Accounts move.
+sfk_auth_event_account_id: auth_event (core) -> account (accounts) | auth_event referenced account within core before the Accounts move.
+sfk_auth_event_acting_account_id: auth_event (core) -> account (accounts) | auth_event referenced account within core before the Accounts move.
+sfk_auth_event_identity: auth_event (core) -> identity (accounts) | auth_event referenced identity within core before the Accounts move.
+sfk_auth_event_viewed_account: auth_event (core) -> account (accounts) | auth_event referenced account within core before the Accounts move.
+sfk_config_audit_event_acting_account_id: config_audit_event (core) -> account (accounts) | config_audit_event referenced account within core before the Accounts move.
+sfk_config_audit_event_actor_account_id: config_audit_event (core) -> account (accounts) | config_audit_event referenced account within core before the Accounts move.
+sfk_config_audit_event_mcp_client_grant: config_audit_event (core) -> mcp_client_grant (accounts) | config_audit_event referenced mcp_client_grant within core before the Accounts move.
+sfk_person_data_request_administrator: person_data_request (core) -> account (accounts) | person_data_request referenced account within core before the Accounts move.

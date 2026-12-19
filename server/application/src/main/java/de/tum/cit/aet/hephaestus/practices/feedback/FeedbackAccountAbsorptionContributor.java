@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.practices.feedback;
 
-import de.tum.cit.aet.hephaestus.core.auth.spi.AccountAbsorptionContributor;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.AccountAbsorptionContributor;
 import lombok.RequiredArgsConstructor;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;

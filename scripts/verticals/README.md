@@ -83,6 +83,8 @@ If the setting is missing or ambiguous, the inventory checks those listeners as 
    For a committed move, append the exact pre-move commit to the proof command.
    Keep the proof output with the review. Read every printed difference.
 3. Compile the server and run the applicable architecture and behavior tests in the normal verification environment.
+   Regenerate the ERD with `vp run db:generate-erd-docs`, and run the server's `databaseTest` task.
+   A draft pull request runs neither. A split can expose foreign keys that stayed within one module.
    Check the dependencies that still cross owners. Keep module policy and behavior changes separate from the mechanical move.
 
 The runner copies production and test sources into one temporary Maven project.

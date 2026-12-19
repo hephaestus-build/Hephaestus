@@ -3,8 +3,8 @@ package de.tum.cit.aet.hephaestus.conversation;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.AccountConversationExport;
 import de.tum.cit.aet.hephaestus.conversation.adapter.ConversationPersonDataCatalog;
-import de.tum.cit.aet.hephaestus.core.auth.spi.AccountConversationExport;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;

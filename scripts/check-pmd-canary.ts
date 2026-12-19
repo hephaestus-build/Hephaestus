@@ -185,7 +185,7 @@ public class GitHubOrganizationProcessor {
 			},
 			{
 				name: "a dev fixture login",
-				source: `package de.tum.cit.aet.hephaestus.core.auth.dev;
+				source: `package de.tum.cit.aet.hephaestus.accounts.core.auth.dev;
 public class DevLoginService {
     private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(DevLoginService.class);
     public void signedIn(long id, String username, boolean admin) {

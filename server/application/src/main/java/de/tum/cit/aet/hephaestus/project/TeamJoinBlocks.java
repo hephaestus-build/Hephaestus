@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.project;
 
-import de.tum.cit.aet.hephaestus.core.auth.spi.AccountDirectory;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;

@@ -283,7 +283,7 @@ await test("native map names retain their canonical field boundary and reject mi
 		},
 		{
 			name: "hephaestus.auth.login-providers",
-			type: "java.util.Map<java.lang.String,de.tum.cit.aet.hephaestus.core.auth.AuthProperties$LoginProviderSeed>",
+			type: "java.util.Map<java.lang.String,de.tum.cit.aet.hephaestus.accounts.core.auth.AuthProperties$LoginProviderSeed>",
 		},
 	]);
 	assert.equal(

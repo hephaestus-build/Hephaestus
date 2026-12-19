@@ -13,6 +13,7 @@ import com.sun.source.tree.MethodInvocationTree;
 import com.sun.source.tree.Tree;
 import com.sun.source.util.TreeScanner;
 import com.tngtech.archunit.core.domain.JavaClass;
+import com.tngtech.archunit.core.domain.PackageMatcher;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -87,6 +88,20 @@ class ArchitectureRuleNamesTest extends HephaestusArchitectureTest {
         assertThat(exists(BASE_PACKAGE + ".mentoring", packages)).isFalse();
     }
 
+    @Test
+    void shouldMatchTheWholePatternWhenAnAlternativeContainsSubpackages() throws IOException {
+        var unit = parse("""
+                class Fixture {
+                    String pattern = BASE_PACKAGE + ".[account..|accounts|accounts.adapter..]";
+                }
+                """);
+        String pattern = BASE_PACKAGE + ".[account..|accounts|accounts.adapter..]";
+        assertThat(namedPackages(unit)).containsExactly(pattern);
+        assertThat(exists(pattern, Set.of(BASE_PACKAGE + ".accounts.adapter.signin")))
+                .isTrue();
+        assertThat(exists(pattern, Set.of(BASE_PACKAGE + ".accounts.internal"))).isFalse();
+    }
+
     /**
      * The package patterns of a unit: {@code BASE_PACKAGE + ".x.."}, and a literal of a qualified name that ends in a
      * dot or holds {@code ..}. A literal of a class name is not a pattern, so a list of deleted classes stays legal.
@@ -117,6 +132,11 @@ class ArchitectureRuleNamesTest extends HephaestusArchitectureTest {
             }
 
             private void add(String pattern) {
+                // A split package can have ".." inside an alternative. ArchUnit owns that syntax.
+                if (pattern.contains("[")) {
+                    named.add(pattern);
+                    return;
+                }
                 String head = pattern.contains("..") ? pattern.substring(0, pattern.indexOf("..")) : pattern;
                 head = head.endsWith(".") ? head.substring(0, head.length() - 1) : head;
                 if (!head.contains("*") && head.startsWith(BASE_PACKAGE + ".")) named.add(head);
@@ -142,6 +162,7 @@ class ArchitectureRuleNamesTest extends HephaestusArchitectureTest {
     }
 
     private static boolean exists(String name, Set<String> packages) {
+        if (name.contains("[")) return packages.stream().anyMatch(PackageMatcher.of(name)::matches);
         return packages.stream().anyMatch(known -> known.equals(name) || known.startsWith(name + "."));
     }
 

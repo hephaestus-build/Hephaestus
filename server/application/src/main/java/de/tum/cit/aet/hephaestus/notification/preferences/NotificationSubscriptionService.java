@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.notification.preferences;
 
+import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.AccountContactQuery;
 import de.tum.cit.aet.hephaestus.core.EntityTagPrecondition;
 import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
-import de.tum.cit.aet.hephaestus.core.auth.spi.AccountContactQuery;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.notification.email.Emails;
 import java.time.Clock;

@@ -167,7 +167,7 @@ export function projectStores(files: Sources, paths: Sources, descriptor?: Moved
 			const file = source(path);
 			return (paths.get(file) ?? file).slice(javaRoot.length) + key.slice(path.length);
 		}
-		if (name === "legacy-foreign-keys.txt") {
+		if (name === "legacy-foreign-keys.txt" || name === "split-foreign-keys.txt") {
 			if (!/^\w+: \w+ \([\w.]+\) -> \w+ \([\w.]+\)$/u.test(key)) {
 				throw new Error(`Unresolved foreign key: ${key}`);
 			}

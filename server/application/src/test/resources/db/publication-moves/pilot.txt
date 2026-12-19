@@ -1,0 +1,3 @@
+core.auth.AccountDeletionRecord.on core.event.AccountDeletionRequestedEvent accounts.core.auth.AccountDeletionRecord.on core.event.AccountDeletionRequestedEvent
+core.auth.AccountHardDeleteSweeper.on core.event.AccountDeletionRequestedEvent accounts.core.auth.AccountHardDeleteSweeper.on core.event.AccountDeletionRequestedEvent
+core.auth.export.ExportGenerationWorker.on core.auth.export.AccountExportRequested accounts.core.auth.export.ExportGenerationWorker.on accounts.core.auth.export.AccountExportRequested
