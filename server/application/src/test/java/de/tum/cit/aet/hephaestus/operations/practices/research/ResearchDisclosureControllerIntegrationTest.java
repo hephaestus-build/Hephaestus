@@ -441,6 +441,20 @@ class ResearchDisclosureControllerIntegrationTest extends RealAuthIntegrationTes
     }
 
     @Test
+    void shouldStopAllExportsInAWorkspaceWhoseRestoreLostARelease() {
+        prepareAdjacentDay();
+        long before = researchAuditCount();
+        jdbc.update("UPDATE workspace SET recovered_research_periods = '{(,2026-03-01)}' WHERE id = ?", workspaceId());
+
+        send(Entry.RELEASE, request(Entry.RELEASE, token(admin, Instant.now())))
+                .expectStatus()
+                .isEqualTo(409)
+                .expectHeader()
+                .doesNotExist(HttpHeaders.CONTENT_DISPOSITION);
+        assertUnchanged(before);
+    }
+
+    @Test
     void shouldReturnConflictWithoutAnAttachmentOrAnotherReceiptForAnOverlappingWindow() {
         long before = researchAuditCount();
         request(Entry.RELEASE, token(admin, Instant.now()))
