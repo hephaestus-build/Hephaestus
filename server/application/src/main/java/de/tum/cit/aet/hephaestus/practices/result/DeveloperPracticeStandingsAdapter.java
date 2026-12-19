@@ -72,14 +72,16 @@ class DeveloperPracticeStandingsAdapter implements DeveloperPracticeStandings {
         return standing != PracticeStanding.NOT_OBSERVED && standing != PracticeStanding.NO_OPPORTUNITY;
     }
 
-    /** The Practice profile's words for a standing, and for the two reasons there is none. */
+    /**
+     * The Practice profile's words for a standing. Without one, the model learns no reason: a result that it may not
+     * read does not count, so "not reviewed" could be false.
+     */
     private static String label(PracticeStanding standing) {
         return switch (standing) {
             case DEVELOPING -> "Needs attention";
             case MIXED -> "Mixed feedback";
             case STRENGTH -> "Going well";
-            case NO_OPPORTUNITY -> "Nothing to report yet";
-            case NOT_OBSERVED -> "Not reviewed";
+            case NO_OPPORTUNITY, NOT_OBSERVED -> "No standing yet";
         };
     }
 }

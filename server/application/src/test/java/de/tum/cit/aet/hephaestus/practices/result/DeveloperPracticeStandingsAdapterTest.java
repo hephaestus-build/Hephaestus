@@ -120,7 +120,7 @@ class DeveloperPracticeStandingsAdapterTest {
 
         assertThat(adapter.standings(1L, 7L)).singleElement().satisfies(standing -> {
             assertThat(standing.verdict()).isFalse();
-            assertThat(standing.standing()).isEqualTo("Not reviewed");
+            assertThat(standing.standing()).isEqualTo("No standing yet");
             assertThat(standing.decidedWork()).isZero();
             assertThat(standing.toWorkOn()).isZero();
             assertThat(standing.strengths()).isZero();

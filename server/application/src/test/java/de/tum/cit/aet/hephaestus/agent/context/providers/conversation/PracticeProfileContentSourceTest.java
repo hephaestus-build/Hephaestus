@@ -33,7 +33,7 @@ class PracticeProfileContentSourceTest extends BaseUnitTest {
                         standing("tests", "Tests", "Quality", "Needs attention", true, 5),
                         standing("why", "Describe why", "Communication", "Going well", true, 2),
                         standing("docs", "Docs", "Quality", "Mixed feedback", true, 4),
-                        standing("loose", "Loose", null, "Not reviewed", false, 0)));
+                        standing("loose", "Loose", null, "No standing yet", false, 0)));
 
         JsonNode payload = source.buildPayload(1L, 2L);
 
@@ -54,7 +54,7 @@ class PracticeProfileContentSourceTest extends BaseUnitTest {
         assertThat(early.get("earlyRead").asBoolean()).isTrue();
         assertThat(early.get("decidedPiecesOfWork").asInt()).isEqualTo(2);
         JsonNode undecided = payload.get("groups").get(2).get("practices").get(0);
-        assertThat(undecided.get("standing").asString()).isEqualTo("Not reviewed");
+        assertThat(undecided.get("standing").asString()).isEqualTo("No standing yet");
         assertThat(undecided.has("earlyRead"))
                 .as("no verdict, so no read to call early")
                 .isFalse();

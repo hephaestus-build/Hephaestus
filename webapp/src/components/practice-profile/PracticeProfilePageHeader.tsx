@@ -81,7 +81,7 @@ const STANDING_INFO = (
 			lines={[
 				{
 					term: "The ring",
-					text: "counts your practices by standing. Gray means nothing to judge yet.",
+					text: "counts your practices by standing. Gray means no standing yet.",
 				},
 				{
 					term: "A practice",

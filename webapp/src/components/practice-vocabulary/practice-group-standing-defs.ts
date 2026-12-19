@@ -67,14 +67,15 @@ export const PRACTICE_GROUP_STANDING_DEFS: Record<
 		practicesTitle: "Practices going well",
 	},
 	// Both unsettled standings have one name, No standing yet: a developer reads them as one. The
-	// sentence keeps why, and the icon tells them apart.
+	// sentence keeps why, and the icon tells them apart. Neither sentence says what reviews did or what
+	// the work was like: a review can be older than the window, and a hidden result does not count.
 	NO_OPPORTUNITY: {
 		shortLabel: "No standing yet",
 		label: "No standing yet",
 		icon: CircleSlashIcon,
 		badgeVariant: "outline",
 		description:
-			"Your work was reviewed, but nothing here could be judged. Either these practices did not apply to it, or the evidence did not settle the question.",
+			"This group has no standing from your work in the last 90 days. The observations that count say that a practice did not apply, or that the evidence did not settle the question.",
 		predicate: { one: "has no standing yet", many: "have no standing yet" },
 		practicesTitle: "Practices with no standing yet",
 	},
@@ -83,7 +84,7 @@ export const PRACTICE_GROUP_STANDING_DEFS: Record<
 		label: "No standing yet",
 		icon: CircleDashedIcon,
 		badgeVariant: "outline",
-		description: "No review has looked at a practice in this group in your work yet.",
+		description: "This group has no standing from your work in the last 90 days.",
 		predicate: { one: "has no standing yet", many: "have no standing yet" },
 		practicesTitle: "Practices with no standing yet",
 	},
@@ -99,11 +100,11 @@ export const PRACTICE_STANDING_DEFS: Record<PracticeGroupStandingValue, Practice
 		NO_OPPORTUNITY: {
 			...PRACTICE_GROUP_STANDING_DEFS.NO_OPPORTUNITY,
 			description:
-				"Your work was reviewed, but this practice could not be judged on it. Either it did not apply, or the evidence did not settle the question.",
+				"This practice has no standing from your work in the last 90 days. The observations that count say that it did not apply, or that the evidence did not settle the question.",
 		},
 		NOT_OBSERVED: {
 			...PRACTICE_GROUP_STANDING_DEFS.NOT_OBSERVED,
-			description: "No review has looked at this practice in your work yet.",
+			description: "This practice has no standing from your work in the last 90 days.",
 		},
 	};
 

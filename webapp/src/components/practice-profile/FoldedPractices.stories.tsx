@@ -146,7 +146,9 @@ export const Folded = meta.story({
 		await expect(getComputedStyle(trigger).borderTopWidth).toBe("0px");
 		await userEvent.click(trigger);
 		await expect(
-			canvas.getByText(/has given these practices a standing in your work\. This is not a gap\./u),
+			canvas.getByText(
+				/These practices have no standing from your work in the last 90 days\. This is not a gap\./u,
+			),
 		).toBeVisible();
 		// One table: the fold adds no second one and no second header.
 		await expect(canvas.getAllByRole("table")).toHaveLength(1);

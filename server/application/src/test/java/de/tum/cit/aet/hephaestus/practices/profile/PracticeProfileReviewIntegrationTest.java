@@ -425,6 +425,40 @@ class PracticeProfileReviewIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(0);
     }
 
+    /** The list shows the review, so the review opens, with each outcome and without any words. */
+    @Test
+    void shouldOpenAListedReviewThatTheReaderDidNotRequestWhenItsEvidenceIsHidden() {
+        var result = data.result(scenario, ResultOutcome.NOT_MET, Instant.now());
+        var review = reviews.findById(result.getReviewId()).orElseThrow();
+        review.setOrigin(ReviewOrigin.EVENT);
+        review.setRequestedById(null);
+        reviews.saveAndFlush(review);
+        Mockito.when(evidenceAuthorization.permitsAll(
+                        ArgumentMatchers.anyLong(), ArgumentMatchers.anyCollection(), ArgumentMatchers.any()))
+                .thenReturn(Set.of());
+
+        get("/practice-profile/reviews")
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.content[0].review.id")
+                .isEqualTo(review.getId().toString());
+        get("/practice-profile/reviews/" + review.getId())
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.results[0].outcome")
+                .isEqualTo("NOT_MET")
+                .jsonPath("$.results[0].summary")
+                .doesNotExist()
+                .jsonPath("$.results[0].problems.length()")
+                .isEqualTo(0)
+                .jsonPath("$.trace.events.length()")
+                .isEqualTo(0)
+                .jsonPath("$.trace.results.length()")
+                .isEqualTo(0);
+    }
+
     private Review requestedReview(Scenario target, ReviewStatus status, long requester) {
         var at = Instant.now();
         return reviews.saveAndFlush(Review.builder()

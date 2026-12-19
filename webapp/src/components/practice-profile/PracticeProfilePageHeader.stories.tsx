@@ -199,7 +199,7 @@ export const ExplainsTheRing = meta.story({
 		await userEvent.click(canvas.getByRole("button", { name: "About your standing" }));
 		const panel = within(await settledPopup());
 		await expect(panel.getByText(/It is not a grade\./u)).toBeVisible();
-		await expect(panel.getByText(/Gray means nothing to judge yet/u)).toBeVisible();
+		await expect(panel.getByText(/Gray means no standing yet/u)).toBeVisible();
 		await expect(panel.getByText(/Related practices form a practice group/u)).toBeVisible();
 	},
 });
