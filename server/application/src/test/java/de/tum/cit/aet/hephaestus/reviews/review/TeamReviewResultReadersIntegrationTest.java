@@ -38,7 +38,7 @@ import org.springframework.test.web.reactive.server.WebTestClient;
  * The admin result readers serve a team review's results to the readers that the content audience guard lets read the
  * team, and to no one else: once the team is removed, lists and counts leave them out, and a read by id answers as for
  * an unknown id. The tests use a workspace owner before and after joining the team. The person routes leave team
- * results out. Each case keeps a person's result as its control.
+ * results out. An operational result is the positive control for the staff routes.
  */
 class TeamReviewResultReadersIntegrationTest extends BaseIntegrationTest {
 
@@ -86,12 +86,84 @@ class TeamReviewResultReadersIntegrationTest extends BaseIntegrationTest {
         rows.teamMentoring(ws, true);
         team = rows.team(ws, Objects.requireNonNull(data.member(ws).getId()));
         var at = Instant.now().truncatedTo(ChronoUnit.SECONDS).minusSeconds(3600);
-        shown = data.result(scm, ResultOutcome.NOT_MET, at);
+        shown = data.operationalResult(scm, ResultOutcome.NOT_MET, at);
         teamWork = data.onOtherWork(scm);
         ofTeam = data.result(teamWork, ResultOutcome.NOT_MET, at.minusSeconds(60), at.plusSeconds(60));
         rows.readBy(ofTeam.getReviewId(), team);
         teamProblem = problems.findByWorkspaceIdAndResultIdOrderByPositionAsc(ws, ofTeam.getId())
                 .getFirst();
+    }
+
+    @Test
+    void shouldKeepPersonalFindingsOnThePersonsOwnRoutesEvenWhenTheReaderIsStaff() {
+        var personal = data.result(data.onOtherWork(scm), ResultOutcome.NOT_MET, Instant.now());
+        var problem = problems.findByWorkspaceIdAndResultIdOrderByPositionAsc(ws, personal.getId())
+                .getFirst();
+        var mark = data.mark(personal, ResultMarkKind.INCORRECT, developer);
+        var before = marks(personal.getId());
+        var root = "/practices/reviews/";
+        var scope = "reviewId=" + personal.getReviewId();
+        assertThat(body("/practices/results?size=100"))
+                .contains(personal.getId().toString());
+        assertThat(body("/practices/results/" + personal.getId()))
+                .contains(problem.getId().toString());
+        var elevated = "mock-jwt-admin-"
+                + accounts.save(new Account("Elevated instance admin")).getId();
+        var member = "mock-jwt-member-" + data.member(ws).getId();
+        for (var reader : List.of(elevated, member)) {
+            get(root + "results/" + personal.getId(), reader)
+                    .expectStatus()
+                    .isForbidden()
+                    .expectBody(Void.class);
+            get(root + "problems/" + problem.getId(), reader)
+                    .expectStatus()
+                    .isForbidden()
+                    .expectBody(Void.class);
+        }
+        long admin = Objects.requireNonNull(data.member(ws).getId());
+        role(admin, "ADMIN");
+        for (var reader : List.of(
+                ReviewIntegrationData.memberToken(scm), "mock-jwt-member-" + admin, "mock-jwt-admin-" + admin)) {
+            for (var list : List.of("results?", "problems?openOnly=false&")) {
+                get(root + list + "size=1", reader)
+                        .expectStatus()
+                        .isOk()
+                        .expectBody()
+                        .jsonPath("$.totalElements")
+                        .isEqualTo(1)
+                        .jsonPath("$.content[0].reviewId")
+                        .isEqualTo(shown.getReviewId().toString());
+                get(root + list + scope, reader)
+                        .expectStatus()
+                        .isOk()
+                        .expectBody()
+                        .jsonPath("$.totalElements")
+                        .isEqualTo(0);
+            }
+            get(root + "tab-counts?" + scope, reader)
+                    .expectStatus()
+                    .isOk()
+                    .expectBody()
+                    .jsonPath("$.results")
+                    .isEqualTo(0)
+                    .jsonPath("$.problems")
+                    .isEqualTo(0);
+            for (var path : List.of(
+                    "results/" + personal.getId(),
+                    "results/" + personal.getId() + "/marks",
+                    "problems/" + problem.getId())) {
+                get(root + path, reader).expectStatus().isNotFound().expectBody(Void.class);
+            }
+            mark(HttpMethod.POST, personal.getId(), "", Map.of("kind", "ACCEPTED", "reason", "Intentional"), reader)
+                    .expectStatus()
+                    .isNotFound()
+                    .expectBody(Void.class);
+            mark(HttpMethod.DELETE, personal.getId(), "/" + mark.getId(), Map.of("reason", "Corrected"), reader)
+                    .expectStatus()
+                    .isNotFound()
+                    .expectBody(Void.class);
+        }
+        assertThat(marks(personal.getId())).isEqualTo(before);
     }
 
     @Test
@@ -168,6 +240,13 @@ class TeamReviewResultReadersIntegrationTest extends BaseIntegrationTest {
         assertThat(body("/practices/reviews/results/" + ofTeam.getId() + "/marks"))
                 .contains(mark.getId().toString());
         readsAsUnknown("/practices/results/%s", ofTeam.getId());
+        jdbc.sql("DELETE FROM project_team_member WHERE workspace_id=? AND team_id=? AND account_id=?")
+                .params(ws, team, developer)
+                .update();
+        readsAsUnknown("/practices/reviews/results/%s", ofTeam.getId());
+        readsAsUnknown("/practices/reviews/results/%s/marks", ofTeam.getId());
+        readsAsUnknown("/practices/reviews/problems/%s", teamProblem.getId());
+        total("/practices/reviews/results?reviewId=" + ofTeam.getReviewId(), 0);
     }
 
     @Test
@@ -311,14 +390,11 @@ class TeamReviewResultReadersIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * An instance admin who enters by elevation configures the workspace and reads its run status, never a result or
-     * problem about a person's work (ADR 0164, amendment of 2026-12-06). An instance admin whose own membership is a
-     * plain member reads none either, and neither can mark a result. The owner, and a workspace admin by explicit
-     * membership, read them, and team content only as a member of the team. An instance admin who holds the admin role
-     * reads them too, until the role is taken away.
+     * Elevation lets an instance admin configure the workspace and read run status. Reading operational findings
+     * requires an explicit admin or owner role in the workspace (ADR 0164, amendment of 6 December).
      */
     @Test
-    void shouldServePersonalResultsAndProblemsOnlyToAnExplicitWorkspaceAdmin() {
+    void shouldServeOperationalResultsAndProblemsOnlyToAnExplicitWorkspaceAdmin() {
         var problem = problems.findByWorkspaceIdAndResultIdOrderByPositionAsc(ws, shown.getId())
                 .getFirst();
         var content = List.of(

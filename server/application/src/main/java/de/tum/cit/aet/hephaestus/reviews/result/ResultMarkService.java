@@ -33,14 +33,14 @@ public class ResultMarkService {
     private final PracticeTrustMeters trust;
 
     /**
-     * The marks of a result that a reader of the teams in {@code content} may read (ADR 0167 decision 3). Only a read
-     * takes the teams: a mark changes the team's trust signals, so a write keeps refusing a team review's result.
+     * The marks on operational results and results of teams in {@code content} (ADR 0167 decision 3).
+     * A mark changes the team's trust signals, so a write keeps refusing a team review's result.
      * The marks of a result of an ended submitted version read as gone (410).
      */
     @Transactional(readOnly = true)
     public List<ResultMark> list(long workspaceId, UUID resultId, TeamContent content) {
         content.require(
-                ended -> results.findReadable(resultId, workspaceId, content.teamsParameter(), ended),
+                ended -> results.findForStaff(resultId, workspaceId, content.teamsParameter(), ended),
                 "Result",
                 resultId);
         return marks.findByWorkspaceIdAndResultIdOrderByCreatedAtDescIdDesc(workspaceId, resultId);
@@ -93,9 +93,13 @@ public class ResultMarkService {
         return mark;
     }
 
-    /** A team review's result reads as unknown here, also for a write (ADR 0167 decision 3). */
+    /** Staff can mark only operational results, even if they belong to the team. */
     private Result requireResult(long workspaceId, UUID resultId) {
-        return results.findShown(resultId, workspaceId)
+        return results.findForStaff(
+                        resultId,
+                        workspaceId,
+                        TeamContent.NONE.teamsParameter(),
+                        TeamContent.NONE.endedReviewsParameter())
                 .orElseThrow(() -> new EntityNotFoundException("Result", resultId.toString()));
     }
 

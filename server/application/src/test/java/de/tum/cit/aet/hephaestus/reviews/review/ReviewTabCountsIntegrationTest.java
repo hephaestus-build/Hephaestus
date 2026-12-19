@@ -156,7 +156,7 @@ class ReviewTabCountsIntegrationTest extends BaseIntegrationTest {
     }
 
     private List<String> seed(Scenario target, Instant at) {
-        var result = data.result(target, ResultOutcome.NOT_MET, at);
+        var result = data.operationalResult(target, ResultOutcome.NOT_MET, at);
         var problem = problems.findByWorkspaceIdAndResultIdOrderByPositionAsc(
                         target.workspace().getId(), result.getId())
                 .getFirst();

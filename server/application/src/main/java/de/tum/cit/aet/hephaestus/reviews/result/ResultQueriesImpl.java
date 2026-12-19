@@ -333,11 +333,15 @@ public class ResultQueriesImpl implements ResultQueries {
     }
 
     private Selection selection(long ws, ResultQueryFilter f) {
-        var where = new StringBuilder(" WHERE r.workspace_id=:ws AND " + TeamAudience.RESULT_READABLE);
+        var staff = f.staffReader();
+        var where = new StringBuilder(" WHERE r.workspace_id=:ws AND ")
+                .append(staff == null ? TeamAudience.RESULT : TeamAudience.STAFF_RESULT);
         var params = new LinkedHashMap<String, Object>();
         params.put("ws", ws);
-        params.put("readableTeams", f.teamContent().teamsParameter());
-        params.put("endedReviews", f.teamContent().endedReviewsParameter());
+        if (staff != null) {
+            params.put("readableTeams", staff.teamsParameter());
+            params.put("endedReviews", staff.endedReviewsParameter());
+        }
         add(where, params, "r.review_id=:reviewId", "reviewId", f.reviewId());
         if (f.reviewId() == null) where.append(" AND r.lineage_setup_id IS NULL");
         add(where, params, "r.item_id=:itemId", "itemId", f.itemId());
