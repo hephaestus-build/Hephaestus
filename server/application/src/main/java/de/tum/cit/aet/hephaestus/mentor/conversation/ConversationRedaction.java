@@ -72,8 +72,8 @@ public class ConversationRedaction {
     private final ConversationBasis basis;
 
     /**
-     * Redacts history whose retention ended and fences the running turns that can read it in one transaction. What
-     * derives from it keeps its own retention.
+     * Redacts expired history or an earlier revision restored after a Slack edit. Fences the running turns that can
+     * read it in the same transaction. What derives from it keeps its own retention.
      */
     @Transactional
     public boolean removeHistory(long workspaceId, long accountId, List<UUID> entryIds) {

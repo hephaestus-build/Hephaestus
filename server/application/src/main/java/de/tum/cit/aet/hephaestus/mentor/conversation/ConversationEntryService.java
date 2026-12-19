@@ -164,7 +164,7 @@ public class ConversationEntryService {
         ConversationEntry entry = entries.findByWorkspaceIdAndConversationIdAndSlackTs(
                         workspaceId, conversationId, slackTs)
                 .orElseThrow(() -> new EntityNotFoundException("ConversationEntry", slackTs));
-        if (!isSlackQuestion(entry)) {
+        if (!entry.isSlackQuestion()) {
             throw new ConversationRejectedException(ConversationRejectedException.Reason.NOT_EDITABLE);
         }
         if (!entry.isRedacted() && entry.getText().equals(text)) {
@@ -194,20 +194,6 @@ public class ConversationEntryService {
         return edited;
     }
 
-    /** A backup can hold the earlier words but cannot supply the replacement. Erase only the earlier revision. */
-    @Transactional
-    public void eraseBeforeRevision(long workspaceId, UUID entryId, long beforeRevision) {
-        var restored = entries.findByIdAndWorkspaceId(entryId, workspaceId);
-        if (restored.isEmpty()) return;
-        var entry = restored.get();
-        if (!isSlackQuestion(entry))
-            throw new ConversationRejectedException(ConversationRejectedException.Reason.NOT_EDITABLE);
-        if (entry.isRedacted() || entry.getRevision() >= beforeRevision) return;
-        // The restore can predate an account merge. The restored owner holds the copies and the export.
-        // Like a live edit, remove copies but keep answers that read the earlier words.
-        redaction.removeHistory(workspaceId, entry.getAccountId(), List.of(entryId));
-    }
-
     /** Holds the write fence of the conversation's owner ({@link ConversationService#holdWrite}). */
     private long holdWrite(long workspaceId, UUID conversationId) {
         long accountId = conversations
@@ -226,12 +212,7 @@ public class ConversationEntryService {
     /** The original Slack question, including a thread reply, under its unique submission key. */
     @Transactional(readOnly = true)
     public Optional<ConversationEntry> findSlackMessage(long workspaceId, String requestId) {
-        return entries.findByWorkspaceIdAndRequestId(workspaceId, requestId)
-                .filter(ConversationEntryService::isSlackQuestion);
-    }
-
-    private static boolean isSlackQuestion(ConversationEntry entry) {
-        return entry.getKind() == ConversationEntry.Kind.USER && entry.getSurface() == ConversationEntry.Surface.SLACK;
+        return entries.findByWorkspaceIdAndRequestId(workspaceId, requestId).filter(ConversationEntry::isSlackQuestion);
     }
 
     /**
