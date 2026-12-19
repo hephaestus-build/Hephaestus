@@ -16,8 +16,8 @@ import org.springframework.stereotype.Component;
 
 /**
  * What Modulith does not offer on the event publication registry: the failed rows due for a retry after their backoff,
- * the end of those retries for a row that no retry can deliver, and the open rows by listener. All use one failed-state
- * predicate, so the gauge counts what the retry skips.
+ * an attempt spent on a row without its delivery, and the open rows by listener. All use one failed-state predicate, so
+ * the gauge counts what the retry skips.
  */
 @Component
 @WorkspaceAgnostic("The publication registry is instance-wide; its rows name listeners and events, not workspaces")
@@ -95,16 +95,16 @@ public class EventPublicationStore {
     }
 
     /**
-     * Ends the retries of a failed row: it counts as exhausted at once and stays as the record of its work. A row that
-     * another server completed or took meanwhile is left alone.
+     * Spends one attempt of a failed row without delivering it, so its backoff starts again. A row that another server
+     * completed or took meanwhile is left alone: {@code attempts} is the count that the caller read.
      */
-    public void exhaust(UUID id, int maxAttempts) {
+    public void spendAttempt(UUID id, int attempts) {
         jdbc.update(
-                "UPDATE event_publication SET status = 'FAILED', completion_attempts = ? WHERE id = ? AND " + FAILED
-                        + " AND completion_attempts < ?",
-                maxAttempts,
+                "UPDATE event_publication SET status = 'FAILED', completion_attempts = completion_attempts + 1,"
+                        + " last_resubmission_date = clock_timestamp() WHERE id = ? AND completion_attempts = ? AND "
+                        + FAILED,
                 id,
-                maxAttempts);
+                attempts);
     }
 
     /**

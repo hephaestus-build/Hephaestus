@@ -9,6 +9,7 @@ It names the purposes, what admins can see, what Hephaestus deletes and when, an
 It also holds text that you can adapt.
 It is not legal advice.
 In Germany, a works council co-determines technical devices that are designed to monitor the behavior or performance of employees ([§ 87(1) no. 6 BetrVG](https://www.gesetze-im-internet.de/betrvg/__87.html)).
+Courts can read "designed" as "able to", so the purpose alone does not settle the question.
 Ask your legal adviser what applies to you before people use Hephaestus.
 
 ## Purposes
@@ -20,8 +21,9 @@ An agreement can forbid it.
 
 ## What admins can see
 
-No admin screen and no admin route returns a person's conversation, Practice profile, private feedback or answers to feedback.
+No admin screen shows a person's conversation, Practice profile, private feedback or answers to feedback.
 No filter selects practice results by person, and no setting changes this.
+The one file that holds answers to feedback is a research dataset, and it holds them only for people who allowed research use.
 
 Some information about a person stays visible to admins. Include it in the agreement:
 
@@ -33,7 +35,10 @@ Some information about a person stays visible to admins. Include it in the agree
 | Counts of people | Members and admins | A view that names nobody shows a count only from 5 people. [Counts of people](./intended-purpose#counts-of-people) lists the exceptions and what the floor does not stop. |
 | Sign-ins and other security events, with IP address and browser | Instance admins, who can export them | 12 months |
 | One question and its answers | The instance admin that the person chose | Only after the person shares it, for at most 7 days. The person can end the share earlier. |
-| A research dataset, with a code in place of the name | Instance admins, who export it | Only people who allowed research use. [Research program](./research-program) gives the rules. |
+| A research dataset: practice results, answers to feedback and ratings, with a code in place of the name | Instance admins, who export it | Only people who allowed research use. The file is still personal data. [Research program](./research-program) gives the rules. |
+| A product feedback report, with the reporter's name and email address | Instance admins | Only what the person sends with it. |
+| A scan report, which quotes repository files | Workspace admins and owners, and an instance admin who opens the workspace | A quote can contain a name. The report can be exported. |
+| How many records a person has in each store | The instance admin who prepares an erasure | Counts only, no content |
 
 A person who operates the server can reach the database, the logs and the backups.
 Hephaestus cannot limit that access, so the agreement must name who has it and for which tasks.
@@ -49,7 +54,7 @@ These periods concern people the most:
 | --- | --- | --- |
 | Conversations | 400 days after each entry is written | Yes, with `HEPHAESTUS_FEEDBACK_RETENTION` |
 | Feedback and practice results | 400 days | Yes, with the same setting |
-| Slack messages and threads | 30 days for each connection | Yes, up to 180 days |
+| Slack messages and threads | 30 days for each connection | No |
 | Security events | 12 months | No |
 | Configuration audit | 365 days | No |
 
@@ -72,11 +77,14 @@ A staff representation can check each point without access to a person's content
 
 | Question | Where to look |
 | --- | --- |
-| Which settings changed, when, and who changed them? | **Instance administration → Audit**, configuration changes |
+| Which workspace settings changed, when, and who changed them? | **Instance administration → Audit**, configuration changes |
+| Which instance settings changed, such as silent mode, public pages and the instance's AI models? | The same page, authentication events |
+| Which retention period and research organization are set? | The environment or Helm values of the server. The employer must show them, because no audit records a change to them. |
+| Which sources are connected? | The connections of each workspace. No audit page shows when one was added. |
 | Did an instance admin open a workspace that they are not a member of? | The same page, authentication events of the type **Workspace reached as instance admin** |
 | Who runs the server, and is it the employer? | **User settings → Who runs this server**, which each signed-in person can read |
 | Which release runs, and what changed in it? | **Instance administration → Overview**, and the [release notes](https://github.com/hephaestus-build/Hephaestus/blob/main/CHANGELOG.md) |
-| Does the software do what this page says? | The source is public. Its tests fail when an admin route returns private content ([ADR 0164](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0164-staff-see-no-private-content-and-support-starts-with-the-person.md)). |
+| Does the software do what this page says? | The source is public. Its tests check that no admin route returns private content in its response. They do not look inside the research dataset file ([ADR 0164](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0164-staff-see-no-private-content-and-support-starts-with-the-person.md)). |
 
 The audit names the admins who acted.
 An instance admin opens it, so agree on who shows it to the staff representation and how often.
@@ -106,8 +114,8 @@ AI provider, or turns on work copies, public activity pages or research use.
 
 **Deletion.** The attached retention list applies. Backups are deleted after [period].
 
-**Checks.** [Staff representation] can see the configuration audit and the record of admin access to
-workspaces [interval], and on request when it has a reason. It can consult an expert. It gets no
+**Checks.** [Staff representation] can see the audit, the record of admin access to workspaces, the
+connected sources and the server's retention and research values [interval], and on request when it has a reason. It can consult an expert. It gets no
 content of an employee's conversations, practice profile or private feedback.
 
 **Information.** Before they first use Hephaestus, employees get this agreement and the privacy

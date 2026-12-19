@@ -29,9 +29,10 @@ import org.springframework.util.function.SingletonSupplier;
 /**
  * Modulith owns delivery. Only the selection of failed publications differs: least recently retried first, so no failing
  * batch takes every pass, and without the exhausted ones ({@link NotificationRedeliveryJob#MAX_ATTEMPTS}). A row whose
- * event this release cannot read, because an upgrade removed or changed its type, is exhausted before Modulith marks it
- * as resubmitted: Modulith reads the event only after that mark, and its stale-row check skips an unknown type, so the
- * row would keep an in-flight place for ever.
+ * event this release cannot read, because an upgrade removed or changed its type, spends an attempt before Modulith
+ * marks it as resubmitted: Modulith reads the event only after that mark, and its stale-row check skips an unknown type,
+ * so the row would keep an in-flight place for ever. It spends one attempt and not all of them, because a server of
+ * another release, in a rolling upgrade or after a rollback, can still read it.
  */
 @Configuration(proxyBeanMethods = false)
 @ConditionalOnServerRole
@@ -78,9 +79,9 @@ public class NotificationPublicationConfiguration {
             for (var row : due) {
                 var publication = new FailedPublication(row, serializer);
                 if (isReadable(publication, row)) readable.add(publication);
-                else store.exhaust(row.id(), NotificationRedeliveryJob.MAX_ATTEMPTS);
+                else store.spendAttempt(row.id(), row.completionAttempts());
             }
-            // The exhausted rows left the selection, so the next read fills their places with later work.
+            // The unreadable rows wait for their backoff now, so the next read fills their places with later work.
             if (readable.size() == due.size()) return readable;
         }
     }
@@ -97,7 +98,7 @@ public class NotificationPublicationConfiguration {
                     .addKeyValue("event.publication.type", row.eventType())
                     .addKeyValue("event.publication.listener", row.listenerId())
                     .addKeyValue("error.type", unreadable.getClass().getName())
-                    .log("This release cannot read a stored event, so its work is retried no more");
+                    .log("This release cannot read a stored event, so this attempt did not do its work");
             return false;
         }
     }

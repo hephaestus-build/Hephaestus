@@ -270,9 +270,9 @@ class NotificationPublicationFairnessIntegrationTest extends BaseIntegrationTest
             for (UUID id : unreadable) {
                 assertThat(jdbc.queryForMap(
                                 "SELECT status, completion_attempts FROM event_publication WHERE id = ?", id))
-                        .as("it takes no in-flight place and stays as the record of its work")
+                        .as("it takes no in-flight place and keeps attempts for a server that can read it")
                         .containsEntry("status", "FAILED")
-                        .containsEntry("completion_attempts", NotificationRedeliveryJob.MAX_ATTEMPTS);
+                        .containsEntry("completion_attempts", 2);
             }
         } finally {
             for (UUID id : unreadable) jdbc.update("DELETE FROM event_publication WHERE id = ?", id);
