@@ -41,18 +41,28 @@ postgres_linked() { # major
 	[ -e "$(postgres_data "$1")/global/pg_control.old" ] && [ ! -e "$(postgres_data "$1")/global/pg_control" ]
 }
 
+# Part of a 19 cluster since a link upgrade that became active. The marker also covers a pg_control.old that someone
+# renamed back: PostgreSQL 19 can have written to the files.
+postgres_shared() {
+	postgres_linked "$postgres_previous" || [ -e "$(postgres_data "$postgres_newest")/hephaestus-linked" ]
+}
+
+# Scripts read this text and compare it later, so it must not depend on the locale or the time zone.
+postgres_controldata() { # major
+	LC_ALL=C TZ=UTC "/usr/lib/postgresql/$1/bin/pg_controldata" -D "$(postgres_data "$1")"
+}
+
 # The identity, the state and the last checkpoint of a stopped cluster. A start changes the state at once, and the
 # checkpoint only later.
 postgres_checkpoint() { # major
-	"/usr/lib/postgresql/$1/bin/pg_controldata" -D "$(postgres_data "$1")" |
+	postgres_controldata "$1" |
 		grep -E '^(Database system identifier|Database cluster state|Latest checkpoint location|Time of latest checkpoint):'
 }
 
 postgres_write_record() { # major
-	echo "$1" >"$postgres_record.tmp"
-	# Without this, a loss of power after the rename can leave an empty record on some file systems.
-	sync "$postgres_record.tmp"
-	mv "$postgres_record.tmp" "$postgres_record"
+	# Without the sync, a loss of power after the rename can leave an empty record on some file systems. The restore
+	# Job has no "set -e", so each step needs the one before it: a failed write must leave the old record.
+	echo "$1" >"$postgres_record.tmp" && sync "$postgres_record.tmp" && mv "$postgres_record.tmp" "$postgres_record"
 }
 
 # Undoes an upgrade that did not become active. A link upgrade that stopped before its end leaves the

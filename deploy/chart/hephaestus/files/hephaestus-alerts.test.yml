@@ -5552,22 +5552,31 @@ tests:
               summary: A server container restarted three or more times in one hour
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
 
-  - name: a failed PostgreSQL major upgrade fires while its init container restarts, and an interrupted one only until it succeeds
+  - name: a PostgreSQL major upgrade that fails again and again fires, and one that a restart of the node interrupted does not
     interval: 1m
     input_series:
-      - series: 'kube_pod_init_container_status_restarts_total{namespace="hephaestus",pod="hephaestus-postgresql-0",container="postgresql-upgrade"}'
-        values: "0x5 1x5 2x5 3x30"
+      # It waits for its next try in minute 6, and then between the tries.
+      - series: 'kube_pod_init_container_status_waiting_reason{namespace="hephaestus",pod="hephaestus-postgresql-0",container="postgresql-upgrade",reason="CrashLoopBackOff"}'
+        values: "_ _ _ _ _ _ 1 _ 1 1 _ 1 1 1 1 _x30"
       - series: 'kube_pod_init_container_status_ready{namespace="hephaestus",pod="hephaestus-postgresql-0",container="postgresql-upgrade"}'
         values: "0x45"
-      # Interrupted once. The next try succeeds in minute 8.
+      # Interrupted in minute 5: one restart, and a long second try that succeeds in minute 20.
       - series: 'kube_pod_init_container_status_restarts_total{namespace="staging",pod="hephaestus-postgresql-0",container="postgresql-upgrade"}'
-        values: "0x5 1x40"
+        values: "0x5 1x39"
       - series: 'kube_pod_init_container_status_ready{namespace="staging",pod="hephaestus-postgresql-0",container="postgresql-upgrade"}'
-        values: "0x7 1x38"
-      - series: 'kube_pod_container_status_restarts_total{namespace="hephaestus",pod="hephaestus-postgresql-0",container="postgresql"}'
-        values: "0x5 1x40"
-      - series: 'kube_pod_init_container_status_restarts_total{namespace="hephaestus",pod="hephaestus-migration-7-abcde",container="wait-for-postgresql"}'
-        values: "0x5 1x40"
+        values: "0x19 1x25"
+      # It waits in minute 6, and a later try succeeds in minute 9.
+      - series: 'kube_pod_init_container_status_waiting_reason{namespace="preview",pod="hephaestus-postgresql-0",container="postgresql-upgrade",reason="CrashLoopBackOff"}'
+        values: "_ _ _ _ _ _ 1 _x38"
+      - series: 'kube_pod_init_container_status_ready{namespace="preview",pod="hephaestus-postgresql-0",container="postgresql-upgrade"}'
+        values: "0x8 1x36"
+      # Other waits and other containers.
+      - series: 'kube_pod_init_container_status_waiting_reason{namespace="waits",pod="hephaestus-postgresql-0",container="postgresql-upgrade",reason="ContainerCreating"}'
+        values: "1x45"
+      - series: 'kube_pod_init_container_status_ready{namespace="waits",pod="hephaestus-postgresql-0",container="postgresql-upgrade"}'
+        values: "0x45"
+      - series: 'kube_pod_init_container_status_waiting_reason{namespace="hephaestus",pod="hephaestus-migration-7-abcde",container="wait-for-postgresql",reason="CrashLoopBackOff"}'
+        values: "1x45"
     alert_rule_test:
       - eval_time: 4m
         alertname: HephaestusPostgresUpgradeFailed
@@ -5585,7 +5594,7 @@ tests:
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
           - exp_labels:
               severity: critical
-              namespace: staging
+              namespace: preview
               pod: hephaestus-postgresql-0
               container: postgresql-upgrade
             exp_annotations:
@@ -5604,18 +5613,7 @@ tests:
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
           - exp_labels:
               severity: critical
-              namespace: staging
-              pod: hephaestus-postgresql-0
-              container: postgresql-upgrade
-            exp_annotations:
-              summary: The upgrade of the bundled PostgreSQL to a new major version failed, so PostgreSQL does not start
-              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-      - eval_time: 8m
-        alertname: HephaestusPostgresUpgradeFailed
-        exp_alerts:
-          - exp_labels:
-              severity: critical
-              namespace: hephaestus
+              namespace: preview
               pod: hephaestus-postgresql-0
               container: postgresql-upgrade
             exp_annotations:

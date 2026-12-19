@@ -1551,11 +1551,12 @@ groups:
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       # The bundled PostgreSQL's upgrade to a new major version failed (docs/admin/upgrade.mdx § If the upgrade fails).
       # Its init container leaves the old cluster unchanged and runs again at each restart, so PostgreSQL stays down until
-      # the operator acts. The kubelet's backoff stays below 15 minutes, so the alert stays up while the loop lasts. An
-      # interruption, as by a restart of the node, also fires, but only until a later try succeeds.
+      # the operator acts. A container that failed twice waits in CrashLoopBackOff before each further try. One restart
+      # alone does not count: after a restart of the node, the next try continues the upgrade. The kubelet's backoff stays
+      # below 15 minutes, so the window keeps the alert up during the tries between two waits.
       - alert: HephaestusPostgresUpgradeFailed
         expr: >-
-          increase(kube_pod_init_container_status_restarts_total{container="postgresql-upgrade"}[15m]) > 0
+          max by (namespace, pod, container) (max_over_time(kube_pod_init_container_status_waiting_reason{container="postgresql-upgrade",reason="CrashLoopBackOff"}[15m])) == 1
           and on (namespace, pod, container)
           kube_pod_init_container_status_ready{container="postgresql-upgrade"} == 0
         labels:

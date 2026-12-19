@@ -1035,6 +1035,7 @@ postgres_statefulset=$(kubectl --namespace "$namespace" get statefulset \
    If it does not say `GO`, do not upgrade. Start the earlier release again with its own values.
 5. Do phase 2.
    PostgreSQL restarts. Its init container `postgresql-upgrade` upgrades the cluster before PostgreSQL starts.
+   If the old Pod stays in `Terminating`, [never force its deletion](#run-a-command-on-the-postgresql-volume).
 6. Read the log of the upgrade:
    `kubectl --namespace "$namespace" logs "$postgres_statefulset-0" -c postgresql-upgrade --follow`.
    Require the lines `PostgreSQL 19 is active` and `done in`.
@@ -1121,6 +1122,41 @@ kubectl --namespace "$namespace" delete statefulset "$postgres_statefulset" --ig
 kubectl --namespace "$namespace" wait --for=delete "pod/$postgres_statefulset-0" --timeout=10m
 ```
 
+:::caution[CAUTION: Two servers on one volume]
+Never force the deletion of the PostgreSQL Pod with `--force` or `--grace-period=0`.
+Kubernetes then forgets the Pod, but its PostgreSQL can still run.
+A second PostgreSQL on the same volume destroys the data.
+:::
+
+If the wait ends with a timeout, the Pod hangs. Do not use `on_volume`, and do not apply a release:
+
+1. Read the end of the PostgreSQL log, the events of the Pod and the state of its node:
+
+   ```bash
+   kubectl --namespace "$namespace" logs "$postgres_statefulset-0" -c postgresql --tail=20
+   kubectl --namespace "$namespace" describe pod "$postgres_statefulset-0"
+   kubectl get nodes
+   ```
+
+2. If the log says that PostgreSQL is shutting down, it can still write its last checkpoint.
+   Run the `wait` command once more before you restart a machine. If it succeeds, continue with the procedure.
+3. Restart the machine of that node. The restart ends PostgreSQL, and Kubernetes then removes the Pod.
+   PostgreSQL recovers from this at its next start.
+
+   The restart stops every Pod on that node. On a one-node installation, this is all of Hephaestus.
+   If the cluster has other nodes and other workloads run on this one, drain it first.
+   The selector leaves the PostgreSQL Pod out, because the drain would wait for it:
+
+   ```bash
+   kubectl drain <node> --ignore-daemonsets --delete-emptydir-data --timeout=10m \
+     --pod-selector='app.kubernetes.io/component!=postgresql'
+   ```
+
+   After the restart, run `kubectl uncordon <node>`.
+4. Run the `wait` command again. Continue only if it succeeds.
+5. If the machine does not start again, keep the Pod, and repair the machine first.
+   If you cannot repair it, [restore a backup](./backup-restore#recover-the-live-installation) on another machine.
+
 ### If the upgrade fails
 
 The log of `postgresql-upgrade` says that PostgreSQL 18 is unchanged.
@@ -1133,7 +1169,9 @@ Use the steps below only if the log of the last attempt ends with one of these m
 
 - `the upgrade failed, and PostgreSQL 18 is unchanged`
 - `the <mode> upgrade needs <size> MiB`: the volume has too little free space.
-- `did not stop cleanly`: the recovery did not succeed, or the cluster is a restored backup that never started.
+- `did not stop cleanly`: the recovery did not succeed, or only the earlier release may start the cluster.
+  That is so for a restored backup that never started, and if the log says that WAL files `still wait for the archive`.
+  Step 4 below starts the cluster with the earlier release, which archives them.
 
 If the log says that the PostgreSQL 18 cluster `is not complete`, a restore did not end.
 Go to [If PostgreSQL refuses the volume](#if-postgresql-refuses-the-volume).
@@ -1198,7 +1236,7 @@ It changes nothing, and its log gives the reason.
 
    | Message | Step |
    | --- | --- |
-   | `records PostgreSQL <major> as active, but holds no cluster of it` | If someone moved that cluster aside, move it back. If the directory holds the files of the other major version after a restore, move it aside. Then record the current cluster. |
+   | `records PostgreSQL <major> as active, but holds no cluster of it` | If someone moved that cluster aside, move it back. If the directory holds the files of the other major version after a restore, move it aside. Then record the current cluster. If the restore overwrote the current cluster, a record is not enough: [restore a backup](./backup-restore#recover-the-live-installation) of it. |
    | `but no record of the active one` | Record the current cluster. |
    | `holds files but no complete cluster` | A restore or a first start did not end. Move the directory aside, and [restore a backup](./backup-restore#recover-the-live-installation) before PostgreSQL starts. Without a restore, the image initializes an empty cluster. |
    | `is a copy of an older state of the PostgreSQL 18 cluster` | PostgreSQL 18 ran after the copy. If the current cluster is 18, record it. If it is 19, also after a restore of 19 from a backup, move 18 aside. |
@@ -1222,6 +1260,8 @@ It changes nothing, and its log gives the reason.
    - For 18: the release that last ran on that cluster. Another release can have another glibc, which makes its indexes invalid.
      If its chart supports PostgreSQL 19, add `postgresql.majorVersion=18`.
      Otherwise, remove that value from your site values, because the earlier chart refuses it.
+     With `postgresql.backup.enabled`, also upgrade the stanza, as step 2 after a copy in [Return to PostgreSQL 18](#return-to-postgresql-18) describes.
+     Otherwise, the WAL fills the volume.
 6. Require the expected major version, and check the newest data before you start the server:
 
    ```bash
@@ -1300,6 +1340,14 @@ The way back is a new PostgreSQL 18 cluster and a restore of the final archive:
    From the free space, subtract the three `way back` items that the space check printed.
    The result must stay above 15 % of the file system.
    The check before the window already counted this space.
+
+   After a copy, these three items are 0.00 GiB, and the check did not count this space.
+   Subtract these items of the same output instead:
+
+   - `copy upgrade`, which is the size of the 18 cluster without its WAL and a reserve
+   - `temporary files of its largest index, plus 10 %`
+   - `WAL of PostgreSQL 19 (max_wal_size)`
+
    If the space is missing now, stop, and find what filled it.
 
    The deletion of the clusters that you moved aside is the last resort.

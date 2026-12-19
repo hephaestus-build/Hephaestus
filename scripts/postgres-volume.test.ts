@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { spawn, spawnSync } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { once } from "node:events";
 import {
 	existsSync,
@@ -14,6 +14,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { test, type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
 
 import {
 	get,
@@ -26,14 +27,26 @@ import {
 } from "./kubernetes-chart-render-support.ts";
 import { bounded } from "./lib/process.ts";
 
+// oxlint-disable-next-line typescript/strict-void-return -- The same types as in scripts/lib/process.ts.
+const execFileAsync = promisify(execFile);
 const file = (name: string) => fileURLToPath(new URL(`../${name}`, import.meta.url));
 const MIB = 1024;
+
+const statusOf = async (run: Promise<{ status: unknown }>) => {
+	const { status } = await run;
+	return status;
+};
+const outputOf = async (run: Promise<{ output: string }>) => {
+	const { output } = await run;
+	return output;
+};
 const CLEAN = "shut down";
 
 /**
  * A PostgreSQL volume in a directory, the image's real scripts with their paths moved to it, and programs that stand in
  * for PostgreSQL's. A cluster's pg_control holds only its state. initdb fails, which ends an upgrade that passed every
- * check before it.
+ * check before it, unless WORKS is set. KILL_AT names the number of the step, counted over the programs that change the
+ * volume, at which the upgrade is killed as by a loss of power.
  */
 function volume(context: TestContext) {
 	const root = mkdtempSync(path.join(tmpdir(), "heph-volume-"));
@@ -49,6 +62,11 @@ function volume(context: TestContext) {
 			mode: 0o755,
 		});
 	}
+	const steps = at("steps");
+	// The sampler of the free space is a child of the upgrade. In a container, it ends with the upgrade.
+	const step = `printf x >>"${steps}"; [ "$(wc -c <"${steps}" | tr -d ' ')" != "$KILL_AT" ] || {
+		for child in $(pgrep -P "$PPID"); do [ "$child" = "$$" ] || kill -9 "$child"; done
+		kill -9 "$PPID"; exit 1; }`;
 	const program = (name: string, body: string) => {
 		mkdirSync(path.dirname(at(name)), { recursive: true });
 		writeFileSync(at(name), `#!/bin/sh\n${body}\n`, { mode: 0o755 });
@@ -56,31 +74,82 @@ function volume(context: TestContext) {
 	const calls = at("calls");
 	writeFileSync(calls, "");
 	mkdirSync(at("data"));
+	mkdirSync(at("tmp"));
 	for (const major of ["18", "19"]) {
 		program(
 			`lib/${major}/bin/pg_controldata`,
-			`state=$(cat "$2/global/pg_control") || exit 1; echo "Database cluster state: $state"; echo "Latest checkpoint location: $state"`,
+			`state=$(cat "$2/global/pg_control") || exit 1; echo "Database cluster state: $state"; echo "Time of latest checkpoint: in $LC_ALL $TZ"`,
 		);
 	}
 	program(
 		"lib/18/bin/pg_ctl",
 		`echo "pg_ctl $*" >>"${calls}"; case "$*" in *stop) [ -n "$CRASHES" ] || printf '${CLEAN}' >"$2/global/pg_control" ;; esac`,
 	);
-	program("lib/19/bin/initdb", `echo initdb >>"${calls}"; exit 1`);
-	program("bin/df", `echo header; echo "disk \${TOTAL:-104857600} 0 \${FREE:-104857600} 0% /"`);
+	program(
+		"lib/19/bin/initdb",
+		`${step}
+		echo initdb >>"${calls}"; [ -n "$WORKS" ] || exit 1
+		new=\${1#--pgdata=}; mkdir -p "$new/global"; echo 19 >"$new/PG_VERSION"; printf '${CLEAN}' >"$new/global/pg_control"`,
+	);
+	// A link renames the pg_control of the old cluster. PEAK is the space in KiB that the upgrade takes while it runs.
+	program(
+		"lib/19/bin/pg_upgrade",
+		`${step}
+		case "$*" in *--check*) exit ;; *--link*) /bin/mv "${at("data/18/docker/global/pg_control")}" "${at("data/18/docker/global/pg_control.old")}" ;; esac
+		[ "$WORKS" != fails ] || exit 1
+		[ -z "$PEAK" ] || { echo "$PEAK" >"${at("taken")}"; until [ "$(wc -l <"${at("sampled")}" 2>/dev/null || echo 0)" -ge 2 ]; do sleep; done; echo 1024 >"${at("taken")}"; }`,
+	);
+	// The shell starts a background program with SIGINT ignored, and only a program with a handler of its own hears it.
+	program(
+		"lib/19/bin/postgres",
+		`exec "${process.execPath}" -e 'process.on("SIGINT", () => process.exit(0)); setInterval(() => {}, 1000); require("node:fs").writeFileSync("${at("ready")}", "")'`,
+	);
+	program("lib/19/bin/pg_isready", `[ -e "${at("ready")}" ]`);
+	program("lib/19/bin/vacuumdb", "exit 0");
+	program("bin/nproc", "echo 2");
+	program("bin/sleep", "exec /bin/sleep 0.02");
+	// BSD sed has no -ri, and the setting that it writes plays no role here.
+	program("bin/sed", `[ "$1" = -ri ] || exec /usr/bin/sed "$@"`);
+	program(
+		"bin/mv",
+		`${step}
+		echo "mv $(echo "$*" | /usr/bin/sed "s|${at("data")}/||g")" >>"${calls}"; exec /bin/mv "$@"`,
+	);
+	program(
+		"bin/df",
+		`taken=$(cat "${at("taken")}" 2>/dev/null || echo 0); [ "$taken" != "$PEAK" ] || echo x >>"${at("sampled")}"
+		echo header; echo "disk \${TOTAL:-104857600} 0 $((\${FREE:-104857600} - taken)) 0% /"`,
+	);
 	program("bin/du", `printf '%s\\t.\\n' "\${SIZE:-51200}"`);
 	// What is on the volume when a write must reach the disk.
 	program(
 		"bin/sync",
-		`[ $# = 0 ] && exit; echo "sync $(cat "$1") over $(cat "${at("data/hephaestus-major")}" 2>/dev/null)" >>"${calls}"`,
+		`${step}
+		[ $# = 0 ] && { echo "sync all" >>"${calls}"; exit; }; echo "sync $(cat "$1") over $(cat "${at("data/hephaestus-major")}" 2>/dev/null)" >>"${calls}"`,
 	);
-	const run = (script: string, environment: Record<string, string> = {}) => {
-		const result = spawnSync("sh", ["-c", moved(script)], {
-			encoding: "utf8",
-			...bounded(30_000),
-			env: { PATH: `${at("bin")}${path.delimiter}${process.env.PATH ?? ""}`, ...environment },
-		});
-		return { status: result.status, output: result.stdout + result.stderr };
+	const run = async (script: string, environment: Record<string, string> = {}) => {
+		const options = {
+			...bounded(60_000),
+			env: {
+				PATH: `${at("bin")}${path.delimiter}${process.env.PATH ?? ""}`,
+				TMPDIR: at("tmp"),
+				...environment,
+			},
+		};
+		// A program that the script leaves behind would hold a pipe open, and the run would never end.
+		const output = at("output");
+		const command = `exec >"${output}" 2>&1\n${moved(script)}`;
+		let status: unknown = 0;
+		try {
+			await execFileAsync("sh", ["-c", command], options);
+		} catch (error) {
+			if (!(error instanceof Error && "code" in error)) {
+				throw error;
+			}
+			// A signal leaves no code.
+			status = error.code;
+		}
+		return { status, output: readFileSync(output, "utf8") };
 	};
 	return {
 		at,
@@ -94,7 +163,7 @@ function volume(context: TestContext) {
 			if (state !== undefined) {
 				writeFileSync(at("data", major, "docker/global/pg_control"), state);
 			}
-			for (const name of files) {
+			for (const name of ["pg_hba.conf", "postgresql.auto.conf", ...files]) {
 				writeFileSync(at("data", major, "docker", name), "");
 			}
 		},
@@ -106,17 +175,25 @@ function volume(context: TestContext) {
 				? readFileSync(at("data/hephaestus-major"), "utf8").trim()
 				: undefined;
 		},
-		upgrade: (mode: "copy" | "link" | "return", environment: Record<string, string> = {}) =>
-			run(at("upgrade-cluster.sh"), {
+		upgrade: async (mode: "copy" | "link" | "return", environment: Record<string, string> = {}) => {
+			rmSync(steps, { force: true });
+			rmSync(at("ready"), { force: true });
+			return run(`exec ${at("upgrade-cluster.sh")}`, {
 				HEPHAESTUS_POSTGRES_MAJOR: mode === "return" ? "18" : "19",
 				HEPHAESTUS_POSTGRES_UPGRADE_MODE: mode,
 				...environment,
+			});
+		},
+		/** The major that a start selects, in another time zone than the upgrade, or the refusal. */
+		start: async () =>
+			run(`set -eu; . /usr/local/bin/postgres-major.sh; postgres_select_major`, {
+				TZ: "America/New_York",
+				LC_ALL: "C.UTF-8",
 			}),
-		start: () => run(`set -eu; . /usr/local/bin/postgres-major.sh; postgres_select_major`),
 	};
 }
 
-void test("the upgrade keeps 15 % of the disk free after its reserve", (context) => {
+void test("the upgrade keeps 15 % of the disk free after its reserve", async (context) => {
 	const disk = volume(context);
 	disk.cluster("18", CLEAN);
 	const total = 1000 * MIB;
@@ -126,40 +203,40 @@ void test("the upgrade keeps 15 % of the disk free after its reserve", (context)
 		["copy", 256 * MIB + size + size / 10],
 	] as const) {
 		const fits = { TOTAL: `${total}`, SIZE: `${size}`, FREE: `${(total * 15) / 100 + reserve}` };
-		assert.match(disk.upgrade(mode, fits).output, /upgrading PostgreSQL 18 to 19/u, mode);
-		const short = disk.upgrade(mode, { ...fits, FREE: `${Number(fits.FREE) - 1}` });
+		assert.match(await outputOf(disk.upgrade(mode, fits)), /upgrading PostgreSQL 18 to 19/u, mode);
+		const short = await disk.upgrade(mode, { ...fits, FREE: `${Number(fits.FREE) - 1}` });
 		assert.equal(short.status, 1, mode);
 		assert.match(short.output, /must leave 150 MiB free/u, mode);
 		assert.doesNotMatch(short.output, /upgrading/u, mode);
 	}
 });
 
-void test("a failure before pg_upgrade also says that PostgreSQL 18 is unchanged", (context) => {
+void test("a failure before pg_upgrade also says that PostgreSQL 18 is unchanged", async (context) => {
 	const disk = volume(context);
 	disk.cluster("18", CLEAN);
-	const failed = disk.upgrade("link");
+	const failed = await disk.upgrade("link");
 	assert.equal(failed.status, 1);
 	assert.match(failed.output, /the upgrade failed, and PostgreSQL 18 is unchanged/u);
 	assert.match(disk.calls(), /^initdb$/mu);
 	assert.equal(disk.record(), "18");
 });
 
-void test("the upgrade recovers an 18 cluster that did not stop cleanly, and continues", (context) => {
+void test("the upgrade recovers an 18 cluster that did not stop cleanly, and continues", async (context) => {
 	for (const state of ["in production", "in crash recovery", "shutting down"]) {
 		const disk = volume(context);
 		disk.cluster("18", state);
-		assert.match(disk.upgrade("link").output, /upgrading PostgreSQL 18 to 19/u, state);
+		assert.match(await outputOf(disk.upgrade("link")), /upgrading PostgreSQL 18 to 19/u, state);
 		const [start, stop] = disk.calls().split("\n");
 		assert.match(start ?? "", /listen_addresses= .*archive_mode=off.* start$/u, state);
 		assert.match(stop ?? "", /-m fast stop$/u, state);
 	}
 });
 
-void test("the upgrade refuses an 18 cluster that it cannot or must not recover", (context) => {
+void test("the upgrade refuses an 18 cluster that it cannot or must not recover", async (context) => {
 	const crashes = volume(context);
 	crashes.cluster("18", "in production");
 	assert.match(
-		crashes.upgrade("link", { CRASHES: "1" }).output,
+		await outputOf(crashes.upgrade("link", { CRASHES: "1" })),
 		/did not stop cleanly .*Start it/u,
 	);
 	assert.doesNotMatch(crashes.calls(), /initdb/u);
@@ -167,22 +244,151 @@ void test("the upgrade refuses an 18 cluster that it cannot or must not recover"
 	for (const name of ["backup_label", "recovery.signal", "standby.signal"]) {
 		const restored = volume(context);
 		restored.cluster("18", "in production", name);
-		assert.match(restored.upgrade("link").output, /did not stop cleanly .*Start it/u, name);
+		assert.match(
+			await outputOf(restored.upgrade("link")),
+			/did not stop cleanly .*Start it/u,
+			name,
+		);
 		assert.equal(restored.calls(), "", name);
 	}
 });
 
-void test("a return never starts an 18 cluster that PostgreSQL 19 can have written to", (context) => {
+void test("the upgrade leaves WAL that waits for the archive to the release", async (context) => {
+	const disk = volume(context);
+	disk.cluster("18", "in production");
+	mkdirSync(disk.at("data/18/docker/pg_wal/archive_status"), { recursive: true });
+	const status = (name: string) =>
+		disk.at("data/18/docker/pg_wal/archive_status", `000000010000000000000001.${name}`);
+	writeFileSync(status("ready"), "");
+	const refused = await disk.upgrade("link");
+	assert.equal(refused.status, 1);
+	assert.match(refused.output, /still wait for the archive/u);
+	assert.match(
+		refused.output,
+		/did not stop cleanly .*Start it once with the release that ran it/u,
+	);
+	assert.doesNotMatch(disk.calls(), /pg_ctl/u);
+	// The archive has them all, as after the old server of pg_upgrade was killed.
+	renameSync(status("ready"), status("done"));
+	assert.match(await outputOf(disk.upgrade("link")), /upgrading PostgreSQL 18 to 19/u);
+});
+
+void test("the new cluster is on the disk before it becomes active, and active before the record", async (context) => {
+	for (const mode of ["link", "copy"] as const) {
+		const disk = volume(context);
+		disk.cluster("18", CLEAN);
+		const upgraded = await disk.upgrade(mode, { WORKS: "1", PEAK: `${50 * MIB}` });
+		assert.equal(upgraded.status, 0, upgraded.output);
+		assert.match(upgraded.output, /took up to 50 MiB of free space/u, mode);
+		const calls = disk.calls();
+		assert.equal(
+			calls.slice(calls.indexOf("initdb")),
+			"initdb\nsync all\nmv 19/upgrade 19/docker\nsync 19 over 18\nmv hephaestus-major.tmp hephaestus-major\nsync all\n",
+			mode,
+		);
+		assert.match(await outputOf(disk.start()), /running PostgreSQL 19/u, mode);
+		// A linked 18 cluster whose pg_control comes back is neither a way back nor a source, whatever the record says.
+		if (mode === "link") {
+			const control = disk.at("data/18/docker/global/pg_control");
+			renameSync(`${control}.old`, control);
+			assert.match(
+				await outputOf(disk.upgrade("return")),
+				/became part of the PostgreSQL 19 cluster/u,
+			);
+			disk.record("18");
+			const again = await disk.upgrade("copy");
+			assert.equal(again.status, 1);
+			assert.match(again.output, /is part of an earlier link upgrade/u);
+		}
+	}
+});
+
+void test("an upgrade that fails inside pg_upgrade gives the 18 cluster back at once", async (context) => {
+	for (const mode of ["link", "copy"] as const) {
+		const disk = volume(context);
+		disk.cluster("18", CLEAN);
+		const failed = await disk.upgrade(mode, { WORKS: "fails" });
+		assert.equal(failed.status, 1);
+		assert.match(failed.output, /the upgrade failed, and PostgreSQL 18 is unchanged/u, mode);
+		assert.ok(existsSync(disk.at("data/18/docker/global/pg_control")), mode);
+		assert.ok(!existsSync(disk.at("data/19/upgrade")), mode);
+		assert.match(await outputOf(disk.start()), /running PostgreSQL 18/u, mode);
+	}
+});
+
+/** Kills the upgrade at one step. Returns false if it ended before that step, with every step done. */
+async function survivesKill(context: TestContext, mode: "copy" | "link", step: number) {
+	const disk = volume(context);
+	disk.cluster("18", CLEAN);
+	const upgrade = await disk.upgrade(mode, { WORKS: "1", KILL_AT: `${step}` });
+	if (upgrade.status === 0) {
+		return false;
+	}
+	const at = `${mode}, step ${step}: ${upgrade.output}`;
+	assert.equal(upgrade.status, null, at);
+	const committed = existsSync(disk.at("data/19/docker/PG_VERSION"));
+	const started = await disk.start();
+	assert.equal(started.status, 0, `${at}${started.output}`);
+	const serves = /running PostgreSQL (?<major>\d+)/u.exec(started.output)?.groups?.major ?? "";
+	// A copy that the volume does not record yet leaves 18 active.
+	if (mode === "link") {
+		assert.equal(serves, committed ? "19" : "18", at);
+	}
+	assert.ok(existsSync(disk.at("data", serves, "docker/global/pg_control")), at);
+	const next = await disk.upgrade(mode, { WORKS: "1" });
+	assert.equal(next.status, 0, `${at}${next.output}`);
+	assert.equal(disk.record(), "19", at);
+	assert.match(await outputOf(disk.start()), /running PostgreSQL 19/u, at);
+	return true;
+}
+
+void test("after a kill at any step, one complete cluster serves and the next try ends on 19", async (context) => {
+	// initdb, two calls of pg_upgrade, two records of two steps, two syncs of everything, and the commit.
+	const steps = 10;
+	for (const mode of ["link", "copy"] as const) {
+		const killed = await Promise.all(
+			Array.from({ length: steps + 1 }, async (_, index) => survivesKill(context, mode, index + 1)),
+		);
+		assert.deepEqual(killed, [...Array.from({ length: steps }, () => true), false], mode);
+	}
+});
+
+void test("a record that cannot be written leaves the old one", async (context) => {
+	for (const failing of ["sync", "mv"]) {
+		const disk = volume(context);
+		disk.cluster("18", CLEAN);
+		disk.cluster("19", CLEAN);
+		disk.record("19");
+		disk.program("bin/pgbackrest", "exit 0");
+		disk.program(`bin/${failing}`, "exit 1");
+		assert.notEqual(await statusOf(disk.run(restoreScript(18), { RESTORE_TIME: "" })), 0, failing);
+		assert.equal(disk.record(), "19", failing);
+	}
+	const full = volume(context);
+	full.cluster("18", CLEAN);
+	full.cluster("19", CLEAN);
+	full.record("19");
+	full.program("bin/pgbackrest", "exit 0");
+	// A directory at the name of the temporary file stands for a write that fails.
+	mkdirSync(full.at("data/hephaestus-major.tmp"));
+	assert.notEqual(await statusOf(full.run(restoreScript(18), { RESTORE_TIME: "" })), 0);
+	assert.equal(full.record(), "19");
+});
+
+void test("a return never starts an 18 cluster that PostgreSQL 19 can have written to", async (context) => {
 	const linked = volume(context);
 	linked.cluster("19", CLEAN, "hephaestus-linked");
 	linked.cluster("18", CLEAN);
 	linked.record("19");
 	const control = linked.at("data/18/docker/global/pg_control");
 	renameSync(control, `${control}.old`);
-	assert.match(linked.upgrade("return").output, /became part of the PostgreSQL 19 cluster/u);
+	assert.match(
+		await outputOf(linked.upgrade("return")),
+		/became part of the PostgreSQL 19 cluster/u,
+	);
 	// Someone renames it back by hand, as the output of pg_upgrade describes.
 	renameSync(`${control}.old`, control);
-	const renamed = linked.upgrade("return");
+	const renamed = await linked.upgrade("return");
 	assert.equal(renamed.status, 1);
 	assert.match(renamed.output, /became part of the PostgreSQL 19 cluster/u);
 	assert.equal(linked.record(), "19");
@@ -191,45 +397,51 @@ void test("a return never starts an 18 cluster that PostgreSQL 19 can have writt
 	copied.cluster("19", CLEAN, "hephaestus-upgraded-from");
 	copied.cluster("18", CLEAN);
 	copied.record("19");
-	assert.equal(copied.upgrade("return").status, 0);
+	assert.equal(await statusOf(copied.upgrade("return")), 0);
 	assert.equal(copied.record(), "18");
 	// The new record is on the disk before it replaces the old one.
-	assert.match(copied.calls(), /^sync 18 over 19$/mu);
+	assert.match(
+		copied.calls(),
+		/^sync 18 over 19\nmv hephaestus-major.tmp hephaestus-major\nsync all\n$/u,
+	);
 });
 
-void test("an 18 cluster whose restore did not end is never upgraded or returned to", (context) => {
+void test("an 18 cluster whose restore did not end is never upgraded or returned to", async (context) => {
 	const disk = volume(context);
 	disk.cluster("18", undefined);
 	disk.record("18");
-	const upgrade = disk.upgrade("link");
+	const upgrade = await disk.upgrade("link");
 	assert.equal(upgrade.status, 1);
 	assert.match(upgrade.output, /18 cluster is not complete, .*Repeat the restore/u);
-	assert.equal(disk.calls(), "");
+	assert.doesNotMatch(disk.calls(), /pg_ctl|initdb/u);
 
 	disk.cluster("19", CLEAN, "hephaestus-upgraded-from");
 	disk.record("19");
-	const returned = disk.upgrade("return");
+	const returned = await disk.upgrade("return");
 	assert.equal(returned.status, 1);
 	assert.match(returned.output, /18 cluster is not complete, .*Restore the final archive/u);
 	assert.equal(disk.record(), "19");
-	assert.equal(disk.start().status, 0);
+	assert.equal(await statusOf(disk.start()), 0);
 });
 
-void test("the files of one major in the directory of the other are no cluster", (context) => {
+void test("the files of one major in the directory of the other are no cluster", async (context) => {
 	const disk = volume(context);
 	disk.cluster("18", CLEAN);
 	writeFileSync(disk.at("data/18/docker/PG_VERSION"), "19\n");
-	const refused = disk.start();
+	const refused = await disk.start();
 	assert.equal(refused.status, 1);
 	assert.match(refused.output, /holds files but no complete cluster/u);
 	disk.cluster("19", CLEAN);
 	disk.record("19");
-	assert.equal(disk.start().status, 0);
+	assert.equal(await statusOf(disk.start()), 0);
 	disk.record("18");
-	assert.match(disk.start().output, /records PostgreSQL 18 as active, but holds no cluster of it/u);
+	assert.match(
+		await outputOf(disk.start()),
+		/records PostgreSQL 18 as active, but holds no cluster of it/u,
+	);
 });
 
-void test("each refusal to choose a cluster links to its steps", (context) => {
+void test("each refusal to choose a cluster links to its steps", async (context) => {
 	const lost = volume(context);
 	lost.cluster("18", CLEAN);
 	lost.record("19");
@@ -254,7 +466,7 @@ void test("each refusal to choose a cluster links to its steps", (context) => {
 		[partial, "holds files but no complete cluster"],
 		[older, "is a copy of an older state of the PostgreSQL 18 cluster"],
 	] as const) {
-		const refused = disk.start();
+		const refused = await disk.start();
 		assert.equal(refused.status, 1, message);
 		assert.ok(refused.output.includes(message), refused.output);
 		assert.match(refused.output, /upgrade#if-postgresql-refuses-the-volume/u, message);
@@ -262,7 +474,7 @@ void test("each refusal to choose a cluster links to its steps", (context) => {
 	}
 });
 
-void test("an 18 cluster whose restore did not end does not stop the 19 copy that runs", (context) => {
+void test("an 18 cluster whose restore did not end does not stop the 19 copy that runs", async (context) => {
 	const disk = volume(context);
 	disk.cluster("18", undefined);
 	disk.cluster("19", CLEAN);
@@ -271,7 +483,7 @@ void test("an 18 cluster whose restore did not end does not stop the 19 copy tha
 		`Database cluster state: ${CLEAN}\nLatest checkpoint location: ${CLEAN}\n`,
 	);
 	disk.record("19");
-	const started = disk.start();
+	const started = await disk.start();
 	assert.equal(started.status, 0, started.output);
 	assert.match(started.output, /18 cluster beside it is not complete/u);
 	assert.match(started.output, /running PostgreSQL 19/u);
@@ -312,7 +524,7 @@ void test("the restore Job records the major only after pgBackRest succeeded", a
 	disk.program("bin/pgbackrest", `echo "pgbackrest $*" >>"${disk.at("calls")}"; exit "$RESULT"`);
 	const time = "2026-10-24 19:25:31+00";
 
-	const failed = disk.run(script, { RESULT: "3", RESTORE_TIME: time });
+	const failed = await disk.run(script, { RESULT: "3", RESTORE_TIME: time });
 	assert.equal(failed.status, 3, failed.output);
 	assert.equal(disk.record(), "19");
 	assert.match(
@@ -320,19 +532,22 @@ void test("the restore Job records the major only after pgBackRest succeeded", a
 		/--delta --type=time --target=2026-10-24 19:25:31\+00 --target-action=promote restore$/mu,
 	);
 
-	const restored = disk.run(script, { RESULT: "0", RESTORE_TIME: "" });
+	const restored = await disk.run(script, { RESULT: "0", RESTORE_TIME: "" });
 	assert.equal(restored.status, 0, restored.output);
 	assert.equal(disk.record(), "18");
-	assert.match(disk.calls(), /^pgbackrest --stanza=hephaestus --delta restore\nsync 18 over 19$/mu);
+	assert.match(
+		disk.calls(),
+		/^pgbackrest --stanza=hephaestus --delta restore\nsync 18 over 19\nmv hephaestus-major.tmp hephaestus-major\nsync all$/mu,
+	);
 
 	// The backup is from the other major: pgBackRest succeeds, and the major that runs stays.
 	disk.record("19");
 	disk.program("bin/pgbackrest", `echo 19 >"${disk.at("data/18/docker/PG_VERSION")}"`);
-	const other = disk.run(script, { RESTORE_TIME: "" });
+	const other = await disk.run(script, { RESTORE_TIME: "" });
 	assert.equal(other.status, 1, other.output);
 	assert.match(other.output, /the restored cluster is not PostgreSQL 18/u);
 	assert.equal(disk.record(), "19");
-	assert.equal(disk.start().status, 0);
+	assert.equal(await statusOf(disk.start()), 0);
 
 	// The Pod is deleted while pgBackRest runs: the Job ends at once and records nothing.
 	disk.record("19");
@@ -353,7 +568,7 @@ void test("the restore Job records the major only after pgBackRest succeeded", a
 	process.kill(-(job.pid ?? Number.NaN), "SIGKILL");
 });
 
-void test("the restore Job never writes into files that a link upgrade shares", (context) => {
+void test("the restore Job never writes into files that a link upgrade shares", async (context) => {
 	const script = restoreScript(18);
 	for (const [name, files] of [
 		["18/docker/global/pg_control.old", []],
@@ -364,14 +579,14 @@ void test("the restore Job never writes into files that a link upgrade shares", 
 		disk.cluster("19", CLEAN, ...files);
 		writeFileSync(disk.at("data", name), CLEAN);
 		disk.program("bin/pgbackrest", `echo pgbackrest >>"${disk.at("calls")}"`);
-		const refused = disk.run(script, { RESTORE_TIME: "" });
+		const refused = await disk.run(script, { RESTORE_TIME: "" });
 		assert.equal(refused.status, 1, name);
 		assert.match(refused.output, /Move both aside first/u, name);
 		assert.equal(disk.calls(), "", name);
 	}
 });
 
-void test("the space check counts the indexes of every database that the rebuild covers", (context) => {
+void test("the space check counts the indexes of every database that the rebuild covers", async (context) => {
 	const disk = volume(context);
 	disk.cluster("18", CLEAN);
 	// The Pod's own command runs here, against a psql that knows three databases.
@@ -397,7 +612,7 @@ void test("the space check counts the indexes of every database that the rebuild
 			esac ;;
 		esac`,
 	);
-	const check = (environment: Record<string, string> = {}) =>
+	const check = async (environment: Record<string, string> = {}) =>
 		disk.run(
 			readFileSync(file("deploy/platform/hephaestus-postgres-upgrade-space.sh"), "utf8").replace(
 				/^PENDING_MIB=$/mu,
@@ -405,13 +620,13 @@ void test("the space check counts the indexes of every database that the rebuild
 			),
 			{ POSTGRES_USER: "root", POSTGRES_DB: "hephaestus", SIZE: "10485760", ...environment },
 		);
-	const { output } = check();
+	const { output } = await check();
 	assert.match(output, / 6\.00 GiB {2}the database without its indexes/u);
 	assert.match(output, /-6\.00 GiB {2}index rebuild at the first start/u);
 	assert.match(output, /-1\.65 GiB {2}way back: temporary files of its largest index/u);
 	assert.match(output, / 0\.00 GiB {2}WAL of the index rebuild/u);
-	assert.match(check({ ARCHIVED: "t" }).output, /-6\.00 GiB {2}WAL of the index rebuild/u);
-	const unread = check({ UNREAD: "1" });
+	assert.match(await outputOf(check({ ARCHIVED: "t" })), /-6\.00 GiB {2}WAL of the index rebuild/u);
+	const unread = await check({ UNREAD: "1" });
 	assert.equal(unread.status, 2, unread.output);
 	assert.doesNotMatch(unread.output, /^GO/mu);
 });

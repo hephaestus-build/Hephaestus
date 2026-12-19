@@ -41,8 +41,7 @@ if [ "$mode" = return ]; then
 		echo "postgresql-upgrade: nothing to return from (active ${active:-none})"
 		exit 0
 	fi
-	# The marker also covers a pg_control.old that someone renamed back: PostgreSQL 19 can have written to the files.
-	if postgres_linked "$postgres_previous" || [ -e "$(postgres_data "$postgres_newest")/hephaestus-linked" ]; then
+	if postgres_shared; then
 		postgres_fail "the PostgreSQL $postgres_previous cluster became part of the PostgreSQL $postgres_newest cluster in a link upgrade, so it cannot start. Restore the final archive of the upgrade window ($postgres_docs)."
 	fi
 	if ! postgres_has_cluster "$postgres_previous"; then
@@ -70,22 +69,30 @@ staging=$postgres_root/$postgres_newest/upgrade
 old_bin=/usr/lib/postgresql/$postgres_previous/bin
 new_bin=/usr/lib/postgresql/$postgres_newest/bin
 
-if postgres_linked "$postgres_previous"; then
+if postgres_shared; then
 	postgres_fail "the PostgreSQL $postgres_previous cluster is part of an earlier link upgrade and cannot be upgraded. Follow $postgres_docs."
 fi
 if ! postgres_complete "$postgres_previous"; then
 	postgres_fail "the PostgreSQL $postgres_previous cluster is not complete, such as after a restore that did not end, so no release can start it. Repeat the restore, and upgrade again after that. Follow $postgres_volume_docs."
 fi
 cluster_state() {
-	"$old_bin/pg_controldata" -D "$old" | sed -n 's/^Database cluster state: *//p'
+	postgres_controldata "$postgres_previous" | sed -n 's/^Database cluster state: *//p'
 }
 # pg_upgrade runs the old server itself, so an upgrade that was killed, as by a restart of the node, leaves the cluster
 # "in production", and so does a loss of power. Crash recovery needs only the WAL in the data directory. A restored
-# backup has the same state, but it needs its archive and the operator's target, so only the release may start it.
+# backup has the same state, but it needs its archive and the operator's target, so only the release may start it. The
+# same holds for WAL that still waits for the archive: without one, PostgreSQL recycles it, and the archive gets a gap.
+# pg_upgrade runs the old server without an archive, so its own interruption leaves no such file.
+waits_for_archive() {
+	set -- "$old"/pg_wal/archive_status/*.ready
+	[ -e "$1" ]
+}
 state=$(cluster_state)
 case $state in
 	'in production' | 'in crash recovery' | 'shutting down')
-		if [ ! -e "$old/backup_label" ] && [ ! -e "$old/recovery.signal" ] && [ ! -e "$old/standby.signal" ]; then
+		if waits_for_archive; then
+			echo "postgresql-upgrade: WAL files of the PostgreSQL $postgres_previous cluster still wait for the archive, so only its release may start it"
+		elif [ ! -e "$old/backup_label" ] && [ ! -e "$old/recovery.signal" ] && [ ! -e "$old/standby.signal" ]; then
 			echo "postgresql-upgrade: the PostgreSQL $postgres_previous cluster did not stop cleanly (state: $state). It starts once to recover, without a port and without its archive."
 			sockets=$(mktemp -d)
 			"$old_bin/pg_ctl" -D "$old" -w -t 86400 \
@@ -163,7 +170,7 @@ mkdir -p "$postgres_root/$postgres_newest"
 # The new cluster gets the settings that pg_upgrade requires to match: the bootstrap superuser and the data
 # checksums. Encoding and locale come from the image's environment, as for the old cluster.
 checksums=--data-checksums
-if [ "$("$old_bin/pg_controldata" -D "$old" | sed -n 's/^Data page checksum version: *//p')" = 0 ]; then
+if [ "$(postgres_controldata "$postgres_previous" | sed -n 's/^Data page checksum version: *//p')" = 0 ]; then
 	checksums=--no-data-checksums
 fi
 "$new_bin/initdb" --pgdata="$staging" --username="${POSTGRES_USER:-postgres}" --auth-local=trust \
