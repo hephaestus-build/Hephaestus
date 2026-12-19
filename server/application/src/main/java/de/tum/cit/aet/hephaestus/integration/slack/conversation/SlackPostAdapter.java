@@ -380,22 +380,26 @@ class SlackPostAdapter implements ActionAdapter, RestoreFollowUp {
                 var delivered = messages.slackTurn(workspace, turn.getId());
                 // An answer redacted since the post is still in Slack, and the reply can no longer tell what it showed.
                 if (delivered.isEmpty() || delivered.get().answerRedacted()) {
+                    messages.linkTakenBack(workspace, turn.getId(), receipt.ts());
                     completion.recordUncertain(workspace, turn.getId());
                     return;
                 }
                 var answer = delivered.get();
                 var reply = reply(answer);
+                if (answer.answerId() != null) messages.link(workspace, answer.answerId(), receipt.ts());
                 if (reply.text().isBlank()) {
                     completion.recordDelivery(workspace, turn.getId(), Set.of(), Set.of());
                     return;
                 }
-                if (answer.answerId() != null) messages.link(workspace, answer.answerId(), receipt.ts());
                 var seen = reply.shownIn(
                         SlackConversationPosts.shownText(reply.text(), linkHosts.forWorkspace(workspace)));
                 completion.recordDelivery(workspace, turn.getId(), seen.whole(), seen.partly());
             } else if (ended.state() == ActionState.UNCERTAIN) completion.recordUncertain(workspace, turn.getId());
-            else if (ended.reason() == ActionStopReason.SILENCED) completion.recordSilenced(workspace, turn.getId());
-            else completion.recordDelivery(workspace, turn.getId(), Set.of(), Set.of());
+            else {
+                if (ended.state() != ActionState.DONE) messages.forgetDestination(workspace, entry);
+                if (ended.reason() == ActionStopReason.SILENCED) completion.recordSilenced(workspace, turn.getId());
+                else completion.recordDelivery(workspace, turn.getId(), Set.of(), Set.of());
+            }
         });
     }
 }

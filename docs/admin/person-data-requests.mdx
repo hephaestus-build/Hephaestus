@@ -79,6 +79,8 @@ A second delivery of the same preview changes nothing. Its entry has `first` set
    A Slack locator `slack:conversation/<id>` names no channel, because a Slack disconnect cleared it.
    Record it as `not found`, as step 10 of that page says.
    In step 4, select **I could not confirm that every copy is gone**.
+   A line that says that answers **may still be in Slack** stands for all such answers in one direct message.
+   Slack never confirmed them, and Hephaestus cannot delete them.
    Hephaestus deletes its own Slack replies that the preview lists under **Slack replies that Hephaestus deletes**. Do not remove them by hand.
 3. Select **Erase data…**.
 4. If the preview lists copies for you, select in the dialog what happened to them:
@@ -99,6 +101,9 @@ A second delivery of the same preview changes nothing. Its entry has `first` set
    While Slack has not answered every delete of a reply, the page shows **Waiting for Slack to confirm deletion**.
    Slack can answer a delete with "not now", for example during Silent Mode or a Slack outage.
    Then the delete tries again for up to 24 hours after its first attempt.
+   The page shows the same while an answer to the person is still on its way to Slack.
+   That wait ends at most 24 hours after Hephaestus queued the answer.
+   If Slack never confirmed the answer, the erasure stops and lists it for you.
    The page shows the same while the mentor removes its own Slack posts to the person.
    That wait ends at most 24 hours after each removal was requested, even if the removal never ran.
    If Hephaestus could not delete a reply or a post, the erasure stops and lists it. Follow [The erasure stops for a Slack reply](#the-erasure-stops-for-a-slack-reply).
@@ -394,7 +399,8 @@ ORDER BY c.workspace_id, c.feedback_id;
 
 **Cause:** The person deleted their account, and a copy of feedback that the erasure removes may be outside Hephaestus, for example a provider comment.
 The feedback can be about another person in a workspace where the person was active.
-Hephaestus deletes its own Slack replies itself, and the account deletion waits for them without stopping.
+Hephaestus deletes its own Slack replies itself, and the account deletion waits for them.
+It stops for a reply that Hephaestus could not delete, and for answers that Slack never confirmed.
 The request stops with the failure code `EXTERNAL_COPIES_REQUIRE_REMOVAL`.
 
 **Fix:**
@@ -414,6 +420,13 @@ A delete that Slack answered with "not now" for 24 hours after its first attempt
 The request stops with the failure code `EXTERNAL_COPIES_REQUIRE_REMOVAL` and lists the reply as **Hephaestus could not delete this reply**.
 After a restore, erasure recovery also stops an erasure here for a reply whose delete had not run.
 For such a reply, skip step 1: Resume tries to delete it again.
+
+The erasure also stops for answers that Slack never confirmed.
+One line stands for all of them in one direct message, and the page says that they **may still be in Slack**.
+Its locator is `slack:<team>/<channel>?after=<ts>&answers=<count>`.
+
+A locator that ends with `&dm=unrecorded` names the direct message that the person uses now.
+The reply can be in an earlier one.
 
 A post of the mentor stops here in three cases:
 

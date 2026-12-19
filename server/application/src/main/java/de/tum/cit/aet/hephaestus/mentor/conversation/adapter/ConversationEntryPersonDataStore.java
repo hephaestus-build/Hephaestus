@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.conversation.adapter;
 
+import de.tum.cit.aet.hephaestus.core.action.AgentActions;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.JdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonScope;
@@ -22,6 +23,7 @@ class ConversationEntryPersonDataStore extends JdbcPersonDataStore {
             + " AND NOT " + ConversationEntryRepository.CLEARED;
 
     private final String projection;
+    private final AgentActions actions;
 
     ConversationEntryPersonDataStore(
             NamedParameterJdbcTemplate jdbc,
@@ -29,8 +31,10 @@ class ConversationEntryPersonDataStore extends JdbcPersonDataStore {
             String store,
             String predicate,
             String columns,
-            int order) {
+            int order,
+            AgentActions actions) {
         super(jdbc, mapper, store, "conversation_entry", predicate, columns, "id", "", order);
+        this.actions = actions;
         this.projection = Stream.of(columns.split(","))
                         .map(column -> "'" + column + "',e." + column)
                         .collect(Collectors.joining(",", "jsonb_build_object(", ")"))
@@ -49,10 +53,13 @@ class ConversationEntryPersonDataStore extends JdbcPersonDataStore {
     /** The reply deletion store takes over each one that names a message; the administrator gets the others. */
     @Override
     public List<ExternalDelivery> externalDeliveries(PersonDataSelection selection) {
-        return querySelected(
-                        ConversationSlackReplyLocators.POSTED_ROW, ConversationSlackReplyLocators.POSTED, selection)
-                .stream()
-                .map(ConversationSlackReplyLocators::delivery)
+        var posted = querySelected(
+                ConversationSlackReplyLocators.POSTED_ROW, ConversationSlackReplyLocators.POSTED, selection);
+        var unlinked = querySelected(
+                ConversationSlackReplyLocators.UNLINKED_ROW, ConversationSlackReplyLocators.UNLINKED, selection);
+        return Stream.concat(
+                        posted.stream().map(ConversationSlackReplyLocators::delivery),
+                        ConversationSlackReplyLocators.unconfirmed(unlinked, actions).stream())
                 .distinct()
                 .toList();
     }

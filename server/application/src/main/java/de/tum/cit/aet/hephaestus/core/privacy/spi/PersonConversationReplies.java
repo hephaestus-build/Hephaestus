@@ -23,8 +23,9 @@ public interface PersonConversationReplies {
     Map<Claim, String> slackReplies(long workspaceId, Collection<Claim> claims);
 
     /**
-     * Every Hephaestus answer in the account's own Slack DMs whose post Slack confirmed, in all workspaces, whatever it
-     * showed. A redacted answer is included: its message is still in Slack.
+     * Every Hephaestus answer in the account's own Slack DMs, in all workspaces, whatever it showed. A redacted answer
+     * is included: its message is still in Slack. Each one that Slack confirmed has its own locator. The ones that
+     * Slack may hold without having confirmed them share one {@link SlackReplyDeletion#UNCONFIRMED} line for each DM.
      */
     List<ExternalDelivery> ownAnswers(long accountId);
 }

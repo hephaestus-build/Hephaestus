@@ -45,11 +45,12 @@ class SlackReplyDeletionPersonDataStoreTest extends BaseUnitTest {
     }
 
     /**
-     * #5842: an answer in the person's own DM is frozen once, also when a feedback copy names it too. One that names no
-     * message stays the administrator's.
+     * #5842: an answer in the person's own DM is frozen once, also when a feedback copy names it too. The line of a
+     * DM's unconfirmed answers is frozen for the administrator. A conversation without a DM stays with its own store.
      */
     @Test
-    void shouldFreezeEachOwnAnswerThatNamesAMessageOnce() {
+    void shouldFreezeEachOwnAnswerOnceAndTheLineOfTheUnconfirmedOnes() {
+        String unconfirmed = "slack:T0TEAM/D0DM?after=1700000000.000400&answers=2";
         String other = "slack:T0TEAM/D0DM/1700000000.000300?question=0b1c2d3e-0000-4000-8000-000000000002";
         var beans = new StaticListableBeanFactory();
         beans.addBean("deletion", (SlackReplyDeletion)
@@ -61,6 +62,7 @@ class SlackReplyDeletionPersonDataStoreTest extends BaseUnitTest {
                 .thenReturn(List.of(
                         new ExternalDelivery(7L, REPLY),
                         new ExternalDelivery(8L, other),
+                        new ExternalDelivery(8L, unconfirmed),
                         new ExternalDelivery(8L, "slack:conversation/0b1c2d3e-0000-4000-8000-000000000003")));
         var store =
                 new SlackReplyDeletionPersonDataStore(copies, replies, beans.getBeanProvider(SlackReplyDeletion.class));
@@ -68,7 +70,8 @@ class SlackReplyDeletionPersonDataStoreTest extends BaseUnitTest {
         assertThat(store.select(person).rows())
                 .containsExactly(
                         new PersonDataSelection.RowKey(Map.of("workspace_id", "7", "locator", REPLY)),
-                        new PersonDataSelection.RowKey(Map.of("workspace_id", "8", "locator", other)));
+                        new PersonDataSelection.RowKey(Map.of("workspace_id", "8", "locator", other)),
+                        new PersonDataSelection.RowKey(Map.of("workspace_id", "8", "locator", unconfirmed)));
     }
 
     /** Row 13: with Slack off on this server, nothing is frozen, and the replies stay the administrator's. */

@@ -37,6 +37,9 @@ class SlackReplyDeleteAdapter implements ActionAdapter {
     /** The connection may come back within the cap: a reconnect, or an operator restoring a key. */
     private static final Set<String> NOT_NOW = Set.of("no_active_slack_connection", "credential_unreadable");
 
+    /** Slack does not see the message where the locator looks, which does not prove it gone. */
+    private static final Set<String> NOT_SEEN = Set.of("channel_not_found", "message_not_found");
+
     private static final Set<String> RATE_LIMITED = Set.of("ratelimited", "rate_limited");
     private static final Duration FIRST_WAIT = Duration.ofSeconds(30);
     private static final Duration LONGEST_WAIT = Duration.ofHours(1);
@@ -74,7 +77,7 @@ class SlackReplyDeleteAdapter implements ActionAdapter {
             case SlackReplyDeletion.Outcome.Deleted _ -> done(reply, Outcome.DELETED);
             case SlackReplyDeletion.Outcome.AlreadyGone _ -> done(reply, Outcome.ALREADY_GONE);
             case SlackReplyDeletion.Outcome.NotDeletable refused
-            when "channel_not_found".equals(refused.code()) ->
+            when NOT_SEEN.contains(refused.code()) ->
                 end(reply, Outcome.NOT_CONFIRMED_GONE, refused.code(), ActionStopReason.REJECTED);
             case SlackReplyDeletion.Outcome.NotDeletable refused
             when NOT_NOW.contains(refused.code()) -> later(reply, attempt, reached, refused.code(), null);

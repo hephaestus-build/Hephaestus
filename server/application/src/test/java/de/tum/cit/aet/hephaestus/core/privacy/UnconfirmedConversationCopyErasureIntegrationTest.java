@@ -25,6 +25,7 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationRepository;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationScopeFence;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationService;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackMessages;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackReplies;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurn;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnClaims;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnRepository;
@@ -41,6 +42,7 @@ import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
@@ -298,7 +300,8 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
         slackMessages.link(workspace.getId(), answers(asked.turn()).getFirst(), replyTs);
         completion.recordDelivery(workspace.getId(), asked.turn().getId(), Set.of(), Set.of(feedback));
         assertThat(settled(feedback)).isEqualTo("UNCONFIRMED/WRITE_STARTED/-");
-        String reply = "slack:" + TEAM + "/" + CHANNEL + "/" + replyTs + "?question=" + asked.question();
+        String reply = "slack:" + TEAM + "/" + CHANNEL + "/" + replyTs + "?question=" + asked.question()
+                + SlackReplyDeletion.DM_UNRECORDED;
 
         assertThat(deletions.needsAdministrator(developer)).isFalse();
         UUID request = accountDeletionRequest();
@@ -325,7 +328,8 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
 
         assertThat(personData.preview(administrator, developer, List.of()).copies())
                 .extracting(ListedCopy::locator)
-                .containsExactly("slack:" + TEAM + "/D0RELINKED/" + replyTs + "?question=" + asked.question());
+                .containsExactly("slack:" + TEAM + "/D0RELINKED/" + replyTs + "?question=" + asked.question()
+                        + SlackReplyDeletion.DM_UNRECORDED);
     }
 
     /**
@@ -419,7 +423,8 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
 
     /**
      * #5447 A4 and A12: the reply went to the DM recorded before its send. A relink since moves the conversation to a
-     * new DM, and the locator still names the DM that holds the reply, for a delivered and an unconfirmed reply.
+     * new DM, and the locator still names the DM that holds the reply, for a delivered and an unconfirmed reply. The
+     * unconfirmed one is also in the line of its DM (#5842).
      */
     @Test
     void shouldNameTheDmThatTheReplyWentToAfterTheDeveloperLinksAnotherSlackAccount() {
@@ -436,7 +441,8 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
                 .containsExactlyInAnyOrder(
                         postedReply(CHANNEL, posted),
                         "slack:" + TEAM + "/" + CHANNEL + "?after=" + unconfirmed.slackTs() + "&question="
-                                + unconfirmed.question());
+                                + unconfirmed.question(),
+                        unconfirmedAnswers(unconfirmed, 1));
     }
 
     /** #5447 A13: a disconnect clears the conversation's DM, and the recorded DM still names the reply. */
@@ -774,7 +780,7 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
         assertThat(stopped.request().getFailureCode()).isEqualTo("EXTERNAL_COPIES_REQUIRE_REMOVAL");
         assertThat(stopped.copies())
                 .extracting(ListedCopy::handler)
-                .containsExactlyInAnyOrder(CopyHandler.ADMINISTRATOR, CopyHandler.HEPHAESTUS);
+                .containsOnly(CopyHandler.ADMINISTRATOR, CopyHandler.HEPHAESTUS);
         assertThat(stopped.copies())
                 .filteredOn(copy -> copy.handler() == CopyHandler.HEPHAESTUS)
                 .extracting(ListedCopy::locator)
@@ -1036,7 +1042,7 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
         personData.run(request);
 
         assertComplete(request);
-        assertThat(deleted).containsExactly(postedReply(CHANNEL, asked));
+        assertThat(deleted).containsExactly(postedReply(CHANNEL, asked) + SlackReplyDeletion.DM_UNRECORDED);
     }
 
     /**
@@ -1112,7 +1118,8 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
         assertThat(personData.preview(administrator, developer, List.of()).copies())
                 .containsExactly(new ListedCopy(
                         workspace.getId(),
-                        "slack:" + TEAM + "/" + CHANNEL + "/" + replyTs + "?question=" + asked.question(),
+                        "slack:" + TEAM + "/" + CHANNEL + "/" + replyTs + "?question=" + asked.question()
+                                + SlackReplyDeletion.DM_UNRECORDED,
                         CopyHandler.HEPHAESTUS));
     }
 
@@ -1207,19 +1214,201 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
     @ValueSource(booleans = {true, false})
     void shouldDeleteAnOwnAnswerThatSlackConfirmsAfterThePreview(boolean beforeTheAdmission) {
         Asked underWay = ended(main, CHANNEL);
+        post(underWay, Duration.ZERO);
         UUID request = previewId();
         Asked plain;
         if (beforeTheAdmission) {
             plain = confirmed(underWay);
+            endPost(underWay, "DONE", "COMPLETED");
             personData.requestErasure(request, administrator, false, false);
         } else {
             personData.requestErasure(request, administrator, false, false);
             plain = confirmed(underWay);
+            endPost(underWay, "DONE", "COMPLETED");
         }
         finishErasure(request);
 
         assertComplete(request);
         assertThat(deleted).containsExactly(postedReply(CHANNEL, plain));
+    }
+
+    /** #5842: the erasure waits while an answer is on its way, and deletes it once Slack confirms it. */
+    @Test
+    void shouldWaitForAnAnswerOnItsWayAndDeleteItWhenSlackConfirmsIt() {
+        Asked onItsWay = ended(main, CHANNEL);
+        post(onItsWay, Duration.ZERO);
+        UUID request = previewId();
+        assertThat(personData.get(request).copies()).isEmpty();
+        personData.requestErasure(request, administrator, false, false);
+
+        personData.run(request);
+
+        var waiting = personData.get(request).request();
+        assertThat(waiting.getState()).isEqualTo(PersonDataRequest.State.ERASING);
+        assertThat(waiting.getWaitingFor()).isEqualTo(PersonDataRequest.WaitingFor.SLACK_REPLY_DELETION);
+        assertThat(unredactedAnswers(onItsWay.turn())).isOne();
+
+        Asked sent = confirmed(onItsWay);
+        endPost(onItsWay, "DONE", "COMPLETED");
+        finishErasure(request);
+
+        assertComplete(request);
+        assertThat(deleted).containsExactly(postedReply(CHANNEL, sent));
+    }
+
+    /** #5842: Slack never confirmed an answer that was on its way at the admission, so the administrator gets it. */
+    @Test
+    void shouldStopForAnAnswerOnItsWayThatSlackNeverConfirms() {
+        Asked onItsWay = ended(main, CHANNEL);
+        post(onItsWay, Duration.ZERO);
+        UUID request = previewId();
+        personData.requestErasure(request, administrator, false, false);
+        personData.run(request);
+
+        endPost(onItsWay, "UNCERTAIN", "WRITE_UNCONFIRMED");
+        personData.run(request);
+
+        var stopped = personData.get(request);
+        assertThat(stopped.request().getState()).isEqualTo(PersonDataRequest.State.FAILED);
+        assertThat(stopped.request().getFailureCode()).isEqualTo("EXTERNAL_COPIES_REQUIRE_REMOVAL");
+        assertThat(stopped.copies())
+                .containsExactly(new ListedCopy(
+                        workspace.getId(), unconfirmedAnswers(onItsWay, 1), CopyHandler.ADMINISTRATOR));
+        assertThatThrownBy(() -> personData.requestErasure(request, administrator, false, false))
+                .isInstanceOf(ResponseStatusException.class);
+
+        personData.requestErasure(request, administrator, false, true);
+        personData.run(request);
+
+        assertComplete(request);
+        assertThat(deleted).isEmpty();
+    }
+
+    /** #5842: a send that ended badly before the admission, found between the preview and it, needs a new preview. */
+    @Test
+    void shouldAskForANewPreviewWhenAnAnswerEndsUnconfirmedAfterIt() {
+        Asked onItsWay = ended(main, CHANNEL);
+        post(onItsWay, Duration.ZERO);
+        UUID request = previewId();
+        endPost(onItsWay, "UNCERTAIN", "WRITE_UNCONFIRMED");
+
+        assertThatThrownBy(() -> personData.requestErasure(request, administrator, false, false))
+                .isInstanceOfSatisfying(
+                        ResponseStatusException.class,
+                        refused -> assertThat(refused.getStatusCode().value()).isEqualTo(409));
+
+        assertThat(personData.get(request).request().getState()).isEqualTo(PersonDataRequest.State.PREVIEW);
+        assertThat(personData.preview(administrator, developer, List.of()).copies())
+                .extracting(ListedCopy::locator)
+                .containsExactly(unconfirmedAnswers(onItsWay, 1));
+    }
+
+    /**
+     * #5842: one line for each DM stands for its answers that Slack may hold without having confirmed them. An answer
+     * that Slack refused, or whose send was withdrawn, is not in Slack and is not counted.
+     */
+    @Test
+    void shouldListTheUnconfirmedAnswersOfEachDmInOneLine() {
+        Asked first = ended(main, CHANNEL);
+        Asked second = ended(main, CHANNEL);
+        Asked elsewhere = ended(main, "D0EARLIER");
+        for (Asked lost : List.of(first, second, elsewhere)) {
+            post(lost, Duration.ZERO);
+            endPost(lost, "UNCERTAIN", "WRITE_UNCONFIRMED");
+        }
+        Asked refused = ended(main, CHANNEL);
+        post(refused, Duration.ZERO);
+        endPost(refused, "FAILED", "REJECTED");
+        Asked withdrawn = ended(main, CHANNEL);
+        post(withdrawn, Duration.ZERO);
+        endPost(withdrawn, "CANCELLED", "WITHDRAWN");
+
+        var preview = personData.preview(administrator, developer, List.of());
+
+        assertThat(preview.copies())
+                .containsExactlyInAnyOrder(
+                        new ListedCopy(workspace.getId(), unconfirmedAnswers(first, 2), CopyHandler.ADMINISTRATOR),
+                        new ListedCopy(
+                                workspace.getId(),
+                                "slack:" + TEAM + "/D0EARLIER?after=" + elsewhere.slackTs() + "&answers=1",
+                                CopyHandler.ADMINISTRATOR));
+        UUID request = preview.request().getId();
+        assertThatThrownBy(() -> personData.requestErasure(request, administrator, false, false))
+                .isInstanceOf(ResponseStatusException.class);
+        personData.requestErasure(request, administrator, true, false);
+        personData.run(request);
+        assertComplete(request);
+        assertThat(deleted).isEmpty();
+    }
+
+    /** #5842: the wait for a send has an end. A day after it was enqueued, the answer is listed as unconfirmed. */
+    @Test
+    void shouldListAnAnswerThatHasBeenOnItsWayForADayInsteadOfWaiting() {
+        Asked onItsWay = ended(main, CHANNEL);
+        post(onItsWay, PersonDataReplyDeletions.LIMIT.plusMinutes(1));
+        UUID request = previewId();
+        assertThat(personData.get(request).copies())
+                .containsExactly(new ListedCopy(
+                        workspace.getId(), unconfirmedAnswers(onItsWay, 1), CopyHandler.ADMINISTRATOR));
+
+        personData.requestErasure(request, administrator, false, true);
+        personData.run(request);
+
+        assertComplete(request);
+    }
+
+    /**
+     * #5842: the reply went to a DM that nothing recorded, and the person moved to another DM since. Slack does not
+     * find the message in the DM of now, which does not prove it gone.
+     */
+    @Test
+    void shouldListAReplyWithoutARecordedDmThatSlackDoesNotFind() {
+        slack.add(new SlackReplyDeletion.Outcome.NotDeletable("message_not_found"));
+        Asked plain = answered(main, null);
+        conversations.bindSlackIdentity(workspace.getId(), main.getId(), TEAM, "U0RELINKED", "D0RELINKED");
+        UUID request = previewId();
+        personData.requestErasure(request, administrator, false, false);
+        finishErasure(request);
+
+        var stopped = personData.get(request);
+        assertThat(stopped.request().getState()).isEqualTo(PersonDataRequest.State.FAILED);
+        assertThat(stopped.copies())
+                .containsExactly(new ListedCopy(
+                        workspace.getId(),
+                        postedReply("D0RELINKED", plain) + SlackReplyDeletion.DM_UNRECORDED,
+                        CopyHandler.DELETE_FAILED));
+    }
+
+    /** #5842: a later step failed after the replies were settled. The next pass still finds a reply confirmed since. */
+    @Test
+    void shouldDeleteAnAnswerThatSlackConfirmsBetweenTwoPasses() {
+        Asked late = ended(main, null);
+        UUID request = previewId();
+        personData.requestErasure(request, administrator, false, false);
+        settledReplies(request);
+        sentTo(late, CHANNEL);
+        Asked sent = confirmed(late);
+
+        finishErasure(request);
+
+        assertComplete(request);
+        assertThat(deleted).containsExactly(postedReply(CHANNEL, sent));
+    }
+
+    /** #5842: a redaction drops the outbox row of an answer that Slack refused. That does not make it unconfirmed. */
+    @Test
+    void shouldNotListARefusedAnswerOnAPassAfterItsOutboxRowIsForgotten() {
+        Asked refused = ended(main, CHANNEL);
+        post(refused, Duration.ZERO);
+        endPost(refused, "FAILED", "REJECTED");
+        UUID request = previewId();
+        personData.requestErasure(request, administrator, false, false);
+        settledReplies(request);
+        jdbc.update("DELETE FROM agent_action WHERE idempotency_key=?", postKey(refused));
+
+        personData.run(request);
+
+        assertComplete(request);
     }
 
     /** #5842: an answer whose send starts after the admission would stay in Slack, so it is not sent. */
@@ -1368,6 +1557,54 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
         String replyTs = nextSlackTs();
         slackMessages.link(workspace.getId(), answers(asked.turn()).getFirst(), replyTs);
         return new Asked(asked.turn(), asked.question(), asked.slackTs(), replyTs);
+    }
+
+    /** The outbox row of an answer whose send Slack has not answered yet, enqueued {@code age} ago. */
+    private void post(Asked asked, Duration age) {
+        jdbc.update(
+                """
+                INSERT INTO agent_action(id,workspace_id,kind,lane_key,idempotency_key,delivery_key,state,payload,
+                    subject_account_id,attempts,max_attempts,lease_epoch,leased_until,write_started_at,next_attempt_at,
+                    created_at,updated_at)
+                VALUES (uuidv7(),?,'SLACK_POST',?,?,'v0:'||gen_random_uuid(),'EXECUTING',
+                    jsonb_build_object('entryId',?::text),?,1,8,1,now()+interval '1 hour',now(),now(),
+                    now()-make_interval(secs=>?),now())
+                """,
+                workspace.getId(),
+                postKey(asked),
+                postKey(asked),
+                asked.question().toString(),
+                developer,
+                age.toSeconds());
+    }
+
+    /** Ends the send of {@link #post} with Slack's answer. */
+    private void endPost(Asked asked, String state, String reason) {
+        assertThat(jdbc.update(
+                        "UPDATE agent_action SET state=?,stop_reason=?,payload=NULL,leased_until=NULL,ended_at=now()"
+                                + " WHERE idempotency_key=? AND state='EXECUTING'",
+                        state,
+                        reason,
+                        postKey(asked)))
+                .isOne();
+    }
+
+    private static String postKey(Asked asked) {
+        return ConversationSlackReplies.replyKey(asked.question());
+    }
+
+    /** The line for the unconfirmed answers in {@link #CHANNEL}, from the first of their questions. */
+    private static String unconfirmedAnswers(Asked first, int count) {
+        return "slack:" + TEAM + "/" + CHANNEL + "?after=" + first.slackTs() + "&answers=" + count;
+    }
+
+    /** The request as a pass leaves it whose reply step ended and whose next step failed. */
+    private void settledReplies(UUID request) {
+        jdbc.update(
+                "UPDATE person_data_request SET completed_json=? WHERE id=?",
+                mapper.writeValueAsString(Map.of(
+                        SlackReplyDeletion.STORE, new PersonDataStoreReceipt(0, Instant.now(), administrator))),
+                request);
     }
 
     private UUID previewId() {

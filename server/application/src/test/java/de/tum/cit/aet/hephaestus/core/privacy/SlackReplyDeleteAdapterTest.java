@@ -127,13 +127,21 @@ class SlackReplyDeleteAdapterTest extends BaseUnitTest {
         assertThat(fenced).isTrue();
     }
 
-    /** Row 4: the app may only have lost sight of the channel, so the reply is listed as not confirmed gone. */
-    @Test
-    void shouldListAReplyInAChannelThatSlackNoLongerShows() {
-        answers(new SlackReplyDeletion.Outcome.NotDeletable("channel_not_found"));
+    /**
+     * Row 4: the app may only have lost sight of the channel, or the message may be in an earlier DM (#5842), so the
+     * reply is listed as not confirmed gone.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"channel_not_found", "message_not_found"})
+    void shouldListAReplyThatSlackDoesNotShow(String code) {
+        answers(new SlackReplyDeletion.Outcome.NotDeletable(code));
 
         assertThat(attempt(1)).isEqualTo(new ActionResult.Failed(ActionStopReason.REJECTED));
-        verify(replies).settle(reply, Outcome.NOT_CONFIRMED_GONE, "channel_not_found");
+        verify(replies).settle(reply, Outcome.NOT_CONFIRMED_GONE, code);
+        assertThat(meters.find(CoreMetrics.PERSON_DATA_SLACK_REPLY_DELETES)
+                        .tag("code", code)
+                        .counter())
+                .isNotNull();
     }
 
     /** Row 5: a final refusal ends at once, with no retry. */

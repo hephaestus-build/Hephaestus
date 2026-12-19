@@ -262,7 +262,8 @@ public class PersonDataService implements AccountErasure {
         }
         var selected = selections(r);
         requireUnchanged(r, selected);
-        addConfirmedReplies(r, selected, person);
+        if (!addReplies(r, selected, person, true).isEmpty())
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "The preview scope changed. Create a new preview.");
         @Nullable PersonDataCopyUnresolved unresolved = null;
         try {
             requireExternalRemoval(selected, null, null, resolved);
@@ -488,13 +489,31 @@ public class PersonDataService implements AccountErasure {
                         var completed = completed(r);
                         if (!inventory.containsAll(completed.keySet()))
                             throw new IllegalStateException("Erasure contributor inventory changed");
-                        // A reply whose post was under way at the admission can be confirmed only now. No outbox posts
-                        // one during a recovery run.
-                        if (recovery == null
-                                && store.store().equals(SlackReplyDeletion.STORE)
-                                && !completed.containsKey(store.store())) {
+                        boolean sending = false;
+                        if (store.store().equals(SlackReplyDeletion.STORE)) {
                             activeStore.set(store.store());
-                            addConfirmedReplies(r, frozen, scope(r));
+                            // Before the replies: a send that ends in between has its answer among them.
+                            sending = replies.sending(scope(r).accountId());
+                            // A send that was under way at the admission ends only now. No outbox runs during a
+                            // recovery.
+                            if (recovery == null) {
+                                int known = Objects.requireNonNull(frozen.get(store.store()))
+                                        .rows()
+                                        .size();
+                                // Once the step has passed, no send is under way. A later step's redaction drops the
+                                // outbox row of an answer that Slack refused, so nothing unconfirmed is added then.
+                                boolean passed = completed.containsKey(store.store());
+                                for (var line : addReplies(r, frozen, scope(r), !passed))
+                                    replies.recordUnconfirmed(id, line);
+                                // A pass after a failure can find more replies. The step then settles again, so that
+                                // the journal names them too.
+                                if (Objects.requireNonNull(frozen.get(store.store()))
+                                                        .rows()
+                                                        .size()
+                                                > known
+                                        && completed.remove(store.store()) != null)
+                                    r.setCompletedJson(mapper.writeValueAsString(completed));
+                            }
                             activeStore.set(null);
                         }
                         var selection = Objects.requireNonNull(frozen.get(store.store()));
@@ -505,6 +524,12 @@ public class PersonDataService implements AccountErasure {
                             if (store.store().equals(SlackReplyDeletion.STORE)) {
                                 var frozenReplies = Objects.requireNonNull(frozen.get(store.store()));
                                 var gate = replies.gate(id, frozenReplies, recovery);
+                                // Only a running outbox ends a send, so a recovery leaves it to the administrator's
+                                // Resume.
+                                if (sending)
+                                    gate = recovery == null
+                                            ? PersonDataReplyDeletions.Gate.WAITING
+                                            : PersonDataReplyDeletions.Gate.NEEDS_ADMINISTRATOR;
                                 if (gate == PersonDataReplyDeletions.Gate.WAITING) {
                                     // The database clock, which every runtime shares.
                                     Instant now = Objects.requireNonNull(
@@ -740,12 +765,19 @@ public class PersonDataService implements AccountErasure {
     }
 
     /**
-     * Adds to the frozen replies each one that Slack confirmed since, so that Hephaestus deletes it too (#5842). A
+     * Adds to the frozen replies each one whose send ended since, so that Hephaestus deletes it or lists it (#5842). A
      * reply that is frozen already keeps its locator: without a recorded DM, the rows name the conversation's DM of
      * now.
+     *
+     * @param unconfirmed whether to add the lines of answers that Slack may hold without having confirmed them
+     * @return the added unconfirmed lines, which no page has shown
      */
-    private void addConfirmedReplies(
-            PersonDataRequest r, Map<String, PersonDataSelection> selected, PersonScope person) {
+    private List<PersonDataSelection.RowKey> addReplies(
+            PersonDataRequest r,
+            Map<String, PersonDataSelection> selected,
+            PersonScope person,
+            boolean unconfirmed) {
+        var added = new ArrayList<PersonDataSelection.RowKey>();
         for (var store : registry.stores()) {
             if (!store.store().equals(SlackReplyDeletion.STORE)) continue;
             var frozen = Objects.requireNonNull(selected.get(store.store()));
@@ -753,8 +785,13 @@ public class PersonDataService implements AccountErasure {
                     .map(PersonDataService::replyMessage)
                     .collect(Collectors.toSet());
             var rows = new ArrayList<>(frozen.rows());
-            for (var row : store.select(person).rows()) if (known.add(replyMessage(row))) rows.add(row);
-            if (rows.size() == frozen.rows().size()) return;
+            for (var row : store.select(person).rows()) {
+                boolean names = SlackReplyDeletion.namesMessage(replyLocator(row));
+                if ((!names && !unconfirmed) || !known.add(replyMessage(row))) continue;
+                rows.add(row);
+                if (!names) added.add(row);
+            }
+            if (rows.size() == frozen.rows().size()) continue;
             selected.put(
                     store.store(),
                     new PersonDataSelection(
@@ -762,12 +799,16 @@ public class PersonDataService implements AccountErasure {
             r.setSelectionsJson(mapper.writeValueAsString(selected));
             r.setCountsJson(mapper.writeValueAsString(registry.counts(selected)));
         }
+        return added;
     }
 
-    /** The message timestamp and the question of a frozen reply, without the DM. */
+    /** The message of a frozen reply in its workspace, without the DM. */
     private static String replyMessage(PersonDataSelection.RowKey reply) {
-        String locator = Objects.requireNonNull(reply.columns().get("locator"));
-        return locator.substring(locator.lastIndexOf('/'));
+        return reply.columns().get("workspace_id") + " " + SlackReplyDeletion.messageOf(replyLocator(reply));
+    }
+
+    private static String replyLocator(PersonDataSelection.RowKey reply) {
+        return Objects.requireNonNull(reply.columns().get("locator"));
     }
 
     private void requireExternalRemoval(

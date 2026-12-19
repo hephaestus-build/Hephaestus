@@ -1173,6 +1173,16 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
             "UPDATE ConversationEntry e SET e.slackTs = :ts WHERE e.id = :id AND e.workspaceId = :workspaceId AND e.redactedAt IS NULL")
     int setSlackTs(@Param("workspaceId") Long workspaceId, @Param("id") UUID id, @Param("ts") String ts);
 
+    /** Also on a redacted answer: the timestamp is no text, and only it lets an erasure delete the message in Slack. */
+    @Modifying
+    @Query("UPDATE ConversationEntry e SET e.slackTs = :ts WHERE e.workspaceId = :workspaceId AND e.turnId = :turnId"
+            + " AND e.kind = de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntry.Kind.ANSWER"
+            + " AND e.slackTs IS NULL AND e.seq = (SELECT MAX(a.seq) FROM ConversationEntry a"
+            + " WHERE a.workspaceId = :workspaceId AND a.turnId = :turnId"
+            + " AND a.kind = de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntry.Kind.ANSWER)")
+    int setSlackTsOfLastAnswer(
+            @Param("workspaceId") Long workspaceId, @Param("turnId") UUID turnId, @Param("ts") String ts);
+
     @Modifying
     @Query("UPDATE ConversationEntry e SET e.slackPostTeamId = :team, e.slackPostChannelId = :channel"
             + " WHERE e.id = :id AND e.workspaceId = :workspaceId")
@@ -1181,4 +1191,9 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
             @Param("id") UUID id,
             @Param("team") String team,
             @Param("channel") String channel);
+
+    @Modifying
+    @Query("UPDATE ConversationEntry e SET e.slackPostTeamId = NULL, e.slackPostChannelId = NULL"
+            + " WHERE e.id = :id AND e.workspaceId = :workspaceId")
+    int clearSlackPostDestination(@Param("workspaceId") Long workspaceId, @Param("id") UUID id);
 }

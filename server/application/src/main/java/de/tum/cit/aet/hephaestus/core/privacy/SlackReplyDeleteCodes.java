@@ -14,6 +14,7 @@ final class SlackReplyDeleteCodes {
             "none",
             "not_configured",
             "channel_not_found",
+            "message_not_found",
             "no_active_slack_connection",
             "credential_unreadable",
             "credential_key_missing",

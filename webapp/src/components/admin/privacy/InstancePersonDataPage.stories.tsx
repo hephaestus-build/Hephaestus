@@ -307,6 +307,43 @@ export const ReplyNotDeleted = meta.story({
 	},
 });
 
+/** Slack never confirmed some answers in the person's direct messages: one line for each of these. */
+export const UnconfirmedAnswers = meta.story({
+	args: {
+		state: {
+			...ready,
+			request: {
+				...request,
+				state: "FAILED",
+				failureCode: "EXTERNAL_COPIES_REQUIRE_REMOVAL",
+				externalDeliveries: [
+					{
+						workspaceId: 7,
+						locator: "slack:T12345/D123?after=1700000000.000100&answers=3",
+						handler: "ADMINISTRATOR",
+					},
+					{
+						workspaceId: 7,
+						locator: "slack:T12345/D456?after=1700500000.000100&answers=1",
+						handler: "ADMINISTRATOR",
+					},
+				],
+			},
+		},
+	},
+	play: async ({ canvas }) => {
+		const lines = canvas.getAllByText(/may still be in Slack/u);
+		await expect(lines).toHaveLength(2);
+		await expect(lines[0]).toHaveTextContent(/^3 answers in the direct message D123 may still/u);
+		await expect(lines[1]).toHaveTextContent(/^An answer in the direct message D456 may still/u);
+		await userEvent.click(canvas.getByRole("button", { name: "Resume erasure…" }));
+		const dialog = within(await screen.findByRole("alertdialog"));
+		await expect(
+			dialog.getByRole("radio", { name: "I could not confirm that every copy is gone" }),
+		).toBeVisible();
+	},
+});
+
 export const ActionRejected = meta.story({
 	args: {
 		state: {

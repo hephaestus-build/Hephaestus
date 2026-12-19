@@ -98,6 +98,7 @@ import mockwebserver3.MockWebServer;
 import mockwebserver3.RecordedRequest;
 import okhttp3.Call;
 import okhttp3.EventListener;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -498,6 +499,40 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
     }
 
     /**
+     * #5842: Slack refused the admitted send, so no reply is in the DM. The question keeps no DM, and an erasure does
+     * not list the answer as one that Slack may hold. A send with an unknown outcome keeps it.
+     */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldKeepTheRecordedDmOnlyWhileTheReplyMayBeInSlack(boolean refused) {
+        var asked = ask(main, ConversationTurn.Surface.SLACK);
+        var running = claims.claim(asked.turn());
+        end(running, "Complete");
+        ActionTestSupport.due(jdbc, key(asked));
+        var claim =
+                ActionTestSupport.claimLane(jdbc, mapper, key(asked), context).orElseThrow();
+        assertThat(claim.fence().beginWrite(() -> {
+                    messages.recordDestination(
+                            workspace.getId(), asked.question().getId(), "T1", "D9");
+                    return true;
+                }))
+                .isTrue();
+
+        ActionTestSupport.record(
+                context,
+                claim,
+                refused
+                        ? new ActionResult.Failed(ActionStopReason.REJECTED)
+                        : new ActionResult.Uncertain(ActionStopReason.WRITE_UNCONFIRMED));
+
+        assertThat(jdbc.queryForObject(
+                        "SELECT slack_post_channel_id FROM conversation_entry WHERE id=?",
+                        String.class,
+                        asked.question().getId()))
+                .isEqualTo(refused ? null : "D9");
+    }
+
+    /**
      * #5447 A12: a reply whose write started went to the DM recorded before it. After a relink, the readback still looks
      * there, so it finds the reply instead of sending a second one to the new DM.
      */
@@ -566,6 +601,33 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
                 feedback);
         assertThat(settled.get("feedback")).isEqualTo("UNCONFIRMED");
         assertThat(settled.get("readback")).isNotEqualTo("ABSENT");
+        // #5842: the timestamp stays, so that a person's erasure can delete the reply in Slack.
+        assertThat(lastAnswerTimestamp(running)).isEqualTo("200.1");
+    }
+
+    /** #5842: Slack accepted the reply, and a disconnect cleared the conversation's DM before the receipt settled. */
+    @Test
+    void shouldKeepTheTimestampOfAReplyWhoseDmADisconnectCleared() {
+        var asked = ask(main, ConversationTurn.Surface.SLACK);
+        var running = claims.claim(asked.turn());
+        end(running, "A complete answer");
+        ActionTestSupport.due(jdbc, key(asked));
+        var claim =
+                ActionTestSupport.claimLane(jdbc, mapper, key(asked), context).orElseThrow();
+        assertThat(claim.fence().beginWrite()).isTrue();
+        conversations.clearSlackIdentities(workspace.getId());
+
+        ActionTestSupport.record(
+                context, claim, new ActionResult.Done("{\"channelId\":\"D9\",\"ts\":\"200.1\"}", "200.1"));
+
+        assertThat(lastAnswerTimestamp(running)).isEqualTo("200.1");
+    }
+
+    private @Nullable String lastAnswerTimestamp(ConversationTurn turn) {
+        return jdbc.queryForObject(
+                "SELECT slack_ts FROM conversation_entry WHERE turn_id=? AND kind='ANSWER' ORDER BY seq DESC LIMIT 1",
+                String.class,
+                turn.getId());
     }
 
     private enum History {

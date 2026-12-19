@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.conversation.adapter;
 
+import de.tum.cit.aet.hephaestus.core.action.AgentActions;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.ErasesColumns;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.JdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.LiveJdbcPersonDataStore;
@@ -67,6 +68,7 @@ public class ConversationPersonDataCatalog implements PersonDataCatalog {
     private final WorkspaceMemberships memberships;
     private final Optional<OutlinePersonCopyScope> outline;
     private final ConversationBasis basis;
+    private final AgentActions actions;
 
     @Override
     public List<PersonDataContributor> contributors() {
@@ -81,7 +83,7 @@ public class ConversationPersonDataCatalog implements PersonDataCatalog {
                         memberships,
                         outline,
                         basis),
-                new ConversationFeedbackCopyPersonDataStore(jdbc, mapper, redaction, copySources),
+                new ConversationFeedbackCopyPersonDataStore(jdbc, mapper, redaction, copySources, actions),
                 new ConversationEntryPersonDataStore(
                         jdbc,
                         mapper,
@@ -89,7 +91,8 @@ public class ConversationPersonDataCatalog implements PersonDataCatalog {
                         "t.kind IN ('USER','ANSWER','DIGEST') AND t.conversation_id IN (" + OWN_CONVERSATIONS + ")",
                         "id,conversation_id,seq,kind,surface,text,vote,slack_ts,slack_post_team_id,"
                                 + "slack_post_channel_id,created_at,edited_at,redacted_at",
-                        -110),
+                        -110,
+                        actions),
                 new JdbcPersonDataStore(
                         jdbc,
                         mapper,

@@ -45,7 +45,9 @@ final class SlackReplyDeletionPersonDataStore implements PersonDataContributor {
         var own = account == null ? List.<ExternalDelivery>of() : replies.ownAnswers(account);
         return new PersonDataSelection(Stream.concat(
                         copies.deletableSlackReplies(copies.select(person)).stream(),
-                        own.stream().filter(answer -> SlackReplyDeletion.namesMessage(answer.locator())))
+                        own.stream()
+                                .filter(answer -> SlackReplyDeletion.namesMessage(answer.locator())
+                                        || SlackReplyDeletion.listsUnconfirmed(answer.locator())))
                 .distinct()
                 .map(reply -> new PersonDataSelection.RowKey(
                         Map.of("workspace_id", Long.toString(reply.workspaceId()), "locator", reply.locator())))

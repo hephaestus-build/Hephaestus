@@ -9,6 +9,7 @@ import static org.mockito.Mockito.when;
 import com.slack.api.SlackConfig;
 import de.tum.cit.aet.hephaestus.connections.integration.core.connection.CredentialUnreadableException;
 import de.tum.cit.aet.hephaestus.connections.integration.core.spi.ApiCredentialProvider.BearerToken;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.SlackReplyDeletion;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.SlackReplyDeletion.Outcome;
 import de.tum.cit.aet.hephaestus.core.security.MissingCredentialKeyException;
 import de.tum.cit.aet.hephaestus.integration.core.egress.OutboundEgressGuard;
@@ -89,6 +90,16 @@ class SlackReplyDeletionAdapterTest extends BaseUnitTest {
         slackApi.enqueue(refusal("message_not_found"));
 
         assertThat(delete(LOCATOR)).isEqualTo(new Outcome.AlreadyGone());
+    }
+
+    /** The send recorded no DM, so the message can be in an earlier one (#5842). */
+    @Test
+    void shouldNotCountAMissingMessageAsGoneWhenItsDmWasNotRecorded() {
+        connected();
+        slackApi.enqueue(refusal("message_not_found"));
+
+        assertThat(delete(LOCATOR + SlackReplyDeletion.DM_UNRECORDED))
+                .isEqualTo(new Outcome.NotDeletable("message_not_found"));
     }
 
     /** The app may only have lost sight of a private channel, so its message is not proved gone (#5447 C1). */
