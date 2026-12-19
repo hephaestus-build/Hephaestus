@@ -12191,7 +12191,7 @@ export const updateRepositoryVisibility = <ThrowOnError extends boolean = false>
 	});
 
 /**
- * Update workspace Personal Access Token
+ * Update the workspace Personal Access Token
  */
 export const updateToken = <ThrowOnError extends boolean = false>(
 	options: Options<UpdateTokenData, ThrowOnError>,

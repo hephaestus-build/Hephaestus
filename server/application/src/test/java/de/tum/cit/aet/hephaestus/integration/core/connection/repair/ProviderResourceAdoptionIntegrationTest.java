@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionService.T
 import de.tum.cit.aet.hephaestus.integration.core.connection.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.integration.core.connection.CredentialReader;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IntegrationAttentionService;
+import de.tum.cit.aet.hephaestus.integration.core.connection.PatWorkspaceService;
 import de.tum.cit.aet.hephaestus.integration.core.connection.api.ConnectionAdminService;
 import de.tum.cit.aet.hephaestus.integration.core.events.ConnectionCredentialsReplacedEvent;
 import de.tum.cit.aet.hephaestus.integration.core.events.IntegrationAttentionChangedEvent.Problem;
@@ -49,7 +50,6 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
-import de.tum.cit.aet.hephaestus.workspace.WorkspaceSettingsService;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
@@ -114,7 +114,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
     private IntegrationAttentionService attention;
 
     @Autowired
-    private WorkspaceSettingsService workspaceSettings;
+    private PatWorkspaceService patWorkspaces;
 
     @Autowired
     private WorkspaceRepository workspaces;
@@ -542,7 +542,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
         attention.observeCredential(IntegrationKind.GITLAB, workspace, provider.oldRemoteKey(), true);
         assertThat(current(owner).getAttentionProblem()).isEqualTo(Problem.CREDENTIAL_REVOKED);
 
-        workspaceSettings.updateToken(workspace, "fresh-" + UUID.randomUUID());
+        patWorkspaces.replaceToken(workspace, owner.getWorkspace().getWorkspaceSlug(), "fresh-" + UUID.randomUUID());
 
         Connection replaced = current(owner);
         assertThat(replaced.getState()).isEqualTo(IntegrationState.ACTIVE);

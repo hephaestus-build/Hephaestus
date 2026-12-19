@@ -4,13 +4,8 @@ import de.tum.cit.aet.hephaestus.core.audit.spi.ConfigAuditEntityType;
 import de.tum.cit.aet.hephaestus.core.audit.spi.ConfigAuditEntry;
 import de.tum.cit.aet.hephaestus.core.audit.spi.ConfigAuditPort;
 import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
-import de.tum.cit.aet.hephaestus.integration.core.connection.BearerTokenReplacement;
-import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionService;
-import de.tum.cit.aet.hephaestus.integration.core.spi.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.workspace.audit.WorkspaceAuditSnapshots;
 import de.tum.cit.aet.hephaestus.workspace.dto.UpdateWorkspaceFeaturesRequestDTO;
-import java.time.Clock;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -25,8 +20,6 @@ public class WorkspaceSettingsService {
 
     private final WorkspaceRepository workspaceRepository;
     private final ConfigAuditPort configAudit;
-    private final ConnectionService connectionService;
-    private final Clock clock;
 
     @Transactional
     public void updatePasskeyPolicy(Long workspaceId, boolean required) {
@@ -40,43 +33,6 @@ public class WorkspaceSettingsService {
                 workspaceId,
                 new WorkspaceAuditSnapshots.PasskeyPolicySnapshot(previous),
                 new WorkspaceAuditSnapshots.PasskeyPolicySnapshot(required)));
-    }
-
-    /**
-     * Update the personal access token for a workspace. Rotates the bearer credential on
-     * whichever SCM Connection (GitHub PAT or GitLab) is currently active — the caller
-     * controls which workspace this hits via {@code workspaceId}, the kind is resolved
-     * from the active Connection.
-     */
-    @Transactional
-    public Workspace updateToken(Long workspaceId, String token) {
-        Workspace workspace = requireWorkspace(workspaceId);
-        IntegrationKind kind = connectionService
-                .findActiveProviderKind(workspaceId)
-                .filter(k -> k == IntegrationKind.GITHUB || k == IntegrationKind.GITLAB)
-                .orElseThrow(
-                        () -> new IllegalStateException(
-                                "This workspace has no connection to GitHub or GitLab. Connect one before you replace its token."));
-        // The write says whether a token was there to replace; it never reads the old one, since this
-        // is the way out for a token the server can no longer read, and it refuses a row whose mode
-        // takes no token.
-        BearerTokenReplacement rotation = connectionService
-                .rotateBearerToken(workspaceId, kind, new BearerToken(token, null), null)
-                .orElseThrow(
-                        () -> new IllegalStateException(
-                                "This workspace has no active connection to update. Connect GitHub or GitLab, then try again."));
-        boolean hadToken = rotation.replacedExisting();
-        // rotatedAt is what makes this row exist at all: rotating an already-set token leaves every
-        // other component identical, and ConfigAuditRecorder drops an UPDATE whose diff is empty — so
-        // a presence-only snapshot would silently record nothing for the most sensitive change here.
-        configAudit.record(ConfigAuditEntry.updated(
-                ConfigAuditEntityType.WORKSPACE_TOKEN,
-                workspaceId,
-                workspaceId,
-                new WorkspaceAuditSnapshots.TokenSnapshot(hadToken, kind.name(), null),
-                new WorkspaceAuditSnapshots.TokenSnapshot(true, kind.name(), clock.instant())));
-        log.info("Updated workspace PAT: workspaceId={}, kind={}", workspaceId, kind);
-        return workspace;
     }
 
     @Transactional

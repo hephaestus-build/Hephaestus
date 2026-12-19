@@ -26,6 +26,7 @@ import de.tum.cit.aet.hephaestus.integration.core.connection.CredentialBundleCon
 import de.tum.cit.aet.hephaestus.integration.core.connection.CredentialReader;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProvider;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.integration.core.connection.PatWorkspaceService;
 import de.tum.cit.aet.hephaestus.integration.core.connection.api.InitiateConnectionRequestDTO;
 import de.tum.cit.aet.hephaestus.integration.core.connection.repair.ConnectionProviderRepairRepository;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ApiCredentialProvider.BearerToken;
@@ -76,6 +77,9 @@ import org.springframework.web.server.ResponseStatusException;
 
 @DisplayName("GitLab workspace creation integration")
 class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegrationTest {
+
+    @Autowired
+    private PatWorkspaceService patWorkspaceService;
 
     @Autowired
     private SystemSecrets systemSecrets;
@@ -898,18 +902,20 @@ class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegratio
     @WithAdminUser
     void gitLabWorkspaceLifecycleSuspendAndPurgeWorkCorrectly() {
         User owner = persistUser("lifecycle-owner");
-        Workspace workspace = workspaceService.createWorkspace(
-                new CreateWorkspaceRequestDTO(
-                        "gitlab-lifecycle",
-                        "Lifecycle Test",
-                        "lifecycle-group",
-                        AccountType.ORG,
-                        IntegrationKind.GITLAB,
-                        "glpat-lifecycle-token",
-                        null,
-                        null,
-                        null),
-                persistedId(owner.getId()));
+        Workspace workspace = patWorkspaceService
+                .createWorkspace(
+                        new CreateWorkspaceRequestDTO(
+                                "gitlab-lifecycle",
+                                "Lifecycle Test",
+                                "lifecycle-group",
+                                AccountType.ORG,
+                                IntegrationKind.GITLAB,
+                                "glpat-lifecycle-token",
+                                null,
+                                null,
+                                null),
+                        persistedId(owner.getId()))
+                .row();
         ensureOwnerMembership(workspace);
 
         // Verify it's ACTIVE
@@ -986,7 +992,7 @@ class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegratio
                 RepositorySelection.ALL,
                 List.of(5L));
 
-        assertThatThrownBy(() -> workspaceService.createWorkspace(request))
+        assertThatThrownBy(() -> patWorkspaceService.createWorkspace(request))
                 .isInstanceOfSatisfying(
                         ResponseStatusException.class,
                         e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST));
