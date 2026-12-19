@@ -855,8 +855,10 @@ class LoginProviderServiceTest extends BaseUnitTest {
         when(repository.findByRegistrationIdForUpdate("gitlab")).thenReturn(Optional.of(existing));
         when(repository.saveAndFlush(any())).thenAnswer(inv -> inv.getArgument(0));
 
-        adminService().update("gitlab", new LoginProviderService.Patch(
-                "Renamed", existing.getBaseUrl(), null, null, null, null, null));
+        adminService()
+                .update(
+                        "gitlab",
+                        new LoginProviderService.Patch("Renamed", existing.getBaseUrl(), null, null, null, null, null));
 
         assertThat(existing.getDisplayName()).isEqualTo("Renamed");
     }

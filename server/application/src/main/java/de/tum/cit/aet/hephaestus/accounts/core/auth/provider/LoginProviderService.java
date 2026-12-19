@@ -211,7 +211,8 @@ public class LoginProviderService implements SystemSecretOwner {
             throw new ResponseStatusException(
                     HttpStatus.UNPROCESSABLE_CONTENT, "This app has a fixed address and scopes.");
         // A provider address identifies the accounts that signed in through it. Older forms echo the saved address.
-        if (patch.baseUrl() != null && !patch.baseUrl().isBlank()
+        if (patch.baseUrl() != null
+                && !patch.baseUrl().isBlank()
                 && (provider.getType() == LoginProvider.ProviderType.OIDC
                         || !provider.getBaseUrl().equals(patch.baseUrl().trim()))) {
             throw new ResponseStatusException(
