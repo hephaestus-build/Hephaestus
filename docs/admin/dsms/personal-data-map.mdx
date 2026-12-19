@@ -712,6 +712,26 @@ provider instance stops the upgrade. Before applying the upgrade, complete these
 
 The shipped migration fragment owns the exact operator procedure.
 
+The GitLab review ID migration (1.0.0-rc.30) gives each stored GitLab review without an author a new ID that derives from no one.
+Before it, the ID of an erased reviewer's review derived from their GitLab user ID.
+The migration also removes the retained review inputs that hold such an old ID.
+They are the recorded files of a running attempt, the composition basis and the staged proof.
+It revokes their copy receipts, and a server then deletes the attempt folders.
+A review captured after the upgrade leaves out the review of an erased GitLab reviewer.
+
+These copies from before the upgrade can still hold an old ID:
+
+| Copy | Until |
+| --- | --- |
+| A quote from the review discussion in a practice result or its problems: `result.evidence`, `result.example`, `problem.citations` | 400 days after the result was recorded, and longer while kept feedback cites the result (`HEPHAESTUS_FEEDBACK_RETENTION`) |
+| The work-place copy of a pull or merge request review (`work_place_handoff`) | Two hours after the review's seal. The next pass of the review job retention then deletes it. That job runs only while `AGENT_ENABLED` is `true`. |
+| A debug transcript of an agent run | 24 hours |
+| Text that a review sent to a model provider | The provider's own retention |
+| A database backup | The operator's backup retention |
+
+A composition or a work-place copy made from an older input keeps the expiry of that input.
+[An old quote can hold a GitLab review ID of an erased person](../person-data-requests.mdx#an-old-quote-can-hold-a-gitlab-review-id-of-an-erased-person) has a read-only query that finds the first two.
+
 The contributor-link migration clears `commit_contributor.user_id` where the linked user is on another kind of provider than the commit's repository.
 A cleared row stays in the mirror without a user.
 Person export and erasure of that account no longer reach the row or the commit data found through it, because they follow `user_id`.

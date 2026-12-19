@@ -317,6 +317,63 @@ Copies already posted on a provider stay there.
 **Check:** A new preview of each identity lists only the rows that the personal-data map keeps after an erasure.
 The query still lists the person, because the person stays erased.
 
+### An old quote can hold a GitLab review ID of an erased person
+
+**Cause:** Before 1.0.0-rc.30, the stored ID of a GitLab review derived from the reviewer's GitLab user ID.
+A review captured after the reviewer's erasure could still copy that ID without a name.
+The upgrade replaced the stored IDs and removed the retained review inputs that held them.
+It did not change the quotes in practice results.
+[Upgrade attribution clearing](./dsms/personal-data-map.mdx#upgrade-attribution-clearing) lists each copy and when it ends.
+
+**Fix:** The quotes end with their results, so no action is necessary.
+To find them earlier, run this read-only query:
+
+```sql
+WITH quotes AS (
+  SELECT r.workspace_id, r.id AS result_id, r.item_id, r.recorded_at, 'result' AS store,
+         jsonb_path_query(doc.value, 'strict $.** ? (@.sourceKind == "scm.review-threads").quote') #>> '{}' AS quote
+  FROM result r
+  CROSS JOIN LATERAL (VALUES (r.evidence), (r.example)) AS doc(value)
+  UNION ALL
+  SELECT r.workspace_id, r.id, r.item_id, r.recorded_at, 'problem',
+         jsonb_path_query(p.citations, 'strict $.** ? (@.sourceKind == "scm.review-threads").quote') #>> '{}'
+  FROM problem p
+  JOIN result r ON r.id = p.result_id AND r.workspace_id = p.workspace_id
+), quoted AS (
+  SELECT q.workspace_id, q.result_id, q.item_id, q.recorded_at, q.store, id.match[1]::numeric AS native_id
+  FROM quotes q
+  CROSS JOIN LATERAL regexp_matches(q.quote, '"nativeId"\s*:\s*([0-9]+)', 'g') AS id(match)
+)
+SELECT q.store, q.workspace_id, q.result_id, q.recorded_at, count(*) AS unknown_review_ids
+FROM quoted q
+JOIN item i ON i.id = q.item_id AND i.workspace_id = q.workspace_id
+LEFT JOIN item parent ON parent.id = i.parent_id AND parent.workspace_id = i.workspace_id
+LEFT JOIN issue pr ON pr.id = CASE WHEN i.kind = 'scm.pull_request' THEN i.source_id ELSE parent.source_id END
+LEFT JOIN identity_provider p ON p.id = pr.provider_id
+WHERE (p.type = 'GITLAB' OR p.type IS NULL)
+  AND NOT EXISTS (
+    SELECT 1 FROM pull_request_review v
+    WHERE v.native_id = q.native_id AND (pr.provider_id IS NULL OR v.provider_id = pr.provider_id))
+GROUP BY q.store, q.workspace_id, q.result_id, q.recorded_at
+UNION ALL
+SELECT 'work_place_handoff', h.workspace_id, NULL, min(h.expires_at), count(*)
+FROM work_place_handoff h
+WHERE h.expires_at < now() - interval '6 hours'
+GROUP BY h.workspace_id
+ORDER BY 1, 2, 4;
+```
+
+- A `result` or `problem` row is a result that quotes a review ID that the mirror does not hold.
+  The ID can be an erased reviewer's old ID.
+  It can also be the ID of a review that GitLab removed, for example a withdrawn approval.
+- A `work_place_handoff` row counts the copies of a workspace that expired and still wait for deletion.
+  `recorded_at` is the earliest expiry.
+  Set `AGENT_ENABLED` to `true`, and the review job retention deletes them within six hours.
+
+The query shows no review ID, because the ID can identify the person.
+
+**Check:** After the results reach their retention, the query returns no `result` or `problem` row that was recorded before the upgrade.
+
 ### A purged workspace still holds an erased person's login
 
 **Cause:** An older release kept an erased person's login on a workspace installed on that person's own account.
