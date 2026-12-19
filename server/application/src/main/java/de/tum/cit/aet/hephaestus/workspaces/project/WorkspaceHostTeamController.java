@@ -1,15 +1,11 @@
 package de.tum.cit.aet.hephaestus.workspaces.project;
 
-import de.tum.cit.aet.hephaestus.platform.errors.RefusalProblem;
 import de.tum.cit.aet.hephaestus.workspaces.context.TeamOnly;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceScopedController;
 import de.tum.cit.aet.hephaestus.workspaces.project.dto.HostSourceReviewDTO;
 import de.tum.cit.aet.hephaestus.workspaces.project.dto.HostSourceReviewDTO.HostLatestReviewDTO;
 import de.tum.cit.aet.hephaestus.workspaces.project.dto.HostTeamDetailDTO;
-import de.tum.cit.aet.hephaestus.workspaces.project.dto.HostTeamDetailDTO.HostTeamItemDTO;
-import de.tum.cit.aet.hephaestus.workspaces.project.spi.TeamWorkReads;
-import de.tum.cit.aet.hephaestus.workspaces.project.spi.TeamWorkReads.TeamItem;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -22,7 +18,6 @@ import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ProblemDetail;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.web.ErrorResponseException;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -40,8 +35,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 @RequiredArgsConstructor
 public class WorkspaceHostTeamController {
 
-    private final ProjectTeamRepository teams;
-    private final TeamWorkReads work;
+    private final HostTeamQuery query;
 
     @GetMapping("/{teamId}")
     @Operation(
@@ -69,28 +63,7 @@ public class WorkspaceHostTeamController {
             WorkspaceContext workspace,
             @PathVariable UUID teamId) {
         var scope = Objects.requireNonNull(session.team(), "the host chain resolves the team of this path");
-        // A team that went away since the chain checked it answers like an unknown team.
-        String name = teams.findStandingName(workspace.id(), scope.teamId())
-                .orElseThrow(() -> new ErrorResponseException(
-                        RefusalProblem.UNKNOWN_TEAM.status(), RefusalProblem.UNKNOWN_TEAM.create(), null));
-        // The items' read checks the membership again, as a submission does.
-        var items = work.items(workspace.id(), scope.teamId(), session.accountId());
-        var latest = work.latestReviews(
-                workspace.id(),
-                scope.teamId(),
-                session.accountId(),
-                items.stream()
-                        .limit(HostTeamDetailDTO.REVIEWED_ITEMS)
-                        .map(TeamItem::itemId)
-                        .toList());
-        return new HostTeamDetailDTO(
-                scope.teamId(),
-                name,
-                workspace.slug(),
-                workspace.displayName(),
-                items.stream()
-                        .map(item -> HostTeamItemDTO.from(item, latest.get(item.itemId())))
-                        .toList());
+        return query.read(workspace, scope.teamId(), session.accountId());
     }
 
     @GetMapping("/{teamId}/latest-review")

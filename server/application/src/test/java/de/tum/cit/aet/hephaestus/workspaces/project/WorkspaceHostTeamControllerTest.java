@@ -18,6 +18,8 @@ import de.tum.cit.aet.hephaestus.workspaces.project.HostSessionPrincipal.HostTea
 import de.tum.cit.aet.hephaestus.workspaces.project.dto.HostSourceReviewDTO.HostLatestReviewDTO;
 import de.tum.cit.aet.hephaestus.workspaces.project.dto.HostTeamDetailDTO;
 import de.tum.cit.aet.hephaestus.workspaces.project.spi.TeamWorkReads;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceMemberships;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -31,10 +33,19 @@ import org.springframework.web.ErrorResponseException;
 
 class WorkspaceHostTeamControllerTest extends BaseUnitTest {
 
+    private WorkspaceHostTeamController controller(ProjectTeamRepository teams, TeamWorkReads work) {
+        return new WorkspaceHostTeamController(new HostTeamQuery(
+                teams,
+                mock(ProjectTeamMemberRepository.class),
+                mock(WorkspaceMemberships.class),
+                mock(WorkspaceSummaryQuery.class),
+                work));
+    }
+
     // The host chain checked the team; it can still go away before the handler reads it.
     @Test
     void shouldAnswerAnUnknownTeamWhenTheTeamWentAwayAfterTheCheck() {
-        var controller = new WorkspaceHostTeamController(mock(ProjectTeamRepository.class), mock(TeamWorkReads.class));
+        var controller = controller(mock(ProjectTeamRepository.class), mock(TeamWorkReads.class));
         UUID teamId = UUID.randomUUID();
         var session = new HostSessionPrincipal(
                 UUID.randomUUID(), 1L, InstalledClientKind.FIGMA_PLUGIN, new HostTeamScope(2L, teamId));
@@ -63,7 +74,7 @@ class WorkspaceHostTeamControllerTest extends BaseUnitTest {
         when(work.items(2L, teamId, 1L)).thenReturn(items);
         when(work.latestReviews(anyLong(), any(), anyLong(), anyCollection())).thenReturn(Map.of());
 
-        var read = new WorkspaceHostTeamController(teams, work).read(session, workspace, teamId);
+        var read = controller(teams, work).read(session, workspace, teamId);
 
         assertThat(read.items()).hasSize(HostTeamDetailDTO.REVIEWED_ITEMS + 1);
         verify(work)

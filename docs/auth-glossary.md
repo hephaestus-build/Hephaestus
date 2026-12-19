@@ -29,13 +29,12 @@ The implementation column gives exact code names for those separate concepts.
 
 ## Forbidden patterns (ArchUnit-enforced)
 
-- `org.keycloak.*` imports — anywhere, enforced by `NoKeycloakImportTest`.
+- `org.keycloak.*` imports anywhere. Check the dependency lockfile during review.
 - `Jwt.getTokenValue()` / `.getToken()` — only inside `accounts.auth.jwt.*`.
 - New `@RestController` without `@Tag`; new public mapping without `@Operation(summary, operationId)`.
 
 `com.auth0.jwt.*` is **not** banned: it signs and verifies the attempt tokens of sandboxes
-(`agentruns.attempt`) and the GitHub App installation token, and `NoKeycloakImportTest` says so
-explicitly. Cookie-session JWTs are a separate path and do not use it.
+(`agentruns.attempt`) and the GitHub App installation token. Cookie-session JWTs are a separate path and do not use it.
 
 Login lookup never queries by email — the identity repository deliberately has no `findByEmail`, the
 nOAuth defence. `UserRepository.findAllByEmailAndProviderId` resolves a *commit author* to a

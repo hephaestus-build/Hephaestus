@@ -86,7 +86,7 @@ removed Keycloak, so nothing in § Decision beyond the Stage A deletions is what
 
 - `User.keycloak_subject` and `uq_user_keycloak_subject` do not exist in
   `server/application/src/main/resources/db/changelog/0000000000000_baseline_v0_77_4.sql`.
-  `NoKeycloakImportTest` forbids the `org.keycloak` import; the remaining mentions under
+  The server has no Keycloak dependency. The remaining mentions under
   `server/application/src` are Javadoc naming what the Spring-native code replaced.
 - The Hephaestus principal is `core.auth.domain.Account`; ADR 0017 § Update 2026-09-17 names the
   join key. Stage B is not what shipped.
