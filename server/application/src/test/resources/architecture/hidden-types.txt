@@ -492,12 +492,6 @@ de.tum.cit.aet.hephaestus.reviews.practices.adapter.DerivedResultEraser -> de.tu
 de.tum.cit.aet.hephaestus.reviews.practices.adapter.PracticesWorkspacePurgeAdapter -> de.tum.cit.aet.hephaestus.mentor.practices.feedback.FeedbackCopyCleanupCustody x3
 de.tum.cit.aet.hephaestus.reviews.practices.result.ResultRetentionService -> de.tum.cit.aet.hephaestus.mentor.practices.feedback.FeedbackCopyCleanupCustody x3
 
-# Mentor has no interface with mentor.practices.feedback.FeedbackQueryFilter yet.
-de.tum.cit.aet.hephaestus.reviews.practices.review.ReviewTabCountFilterParams -> de.tum.cit.aet.hephaestus.mentor.practices.feedback.FeedbackQueryFilter x2
-
-# Mentor has no interface with mentor.practices.feedback.FeedbackReadService yet.
-de.tum.cit.aet.hephaestus.reviews.practices.review.ReviewSummaryController -> de.tum.cit.aet.hephaestus.mentor.practices.feedback.FeedbackReadService x3
-
 # Mentor has no interface with mentor.practices.feedback.FeedbackRepository yet.
 de.tum.cit.aet.hephaestus.reviews.practices.profile.ProfileFeedbackQuery -> de.tum.cit.aet.hephaestus.mentor.practices.feedback.FeedbackRepository x3
 de.tum.cit.aet.hephaestus.reviews.practices.result.ResultRetentionService -> de.tum.cit.aet.hephaestus.mentor.practices.feedback.FeedbackRepository x5

@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.reviews.practices.reviewoutput;
 
 import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.practices.dto.GroupRefDTO;
 import de.tum.cit.aet.hephaestus.reviews.practices.feedback.dto.ReviewFeedbackCountsDTO;
 import de.tum.cit.aet.hephaestus.reviews.practices.model.Problem;
@@ -17,6 +16,7 @@ import de.tum.cit.aet.hephaestus.reviews.practices.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.practices.result.ResultView;
 import de.tum.cit.aet.hephaestus.reviews.practices.result.ResultViewQuery;
 import de.tum.cit.aet.hephaestus.reviews.practices.result.dto.ProblemSummaryDTO;
+import de.tum.cit.aet.hephaestus.reviews.practices.review.ReviewFeedbackCounts;
 import de.tum.cit.aet.hephaestus.reviews.practices.review.TeamContent;
 import de.tum.cit.aet.hephaestus.reviews.practices.review.TeamContentReader;
 import de.tum.cit.aet.hephaestus.reviews.practices.reviewoutput.dto.ReviewAnchorDTO;
@@ -66,6 +66,7 @@ public class ReviewResultQueryService {
     private final EvidenceAuthorization authorization;
     private final ResultMarkService marks;
     private final ReviewResultListRepository listRows;
+    private final ReviewFeedbackCounts feedbackCounts;
     private final TeamContentReader teamContent;
     private final SubmittedSnapshots snapshots;
     private final SubmittedVersions versions;
@@ -129,8 +130,7 @@ public class ReviewResultQueryService {
                                 Collectors.mapping(
                                         row -> new ProblemSummaryDTO(row.id(), row.severity(), row.summary()),
                                         Collectors.toList())));
-        var feedback = listRows.feedbackCounts(workspaceId, ids, visibility.endedReviewsParameter()).stream()
-                .collect(Collectors.groupingBy(ReviewResultListRepository.FeedbackCount::getResultId));
+        var feedback = feedbackCounts.byResult(workspaceId, ids, visibility, member);
         return views.operatorViews(workspaceId, facts).stream()
                 .map(v -> {
                     var r = v.result();
@@ -157,7 +157,7 @@ public class ReviewResultQueryService {
                             summaries.getOrDefault(r.id(), List.of()),
                             anchors.getOrDefault(r.id(), List.of()),
                             Math.toIntExact(counts.getOrDefault(r.id(), 0L)),
-                            feedbackCounts(feedback.getOrDefault(r.id(), List.of()), member));
+                            feedback.getOrDefault(r.id(), ReviewFeedbackCountsDTO.NONE));
                 })
                 .toList();
     }
@@ -254,15 +254,6 @@ public class ReviewResultQueryService {
     }
 
     private record CitedElement(SubmittedSnapshots.SnapshotRef snapshot, String elementId) {}
-
-    private static ReviewFeedbackCountsDTO feedbackCounts(
-            List<ReviewResultListRepository.FeedbackCount> rows, boolean member) {
-        var counts = new EnumMap<FeedbackState, Integer>(FeedbackState.class);
-        rows.stream()
-                .filter(row -> !member || FeedbackState.VISIBLE_TO_DEVELOPER.contains(row.getState()))
-                .forEach(row -> counts.put(row.getState(), Math.toIntExact(row.getCount())));
-        return ReviewFeedbackCountsDTO.from(counts);
-    }
 
     public ReviewResultDetailDTO get(long ws, UUID id) {
         var content = teamContent.read(ws);

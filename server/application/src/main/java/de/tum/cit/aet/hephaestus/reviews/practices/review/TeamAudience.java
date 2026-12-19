@@ -102,7 +102,11 @@ public final class TeamAudience {
     public static final String FEEDBACK_READABLE = SHARED_DESTINATIONS + "(" + FEEDBACK_REVIEW + NOT_READABLE + ") AND "
             + FEEDBACK_BASIS_REVIEW + NOT_READABLE + "))";
 
-    /** Native SQL on alias {@code f}, for availability on a read that already decides the audience. */
+    /**
+     * Native SQL on alias {@code f}, for availability on a read that already decides the audience. Only reviews may use
+     * it, because it reads their tables. Another module asks {@link TeamContent#endedReview} and
+     * {@link TeamContent#endedResult}.
+     */
     public static final String FEEDBACK_AVAILABLE = SHARED_DESTINATIONS + "(CAST(:endedReviews AS uuid[]) = '{}' OR ("
             + FEEDBACK_REVIEW + " AND " + ENDED + ") AND " + FEEDBACK_BASIS_REVIEW + " AND " + ENDED + ")))";
 

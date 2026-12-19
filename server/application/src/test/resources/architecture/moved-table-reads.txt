@@ -41,10 +41,8 @@ reviews de.tum.cit.aet.hephaestus.reviews.practices.adapter.PracticesPrivacyRepo
 reviews de.tum.cit.aet.hephaestus.reviews.practices.result.ResultCommunicationRepository reads feedback of mentor x2
 reviews de.tum.cit.aet.hephaestus.reviews.practices.result.ResultRepository reads feedback of mentor x1
 reviews de.tum.cit.aet.hephaestus.reviews.practices.review.ReviewOverviewRepository reads feedback of mentor x5
-reviews de.tum.cit.aet.hephaestus.reviews.practices.review.ReviewRepository reads feedback of mentor x1
 reviews de.tum.cit.aet.hephaestus.reviews.practices.review.ReviewTimingRepository reads feedback of mentor x3
 reviews de.tum.cit.aet.hephaestus.reviews.practices.reviewoutput.ReviewLineageRepository reads feedback of mentor x4
-reviews de.tum.cit.aet.hephaestus.reviews.practices.reviewoutput.ReviewResultListRepository reads feedback of mentor x1
 
 # Mentor owns feedback_basis and has no read port for this use yet.
 operations de.tum.cit.aet.hephaestus.operations.practices.research.ResearchDatasetRepository reads feedback_basis of mentor x12
@@ -52,11 +50,9 @@ reviews de.tum.cit.aet.hephaestus.reviews.practices.adapter.PracticesPrivacyRepo
 reviews de.tum.cit.aet.hephaestus.reviews.practices.result.ResultCommunicationRepository reads feedback_basis of mentor x3
 reviews de.tum.cit.aet.hephaestus.reviews.practices.result.ResultRepository reads feedback_basis of mentor x5
 reviews de.tum.cit.aet.hephaestus.reviews.practices.review.ReviewOverviewRepository reads feedback_basis of mentor x7
-reviews de.tum.cit.aet.hephaestus.reviews.practices.review.ReviewRepository reads feedback_basis of mentor x1
 reviews de.tum.cit.aet.hephaestus.reviews.practices.review.ReviewTimingRepository reads feedback_basis of mentor x3
 reviews de.tum.cit.aet.hephaestus.reviews.practices.review.TeamAudience reads feedback_basis of mentor x2
 reviews de.tum.cit.aet.hephaestus.reviews.practices.reviewoutput.ReviewLineageRepository reads feedback_basis of mentor x3
-reviews de.tum.cit.aet.hephaestus.reviews.practices.reviewoutput.ReviewResultListRepository reads feedback_basis of mentor x2
 
 # Mentor owns feedback_copy and has no read port for this use yet.
 reviews de.tum.cit.aet.hephaestus.reviews.practices.adapter.PracticesPrivacyRepository reads feedback_copy of mentor x1
