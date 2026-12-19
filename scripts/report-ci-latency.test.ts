@@ -86,24 +86,31 @@ void test("sampling takes first-attempt successful merge groups inside the windo
 });
 
 void test("the pull-request cohort is the server fast tier", () => {
-	const unit = { name: "Test / App Server: Unit and architecture" };
-	assert.equal(isFastTier([unit, { name: "Quality / App Server / Gates" }]), true);
+	const unit = { name: "Server tests / Unit" };
+	const review = { name: "Server tests / Integration (review)" };
+	assert.equal(isFastTier([unit, { name: "Server tests / Architecture" }, review]), true);
 	// A docs-only run has no server suites; ci:full adds the queue tier.
 	assert.equal(isFastTier([{ name: "Quality / Tooling and Docs / Gates" }]), false);
-	// A server pull request runs the numbered shards as the merge group does.
-	assert.equal(isFastTier([unit, { name: "Test / App Server: Integration (providers)" }]), true);
+	assert.equal(isFastTier([unit, review, { name: "Browser tests / Webapp" }]), false);
+	// The name of the job in an earlier run.
 	assert.equal(
-		isFastTier([unit, { name: "Test (review) / App Server: Integration (review)" }]),
+		isFastTier([{ name: "Test (review) / App Server: Integration (review)" }]),
 		true,
-		"the review shard runs in the fast tier",
+		"a run from before the job was renamed",
 	);
-	const callerUnit = { name: "Test (unit) / App Server: Unit and architecture" };
-	assert.equal(isFastTier([callerUnit]), true);
+});
+
+void test("a stacked layer's server run is not in the fast-tier cohort", () => {
+	// A layer records neither the queue tier nor the draft tier, so only its jobs tell it apart.
+	assert.equal(pullRequestTier(changes("skipped")), "fast");
 	assert.equal(
-		isFastTier([callerUnit, { name: "Test (providers) / App Server: Integration (providers)" }]),
-		true,
+		isFastTier([
+			{ name: "Server package" },
+			{ name: "Server tests / Unit" },
+			{ name: "Quality / Webapp" },
+		]),
+		false,
 	);
-	assert.equal(isFastTier([callerUnit, { name: "Browser tests / Webapp" }]), false);
 });
 
 void test("PR latency includes the shards and database checks while browser runs stay excluded", () => {
@@ -166,10 +173,7 @@ void test("a pull request run's tier comes from its own record, whatever its lab
 });
 
 void test("a draft-tier run is its own tier, never the fast tier", () => {
-	// A draft skips `review` and the integration suites but still runs Unit, which alone would
-	// satisfy the fast-tier cohort.
 	assert.equal(pullRequestTier(changes("skipped", "success")), "draft");
-	assert.equal(isFastTier([{ name: "Server tests / Unit" }]), true);
 	// A run from before the draft record cannot tell a draft from a ready pull request.
 	assert.equal(
 		pullRequestTier({

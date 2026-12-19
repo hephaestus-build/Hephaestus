@@ -1073,7 +1073,7 @@ The table lists eligible jobs. Path filters and event guards still select which 
 
 [Path filters](#path-filters) and the main-push rules still select within each tier.
 For PRs and merge groups, the server or test-config filter must match for `server-tests` to select server suites.
-The light tier skips those suites. Thus, a docs-only diff that matches neither filter runs no `review` or numbered integration shard.
+The light tier runs only Unit of those suites. A docs-only diff that matches neither filter runs no `review` or numbered integration shard.
 Database tests, drills and browser suites have their own path conditions.
 
 Kubernetes qualification stays on same-repository pull requests, because it boots this run's own images. A draft does not select it.
@@ -1347,8 +1347,8 @@ The merge group runs the checks selected for the combined diff.
 
 Thus, such a layer runs the **light tier**: `Changes`, the quality legs except Windows, Security, Release notes and Workflow lint.
 These are format, lint, types, prose and the quality legs' own tests.
-For a server change, the layer also runs `Server package` and Unit.
-Thus, a layer that does not compile or that breaks a unit test fails on its own run.
+For a server change, the layer also runs `Server package` and Unit. This includes a change to migrations only.
+A layer that does not compile or that breaks a unit test fails on its own run.
 
 Webapp stories builds the Storybook of the layer but skips the interaction tests and the render checks.
 Its summary says that they did not run and that the merge group runs them.
@@ -2086,7 +2086,7 @@ Lightweight changes and release-candidate groups, which also generate release ev
 satisfy this cohort.
 
 The report also selects the ten most recent successful first-attempt PR runs of the fast tier.
-Unit or `review` must have run. No browser suite and no numbered integration shard can have run.
+`review` must have run, so a run of the [light tier](#light-tier-for-stacked-layers) is left out. No browser suite and no numbered integration shard can have run.
 
 A run that verified the queue tier is left out: it carried `ci:full`, or its label read failed.
 Its `Changes` job records that tier in the step `Record that this run verifies the queue tier`, so labels changed later do not move a run.
