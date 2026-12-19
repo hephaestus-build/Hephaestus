@@ -326,6 +326,11 @@ class MentorEraserLockOrderIntegrationTest extends BaseIntegrationTest {
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void shouldFinishAPurgeAndAnErasureThatAMemberOfTheWorkspaceAuthorized(boolean leftTheWorkspace) throws Exception {
+        // The preview of an erasure resolves the person's GitHub identity, which needs a numeric native id.
+        owner.update(
+                "UPDATE identity SET provider_user_key = ? WHERE account_id = ?",
+                Long.toString(9_000_000_000L + person),
+                person);
         UUID request = messageRequest(source(UUID.randomUUID(), person, "APP"));
         long administrator = administrator(leftTheWorkspace);
         UUID erasure = admitErasure(administrator);
