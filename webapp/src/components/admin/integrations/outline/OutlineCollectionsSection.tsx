@@ -216,9 +216,9 @@ export function OutlineCollectionsSection({
 					</WorkspaceIntegrationCardHeading>
 					<CardDescription>
 						Documents in mirrored collections are kept in sync and reach practice reviews as
-						context. Hephaestus posts no feedback in Outline: feedback about a document goes to its
-						author’s Practice profile and conversation with Hephaestus. Pausing a collection{" "}
-						<strong>freezes syncing but keeps its documents</strong>
+						context. A review of a document records its observations on the author’s Practice
+						profile. Hephaestus writes no feedback about a document and posts nothing in Outline.
+						Pausing a collection <strong>freezes syncing but keeps its documents</strong>
 						{". "}Removing it <strong>erases every mirrored document</strong> from Hephaestus.
 					</CardDescription>
 					<CardAction>

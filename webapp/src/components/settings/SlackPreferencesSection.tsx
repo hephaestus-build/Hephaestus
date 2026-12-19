@@ -188,7 +188,7 @@ export function SlackPreferencesSection({
 				</div>
 				<p className="text-sm text-muted-foreground">
 					Connect your Slack account, and choose whether Hephaestus can use your messages in
-					monitored channels as context for your feedback and Hephaestus’s answers.
+					monitored channels to record practice observations and to answer you.
 				</p>
 			</div>
 

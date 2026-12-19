@@ -93,6 +93,8 @@ A seal whose submitted version ended counts too, even for a scan or a trial: as 
 - `gate_closed` and `not_selected`: the review never went to the mentor.
 - `owner_bound`: the mentor took the review.
 - `inherited`: an earlier seal of the same review chose the producer.
+- `backfill`: the review fills in earlier work, so it records only its observations.
+- `no_feedback_route`: a file, a repository, a Slack thread or a document takes no feedback, so its review records only its observations.
 - Other reasons name the author check that refused the mentor, or the team rule.
 
 A review job holds no producer before its seal, so its `feedback_producer` column is empty until the seal writes it.

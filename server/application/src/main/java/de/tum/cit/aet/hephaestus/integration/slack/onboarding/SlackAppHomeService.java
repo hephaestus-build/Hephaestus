@@ -231,7 +231,7 @@ public class SlackAppHomeService {
 
     List<LayoutBlock> channelMessageBlocks(boolean allowed) {
         String status = allowed
-                ? "*Channel-message context is allowed.* Hephaestus may use your messages in monitored channels for your private feedback and for answers in the app. If you turn this off, Hephaestus stops future use and deletes the channel-message data that it collected from you."
+                ? "*Channel-message context is allowed.* Hephaestus may use your messages in monitored channels to record observations on your private Practice profile and to answer you in the app. If you turn this off, Hephaestus stops future use and deletes the channel-message data that it collected from you."
                 : "*Channel-message context is not allowed.* Hephaestus does not use your messages in monitored channels.";
         return List.of(
                 section(s -> s.text(markdownText(status))),

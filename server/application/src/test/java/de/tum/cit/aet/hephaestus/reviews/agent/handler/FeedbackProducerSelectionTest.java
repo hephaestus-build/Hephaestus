@@ -60,6 +60,9 @@ import org.springframework.context.ApplicationEventPublisher;
 class FeedbackProducerSelectionTest {
     private static final ItemRef PULL_REQUEST = new ItemRef(1, 2, new ItemKind("scm.pull_request"), 20L, null, null);
     private static final ItemRef ISSUE = new ItemRef(1, 2, new ItemKind("scm.issue"), 20L, null, null);
+    private static final ItemRef PULL_REQUEST_REVIEW =
+            new ItemRef(1, 2, new ItemKind("scm.pull_request_review"), 20L, null, null);
+    private static final ItemRef DOCUMENT = new ItemRef(1, 2, new ItemKind("docs.document"), 20L, null, null);
     private static final long AUTHOR = 42;
     private static final ItemRef TEAM_ITEM = new ItemRef(1, 3, new ItemKind("team.board"), 30L, null, null);
     private static final long TEAM_SOURCE = 30L;
@@ -105,34 +108,39 @@ class FeedbackProducerSelectionTest {
     }
 
     @Test
-    void shouldKeepAnIssueReviewOnLegacyUntilItsRouteShips() {
+    void shouldKeepAnIssueOrAReviewOfAPullRequestOnLegacyUntilItsRouteShips() {
         assigned(assignment(AUTHOR, AboutRole.AUTHOR));
 
-        assertThat(choose(review(ISSUE, ReviewOrigin.REQUEST)))
-                .as("an issue keeps its private feedback")
-                .isEqualTo(choice(FeedbackProducer.LEGACY, FeedbackProducerReason.UNSUPPORTED_ROUTE));
-        verify(pins).pin(job.getWorkspaceId(), job.getReviewId(), FeedbackProducer.LEGACY);
+        for (var item : List.of(ISSUE, PULL_REQUEST_REVIEW))
+            assertThat(choose(review(item, ReviewOrigin.REQUEST)))
+                    .as("%s keeps its private feedback", item.kind())
+                    .isEqualTo(choice(FeedbackProducer.LEGACY, FeedbackProducerReason.UNSUPPORTED_ROUTE));
+        verify(pins, times(2)).pin(job.getWorkspaceId(), job.getReviewId(), FeedbackProducer.LEGACY);
         verify(intake, never()).admit(any());
         verify(teamFeedback, never()).withheld(anyLong(), any(), any());
     }
 
-    /** ADR 0160, amendment of 2026-12-14: such work gets only its observations, whatever the producer settings say. */
+    /**
+     * ADR 0160, amendment of 2026-12-14: such work gets only its observations, whatever the producer settings say: with
+     * the gate closed, and with the gate open and the workspace selected, where the mentor's intake would be reached.
+     */
     @Test
-    void shouldSealOnlyTheObservationsOfWorkThatTakesNoFeedbackEvenWithTheGateClosed() {
-        var closed = selection(new FeedbackProducerProperties());
+    void shouldSealOnlyTheObservationsOfWorkThatTakesNoFeedbackWhateverTheGateSays() {
         assigned(assignment(AUTHOR, AboutRole.AUTHOR));
-        for (var kind : List.of("scm.file", "scm.repository", "docs.document", "chat.thread")) {
-            var item = new ItemRef(1, 2, new ItemKind(kind), 20L, null, null);
-            assertThat(closed.choose(job, review(item, ReviewOrigin.REQUEST), "d", TeamHold.NONE))
-                    .as(kind)
-                    .isEqualTo(choice(FeedbackProducer.OBSERVATIONS, FeedbackProducerReason.NO_FEEDBACK_ROUTE));
+        for (var selection : List.of(selection(new FeedbackProducerProperties()), selection(properties))) {
+            for (var kind : List.of("scm.file", "scm.repository", "docs.document", "chat.thread")) {
+                var item = new ItemRef(1, 2, new ItemKind(kind), 20L, null, null);
+                assertThat(selection.choose(job, review(item, ReviewOrigin.REQUEST), "d", TeamHold.NONE))
+                        .as(kind)
+                        .isEqualTo(choice(FeedbackProducer.OBSERVATIONS, FeedbackProducerReason.NO_FEEDBACK_ROUTE));
+            }
+            for (var item : List.of(PULL_REQUEST, ISSUE, DOCUMENT))
+                assertThat(selection.choose(job, review(item, ReviewOrigin.BACKFILL), "d", TeamHold.NONE))
+                        .as("a backfill of %s", item.kind())
+                        .isEqualTo(choice(FeedbackProducer.OBSERVATIONS, FeedbackProducerReason.BACKFILL));
         }
-        for (var item : List.of(PULL_REQUEST, ISSUE))
-            assertThat(closed.choose(job, review(item, ReviewOrigin.BACKFILL), "d", TeamHold.NONE))
-                    .as("a backfill of %s", item.kind())
-                    .isEqualTo(choice(FeedbackProducer.OBSERVATIONS, FeedbackProducerReason.BACKFILL));
 
-        verify(pins, times(6)).pin(job.getWorkspaceId(), job.getReviewId(), FeedbackProducer.OBSERVATIONS);
+        verify(pins, times(14)).pin(job.getWorkspaceId(), job.getReviewId(), FeedbackProducer.OBSERVATIONS);
         verify(intake, never()).admit(any());
         verify(intake, never()).admitWorkPlace(any());
         verify(teamFeedback, never()).withheld(anyLong(), any(), any());

@@ -17,10 +17,12 @@ BEGIN
     RAISE EXCEPTION 'The rollback stopped: review jobs record SCAN, BACKFILL or NO_FEEDBACK_ROUTE, which the earlier release cannot read. Restore the database backup taken before the upgrade.';
   END IF;
 END $$;
+-- NOT VALID: the guard above proved that every row passes the narrower check, and a validating ADD would scan the
+-- table while it holds the exclusive lock. The check still applies to every later write.
 SET LOCAL lock_timeout = '5s';
 ALTER TABLE public.review_job DROP CONSTRAINT ck_review_job_feedback_producer_reason,
     ADD CONSTRAINT ck_review_job_feedback_producer_reason
-    CHECK (feedback_producer_reason IS NULL OR feedback_producer_reason IN ('INHERITED', 'GATE_CLOSED', 'NOT_SELECTED', 'UNSUPPORTED_ROUTE', 'NO_LINKED_AUTHOR', 'SEVERAL_AUTHORS', 'AUTHOR_INACTIVE', 'AUTHOR_NOT_MEMBER', 'AUTHOR_NOT_CONSENTING', 'OWNER_REFUSED', 'EVENT_MISMATCH', 'OWNER_BOUND', 'TEAM_MENTORING_OFF', 'NOT_TEAM_AUDIENCE', 'NOT_REQUESTED', 'TEAM_AI_NOT_PERMITTED', 'NO_CURRENT_TEAM', 'TEAM_BOUND'));
+    CHECK (feedback_producer_reason IS NULL OR feedback_producer_reason IN ('INHERITED', 'GATE_CLOSED', 'NOT_SELECTED', 'UNSUPPORTED_ROUTE', 'NO_LINKED_AUTHOR', 'SEVERAL_AUTHORS', 'AUTHOR_INACTIVE', 'AUTHOR_NOT_MEMBER', 'AUTHOR_NOT_CONSENTING', 'OWNER_REFUSED', 'EVENT_MISMATCH', 'OWNER_BOUND', 'TEAM_MENTORING_OFF', 'NOT_TEAM_AUDIENCE', 'NOT_REQUESTED', 'TEAM_AI_NOT_PERMITTED', 'NO_CURRENT_TEAM', 'TEAM_BOUND')) NOT VALID;
             ]]></sql>
         </rollback>
     </changeSet>

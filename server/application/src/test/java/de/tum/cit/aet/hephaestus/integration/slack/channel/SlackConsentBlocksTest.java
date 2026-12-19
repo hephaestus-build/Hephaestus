@@ -58,7 +58,7 @@ class SlackConsentBlocksTest extends BaseUnitTest {
                 .contains(
                         "may use the messages and thread replies",
                         "including recent ones from before this notice",
-                        "give each person private feedback on software practices and answer them in the app",
+                        "record observations about software practices on each person's private Practice profile",
                         "Hephaestus will not reply in this channel",
                         "deletes the channel-message data that Hephaestus already collected from you",
                         "Do not use my channel messages")
@@ -79,7 +79,7 @@ class SlackConsentBlocksTest extends BaseUnitTest {
                 .contains(
                         "You joined a channel that Hephaestus monitors",
                         "may use your messages and thread replies",
-                        "give you private feedback on software practices and answer you in the app",
+                        "record observations about software practices on your private Practice profile",
                         "You can manage this at any time in App Home")
                 .doesNotContain("Starting now")
                 .doesNotContainPattern("\\bConversation\\b");
@@ -93,7 +93,7 @@ class SlackConsentBlocksTest extends BaseUnitTest {
                         SlackConsentBlocks.lateJoinNotice().toString(),
                         SlackConsentBlocks.lateJoinFallbackText()))
                 .allSatisfy(notice -> assertThat(notice)
-                        .contains("AI writes that feedback and those answers, and can make mistakes."
+                        .contains("AI writes those observations and those answers, and can make mistakes."
                                 + " Check them against your work."));
     }
 }

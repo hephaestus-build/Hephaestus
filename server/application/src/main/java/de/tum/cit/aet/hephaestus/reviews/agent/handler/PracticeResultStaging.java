@@ -21,8 +21,8 @@ import de.tum.cit.aet.hephaestus.reviews.practices.review.admission.QuestionAnsw
 import de.tum.cit.aet.hephaestus.reviews.practices.review.admission.ReviewOutputService;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.AdmissionReceipt;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.FeedbackProducer;
-import de.tum.cit.aet.hephaestus.reviews.practices.spi.PracticeStagingStore.StagedPractice;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.PracticeStagingStore;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.PracticeStagingStore.StagedPractice;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewAssignmentStore;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewOrigin;

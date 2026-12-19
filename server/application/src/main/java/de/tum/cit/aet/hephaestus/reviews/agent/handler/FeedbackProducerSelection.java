@@ -133,7 +133,7 @@ public class FeedbackProducerSelection {
         if (review == null
                 || review.kind() != ReviewKind.ITEM
                 || review.origin() == ReviewOrigin.TRIAL
-                || LEGACY_KINDS.contains(review.item().kind())) return TeamHold.NONE;
+                || PERSON_WORK_KINDS.contains(review.item().kind())) return TeamHold.NONE;
         var team = Optional.ofNullable(review.audienceTeamId());
         // The workspace's share lock first: a change of its team mentor switch, which is its rule for team AI, then
         // waits for this seal, and the rule below reads the committed switch.
@@ -223,20 +223,20 @@ public class FeedbackProducerSelection {
 
     /**
      * Work that takes no feedback gets only its observations, before any other rule (ADR 0160, amendment of
-     * 2026-12-14). A backfill never delivers. A file or a repository is reviewed only as operational work, and a chat
-     * thread or a document is no reviewed item kind (ADR 0124 decision 6). A scan never comes here: its seal sets
-     * {@code SCAN} on its job.
+     * 2026-12-14). A backfill never delivers, whatever its work is, so its reason comes first. A file or a repository is
+     * reviewed only as operational work, and a chat thread or a document has no feedback route (ADR 0160, route
+     * table). A scan never comes here: its seal sets {@code SCAN} on its job.
      */
     private Choice route(ReviewJob job, ReviewSnapshot review, String admissionDigest, TeamHold team) {
         var kind = review.item().kind();
-        if (!LEGACY_KINDS.contains(kind)) return decideTeam(job, review, admissionDigest, team);
-        if (OBSERVATIONS_KINDS.contains(kind)) return observations(FeedbackProducerReason.NO_FEEDBACK_ROUTE);
+        if (!PERSON_WORK_KINDS.contains(kind)) return decideTeam(job, review, admissionDigest, team);
         if (review.origin() == ReviewOrigin.BACKFILL) return observations(FeedbackProducerReason.BACKFILL);
+        if (OBSERVATIONS_KINDS.contains(kind)) return observations(FeedbackProducerReason.NO_FEEDBACK_ROUTE);
         return decide(job, review, admissionDigest);
     }
 
     /** The kinds of a person's own work that take no feedback: each review of one gets only its observations. */
-    static final Set<ItemKind> OBSERVATIONS_KINDS = Set.of(
+    private static final Set<ItemKind> OBSERVATIONS_KINDS = Set.of(
             new ItemKind("scm.file"),
             new ItemKind("scm.repository"),
             new ItemKind("docs.document"),
@@ -246,11 +246,8 @@ public class FeedbackProducerSelection {
      * The item kinds of a person's own work, which skip the team rule. Any other kind, such as a team's submitted
      * version (ADR 0165), fails closed: it gets only its sealed observations until the team's mentor can produce for it.
      */
-    static final Set<ItemKind> LEGACY_KINDS = Stream.concat(
-                    Stream.of(
-                            PULL_REQUEST,
-                            new ItemKind("scm.pull_request_review"),
-                            new ItemKind("scm.issue")),
+    private static final Set<ItemKind> PERSON_WORK_KINDS = Stream.concat(
+                    Stream.of(PULL_REQUEST, new ItemKind("scm.pull_request_review"), new ItemKind("scm.issue")),
                     OBSERVATIONS_KINDS.stream())
             .collect(Collectors.toUnmodifiableSet());
 

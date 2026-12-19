@@ -54,7 +54,7 @@ export const PullRequest = meta.story({
 		await expect(canvas.getByRole("checkbox", { name: "Ready for review" })).toBeChecked();
 		await expect(canvas.getByRole("group", { name: "Reads" })).toBeVisible();
 		// Feedback can appear on a pull request, so the editor names no other place.
-		await expect(canvas.queryByText(/never appears on the work itself/u)).toBeNull();
+		await expect(canvas.queryByText(/puts no feedback on the work itself/u)).toBeNull();
 	},
 });
 
@@ -62,7 +62,7 @@ export const PullRequest = meta.story({
 export const AboutTheWork = meta.story({
 	args: { feedbackOnWork: false, aboutADeveloper: false },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText(/never appears on the work itself/u)).toBeVisible();
+		await expect(canvas.getByText(/puts no feedback on the work itself/u)).toBeVisible();
 		await expect(canvas.queryByText(/The developer it is about/u)).toBeNull();
 	},
 });
@@ -97,7 +97,7 @@ export const Document = meta.story({
 		await expect(strip.getByRole("checkbox", { name: /^Published/u })).toBeChecked();
 		await expect(strip.getByRole("checkbox", { name: /^Archived/u })).not.toBeChecked();
 		// Outline gets no feedback, so the editor says where it goes instead.
-		await expect(canvas.getByText(/never appears on the work itself/u)).toBeVisible();
+		await expect(canvas.getByText(/puts no feedback on the work itself/u)).toBeVisible();
 	},
 });
 
@@ -114,7 +114,7 @@ export const ConversationHasOneEvent = meta.story({
 		const strip = within(canvas.getByRole("group", { name: "Review on" }));
 		await expect(strip.getAllByRole("checkbox")).toHaveLength(1);
 		await expect(canvas.queryByText("Along the way")).toBeNull();
-		await expect(canvas.getByText(/never appears on the work itself/u)).toBeVisible();
+		await expect(canvas.getByText(/puts no feedback on the work itself/u)).toBeVisible();
 	},
 });
 

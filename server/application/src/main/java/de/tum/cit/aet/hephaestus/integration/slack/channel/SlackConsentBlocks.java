@@ -37,9 +37,9 @@ public final class SlackConsentBlocks {
     private static final String ACTIVATION_LINE_1 = "*Hephaestus is now active in this channel.*";
 
     private static final String ACTIVATION_LINE_2 =
-            "Hephaestus may use the messages and thread replies in this channel as context, including recent ones "
-                    + "from before this notice. This context helps Hephaestus give each person private feedback on "
-                    + "software practices and answer them in the app. "
+            "Hephaestus may use the messages and thread replies in this channel, including recent ones "
+                    + "from before this notice. It uses them to record observations about software practices on each "
+                    + "person's private Practice profile, and to answer them in the app. "
                     + "Examples are code reviews, tests, issues, questions, and collaboration.";
 
     /**
@@ -47,7 +47,7 @@ public final class SlackConsentBlocks {
      * in the words of the web app's {@code feedback-trust.ts}.
      */
     private static final String CAN_BE_WRONG_LINE =
-            "AI writes that feedback and those answers, and can make mistakes. Check them against your work.";
+            "AI writes those observations and those answers, and can make mistakes. Check them against your work.";
 
     private static final String SHARED_LINE = "Hephaestus will not reply in this channel. "
             + "You can tell Hephaestus to stop using your own channel messages at any time. "
@@ -56,9 +56,9 @@ public final class SlackConsentBlocks {
     private static final String LATE_JOIN_LINE_1 = "*You joined a channel where Hephaestus is active.*";
 
     private static final String LATE_JOIN_CONTEXT =
-            "Hephaestus may use your messages and thread replies in this channel as context. "
-                    + "This context helps Hephaestus give you private feedback on software practices "
-                    + "and answer you in the app.";
+            "Hephaestus may use your messages and thread replies in this channel. "
+                    + "It uses them to record observations about software practices on your private Practice profile, "
+                    + "and to answer you in the app.";
 
     private static final String MANAGE_LINE = "You can manage this at any time in App Home.";
 
