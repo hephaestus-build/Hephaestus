@@ -34,6 +34,16 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
           AND EXISTS (SELECT 1 FROM result r WHERE r.workspace_id = q.workspace_id AND r.review_id = q.id)
         """;
 
+    /** With a later review, only an earlier review whose queued feedback that personal review can replace. */
+    @Query(value = """
+        SELECT r.* FROM review r
+        WHERE r.workspace_id = :workspaceId AND r.id = :reviewId
+          AND (CAST(:laterReview AS uuid) IS NULL OR EXISTS (
+            SELECT 1 FROM review later WHERE later.workspace_id = :workspaceId
+              AND later.id = :laterReview AND later.audience = 'PERSONAL' AND r.created_at < later.created_at))
+        """, nativeQuery = true)
+    Optional<Review> findBefore(long workspaceId, UUID reviewId, @Nullable UUID laterReview);
+
     /** The submitted versions whose results can appear on the reader's shared routes. */
     @Query(value = SUBMITTED_TEAM_REVIEWS_WITH_RESULTS, nativeQuery = true)
     List<SubmittedReviewRow> findSubmittedTeamReviewsWithResults(long workspaceId, String teamIds);

@@ -205,10 +205,10 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
         // statement in id order. An eraser locks the review, then these results in id order, then their feedback: this
         // composer meets it at the review or at a result, before either side holds a feedback row that the other wants.
         var cited = new HashSet<UUID>();
-        for (var draft : drafts) {
-            draft.basis().forEach(input -> cited.add(input.resultId()));
-            preparation
-                    .replaced(draft)
+        var proposals = drafts.stream().map(preparation::proposal).toList();
+        for (var proposal : proposals) {
+            proposal.draft().basis().forEach(input -> cited.add(input.resultId()));
+            proposal.replaced()
                     .ifPresent(replaced -> basis.findByWorkspaceIdAndFeedbackIdOrderByOrdinalAscIdAsc(
                                     workspaceId, replaced)
                             .forEach(edge -> cited.add(edge.getResultId())));
@@ -230,8 +230,8 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
                                 .toList()))
                 .toList();
         var pieces = IntStream.range(0, drafts.size())
-                .mapToObj(
-                        index -> preparePiece(review, drafts.get(index), copied.get(index), acceptedAt, repair, window))
+                .mapToObj(index ->
+                        preparePiece(review, proposals.get(index), copied.get(index), acceptedAt, repair, window))
                 .toList();
         String packageDigest = digests.orderedPackageDigest(
                 pieces.stream().map(PreparedFeedback::packageDigest).toList());
@@ -348,11 +348,12 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
 
     private PreparedFeedback preparePiece(
             Review review,
-            FeedbackDraft proposal,
+            FeedbackPreparationService.Proposal selected,
             FeedbackCopiedIdentities.CopiedPeople copied,
             Instant preparedAt,
             boolean repair,
             @Nullable PageAnswerWindow window) {
+        var proposal = selected.draft();
         var existing = feedback.findByIdAndWorkspaceId(proposal.id(), proposal.workspaceId());
         if (proposal.composition() != null) {
             var checks = (ObjectNode) review.getChecks().deepCopy();
@@ -370,7 +371,7 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
         if (proposal.state() == FeedbackState.WITHHELD && proposal.stopReason() == null)
             throw new IllegalArgumentException("Withheld feedback needs a reason.");
         if (proposal.basis().isEmpty()) throw new IllegalArgumentException("Feedback needs an admitted result basis.");
-        var prepared = preparation.prepare(proposal, existing, repair, window);
+        var prepared = preparation.prepare(selected, existing, repair, window);
         var draft = prepared.draft();
         if (draft.state() != FeedbackState.WITHHELD
                 && (draft.body() == null && draft.copies().isEmpty()))

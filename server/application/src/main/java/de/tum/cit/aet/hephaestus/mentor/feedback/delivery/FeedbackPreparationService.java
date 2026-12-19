@@ -66,6 +66,12 @@ public class FeedbackPreparationService {
 
     public Preparation prepare(
             FeedbackDraft draft, Optional<Feedback> existing, boolean repair, @Nullable PageAnswerWindow window) {
+        return prepare(new Proposal(draft, Optional.empty()), existing, repair, window);
+    }
+
+    public Preparation prepare(
+            Proposal proposal, Optional<Feedback> existing, boolean repair, @Nullable PageAnswerWindow window) {
+        var draft = proposal.draft();
         var page = draft.page();
         String rendered = page == null
                 ? draft.body()
@@ -174,7 +180,7 @@ public class FeedbackPreparationService {
                 }
             }
             if (reason == null && replacesId == null)
-                replacesId = queued(draft)
+                replacesId = proposal.queued()
                         .filter(queued -> replacements.canReplaceConversation(
                                 draft.workspaceId(), queued.id(), draft.developerId(), queued.practiceId()))
                         .map(FeedbackSupersession.Queued::id)
@@ -271,12 +277,18 @@ public class FeedbackPreparationService {
                 omitted);
     }
 
-    /** The feedback that this piece replaces: the one it names, or else the queued one about its practice. */
-    public Optional<UUID> replaced(FeedbackDraft draft) {
-        var trace = draft.composition();
-        return trace != null && trace.replacesId() != null
-                ? Optional.of(trace.replacesId())
-                : queued(draft).map(FeedbackSupersession.Queued::id);
+    /** Select a queued piece once, before the store locks the results of both pieces. */
+    public record Proposal(FeedbackDraft draft, Optional<FeedbackSupersession.Queued> queued) {
+        public Optional<UUID> replaced() {
+            var trace = draft.composition();
+            return trace != null && trace.replacesId() != null
+                    ? Optional.of(trace.replacesId())
+                    : queued.map(FeedbackSupersession.Queued::id);
+        }
+    }
+
+    public Proposal proposal(FeedbackDraft draft) {
+        return new Proposal(draft, queued(draft));
     }
 
     /**
@@ -288,6 +300,7 @@ public class FeedbackPreparationService {
         if (draft.destination() != FeedbackDestination.CONVERSATION
                 || draft.state() != FeedbackState.READY
                 || trace == null
+                || trace.replacesId() != null
                 || trace.primaryResultId() == null) return Optional.empty();
         return replacements.queuedConversation(
                 draft.workspaceId(), draft.developerId(), trace.primaryResultId(), draft.reviewId());

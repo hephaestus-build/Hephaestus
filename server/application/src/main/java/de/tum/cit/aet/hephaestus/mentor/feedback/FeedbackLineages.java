@@ -83,7 +83,7 @@ public class FeedbackLineages {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public List<UUID> lockForErasure(long workspaceId, Collection<UUID> feedbackIds) {
-        var lineages = lock(workspaceId, feedbackIds);
+        var lineages = lockRevisions(workspaceId, feedbackIds);
         custody.release(workspaceId, lineages);
         return lineages;
     }
@@ -94,6 +94,10 @@ public class FeedbackLineages {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public List<UUID> lock(long workspaceId, Collection<UUID> feedbackIds) {
+        return lockRevisions(workspaceId, feedbackIds);
+    }
+
+    private List<UUID> lockRevisions(long workspaceId, Collection<UUID> feedbackIds) {
         var locked = new HashSet<UUID>();
         while (true) {
             var lineages = feedback.lineageIds(workspaceId, array(feedbackIds));

@@ -58,7 +58,7 @@ reviews de.tum.cit.aet.hephaestus.reviews.reviewoutput.ReviewLineageRepository r
 
 # Mentor owns feedback_basis and has no read port for this use yet.
 operations de.tum.cit.aet.hephaestus.operations.research.ResearchDatasetRepository reads feedback_basis of mentor x11
-reviews de.tum.cit.aet.hephaestus.reviews.adapter.PracticesPrivacyRepository reads feedback_basis of mentor x2
+reviews de.tum.cit.aet.hephaestus.reviews.adapter.PracticesPrivacyRepository reads feedback_basis of mentor x1
 reviews de.tum.cit.aet.hephaestus.reviews.result.ResultCommunicationRepository reads feedback_basis of mentor x2
 reviews de.tum.cit.aet.hephaestus.reviews.result.ResultRepository reads feedback_basis of mentor x5
 reviews de.tum.cit.aet.hephaestus.reviews.review.ReviewOverviewRepository reads feedback_basis of mentor x7

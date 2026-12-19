@@ -36,7 +36,7 @@ public class FeedbackSupersession {
     public record Queued(UUID id, long practiceId) {}
 
     /**
-     * The newest conversation feedback that another review queued for this developer about the practice of
+     * The newest conversation feedback that an earlier review queued for this developer about the practice of
      * {@code primaryResultId}, read without a lock. The pieces of one review each raise their own point, so none of
      * them takes another's place.
      */
@@ -49,7 +49,7 @@ public class FeedbackSupersession {
                         workspaceId, developerId, FeedbackDestination.CONVERSATION, FeedbackState.READY)
                 .stream()
                 .filter(queued -> !queued.getReviewId().equals(reviewId))
-                .filter(queued -> Objects.equals(replaceablePractice(queued, developerId), practice))
+                .filter(queued -> Objects.equals(replaceablePractice(queued, developerId, reviewId), practice))
                 .map(queued -> new Queued(queued.getId(), practice))
                 .findFirst();
     }
@@ -60,6 +60,10 @@ public class FeedbackSupersession {
      */
     @Nullable
     Long replaceablePractice(Feedback previous, long developerId) {
+        return replaceablePractice(previous, developerId, null);
+    }
+
+    private @Nullable Long replaceablePractice(Feedback previous, long developerId, @Nullable UUID laterReview) {
         long workspaceId = previous.getWorkspaceId();
         UUID previousId = previous.getId();
         if (previous.getDeveloperId() != developerId
@@ -72,10 +76,10 @@ public class FeedbackSupersession {
                 .map(FeedbackBasis::getResultId)
                 .distinct()
                 .toList();
-        var review = reviews.findByIdAndWorkspaceId(previous.getReviewId(), workspaceId)
-                .orElseThrow();
+        var review = reviews.findBefore(workspaceId, previous.getReviewId(), laterReview)
+                .orElse(null);
         // A team review's feedback is never another review's to replace (ADR 0167 decision 3).
-        if (!TeamAudience.shown(review)) return null;
+        if (review == null || !TeamAudience.shown(review)) return null;
         var primary = review.getChecks()
                 .path("feedbackComposition")
                 .path(previousId.toString())
