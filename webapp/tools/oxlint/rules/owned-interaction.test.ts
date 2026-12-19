@@ -19,8 +19,31 @@ function at(code: string, baseline: Baseline = {}) {
 	return { code, filename, options: [{ baseline }] };
 }
 
+/** A primitive with one slot, whose options and other members each case writes. */
+function primitive(slot: string, members = "", head = CORE_IMPORT, callee = "definePrimitive") {
+	return at(
+		`${head}\nconst p = ${callee}({ name: "example", ${members} slots: (slot) => ({ item: slot({ ${slot} }) }) });`,
+	);
+}
+const CORE_IMPORT = 'import { definePrimitive } from "@ui-sdk/core";';
+const PRESSED = 'attrs: (state) => ({ type: "button", "aria-pressed": String(state.on) })';
+const ROVING = "press: ({ api }) => api.roving.focus(key)";
+
 ruleTester.run("owned-interaction", ownedInteraction, {
 	valid: [
+		// The two forms that UI SDK documents for a primitive, from any function shape.
+		primitive(PRESSED),
+		primitive('attrs: (state) => { return { "aria-expanded": String(state.open) }; }'),
+		primitive('attrs(state) { return { "aria-checked": String(state.on) }; }'),
+		primitive(ROVING),
+		primitive(PRESSED, "api: (context) => ({ first: () => roving.focus(key) }),"),
+		// The import decides, not the local name.
+		primitive(
+			`${PRESSED}, ${ROVING}`,
+			"",
+			'import { definePrimitive as primitive } from "@ui-sdk/core";',
+			"primitive",
+		),
 		// Names and descriptions are not state.
 		at(
 			'const a = <div aria-label="Filters" aria-labelledby={id} aria-describedby={hint} aria-hidden aria-live="polite" aria-invalid={bad} aria-disabled aria-busy aria-required />;',
@@ -78,6 +101,96 @@ ruleTester.run("owned-interaction", ownedInteraction, {
 		),
 	],
 	invalid: [
+		// Outside a primitive, both forms count.
+		{ ...at("api.roving.focus(key);"), errors: [{ messageId: "focus" }] },
+		{
+			...at('const item = slot({ attrs: () => ({ "aria-pressed": "true" }) });'),
+			errors: [{ messageId: "aria" }],
+		},
+		{
+			// A file that defines a primitive gets no exception for the rest of its code.
+			...at(
+				`${CORE_IMPORT}\nconst p = definePrimitive({}); roving.focus(key); const a = { "aria-pressed": on };`,
+			),
+			errors: [{ messageId: "focus" }, { messageId: "aria" }],
+		},
+		// A `definePrimitive` that is not the UI SDK's: local, shadowed, or from another module.
+		{
+			...primitive(`${PRESSED}, ${ROVING}`, "", "function definePrimitive(options) {}"),
+			errors: [{ messageId: "aria" }, { messageId: "focus" }],
+		},
+		{
+			...at(
+				`${CORE_IMPORT}\nfunction make(definePrimitive) { return definePrimitive({ slots: (slot) => ({ item: slot({ ${PRESSED}, ${ROVING} }) }) }); }`,
+			),
+			errors: [{ messageId: "aria" }, { messageId: "focus" }],
+		},
+		{
+			...primitive(`${PRESSED}, ${ROVING}`, "", 'import { definePrimitive } from "./primitive";'),
+			errors: [{ messageId: "aria" }, { messageId: "focus" }],
+		},
+		{
+			// Another export under the same local name.
+			...primitive(
+				`${PRESSED}, ${ROVING}`,
+				"",
+				'import { createStore as definePrimitive } from "@ui-sdk/core";',
+			),
+			errors: [{ messageId: "aria" }, { messageId: "focus" }],
+		},
+		// Inside a primitive, the rest still counts: a focus move on anything but `roving`,
+		{ ...primitive("bind: (el) => el.focus()"), errors: [{ messageId: "focus" }] },
+		{ ...primitive("bind: () => roving.current.focus()"), errors: [{ messageId: "focus" }] },
+		// an attribute or a key handler set by hand, an interactive role in `attrs`,
+		{
+			...primitive('bind: (el) => el.setAttribute("aria-pressed", "true")'),
+			errors: [{ messageId: "aria" }],
+		},
+		// also on an object named `roving`, whose `focus` alone is documented,
+		{
+			...primitive('bind: () => roving.setAttribute("aria-pressed", "true")'),
+			errors: [{ messageId: "aria" }],
+		},
+		{
+			...primitive('bind: () => roving.addEventListener("keydown", handle)'),
+			errors: [{ messageId: "keydown" }],
+		},
+		{
+			...primitive("on: { focus: () => render(<div onKeyDown={handle} />) }"),
+			errors: [{ messageId: "keydown" }],
+		},
+		{ ...primitive("attrs: () => ({ onKeyDown: handle })"), errors: [{ messageId: "keydown" }] },
+		{ ...primitive('attrs: () => ({ role: "button" })'), errors: [{ messageId: "role" }] },
+		// and ARIA state anywhere but in the object that a slot's `attrs` returns.
+		{
+			...primitive('state: () => ({ "aria-pressed": "true" })'),
+			errors: [{ messageId: "aria" }],
+		},
+		{
+			...primitive('[attrs]: () => ({ "aria-pressed": "true" })'),
+			errors: [{ messageId: "aria" }],
+		},
+		{
+			...primitive('attrs: () => ({ nested: { "aria-pressed": "true" } })'),
+			errors: [{ messageId: "aria" }],
+		},
+		{
+			...primitive(
+				'attrs: () => { function other() { return { "aria-pressed": "true" }; } return other(); }',
+			),
+			errors: [{ messageId: "aria" }],
+		},
+		{
+			...primitive("type: 1", 'api: () => ({ attrs: () => ({ "aria-pressed": "true" }) }),'),
+			errors: [{ messageId: "aria" }],
+		},
+		{
+			...primitive(
+				"type: 1",
+				'api: (slot) => slot({ attrs: () => ({ "aria-pressed": "true" }) }),',
+			),
+			errors: [{ messageId: "aria" }],
+		},
 		{
 			// The allowlist names one part and one value: another value, another part or a runtime role still counts.
 			...at(

@@ -2,9 +2,10 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { defineRule, type ESTree } from "@oxlint/plugins";
+import { type Context, defineRule, type ESTree } from "@oxlint/plugins";
 
 import { isRecord } from "../../../src/lib/is-record.ts";
+import { importedBinding, variableOf } from "./no-ichnaea-statistics.ts";
 
 export const KINDS = ["keydown", "focus", "aria", "role", "part"] as const;
 export type Kind = (typeof KINDS)[number];
@@ -249,6 +250,60 @@ function propertyName(key: ESTree.Node): string | undefined {
 	return key.type === "Literal" && typeof key.value === "string" ? key.value : undefined;
 }
 
+/**
+ * A call of UI SDK's `definePrimitive`. Inside one, the two forms that UI SDK documents do not count
+ * (`@ui-sdk/core` docs, core.md):
+ *
+ * - ARIA state in the object that a slot's `attrs` returns: § Define a Primitive, § Roles, Focus and Keys.
+ * - `roving.focus(key)`: § Add a Key, § Focus Items That Come and Go.
+ */
+function isDefinePrimitive(context: Context, node: ESTree.Node): boolean {
+	if (node.type !== "CallExpression" || node.callee.type !== "Identifier") {
+		return false;
+	}
+	const binding = importedBinding(context, node.callee);
+	return binding?.module === "@ui-sdk/core" && binding.name === "definePrimitive";
+}
+
+/** `roving.focus(…)` or `<anything>.roving.focus(…)`, for a call already known to be a focus move. */
+function isRovingFocusInPrimitive(context: Context, node: ESTree.CallExpression): boolean {
+	if (node.callee.type !== "MemberExpression" || calleeName(node.callee.object) !== "roving") {
+		return false;
+	}
+	let ancestor: ESTree.Node = node.parent;
+	while (ancestor.type !== "Program" && !isDefinePrimitive(context, ancestor)) {
+		ancestor = ancestor.parent;
+	}
+	return ancestor.type !== "Program";
+}
+
+const FUNCTIONS = new Set(["ArrowFunctionExpression", "FunctionExpression", "FunctionDeclaration"]);
+
+/** The call that takes `function_` as its option `name`: `call({ name: function_ })`. */
+function callWithOption(function_: ESTree.Node, name: string): ESTree.Node | undefined {
+	const property = function_.parent;
+	return property?.type === "Property" && !property.computed && propertyName(property.key) === name
+		? (property.parent.parent ?? undefined)
+		: undefined;
+}
+
+/** A key of the object that `attrs` returns, in `slot({ attrs })`, where `slot` is the parameter of `slots`. */
+function isSlotAttribute(context: Context, object: ESTree.ObjectExpression): boolean {
+	let returning: ESTree.Node = object.parent;
+	if (returning.type === "ReturnStatement") {
+		while (returning.type !== "Program" && !FUNCTIONS.has(returning.type)) {
+			returning = returning.parent;
+		}
+	}
+	const slotCall = callWithOption(returning, "attrs");
+	if (slotCall?.type !== "CallExpression" || slotCall.callee.type !== "Identifier") {
+		return false;
+	}
+	const slots = variableOf(context, slotCall.callee)?.defs[0]?.node;
+	const primitive = slots && callWithOption(slots, "slots");
+	return primitive !== undefined && isDefinePrimitive(context, primitive);
+}
+
 /** The file's baseline key: its path from `webapp/`, with `/` on every platform. */
 export function baselineKey(filename: string): string {
 	return path.relative(WEBAPP_ROOT, filename).split(path.sep).join("/");
@@ -334,7 +389,9 @@ export const ownedInteraction = defineRule({
 				if (KEY_HANDLERS.has(name)) {
 					found.keydown.push(node);
 				} else if (ARIA_STATE.has(name)) {
-					found.aria.push(node);
+					if (!isSlotAttribute(context, node.parent)) {
+						found.aria.push(node);
+					}
 				} else if (
 					name === "role" &&
 					literalStrings(node.value).some((role) => INTERACTIVE_ROLES.has(role))
@@ -344,7 +401,7 @@ export const ownedInteraction = defineRule({
 			},
 			CallExpression(node) {
 				const kind = callKind(node);
-				if (kind !== undefined) {
+				if (kind !== undefined && !(kind === "focus" && isRovingFocusInPrimitive(context, node))) {
 					found[kind].push(node);
 				}
 			},
