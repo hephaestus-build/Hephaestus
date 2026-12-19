@@ -1023,7 +1023,7 @@ class LlmProxyServiceTest extends BaseUnitTest {
                                 any(),
                                 eq(CALL),
                                 any(),
-                                eq(new ModelCallFailure(LlmProxyService.UPSTREAM_STALLED, null)));
+                                eq(new ModelCallFailure(ModelCallFailure.UPSTREAM_STALLED, null)));
                 call.start(streamingRouting());
                 provider.emitNext(sse(": scheduled\n\n"), Sinks.EmitFailureHandler.FAIL_FAST);
                 call.relayed();
@@ -1043,7 +1043,7 @@ class LlmProxyServiceTest extends BaseUnitTest {
                                 any(),
                                 eq(CALL),
                                 any(),
-                                eq(new ModelCallFailure(LlmProxyService.UPSTREAM_STALLED, null)));
+                                eq(new ModelCallFailure(ModelCallFailure.UPSTREAM_STALLED, null)));
                 assertThat(provider.currentSubscriberCount()).isZero();
             }
         }
@@ -1189,7 +1189,7 @@ class LlmProxyServiceTest extends BaseUnitTest {
                 response = call.response;
             }
 
-            assertThat(response.getContentAsString()).doesNotContain(LlmProxyService.UPSTREAM_STALLED);
+            assertThat(response.getContentAsString()).doesNotContain(ModelCallFailure.UPSTREAM_STALLED);
             JsonNode message = Objects.requireNonNull(answer.answer())
                     .path("choices")
                     .path(0)
@@ -1627,7 +1627,8 @@ class LlmProxyServiceTest extends BaseUnitTest {
                     .isEqualTo("upstream_stalled");
             assertThat(String.valueOf(result.getBody())).contains("no first byte within 1 seconds");
             verify(callLedger)
-                    .complete(any(), eq(CALL), any(), eq(new ModelCallFailure(LlmProxyService.UPSTREAM_STALLED, null)));
+                    .complete(
+                            any(), eq(CALL), any(), eq(new ModelCallFailure(ModelCallFailure.UPSTREAM_STALLED, null)));
         }
 
         @Test
@@ -1663,8 +1664,8 @@ class LlmProxyServiceTest extends BaseUnitTest {
             verify(callLedger, times(3)).complete(any(), eq(CALL), any(), failures.capture());
             assertThat(failures.getAllValues())
                     .containsExactly(
-                            new ModelCallFailure(LlmProxyService.UPSTREAM_STATUS, 503),
-                            new ModelCallFailure(LlmProxyService.UPSTREAM_STATUS, 503),
+                            new ModelCallFailure(ModelCallFailure.UPSTREAM_STATUS, 503),
+                            new ModelCallFailure(ModelCallFailure.UPSTREAM_STATUS, 503),
                             new ModelCallFailure("upstream_idle", 200));
         }
 
@@ -1731,7 +1732,7 @@ class LlmProxyServiceTest extends BaseUnitTest {
             controllerProxy(new MockHttpServletResponse());
 
             verify(callLedger)
-                    .complete(any(), eq(CALL), any(), eq(new ModelCallFailure(LlmProxyService.UPSTREAM_STATUS, 503)));
+                    .complete(any(), eq(CALL), any(), eq(new ModelCallFailure(ModelCallFailure.UPSTREAM_STATUS, 503)));
         }
 
         @Test
@@ -2705,7 +2706,7 @@ class LlmProxyServiceTest extends BaseUnitTest {
                         // event.
                         .expectNextMatches(content -> conversation
                                 ? content.startsWith(USAGE_FRAME)
-                                        && content.contains(LlmProxyService.UPSTREAM_STALLED)
+                                        && content.contains(ModelCallFailure.UPSTREAM_STALLED)
                                         && !content.contains("after 600 seconds")
                                 : content.equals(USAGE_FRAME + lateFrame))
                         .expectComplete()

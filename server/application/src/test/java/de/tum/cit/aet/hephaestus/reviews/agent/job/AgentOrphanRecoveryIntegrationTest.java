@@ -29,6 +29,7 @@ import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelRoute;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelTarget;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelAdmission;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelBudgets;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUsage;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.AgentResult;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.SandboxTestLimits;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.spi.SandboxResult;
@@ -50,7 +51,6 @@ import de.tum.cit.aet.hephaestus.aimodels.agent.config.WorkspaceModelAssignment;
 import de.tum.cit.aet.hephaestus.aimodels.agent.config.WorkspaceModelAssignmentRepository;
 import de.tum.cit.aet.hephaestus.aimodels.agent.proxy.LlmCallPermitsTestFixtures;
 import de.tum.cit.aet.hephaestus.aimodels.agent.usage.LlmPriceSnapshot;
-import de.tum.cit.aet.hephaestus.aimodels.agent.usage.LlmUsageEventRepository;
 import de.tum.cit.aet.hephaestus.connections.integration.core.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionFixtures;
@@ -171,7 +171,7 @@ import tools.jackson.databind.json.JsonMapper;
 class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
-    private LlmUsageEventRepository usageEvents;
+    private RunModelUsage modelUsage;
 
     private static final SandboxResult TIMED_OUT =
             new SandboxResult(124, Map.of(), "stopped", true, Duration.ofMinutes(15));
@@ -1303,7 +1303,7 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
                         transactionTemplate,
                         objectMapper,
                         meterRegistry,
-                        usageEvents),
+                        modelUsage),
                 transactionTemplate,
                 objectMapper,
                 meterRegistry,

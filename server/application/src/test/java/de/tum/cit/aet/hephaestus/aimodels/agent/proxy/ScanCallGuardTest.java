@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.agentruns.integration.core.spi.UsagePricingStat
 import de.tum.cit.aet.hephaestus.agentruns.practices.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunRef;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.ReviewSpend;
 import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.aimodels.agent.config.ConfigSnapshot;
 import de.tum.cit.aet.hephaestus.aimodels.agent.usage.LlmPriceSnapshot;
@@ -28,7 +29,6 @@ import de.tum.cit.aet.hephaestus.reviews.agent.handler.RuntimeReviewTestData;
 import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewRunKind;
-import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewRuntimeRepository;
 import de.tum.cit.aet.hephaestus.reviews.agent.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.reviews.agent.scan.ScanBudget;
 import de.tum.cit.aet.hephaestus.reviews.practices.review.PracticeReviewProperties;
@@ -251,9 +251,7 @@ class ScanCallGuardTest extends BaseUnitTest {
                 List.of(pinned));
         when(reviews.find(1, job.getReviewId())).thenReturn(Optional.of(scan));
         lenient().when(reviews.budgetUsd(1, job.getReviewId())).thenReturn(Optional.of(BigDecimal.ONE));
-        lenient()
-                .when(budget.spent(1, job.getReviewId()))
-                .thenReturn(new ReviewRuntimeRepository.Spend(BigDecimal.ZERO, true));
+        lenient().when(budget.spent(1, job.getReviewId())).thenReturn(new ReviewSpend(BigDecimal.ZERO, true));
         lenient().when(usage.countReviewCalls(anyLong(), any(), anyInt())).thenAnswer(invocation -> reviewCalls());
     }
 
@@ -280,27 +278,25 @@ class ScanCallGuardTest extends BaseUnitTest {
     @Test
     void permitsTheNextCallWithinTheCapWhenEarlierCallsCountAtTheirUpperBound() {
         byte[] body = "{\"max_tokens\":10}".getBytes(StandardCharsets.UTF_8);
-        when(budget.spent(1, job.getReviewId()))
-                .thenReturn(new ReviewRuntimeRepository.Spend(new BigDecimal("0.999000"), true));
+        when(budget.spent(1, job.getReviewId())).thenReturn(new ReviewSpend(new BigDecimal("0.999000"), true));
         try (var lease = guard.acquire(route(), body).orElseThrow()) {
             assertThat(lease).isNotNull();
         }
 
         // The next call's own bound, 17 bytes and 10 output tokens at $1 per 1M, must fit as well.
-        when(budget.spent(1, job.getReviewId()))
-                .thenReturn(new ReviewRuntimeRepository.Spend(new BigDecimal("0.999974"), true));
+        when(budget.spent(1, job.getReviewId())).thenReturn(new ReviewSpend(new BigDecimal("0.999974"), true));
         refused("{\"max_tokens\":10}");
     }
 
     @Test
     void refusesTheNextCallAfterTheCapIsSpent() {
-        when(budget.spent(1, job.getReviewId())).thenReturn(new ReviewRuntimeRepository.Spend(BigDecimal.ONE, true));
+        when(budget.spent(1, job.getReviewId())).thenReturn(new ReviewSpend(BigDecimal.ONE, true));
         refused("{\"max_tokens\":10}");
     }
 
     @Test
     void refusesUnverifiableSpend() {
-        when(budget.spent(1, job.getReviewId())).thenReturn(new ReviewRuntimeRepository.Spend(BigDecimal.ZERO, false));
+        when(budget.spent(1, job.getReviewId())).thenReturn(new ReviewSpend(BigDecimal.ZERO, false));
         refused("{}");
     }
 
@@ -322,14 +318,12 @@ class ScanCallGuardTest extends BaseUnitTest {
     void boundsAnOutputAboveTheFrozenLimitAtTheFrozenLimit() {
         byte[] body = "{\"max_tokens\":16384}".getBytes(StandardCharsets.UTF_8);
         // 20 bytes and 100 output tokens at $1 per 1M: 0.000120.
-        when(budget.spent(1, job.getReviewId()))
-                .thenReturn(new ReviewRuntimeRepository.Spend(new BigDecimal("0.999880"), true));
+        when(budget.spent(1, job.getReviewId())).thenReturn(new ReviewSpend(new BigDecimal("0.999880"), true));
         try (var lease = guard.acquire(route(), body).orElseThrow()) {
             assertThat(lease).isNotNull();
         }
 
-        when(budget.spent(1, job.getReviewId()))
-                .thenReturn(new ReviewRuntimeRepository.Spend(new BigDecimal("0.999881"), true));
+        when(budget.spent(1, job.getReviewId())).thenReturn(new ReviewSpend(new BigDecimal("0.999881"), true));
         refused("{\"max_tokens\":16384}");
     }
 

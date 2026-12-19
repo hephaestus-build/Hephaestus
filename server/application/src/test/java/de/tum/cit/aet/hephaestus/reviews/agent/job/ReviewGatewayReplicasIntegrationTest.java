@@ -30,6 +30,7 @@ import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelAdmission;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUsage;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.AgentResult;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.SandboxTestLimits;
@@ -41,7 +42,6 @@ import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.SourceCarrierSandboxes;
 import de.tum.cit.aet.hephaestus.aimodels.agent.config.ConfigSnapshot;
 import de.tum.cit.aet.hephaestus.aimodels.agent.config.FrozenModel;
 import de.tum.cit.aet.hephaestus.aimodels.agent.proxy.ProxyAccounting;
-import de.tum.cit.aet.hephaestus.aimodels.agent.usage.LlmUsageEventRepository;
 import de.tum.cit.aet.hephaestus.core.exception.GlobalControllerAdvice;
 import de.tum.cit.aet.hephaestus.core.lock.ClusterLock;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCopyFence;
@@ -147,7 +147,7 @@ import tools.jackson.databind.json.JsonMapper;
 class ReviewGatewayReplicasIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
-    private LlmUsageEventRepository usageEvents;
+    private RunModelUsage modelUsage;
 
     private static final AttemptSigningKey KEY = AttemptSigningKey.generate();
     private static final byte[] CAPTURED = "the frozen captured input".getBytes(StandardCharsets.UTF_8);
@@ -559,7 +559,7 @@ class ReviewGatewayReplicasIntegrationTest extends BaseIntegrationTest {
                         transactions,
                         mapper,
                         meters,
-                        usageEvents),
+                        modelUsage),
                 transactions,
                 mapper,
                 meters,

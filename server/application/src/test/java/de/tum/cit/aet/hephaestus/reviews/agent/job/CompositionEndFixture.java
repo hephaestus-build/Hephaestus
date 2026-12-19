@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -17,8 +18,8 @@ import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunRef;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunStopReason;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUsage;
 import de.tum.cit.aet.hephaestus.agentruns.usage.ModelCallFailure;
-import de.tum.cit.aet.hephaestus.aimodels.agent.usage.LlmUsageRecorder;
 import de.tum.cit.aet.hephaestus.mentor.agent.job.CompositionInputsRelease;
 import de.tum.cit.aet.hephaestus.mentor.agent.job.ReviewCompositionContinuation;
 import de.tum.cit.aet.hephaestus.mentor.agent.job.ReviewCompositionResume;
@@ -51,7 +52,7 @@ public final class CompositionEndFixture {
     private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
     private final ReviewStart reviewStart = mock(ReviewStart.class);
     private final AgentRunRef successor;
-    private final LlmUsageRecorder usage = mock(LlmUsageRecorder.class);
+    private final RunModelUsage usage = mock(RunModelUsage.class, CALLS_REAL_METHODS);
     public final ReviewJobTerminal terminal;
     public final ProviderOutages outages;
 

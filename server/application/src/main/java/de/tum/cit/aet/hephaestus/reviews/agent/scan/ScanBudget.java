@@ -2,14 +2,15 @@ package de.tum.cit.aet.hephaestus.reviews.agent.scan;
 
 import de.tum.cit.aet.hephaestus.agentruns.catalog.LlmModelUnavailableException;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxGatewayProperties;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.ReviewSpend;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelBudgets;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelStarts;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUsage;
 import de.tum.cit.aet.hephaestus.agentruns.usage.LlmBudgetBlockReason;
 import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewMemberAiPolicy;
 import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewMethodVerifier;
-import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewRuntimeRepository;
 import de.tum.cit.aet.hephaestus.reviews.practices.review.PracticeReviewProperties;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewAssignmentSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ScanExecutionSnapshot;
@@ -26,7 +27,7 @@ import org.springframework.stereotype.Component;
 public class ScanBudget {
     private final ReviewMethodVerifier methods;
     private final SandboxGatewayProperties gateway;
-    private final ReviewRuntimeRepository runtime;
+    private final RunModelUsage modelUsage;
     private final ReviewMemberAiPolicy policy;
     private final RunModelStarts admission;
     private final RunModelBudgets monthly;
@@ -91,7 +92,7 @@ public class ScanBudget {
         return Math.multiplyExact((long) practices, limits.practiceModelCalls());
     }
 
-    public ReviewRuntimeRepository.Spend spent(long workspaceId, UUID reviewId) {
-        return runtime.spent(workspaceId, reviewId);
+    public ReviewSpend spent(long workspaceId, UUID reviewId) {
+        return modelUsage.reviewSpend(workspaceId, reviewId);
     }
 }

@@ -1,5 +1,10 @@
 package de.tum.cit.aet.hephaestus.aimodels.agent.proxy;
 
+import static de.tum.cit.aet.hephaestus.agentruns.usage.ModelCallFailure.GATEWAY_ERROR;
+import static de.tum.cit.aet.hephaestus.agentruns.usage.ModelCallFailure.UPSTREAM_PAUSED;
+import static de.tum.cit.aet.hephaestus.agentruns.usage.ModelCallFailure.UPSTREAM_STALLED;
+import static de.tum.cit.aet.hephaestus.agentruns.usage.ModelCallFailure.UPSTREAM_STATUS;
+
 import de.tum.cit.aet.hephaestus.agentruns.catalog.LlmApiProtocol;
 import de.tum.cit.aet.hephaestus.agentruns.config.ModelAssignmentLimits;
 import de.tum.cit.aet.hephaestus.agentruns.practices.spi.ModelKind;
@@ -91,9 +96,6 @@ class LlmProxyService {
     /** Names which of the proxy's own rules refused a call, so an in-process caller need not read the refusal's words. */
     static final String REFUSAL_HEADER = "Hephaestus-Proxy-Refusal";
 
-    /** The provider sent no byte for the idle bound of the call. */
-    static final String UPSTREAM_STALLED = "upstream_stalled";
-
     /**
      * The words of a stall. They say "timed out", which the review runner's model client retries
      * ({@code pi-provider-usage.spec.ts} pins it); a conversation host stops the turn on the code instead.
@@ -101,15 +103,6 @@ class LlmProxyService {
     static final String FIRST_BYTE_STALLED = "the model provider timed out: it sent no first byte within %d seconds";
 
     static final String STREAM_STALLED = "the model provider's stream timed out: it sent nothing for %d seconds";
-
-    /** The connection's breaker refuses calls after repeated failures. */
-    static final String UPSTREAM_PAUSED = "upstream_paused";
-
-    /** The provider answered with a status other than 2xx. */
-    static final String UPSTREAM_STATUS = "upstream_status";
-
-    /** The proxy answered the call with an error of its own, before or without the provider. */
-    static final String GATEWAY_ERROR = "gateway_error";
 
     private @Nullable EvaluationObservations evaluation;
 

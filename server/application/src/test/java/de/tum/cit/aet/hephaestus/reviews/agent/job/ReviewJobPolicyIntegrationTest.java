@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
@@ -46,6 +47,7 @@ import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelTarget;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelAdmission;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelBudgets;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelRoutes;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUsage;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.AgentResult;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxKind;
@@ -77,8 +79,6 @@ import de.tum.cit.aet.hephaestus.aimodels.agent.proxy.LlmCallPermitsTestFixtures
 import de.tum.cit.aet.hephaestus.aimodels.agent.proxy.LlmCallPools;
 import de.tum.cit.aet.hephaestus.aimodels.agent.usage.LlmAdmissionService;
 import de.tum.cit.aet.hephaestus.aimodels.agent.usage.LlmBudgetDecision;
-import de.tum.cit.aet.hephaestus.aimodels.agent.usage.LlmUsageEventRepository;
-import de.tum.cit.aet.hephaestus.aimodels.agent.usage.LlmUsageRecorder;
 import de.tum.cit.aet.hephaestus.core.privacy.PersonDataRequest;
 import de.tum.cit.aet.hephaestus.core.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonProcessingSuppression;
@@ -162,7 +162,7 @@ import tools.jackson.databind.ObjectMapper;
 class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
-    private LlmUsageEventRepository usageEvents;
+    private RunModelUsage modelUsage;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -1047,7 +1047,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
     }
 
     private ProviderOutages outages(SimpleMeterRegistry metrics, @Nullable ModelCallFailure latestFailure) {
-        var usage = mock(LlmUsageRecorder.class);
+        var usage = mock(RunModelUsage.class, CALLS_REAL_METHODS);
         when(usage.latestFailure(anyLong(), any(), anyInt())).thenReturn(latestFailure);
         return new ProviderOutages(reviewRuns, usage, runs(), metrics);
     }
@@ -1438,7 +1438,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                         transactions,
                         mapper,
                         metrics,
-                        usageEvents),
+                        modelUsage),
                 transactions,
                 mapper,
                 metrics,

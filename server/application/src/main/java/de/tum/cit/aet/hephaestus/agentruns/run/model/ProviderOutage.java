@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.aimodels.agent.proxy;
+package de.tum.cit.aet.hephaestus.agentruns.run.model;
 
 import de.tum.cit.aet.hephaestus.agentruns.usage.ModelCallFailure;
 import org.jspecify.annotations.Nullable;
@@ -33,13 +33,13 @@ public enum ProviderOutage {
     public static @Nullable ProviderOutage of(ModelCallFailure failure) {
         Integer status = failure.status();
         return switch (failure.kind()) {
-            case LlmProxyService.UPSTREAM_STALLED, LlmProxyService.UPSTREAM_PAUSED -> UNREACHABLE;
-            case LlmProxyService.UPSTREAM_STATUS -> {
+            case ModelCallFailure.UPSTREAM_STALLED, ModelCallFailure.UPSTREAM_PAUSED -> UNREACHABLE;
+            case ModelCallFailure.UPSTREAM_STATUS -> {
                 if (status == null) yield null;
                 if (status == TOO_MANY_REQUESTS) yield RATE_LIMITED;
                 yield status == REQUEST_TIMEOUT || status >= SERVER_ERROR ? UNREACHABLE : null;
             }
-            case LlmProxyService.GATEWAY_ERROR -> null;
+            case ModelCallFailure.GATEWAY_ERROR -> null;
             // A call that failed before any answer is named by its exception's class and has no status. A refusal and
             // a stream's outcome always carry the status that was answered.
             default -> status == null ? UNREACHABLE : null;

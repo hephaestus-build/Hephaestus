@@ -1,5 +1,8 @@
 package de.tum.cit.aet.hephaestus.aimodels.agent.usage;
 
+import de.tum.cit.aet.hephaestus.agentruns.integration.core.spi.UsagePricingState;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.ReviewCallUsage;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.ReviewSpend;
 import de.tum.cit.aet.hephaestus.agentruns.usage.ModelCallFailure;
 import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
 import jakarta.persistence.LockModeType;
@@ -17,6 +20,7 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.NativeQuery;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Transactional;
 
 public interface LlmUsageEventRepository extends JpaRepository<LlmUsageEvent, UUID> {
     /**
@@ -295,6 +299,77 @@ public interface LlmUsageEventRepository extends JpaRepository<LlmUsageEvent, UU
         """, nativeQuery = true)
     ReviewCalls countReviewCalls(
             @Param("workspaceId") long workspaceId, @Param("jobId") UUID jobId, @Param("attempt") int attempt);
+
+    /**
+     * Each attempt's calls for the given reviews. Its cost counts each open or unmeasured call at its upper bound
+     * ({@link #SPEND}); it is unknown while one call has neither a price nor a bound.
+     */
+    @Transactional(readOnly = true)
+    @Query(
+            value = """
+                      SELECT e.review_id, e.source_id, e.source_attempt,
+                             SUM(e.total_calls)::bigint AS calls,
+                             SUM(e.input_tokens)::bigint AS input_tokens,
+                             SUM(e.output_tokens)::bigint AS output_tokens,
+                             SUM(e.reasoning_tokens)::bigint AS reasoning_tokens,
+                             SUM(e.cache_read_tokens)::bigint AS cache_read_tokens,
+                             SUM(e.cache_write_tokens)::bigint AS cache_write_tokens,
+                    """
+                    + " CASE WHEN bool_and(" + SPEND + " IS NOT NULL) THEN SUM(" + SPEND + ") END AS cost_usd,"
+                    + " CASE WHEN bool_or(" + SPEND + " IS NULL) THEN 'UNPRICED'"
+                    + " WHEN bool_and(e.pricing_state = 'NO_CHARGE' OR (" + BOUNDED + " AND e.cost_bound_usd = 0))"
+                    + " THEN 'NO_CHARGE' ELSE 'PRICED' END AS pricing_state,"
+                    + " bool_or(" + BOUNDED + ") AS includes_upper_bound"
+                    + """
+
+                        FROM llm_usage_event e
+                       WHERE e.workspace_id = :workspaceId AND e.review_id = ANY(:reviewIds)
+                       GROUP BY e.review_id, e.source_id, e.source_attempt
+                    ORDER BY 1, 2, 3
+                    """,
+            nativeQuery = true)
+    List<ReviewUsageRow> reviewUsage(@Param("workspaceId") long workspaceId, @Param("reviewIds") UUID[] reviewIds);
+
+    record ReviewUsageRow(
+            UUID reviewId,
+            UUID sourceId,
+            int sourceAttempt,
+            long calls,
+            long inputTokens,
+            long outputTokens,
+            long reasoningTokens,
+            long cacheReadTokens,
+            long cacheWriteTokens,
+            @Nullable BigDecimal costUsd,
+            String pricingState,
+            boolean includesUpperBound) {
+        ReviewCallUsage usage() {
+            return new ReviewCallUsage(
+                    reviewId,
+                    sourceId,
+                    sourceAttempt,
+                    calls,
+                    inputTokens,
+                    outputTokens,
+                    reasoningTokens,
+                    cacheReadTokens,
+                    cacheWriteTokens,
+                    costUsd,
+                    UsagePricingState.valueOf(pricingState),
+                    includesUpperBound);
+        }
+    }
+
+    /**
+     * What a review's calls cost, each open or unmeasured call at its upper bound ({@link #SPEND}); not priced while one
+     * call has neither a price nor a bound.
+     */
+    @Transactional(readOnly = true)
+    @Query(
+            value = "SELECT COALESCE(SUM(" + SPEND + "), 0), COALESCE(bool_and(" + SPEND + " IS NOT NULL), true)"
+                    + " FROM llm_usage_event e WHERE e.workspace_id = :workspaceId AND e.review_id = :reviewId",
+            nativeQuery = true)
+    ReviewSpend reviewSpend(@Param("workspaceId") long workspaceId, @Param("reviewId") UUID reviewId);
 
     /** The calls that one attempt of a source opened at {@code attempt}, open or ended, measured or not. */
     @Query(value = """

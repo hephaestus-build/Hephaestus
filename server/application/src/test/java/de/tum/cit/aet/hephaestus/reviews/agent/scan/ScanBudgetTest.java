@@ -15,8 +15,10 @@ import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxGatewayProperties;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.AdmittedRunModel;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelRoute;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelTarget;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.ReviewSpend;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelBudgets;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelStarts;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUsage;
 import de.tum.cit.aet.hephaestus.agentruns.usage.LlmBudgetBlockReason;
 import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.aimodels.agent.usage.LlmBudgetDecision;
@@ -24,7 +26,6 @@ import de.tum.cit.aet.hephaestus.reviews.agent.handler.RuntimeReviewTestData;
 import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobStateConflictException;
 import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewMemberAiPolicy;
 import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewMethodVerifier;
-import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewRuntimeRepository;
 import de.tum.cit.aet.hephaestus.reviews.practices.review.PracticeReviewProperties;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewAssignmentSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewKind;
@@ -44,7 +45,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 import tools.jackson.databind.node.JsonNodeFactory;
 
 class ScanBudgetTest extends BaseUnitTest {
-    private final ReviewRuntimeRepository runtime = mock(ReviewRuntimeRepository.class);
+    private final RunModelUsage modelUsage = mock(RunModelUsage.class);
     private final ReviewMemberAiPolicy policy = mock(ReviewMemberAiPolicy.class);
     private final RunModelStarts admission = mock(RunModelStarts.class);
     private final RunModelBudgets monthly = mock(RunModelBudgets.class);
@@ -52,7 +53,7 @@ class ScanBudgetTest extends BaseUnitTest {
     private final ScanBudget budget = new ScanBudget(
             methods,
             new SandboxGatewayProperties(8081, 4194304, 120, 1000, 4096),
-            runtime,
+            modelUsage,
             policy,
             admission,
             monthly,
@@ -103,16 +104,14 @@ class ScanBudgetTest extends BaseUnitTest {
 
     @Test
     void shouldPermitTheNextFileWhenAnEarlierZeroCallFailureLeftNoSpend() {
-        when(runtime.spent(1L, scan.review().id()))
-                .thenReturn(new ReviewRuntimeRepository.Spend(BigDecimal.ZERO, true));
+        when(modelUsage.reviewSpend(1L, scan.review().id())).thenReturn(new ReviewSpend(BigDecimal.ZERO, true));
         admitPricedModel(LlmBudgetDecision.ALLOWED);
         assertThat(budget.permits(scan, List.of(assignment))).isTrue();
     }
 
     @Test
     void shouldReportUnverifiableUsageWhenAnEarlierRealCallHasNoPrice() {
-        when(runtime.spent(1L, scan.review().id()))
-                .thenReturn(new ReviewRuntimeRepository.Spend(BigDecimal.ZERO, false));
+        when(modelUsage.reviewSpend(1L, scan.review().id())).thenReturn(new ReviewSpend(BigDecimal.ZERO, false));
         assertThatThrownBy(() -> budget.permits(scan, List.of(assignment)))
                 .isInstanceOf(ScanUsageUnverifiableException.class)
                 .hasMessageContaining("earlier scan model calls");
@@ -120,16 +119,14 @@ class ScanBudgetTest extends BaseUnitTest {
 
     @Test
     void shouldKeepBudgetExhaustionWhenPricedSpendExceedsTheScanCap() {
-        when(runtime.spent(1L, scan.review().id()))
-                .thenReturn(new ReviewRuntimeRepository.Spend(new BigDecimal("11"), true));
+        when(modelUsage.reviewSpend(1L, scan.review().id())).thenReturn(new ReviewSpend(new BigDecimal("11"), true));
         admitPricedModel(LlmBudgetDecision.ALLOWED);
         assertThat(budget.permits(scan, List.of(assignment))).isFalse();
     }
 
     @Test
     void shouldReportUnverifiableUsageWhenTheMonthlyGateCannotPriceEarlierCalls() {
-        when(runtime.spent(1L, scan.review().id()))
-                .thenReturn(new ReviewRuntimeRepository.Spend(BigDecimal.ZERO, true));
+        when(modelUsage.reviewSpend(1L, scan.review().id())).thenReturn(new ReviewSpend(BigDecimal.ZERO, true));
         admitPricedModel(new LlmBudgetDecision(LlmBudgetBlockReason.UNPRICED_USAGE_BLOCKED, LlmBudgetBlockReason.NONE));
         assertThatThrownBy(() -> budget.permits(scan, List.of(assignment)))
                 .isInstanceOf(ScanUsageUnverifiableException.class)
@@ -138,16 +135,14 @@ class ScanBudgetTest extends BaseUnitTest {
 
     @Test
     void shouldKeepBudgetExhaustionWhenThePricedMonthlyCapIsReached() {
-        when(runtime.spent(1L, scan.review().id()))
-                .thenReturn(new ReviewRuntimeRepository.Spend(BigDecimal.ZERO, true));
+        when(modelUsage.reviewSpend(1L, scan.review().id())).thenReturn(new ReviewSpend(BigDecimal.ZERO, true));
         admitPricedModel(new LlmBudgetDecision(LlmBudgetBlockReason.EXHAUSTED, LlmBudgetBlockReason.NONE));
         assertThat(budget.permits(scan, List.of(assignment))).isFalse();
     }
 
     @Test
     void shouldCarryAnUnattributedSourceToTheScanWithItsOwnCause() {
-        when(runtime.spent(1L, scan.review().id()))
-                .thenReturn(new ReviewRuntimeRepository.Spend(BigDecimal.ZERO, true));
+        when(modelUsage.reviewSpend(1L, scan.review().id())).thenReturn(new ReviewSpend(BigDecimal.ZERO, true));
         var unattributed = new ReviewMemberAiPolicy.SourceAttributionUnknown();
         when(policy.route(1L, scan.review().id(), List.of(assignment.id()))).thenThrow(unattributed);
 
@@ -161,8 +156,7 @@ class ScanBudgetTest extends BaseUnitTest {
             value = UsageFundingSource.class,
             names = {"INSTANCE", "WORKSPACE"})
     void shouldJudgeOnlyTheMonthlyCapOfThePurseThatAdmissionPriced(UsageFundingSource funding) {
-        when(runtime.spent(1L, scan.review().id()))
-                .thenReturn(new ReviewRuntimeRepository.Spend(BigDecimal.ZERO, true));
+        when(modelUsage.reviewSpend(1L, scan.review().id())).thenReturn(new ReviewSpend(BigDecimal.ZERO, true));
         var instanceExhausted = new LlmBudgetDecision(LlmBudgetBlockReason.EXHAUSTED, LlmBudgetBlockReason.NONE);
         var workspaceExhausted = new LlmBudgetDecision(LlmBudgetBlockReason.NONE, LlmBudgetBlockReason.EXHAUSTED);
         boolean instance = funding == UsageFundingSource.INSTANCE;
@@ -176,8 +170,7 @@ class ScanBudgetTest extends BaseUnitTest {
 
     @Test
     void shouldRefuseAnUnpricedModelBeforeItReservesAnything() {
-        when(runtime.spent(1L, scan.review().id()))
-                .thenReturn(new ReviewRuntimeRepository.Spend(BigDecimal.ZERO, true));
+        when(modelUsage.reviewSpend(1L, scan.review().id())).thenReturn(new ReviewSpend(BigDecimal.ZERO, true));
         admitPricedModel(LlmBudgetDecision.ALLOWED);
         when(admission.cost(any(), any(Long.class), any(Long.class))).thenReturn(Optional.empty());
         assertThatThrownBy(() -> budget.permits(scan, List.of(assignment)))
@@ -187,8 +180,7 @@ class ScanBudgetTest extends BaseUnitTest {
 
     @Test
     void shouldRefuseAChangedPinnedModelBeforeItAdmitsOrCostsAnything() {
-        when(runtime.spent(1L, scan.review().id()))
-                .thenReturn(new ReviewRuntimeRepository.Spend(BigDecimal.ZERO, true));
+        when(modelUsage.reviewSpend(1L, scan.review().id())).thenReturn(new ReviewSpend(BigDecimal.ZERO, true));
         admitPricedModel(LlmBudgetDecision.ALLOWED);
         var changed = new ReviewJobStateConflictException(
                 "The configured model or judgment options changed after the review was pinned");

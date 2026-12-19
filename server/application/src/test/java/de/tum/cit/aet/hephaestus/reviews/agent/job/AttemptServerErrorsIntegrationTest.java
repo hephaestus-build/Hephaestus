@@ -2,8 +2,8 @@ package de.tum.cit.aet.hephaestus.reviews.agent.job;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUsage;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.AgentResult;
-import de.tum.cit.aet.hephaestus.aimodels.agent.usage.LlmUsageEventRepository;
 import de.tum.cit.aet.hephaestus.reviews.agent.handler.ResultAdmissionService.AdmissionIdentity;
 import de.tum.cit.aet.hephaestus.reviews.agent.job.AttemptServerErrors.Request;
 import de.tum.cit.aet.hephaestus.reviews.agent.runtime.PiResultParser;
@@ -46,7 +46,7 @@ class AttemptServerErrorsIntegrationTest extends BaseIntegrationTest {
     private PracticeModelTestFixtures modelFixtures;
 
     @Autowired
-    private LlmUsageEventRepository usageEvents;
+    private RunModelUsage modelUsage;
 
     @Test
     void shouldKeepTheServersOwnErrorOnTheRunningAttemptOnly() {
@@ -79,7 +79,7 @@ class AttemptServerErrorsIntegrationTest extends BaseIntegrationTest {
         ReviewJob job = runningJob();
         var noPractice = new AgentResult(false, Map.of(PiResultParser.PRACTICES_EVALUATED, 0));
 
-        assertThat(ReviewAttemptOutputs.factsOf(job, noPractice, usageEvents).nothingRan())
+        assertThat(ReviewAttemptOutputs.factsOf(job, noPractice, modelUsage).nothingRan())
                 .isTrue();
 
         // A call that the proxy opened and the sandbox never reported still counts.
@@ -92,7 +92,7 @@ class AttemptServerErrorsIntegrationTest extends BaseIntegrationTest {
                 FROM review_job j JOIN agent_run r ON r.id = j.run_id WHERE j.id = ?
                 """, job.getId());
 
-        assertThat(ReviewAttemptOutputs.factsOf(job, noPractice, usageEvents).nothingRan())
+        assertThat(ReviewAttemptOutputs.factsOf(job, noPractice, modelUsage).nothingRan())
                 .isFalse();
     }
 
