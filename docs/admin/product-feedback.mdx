@@ -156,6 +156,7 @@ They can resolve and reopen a report that waits for an admin. This does not repl
 4. Check that one issue exists in the intended repository.
 
 Automatic retries use backoff, with up to five attempts before manual action.
+[Silent mode](./instance-admin#silent-mode) spends no attempt. See [Troubleshooting](#troubleshooting).
 After an uncertain GitHub response, the next attempt first looks for the issue by its marker. It writes again only when that issue is not there.
 Do not create another report or clear its state to bypass that check.
 
@@ -266,6 +267,7 @@ To resume new filing, turn off **Pause** after you correct the cause.
 | Many `no model draft finished` routes | The daily limit is reached, model output stays invalid, or the draft calls fail. | If `product_feedback_steps_total{step="draft",outcome="deadline"}` rises, check the sandbox queue. For `outcome="quota_exhausted"`, check the instance and per-account daily draft limits. For `outcome="model_unavailable"`, `outcome="model_timeout"`, or `outcome="model_failed"`, check the model and its connection. For `outcome="attempts_exhausted"`, check lost sandbox leases. For `outcome="sandbox_unavailable"`, check sandbox and gateway logs. See [Server runtime](./runtime-roles#report-drafts). Reassess the model with the routing evaluation. |
 | Many private routes | Read the route split by reason. The gate can be strict or reports can contain detected personal data. | Inspect synthetic evaluation results before you change the model. Keep privacy checks in place. |
 | Public report waits longer than five minutes | The hold is a minimum. Drafts, filing pace, rate limits, or reconciliation can delay it. | Check server health, model availability, and **Needs action**. |
+| Report says that silent mode is on | [Silent mode](./instance-admin#silent-mode) holds every write to GitHub. The report waits and needs no **Retry**. | Turn off silent mode. Reports then file at the usual pace. A waiting `/publish` command or move can take up to five more minutes. |
 | GitHub write stopped | `DESTINATION_UNAVAILABLE` or `GITHUB_REFUSED` explains the stop. | Turn on **Pause** if privacy is in doubt. Correct app access or the refusal, then select **Retry**. |
 | `/publish` does nothing | **Pause**, missing reporter permission, insufficient repository access, or a safety condition blocks it. | Resume only when safe. Check the app’s response and both repository permissions. |
 | No admin email | No verified subscribed admin or no usable relay exists. | Read the saved report in the console. Restore email delivery and subscriptions. |

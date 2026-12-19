@@ -25799,6 +25799,8 @@ components:
         filedAfter:
           type: string
           format: date-time
+        heldBySilentMode:
+          type: boolean
         id:
           type: string
           format: uuid
@@ -25841,6 +25843,7 @@ components:
       - canFile
       - canTriage
       - createdAt
+      - heldBySilentMode
       - id
       - kind
       - message
@@ -28811,6 +28814,10 @@ components:
           format: date-time
           description: "while the report drafts or is held for a public issue: the\
             \ end of the time to keep it private"
+        heldBySilentMode:
+          type: boolean
+          description: "the report is ready for GitHub, and it files once an admin\
+            \ turns Silent Mode off"
         id:
           type: string
           format: uuid
@@ -28855,6 +28862,7 @@ components:
       - canKeepPrivate
       - canMakePrivate
       - createdAt
+      - heldBySilentMode
       - id
       - kind
       - message

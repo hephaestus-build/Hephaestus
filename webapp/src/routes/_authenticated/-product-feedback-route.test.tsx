@@ -30,6 +30,7 @@ const publicIssue = {
 	canMakePrivate: true,
 	canAllowPublic: false,
 	waitingForModel: false,
+	heldBySilentMode: false,
 } satisfies Wire<MyProductFeedback>;
 
 describe("your reports route", () => {

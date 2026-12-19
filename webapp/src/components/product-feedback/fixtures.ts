@@ -8,6 +8,7 @@ const base = {
 	canMakePrivate: false,
 	canAllowPublic: false,
 	waitingForModel: false,
+	heldBySilentMode: false,
 } satisfies Partial<MyProductFeedback>;
 
 /** A public report in its hold, drafted, with both reverses open. */
@@ -68,6 +69,15 @@ export const filingReport = {
 	state: "FILING",
 	route: "PUBLIC",
 	allowPublic: true,
+} satisfies MyProductFeedback;
+
+/** A drafted report that silent mode keeps from GitHub. */
+export const silentModeReport = {
+	...filingReport,
+	id: "b1b1b1b1-0000-0000-0000-000000000011",
+	route: "PRIVATE",
+	allowPublic: false,
+	heldBySilentMode: true,
 } satisfies MyProductFeedback;
 
 export const publicIssue = {

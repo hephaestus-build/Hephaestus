@@ -2590,6 +2590,7 @@ export type FeedbackItem = {
 	draftTitle?: string;
 	draftingSince?: Date;
 	filedAfter?: Date;
+	heldBySilentMode: boolean;
 	id: string;
 	issueClosedAs?: string;
 	issueNumber?: number;
@@ -4511,6 +4512,10 @@ export type MyProductFeedback = {
 	 * while the report drafts or is held for a public issue: the end of the time to keep it private
 	 */
 	filedAfter?: Date;
+	/**
+	 * the report is ready for GitHub, and it files once an admin turns Silent Mode off
+	 */
+	heldBySilentMode: boolean;
 	id: string;
 	/**
 	 * <code>completed</code>, <code>not_planned</code> or <code>duplicate</code> once the issue is closed
