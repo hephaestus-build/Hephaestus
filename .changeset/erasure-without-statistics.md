@@ -2,4 +2,4 @@
 "hephaestus": patch
 ---
 
-Deleting a long conversation stays fast when PostgreSQL has not collected statistics about it yet.
+Deleting a long conversation takes less time when PostgreSQL statistics are missing or out of date.
