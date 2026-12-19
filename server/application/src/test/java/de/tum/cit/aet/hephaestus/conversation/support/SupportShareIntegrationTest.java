@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.conversation.ConversationEntryDraft;
 import de.tum.cit.aet.hephaestus.conversation.ConversationEntryService;
 import de.tum.cit.aet.hephaestus.conversation.ConversationLedgerFixtures;
 import de.tum.cit.aet.hephaestus.conversation.ConversationService;
+import de.tum.cit.aet.hephaestus.conversation.ConversationSupportQuery;
 import de.tum.cit.aet.hephaestus.conversation.ConversationTurn;
 import de.tum.cit.aet.hephaestus.conversation.ConversationTurnService;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
@@ -53,6 +54,9 @@ class SupportShareIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
     private ConversationEntryService entries;
+
+    @Autowired
+    private ConversationSupportQuery supportQuery;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -241,7 +245,11 @@ class SupportShareIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(own(turn.person()))
                 .filteredOn(mine -> mine.id().equals(share.id()))
                 .singleElement()
-                .satisfies(mine -> assertThat(mine.state()).isEqualTo(SupportShareDTO.State.EXPIRED));
+                .satisfies(mine -> {
+                    assertThat(mine.state()).isEqualTo(SupportShareDTO.State.EXPIRED);
+                    assertThat(mine.readCount()).isZero();
+                    assertThat(mine.lastReadAt()).isNull();
+                });
     }
 
     @Test
@@ -281,6 +289,37 @@ class SupportShareIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .expectStatus()
                 .isNotFound()
                 .expectBody(Void.class);
+        client.post()
+                .uri("/workspaces/{slug}/support-shares/turns/{turn}", turn.slug(), turn.turn())
+                .headers(h -> h.setBearerAuth(member(accountId(colleague))))
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(body(turn.admin(), false, null))
+                .exchange()
+                .expectStatus()
+                .isNotFound()
+                .expectBody(Void.class);
+    }
+
+    @Test
+    void shouldRequireBothWorkspaceAndAccountEvenWhenTheTurnOwnerIsBound() {
+        var turn = turn("share-scope");
+        long workspaceId = turn.workspace().getId();
+        transactions.executeWithoutResult(tx -> {
+            owners.ofJob(turn.person());
+            assertThat(supportQuery.diagnostics(workspaceId, turn.person(), turn.turn()))
+                    .isPresent();
+            assertThat(supportQuery.messages(workspaceId, turn.person(), turn.turn()))
+                    .isNotEmpty();
+
+            assertThat(supportQuery.diagnostics(workspaceId, turn.admin(), turn.turn()))
+                    .isEmpty();
+            assertThat(supportQuery.messages(workspaceId, turn.admin(), turn.turn()))
+                    .isEmpty();
+            assertThat(supportQuery.diagnostics(workspaceId + 1, turn.person(), turn.turn()))
+                    .isEmpty();
+            assertThat(supportQuery.messages(workspaceId + 1, turn.person(), turn.turn()))
+                    .isEmpty();
+        });
     }
 
     private Turn turn(String slug) {

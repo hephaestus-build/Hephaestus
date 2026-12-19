@@ -31,15 +31,19 @@ de.tum.cit.aet.hephaestus.agent.catalog.LlmModelRepository
 de.tum.cit.aet.hephaestus.agent.catalog.LlmModelService
 de.tum.cit.aet.hephaestus.agent.catalog.LlmModelWorkspaceGrantRepository.findByIdModelId(java.lang.Long)
 de.tum.cit.aet.hephaestus.agent.catalog.LlmModelWorkspaceGrantRepository.findByIdModelIdIn(java.util.Collection)
+de.tum.cit.aet.hephaestus.agent.catalog.ReviewModelToolChoiceGauge.sample()
 de.tum.cit.aet.hephaestus.agent.catalog.WorkspaceLlmConnectionRepository.lockAllForKeyRotation()
 de.tum.cit.aet.hephaestus.agent.catalog.WorkspaceLlmConnectionService.resealWithActiveKey(de.tum.cit.aet.hephaestus.core.security.SystemSecrets)
 de.tum.cit.aet.hephaestus.agent.catalog.WorkspaceLlmModelRepository.findAllEnabledWithEnabledConnection()
 de.tum.cit.aet.hephaestus.agent.catalog.WorkspaceLlmModelRepository.findAllForCallPools()
+de.tum.cit.aet.hephaestus.agent.catalog.WorkspaceLlmModelRepository.findUntestedEnabled()
 de.tum.cit.aet.hephaestus.agent.catalog.WorkspaceLlmModelRepository.joinCallPool(java.lang.Long, java.util.Collection)
 de.tum.cit.aet.hephaestus.agent.catalog.WorkspaceLlmModelRepository.leaveCallPool(java.lang.Long)
 de.tum.cit.aet.hephaestus.agent.config.PersonalAiController
 de.tum.cit.aet.hephaestus.agent.config.PersonalModelAssignmentRepository
 de.tum.cit.aet.hephaestus.agent.config.WorkspaceModelAssignmentRepository.existsByInstanceModelId(java.lang.Long)
+de.tum.cit.aet.hephaestus.agent.config.WorkspaceModelAssignmentRepository.findUnforcedInstanceModels(de.tum.cit.aet.hephaestus.agent.config.ModelPurpose)
+de.tum.cit.aet.hephaestus.agent.config.WorkspaceModelAssignmentRepository.findUnforcedWorkspaceModels(de.tum.cit.aet.hephaestus.agent.config.ModelPurpose)
 de.tum.cit.aet.hephaestus.agent.context.JobEvidenceMaintenanceConfiguration
 de.tum.cit.aet.hephaestus.agent.context.ReviewAttemptInputRepository.deleteEnded()
 de.tum.cit.aet.hephaestus.agent.conversation.turn.ConversationTurnQueueSampler
@@ -392,6 +396,8 @@ de.tum.cit.aet.hephaestus.integration.scm.domain.commit.CommitRepository.bulkUpd
 de.tum.cit.aet.hephaestus.integration.scm.domain.commit.CommitRepository.deleteFileChanges(java.lang.Long, java.lang.String)
 de.tum.cit.aet.hephaestus.integration.scm.domain.commit.CommitRepository.linkCommitToPullRequests(java.lang.Long, java.lang.Long, java.util.List)
 de.tum.cit.aet.hephaestus.integration.scm.domain.commit.CommitRepository.linkPullRequestToCommits(java.lang.Long, java.lang.Integer, java.util.List)
+de.tum.cit.aet.hephaestus.integration.scm.domain.commit.CommitRepository.nativeUserErased(long, long)
+de.tum.cit.aet.hephaestus.integration.scm.domain.commit.CommitRepository.providerIdOfCommit(long)
 de.tum.cit.aet.hephaestus.integration.scm.domain.commit.CommitRepository.updateEnrichmentMetadata(java.lang.Long, java.lang.Integer, java.lang.Integer, java.lang.Integer, java.time.Instant, java.time.Instant, java.lang.String, java.lang.String, java.lang.String, java.lang.Boolean, java.lang.Boolean, java.lang.Boolean, java.lang.Integer, java.lang.String, java.lang.Boolean, java.lang.String, java.lang.String, java.lang.String, java.lang.String)
 de.tum.cit.aet.hephaestus.integration.scm.domain.commit.CommitRepository.updateParentMetadataBySha(java.lang.Long, java.lang.String, java.lang.Integer, java.lang.String)
 de.tum.cit.aet.hephaestus.integration.scm.domain.commit.identity.CommitIdentityChangeRepository.changeAuthors(long, java.lang.String, long, java.lang.String, java.time.Instant)

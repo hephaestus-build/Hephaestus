@@ -42,7 +42,7 @@ class SetFeedbackDeliveryTool implements McpTool {
                         "Pauses the delivery of new feedback in this workspace, or resumes it. Resuming never delivers"
                                 + " feedback from an older revision. PAUSED and ACTIVE undo each other."),
                 INPUT_SCHEMA,
-                McpProjections.REVIEW_SETTINGS_SCHEMA,
+                ReviewSettingsProjection.SCHEMA,
                 McpTools.Effect.CHANGES);
     }
 

@@ -4,7 +4,7 @@ import {
 	RadioIndicator,
 } from "@ui-sdk/react/radio";
 import { CircleIcon } from "lucide-react";
-import type { ComponentProps } from "react";
+import type { ComponentProps, ReactNode } from "react";
 
 import { cn } from "cn";
 
@@ -35,7 +35,7 @@ function RadioGroup<Value extends string>({
 }) {
 	return (
 		<RadioGroupPrimitive<Value>
-			className={cn("grid w-full gap-2", className)}
+			className={cn("group/radio-group grid w-full gap-2", className)}
 			onValueChange={(value, details) => {
 				if (value !== null) {
 					onValueChange?.(value, details);
@@ -72,4 +72,50 @@ function RadioGroupItem({
 	);
 }
 
-export { RadioGroup, RadioGroupItem };
+/**
+ * A radio item rendered as a whole card: the children are the card's content, and a press anywhere
+ * on it selects. The card draws its own radio mark in the top end corner, takes the focus ring, and
+ * shows the group's invalid state on its border. Give the card its layout and the content a
+ * reading name, since the content is the card's accessible name.
+ *
+ * **Use it** for a few choices that need a description or facts to compare.
+ * **Not for** a plain label. Use RadioGroupItem for that.
+ */
+function RadioGroupCard({
+	className,
+	children,
+	...props
+}: Omit<ComponentProps<typeof RadioPrimitive>, "children" | "className" | "render"> & {
+	children?: ReactNode;
+	className?: string;
+}) {
+	return (
+		<RadioPrimitive
+			render={
+				<button
+					type="button"
+					className={cn(
+						"group/radio-card relative grid min-h-11 min-w-0 cursor-pointer content-start gap-0.5 rounded-lg border border-input bg-transparent px-3 py-2.5 text-start text-sm leading-snug select-none md:gap-2.5 dark:bg-input/20",
+						"not-data-disabled:hover:bg-muted/50 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-focus-halo focus-visible:outline-hidden motion-safe:transition-colors data-disabled:cursor-not-allowed data-disabled:opacity-50",
+						"group-aria-invalid/radio-group:border-destructive data-checked:border-primary/40 data-checked:bg-muted dark:data-checked:bg-muted",
+						className,
+					)}
+				/>
+			}
+			{...props}
+		>
+			<RadioIndicator
+				keepMounted
+				aria-hidden="true"
+				className="absolute end-4 top-4 flex size-4 items-center justify-center rounded-full border border-control-edge dark:bg-input/30 data-checked:border-primary data-checked:bg-primary data-checked:after:size-2 data-checked:after:rounded-full data-checked:after:bg-primary-foreground dark:data-checked:bg-primary"
+			/>
+			<span
+				aria-hidden="true"
+				className="pointer-events-none absolute -inset-px rounded-lg opacity-0 ring-2 ring-primary group-data-checked/radio-card:opacity-100 motion-safe:transition-opacity"
+			/>
+			{children}
+		</RadioPrimitive>
+	);
+}
+
+export { RadioGroup, RadioGroupCard, RadioGroupItem };

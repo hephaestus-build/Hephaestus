@@ -81,9 +81,18 @@ public record LlmModelDTO(
         Instant updatedAt,
 
         @Schema(description = "The pool whose capacity the model's calls share; a model has its own by default")
-        Long callPoolId) {
+        Long callPoolId,
+
+        @Nullable
+        @Schema(
+                description =
+                        "Why the tool-choice test that this save ran did not finish; null when it finished or none ran")
+        ToolChoiceTestError toolChoiceTestError) {
     public static LlmModelDTO from(
-            LlmModel model, @Nullable LlmModelPrice currentPrice, List<Long> grantedWorkspaceIds) {
+            LlmModel model,
+            @Nullable LlmModelPrice currentPrice,
+            List<Long> grantedWorkspaceIds,
+            @Nullable ToolChoiceTestError toolChoiceTestError) {
         return new LlmModelDTO(
                 model.getId(),
                 model.getConnection().getId(),
@@ -111,6 +120,7 @@ public record LlmModelDTO(
                 currentPrice != null ? LlmModelPriceDTO.from(currentPrice) : null,
                 model.getCreatedAt(),
                 model.getUpdatedAt(),
-                model.getCallPoolId());
+                model.getCallPoolId(),
+                toolChoiceTestError);
     }
 }

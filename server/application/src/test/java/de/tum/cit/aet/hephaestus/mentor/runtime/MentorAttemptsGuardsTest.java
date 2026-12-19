@@ -43,7 +43,7 @@ class MentorAttemptsGuardsTest {
                 List.of(new TeamPost.Source(
                         0, TeamMessageSourceKind.RESULT, UUID.randomUUID(), "1", Instant.EPOCH, true, null)));
         return Stream.of(
-                new Outcome.Answered(null),
+                new Outcome.Answered(null, "Use a guard clause."),
                 new Outcome.Reviewed(ReviewDecision.silent(ReviewOutcome.NOTHING_TO_SAY)),
                 new Outcome.Reviewed(ReviewDecision.silent(ReviewOutcome.ANSWER_INVALID)),
                 new Outcome.TeamReviewed(

@@ -88,7 +88,8 @@ public class LlmConnectionAdminController {
     @Audited(ledger = AuditLedger.AUTH_EVENT, type = "LLM_CONNECTION_UPDATED")
     public ResponseEntity<LlmConnectionDTO> update(
             @PathVariable Long id, @Valid @RequestBody UpdateLlmConnectionRequestDTO request) {
-        return ResponseEntity.ok(LlmConnectionDTO.from(connectionService.update(id, request), secrets));
+        LlmConnection saved = connectionService.update(id, request);
+        return ResponseEntity.ok(LlmConnectionDTO.from(saved, secrets));
     }
 
     @DeleteMapping("/{id}")

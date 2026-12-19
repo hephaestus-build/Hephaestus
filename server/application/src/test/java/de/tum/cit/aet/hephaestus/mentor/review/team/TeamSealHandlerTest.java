@@ -205,6 +205,8 @@ class TeamSealHandlerTest {
         }
         assertThat(choices)
                 .containsExactlyInAnyOrder("MALFORMED", "NO_CITATION", "UNKNOWN_CITATION", "MEMBER_NAME", "GRADE_WORD");
+        assertThat(meters.get(MentorMetrics.TEAM_CHOICE_DECLINED).counter().count())
+                .isZero();
         var shapes = new TreeSet<String>();
         for (var counter : meters.find(MentorMetrics.TEAM_REPLY_SHAPE).counters()) {
             assertThat(counter.count()).isZero();
@@ -279,8 +281,8 @@ class TeamSealHandlerTest {
      */
     @ParameterizedTest
     @CsvSource(delimiter = '|', textBlock = """
-        MALFORMED        | choice.problem:WRONG_FORM | {"problem":"secret words","options":[{"id":"a","text":"secret words"},{"id":"b","text":"Compare"}],"citations":["%s"]}
-        UNKNOWN_CITATION | ''                        | {"problem":"3f6b2a52-0d8e-4c1f-9b55-6a0e8a8f1c01","options":[{"id":"a","text":"secret words"},{"id":"b","text":"Compare"}],"citations":["%s"]}
+        MALFORMED        | choice.problem:WRONG_FORM | {"problem":"secret words","options":["secret words","Compare"],"citations":["%s"]}
+        UNKNOWN_CITATION | ''                        | {"problem":"3f6b2a52-0d8e-4c1f-9b55-6a0e8a8f1c01","options":["secret words","Compare"],"citations":["%s"]}
         """)
     void shouldPostWithoutTheChoiceAndCountAndWarnWhyTheCheckDroppedIt(String reason, String shape, String choice) {
         prepared();
@@ -339,6 +341,89 @@ class TeamSealHandlerTest {
                     .containsEntry("mentor.reply.shapes", shape);
             assertThat(event.getFormattedMessage() + fields).doesNotContain("secret words", "Compare");
         });
+    }
+
+    /**
+     * A reply that offers no choice although the packet named candidates is the model's judgment that no real choice
+     * exists. The post goes out, the declined choice is counted, and nothing warns: it is no failure.
+     */
+    @Test
+    void shouldCountAChoiceThatTheMentorDeclinedWithoutAWarning() {
+        prepared();
+        packet(List.of(), true);
+        when(calls.ask(any())).thenReturn(valid());
+        var logger = (Logger) LoggerFactory.getLogger(TeamSealHandler.class);
+        var appender = new ListAppender<ILoggingEvent>();
+        appender.start();
+        logger.addAppender(appender);
+        try {
+            handler.run(lease);
+        } finally {
+            logger.detachAppender(appender);
+        }
+
+        verify(calls, times(1)).ask(any());
+        verify(attempts).commit(eq(lease), argThat(outcome -> writtenPost(outcome)));
+        assertThat(meters.get(MentorMetrics.TEAM_CHOICE_DECLINED).counter().count())
+                .isOne();
+        assertThat(meters.get(MentorMetrics.TEAM_CHOICE_DROPPED).counters())
+                .allSatisfy(counter -> assertThat(counter.count()).isZero());
+        assertThat(appender.list).noneMatch(event -> event.getLevel() == Level.WARN);
+    }
+
+    /** A choice that the reply offers and the check keeps is no declined choice. */
+    @Test
+    void shouldCountNoDeclinedChoiceWhenTheReplyOffersAChoiceThatTheCheckKeeps() {
+        prepared();
+        var candidate = packet(List.of(), true).getFirst();
+        when(calls.ask(any()))
+                .thenReturn(withChoice("{\"problem\":\"" + candidate.problemId()
+                        + "\",\"options\":[\"Verify the route\",\"Compare another route\"],\"citations\":[\""
+                        + route.result().id() + "\"]}"));
+
+        handler.run(lease);
+
+        verify(attempts)
+                .commit(
+                        eq(lease),
+                        argThat(outcome -> writtenPost(outcome)
+                                && outcome instanceof Outcome.TeamReviewed reviewed
+                                && reviewed.post().content() instanceof TeamPost.Composed composed
+                                && composed.choice() != null));
+        assertThat(meters.get(MentorMetrics.TEAM_CHOICE_DECLINED).counter().count())
+                .isZero();
+    }
+
+    /** A choice that the check dropped counts as dropped, never also as declined. */
+    @Test
+    void shouldCountNoDeclinedChoiceWhenTheCheckDroppedTheChoice() {
+        prepared();
+        packet(List.of(), true);
+        when(calls.ask(any()))
+                .thenReturn(withChoice("{\"problem\":\"not an id\",\"options\":[\"Verify\","
+                        + "\"Compare\"],\"citations\":[\"" + route.result().id() + "\"]}"));
+
+        handler.run(lease);
+
+        assertThat(meters.counter(MentorMetrics.TEAM_CHOICE_DROPPED, "reason", "MALFORMED")
+                        .count())
+                .isOne();
+        assertThat(meters.get(MentorMetrics.TEAM_CHOICE_DECLINED).counter().count())
+                .isZero();
+    }
+
+    /** With no candidate in the packet, a reply without a choice declines nothing. */
+    @Test
+    void shouldCountNoDeclinedChoiceWhenThePacketNamesNoCandidate() {
+        prepared();
+        packet();
+        when(calls.ask(any())).thenReturn(valid());
+
+        handler.run(lease);
+
+        verify(attempts).commit(eq(lease), argThat(outcome -> writtenPost(outcome)));
+        assertThat(meters.get(MentorMetrics.TEAM_CHOICE_DECLINED).counter().count())
+                .isZero();
     }
 
     @Test
@@ -708,6 +793,13 @@ class TeamSealHandlerTest {
                 && composed.body().startsWith("The route");
     }
 
+    private ReviewModelCalls.Answer withChoice(String choice) {
+        return new ReviewModelCalls.Answer.Called(
+                "{\"body\":\"The route still has no fallback.\",\"citations\":[\""
+                        + route.result().id() + "\"],\"choice\":" + choice + ",\"revisits\":[]}",
+                "m");
+    }
+
     private ReviewModelCalls.Answer valid() {
         return new ReviewModelCalls.Answer.Called(
                 "{\"body\":\"The route still has no fallback.\",\"citations\":[\""
@@ -859,8 +951,16 @@ class TeamSealHandlerTest {
                 SEALED.minusSeconds(3600));
     }
 
-    /** The packet of the review, with these current decisions of the team. */
+    /** The packet of the review, with these current decisions of the team, and no problem that leaves a choice. */
     private void packet(List<TeamDecisionReads.Head> decisions) {
+        packet(decisions, false);
+    }
+
+    /**
+     * The packet of the review, with these current decisions of the team. With {@code offered}, the read names the
+     * review's problems that leave the team a choice as candidates, and returns them.
+     */
+    private List<TeamChoices.Candidate> packet(List<TeamDecisionReads.Head> decisions, boolean offered) {
         var packet = TeamSealPacket.of(
                 mapper,
                 new TeamSealPacket.Input(
@@ -876,14 +976,16 @@ class TeamSealHandlerTest {
         var assembled = ContextPacket.assemble(
                 mapper, packet.items(), ContextPacket.MAX_TOKENS, ContextPacket::estimatedTokens);
         assertThat(assembled).isInstanceOf(ContextPacket.Ready.class);
-        if (assembled instanceof ContextPacket.Ready ready) {
-            when(reads.read(lease))
-                    .thenReturn(new TeamSealRead.Packet(
-                            new SealedReviewRef(41, review, UUID.randomUUID(), "a".repeat(64)),
-                            packet.read(ready),
-                            ready,
-                            List.of(),
-                            new TeamSealReply.MemberNames(Set.of("Jo"), Set.of())));
-        }
+        if (!(assembled instanceof ContextPacket.Ready ready)) return List.of();
+        var read = packet.read(ready);
+        List<TeamChoices.Candidate> candidates = offered ? TeamChoices.of(read, List.of()) : List.of();
+        when(reads.read(lease))
+                .thenReturn(new TeamSealRead.Packet(
+                        new SealedReviewRef(41, review, UUID.randomUUID(), "a".repeat(64)),
+                        read,
+                        ready,
+                        candidates,
+                        new TeamSealReply.MemberNames(Set.of("Jo"), Set.of())));
+        return candidates;
     }
 }

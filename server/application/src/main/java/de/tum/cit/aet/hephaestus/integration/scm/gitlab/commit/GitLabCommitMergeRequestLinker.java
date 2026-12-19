@@ -648,6 +648,8 @@ public class GitLabCommitMergeRequestLinker {
             long author = entry.getKey();
             Set<String> emails = entry.getValue();
             if (emails == null || emails.isEmpty()) continue;
+            // An erased person is linked to no commit again, and their row keeps no email (#6185, #6189).
+            if (erased.erased(providerId, author)) continue;
 
             Optional<User> user = userRepository.findByNativeIdAndProviderId(author, providerId);
             Long userId = user.map(User::getId).orElse(null);
@@ -664,8 +666,7 @@ public class GitLabCommitMergeRequestLinker {
             // Enrich user.email when it is currently null, from emails GitLab itself resolved to
             // this account. We only set an email when a single candidate wins the best-email
             // selection so the column stays deterministic across sync runs.
-            // An erased person's row keeps no email (#6185).
-            if (user.isPresent() && user.get().getEmail() == null && !erased.erased(providerId, author)) {
+            if (user.isPresent() && user.get().getEmail() == null) {
                 String bestEmail = selectBestEmail(emails);
                 if (bestEmail != null) {
                     if (userRepository

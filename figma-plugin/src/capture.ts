@@ -327,13 +327,13 @@ function looksLikeHeaders(
 	return true;
 }
 
-/** A table and each of its cells, row by row. A cell the member left out is counted, not written. */
+/** A table and each of its cells, row by row, and how many cells the member left out: those are not written. */
 function tableElements(
 	node: CaptureNode,
 	parent: string | null,
 	choices: CaptureChoices,
-	counts: Counts,
-): CapturedElement[] {
+): { elements: CapturedElement[]; excluded: number } {
+	let excluded = 0;
 	const rows = node.numRows ?? 0;
 	const columns = node.numColumns ?? 0;
 	const headers = choices.headers?.get(node.id);
@@ -352,14 +352,14 @@ function tableElements(
 		for (let column = 0; column < columns; column += 1) {
 			const id = cellId(node.id, row, column);
 			if (choices.excluded?.has(id) === true) {
-				omit(counts, "EXCLUDED", "TABLE_CELL");
+				excluded += 1;
 				continue;
 			}
 			const text = normalizeText(node.cellAt?.(row, column).text.characters ?? "");
 			elements.push({ id, kind: "cell", parent: node.id, row, column, text });
 		}
 	}
-	return elements;
+	return { elements, excluded };
 }
 
 /** A node with text and no children the capture reads, or nothing for a node it does not capture. */
@@ -445,9 +445,12 @@ export function captureSelection(
 			return;
 		}
 		if (node.type === "TABLE") {
-			const table = tableElements(node, parent, choices, counts);
+			const table = tableElements(node, parent, choices);
 			const grid = gridOf(node);
-			elements.push(...table);
+			elements.push(...table.elements);
+			for (let cell = 0; cell < table.excluded; cell += 1) {
+				omit(counts, "EXCLUDED", "TABLE_CELL");
+			}
 			if (grid !== null) {
 				grids.push(grid);
 			}

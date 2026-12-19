@@ -6089,6 +6089,18 @@ export const HostPairingApprovalRequestSchema = {
 	required: ["expectedAccountId", "userCode"],
 } as const;
 
+export const HostPairingPendingSchema = {
+	type: "object",
+	description: "A pairing request that the member has not approved yet. Waiting is no error",
+	properties: {
+		status: {
+			type: "string",
+			enum: ["PENDING"],
+		},
+	},
+	required: ["status"],
+} as const;
+
 export const HostPairingRefusalRequestSchema = {
 	type: "object",
 	description: "The account that the approval page showed",
@@ -6146,6 +6158,11 @@ export const HostReviewSchema = {
 		audienceText: {
 			type: "string",
 		},
+		closed: {
+			type: "boolean",
+			description:
+				"True once the review has closed. A closed review does not reopen, so a host stops reading it again.",
+		},
 		evidenceAvailable: {
 			type: "boolean",
 			description: "False once the reviewed version has ended: the review shows no observation.",
@@ -6166,6 +6183,11 @@ export const HostReviewSchema = {
 				$ref: "#/components/schemas/HostReviewObservation",
 			},
 		},
+		observationsText: {
+			type: "string",
+			description:
+				"What a host shows in place of the observations when the review shows none while its evidence is available: why it has none, by its status. It never says that the work was checked and nothing was found. Absent when the review shows observations, or when evidenceText applies.",
+		},
 		reviewId: {
 			type: "string",
 			format: "uuid",
@@ -6185,6 +6207,7 @@ export const HostReviewSchema = {
 	},
 	required: [
 		"audienceText",
+		"closed",
 		"evidenceAvailable",
 		"itemId",
 		"observations",
@@ -7788,6 +7811,11 @@ export const LlmModelSchema = {
 			type: "string",
 			description: "Unique slug within the connection",
 		},
+		toolChoiceTestError: {
+			$ref: "#/components/schemas/ToolChoiceTestError",
+			description:
+				"Why the tool-choice test that this save ran did not finish; null when it finished or none ran",
+		},
 		updatedAt: {
 			type: "string",
 			format: "date-time",
@@ -7823,6 +7851,10 @@ export const LlmModelCapabilitiesSchema = {
 	type: "object",
 	description: "A synthetic probe result, not a claim about the quality of the model's answers.",
 	properties: {
+		error: {
+			$ref: "#/components/schemas/ToolChoiceTestError",
+			description: "Why the test did not finish; null when it finished",
+		},
 		forcedToolChoice: {
 			type: "boolean",
 			description: "forced_tool_choice; null when the probe could not establish support",
@@ -12264,7 +12296,6 @@ export const ProblemTypeSchema = {
 		"https://docs.hephaestus.build/contributor/api-error-handling#oauth-callback-failed",
 		"https://docs.hephaestus.build/contributor/api-error-handling#outline-rate-limited",
 		"https://docs.hephaestus.build/contributor/api-error-handling#outline-unreachable",
-		"https://docs.hephaestus.build/contributor/api-error-handling#pairing-pending",
 		"https://docs.hephaestus.build/contributor/api-error-handling#pairing-unavailable",
 		"https://docs.hephaestus.build/contributor/api-error-handling#passkey-required",
 		"https://docs.hephaestus.build/contributor/api-error-handling#request-key-reused",
@@ -21060,6 +21091,12 @@ export const TimeBucketSizeSchema = {
 	enum: ["DAY", "WEEK", "MONTH"],
 } as const;
 
+export const ToolChoiceTestErrorSchema = {
+	type: "string",
+	description: "Extensible enum: a client accepts a value that the examples do not name.",
+	examples: ["PROBE_UNAVAILABLE", "BUDGET", "AUTH", "TIMEOUT", "PROVIDER_ERROR", "NO_CALL"],
+} as const;
+
 export const TotalCountSchema = {
 	type: "object",
 	description: "How many rows match",
@@ -23382,6 +23419,11 @@ export const WorkspaceLlmModelSchema = {
 		slug: {
 			type: "string",
 			description: "Unique slug within the workspace",
+		},
+		toolChoiceTestError: {
+			$ref: "#/components/schemas/ToolChoiceTestError",
+			description:
+				"Why the tool-choice test that this save ran did not finish; null when it finished or none ran",
 		},
 		updatedAt: {
 			type: "string",

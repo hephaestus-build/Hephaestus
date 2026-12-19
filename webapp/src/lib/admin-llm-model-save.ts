@@ -1,5 +1,6 @@
 import type {
 	CreateLlmModelRequest,
+	ToolChoiceTestError,
 	UpdateLlmModelPriceRequest,
 	UpdateLlmModelRequest,
 	UpdateLlmModelSharingRequest,
@@ -12,9 +13,17 @@ export interface AdminLlmModelSaveBody {
 	sharing?: UpdateLlmModelSharingRequest;
 }
 
+/** A create, or an update that turns an untested model on, tests its tool choice. */
+interface ToolChoiceTested {
+	toolChoiceTestError?: ToolChoiceTestError;
+}
+
 interface ModelSaveOperations {
-	create: (connectionId: number, body: CreateLlmModelRequest) => Promise<{ id: number }>;
-	updateMetadata: (id: number, body: UpdateLlmModelRequest) => Promise<unknown>;
+	create: (
+		connectionId: number,
+		body: CreateLlmModelRequest,
+	) => Promise<{ id: number } & ToolChoiceTested>;
+	updateMetadata: (id: number, body: UpdateLlmModelRequest) => Promise<ToolChoiceTested>;
 	updatePrice: (id: number, body: UpdateLlmModelPriceRequest) => Promise<unknown>;
 	updateSharing: (id: number, body: UpdateLlmModelSharingRequest) => Promise<unknown>;
 }
@@ -39,14 +48,17 @@ export class AdminLlmModelSaveError extends Error {
 /**
  * Sequences the catalog's dedicated endpoints so a model is never live while half-configured: a new
  * one is created inactive, and an active one is disabled before anything else about it changes.
+ *
+ * @returns why the tool-choice test of the last step that ran one did not finish, or `undefined`
  */
 export async function saveAdminLlmModelSafely({
 	connectionId,
 	editing,
 	body,
 	operations,
-}: SaveAdminLlmModelOptions): Promise<void> {
+}: SaveAdminLlmModelOptions): Promise<ToolChoiceTestError | undefined> {
 	let modelId: number | undefined;
+	let testError: ToolChoiceTestError | undefined;
 	const { metadata } = body;
 	const shouldEnable = metadata.enabled === true;
 
@@ -66,6 +78,7 @@ export async function saveAdminLlmModelSafely({
 			}
 			const created = await operations.create(connectionId, { ...metadata, enabled: false });
 			modelId = created.id;
+			testError = created.toolChoiceTestError;
 		}
 
 		await operations.updatePrice(modelId, body.price);
@@ -74,10 +87,13 @@ export async function saveAdminLlmModelSafely({
 		}
 
 		if (!editing && shouldEnable) {
-			await operations.updateMetadata(modelId, { enabled: true });
+			const activated = await operations.updateMetadata(modelId, { enabled: true });
+			testError = activated.toolChoiceTestError;
 		} else if (editing && (!editing.enabled || shouldEnable)) {
-			await operations.updateMetadata(editing.id, metadata);
+			const updated = await operations.updateMetadata(editing.id, metadata);
+			testError = updated.toolChoiceTestError;
 		}
+		return testError;
 	} catch (error) {
 		if (modelId == null) {
 			throw error;

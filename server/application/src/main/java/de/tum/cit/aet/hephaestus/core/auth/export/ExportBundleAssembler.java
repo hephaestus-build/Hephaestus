@@ -1,8 +1,7 @@
 package de.tum.cit.aet.hephaestus.core.auth.export;
 
 import de.tum.cit.aet.hephaestus.core.auth.AccountService;
-import de.tum.cit.aet.hephaestus.core.auth.audit.AuthEvent;
-import de.tum.cit.aet.hephaestus.core.auth.audit.AuthEventRepository;
+import de.tum.cit.aet.hephaestus.core.auth.audit.AccountAuditExport;
 import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.core.auth.domain.AccountFeatureRepository;
 import de.tum.cit.aet.hephaestus.core.auth.domain.Identity;
@@ -40,7 +39,7 @@ public class ExportBundleAssembler {
     private final PasskeyJson passkeyJson;
     private final AccountService accountService;
     private final AccountFeatureRepository accountFeatureRepository;
-    private final AuthEventRepository authEventRepository;
+    private final AccountAuditExport audit;
     private final AccountMembershipQuery workspaceMembershipQuery;
     private final AccountPreferencesQuery preferencesQuery;
     private final GitProviderRegistry gitProviderRegistry;
@@ -52,7 +51,7 @@ public class ExportBundleAssembler {
     public ExportBundleAssembler(
             AccountService accountService,
             AccountFeatureRepository accountFeatureRepository,
-            AuthEventRepository authEventRepository,
+            AccountAuditExport audit,
             AccountMembershipQuery workspaceMembershipQuery,
             AccountPreferencesQuery preferencesQuery,
             GitProviderRegistry gitProviderRegistry,
@@ -66,7 +65,7 @@ public class ExportBundleAssembler {
         this.passkeyJson = passkeyJson;
         this.accountService = accountService;
         this.accountFeatureRepository = accountFeatureRepository;
-        this.authEventRepository = authEventRepository;
+        this.audit = audit;
         this.workspaceMembershipQuery = workspaceMembershipQuery;
         this.preferencesQuery = preferencesQuery;
         this.gitProviderRegistry = gitProviderRegistry;
@@ -120,12 +119,7 @@ public class ExportBundleAssembler {
                 .atZone(ZoneOffset.UTC)
                 .minusMonths(AUTH_EVENT_WINDOW_MONTHS)
                 .toInstant();
-        List<ExportBundle.AuthEvent> authEvents = authEventRepository.findByAccountSince(accountId, since).stream()
-                // Operator-authored impersonation records remain in the audit log, not the
-                // portable bundle.
-                .filter(e -> !isImpersonationEvent(e))
-                .map(ExportBundleAssembler::toAuthEvent)
-                .toList();
+        var authEvents = audit.portableEvents(accountId, since);
 
         return new ExportBundle(
                 ExportBundle.SCHEMA_VERSION,
@@ -168,21 +162,5 @@ public class ExportBundleAssembler {
                 il.getIdentifier(),
                 il.getLinkedAt(),
                 il.getLastLoginAt());
-    }
-
-    private static ExportBundle.AuthEvent toAuthEvent(AuthEvent e) {
-        // Exclude acting-account ids and details: they can contain another account's data.
-        return new ExportBundle.AuthEvent(
-                e.getId() != null ? e.getId().getOccurredAt() : null,
-                e.getEventType() != null ? e.getEventType().name() : null,
-                e.getResult() != null ? e.getResult().name() : null,
-                e.getIpInet(),
-                e.getUserAgent());
-    }
-
-    // Operator-authored impersonation events are excluded from export under Art. 20(4).
-    private static boolean isImpersonationEvent(AuthEvent e) {
-        AuthEvent.EventType t = e.getEventType();
-        return (t == AuthEvent.EventType.IMPERSONATION_BEGIN || t == AuthEvent.EventType.IMPERSONATION_END);
     }
 }

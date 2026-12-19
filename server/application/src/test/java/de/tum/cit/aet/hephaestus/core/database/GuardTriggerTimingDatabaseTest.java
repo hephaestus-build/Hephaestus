@@ -30,6 +30,9 @@ class GuardTriggerTimingDatabaseTest {
             Map.entry(
                     "workspace.trg_reserve_workspace_slug",
                     "fires for a changed slug only, and a changed key column takes the stronger lock anyway"),
+            Map.entry(
+                    "repository_to_monitor.repository_proof_keeps_attention",
+                    "sets the failed proof on NEW when a late answer would replace the connection problem"),
             Map.entry("problem.problem_parent_touch", "locks the parent result before the problem row, parent first"),
             Map.entry(
                     "llm_model.llm_model_own_call_pool",

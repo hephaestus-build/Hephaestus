@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.core.auth.jwt.IssuedJwtRepository;
 import de.tum.cit.aet.hephaestus.core.auth.spi.AdminPasskeyAccess;
 import de.tum.cit.aet.hephaestus.core.auth.spi.McpClientGrants;
 import de.tum.cit.aet.hephaestus.core.auth.spi.McpWorkspaceDirectory;
+import de.tum.cit.aet.hephaestus.core.mcp.McpGrantUsage;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import jakarta.servlet.http.HttpServletRequest;
 import java.net.URI;
@@ -40,7 +41,7 @@ import tools.jackson.databind.json.JsonMapper;
 @Service
 @ConditionalOnServerRole
 @ConditionalOnBooleanProperty("hephaestus.mcp.enabled")
-public class McpAuthorizationService implements McpClientGrants {
+public class McpAuthorizationService implements McpClientGrants, McpGrantUsage {
 
     /** How long a consent request may wait for its answer. */
     static final Duration CONSENT_TTL = Duration.ofMinutes(10);
@@ -459,6 +460,7 @@ public class McpAuthorizationService implements McpClientGrants {
      * Records that a client's tool call succeeded, at most once in each {@link McpClientGrant#LAST_USED_PRECISION}. A
      * call that the policy or the tool refused is not a use, so it never keeps a refused client looking busy.
      */
+    @Override
     @Transactional
     public void recordUse(long workspaceId, UUID grantId) {
         Instant now = clock.instant();

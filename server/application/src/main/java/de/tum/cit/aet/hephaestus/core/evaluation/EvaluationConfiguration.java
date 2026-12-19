@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.core.evaluation;
 
 import de.tum.cit.aet.hephaestus.core.ConditionalOnEvaluation;
+import de.tum.cit.aet.hephaestus.core.EvaluationCredentials;
 import de.tum.cit.aet.hephaestus.core.EvaluationWork;
-import de.tum.cit.aet.hephaestus.core.auth.AuthProperties;
 import java.util.List;
 import org.springframework.beans.factory.SmartInitializingSingleton;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -27,7 +27,7 @@ class EvaluationConfiguration {
             "hephaestus.workspace.gitlab-default.token",
             "spring.mail.password");
 
-    EvaluationConfiguration(Environment environment, AuthProperties auth) {
+    EvaluationConfiguration(Environment environment, EvaluationCredentials credentials) {
         Binder binder = Binder.get(environment);
         if (!binder.bind("hephaestus.integration.github.app.private-key", String.class)
                         .orElse("")
@@ -42,7 +42,7 @@ class EvaluationConfiguration {
                 throw new IllegalStateException("Controlled clock cannot run with a provider credential: " + key);
             }
         }
-        if (auth.loginProviders().values().stream().anyMatch(provider -> isCredential(provider.clientSecret()))) {
+        if (credentials.hasLoginSecretOtherThan(FAKE_CREDENTIAL)) {
             throw new IllegalStateException("Controlled clock cannot run with an OAuth client secret");
         }
     }

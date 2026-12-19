@@ -7,15 +7,16 @@ import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.core.audit.spi.ConfigAuditPort;
-import de.tum.cit.aet.hephaestus.integration.core.framework.ItemDescriptorRegistry;
-import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ProjectTeamMembership;
+import de.tum.cit.aet.hephaestus.practices.spi.TeamReviewSetupPractices;
+import de.tum.cit.aet.hephaestus.practices.spi.TeamReviewSetupPractices.Verdict;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceLocks;
 import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceQueries;
 import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceQueries.ReviewFeatures;
 import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceQueries.ReviewWorkspace;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -43,7 +44,7 @@ class TeamReviewSetupServiceTest extends BaseUnitTest {
     private ConfigAuditPort audit;
 
     @Mock
-    private ItemDescriptorRegistry descriptors;
+    private TeamReviewSetupPractices practices;
 
     @InjectMocks
     private TeamReviewSetupService service;
@@ -58,12 +59,16 @@ class TeamReviewSetupServiceTest extends BaseUnitTest {
         when(workspaces.findById(WORKSPACE)).thenReturn(Optional.of(workspace));
         when(workspace.features()).thenReturn(new ReviewFeatures(true, true, true, true));
         when(teams.holdForChange(WORKSPACE, teamId)).thenReturn(true);
+    }
+
+    private void offerIsNew() {
         when(setups.findByRequestKey(WORKSPACE, key)).thenReturn(Optional.empty());
     }
 
     @Test
     void shouldHoldPracticesInIdOrderAndRefuseDifferentKindsOfTeamWork(
             @Mock ReviewSetupRepository.HeldPractice board, @Mock ReviewSetupRepository.HeldPractice model) {
+        offerIsNew();
         when(setups.holdActivePractice(WORKSPACE, 2L)).thenReturn(Optional.of(board));
         when(setups.holdActivePractice(WORKSPACE, 3L)).thenReturn(Optional.of(model));
         when(board.getKind()).thenReturn("team.board");
@@ -77,20 +82,55 @@ class TeamReviewSetupServiceTest extends BaseUnitTest {
         var locks = inOrder(setups);
         locks.verify(setups).holdActivePractice(WORKSPACE, 2L);
         locks.verify(setups).holdActivePractice(WORKSPACE, 3L);
-        verifyNoMoreInteractions(setups, descriptors, audit);
+        verifyNoMoreInteractions(setups, practices, audit);
     }
 
     @Test
     void shouldRefuseToOfferAnActivePracticeForAStorageOnlyTeamKind(@Mock ReviewSetupRepository.HeldPractice practice) {
+        offerIsNew();
         long practiceId = 2L;
         when(setups.holdActivePractice(WORKSPACE, practiceId)).thenReturn(Optional.of(practice));
         when(practice.getKind()).thenReturn("team.model");
-        when(descriptors.descriptorFor(new ItemKind("team.model"))).thenReturn(Optional.empty());
+        when(practices.review(WORKSPACE, "team.model", List.of(practiceId))).thenReturn(new Verdict(false, List.of()));
 
         assertThatThrownBy(() -> service.offer(WORKSPACE, teamId, List.of(practiceId), key))
                 .isInstanceOfSatisfying(
                         ResponseStatusException.class,
                         refusal -> assertThat(refusal.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT));
         verifyNoMoreInteractions(setups, audit);
+    }
+
+    @Test
+    void shouldNameTheUnreviewedPracticesAfterHoldingThemWhenTheGateNeverSelectsThem(
+            @Mock ReviewSetupRepository.HeldPractice board) {
+        offerIsNew();
+        when(setups.holdActivePractice(WORKSPACE, 2L)).thenReturn(Optional.of(board));
+        when(board.getKind()).thenReturn("team.board");
+        when(practices.review(WORKSPACE, "team.board", List.of(2L))).thenReturn(new Verdict(true, List.of("naming")));
+
+        assertThatThrownBy(() -> service.offer(WORKSPACE, teamId, List.of(2L), key))
+                .isInstanceOfSatisfying(ResponseStatusException.class, refusal -> {
+                    assertThat(refusal.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+                    assertThat(refusal.getReason())
+                            .isEqualTo("Hephaestus does not review these practices on this team work: naming."
+                                    + " Choose practices that Hephaestus reviews.");
+                });
+
+        var order = inOrder(setups, practices);
+        order.verify(setups).holdActivePractice(WORKSPACE, 2L);
+        order.verify(practices).review(WORKSPACE, "team.board", List.of(2L));
+        verifyNoMoreInteractions(audit);
+    }
+
+    @Test
+    void shouldRefuseAnUnknownSlugBeforeHoldingAnyPracticeWhenSettingBySlug() {
+        when(practices.inUse(WORKSPACE, List.of("naming", "missing"))).thenReturn(Map.of("naming", 2L));
+
+        assertThatThrownBy(() -> service.set(WORKSPACE, teamId, List.of("naming", "missing")))
+                .isInstanceOfSatisfying(ResponseStatusException.class, refusal -> {
+                    assertThat(refusal.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+                    assertThat(refusal.getReason()).isEqualTo("These slugs name no practice in use: missing.");
+                });
+        verifyNoMoreInteractions(audit);
     }
 }

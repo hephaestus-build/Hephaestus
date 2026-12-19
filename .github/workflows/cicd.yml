@@ -139,11 +139,12 @@ jobs:
       # the full tier. Release evidence selection is separate. Every merge group still runs the
       # queue tier: ci-cd.mdx § Two verification tiers.
       queue-tier: ${{ github.event_name != 'pull_request' || (steps.opt_in.outputs.light != 'true' && steps.opt_in.outputs.full != 'false') }}
-      # The numbered integration shards, which the `Full integration` status reports on. A pull request
-      # runs them as the merge group does, so a failing class shows on the pull request first. A layer
-      # of a stack runs the light tier, and a draft runs the draft tier: its clause here is the
-      # negation of `draft-tier`. A failed label read selects them. ci-cd.mdx § Server suites on pull requests.
-      full-integration: ${{ github.event_name != 'pull_request' || (steps.opt_in.outputs.light != 'true' && (steps.opt_in.outputs.draft != 'true' || steps.opt_in.outputs.full != 'false' || steps.release_candidate.outputs.release-candidate == 'true')) }}
+      # The numbered integration shards and the database tests, which the `Full integration` status
+      # reports on. The merge group runs them on the merged result, so a same-repository pull request
+      # leaves them to it. `ci:full`, a failed label read or a release candidate selects them. A fork's
+      # author cannot add `ci:full`, so a ready fork pull request runs them; its clause is the negation
+      # of `draft-tier`. ci-cd.mdx § Server suites on pull requests.
+      full-integration: ${{ github.event_name != 'pull_request' || (steps.opt_in.outputs.light != 'true' && (steps.opt_in.outputs.full != 'false' || steps.release_candidate.outputs.release-candidate == 'true' || (github.event.pull_request.head.repo.full_name != github.repository && steps.opt_in.outputs.draft != 'true'))) }}
       # A draft builds no image: no cluster jobs, no image scan, unless it carries `ci:images`.
       # A release candidate always builds its evidence. Marking it ready starts the ordinary run.
       # ci-cd.mdx § Draft tier.
@@ -940,6 +941,25 @@ jobs:
               - 'deploy/platform/k3s-agent-sandbox.yaml'
               - 'deploy/platform/k3s-containerd.toml.tmpl'
               - 'deploy/platform/k3s-config.yaml'
+              # The check of the policy against the supported release's archived reports.
+              - 'scripts/check-policy-against-release.ts'
+              - 'scripts/supported-release.ts'
+              - 'scripts/plan-release.ts'
+              - 'scripts/verify-release-evidence.ts'
+              - 'scripts/release-image-lock.ts'
+              - 'scripts/release-source-sbom.ts'
+              - 'scripts/commit-image-lock.ts'
+              - 'scripts/owned-code-sbom.ts'
+              - 'scripts/owned-source-sbom.ts'
+              - 'scripts/lib/previous-release.ts'
+              - 'scripts/lib/release-headings.ts'
+              - 'scripts/lib/release-identities.ts'
+              - 'scripts/lib/release-sbom-contract.ts'
+              - 'scripts/lib/release-signer.ts'
+              - 'scripts/lib/release-version.ts'
+              - 'scripts/lib/upgrade-floor.ts'
+              - 'scripts/lib/git-environment.ts'
+              - 'security/release-identities.json'
               - '.github/workflows/cicd.yml'
             docker-config:
               - '.github/workflows/reusable-docker-build.yml'
@@ -1246,6 +1266,14 @@ jobs:
         if: ${{ !cancelled() }}
         run: node scripts/scan-platform-images.ts --policy
 
+      # Hosts still run the supported release, so the policy must accept its archived reports too.
+      # Without this step, only the nightly release rescan finds a dropped exception that it still needs.
+      - name: Check the policy against the supported release
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/check-policy-against-release.ts security/vulnerability-policy.json
+
       # The gate's exit status alone cannot say which digest carries which finding.
       - name: Upload the vulnerability policy results
         if: ${{ !cancelled() }}
@@ -1431,7 +1459,8 @@ jobs:
       migrations_changed: ${{ needs.detect-changes.outputs.rename-only != 'true' && needs.detect-changes.outputs.draft-tier != 'true' && needs.detect-changes.outputs.migrations-changed == 'true' && 'true' || 'false' }}
       # A pull request that changes what the drills read runs them, so their failure shows before the merge group.
       drill_inputs_changed: ${{ needs.detect-changes.outputs.rename-only != 'true' && needs.detect-changes.outputs.draft-tier != 'true' && needs.detect-changes.outputs.postgres-drill == 'true' && 'true' || 'false' }}
-      # Every server pull request that runs the shards runs the database tier, as the merge group does.
+      # A run that selects the shards (`full-integration`) also runs the database tests. A rename-only head
+      # has `full-integration` false already; its own clause keeps that guard if the shard rule changes.
       database_tier: ${{ needs.detect-changes.outputs.rename-only != 'true' && needs.detect-changes.outputs.server-tests == 'true' && needs.detect-changes.outputs.full-integration == 'true' && 'true' || 'false' }}
 
   Test:
@@ -1653,9 +1682,10 @@ jobs:
       contents: read
       packages: read
     steps:
+      # The tree that the images were built from: on a pull request, the merge commit `github.sha`.
+      # The head commit only tags its images.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           fetch-depth: 1
           persist-credentials: false
 
@@ -1724,18 +1754,9 @@ jobs:
         run: node scripts/check-previous-verifier.ts --preflight "$RELEASE" evidence/manifest.json security/release-images.json
 
       # An exit status cannot say which subject carries which finding.
-      # The checked-out ref can predate upload-artifact-retry, so the action comes from this workflow's commit.
-      - name: Check out the upload action of this workflow
-        if: ${{ !cancelled() }}
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ github.workflow_sha }}
-          path: workflow-actions
-          sparse-checkout: .github/actions/upload-artifact-retry
-          persist-credentials: false
       - name: Upload the evidence bundle
         if: ${{ !cancelled() }}
-        uses: ./workflow-actions/.github/actions/upload-artifact-retry
+        uses: ./.github/actions/upload-artifact-retry
         with:
           name: release-evidence-preflight
           path: evidence
@@ -1787,9 +1808,10 @@ jobs:
       contents: read
       packages: read
     steps:
+      # The tree that the images were built from: on a pull request, the merge commit `github.sha`.
+      # The head commit only tags its images.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           fetch-depth: 1
           persist-credentials: false
 
@@ -1817,18 +1839,9 @@ jobs:
           node scripts/pull-images.ts "$IMAGE" "$APPLICATION_IMAGE"
           node scripts/sandbox-security.ts --image "$IMAGE" --application-image "$APPLICATION_IMAGE" --report "$RUNNER_TEMP/sandbox-security.json"
 
-      # The checked-out ref can predate upload-artifact-retry, so the action comes from this workflow's commit.
-      - name: Check out the upload action of this workflow
-        if: always()
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ github.workflow_sha }}
-          path: workflow-actions
-          sparse-checkout: .github/actions/upload-artifact-retry
-          persist-credentials: false
       - name: Retain sandbox qualification summary
         if: always()
-        uses: ./workflow-actions/.github/actions/upload-artifact-retry
+        uses: ./.github/actions/upload-artifact-retry
         with:
           required: "false"
           name: sandbox-security-summary
@@ -2028,6 +2041,18 @@ jobs:
               cancelled: ['error', 'CI was cancelled before it finished'],
             };
             const [state, description] = REPORTED[outcome] ?? REPORTED.failure;
+            // A fork's token cannot write statuses. The job's own conclusion, the required
+            // `CI Status Gate` check, carries the verdict instead.
+            const fork = context.payload.pull_request !== undefined &&
+              context.payload.pull_request.head.repo?.full_name !== `${context.repo.owner}/${context.repo.repo}`;
+            if (fork) {
+              if (state === 'success') {
+                core.notice(description);
+              } else {
+                core.setFailed(description);
+              }
+              return;
+            }
             await github.rest.repos.createCommitStatus({
               owner: context.repo.owner,
               repo: context.repo.repo,
@@ -2149,10 +2174,9 @@ jobs:
           message: >-
             The [combined merge-queue CI run](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }})
             failed, so this pull request left the queue. Inspect the run before re-queueing it.
-            A pull request does not run the browser suites, or the drills without a migration change, so their failures first show
-            here; add the `ci:full` label to reproduce one on the pull request. A server pull request runs
-            the integration and database suites too, so their failure here usually comes from the merged
-            result, a flaky test, or a stack layer that ran only the light tier.
+            A same-repository pull request does not run the browser suites, the numbered integration shards,
+            or the database tests and drills without a migration change, so their failures first show here;
+            add the `ci:full` label to reproduce one on the pull request.
             An image build or scan failure also first shows here; add the `ci:images` label to build
             the images on the pull request.
 

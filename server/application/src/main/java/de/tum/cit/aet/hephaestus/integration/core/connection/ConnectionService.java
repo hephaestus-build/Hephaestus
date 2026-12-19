@@ -7,13 +7,12 @@ import de.tum.cit.aet.hephaestus.core.security.MissingCredentialKeyException;
 import de.tum.cit.aet.hephaestus.integration.core.connection.repair.ProviderResourceRegistrations;
 import de.tum.cit.aet.hephaestus.integration.core.connection.repair.ProviderResourceRepairs;
 import de.tum.cit.aet.hephaestus.integration.core.events.ConnectionCredentialsReplacedEvent;
+import de.tum.cit.aet.hephaestus.integration.core.events.ConnectionResourcesChangedEvent;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationRef;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationState;
-import de.tum.cit.aet.hephaestus.integration.core.sync.SyncJobService;
-import de.tum.cit.aet.hephaestus.integration.core.sync.SyncStateChangedEvent;
 import de.tum.cit.aet.hephaestus.workspace.Workspace;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
@@ -54,7 +53,7 @@ public class ConnectionService {
     private final ConnectionAuditRepository auditRepository;
     private final CredentialBundleConverter credentialConverter;
     private final ApplicationEventPublisher eventPublisher;
-    private final SyncJobService syncJobService;
+    private final ActiveSyncJobFence activeSyncJobs;
 
     private final ConnectionLifecycleEffects lifecycleEffects;
     private final CredentialReader credentialReader;
@@ -71,7 +70,7 @@ public class ConnectionService {
             ConnectionAuditRepository auditRepository,
             CredentialBundleConverter credentialConverter,
             ApplicationEventPublisher eventPublisher,
-            SyncJobService syncJobService,
+            ActiveSyncJobFence activeSyncJobs,
             CredentialReader credentialReader,
             SourceProviderNamespaces sourceNamespaces,
             Clock clock,
@@ -90,7 +89,7 @@ public class ConnectionService {
         this.auditRepository = auditRepository;
         this.credentialConverter = credentialConverter;
         this.eventPublisher = eventPublisher;
-        this.syncJobService = syncJobService;
+        this.activeSyncJobs = activeSyncJobs;
         this.lifecycleEffects = new ConnectionLifecycleEffects(eventPublisher);
     }
 
@@ -311,6 +310,9 @@ public class ConnectionService {
             long workspaceId, IntegrationKind kind, UnaryOperator<ConnectionConfig> mutator) {
         return connectionRepository.findActive(workspaceId, kind).flatMap(connection -> {
             ConnectionConfig planned = connection.getConfig().updatedBy(mutator);
+            // The copy fence comes before the identity coordination and the connection row (ProviderSyncLocks).
+            boolean plannedMove = movesNamespace(connection.getConfig(), planned);
+            if (plannedMove) sourceNamespaces.holdBeforeConnection();
             Class<?> mode = connection.getConfig().getClass();
             var credential = resourceRepairs.retainedCredential(connection);
             var identities = new ArrayList<>(resourceRepairs.resources(
@@ -329,13 +331,20 @@ public class ConnectionService {
             current.addAll(resourceRepairs.resources(ProviderResourceRepairs.ref(connection), next, currentCredential));
             resourceRepairs.requireCoordinated(identities, current);
             resourceRepairs.requireAdoptable(ProviderResourceRepairs.ref(connection), next, currentCredential);
-            boolean namespaceChanged = !Objects.equals(
-                    SourceProviderNamespaces.configuredUrl(connection.getConfig()),
-                    SourceProviderNamespaces.configuredUrl(next));
+            boolean namespaceChanged = movesNamespace(connection.getConfig(), next);
+            // The copy fence was not taken before the lock, and it cannot be taken after it.
+            if (namespaceChanged && !plannedMove)
+                throw new TransientDataAccessResourceException(
+                        "The connection server changed during its config update");
             connection.setConfig(next);
             if (namespaceChanged) sourceNamespaces.ensure(kind, next);
             return Optional.of(connectionRepository.save(connection));
         });
+    }
+
+    private static boolean movesNamespace(ConnectionConfig current, ConnectionConfig next) {
+        return !Objects.equals(
+                SourceProviderNamespaces.configuredUrl(current), SourceProviderNamespaces.configuredUrl(next));
     }
 
     /** Explicit project stops also survive a paused connection and its later resumption. */
@@ -357,8 +366,8 @@ public class ConnectionService {
                     var config = (ConnectionConfig.GitLabConfig) connection.getConfig();
                     connection.setConfig(config.withProjectExclusions(mutator.apply(config.projectExclusions())));
                     Connection saved = connectionRepository.save(connection);
-                    eventPublisher.publishEvent(new SyncStateChangedEvent(
-                            workspaceId, saved.getId(), IntegrationKind.GITLAB, SyncStateChangedEvent.Scope.RESOURCES));
+                    eventPublisher.publishEvent(
+                            new ConnectionResourcesChangedEvent(workspaceId, saved.getId(), IntegrationKind.GITLAB));
                     return saved;
                 });
     }
@@ -417,6 +426,8 @@ public class ConnectionService {
     public Connection upsertGitHubAppConnection(
             Workspace workspace, long appId, long installationId, @Nullable String accountLogin, String correlationId) {
         String instanceKey = Long.toString(installationId);
+        // It may retire one connection and then activate this one, which registers its namespace.
+        sourceNamespaces.holdBeforeConnection();
         resourceRepairs.requireAdoptable(
                 new IntegrationRef(IntegrationKind.GITHUB, workspace.getId(), instanceKey),
                 new ConnectionConfig.GitHubAppConfig(installationId, appId, accountLogin, null, Set.of()),
@@ -568,27 +579,31 @@ public class ConnectionService {
         if (req.next() != IntegrationState.UNINSTALLED) {
             throw new IllegalArgumentException("Disconnect must transition to UNINSTALLED");
         }
-        if (strategy == null) {
-            if (connection.getKind().readerOnly()) {
-                return applyTransition(
-                        connection, req, null, /* fenceOnActiveSyncJob */ true, /* retainForTeardown */ false);
-            }
+        if (strategy == null && !connection.getKind().readerOnly()) {
             throw new IllegalStateException(
                     "We could not disconnect this integration because it is turned off on this instance. "
                             + "Ask your instance operator to turn it on, then disconnect again.");
         }
+        // One transition call: a reader-only kind without a strategy has no local data to erase or tear down.
         return applyTransition(
                 connection,
                 req,
-                locked -> {
-                    var ref = new IntegrationRef(
-                            locked.getKind(), locked.getWorkspace().getId(), locked.getInstanceKey(), locked.getId());
-                    strategy.eraseLocalData(ref);
-                    // The erasure's fact commits with the erasure, and only a transition that erased records it.
-                    ConnectionErasures.record(journal, Objects.requireNonNull(locked.getId()), ref.workspaceId());
-                },
+                strategy == null
+                        ? null
+                        : locked -> {
+                            var ref = new IntegrationRef(
+                                    locked.getKind(),
+                                    locked.getWorkspace().getId(),
+                                    locked.getInstanceKey(),
+                                    locked.getId());
+                            Objects.requireNonNull(strategy).eraseLocalData(ref);
+                            // The erasure's fact commits with the erasure, and only a transition that erased records
+                            // it.
+                            ConnectionErasures.record(
+                                    journal, Objects.requireNonNull(locked.getId()), ref.workspaceId());
+                        },
                 /* fenceOnActiveSyncJob */ true,
-                /* retainForTeardown */ true);
+                /* retainForTeardown */ strategy != null);
     }
 
     /**
@@ -629,6 +644,9 @@ public class ConnectionService {
             @Nullable Consumer<Connection> beforeLocalTransition,
             boolean fenceOnActiveSyncJob,
             boolean retainForTeardown) {
+        // An activation registers the connection's namespace, which waits for the copy fence. The fence comes before
+        // the identity coordination and the connection row (ProviderSyncLocks).
+        if (req.next() == IntegrationState.ACTIVE) sourceNamespaces.holdBeforeConnection();
         // For a persisted argument the row transitioned below is the one re-read under the
         // lifecycle
         // lock, never the caller's possibly-stale instance.
@@ -698,7 +716,7 @@ public class ConnectionService {
         if (fenceOnActiveSyncJob) {
             // The state guard passes before cancellation or erasure can write anything.
             long connectionId = connection.getId();
-            syncJobService.requestCancelForTeardown(connectionId).ifPresent(activeJobId -> {
+            activeSyncJobs.requestCancelForTeardown(connectionId).ifPresent(activeJobId -> {
                 throw new ConnectionBusyException(connectionId, activeJobId);
             });
         }

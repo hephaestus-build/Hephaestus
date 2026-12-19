@@ -4,8 +4,7 @@ import de.tum.cit.aet.hephaestus.core.EntityTagPrecondition;
 import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.core.auth.audit.AuthEvent;
 import de.tum.cit.aet.hephaestus.core.auth.audit.AuthEventLogger;
-import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
-import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.core.auth.spi.AccountIssuanceHolds;
 import de.tum.cit.aet.hephaestus.core.auth.web.CurrentAccount;
 import de.tum.cit.aet.hephaestus.core.exception.InvalidInputException;
 import java.net.URI;
@@ -27,11 +26,11 @@ import tools.jackson.databind.json.JsonMapper;
 @WorkspaceAgnostic("Singleton instance-wide settings row: no tenant dimension exists")
 class OperatorStatementService {
     private final InstanceSettingsRepository settings;
-    private final AccountRepository accounts;
+    private final AccountIssuanceHolds accounts;
     private final Optional<AuthEventLogger> audit;
 
     OperatorStatementService(
-            InstanceSettingsRepository settings, AccountRepository accounts, Optional<AuthEventLogger> audit) {
+            InstanceSettingsRepository settings, AccountIssuanceHolds accounts, Optional<AuthEventLogger> audit) {
         this.settings = settings;
         this.accounts = accounts;
         this.audit = audit;
@@ -112,10 +111,7 @@ class OperatorStatementService {
      * refuses the change unless the account is still active.
      */
     private void lockActingAdmin() {
-        boolean active = accounts.lockStatusForShare(CurrentAccount.requireId())
-                .filter(Account.Status.ACTIVE.name()::equals)
-                .isPresent();
-        if (!active) {
+        if (!accounts.holdActiveAccount(CurrentAccount.requireId())) {
             throw new AccessDeniedException("The acting account is no longer active");
         }
     }

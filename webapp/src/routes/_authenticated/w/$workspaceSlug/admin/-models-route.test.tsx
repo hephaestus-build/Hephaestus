@@ -10,6 +10,7 @@ import {
 	workspaceListLlmConnectionsQueryKey,
 	workspaceListLlmModelsQueryKey,
 } from "@/api/@tanstack/react-query.gen";
+import { toast } from "@/lib/toast";
 import { deferred } from "@/test/async";
 
 import type {
@@ -294,7 +295,7 @@ describe("workspace AI models route", () => {
 		);
 		const reset = row("Practice reviews");
 		fireEvent.click(advancedButton(reset));
-		expect(timeoutInput(reset).value).toBe("10800");
+		expect(timeoutInput(reset).value).toBe("10,800");
 	});
 
 	it("shows every tier of a purpose as the server routes it once a save lands", async () => {
@@ -506,7 +507,7 @@ describe("workspace AI models route", () => {
 		await screen.findByRole("button", { name: /Practice reviews/u });
 		expect(pickerOf(row("Practice reviews")).textContent).toContain("GPT Other");
 		fireEvent.click(advancedButton(row("Practice reviews")));
-		expect(timeoutInput(row("Practice reviews")).value).toBe("1200");
+		expect(timeoutInput(row("Practice reviews")).value).toBe("1,200");
 	});
 
 	it("hides the assignments when one read is refused, even while another only failed", async () => {
@@ -833,7 +834,7 @@ it("resets model drafts on workspace navigation while a previous workspace save 
 	});
 	await waitFor(() => expect(pickerOf(row("Practice reviews")).textContent).toContain("GPT Other"));
 	fireEvent.click(advancedButton(row("Practice reviews")));
-	expect(timeoutInput(row("Practice reviews")).value).toBe("1200");
+	expect(timeoutInput(row("Practice reviews")).value).toBe("1,200");
 	await act(async () => {
 		release();
 	});
@@ -845,7 +846,7 @@ it("resets model drafts on workspace navigation while a previous workspace save 
 			listModelAssignmentsQueryKey({ path: { workspaceSlug: "other" } }),
 		)?.[0],
 	).toMatchObject({ instanceModelId: 21, timeoutSeconds: 1200 });
-	expect(timeoutInput(row("Practice reviews")).value).toBe("1200");
+	expect(timeoutInput(row("Practice reviews")).value).toBe("1,200");
 });
 
 it("opens the purpose a link names, and drops the name from the address when the reader closes it", async () => {
@@ -1383,3 +1384,39 @@ it.each([
 		}
 	},
 );
+
+it("warns when the tool-choice test of a new model does not finish, and marks the model not tested", async () => {
+	const user = userEvent.setup();
+	const models: Wire<WorkspaceLlmModel>[] = [
+		{ ...ownModel(10, "Tested model"), forcedToolChoice: true },
+	];
+	mockOwnProviders(() => models);
+	server.use(
+		http.post("*/workspaces/acme/llm/connections/7/models", () => {
+			const created = { ...ownModel(30, "Added model"), enabled: false, readiness: "OFF" as const };
+			models.push(created);
+			return HttpResponse.json({ ...created, toolChoiceTestError: "AUTH" });
+		}),
+	);
+	renderRouteAt("/w/acme/admin/models");
+	try {
+		await user.click(
+			await screen.findByRole("button", { name: "Add model to Own OpenAI" }, ROUTE_RENDER_WAIT),
+		);
+		const dialog = within(await screen.findByRole("dialog", { name: "Add model" }));
+		await user.type(dialog.getByLabelText("Display name"), "Added model");
+		await user.type(dialog.getByLabelText("Upstream model ID"), "added-model");
+		await user.click(dialog.getByRole("button", { name: "Add inactive model" }));
+
+		await screen.findByText("Tool choice not tested");
+		screen.getByText(
+			"The provider did not accept the key. The model is saved and stays not tested.",
+		);
+		const added = await screen.findByRole("row", { name: /Added model/u });
+		within(added).getByText("Not tested");
+		const tested = screen.getByRole("row", { name: /Tested model/u });
+		expect(within(tested).queryByText("Not tested")).toBeNull();
+	} finally {
+		toast.dismiss();
+	}
+});

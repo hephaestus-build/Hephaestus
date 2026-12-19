@@ -13,7 +13,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import de.tum.cit.aet.hephaestus.core.settings.spi.PublicUsagePolicy;
+import de.tum.cit.aet.hephaestus.core.instance.PublicUsageLink;
 import de.tum.cit.aet.hephaestus.testconfig.ApiWebTestClient;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
 import jakarta.servlet.Filter;
@@ -57,7 +57,7 @@ class WebAppIntegrationTest extends RealAuthIntegrationTest {
     private JdbcTemplate jdbc;
 
     @Autowired
-    private PublicUsagePolicy publicUsage;
+    private PublicUsageLink publicUsage;
 
     /** Runs the background read of the switch, as the scheduler does on a server; tests run no scheduler. */
     private void readTheSwitchInTheBackground() {

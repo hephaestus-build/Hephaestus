@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.TimeoutException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -54,8 +55,9 @@ class LlmModelCapabilityProbeTest extends BaseUnitTest {
         };
         answers.add(new LlmModelProbeGateway.Answer(200, answer));
 
-        assertThat(probe.probe(MODEL, target(protocol), "review-alias").forcedToolChoice())
-                .isTrue();
+        var result = probe.probe(MODEL, target(protocol), "review-alias");
+        assertThat(result.forcedToolChoice()).isTrue();
+        assertThat(result.error()).isNull();
         assertThat(requests).hasSize(2);
         assertThat(requests.get(1).path("model").asString()).isEqualTo("review-alias");
         String limit = switch (protocol) {
@@ -71,18 +73,18 @@ class LlmModelCapabilityProbeTest extends BaseUnitTest {
         var probe = enabledProbe();
         answers.add(new LlmModelProbeGateway.Answer(200, "{}"));
         answers.add(new LlmModelProbeGateway.Answer(400, "{}"));
-        assertThat(probe.probe(MODEL, target(LlmApiProtocol.ANTHROPIC_MESSAGES), "alias")
-                        .forcedToolChoice())
-                .isFalse();
+        var result = probe.probe(MODEL, target(LlmApiProtocol.ANTHROPIC_MESSAGES), "alias");
+        assertThat(result.forcedToolChoice()).isFalse();
+        assertThat(result.error()).isNull();
     }
 
     @Test
-    void shouldLeaveCapabilityUnknownWhenTheCredentialFails() {
+    void shouldLeaveCapabilityUnknownAndNameAnAuthErrorWhenTheCredentialFails() {
         var probe = enabledProbe();
-        answers.add(new LlmModelProbeGateway.Answer(401, "{}"));
-        assertThat(probe.probe(MODEL, target(LlmApiProtocol.ANTHROPIC_MESSAGES), "alias")
-                        .forcedToolChoice())
-                .isNull();
+        answers.add(new LlmModelProbeGateway.Answer(401, "{\"error\":\"bad key sk-secret\"}"));
+        var result = probe.probe(MODEL, target(LlmApiProtocol.ANTHROPIC_MESSAGES), "alias");
+        assertThat(result.forcedToolChoice()).isNull();
+        assertThat(result.error()).isEqualTo(ToolChoiceTestError.AUTH);
         assertThat(requests).hasSize(1);
     }
 
@@ -91,22 +93,57 @@ class LlmModelCapabilityProbeTest extends BaseUnitTest {
         var probe = enabledProbe();
         answers.add(new LlmModelProbeGateway.Answer(200, "{}"));
         answers.add(new LlmModelProbeGateway.Answer(503, "{}"));
-        assertThat(probe.probe(MODEL, target(LlmApiProtocol.OPENAI_RESPONSES), "alias")
-                        .forcedToolChoice())
-                .isNull();
+        var failed = probe.probe(MODEL, target(LlmApiProtocol.OPENAI_RESPONSES), "alias");
+        assertThat(failed.forcedToolChoice()).isNull();
+        assertThat(failed.error()).isEqualTo(ToolChoiceTestError.PROVIDER_ERROR);
         answers.add(new LlmModelProbeGateway.Answer(200, "{}"));
         answers.add(new LlmModelProbeGateway.Answer(200, "{}"));
-        assertThat(probe.probe(MODEL, target(LlmApiProtocol.OPENAI_RESPONSES), "alias")
-                        .forcedToolChoice())
-                .isNull();
+        var ignored = probe.probe(MODEL, target(LlmApiProtocol.OPENAI_RESPONSES), "alias");
+        assertThat(ignored.forcedToolChoice()).isNull();
+        assertThat(ignored.error()).isEqualTo(ToolChoiceTestError.NO_CALL);
+    }
+
+    @Test
+    void shouldNameATimeoutWhenTheProviderStallsOrTheCallTimesOut() {
+        var probe = enabledProbe();
+        answers.add(new LlmModelProbeGateway.Answer(504, "{}"));
+        assertThat(probe.probe(MODEL, target(LlmApiProtocol.OPENAI_COMPLETIONS), "alias")
+                        .error())
+                .isEqualTo(ToolChoiceTestError.TIMEOUT);
+
+        var gateway = mock(LlmModelProbeGateway.class);
+        when(gateway.call(any(), any(), any(), any()))
+                .thenThrow(new IllegalStateException("blocked", new TimeoutException("no answer")));
+        var beans = new StaticListableBeanFactory();
+        beans.addBean("gateway", gateway);
+        var timingOut = new LlmModelCapabilityProbe(beans.getBeanProvider(LlmModelProbeGateway.class), mapper);
+        var result = timingOut.probe(MODEL, target(LlmApiProtocol.OPENAI_COMPLETIONS), "alias");
+        assertThat(result.forcedToolChoice()).isNull();
+        assertThat(result.error()).isEqualTo(ToolChoiceTestError.TIMEOUT);
+    }
+
+    @Test
+    void shouldNotRecordUnsupportedWhenTheProxyRefusesTheForcedCall() {
+        var probe = enabledProbe();
+        answers.add(new LlmModelProbeGateway.Answer(200, "{}"));
+        answers.add(new LlmModelProbeGateway.Answer(429, "budget reached", "BUDGET"));
+        var result = probe.probe(MODEL, target(LlmApiProtocol.OPENAI_COMPLETIONS), "alias");
+        assertThat(result.forcedToolChoice()).isNull();
+        assertThat(result.error()).isEqualTo(ToolChoiceTestError.BUDGET);
+
+        answers.add(new LlmModelProbeGateway.Answer(400, "bad request", "NOT_STREAMED"));
+        var refused = probe.probe(MODEL, target(LlmApiProtocol.OPENAI_COMPLETIONS), "alias");
+        assertThat(refused.forcedToolChoice()).isNull();
+        assertThat(refused.error()).isEqualTo(ToolChoiceTestError.PROBE_UNAVAILABLE);
     }
 
     @Test
     void shouldLeaveCapabilityUnknownWhenTheAgentRuntimeIsOff() {
         var beans = new StaticListableBeanFactory();
         var disabled = new LlmModelCapabilityProbe(beans.getBeanProvider(LlmModelProbeGateway.class), mapper);
-        assertThat(disabled.probe(MODEL, target(LlmApiProtocol.OPENAI_COMPLETIONS), "alias")
-                        .forcedToolChoice())
-                .isNull();
+        var result = disabled.probe(MODEL, target(LlmApiProtocol.OPENAI_COMPLETIONS), "alias");
+        assertThat(result.forcedToolChoice()).isNull();
+        assertThat(result.error()).isEqualTo(ToolChoiceTestError.PROBE_UNAVAILABLE);
+        assertThat(disabled.refusal(MODEL)).isEqualTo("AGENT_RUNTIME_OFF");
     }
 }

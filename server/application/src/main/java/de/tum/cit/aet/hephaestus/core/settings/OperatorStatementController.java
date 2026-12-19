@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.core.settings;
 
+import de.tum.cit.aet.hephaestus.core.instance.OperatorStatementDTO;
+import de.tum.cit.aet.hephaestus.core.instance.OperatorStatementQuery;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.core.settings.spi.OperatorStatementDTO;
-import de.tum.cit.aet.hephaestus.core.settings.spi.OperatorStatementQuery;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;

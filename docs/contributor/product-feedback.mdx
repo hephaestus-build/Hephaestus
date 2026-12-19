@@ -19,17 +19,22 @@ The `productfeedback` module owns the lifecycle and trust decisions.
 It owns input stripping, redaction, the prompt, output validation, routing, rendering, and the durable filing state.
 
 The `agent` module supplies the `DRAFT_REPORT` run kind in `agent.productfeedback`.
-The run kind and the LLM proxy use the `productfeedback.drafting` API.
-The dependency is `agent` → `productfeedback`. Product feedback never imports agent internals.
+The `agent` module defines `ProductFeedbackDrafts` for the run and `ProductFeedbackDraftCalls` for the LLM proxy.
+The report service implements both interfaces. It owns the draft and decides whether to file the report.
 
 ```mermaid
 flowchart LR
     accTitle: Product feedback module and role boundaries
     accDescr: A report sandbox reads the draft context from the gateway and calls the LLM proxy. The server routes and files through the GitHub adapter.
-    A[Report sandbox] --> D[Gateway and productfeedback.drafting]
+    A[Report sandbox] --> D[Gateway]
     A --> L[LLM proxy]
-    D --> DB[(Product feedback state)]
-    S[productfeedback on server] --> DB
+    D --> B[Draft report run]
+    B --> R[ProductFeedbackDrafts]
+    B --> C[ProductFeedbackDraftCalls]
+    L --> C
+    S[Report service] -. implements .-> R
+    S -. implements .-> C
+    S --> DB[(Product feedback state)]
     S --> P[integration.scm.spi.ProductFeedbackIssues]
     G[GitHub adapter on server] -. implements .-> P
     G --> GH[GitHub]
@@ -39,12 +44,15 @@ The drafting API and the other product feedback services load on every server. T
 The server refreshes issue snapshots, files issues, polls follow-up, processes `/publish`, transfers issues, and performs external cleanup.
 Each draft attempt runs in a sandbox and calls the model through the LLM proxy.
 
-The `productfeedback.drafting` contract has these operations:
+The proxy uses `ProductFeedbackDraftCalls` to check the draft and record usage.
 
 - `waiting(feedbackId, generation)` returns the `DraftCall` while the report waits for that generation: the opaque `llmModelId`, the two messages, and the token cap.
 - `waits(feedbackId, generation)` tells the proxy whether the report still waits for that generation.
-- `claimed` applies the filing lifecycle event while the sandbox holds the run.
 - `count(feedbackId, inputTokens, outputTokens)` adds the tokens of one measured call to the report.
+
+The run uses `ProductFeedbackDrafts` to report its progress.
+
+- `claimed` applies the filing lifecycle event while the sandbox holds the run.
 - `ended` moves the report on when the run ends.
 
 Each write checks the generation before it changes the row.
