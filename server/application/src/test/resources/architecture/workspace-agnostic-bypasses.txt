@@ -680,6 +680,7 @@ de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository
 de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository.findByIdForUpdate(java.lang.Long)
 de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository.findByWorkspaceSlugForUpdate(java.lang.String)
 de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository.lockForMembershipChangeOf(java.util.Collection)
+de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository.lockTeamWorkspacesForShareOf(long)
 de.tum.cit.aet.hephaestus.workspaces.WorkspaceService
 de.tum.cit.aet.hephaestus.workspaces.WorkspaceSlugHistoryRepository
 de.tum.cit.aet.hephaestus.workspaces.WorkspaceSlugReservationRepository

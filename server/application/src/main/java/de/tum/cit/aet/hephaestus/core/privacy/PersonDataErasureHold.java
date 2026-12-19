@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.core.privacy;
 
+import de.tum.cit.aet.hephaestus.core.privacy.spi.AdministratorWorkspaceHold;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonScope;
@@ -20,6 +21,7 @@ class PersonDataErasureHold {
     private final IdentityRestrictionService suppression;
     private final PersonDataWriteFence writes;
     private final PersonDataCopyFence copies;
+    private final AdministratorWorkspaceHold administratorWorkspaces;
 
     void acquire(PersonScope person) {
         if (PrivacyJournalReply.isBound()) {
@@ -38,6 +40,11 @@ class PersonDataErasureHold {
     void suppress(
             PersonScope person, UUID requestId, boolean externalCopiesRemoved, boolean externalCopiesUnconfirmed) {
         suppression.suppress(person, requestId, externalCopiesRemoved, externalCopiesUnconfirmed);
+    }
+
+    /** Before a step locks the administrator's account ({@link AdministratorWorkspaceHold}). */
+    void holdWorkspacesOfAdministrator(long administratorAccountId) {
+        administratorWorkspaces.holdWorkspacesOf(administratorAccountId);
     }
 
     PersonDataCopyFence.Lease erase() {

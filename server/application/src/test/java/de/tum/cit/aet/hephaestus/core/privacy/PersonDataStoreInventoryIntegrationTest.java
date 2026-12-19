@@ -324,7 +324,8 @@ class PersonDataStoreInventoryIntegrationTest extends BaseIntegrationTest {
                 new PersonDataErasureHold(
                         suppression,
                         fence,
-                        new PostgresPersonDataCopyFence(Objects.requireNonNull(jdbc.getDataSource()), jdbc)),
+                        new PostgresPersonDataCopyFence(Objects.requireNonNull(jdbc.getDataSource()), jdbc),
+                        mock(AdministratorWorkspaceHold.class)),
                 accountDeletion,
                 transactions,
                 mapper,
@@ -332,8 +333,7 @@ class PersonDataStoreInventoryIntegrationTest extends BaseIntegrationTest {
                 meters,
                 mock(PrivacyJournal.class),
                 shipping,
-                replyDeletions,
-                mock(AdministratorWorkspaceHold.class));
+                replyDeletions);
     }
 
     private @Nullable String profileName() {

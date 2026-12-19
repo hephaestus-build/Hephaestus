@@ -58,7 +58,10 @@ class PersonDataServiceTest extends BaseUnitTest {
                 registry,
                 requests,
                 new PersonDataErasureHold(
-                        suppression, mock(PersonDataWriteFence.class), mock(PersonDataCopyFence.class)),
+                        suppression,
+                        mock(PersonDataWriteFence.class),
+                        mock(PersonDataCopyFence.class),
+                        mock(AdministratorWorkspaceHold.class)),
                 mock(AccountDeletion.class),
                 mock(PlatformTransactionManager.class),
                 mapper,
@@ -66,8 +69,7 @@ class PersonDataServiceTest extends BaseUnitTest {
                 new SimpleMeterRegistry(),
                 mock(PrivacyJournal.class),
                 mock(PrivacyJournalShipping.class),
-                mock(PersonDataReplyDeletions.class),
-                mock(AdministratorWorkspaceHold.class));
+                mock(PersonDataReplyDeletions.class));
     }
 
     @Test

@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.core.privacy;
 import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.core.exception.JournalPendingException;
 import de.tum.cit.aet.hephaestus.core.metrics.CoreMetrics;
-import de.tum.cit.aet.hephaestus.core.privacy.spi.AdministratorWorkspaceHold;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.ExternalRemovals;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.HoldsWorkspaceRows;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataContributor;
@@ -76,7 +75,6 @@ public class PersonDataService implements AccountErasure {
     private final PrivacyJournal journal;
     private final PrivacyJournalShipping shipping;
     private final PersonDataReplyDeletions replies;
-    private final AdministratorWorkspaceHold administratorWorkspaces;
 
     @PostConstruct
     void registerFailureCounter() {
@@ -614,7 +612,7 @@ public class PersonDataService implements AccountErasure {
                         .addKeyValue("person_data.request.id", id);
                 if (store == null)
                     deferred.log("Person data erasure left for a later pass: another transaction holds a row that the"
-                            + " pass itself needs, such as the request or its accounts");
+                            + " pass itself needs: the request, its accounts or a workspace of the administrator");
                 else
                     deferred.addKeyValue("person_data.store", store)
                             .log("Person data erasure left for a later pass: another transaction holds a lock that the"
@@ -784,7 +782,7 @@ public class PersonDataService implements AccountErasure {
                                 + " AND administrator_account_id IS NOT NULL",
                         (rs, row) -> rs.getLong(1),
                         id)
-                .forEach(administratorWorkspaces::holdWorkspacesOf);
+                .forEach(hold::holdWorkspacesOfAdministrator);
     }
 
     private @Nullable PersonDataRequest lockAdmittedErasure(UUID id) {

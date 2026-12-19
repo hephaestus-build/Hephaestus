@@ -3087,7 +3087,8 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                                 beans.getBean(PersonDataCopyFence.class),
                                 journal),
                         beans.getBean(PersonDataWriteFence.class),
-                        beans.getBean(PersonDataCopyFence.class)),
+                        beans.getBean(PersonDataCopyFence.class),
+                        beans.getBean(AdministratorWorkspaceHold.class)),
                 beans.getBean(AccountDeletion.class),
                 beans.getBean(PlatformTransactionManager.class),
                 mapper,
@@ -3095,8 +3096,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                 beans.getBean(MeterRegistry.class),
                 journal,
                 shipping,
-                replyDeletions,
-                beans.getBean(AdministratorWorkspaceHold.class));
+                replyDeletions);
         var initialized = beans.getAutowireCapableBeanFactory()
                 .initializeBean(unadvised, "recoveryService" + System.identityHashCode(unadvised));
         return PersonDataService.class.cast(initialized);

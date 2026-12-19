@@ -450,8 +450,7 @@ class ConversationSandboxErasureIntegrationTest extends AbstractWorkspaceIntegra
                 beans.getBean(MeterRegistry.class),
                 beans.getBean(PrivacyJournal.class),
                 beans.getBean(PrivacyJournalShipping.class),
-                replyDeletions,
-                beans.getBean(AdministratorWorkspaceHold.class));
+                replyDeletions);
     }
 
     private ConversationPersonDataCatalog conversationCatalog(ConversationSandboxCopies copies) {
@@ -484,7 +483,8 @@ class ConversationSandboxErasureIntegrationTest extends AbstractWorkspaceIntegra
                 new PersonDataErasureHold(
                         beans.getBean(IdentityRestrictionService.class),
                         beans.getBean(PersonDataWriteFence.class),
-                        beans.getBean(PersonDataCopyFence.class)),
+                        beans.getBean(PersonDataCopyFence.class),
+                        beans.getBean(AdministratorWorkspaceHold.class)),
                 beans.getBean(AccountDeletion.class),
                 beans.getBean(PlatformTransactionManager.class),
                 mapper,
@@ -492,8 +492,7 @@ class ConversationSandboxErasureIntegrationTest extends AbstractWorkspaceIntegra
                 beans.getBean(MeterRegistry.class),
                 mock(PrivacyJournal.class),
                 mock(PrivacyJournalShipping.class),
-                replyDeletions,
-                beans.getBean(AdministratorWorkspaceHold.class));
+                replyDeletions);
     }
 
     @PersonDataStores(ConversationEntryRepository.COPIES_PERSON_DATA_STORE)

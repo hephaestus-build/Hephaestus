@@ -718,7 +718,7 @@ class ConversationTurnPersonErasureIntegrationTest extends BaseIntegrationTest {
                 new PersonDataScopeResolver(resolver, List.of(), new OwnerScope(jdbc)),
                 new PersonDataRegistry(List.of(new ErasureSteps(List.of(source, toolResults)))),
                 requests,
-                new PersonDataErasureHold(suppression, writeFence, copyFence),
+                new PersonDataErasureHold(suppression, writeFence, copyFence, mock(AdministratorWorkspaceHold.class)),
                 accountDeletion,
                 transactions,
                 mapper,
@@ -726,8 +726,7 @@ class ConversationTurnPersonErasureIntegrationTest extends BaseIntegrationTest {
                 meters,
                 mock(PrivacyJournal.class),
                 mock(PrivacyJournalShipping.class),
-                replyDeletions,
-                mock(AdministratorWorkspaceHold.class));
+                replyDeletions);
     }
 
     /** The account linked to the user's provider identity, so an erasure by that identity resolves it. */

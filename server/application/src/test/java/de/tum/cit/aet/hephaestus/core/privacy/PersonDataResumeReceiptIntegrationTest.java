@@ -306,7 +306,8 @@ class PersonDataResumeReceiptIntegrationTest extends BaseIntegrationTest {
                 new PersonDataErasureHold(
                         suppression,
                         fence,
-                        new PostgresPersonDataCopyFence(Objects.requireNonNull(jdbc.getDataSource()), jdbc)),
+                        new PostgresPersonDataCopyFence(Objects.requireNonNull(jdbc.getDataSource()), jdbc),
+                        mock(AdministratorWorkspaceHold.class)),
                 accountDeletion,
                 transactions,
                 mapper,
@@ -314,8 +315,7 @@ class PersonDataResumeReceiptIntegrationTest extends BaseIntegrationTest {
                 new SimpleMeterRegistry(),
                 mock(PrivacyJournal.class),
                 mock(PrivacyJournalShipping.class),
-                replyDeletions,
-                mock(AdministratorWorkspaceHold.class));
+                replyDeletions);
     }
 
     @PersonDataStores({"first_step", "grown_step", "slack_thread", "last_step"})
