@@ -136,6 +136,8 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
 
     @BeforeEach
     void setUp() {
+        // Filing and follow-up scan the whole instance. These tests reuse the same issue IDs.
+        jdbc.update("DELETE FROM product_feedback");
         ProductFeedbackDestination destination = destination();
         previousPublic = destination.getPublicRepository();
         previousPrivate = destination.getPrivateRepository();
@@ -319,8 +321,6 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void shouldRecoverAnExpiredLookupAndIgnoreItsLateAnswer(boolean whileFiling) throws Exception {
-        // The poll claims the oldest report across the instance; this test needs to own the due queue.
-        jdbc.update("DELETE FROM product_feedback");
         UUID id = whileFiling ? privateReportDue() : report();
         dueForLookup(id, whileFiling);
         Object service = AopTestUtils.getUltimateTargetObject(whileFiling ? filing : routing);
@@ -1813,7 +1813,6 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
     /** Real services, a seeded GitHub that refuses and loses answers, and the promises {@code FilingLifecycle} makes. */
     @Test
     void shouldKeepEveryPromiseThroughRandomEventSequences() {
-        jdbc.update("DELETE FROM product_feedback");
         var random = new Random(20261107L);
         var written = new ArrayList<ProductFeedbackIssues.Repository>();
         var found = new ArrayList<ProductFeedbackIssues.Issue>();

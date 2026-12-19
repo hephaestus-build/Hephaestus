@@ -156,7 +156,7 @@ They can resolve and reopen a report that waits for an admin. This does not repl
 4. Check that one issue exists in the intended repository.
 
 Automatic retries use backoff, with up to five attempts before manual action.
-[Silent mode](./instance-admin#silent-mode) spends no attempt. See [Troubleshooting](#troubleshooting).
+While [silent mode](./instance-admin#silent-mode) holds a report, no filing attempt counts toward this limit. See [Troubleshooting](#troubleshooting).
 After an uncertain GitHub response, the next attempt first looks for the issue by its marker. It writes again only when that issue is not there.
 Do not create another report or clear its state to bypass that check.
 
