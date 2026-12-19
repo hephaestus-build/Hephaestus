@@ -1685,10 +1685,10 @@ jobs:
       packages: read
     steps:
       # The tree that the images were built from: on a pull request, the merge commit `github.sha`.
-      # The head commit only tags its images.
+      # The evidence names the head commit and reads its source with git. It is a parent of the merge commit.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 1
+          fetch-depth: 2
           persist-credentials: false
 
       # Frozen, unlike tag-images: the plan of the installer's platform subjects reads their YAML pins, and this job holds

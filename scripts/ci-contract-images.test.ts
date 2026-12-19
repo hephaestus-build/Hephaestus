@@ -440,6 +440,9 @@ void describe("ci-contract: images", () => {
 				`${consumer} checks out github.sha`,
 			);
 		}
+		// The source evidence reads `COMMIT` with git. On a pull request that is a parent of the checked-out
+		// merge commit, which a clone of depth 1 does not contain.
+		assert.match(preflight, /\n {10}fetch-depth: 2\n/u);
 		const upgrade = await readFile(".github/workflows/chart-upgrade.yml", "utf8");
 		assert.equal(checkoutRef(upgrade, ["jobs", "upgrade"]), `\${{ env.CHECKOUT }}`);
 		// A pull request checks out its merge commit. Every other caller passes the commit that its images
