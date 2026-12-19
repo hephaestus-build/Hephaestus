@@ -50,7 +50,8 @@ class GitLabGroupAccountTypeMigrationTest {
                   (979811,979801,now()),(979812,979802,now()),(979813,979803,now());
                 """);
 
-        // A stopped process can commit the correction before Liquibase records it, so the second run must change nothing.
+        // A stopped process can commit the correction before Liquibase records it, so the second run must change
+        // nothing.
         for (int run = 1; run <= 2; run++) {
             try (var liquibase = liquibase(owner)) {
                 PracticeMigrationFixture.upgradeOnly(liquibase, context, CHANGELOG);
@@ -60,8 +61,7 @@ class GitLabGroupAccountTypeMigrationTest {
                             .hasMessageContaining("restore the verified pre-upgrade database backup");
             }
             if (run == 1)
-                PracticeMigrationFixture.execute(
-                        owner, "DELETE FROM databasechangelog WHERE id = '1797710400000-1'");
+                PracticeMigrationFixture.execute(owner, "DELETE FROM databasechangelog WHERE id = '1797710400000-1'");
         }
     }
 

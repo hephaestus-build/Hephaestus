@@ -261,24 +261,23 @@ class PatWorkspaceServiceTest extends BaseUnitTest {
         when(gitLabVerifier.resolveAccountId("glpat-test", GITLAB, "my-group")).thenReturn(42L);
         when(gitLabWorkspaceInstance.require(GITLAB)).thenReturn(GITLAB);
         when(transactionManager.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
+        signedInWithLink("GITLAB", GITLAB);
         Workspace workspace = TestEntities.workspace(13L, "gitlab-group");
-        when(workspaceCreation.create(any(), any())).thenReturn(new Created(13L, workspace));
+        when(workspaceCreation.create(any(), anyLong())).thenReturn(new Created(13L, workspace));
 
-        service.createWorkspace(
-                new CreateWorkspaceRequestDTO(
-                        "gitlab-group",
-                        "gitlab-group",
-                        "my-group",
-                        AccountType.USER,
-                        IntegrationKind.GITLAB,
-                        "glpat-test",
-                        GITLAB,
-                        null,
-                        null),
-                3L);
+        service.createWorkspace(new CreateWorkspaceRequestDTO(
+                "gitlab-group",
+                "gitlab-group",
+                "my-group",
+                AccountType.USER,
+                IntegrationKind.GITLAB,
+                "glpat-test",
+                GITLAB,
+                null,
+                null));
 
         ArgumentCaptor<NewWorkspace> created = ArgumentCaptor.forClass(NewWorkspace.class);
-        verify(workspaceCreation).create(created.capture(), any(LongSupplier.class));
+        verify(workspaceCreation).create(created.capture(), eq(3L));
         assertThat(created.getValue().accountType()).isEqualTo(AccountType.ORG);
     }
 
@@ -287,24 +286,15 @@ class PatWorkspaceServiceTest extends BaseUnitTest {
     @EnumSource(AccountType.class)
     void shouldStoreTheRequestedTypeOfAGitHubWorkspace(AccountType type) {
         when(transactionManager.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
+        signedInWithLink("GITHUB", "https://github.com");
         Workspace workspace = TestEntities.workspace(14L, "github-type");
-        when(workspaceCreation.create(any(), any())).thenReturn(new Created(14L, workspace));
+        when(workspaceCreation.create(any(), anyLong())).thenReturn(new Created(14L, workspace));
 
-        service.createWorkspace(
-                new CreateWorkspaceRequestDTO(
-                        "github-type",
-                        "github-type",
-                        "octocat",
-                        type,
-                        IntegrationKind.GITHUB,
-                        "ghp-test",
-                        null,
-                        null,
-                        null),
-                3L);
+        service.createWorkspace(new CreateWorkspaceRequestDTO(
+                "github-type", "github-type", "octocat", type, IntegrationKind.GITHUB, "ghp-test", null, null, null));
 
         ArgumentCaptor<NewWorkspace> created = ArgumentCaptor.forClass(NewWorkspace.class);
-        verify(workspaceCreation).create(created.capture(), any(LongSupplier.class));
+        verify(workspaceCreation).create(created.capture(), eq(3L));
         assertThat(created.getValue().accountType()).isEqualTo(type);
     }
 

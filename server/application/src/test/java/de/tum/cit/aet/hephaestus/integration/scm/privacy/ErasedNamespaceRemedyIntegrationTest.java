@@ -191,8 +191,8 @@ class ErasedNamespaceRemedyIntegrationTest extends AbstractWorkspaceIntegrationT
 
         Long erased = transactions.execute(status -> {
             namespaces.erasePending(pending.workspace());
-            return namespaces.eraseSelected(new TreeMap<>(Map.of(
-                    selected.workspace(), List.of(selected.named()), live.workspace(), List.of(live.named()))));
+            return namespaces.eraseSelected(new TreeMap<>(
+                    Map.of(selected.workspace(), List.of(selected.named()), live.workspace(), List.of(live.named()))));
         });
 
         assertThat(erased).isZero();
