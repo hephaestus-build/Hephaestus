@@ -142,6 +142,25 @@ void test("includes stories added to or removed from the index", () => {
 	);
 });
 
+void test("pairs a story that moved to its area with the same export in the base", () => {
+	const base = build([
+		story("components-auth-page--default", "./src/components/auth/Page.stories.tsx"),
+		story("components-auth-page--gone", "./src/components/auth/Page.stories.tsx"),
+	]);
+	const head = build([
+		story("areas-accounts-auth-page--default", "./src/areas/accounts/auth/Page.stories.tsx"),
+	]);
+	assert.deepEqual(
+		selectStories(base, head, ["webapp/src/areas/accounts/auth/Page.stories.tsx"]).stories.map(
+			({ id, baseId, presence }) => [id, baseId, presence],
+		),
+		[
+			["areas-accounts-auth-page--default", "components-auth-page--default", "paired"],
+			["components-auth-page--gone", undefined, "removed"],
+		],
+	);
+});
+
 void test("names each global input and selects the entire catalog up to the cap", () => {
 	const catalog = build(
 		Array.from({ length: 151 }, (_, index) =>

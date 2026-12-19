@@ -85,10 +85,15 @@ export function baseSource(file: string, cwd: string): string | undefined {
 	return exists === "" ? undefined : execFileSync("git", ["show", `${revision}:${file}`], options);
 }
 
-/** The first PR establishes a baseline. Later PRs may only remove identities from it. */
-export function checkDebtRatchet(actual: readonly string[], file: string, cwd: string): void {
+/** The first PR establishes a baseline. Later PRs may only remove identities from it. `rewrite` reads the base's list as a move leaves it. */
+export function checkDebtRatchet(
+	actual: readonly string[],
+	file: string,
+	cwd: string,
+	rewrite = (source: string) => source,
+): void {
 	const base = baseSource(file, cwd);
-	const previous = base === undefined ? undefined : baselineIds(base, file);
+	const previous = base === undefined ? undefined : baselineIds(rewrite(base), file);
 	const baseline = baselineIds(readFileSync(`${cwd}/${file}`, "utf8"), file);
 	const problems = ratchetProblems(actual, baseline, previous);
 	if (problems.length > 0) {
