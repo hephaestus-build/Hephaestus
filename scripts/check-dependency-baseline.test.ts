@@ -275,6 +275,8 @@ await test("the gate fails on a lockfile added after it passed", async () => {
 	};
 	try {
 		execFileSync("git", ["init", "--quiet"], { cwd: root, env });
+		// Git for Windows follows junctions. Keep lockfiles from the linked trees out of this checkout.
+		write(".gitignore", "/node_modules\n/scripts\n");
 		for (const entry of ["node_modules", "scripts"]) {
 			symlinkSync(
 				path.resolve(import.meta.dirname, "..", entry),
