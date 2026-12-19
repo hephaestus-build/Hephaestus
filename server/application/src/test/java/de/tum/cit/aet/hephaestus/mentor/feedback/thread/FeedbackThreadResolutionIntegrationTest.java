@@ -59,6 +59,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRuntimeSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
 import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
+import de.tum.cit.aet.hephaestus.testconfig.ReviewHistoryStartRows;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
@@ -250,6 +251,21 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
         assertThat(run(reopening)).containsInstanceOf(ActionResult.Done.class);
         assertThat(provider.threads).containsEntry(thread, false);
         assertThat(provider.changes).containsExactly(thread, thread);
+    }
+
+    /** The start limits what a review reads, not which note it closes. */
+    @Test
+    void shouldResolveAThreadOfAReviewFromBeforeTheHistoryStart() {
+        var first = sealed("v1", 30, ResultOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
+        String thread = note(first, problems(first));
+        ReviewHistoryStartRows.set(jdbc, Instant.now());
+
+        sealed("v2", 20, ResultOutcome.MET, c -> withProblems(c, List.of()), cited -> CapturedTextProbe.Presence.GONE);
+
+        var resolving = resolution(thread);
+        assertThat(resolving.isResolved()).isTrue();
+        assertThat(run(resolving)).containsInstanceOf(ActionResult.Done.class);
+        assertThat(provider.threads).containsEntry(thread, true);
     }
 
     @Test

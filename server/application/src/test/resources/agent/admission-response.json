@@ -121,7 +121,7 @@
 						"outcome": "NOT_MET"
 					}
 				],
-				"bodyRole": "CONVERSATION_WORDS",
+				"bodyRole": "CONVERSATION_NOTES",
 				"body": "Hephaestus said the catch drops the error."
 			},
 			{

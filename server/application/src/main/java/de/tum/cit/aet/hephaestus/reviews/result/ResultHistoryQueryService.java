@@ -16,12 +16,15 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ResultHistoryQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentQuery;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewContextResults;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewHistoryStart;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -37,7 +40,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-public class ResultHistoryQueryService implements ResultHistoryQuery {
+public class ResultHistoryQueryService implements ResultHistoryQuery, ReviewContextResults {
     private final ResultRepository results;
     private final ProblemRepository problems;
     private final ResultMarkRepository marks;
@@ -49,6 +52,7 @@ public class ResultHistoryQueryService implements ResultHistoryQuery {
     private final ResultHistoryRepository historyRows;
     private final ReviewAssignmentQuery assignments;
     private final AccountMembershipQuery memberships;
+    private final ReviewHistoryStart historyStart;
 
     @Override
     @Transactional(readOnly = true)
@@ -141,16 +145,43 @@ public class ResultHistoryQueryService implements ResultHistoryQuery {
         limit(limit);
         var assignment = assignments.find(workspaceId, id);
         if (assignment.isEmpty()) return List.of();
-        return history(
+        var rows = historyRows.forAssignment(
                 workspaceId,
-                historyRows.forAssignment(
-                        workspaceId,
-                        id.reviewId(),
-                        id.itemId(),
-                        id.practiceId(),
-                        assignment.orElseThrow().developerId(),
-                        PageRequest.of(0, limit)),
-                SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW);
+                id.reviewId(),
+                id.itemId(),
+                id.practiceId(),
+                assignment.orElseThrow().developerId(),
+                PageRequest.of(0, limit));
+        return history(
+                workspaceId, context(workspaceId, id.reviewId(), rows), SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Set<UUID> reviewsReadAsContext(long workspaceId, UUID readerId, Collection<UUID> reviewIds) {
+        return contextReviews(workspaceId, readerId, reviewIds);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<Result> readAsContext(long workspaceId, UUID readerId, List<Result> results) {
+        return context(workspaceId, readerId, results);
+    }
+
+    private List<Result> context(long workspaceId, UUID readerId, List<Result> rows) {
+        var context = contextReviews(
+                workspaceId, readerId, rows.stream().map(Result::getReviewId).toList());
+        return rows.stream().filter(row -> context.contains(row.getReviewId())).toList();
+    }
+
+    private Set<UUID> contextReviews(long workspaceId, UUID readerId, Collection<UUID> reviewIds) {
+        var asked = Set.copyOf(reviewIds);
+        if (asked.isEmpty()) return asked;
+        var since = historyStart.reviewHistoryStart();
+        if (since.equals(Instant.EPOCH)) return asked;
+        var context = new HashSet<>(reviews.findIdsCreatedSince(workspaceId, asked, since));
+        if (asked.contains(readerId)) context.add(readerId);
+        return context;
     }
 
     private List<ResultHistoryEntry> history(long workspaceId, List<Result> rows, SourceUsePurpose purpose) {

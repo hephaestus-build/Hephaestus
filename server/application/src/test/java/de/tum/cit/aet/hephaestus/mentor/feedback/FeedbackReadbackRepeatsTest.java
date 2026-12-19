@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultHistoryQuery;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import java.time.Instant;
@@ -66,8 +67,9 @@ class FeedbackReadbackRepeatsTest {
     private final FeedbackVisibilityService visibility = mock(FeedbackVisibilityService.class);
     private final ReviewRepository reviews = mock(ReviewRepository.class);
     private final FeedbackPublicHistory history = mock(FeedbackPublicHistory.class);
+    private final ResultHistoryQuery resultHistory = mock(ResultHistoryQuery.class);
     private final FeedbackReadbackRepeats repeats = new FeedbackReadbackRepeats(
-            feedback, copies, basis, visibility, reviews, mock(ResultRepository.class), history, MAPPER);
+            feedback, copies, basis, visibility, reviews, mock(ResultRepository.class), history, MAPPER, resultHistory);
 
     @Test
     void shouldFlagEachNoteOfThisPieceWhenANoteOfAnotherReviewPostedLaterCitesTheSameProblem() {
@@ -371,6 +373,8 @@ class FeedbackReadbackRepeatsTest {
                     .thenReturn(mine);
             when(copies.findByWorkspaceIdAndFeedbackIdInOrderByPositionAsc(eq(WORKSPACE), anyCollection()))
                     .thenAnswer(invocation -> others);
+            when(resultHistory.reviewsReadAsContext(eq(WORKSPACE), eq(THIS_REVIEW), anyCollection()))
+                    .thenReturn(Set.of(OTHER_REVIEW));
             when(feedback.findDeliveredOnWorkOfOtherReviews(WORKSPACE, ITEM, THIS_REVIEW))
                     .thenReturn(otherPieces.stream()
                             .map(piece -> new FeedbackRepository.OnWorkPiece(piece, OTHER_REVIEW))

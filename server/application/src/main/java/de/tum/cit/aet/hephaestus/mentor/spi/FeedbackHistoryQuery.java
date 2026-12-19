@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.spi;
 
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewHistoryStart;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
@@ -18,8 +19,8 @@ public interface FeedbackHistoryQuery {
     /**
      * The developer's delivered feedback on the work of one item, from reviews other than {@code excludedReviewId},
      * newest first: the public history that the review on the work reads. The query selects only those rows, so no
-     * private row of the developer is read or counts toward the limit (ADR 0121 decision 4). Empty when the developer
-     * is not an active, visible member.
+     * private row of the developer is read or counts toward the limit (ADR 0121 decision 4). Feedback of a review from
+     * before {@link ReviewHistoryStart} is left out. Empty when the developer is not an active, visible member.
      */
     List<FeedbackHistoryEntry> deliveredOnWork(
             long workspaceId, long itemId, long developerAccountId, UUID excludedReviewId, int limit);
@@ -27,10 +28,17 @@ public interface FeedbackHistoryQuery {
     /**
      * Private feedback delivered to one developer, and conversation feedback still queued for them, on exactly the
      * {@code routes} given: a row is read only on its own destination and when it rests on that route's practice.
-     * Empty when the developer is not an active member, which is a read not made, not an empty history.
+     * Delivered conversation feedback has its prepared words, not those of the answer that showed it. Of another review
+     * than {@code readerId} from before {@link ReviewHistoryStart}, only queued feedback is read, without its words, so
+     * that a new piece can replace it. Empty when the developer is not an active member, which is a read not made, not
+     * an empty history.
      */
     Optional<PrivateFeedbackHistory> forPrivateComposition(
-            long workspaceId, long developerAccountId, Collection<PrivateFeedbackHistory.Route> routes, int limit);
+            long workspaceId,
+            UUID readerId,
+            long developerAccountId,
+            Collection<PrivateFeedbackHistory.Route> routes,
+            int limit);
 
     /** One piece of the developer's own feedback, as {@link #forDeveloper} reads it; empty when it is not theirs. */
     Optional<FeedbackHistoryEntry> find(long workspaceId, UUID feedbackId, long developerAccountId);

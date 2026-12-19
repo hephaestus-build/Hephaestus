@@ -13,8 +13,8 @@ import org.jspecify.annotations.Nullable;
 /**
  * The private feedback this developer received, and conversation feedback still queued for them, on each private
  * destination this composition may write for its practice. It is one bounded read, never the complete history:
- * {@code coverage} says what it leaves out. A body is present where its words may be copied. It records what was
- * said. {@code recordedClaimCurrentness} says separately whether the claim behind it still holds.
+ * {@code coverage} says what it leaves out. A body is present where its words may be copied. Delivered feedback was
+ * said, and {@code recordedClaimCurrentness} says separately whether the claim behind it still holds.
  */
 @JsonInclude(JsonInclude.Include.ALWAYS)
 public record PrivateFeedbackHistoryDTO(
@@ -24,10 +24,9 @@ public record PrivateFeedbackHistoryDTO(
         queued = List.copyOf(queued);
     }
 
-    /** What a body is: a practice-page card, the words Hephaestus said in conversation, or notes queued for Hephaestus. */
+    /** What a body is: a practice-page card, or the notes from which Hephaestus speaks or spoke in the conversation. */
     public enum BodyRole {
         PRACTICE_PAGE_CARD,
-        CONVERSATION_WORDS,
         CONVERSATION_NOTES
     }
 

@@ -95,12 +95,24 @@ public class FeedbackHistoryQueryService implements FeedbackHistoryQuery {
                 cb.equal(row.get("destination"), FeedbackDestination.ON_WORK),
                 cb.isNotNull(row.get("deliveredAt")),
                 cb.notEqual(row.get("reviewId"), excludedReviewId));
-        return read(workspaceId, selected, developerAccountId, limit, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY);
+        var entries =
+                read(workspaceId, selected, developerAccountId, limit, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY);
+        var context = history.reviewsReadAsContext(
+                workspaceId,
+                excludedReviewId,
+                entries.stream().map(FeedbackHistoryEntry::reviewId).toList());
+        return entries.stream()
+                .filter(entry -> context.contains(entry.reviewId()))
+                .toList();
     }
 
     @Override
     public Optional<PrivateFeedbackHistory> forPrivateComposition(
-            long workspaceId, long developerAccountId, Collection<PrivateFeedbackHistory.Route> routes, int limit) {
+            long workspaceId,
+            UUID readerId,
+            long developerAccountId,
+            Collection<PrivateFeedbackHistory.Route> routes,
+            int limit) {
         if (limit < 1) throw new InvalidInputException("A history read needs a positive limit.");
         if (routes.isEmpty() || !memberships.isActiveVisibleMember(workspaceId, developerAccountId))
             return Optional.empty();
@@ -138,14 +150,22 @@ public class FeedbackHistoryQueryService implements FeedbackHistoryQuery {
                                     cb.equal(row.get("state"), FeedbackState.READY))));
         };
         Instant readAt = Instant.now();
-        var rows = feedback.findAll(
+        var found = feedback.findAll(
                         selected.and(TeamFeedbackAudience.feedbackShown()),
                         PageRequest.of(0, limit + 1, Sort.by(Sort.Direction.DESC, "createdAt", "id")))
                 .getContent();
+        var context = history.reviewsReadAsContext(
+                workspaceId, readerId, found.stream().map(Feedback::getReviewId).toList());
+        var listed = found.stream()
+                .limit(limit)
+                .filter(row -> row.getDeliveredAt() == null || context.contains(row.getReviewId()))
+                .toList();
         var entries = new ArrayList<PrivateFeedbackHistory.Entry>();
         int withoutCopyAuthority = 0;
-        var listed = rows.stream().limit(limit).toList();
-        var page = new Page(workspaceId, listed, developerAccountId, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY, true);
+        // A conversation piece is its prepared words: the answer that showed it can repeat words from anything else
+        // that answer read, and the piece's record does not name their people.
+        var page =
+                new Page(workspaceId, listed, developerAccountId, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY, false);
         for (var row : listed) {
             var facts = page.facts(row);
             // A row whose support may not be copied for this purpose is left out whole, and counted.
@@ -171,8 +191,11 @@ public class FeedbackHistoryQueryService implements FeedbackHistoryQuery {
             }
             // Queued feedback matters here only as a replacement target on an open conversation route.
             if (row.getDeliveredAt() == null && target == null) continue;
+            // A queued piece of an earlier review stays replaceable, but nobody's words are read from it.
             entries.add(new PrivateFeedbackHistory.Entry(
-                    facts.entry(),
+                    context.contains(row.getReviewId())
+                            ? facts.entry()
+                            : facts.entry().withoutWords(),
                     facts.support().stream()
                             .map(result -> new PrivateFeedbackHistory.Basis(
                                     result.getId(),
@@ -185,7 +208,7 @@ public class FeedbackHistoryQueryService implements FeedbackHistoryQuery {
                     target));
         }
         return Optional.of(
-                new PrivateFeedbackHistory(readAt, limit, rows.size() > limit, withoutCopyAuthority, entries));
+                new PrivateFeedbackHistory(readAt, limit, found.size() > limit, withoutCopyAuthority, entries));
     }
 
     @Override
@@ -271,19 +294,16 @@ public class FeedbackHistoryQueryService implements FeedbackHistoryQuery {
         private final Map<UUID, String> shownWords = new HashMap<>();
         private final Map<UUID, String> identities = new HashMap<>();
         private final Map<String, NoteThreadState> threadStates = new HashMap<>();
+        private final boolean answers;
 
-        Page(
-                long workspaceId,
-                List<Feedback> rows,
-                long viewerAccountId,
-                SourceUsePurpose purpose,
-                boolean conversationThreads) {
+        /** @param answers whether a shown conversation piece has the words of its answer, not its prepared words */
+        Page(long workspaceId, List<Feedback> rows, long viewerAccountId, SourceUsePurpose purpose, boolean answers) {
             this.viewerAccountId = viewerAccountId;
-            for (var chunk : chunks(rows)) read(workspaceId, chunk, purpose, conversationThreads);
+            this.answers = answers;
+            for (var chunk : chunks(rows)) read(workspaceId, chunk, purpose);
         }
 
-        private void read(
-                long workspaceId, List<Feedback> rows, SourceUsePurpose purpose, boolean conversationThreads) {
+        private void read(long workspaceId, List<Feedback> rows, SourceUsePurpose purpose) {
             var ids = rows.stream().map(Feedback::getId).toList();
             var byId = rows.stream().collect(Collectors.toMap(Feedback::getId, row -> row));
             basis.findReadRows(workspaceId, ids).stream()
@@ -357,7 +377,7 @@ public class FeedbackHistoryQueryService implements FeedbackHistoryQuery {
                         .findCurrentForFeedbackIds(workspaceId, own)
                         .forEach(response -> responsesOf.put(response.getFeedbackId(), response));
             var ownConversation = rows.stream()
-                    .filter(row -> conversationThreads
+                    .filter(row -> answers
                             && row.getDeveloperId() == viewerAccountId
                             && row.getDestination() == FeedbackDestination.CONVERSATION)
                     .toList();
@@ -441,12 +461,11 @@ public class FeedbackHistoryQueryService implements FeedbackHistoryQuery {
                             .filter(Objects::nonNull)
                             .collect(Collectors.joining("\n\n"));
                     if (body.isEmpty()) body = null;
-                } else if (row.getDestination() == FeedbackDestination.CONVERSATION && row.getDeliveredAt() != null) {
-                    // A read across viewers reads no conversation, so it shows no words of one.
+                } else if (answers
+                        && row.getDestination() == FeedbackDestination.CONVERSATION
+                        && row.getDeliveredAt() != null) {
                     body = shownWords.get(row.getId());
-                } else if (row.getState() == FeedbackState.READY
-                        || (row.getDestination() == FeedbackDestination.PRACTICE_PAGE
-                                && row.getDeliveredAt() != null)) {
+                } else if (row.getState() == FeedbackState.READY || row.getDeliveredAt() != null) {
                     body = row.getBody();
                 }
             }

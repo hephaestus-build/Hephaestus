@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1797700958909-1" author="hephaestus">
+        <comment>From when a review is context for later reviews. The records of the reviews before this upgrade can name people whose words no capture copied, and a review that reads them names those people again. An instance without a review keeps null, so every review is context there.</comment>
+        <sql>SET LOCAL lock_timeout = '5s';</sql>
+        <addColumn tableName="instance_settings">
+            <column name="review_history_since" type="TIMESTAMP(6) WITH TIME ZONE"/>
+        </addColumn>
+        <sql>INSERT INTO instance_settings (id, silent_mode_engaged, review_history_since, version)
+            SELECT 1, TRUE, now(), 0 WHERE EXISTS (SELECT 1 FROM review)
+            ON CONFLICT (id) DO UPDATE SET review_history_since = EXCLUDED.review_history_since;</sql>
+        <rollback>
+            <dropColumn tableName="instance_settings" columnName="review_history_since"/>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

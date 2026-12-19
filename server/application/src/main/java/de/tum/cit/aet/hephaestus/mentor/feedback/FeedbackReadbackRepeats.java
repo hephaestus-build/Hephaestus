@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultHistoryQuery;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -54,6 +55,7 @@ class FeedbackReadbackRepeats {
     private final ResultRepository results;
     private final FeedbackPublicHistory publicHistory;
     private final ObjectMapper mapper;
+    private final ResultHistoryQuery resultHistory;
 
     /**
      * The repeats of {@code row}'s notes, against notes first posted after {@code prepared}: the preparation of this
@@ -71,7 +73,14 @@ class FeedbackReadbackRepeats {
                 .filter(copy -> NoteCitations.note(copy) && standing.contains(copy.getId()))
                 .toList();
         if (own.isEmpty()) return List.of();
-        var pieces = feedback.findDeliveredOnWorkOfOtherReviews(workspaceId, itemId, row.getReviewId());
+        var delivered = feedback.findDeliveredOnWorkOfOtherReviews(workspaceId, itemId, row.getReviewId());
+        var context = resultHistory.reviewsReadAsContext(
+                workspaceId,
+                row.getReviewId(),
+                delivered.stream().map(FeedbackRepository.OnWorkPiece::reviewId).toList());
+        var pieces = delivered.stream()
+                .filter(piece -> context.contains(piece.reviewId()))
+                .toList();
         var standingElsewhere = standingNotes(workspaceId, pieces, prepared);
         var threads = publicHistory.threadStates(
                 workspaceId,

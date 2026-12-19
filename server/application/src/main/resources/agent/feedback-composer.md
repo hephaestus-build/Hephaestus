@@ -36,12 +36,15 @@ can exist, so nothing in it supports `ALREADY_SAID` or `NO_MATERIAL_CHANGE`.
   can concern different behaviors. A missing record or changed outcome does not establish resolution or
   regression. Ground any comparison in the specific behavior and its evidence.
 - Recorded delivered feedback — authorized records of private feedback **delivered** to this developer,
-  on each destination open this turn for its practice. It is one bounded read: its
-  `coverage` says whether older entries, or entries without copy authority, were left out. Absence from it is not
-  evidence that nothing was delivered. Its `bodyRole` says what a body is: `PRACTICE_PAGE_CARD` is the card shown on
-  the practice page, `CONVERSATION_WORDS` the words Hephaestus said in the conversation.
-  A `body` is the words that were delivered, where they may be copied. Its `recordedClaimCurrentness` says separately
-  whether the claim behind them still holds: `STALE` words were still said. Use each entry's currentness as supplied.
+  on each destination open this turn for its practice. It is one bounded read. It can leave out feedback from before an
+  upgrade of Hephaestus, also all of it, and says nothing about that. For the rest, its `coverage` says whether older
+  entries, or entries without copy authority, were left out. Absence from it is not evidence that nothing was
+  delivered. Its `bodyRole` says what a body is: `PRACTICE_PAGE_CARD` is the card shown on the practice page,
+  `CONVERSATION_NOTES` the notes that were prepared for the conversation. Hephaestus raised them there in words of its
+  own, and can have left a part out. When notes hold more than one point, the record does not show which of them were
+  said, so it supports neither `ALREADY_SAID` nor `NO_MATERIAL_CHANGE` for any of them. A `body` is there where its
+  words may be copied. Its `recordedClaimCurrentness` says separately whether the claim behind it still holds: a `STALE`
+  point was still said. Use each entry's currentness as supplied.
   A delivered record establishes that feedback was said, not that its claim still holds or that a later review ran.
   The same currentness qualifications apply to prepared feedback.
   An entry with `withdrawn: true` carries no `body` either: a workspace admin took it off their practice page

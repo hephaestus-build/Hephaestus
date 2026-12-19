@@ -21,8 +21,8 @@ public record PrivateFeedbackHistory(
     }
 
     /**
-     * The feedback's body is what was said, where its words may be copied. {@code currentness} is whether the claim it
-     * rests on still holds: a stale claim's words are still a record of what was said.
+     * The feedback's body is what was prepared for the developer, where its words may be copied. {@code currentness} is
+     * whether the claim it rests on still holds: delivered feedback with a stale claim was still said.
      *
      * @param replaceablePracticeSlug for conversation feedback still queued, the practice a new piece may replace it
      *     for; null when it cannot be replaced

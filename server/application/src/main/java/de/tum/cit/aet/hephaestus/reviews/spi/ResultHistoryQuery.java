@@ -6,6 +6,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 @RawObservationAccess
@@ -28,5 +29,13 @@ public interface ResultHistoryQuery {
     Optional<ResultHistoryEntry> findOfProblem(
             long workspaceId, UUID problemId, long viewerAccountId, SourceUsePurpose purpose);
 
+    /**
+     * Which of these reviews' results and feedback the review {@code readerId} may read as context: its own, and those
+     * of the reviews created at {@link ReviewHistoryStart} or later. A caller reads its newest rows first and then drops
+     * the rows of the others.
+     */
+    Set<UUID> reviewsReadAsContext(long workspaceId, UUID readerId, Collection<UUID> reviewIds);
+
+    /** What the assignment's review may read as context ({@link #reviewsReadAsContext}). */
     List<ResultHistoryEntry> forAssignment(long workspaceId, ReviewAssignmentId assignment, int limit);
 }
