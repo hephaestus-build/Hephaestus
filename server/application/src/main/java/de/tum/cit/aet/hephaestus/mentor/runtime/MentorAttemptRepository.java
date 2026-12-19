@@ -314,6 +314,7 @@ public interface MentorAttemptRepository extends Repository<MentorAttempt, UUID>
             LEFT JOIN mentor_attempt a ON a.account_id = r.account_id AND a.request_id = r.id
                 AND a.request_version = r.version AND a.owner_kind = 'PERSONAL' AND a.state <> 'ENDED'
             LEFT JOIN mentor_event e ON e.account_id = r.account_id AND e.id = r.event_id
+                AND e.owner_kind = 'PERSONAL'
             WHERE r.account_id = :account AND r.owner_kind = 'PERSONAL' AND r.state IN ('OPEN', 'RUNNING')
                 AND (r.deadline <= clock_timestamp() OR a.deadline <= clock_timestamp()
                     OR (a.state = 'LEASED' AND a.leased_until <= clock_timestamp() AND a.claims >= :maxClaims))

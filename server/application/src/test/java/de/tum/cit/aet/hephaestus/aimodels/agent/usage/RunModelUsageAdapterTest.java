@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.math.BigDecimal;
 import java.util.Optional;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
@@ -70,15 +71,22 @@ class RunModelUsageAdapterTest extends BaseUnitTest {
     @Test
     void shouldTellAnOutageFromTheLastCallOfAMentorAttemptsClaim() {
         UUID attemptId = UUID.randomUUID();
-        when(events.lastCallFailure(7L, "MENTOR_ATTEMPT", attemptId, 3))
-                .thenReturn(Optional.of(new ModelCallFailure(ModelCallFailure.UPSTREAM_STATUS, 429)));
-        when(events.lastCallFailure(7L, "MENTOR_ATTEMPT", attemptId, 2))
-                .thenReturn(Optional.of(new ModelCallFailure(ModelCallFailure.UPSTREAM_STATUS, 401)));
-        when(events.lastCallFailure(7L, "MENTOR_ATTEMPT", attemptId, 1)).thenReturn(Optional.empty());
+        lastCall(attemptId, 4, new ModelCallFailure(ModelCallFailure.UPSTREAM_STATUS, 429));
+        lastCall(attemptId, 3, new ModelCallFailure(ModelCallFailure.UPSTREAM_STATUS, 401));
+        lastCall(attemptId, 2, null);
 
-        assertThat(usage.latestMentorAttemptOutage(7L, attemptId, 3)).isEqualTo(ProviderOutage.RATE_LIMITED);
+        assertThat(usage.latestMentorAttemptOutage(7L, attemptId, 4)).isEqualTo(ProviderOutage.RATE_LIMITED);
+        assertThat(usage.latestMentorAttemptOutage(7L, attemptId, 3)).isNull();
         assertThat(usage.latestMentorAttemptOutage(7L, attemptId, 2)).isNull();
         assertThat(usage.latestMentorAttemptOutage(7L, attemptId, 1)).isNull();
+    }
+
+    private void lastCall(UUID attemptId, int attempt, @Nullable ModelCallFailure failure) {
+        var call = mock(LlmUsageEvent.class);
+        when(call.getCallFailure()).thenReturn(failure);
+        when(events.findFirstByWorkspaceIdAndSourceTypeAndSourceIdAndSourceAttemptOrderByStartedAtDescIdDesc(
+                        7L, UsageSourceType.MENTOR_ATTEMPT, attemptId, attempt))
+                .thenReturn(Optional.of(call));
     }
 
     @Test

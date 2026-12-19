@@ -32,7 +32,11 @@ class RunModelUsageAdapter implements RunModelUsage {
 
     @Override
     public @Nullable ProviderOutage latestMentorAttemptOutage(long workspaceId, UUID attemptId, int attempt) {
-        return events.lastCallFailure(workspaceId, UsageSourceType.MENTOR_ATTEMPT.name(), attemptId, attempt)
+        // A failure that a later call made good does not count, so only the last call is read.
+        return events
+                .findFirstByWorkspaceIdAndSourceTypeAndSourceIdAndSourceAttemptOrderByStartedAtDescIdDesc(
+                        workspaceId, UsageSourceType.MENTOR_ATTEMPT, attemptId, attempt)
+                .map(LlmUsageEvent::getCallFailure)
                 .map(ProviderOutage::of)
                 .orElse(null);
     }

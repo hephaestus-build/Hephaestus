@@ -262,23 +262,9 @@ public interface LlmUsageEventRepository extends JpaRepository<LlmUsageEvent, UU
     Optional<ModelCallFailure> latestFailure(
             @Param("workspaceId") long workspaceId, @Param("runId") UUID runId, @Param("epoch") int epoch);
 
-    /**
-     * The failure of the last call that one attempt of a source opened; empty when that call did not fail, so a failure
-     * that a later call made good does not count.
-     */
-    @NativeQuery(value = """
-        SELECT last.call_failure FROM (
-            SELECT e.call_failure FROM llm_usage_event e
-            WHERE e.workspace_id = :workspaceId AND e.source_type = :sourceType AND e.source_id = :sourceId
-              AND e.source_attempt = :attempt
-            ORDER BY e.started_at DESC, e.id DESC LIMIT 1) last
-        WHERE last.call_failure IS NOT NULL
-        """)
-    Optional<ModelCallFailure> lastCallFailure(
-            @Param("workspaceId") long workspaceId,
-            @Param("sourceType") String sourceType,
-            @Param("sourceId") UUID sourceId,
-            @Param("attempt") int attempt);
+    /** The last call that one attempt of a source opened. */
+    Optional<LlmUsageEvent> findFirstByWorkspaceIdAndSourceTypeAndSourceIdAndSourceAttemptOrderByStartedAtDescIdDesc(
+            long workspaceId, UsageSourceType sourceType, UUID sourceId, int sourceAttempt);
 
     /**
      * Ends one call with its measurement and nothing else; see {@link LlmUsageRecorder#complete}. A {@code null} cost

@@ -147,6 +147,7 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
             "tools.jackson.databind.JsonNode",
             "tools.jackson.databind.ObjectMapper",
             // Shared contracts outside SPI packages. MentorCoreArchTest still checks who may dispatch.
+            "de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUsage",
             "de.tum.cit.aet.hephaestus.core.Lifecycle",
             "de.tum.cit.aet.hephaestus.core.SlackMessageTime",
             "de.tum.cit.aet.hephaestus.core.StorableText",
