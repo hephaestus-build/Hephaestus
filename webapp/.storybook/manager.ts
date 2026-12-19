@@ -6,6 +6,7 @@ import { addons } from "storybook/manager-api";
  * and "Git Lab" in the sidebar. These read as the product spells them.
  */
 const SPELLINGS: Record<string, string> = {
+	ai: "AI",
 	cta: "CTA",
 	faq: "FAQ",
 	git: "Git",

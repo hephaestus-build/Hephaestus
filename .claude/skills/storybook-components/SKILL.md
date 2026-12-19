@@ -4,7 +4,7 @@ description: >
   This repository's component API rules on top of Storybook's own skills, for the Hephaestus
   webapp: props and state shape, slots, the vocabulary registries, accessibility, traps, and the
   rubric for grading a webapp diff. Use with `/write-stories` when a change designs props or
-  writes stories under `webapp/src/components/**`, and when grading a webapp diff.
+  writes stories under `webapp/src/areas/**` or `webapp/src/components/**`, and when grading a webapp diff.
 metadata:
   source: internal
   version: "1.0.0"

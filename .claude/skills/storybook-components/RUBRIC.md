@@ -1,6 +1,6 @@
 # Grading instrument — Storybook + component API
 
-Scope: `webapp/src/components/**` and their colocated `*.stories.tsx`. **Grade a diff, not the repo.**
+Scope: `webapp/src/areas/**`, `webapp/src/components/**` and their colocated `*.stories.tsx`. **Grade a diff, not the repo.**
 
 **Calibration contract.** A file that renders correctly, is formatted, passes `vp run check`, has a
 story per variant and a green a11y panel scores **C**. C is the floor for competent work, not a
@@ -30,8 +30,8 @@ ratio is evidence about a band, not a defect count.
   The screen has exactly one `switch`.
 
 ```
-git grep -nE '^[[:space:]]+loading[?]?: boolean' -- 'webapp/src/components/**/*.tsx' ':!*.stories.tsx'
-grep -rnE "^\s+\w+\??: boolean;" webapp/src/components --include="*.tsx" | grep -v stories
+git grep -nE '^[[:space:]]+loading[?]?: boolean' -- 'webapp/src/areas/**/*.tsx' 'webapp/src/components/**/*.tsx' ':!*.stories.tsx'
+grep -rnE "^\s+\w+\??: boolean;" webapp/src/areas webapp/src/components --include="*.tsx" | grep -v stories
 ```
 Then ask of each hit: *how many of the 2^n combinations does the render actually distinguish?*
 
@@ -56,7 +56,7 @@ discriminated union over the states a section can be in rather than parallel fla
   These args belong to the main component.
   Thus, a part needing its own controls deliberately stayed a prop.
 
-Detection: `grep -rn "createContext" webapp/src/components` — for each, name the common ancestor. If one
+Detection: `grep -rn "createContext" webapp/src/areas webapp/src/components` — for each, name the common ancestor. If one
 exists and renders both consumers, it is D. The opposite failure is a role flag drilled through
 several components to reach one leaf. The practice profile route shows the fix: it renders
 `TraceRefusalAlert` with its `RefusalFixLink` and passes the alert down as a node.

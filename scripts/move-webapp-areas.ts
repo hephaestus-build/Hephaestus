@@ -152,7 +152,10 @@ function move(root: string): number {
 		}
 	}
 	const format = changed.filter((file) => /\.(?:tsx?|mts|json)$/u.test(file));
-	execFileSync("vp", ["fmt", ...format], { cwd: root, stdio: ["ignore", "ignore", "inherit"] });
+	// With no file, `vp fmt` formats the whole tree.
+	if (format.length > 0) {
+		execFileSync("vp", ["fmt", ...format], { cwd: root, stdio: ["ignore", "ignore", "inherit"] });
+	}
 	return changed.length;
 }
 
