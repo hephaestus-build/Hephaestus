@@ -10,4 +10,3 @@ integration.slack
 
 # Each of these modules still closes a cycle. Its package-info names the modules in it (ADR 0188).
 aimodels
-reviews

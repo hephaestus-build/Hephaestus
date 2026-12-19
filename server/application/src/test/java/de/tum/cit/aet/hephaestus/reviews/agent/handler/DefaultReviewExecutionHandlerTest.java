@@ -18,7 +18,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.agentruns.context.JobFolderIndexBuilder;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.integration.core.framework.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.capture.PullRequestContentSource;
@@ -27,7 +26,6 @@ import de.tum.cit.aet.hephaestus.integration.scm.domain.item.FileItemDescriptor;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.item.PullRequestItemDescriptor;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.item.PullRequestReviewItemDescriptor;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.item.RepositoryItemDescriptor;
-import de.tum.cit.aet.hephaestus.mentor.agent.context.WorkspaceContextBuilder;
 import de.tum.cit.aet.hephaestus.practices.AppliesWhen;
 import de.tum.cit.aet.hephaestus.practices.AppliesWhenClause;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
@@ -39,7 +37,9 @@ import de.tum.cit.aet.hephaestus.practices.ScanDefinition;
 import de.tum.cit.aet.hephaestus.practices.spi.PracticeLevel;
 import de.tum.cit.aet.hephaestus.practices.spi.ReadNeed;
 import de.tum.cit.aet.hephaestus.reviews.agent.context.AppliesWhenEvaluator;
+import de.tum.cit.aet.hephaestus.reviews.agent.context.ItemEvidenceCapture;
 import de.tum.cit.aet.hephaestus.reviews.agent.context.JobEvidenceFiles;
+import de.tum.cit.aet.hephaestus.reviews.agent.context.JobFolderIndexBuilder;
 import de.tum.cit.aet.hephaestus.reviews.agent.context.providers.ReviewHistoryContentSource;
 import de.tum.cit.aet.hephaestus.reviews.agent.handler.spi.PreparedJobInputs;
 import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJob;
@@ -107,7 +107,7 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
     private static final Instant NOW = Instant.parse("2026-10-14T10:00:00Z");
     private final ReviewJobAssignments assignments = mock(ReviewJobAssignments.class);
     private final ItemSource source = mock(ItemSource.class);
-    private final WorkspaceContextBuilder context = mock(WorkspaceContextBuilder.class);
+    private final ItemEvidenceCapture context = mock(ItemEvidenceCapture.class);
     private final JobEvidenceFiles files = mock(JobEvidenceFiles.class);
     private final PracticeCatalogInjector catalog = mock(PracticeCatalogInjector.class);
     private final ReviewHistoryContentSource history = mock(ReviewHistoryContentSource.class);
@@ -1129,11 +1129,8 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
         return new DefaultReviewExecutionHandler(
                 assignments,
                 List.of(source),
-                new WorkspaceContextBuilder(
-                        List.of(),
-                        List.of(source),
-                        sourceCatalog,
-                        new JobFolderIndexBuilder(sourceCatalog, mapper, clock)),
+                new ItemEvidenceCapture(
+                        List.of(source), sourceCatalog, new JobFolderIndexBuilder(sourceCatalog, mapper, clock)),
                 files,
                 members,
                 items,

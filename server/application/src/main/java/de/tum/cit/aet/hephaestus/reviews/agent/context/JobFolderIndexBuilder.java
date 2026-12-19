@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.agentruns.context;
+package de.tum.cit.aet.hephaestus.reviews.agent.context;
 
 import de.tum.cit.aet.hephaestus.agentruns.runtime.ProvenanceDigest;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
@@ -27,12 +27,10 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
-import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.ObjectMapper;
 
 @Component
-@NamedInterface(name = "sandbox", propagate = false)
 public class JobFolderIndexBuilder {
     private final ClasspathSourceCatalogRegistry catalogs;
     private final ObjectMapper mapper;
