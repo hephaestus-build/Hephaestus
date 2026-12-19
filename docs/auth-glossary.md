@@ -27,7 +27,7 @@ The implementation column gives exact code names for those separate concepts.
 | **`JwtSigningKey`** | Hephaestus's own ES256 JWT-signing key set. The most recently inserted active key signs every token and every active key verifies. `hephaestus.auth.signing-key-not-before` makes a new key, and an older key retires once every token it signed has expired (ADR 0104). `SystemSecrets` seals each private key under the system key, bound to its `kid`. | `accounts.auth.jwt.JwtSigningKey` | `kid` |
 | **`LoginProvider`** | An instance-scoped OAuth login provider (a sign-in option: GitHub, GitLab.com, self-hosted GitLab). **One per SCM instance** — `UNIQUE(type, base_url)`. Env-seeds the defaults on first boot; an instance admin manages the rest at runtime (`/admin/login-providers`). The client secret is sealed at rest by `SystemSecrets` (AES-256-GCM, bound to its row, ADR 0104) and never returned. Authentication only — distinct from a workspace's SCM data-source `Connection`. | `accounts.auth.provider.LoginProvider` | `registration_id`; `UNIQUE(type, base_url)` |
 
-## Forbidden patterns (ArchUnit-enforced)
+## Forbidden patterns
 
 - `org.keycloak.*` imports anywhere. Check the dependency lockfile during review.
 - `Jwt.getTokenValue()` / `.getToken()` — only inside `accounts.auth.jwt.*`.
