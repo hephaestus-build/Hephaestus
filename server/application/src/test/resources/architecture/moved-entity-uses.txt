@@ -25,9 +25,6 @@ de.tum.cit.aet.hephaestus.integration.slack.events.SlackConversationService$OwnM
 de.tum.cit.aet.hephaestus.integration.slack.conversation.SlackPostAdapter -> de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurn x13
 de.tum.cit.aet.hephaestus.integration.slack.events.SlackConversationService -> de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurn x2
 
-# Mentor owns mentor.practices.feedback.Feedback. Pass its id or a value instead of the row.
-de.tum.cit.aet.hephaestus.reviews.practices.reviewoutput.ReviewLineageRepository -> de.tum.cit.aet.hephaestus.mentor.practices.feedback.Feedback x1
-
 # Practices owns practices.model.Practice. Pass its id or a value instead of the row.
 de.tum.cit.aet.hephaestus.calibration.practices.review.PracticeTrialService -> de.tum.cit.aet.hephaestus.practices.model.Practice x4
 de.tum.cit.aet.hephaestus.mentor.practices.feedback.FeedbackGate$GateReads -> de.tum.cit.aet.hephaestus.practices.model.Practice x2

@@ -7,13 +7,13 @@ import de.tum.cit.aet.hephaestus.accounts.core.auth.AccountReferenceService;
 import de.tum.cit.aet.hephaestus.agentruns.practices.spi.HistoryCustodyQuery;
 import de.tum.cit.aet.hephaestus.integration.core.framework.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.integration.core.framework.RegisteredItemLabels;
-import de.tum.cit.aet.hephaestus.mentor.practices.feedback.FeedbackVisibilityService;
 import de.tum.cit.aet.hephaestus.practices.PracticeItemOptions;
 import de.tum.cit.aet.hephaestus.practices.PracticeRepository;
 import de.tum.cit.aet.hephaestus.practices.PracticeVersionRepository;
 import de.tum.cit.aet.hephaestus.reviews.practices.result.ProblemRepository;
 import de.tum.cit.aet.hephaestus.reviews.practices.result.ResultAdmissionPolicy;
 import de.tum.cit.aet.hephaestus.reviews.practices.result.ResultCommunicationRepository;
+import de.tum.cit.aet.hephaestus.reviews.practices.result.ResultFeedback;
 import de.tum.cit.aet.hephaestus.reviews.practices.result.ResultFreshness;
 import de.tum.cit.aet.hephaestus.reviews.practices.result.ResultMarkRepository;
 import de.tum.cit.aet.hephaestus.reviews.practices.result.ResultPresentation;
@@ -82,7 +82,7 @@ class ReviewRuntimeRoleContextTest extends BaseUnitTest {
             ItemDescriptorRegistry.class,
             AccountReferenceService.class,
             ResultCommunicationRepository.class,
-            FeedbackVisibilityService.class,
+            ResultFeedback.class,
             ReviewFeedbackRepairs.class,
             ReviewRepository.class,
             ReviewItemRepository.class,

@@ -477,9 +477,6 @@ de.tum.cit.aet.hephaestus.reviews.agent.handler.DefaultReviewExecutionHandler ->
 de.tum.cit.aet.hephaestus.reviews.practices.adapter.DerivedResultEraser -> de.tum.cit.aet.hephaestus.mentor.practices.advice.AdviceRedaction x3
 de.tum.cit.aet.hephaestus.reviews.practices.result.ResultRetentionService -> de.tum.cit.aet.hephaestus.mentor.practices.advice.AdviceRedaction x3
 
-# Mentor has no interface with mentor.practices.feedback.Feedback yet.
-de.tum.cit.aet.hephaestus.reviews.practices.reviewoutput.ReviewLineageRepository -> de.tum.cit.aet.hephaestus.mentor.practices.feedback.Feedback x1
-
 # Mentor has no interface with mentor.practices.feedback.FeedbackCopyCleanupCustody yet.
 de.tum.cit.aet.hephaestus.reviews.practices.adapter.DerivedResultEraser -> de.tum.cit.aet.hephaestus.mentor.practices.feedback.FeedbackCopyCleanupCustody x3
 de.tum.cit.aet.hephaestus.reviews.practices.adapter.PracticesWorkspacePurgeAdapter -> de.tum.cit.aet.hephaestus.mentor.practices.feedback.FeedbackCopyCleanupCustody x3
@@ -487,17 +484,6 @@ de.tum.cit.aet.hephaestus.reviews.practices.result.ResultRetentionService -> de.
 
 # Mentor has no interface with mentor.practices.feedback.FeedbackRepository yet.
 de.tum.cit.aet.hephaestus.reviews.practices.result.ResultRetentionService -> de.tum.cit.aet.hephaestus.mentor.practices.feedback.FeedbackRepository x5
-
-# Mentor has no interface with mentor.practices.feedback.FeedbackVisibilityService yet.
-de.tum.cit.aet.hephaestus.reviews.practices.result.ResultPresentation -> de.tum.cit.aet.hephaestus.mentor.practices.feedback.FeedbackVisibilityService x3
-
-# Mentor has no interface with mentor.practices.feedback.dto.FeedbackResponseDTO yet.
-de.tum.cit.aet.hephaestus.reviews.practices.feedback.dto.OwnFeedbackRefDTO -> de.tum.cit.aet.hephaestus.mentor.practices.feedback.dto.FeedbackResponseDTO x3
-de.tum.cit.aet.hephaestus.reviews.practices.result.ResultPresentation -> de.tum.cit.aet.hephaestus.mentor.practices.feedback.dto.FeedbackResponseDTO x1
-
-# Mentor has no interface with mentor.practices.feedback.dto.OwnFeedbackCopyRefDTO yet.
-de.tum.cit.aet.hephaestus.reviews.practices.feedback.dto.OwnFeedbackRefDTO -> de.tum.cit.aet.hephaestus.mentor.practices.feedback.dto.OwnFeedbackCopyRefDTO x3
-de.tum.cit.aet.hephaestus.reviews.practices.result.ResultPresentation -> de.tum.cit.aet.hephaestus.mentor.practices.feedback.dto.OwnFeedbackCopyRefDTO x1
 
 # Practices has no interface with practices.dto.FeedbackSourceCountDTO yet.
 de.tum.cit.aet.hephaestus.reviews.practices.result.PracticeGroupStandingService -> de.tum.cit.aet.hephaestus.practices.dto.FeedbackSourceCountDTO x2
