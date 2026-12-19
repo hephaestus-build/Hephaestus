@@ -1801,7 +1801,8 @@ async function runReview(): Promise<void> {
 
 	const REPEATED_CALL_NUDGE = 3;
 	const REPEATED_CALL_ABORT = 6;
-	// Recording answers depend on their arguments; repeating an identical call cannot resolve a refusal.
+	// Recording answers depend on their arguments and on what the session read and drafted. With nothing new since,
+	// repeating an identical call cannot resolve a refusal.
 	const REPEATED_RECORDING_NUDGE = 2;
 	const REPEATED_RECORDING_ABORT = 3;
 
@@ -2839,6 +2840,23 @@ Answer only this question, with ${ANSWER_TOOL}, from the lines of the brief. Quo
 		}
 	}
 
+	/** A call that succeeded can be what a refusal asked for, so the same result after it is a new attempt. */
+	function forgetRepeatedRecordings(event: AgentSessionEvent): void {
+		if (
+			event.type !== "tool_execution_end" ||
+			event.isError ||
+			event.toolName === "submit_result"
+		) {
+			return;
+		}
+		const { repeatedCalls } = sessionState();
+		for (const signature of repeatedCalls.keys()) {
+			if (signature.startsWith("submit_result:")) {
+				repeatedCalls.delete(signature);
+			}
+		}
+	}
+
 	// Guard state belongs to one native session; the turn trace spans sessions.
 	function resetSessionGuards(): void {
 		sessionState().repeatedCalls.clear();
@@ -3189,6 +3207,7 @@ ${callBudgetText(PER_PRACTICE_WORK)}`;
 							}
 						}
 					}
+					forgetRepeatedRecordings(event);
 					// SDK validation errors do not reach the tool, so log them from the session event.
 					if (
 						event.type === "tool_execution_end" &&

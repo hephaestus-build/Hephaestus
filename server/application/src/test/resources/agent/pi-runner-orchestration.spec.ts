@@ -783,6 +783,7 @@ if (scenario !== undefined && scenario !== "") {
 							scenario === "scope-native-search-repair" ||
 							scenario === "scope-native-record-only" ||
 							scenario === "scope-native-refused-twice" ||
+							scenario === "scope-native-read-between" ||
 							scenario === "scope-native-provider-error" ||
 							scenario === "scope-native-no-result"
 						) {
@@ -990,6 +991,20 @@ if (scenario !== undefined && scenario !== "") {
 												},
 											},
 										}),
+							);
+						} else if (scenario === "scope-native-read-between") {
+							// The model reads a part of what each refusal names, then sends the same result again.
+							const replies = context.messages.filter((message) => message.role === "toolResult");
+							const last = replies.at(-1);
+							const read = replies.filter((reply) => reply.toolName === "read").length;
+							content.push(
+								last?.toolName === "submit_result" && !submissionRequired
+									? modelToolCall("read", `read-${requests}`, {
+											path: "work/change/diff.patch",
+											offset: 1 + 2000 * read,
+											limit: 2000,
+										})
+									: submitCall(`same-${requests}`, met(`Checked ${slug}`)),
 							);
 						} else if (
 							scenario === "scope-native-refused-twice" ||
@@ -1256,6 +1271,7 @@ if (scenario !== undefined && scenario !== "") {
 							scenario !== "scope-native-search-repair" &&
 							scenario !== "scope-native-never-corrects" &&
 							scenario !== "scope-native-refused-twice" &&
+							scenario !== "scope-native-read-between" &&
 							scenario !== "scope-native-provider-error" &&
 							scenario !== "scope-native-no-result" &&
 							scenario !== "scope-native-schema-cap" &&
@@ -2548,6 +2564,7 @@ if (scenario !== undefined && scenario !== "") {
 		"scope-native-search-repair",
 		"scope-native-never-corrects",
 		"scope-native-refused-twice",
+		"scope-native-read-between",
 		"scope-native-provider-error",
 		"scope-native-no-result",
 		"scope-native-schema-cap",
@@ -2638,6 +2655,8 @@ if (scenario !== undefined && scenario !== "") {
 					"native review that only reads after a refused result ends at its call budget, and its sibling goes on",
 				"scope-native-refused-twice":
 					"native review whose result is refused twice near its limit must submit with its last call, and records",
+				"scope-native-read-between":
+					"native review that reads more after each refusal may send the same result until it is complete",
 				"scope-native-provider-error":
 					"native review keeps the response that a refusal freed when the provider fails that call",
 				"scope-native-no-result":
@@ -2771,7 +2790,11 @@ if (scenario !== undefined && scenario !== "") {
 						nodePath.join(cwd, "work/change/diff.patch"),
 						"diff --git a/src/Auth.java b/src/Auth.java\n--- a/src/Auth.java\n+++ b/src/Auth.java\n@@ -10,0 +10,1 @@\n[L10] + insecure();\n",
 					);
-					if (stage === "met-coverage" || stage === "met-coverage-repair") {
+					if (
+						stage === "met-coverage" ||
+						stage === "met-coverage-repair" ||
+						stage === "scope-native-read-between"
+					) {
 						const changePath = nodePath.join(cwd, "work/change/diff.patch");
 						writeFileSync(
 							changePath,
@@ -3051,6 +3074,7 @@ export default definePracticeScript({
 										["scope-native-submission-repair", "12"],
 										["scope-native-search-repair", "12"],
 										["scope-native-read-correction", "12"],
+										["scope-native-read-between", "12"],
 									]).get(stage) ?? "6",
 								PI_PRACTICE_OUTPUT_TOKENS: "24000",
 								PI_PRACTICE_INPUT_TOKENS:
@@ -3290,6 +3314,18 @@ export default definePracticeScript({
 							);
 							const candidates = candidatesIn(nodePath.join(cwd, "out/result.json"));
 							assert.equal(candidates.get("test-practice")?.summary, "Corrected test-practice");
+							reached({ "test-practice": "EVALUATED", "second-practice": "EVALUATED" });
+							break;
+						}
+						case "scope-native-read-between": {
+							assert.equal(child.status, 0, child.stderr);
+							assert.deepEqual(
+								events.filter((event) => event.startsWith("native-choice:1:")),
+								[1, 2, 3, 4, 5, 6, 7].map((request) => `native-choice:1:${request}:free`),
+							);
+							assert.doesNotMatch(child.stderr, /turn\.repeated_call/u);
+							const candidates = candidatesIn(nodePath.join(cwd, "out/result.json"));
+							assert.equal(candidates.get("test-practice")?.outcome, "MET");
 							reached({ "test-practice": "EVALUATED", "second-practice": "EVALUATED" });
 							break;
 						}
