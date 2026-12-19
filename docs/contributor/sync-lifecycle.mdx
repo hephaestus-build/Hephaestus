@@ -97,6 +97,10 @@ Its listing deletes nothing, as in any skip, but the job has no warning for it.
 The sweep's summary counts these repositories, because a nightly warning for a setting that the owner chose teaches the admin to ignore warnings. Outline's equivalent: a truncated enumeration throws rather than returning a short
 list, and a budget-exhausted pass tombstones nothing.
 
+GitLab checks the project ID on every page of the issue and merge request listings.
+Another project can take the same path after a rename.
+The note listing and the confirmation of each missing note use the numeric project ID in the URL.
+
 GitLab note reconciliation uses the flat REST notes endpoint for both issues and merge requests,
 including diff notes. It walks every live mirrored parent, not only recently updated work. It requires
 explicit `X-Page`, `X-Next-Page`, and an unchanged `X-Total`, and the unique note count must equal that

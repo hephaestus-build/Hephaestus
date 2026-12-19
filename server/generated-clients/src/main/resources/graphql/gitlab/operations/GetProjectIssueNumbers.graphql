@@ -2,7 +2,7 @@
 # sweep's set difference (GitLabDeletionSweepService). The GitLab counterpart of GitHub's
 # GetRepositoryIssueNumbers.
 #
-# Selects `iid` and nothing else: this is deliberately the cheapest possible complete enumeration.
+# The project ID confirms the path on every page. Each node needs only its IID.
 # The content query (GetProjectIssues) drags in title/description/labels/assignees/author/milestone
 # per node and pays a large complexity cost against GitLab's 100-points-per-minute budget; the sweep
 # needs only the key set, never the content.
@@ -33,6 +33,7 @@
 # null is treated as "unknown" and left to the sweep's empty-listing guard.
 query GetProjectIssueNumbers($fullPath: ID!, $first: Int!, $after: String) {
     project(fullPath: $fullPath) {
+        id
         issuesEnabled
         issues(first: $first, after: $after, sort: CREATED_ASC) {
             count
