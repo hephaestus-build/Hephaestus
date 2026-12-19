@@ -125,9 +125,9 @@ void test("a library without an architecture is pinned for all", () => {
 
 void test("the builder metadata names each buildpack's version", () => {
 	const versions = builderBuildpacks({
-		buildpacks: [{ id: "paketo-buildpacks/bellsoft-liberica", version: "11.10.5" }],
+		buildpacks: [{ id: "paketo-buildpacks/jvm-vendors", version: "1.3.0" }],
 	});
-	assert.equal(versions.get("paketo-buildpacks/bellsoft-liberica"), "11.10.5");
+	assert.equal(versions.get("paketo-buildpacks/jvm-vendors"), "1.3.0");
 	assert.equal(
 		pullRequestTitle("25.0.5.1_1"),
 		"fix(deps): the server image runs the Liberica JRE 25.0.5.1_1",

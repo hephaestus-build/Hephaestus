@@ -131,7 +131,7 @@ export function derivePin(
 export const PINS = [
 	{
 		pin: "buildpack-liberica-jre",
-		buildpack: "paketo-buildpacks/bellsoft-liberica",
+		buildpack: "paketo-buildpacks/jvm-vendors",
 		dependency: "jre-bellsoft-liberica",
 	},
 	{
