@@ -459,7 +459,8 @@ class WorkspaceLlmModelServiceTest extends BaseUnitTest {
                     .thenReturn(true);
 
             assertThatThrownBy(() -> modelService.delete(workspaceContext, 7L))
-                    .isInstanceOf(LlmModelInUseException.class);
+                    .isInstanceOf(LlmModelInUseException.class)
+                    .hasMessage("You cannot delete LLM model 7 because this workspace still assigns it.");
             verify(modelRepository, never()).delete(any());
         }
 

@@ -69,9 +69,7 @@ public class ModelControllerAdvice {
     @ExceptionHandler(PersonalModelUnusableException.class)
     ProblemDetail handlePersonalModelUnusable(PersonalModelUnusableException exception) {
         ProblemDetail problem = ProblemType.PERSONAL_MODEL_UNUSABLE.problem(
-                HttpStatus.CONFLICT,
-                "Model cannot answer personal conversations",
-                exception.getMessage());
+                HttpStatus.CONFLICT, "Model cannot answer personal conversations", exception.getMessage());
         if (exception.reason() != null) problem.setProperty("reason", exception.reason());
         if (exception.declaredTier() != null) problem.setProperty("declaredTier", exception.declaredTier());
         return problem;

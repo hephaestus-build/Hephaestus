@@ -199,9 +199,11 @@ public class LlmModelService {
 
     @Transactional
     public void delete(Long id) {
-        LlmModel model = modelRepository.findById(id).orElseThrow(() -> new EntityNotFoundException("LlmModel", id));
+        // An assignment in progress holds the row by its foreign key, so the check below sees it.
+        LlmModel model =
+                modelRepository.findByIdForUpdate(id).orElseThrow(() -> new EntityNotFoundException("LlmModel", id));
         if (modelAssignmentRepository.existsByInstanceModelId(id) || personalModelAssignments.existsByModelId(id)) {
-            throw new LlmModelInUseException(id);
+            throw LlmModelInUseException.ofInstance(id);
         }
         modelRepository.delete(model);
         llmModelAudit.modelDeleted(model.getId(), model.getConnection().getId(), model.getSlug());

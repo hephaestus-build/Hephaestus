@@ -18,6 +18,8 @@ import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
@@ -226,12 +228,54 @@ class PersonalAiSettingsControllerIntegrationTest extends AbstractWorkspaceInteg
                 .expectStatus()
                 .isEqualTo(HttpStatus.PRECONDITION_REQUIRED)
                 .expectBody(Void.class);
-        put(ADMIN, read().etag(), Map.of("monthlyBudgetUsd", SHARED, "personMonthlyBudgetUsd", EACH))
-                .expectStatus()
-                .isBadRequest()
-                .expectBody(Void.class);
+        for (String left : List.of("inHouseModelId", "cloudModelId", "monthlyBudgetUsd", "personMonthlyBudgetUsd")) {
+            Map<String, Object> body = new HashMap<>();
+            body.put("inHouseModelId", null);
+            body.put("cloudModelId", null);
+            body.put("monthlyBudgetUsd", SHARED);
+            body.put("personMonthlyBudgetUsd", EACH);
+            body.remove(left);
+            put(ADMIN, read().etag(), body)
+                    .expectStatus()
+                    .value(status -> assertThat(status).as("without %s", left).isEqualTo(400))
+                    .expectBody(Void.class);
+        }
 
         assertThat(read().monthlyBudgetUsd()).isNull();
+    }
+
+    @Test
+    void shouldRefuseABudgetThatIsNegativeOrHasPartsOfACent() {
+        for (BigDecimal budget : List.of(new BigDecimal("-1"), new BigDecimal("10.005"))) {
+            for (var request : List.of(
+                    new UpdatePersonalAiSettingsRequestDTO(null, null, budget, EACH),
+                    new UpdatePersonalAiSettingsRequestDTO(null, null, SHARED, budget))) {
+                put(ADMIN, read().etag(), request)
+                        .expectStatus()
+                        .value(status -> assertThat(status).as("%s", request).isEqualTo(400))
+                        .expectBody(Void.class);
+            }
+        }
+
+        assertThat(read().monthlyBudgetUsd()).isNull();
+    }
+
+    @Test
+    void shouldGiveEachOfTheFourValuesItsOwnRevision() {
+        LlmModel inHouse = model(LlmDataOperator.OWN_ORGANISATION, PricingMode.NO_CHARGE);
+        LlmModel cloud = model(LlmDataOperator.PROVIDER, PricingMode.PRICED);
+
+        assertThat(List.of(
+                        read().etag(),
+                        saved(new UpdatePersonalAiSettingsRequestDTO(inHouse.getId(), null, null, null))
+                                .etag(),
+                        saved(new UpdatePersonalAiSettingsRequestDTO(inHouse.getId(), cloud.getId(), null, null))
+                                .etag(),
+                        saved(new UpdatePersonalAiSettingsRequestDTO(inHouse.getId(), cloud.getId(), SHARED, null))
+                                .etag(),
+                        saved(new UpdatePersonalAiSettingsRequestDTO(inHouse.getId(), cloud.getId(), SHARED, EACH))
+                                .etag()))
+                .doesNotHaveDuplicates();
     }
 
     @Test
