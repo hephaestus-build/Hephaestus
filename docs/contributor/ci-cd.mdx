@@ -1435,6 +1435,39 @@ The merge group runs the suites and the images that a draft skips.
 It skips the [recovery drill](#recovery-tests) and the [release history drill](#release-history-drill), which run only on pull requests and nightly.
 A pull request that goes back to draft (`converted_to_draft`) starts no run. Its next push runs the draft tier.
 
+### Reuse of the draft run
+
+GitHub starts the `ready_for_review` run on the merge commit of the last push.
+If no push came after the draft run, both runs check the same files with the same workflow.
+Thus, the ready run skips the legs that the draft run passed.
+
+`Changes` runs `scripts/resolve-draft-run.ts` in the ready run.
+The script finds the newest draft run that has all of these properties:
+
+- The run and its `CI Status Gate` succeeded.
+- Its `Changes` job recorded the same merge commit in a step name, because the runs API names only the head.
+- It skipped no leg for another reason. A rename-only head and a run that reused legs record no merge commit.
+
+The ready run skips each leg of `REUSABLE_LEGS` that passed in that run.
+The run summary of `Changes` lists these legs with the ID of the draft run.
+A skipped leg does not fail `CI Status Gate`.
+
+These legs always run in the ready run:
+
+- Security and Release notes, because advisories and the pull request can change without a push.
+- `Server package`, because `review` and the image builds need its artifact.
+- `Webapp stories`, because a draft skips its browser checks.
+- Every leg that a draft does not run, for example `review` and Windows.
+- The [Visual review](#visual-review).
+
+Every leg runs when the lookup fails or finds no such run.
+A fork, a stacked layer, a release candidate, `ci:full` and **Re-run all jobs** also run every leg.
+The merge group never reuses a draft run.
+
+A leg that reads the network can have another result at a later time.
+The ready run does not show that difference. The merge group does.
+`scripts/ci-contract-draft-tier.test.ts` checks that each reusable leg runs in a draft and does not read the tier.
+
 ## Path filters
 
 The `kubernetes` filter includes `docker/**`, `application*.yml`, `*Properties.java` and `Application.java`.

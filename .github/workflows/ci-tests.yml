@@ -40,6 +40,11 @@ on:
         required: false
         type: string
         default: "false"
+      verified_legs:
+        description: "The JSON list of legs that the draft run of this merge commit passed, which skip here"
+        required: false
+        type: string
+        default: "[]"
 
 permissions: {}
 
@@ -52,7 +57,7 @@ env:
 jobs:
   server-verification:
     name: Unit
-    if: inputs.should_skip != 'true' && inputs.application_server_changed == 'true' && inputs.migration_only != 'true'
+    if: inputs.should_skip != 'true' && inputs.application_server_changed == 'true' && inputs.migration_only != 'true' && !contains(inputs.verified_legs, '"Server tests / Unit"')
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -117,7 +122,7 @@ jobs:
 
   server-architecture:
     name: Architecture
-    if: inputs.should_skip != 'true' && inputs.application_server_changed == 'true' && inputs.migration_only != 'true' && inputs.light_tier != 'true'
+    if: inputs.should_skip != 'true' && inputs.application_server_changed == 'true' && inputs.migration_only != 'true' && inputs.light_tier != 'true' && !contains(inputs.verified_legs, '"Server tests / Architecture"')
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:

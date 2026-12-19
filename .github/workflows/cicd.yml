@@ -162,6 +162,9 @@ jobs:
       # tests still run. The draft state is the live one, so a re-run after `ready_for_review` leaves
       # the tier. `ci:full`, a failed read or a release candidate leaves it. ci-cd.mdx § Draft tier.
       draft-tier: ${{ github.event_name == 'pull_request' && steps.opt_in.outputs.draft == 'true' && steps.opt_in.outputs.full == 'false' && steps.release_candidate.outputs.release-candidate != 'true' }}
+      # The legs that a green draft run of this exact merge commit passed. The run that `ready_for_review`
+      # starts skips them; every other run has an empty list. ci-cd.mdx § Reuse of the draft run.
+      verified-legs: ${{ steps.draft_run.outputs.legs || '[]' }}
       publishable: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
       # A same-repository pull request needs every image at its head tag for the `ci:images` label, the
       # Kubernetes cluster jobs. An unreadable `ci:images` label counts as present,
@@ -329,6 +332,24 @@ jobs:
           HEAD_REF: ${{ github.event.pull_request.head.ref }}
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: node scripts/detect-rename-only.ts
+
+      # The runs API names only the head, so the step's name carries the merge commit that a draft run
+      # checked. Its condition is the `draft-tier` output's, without a run that skips legs for another reason.
+      - name: Record that this draft run verifies ${{ github.sha }}
+        if: github.event_name == 'pull_request' && steps.opt_in.outputs.draft == 'true' && steps.opt_in.outputs.full == 'false' && steps.opt_in.outputs.light == 'false' && steps.release_candidate.outputs.release-candidate != 'true' && steps.rename_only.outputs.rename-only != 'true'
+        run: echo "This draft run verifies $GITHUB_SHA."
+
+      # GitHub starts the ready run on the merge commit of the last push, which the draft run has often
+      # checked. A re-run repeats every leg, and so does a fork, `ci:full`, a stacked layer, a release
+      # candidate and a failed lookup.
+      - name: Find the draft run of this merge commit
+        id: draft_run
+        if: github.event_name == 'pull_request' && github.event.action == 'ready_for_review' && github.run_attempt == 1 && github.event.pull_request.head.repo.full_name == github.repository && steps.opt_in.outputs.draft == 'false' && steps.opt_in.outputs.full == 'false' && steps.opt_in.outputs.light == 'false' && steps.release_candidate.outputs.release-candidate != 'true'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: node scripts/resolve-draft-run.ts
 
       # An unresolved run only means every image is built, so a failed lookup takes that answer.
       - name: Find the exact-commit merge-queue run
@@ -1065,7 +1086,8 @@ jobs:
       (
         needs.detect-changes.outputs.ci-config == 'true' ||
         needs.detect-changes.outputs.unfiltered == 'true'
-      )
+      ) &&
+      !contains(needs.detect-changes.outputs.verified-legs, '"Workflow lint"')
     permissions:
       contents: read
       packages: read
@@ -1146,7 +1168,8 @@ jobs:
       (
         needs.detect-changes.outputs.feedback-eval == 'true' ||
         needs.detect-changes.outputs.unfiltered == 'true'
-      )
+      ) &&
+      !contains(needs.detect-changes.outputs.verified-legs, '"Feedback eval gate"')
     permissions:
       contents: read
     steps:
@@ -1345,6 +1368,7 @@ jobs:
       story_plays: ${{ needs.detect-changes.outputs.story-plays }}
       pmd_canary: ${{ (needs.detect-changes.outputs.pmd-canary == 'true' || needs.detect-changes.outputs.unfiltered == 'true') && 'true' || 'false' }}
       gradle_dependencies: ${{ needs.detect-changes.outputs.gradle-dependencies }}
+      verified_legs: ${{ needs.detect-changes.outputs.verified-legs }}
 
   # Reviewer evidence, not a gate: CI Status Gate does not need this job, so it neither delays nor
   # blocks a merge. A fork's pull request has no secrets, and a bot's branch gets no credentialed
@@ -1484,6 +1508,7 @@ jobs:
       # A run that selects the shards (`full-integration`) also runs the database tests. A rename-only head
       # has `full-integration` false already; its own clause keeps that guard if the shard rule changes.
       database_tier: ${{ needs.detect-changes.outputs.rename-only != 'true' && needs.detect-changes.outputs.server-tests == 'true' && needs.detect-changes.outputs.full-integration == 'true' && 'true' || 'false' }}
+      verified_legs: ${{ needs.detect-changes.outputs.verified-legs }}
 
   Test:
     name: Server tests
@@ -1509,6 +1534,7 @@ jobs:
       migration_only: ${{ needs.detect-changes.outputs.migration-only }}
       light_tier: ${{ needs.detect-changes.outputs.light-tier }}
       draft_tier: ${{ needs.detect-changes.outputs.draft-tier }}
+      verified_legs: ${{ needs.detect-changes.outputs.verified-legs }}
 
   Browser-tests:
     name: Browser tests
