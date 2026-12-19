@@ -12,6 +12,7 @@ import java.io.Serial;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -28,6 +29,18 @@ class TeamReviewEndings {
     private final ProjectTeams teams;
     private final TeamFeedbackPort feedback;
     private final TeamPlacePosts posts;
+    private final ExhaustedClaims exhausted;
+
+    /** {@link ExhaustedClaims#reason}, for a team's review or question. */
+    MentorRequest.EndReason reason(
+            MentorRequest.EndReason rule, long workspace, @Nullable UUID attempt, @Nullable Long epoch) {
+        return exhausted.reason(rule, workspace, attempt, epoch);
+    }
+
+    /** {@link ExhaustedClaims#ended}, for a team's review or question. */
+    void ended(ReviewScope.Team team, MentorRequest.EndReason reason) {
+        exhausted.ended(team, reason);
+    }
 
     /**
      * For a path that skips held rows: it waits at most 200 ms at the post. The caller holds the review's key lock and

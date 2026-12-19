@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FrozenRoute;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorAuthorization;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorSourceEvidence;
 import de.tum.cit.aet.hephaestus.mentor.spi.ProviderObservation;
+import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
 import de.tum.cit.aet.hephaestus.mentor.spi.RouteAdmission;
 import de.tum.cit.aet.hephaestus.mentor.spi.ScopeStamp;
 import de.tum.cit.aet.hephaestus.mentor.spi.Transport;
@@ -58,6 +59,7 @@ public class MentorAttempts implements PersonalAttemptLeases {
     private final MentorSourceEvidence evidence;
     private final List<MentorRequestKindRules> kinds;
     private final MentorReviewSignals signals;
+    private final ExhaustedClaims exhausted;
 
     /**
      * Leases up to {@code limit} due attempts of the class for one account. A claim never waits: a held owner row, request
@@ -198,11 +200,14 @@ public class MentorAttempts implements PersonalAttemptLeases {
             if (attempts.lockLiveOrSkip(account, request, version).isEmpty()) continue;
             var overdue = attempts.overdueHeld(account, request, version, MentorAttempt.MAX_CLAIMS);
             if (overdue.isEmpty()) continue;
-            var reason = MentorRequest.EndReason.valueOf(overdue.get().getReason());
+            var rule = overdue.get();
+            var reason = exhausted.reason(
+                    MentorRequest.EndReason.valueOf(rule.getReason()), rule.getWorkspace(), rule.getAttempt(), rule.getEpoch());
             var end = switch (reason) {
                 case DEADLINE_PASSED -> MentorAttempt.EndReason.REQUEST_EXPIRED;
                 case TIMED_OUT -> MentorAttempt.EndReason.TIMED_OUT;
                 case ATTEMPTS_EXHAUSTED -> MentorAttempt.EndReason.ATTEMPTS_EXHAUSTED;
+                case PROVIDER_UNAVAILABLE -> MentorAttempt.EndReason.PROVIDER_UNAVAILABLE;
                 default -> throw new IllegalStateException("The control pass never ends a request as " + reason);
             };
             int live = attempts.liveAttempts(account, request);
@@ -212,6 +217,7 @@ public class MentorAttempts implements PersonalAttemptLeases {
                     : MentorRequest.State.FAILED;
             int ended = attempts.settle(account, request, state.name(), reason.name(), null);
             settled += ended;
+            if (ended == 1) exhausted.ended(new ReviewScope.Personal(account), reason);
             if (ended == 1 && kind == MentorRequest.Kind.REVIEW)
                 signals.requestEnded(account, request, state, reason, null);
             if (ended == 1 && writable && rules != null) {
@@ -462,6 +468,7 @@ public class MentorAttempts implements PersonalAttemptLeases {
                 case TEMPORARY -> MentorAttempt.EndReason.TEMPORARY;
                 case LIMIT_REACHED -> MentorAttempt.EndReason.LIMIT_REACHED;
                 case PROVIDER_REFUSED -> MentorAttempt.EndReason.PROVIDER_REFUSED;
+                case PROVIDER_UNAVAILABLE -> MentorAttempt.EndReason.PROVIDER_UNAVAILABLE;
                 case REVIEW_NOT_COMPLETED -> MentorAttempt.EndReason.REVIEW_NOT_COMPLETED;
                 case ATTEMPTS_EXHAUSTED -> MentorAttempt.EndReason.ATTEMPTS_EXHAUSTED;
                 default -> MentorAttempt.EndReason.AUTHORIZATION_CHANGED;

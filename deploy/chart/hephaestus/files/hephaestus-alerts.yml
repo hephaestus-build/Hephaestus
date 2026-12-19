@@ -522,6 +522,14 @@ groups:
         annotations:
           summary: The model gateway refused at least five of the mentor's review calls for one reason in 15 minutes
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      # Each count is a request that failed for good after three claims, so one is enough.
+      - alert: HephaestusMentorProviderUnavailable
+        expr: sum by (owner) (increase(mentor_request_provider_unavailable_total{job="hephaestus"}[15m])) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: The AI provider was unavailable for the last try of at least one mentor request in 15 minutes
+          runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - alert: HephaestusMentorAnswerTextMissing
         expr: sum(increase(mentor_effect_answer_missing_total{job="hephaestus"}[15m])) > 0
         labels:

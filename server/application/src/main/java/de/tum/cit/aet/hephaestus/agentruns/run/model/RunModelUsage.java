@@ -24,6 +24,14 @@ public interface RunModelUsage {
     }
 
     /**
+     * The outage that the last call of one claim of a mentor attempt shows, by the rule of {@link ProviderOutage#of};
+     * {@code null} when that call did not fail, when its failure was an answer, or when the claim made no call. A
+     * mentor attempt has no run, so its calls are read by the attempt and the number of its claim.
+     */
+    @Nullable
+    ProviderOutage latestMentorAttemptOutage(long workspaceId, UUID attemptId, int attempt);
+
+    /**
      * What a conversation turn attempt's ended calls cost; {@code null} when it made no call or one of its calls has no
      * price.
      */

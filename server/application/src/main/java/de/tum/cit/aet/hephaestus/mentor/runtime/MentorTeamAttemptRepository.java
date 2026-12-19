@@ -200,7 +200,8 @@ public interface MentorTeamAttemptRepository extends Repository<MentorAttempt, U
             SELECT r.id AS request, r.review_id AS review,
                 CASE WHEN r.deadline <= clock_timestamp() THEN 'DEADLINE_PASSED'
                     WHEN a.deadline <= clock_timestamp() THEN 'TIMED_OUT'
-                    ELSE 'ATTEMPTS_EXHAUSTED' END AS reason
+                    ELSE 'ATTEMPTS_EXHAUSTED' END AS reason,
+                a.id AS attempt, a.lease_epoch AS epoch
             FROM mentor_request r
             LEFT JOIN mentor_attempt a ON a.team_id = r.team_id AND a.request_id = r.id
                 AND a.request_version = r.version AND a.owner_kind = 'TEAM' AND a.state <> 'ENDED'
@@ -481,5 +482,11 @@ public interface MentorTeamAttemptRepository extends Repository<MentorAttempt, U
         UUID getReview();
 
         String getReason();
+
+        @Nullable
+        UUID getAttempt();
+
+        @Nullable
+        Long getEpoch();
     }
 }

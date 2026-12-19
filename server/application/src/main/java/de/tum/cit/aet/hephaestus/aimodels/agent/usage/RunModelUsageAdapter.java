@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.aimodels.agent.usage;
 
 import de.tum.cit.aet.hephaestus.agentruns.run.model.AttemptWork;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.ProviderOutage;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.ReviewCallUsage;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.ReviewSpend;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUsage;
@@ -27,6 +28,13 @@ class RunModelUsageAdapter implements RunModelUsage {
     @Override
     public @Nullable ModelCallFailure latestFailure(long workspaceId, UUID runId, int epoch) {
         return recorder.latestFailure(workspaceId, runId, epoch);
+    }
+
+    @Override
+    public @Nullable ProviderOutage latestMentorAttemptOutage(long workspaceId, UUID attemptId, int attempt) {
+        return events.lastCallFailure(workspaceId, UsageSourceType.MENTOR_ATTEMPT.name(), attemptId, attempt)
+                .map(ProviderOutage::of)
+                .orElse(null);
     }
 
     @Override

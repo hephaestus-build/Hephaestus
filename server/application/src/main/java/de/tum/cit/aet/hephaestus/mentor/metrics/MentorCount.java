@@ -66,7 +66,11 @@ public enum MentorCount {
     REVIEW_CALL_REFUSED_NOT_ADMITTED(Meter.REVIEW_CALL_REFUSED, "refusal", "not_admitted"),
     REVIEW_CALL_REFUSED_LIMITS_CHANGED(Meter.REVIEW_CALL_REFUSED, "refusal", "limits_changed"),
     REVIEW_CALL_REFUSED_STALE_ATTEMPT(Meter.REVIEW_CALL_REFUSED, "refusal", "stale_attempt"),
-    REVIEW_CALL_REFUSED_PROVIDER_REFUSED(Meter.REVIEW_CALL_REFUSED, "refusal", "provider_refused");
+    REVIEW_CALL_REFUSED_PROVIDER_REFUSED(Meter.REVIEW_CALL_REFUSED, "refusal", "provider_refused"),
+    // A request that failed because the AI provider was unavailable for its last claim, by whose mentor answered it.
+    PROVIDER_UNAVAILABLE_PERSON(Meter.PROVIDER_UNAVAILABLE, "owner", "person"),
+    PROVIDER_UNAVAILABLE_WORK_PLACE(Meter.PROVIDER_UNAVAILABLE, "owner", "work_place"),
+    PROVIDER_UNAVAILABLE_TEAM(Meter.PROVIDER_UNAVAILABLE, "owner", "team");
 
     /** The meters that the constants count on. {@link MentorCounts} maps each to its catalog name. */
     enum Meter {
@@ -79,7 +83,8 @@ public enum MentorCount {
         TEAM_GUIDANCE_INVALID,
         TEAM_CHOICE_DROPPED,
         TEAM_CHOICE_DECLINED,
-        REVIEW_CALL_REFUSED
+        REVIEW_CALL_REFUSED,
+        PROVIDER_UNAVAILABLE
     }
 
     private final Meter meter;

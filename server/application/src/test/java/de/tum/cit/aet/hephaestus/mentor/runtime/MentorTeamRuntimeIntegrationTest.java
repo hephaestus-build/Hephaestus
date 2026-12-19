@@ -3,13 +3,23 @@ package de.tum.cit.aet.hephaestus.mentor.runtime;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.aimodels.agent.config.RunModelRouteReader;
+import de.tum.cit.aet.hephaestus.aimodels.agent.proxy.MentorModelProxy;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataWriteFence;
+import de.tum.cit.aet.hephaestus.mentor.metrics.MentorMetrics;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttempt.WorkClass;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorCallSources;
+import de.tum.cit.aet.hephaestus.mentor.spi.MentorDispatchFence;
+import de.tum.cit.aet.hephaestus.mentor.spi.ReviewModelCalls;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
+import de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef;
+import de.tum.cit.aet.hephaestus.mentor.spi.TeamReviewPrompt;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewKeyLock;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.TeamAiReviewCheck;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -18,6 +28,7 @@ import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.project.spi.ProjectTeams;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
@@ -25,19 +36,24 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
+import mockwebserver3.MockResponse;
+import mockwebserver3.MockWebServer;
 import org.awaitility.Awaitility;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -96,6 +112,12 @@ class MentorTeamRuntimeIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private MentorCallSources callSources;
+
+    @Autowired
+    private ApplicationContext context;
+
+    @Autowired
+    private MeterRegistry meters;
 
     /** The table owner, which row-level security does not limit. */
     private final JdbcTemplate owner = PostgreSQLTestContainer.ownerJdbc();
@@ -165,6 +187,86 @@ class MentorTeamRuntimeIntegrationTest extends BaseIntegrationTest {
         assertThat(row("mentor_request", retried.request())).containsEntry("state", "RUNNING");
         assertThat(row("mentor_attempt", left)).containsEntry("claims", MentorAttempt.MAX_CLAIMS);
         assertThat(feedback(retried)).isEmpty();
+    }
+
+    /**
+     * The provider failed the call of a team attempt's last claim, with a server error or with no answer in time: the
+     * request and the team's record name the provider. An empty answer with status 200 is an answer, so they do not.
+     */
+    @ParameterizedTest
+    @CsvSource({"ERROR, PROVIDER_UNAVAILABLE", "TIMEOUT, PROVIDER_UNAVAILABLE", "EMPTY, ATTEMPTS_EXHAUSTED"})
+    void shouldNameTheProviderWhenItFailedTheLastClaimOfATeamReview(String failure, String reason) throws Exception {
+        try (var upstream = new MockWebServer()) {
+            upstream.start();
+            upstream.enqueue(
+                    switch (failure) {
+                        case "ERROR" ->
+                            new MockResponse.Builder()
+                                    .code(503)
+                                    .addHeader("Content-Type", "application/json")
+                                    .body("{}")
+                                    .build();
+                        case "TIMEOUT" ->
+                            new MockResponse.Builder()
+                                    .headersDelay(1, TimeUnit.MINUTES)
+                                    .build();
+                        default ->
+                            new MockResponse.Builder()
+                                    .addHeader("Content-Type", "application/json")
+                                    .build();
+                    });
+            var review = request(team, "now() + interval '1 hour'");
+            UUID attempt = attempt(review, WorkClass.BACKGROUND, "now() + interval '1 hour'");
+            lease(attempt, "now() + interval '1 minute'", MentorAttempt.MAX_CLAIMS);
+            double before = providerEndings();
+
+            var answer = ask(upstream, review, attempt);
+            assertThat(upstream.getRequestCount()).isOne();
+            assertThat(answer).isNotInstanceOf(ReviewModelCalls.Answer.Called.class);
+            owner.update("UPDATE mentor_attempt SET leased_until = now() - interval '1 second' WHERE id = ?", attempt);
+
+            assertThat(attempts.control(team, MentorRequest.Kind.REVIEW, LIMIT)).isOne();
+
+            assertThat(row("mentor_request", review.request()))
+                    .containsEntry("state", "FAILED")
+                    .containsEntry("end_reason", reason)
+                    .containsEntry("post_outcome", "NOT_RUN");
+            assertThat(row("mentor_attempt", attempt)).containsEntry("end_reason", reason);
+            assertThat(feedback(review)).containsExactly("WITHHELD:" + reason);
+            assertThat(lines(review)).hasSize(1);
+            assertThat(providerEndings() - before).isEqualTo(reason.equals("PROVIDER_UNAVAILABLE") ? 1 : 0);
+        }
+    }
+
+    /** One call of the team attempt's last claim through the real gateway. The route and the send fence let it pass. */
+    private ReviewModelCalls.Answer ask(MockWebServer upstream, Review review, UUID attempt) {
+        var routed = MentorModelProxy.model(
+                context, owner, workspace, upstream.url("/").toString());
+        var routes = mock(RunModelRouteReader.class);
+        when(routes.read(any())).thenReturn(Optional.of(routed));
+        MentorDispatchFence fence = (attemptId, epoch, catalog, model, connection, send) -> {
+            send.run();
+            return MentorDispatchFence.Admission.SENT;
+        };
+        return MentorModelProxy.gateway(context, fence, routes, () -> null)
+                .calls()
+                .ask(new ReviewModelCalls.Call(
+                        attempt,
+                        MentorAttempt.MAX_CLAIMS,
+                        Instant.now().plusSeconds(5),
+                        team,
+                        MentorModelProxy.route(workspace, routed),
+                        new SealedReviewRef(workspace, review.review(), UUID.randomUUID(), "digest"),
+                        new TeamReviewPrompt("You review work.", "The work.", "post", "Post.", "{\"type\":\"object\"}"),
+                        false));
+    }
+
+    /** The server's own counter, which other tests of this context can move too. */
+    private double providerEndings() {
+        return meters.get(MentorMetrics.PROVIDER_UNAVAILABLE)
+                .tag("owner", "team")
+                .counter()
+                .count();
     }
 
     /**

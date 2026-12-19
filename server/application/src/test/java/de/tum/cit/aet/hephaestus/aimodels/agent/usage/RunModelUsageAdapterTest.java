@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.agentruns.run.model.ProviderOutage;
 import de.tum.cit.aet.hephaestus.agentruns.usage.ModelCallFailure;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.math.BigDecimal;
+import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -63,6 +64,21 @@ class RunModelUsageAdapterTest extends BaseUnitTest {
                 .thenReturn(new ModelCallFailure(ModelCallFailure.UPSTREAM_STATUS, 401));
 
         assertThat(usage.latestOutage(7L, runId, 2)).isNull();
+    }
+
+    /** A mentor attempt has no run: its claim's calls are found by the attempt and the number of the claim. */
+    @Test
+    void shouldTellAnOutageFromTheLastCallOfAMentorAttemptsClaim() {
+        UUID attemptId = UUID.randomUUID();
+        when(events.lastCallFailure(7L, "MENTOR_ATTEMPT", attemptId, 3))
+                .thenReturn(Optional.of(new ModelCallFailure(ModelCallFailure.UPSTREAM_STATUS, 429)));
+        when(events.lastCallFailure(7L, "MENTOR_ATTEMPT", attemptId, 2))
+                .thenReturn(Optional.of(new ModelCallFailure(ModelCallFailure.UPSTREAM_STATUS, 401)));
+        when(events.lastCallFailure(7L, "MENTOR_ATTEMPT", attemptId, 1)).thenReturn(Optional.empty());
+
+        assertThat(usage.latestMentorAttemptOutage(7L, attemptId, 3)).isEqualTo(ProviderOutage.RATE_LIMITED);
+        assertThat(usage.latestMentorAttemptOutage(7L, attemptId, 2)).isNull();
+        assertThat(usage.latestMentorAttemptOutage(7L, attemptId, 1)).isNull();
     }
 
     @Test

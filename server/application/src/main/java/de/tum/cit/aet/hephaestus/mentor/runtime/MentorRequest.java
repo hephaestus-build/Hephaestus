@@ -271,6 +271,8 @@ public class MentorRequest {
         LIMIT_REACHED,
         /** The provider refused the model call with a final client error, such as a revoked key. */
         PROVIDER_REFUSED,
+        /** The provider did not answer the last call of the last claim, or answered it with a server error or a limit. */
+        PROVIDER_UNAVAILABLE,
         /** Another Slack post already answers the question's source (reply coverage), so this request posts none. */
         ALREADY_ANSWERED,
         /** The sealed review failed or was cancelled, so there is nothing final to decide. */

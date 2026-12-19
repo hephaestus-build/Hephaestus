@@ -5,32 +5,45 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.agentruns.catalog.LlmApiProtocol;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunAuthority;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelAdmission;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelRoutes;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUsage;
+import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.LlmConnectionHealth;
 import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.LlmModelResolver;
+import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.ResolvedLlmModel;
+import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.WorkspaceLlmConnection;
+import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.WorkspaceLlmConnectionRepository;
+import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.WorkspaceLlmModel;
+import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.WorkspaceLlmModelRepository;
 import de.tum.cit.aet.hephaestus.aimodels.agent.config.RunModelRouteReader;
 import de.tum.cit.aet.hephaestus.aimodels.agent.proxy.drafting.ProductFeedbackDraftCalls;
 import de.tum.cit.aet.hephaestus.aimodels.agent.usage.LlmAdmissionService;
 import de.tum.cit.aet.hephaestus.aimodels.agent.usage.LlmBudgetService;
 import de.tum.cit.aet.hephaestus.aimodels.agent.usage.LlmUsageRecorder;
 import de.tum.cit.aet.hephaestus.mentor.agent.adapter.MentorCallFixtures;
+import de.tum.cit.aet.hephaestus.mentor.spi.FrozenRoute;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorCallSources;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorDispatchFence;
+import de.tum.cit.aet.hephaestus.mentor.spi.ModelCatalog;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewModelCalls;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewSnapshotQuery;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.TeamAiReviewCheck;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.tracing.Tracer;
 import java.time.Duration;
+import java.util.Objects;
+import java.util.UUID;
 import java.util.function.LongConsumer;
 import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.springframework.context.ApplicationContext;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.web.reactive.function.client.WebClient;
 import reactor.core.publisher.Mono;
@@ -49,6 +62,57 @@ public final class MentorModelProxy {
      * ends a call in the ledger by hand tells the gate the same, so the next call reads the ledger again.
      */
     public record Gateway(ReviewModelCalls calls, LongConsumer callEnded) {}
+
+    /**
+     * A priced chat model of the workspace behind a connection to {@code baseUrl}, as a mentor attempt's frozen route
+     * reads it.
+     */
+    public static RunModelRouteReader.Routed model(
+            ApplicationContext context, JdbcTemplate owner, long workspace, String baseUrl) {
+        var tenant =
+                context.getBean(WorkspaceRepository.class).findById(workspace).orElseThrow();
+        var connection = new WorkspaceLlmConnection();
+        connection.setWorkspace(tenant);
+        connection.setSlug("mentor-" + UUID.randomUUID());
+        connection.setDisplayName("Scripted provider");
+        connection.setBaseUrl(baseUrl);
+        connection.setApiProtocol(LlmApiProtocol.OPENAI_COMPLETIONS);
+        connection.setEnabled(true);
+        connection = context.getBean(WorkspaceLlmConnectionRepository.class).saveAndFlush(connection);
+        var model = new WorkspaceLlmModel();
+        model.setWorkspace(tenant);
+        model.setConnection(connection);
+        model.setSlug("mentor-" + UUID.randomUUID());
+        model.setDisplayName("Scripted model");
+        model.setUpstreamModelId("scripted-model");
+        model.setEnabled(true);
+        model = context.getBean(WorkspaceLlmModelRepository.class).saveAndFlush(model);
+        long modelId = Objects.requireNonNull(model.getId());
+        long connectionId = Objects.requireNonNull(connection.getId());
+        owner.update(
+                "UPDATE workspace_llm_model SET pricing_mode = 'PRICED', per_1m_input_usd = 2, per_1m_output_usd = 8"
+                        + " WHERE id = ?",
+                modelId);
+        return new RunModelRouteReader.Routed(
+                new LlmModelResolver.ConnectionRef(UsageFundingSource.WORKSPACE, connectionId, modelId, workspace),
+                new ResolvedLlmModel(
+                        baseUrl,
+                        LlmApiProtocol.OPENAI_COMPLETIONS.wire(),
+                        "scripted-model",
+                        32_000,
+                        2_048,
+                        null,
+                        true));
+    }
+
+    /** The route that an attempt of the workspace froze for {@code routed}. */
+    public static FrozenRoute route(long workspace, RunModelRouteReader.Routed routed) {
+        return FrozenRoute.workspace(
+                workspace,
+                ModelCatalog.WORKSPACE,
+                Objects.requireNonNull(routed.ref().modelId()),
+                Objects.requireNonNull(routed.ref().connectionId()));
+    }
 
     /** The gateway; {@code policy} gives the request policy's refusal of each call, or null to send it. */
     public static Gateway gateway(

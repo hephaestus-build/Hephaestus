@@ -308,10 +308,12 @@ public interface MentorAttemptRepository extends Repository<MentorAttempt, UUID>
             SELECT r.id AS request, r.version AS version,
                 CASE WHEN r.deadline <= clock_timestamp() THEN 'DEADLINE_PASSED'
                     WHEN a.deadline <= clock_timestamp() THEN 'TIMED_OUT'
-                    ELSE 'ATTEMPTS_EXHAUSTED' END AS reason
+                    ELSE 'ATTEMPTS_EXHAUSTED' END AS reason,
+                a.id AS attempt, a.lease_epoch AS epoch, e.workspace_id AS workspace
             FROM mentor_request r
             LEFT JOIN mentor_attempt a ON a.account_id = r.account_id AND a.request_id = r.id
                 AND a.request_version = r.version AND a.owner_kind = 'PERSONAL' AND a.state <> 'ENDED'
+            LEFT JOIN mentor_event e ON e.account_id = r.account_id AND e.id = r.event_id
             WHERE r.account_id = :account AND r.owner_kind = 'PERSONAL' AND r.state IN ('OPEN', 'RUNNING')
                 AND (r.deadline <= clock_timestamp() OR a.deadline <= clock_timestamp()
                     OR (a.state = 'LEASED' AND a.leased_until <= clock_timestamp() AND a.claims >= :maxClaims))
@@ -552,6 +554,17 @@ public interface MentorAttemptRepository extends Repository<MentorAttempt, UUID>
         int getVersion();
 
         String getReason();
+
+        /** The live attempt, which a request that expired before any claim can lack. */
+        @Nullable
+        UUID getAttempt();
+
+        @Nullable
+        Long getEpoch();
+
+        /** The workspace of the review that the request answers; a question has none. */
+        @Nullable
+        Long getWorkspace();
     }
 
     interface Leased {
