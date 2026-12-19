@@ -74,6 +74,26 @@ describe("OwnFeedbackList", () => {
 		);
 	});
 
+	it("drops only the draft when the reader presses the recorded answer instead of sending", () => {
+		const { feedback, responses } = renderList();
+		const addressed = screen.getByRole("button", { name: "Addressed" });
+
+		fireEvent.click(screen.getByRole("button", { name: "Disagree" }));
+		expect(addressed.getAttribute("aria-pressed")).toBe("false");
+		fireEvent.click(addressed);
+
+		expect(responses.write).not.toHaveBeenCalled();
+		expect(screen.queryByRole("textbox")).toBeNull();
+		expect(addressed.getAttribute("aria-pressed")).toBe("true");
+
+		// With the draft gone, the same press withdraws the answer again.
+		fireEvent.click(addressed);
+		expect(responses.write).toHaveBeenCalledExactlyOnceWith(feedback.id, recorded, {
+			resolution: undefined,
+			comment: undefined,
+		});
+	});
+
 	it("withdraws a recorded resolution, comment and all, when its button is pressed again", () => {
 		const { feedback, responses } = renderList();
 
