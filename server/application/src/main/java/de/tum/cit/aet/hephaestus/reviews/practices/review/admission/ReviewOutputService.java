@@ -151,8 +151,7 @@ public class ReviewOutputService {
             if (verified != null) admitted.add(result(assignment, verified));
             else {
                 var first = assessed.refusals().getFirst();
-                refusals.add(new WithheldAssignment(
-                        assignment, first.reason(), first.message(), assessed.gap()));
+                refusals.add(new WithheldAssignment(assignment, first.reason(), first.message(), assessed.gap()));
             }
         }
         var retainedManifest = resolvedManifest;
@@ -225,7 +224,9 @@ public class ReviewOutputService {
      * source gap behind that first one, if it has one.
      */
     private record Assessed(
-            @Nullable Candidate admitted, List<Refused> refusals, @Nullable SourceGap gap) {}
+            @Nullable Candidate admitted,
+            List<Refused> refusals,
+            @Nullable SourceGap gap) {}
 
     private static Map<String, ReviewAssignmentSnapshot> pinned(
             List<ReviewAssignmentSnapshot> assignments,

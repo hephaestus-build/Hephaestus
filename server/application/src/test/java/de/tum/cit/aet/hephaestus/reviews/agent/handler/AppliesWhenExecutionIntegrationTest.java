@@ -695,7 +695,7 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
                     mapper,
                     new ReviewOutputService(
                             mock(CandidateEvidenceVerifier.class), store, mapper, catalogs, members, descriptors),
-                        new SourceGapMeters(meters));
+                    new SourceGapMeters(meters));
             var receipt = output.seal(job, List.of());
             ((ObjectNode) Objects.requireNonNull(job.getCapture())).set("admission", mapper.valueToTree(receipt));
         }

@@ -201,7 +201,8 @@ The server counts a result when its attempt records it as withheld. It does not 
 - `declared` is `true` if the practice declares the source, else `false`.
 
 A result whose capture names two codes counts once for each code.
-Thus, the sum over `gap` can be higher than the number of withheld results.
+The sum over `gap` can exceed the number of withheld results.
+The `practice_review_items_ended_total` counter counts each item once when its review ends.
 A result that cites text the capture never held also has the reason `source_unavailable`. It names no gap, so this counter does not count it.
 A series starts with its first count, so `increase()` does not count the first result of a new series.
 
@@ -211,8 +212,9 @@ To compare practices, read the database. The recorded message names the source a
 ```sql
 SELECT i.workspace_id, p.slug, i.detail ->> 'withholdingMessage' AS message, count(*) AS results
 FROM review_item i
+JOIN review r ON r.workspace_id = i.workspace_id AND r.id = i.review_id
 JOIN practice p ON p.workspace_id = i.workspace_id AND p.id = i.practice_id
-WHERE i.state = 'WITHHELD' AND i.reason = 'source_unavailable'
+WHERE r.origin <> 'TRIAL' AND i.state = 'WITHHELD' AND i.reason = 'source_unavailable'
   AND i.attempted_at > now() - interval '7 days'
 GROUP BY i.workspace_id, p.slug, message
 ORDER BY results DESC;

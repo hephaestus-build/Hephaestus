@@ -24,10 +24,11 @@ public class SourceGapMeters {
      */
     public void withheld(String item, String source, List<String> codes, boolean declared) {
         if (codes.isEmpty()) count(item, source, PracticeMetrics.constantLabel(null), declared);
-        else codes.stream()
-                .map(PracticeMetrics::constantLabel)
-                .distinct()
-                .forEach(gap -> count(item, source, gap, declared));
+        else
+            codes.stream()
+                    .map(PracticeMetrics::constantLabel)
+                    .distinct()
+                    .forEach(gap -> count(item, source, gap, declared));
     }
 
     private void count(String item, String source, String gap, boolean declared) {

@@ -98,6 +98,8 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ArrayNode;
@@ -1783,6 +1785,24 @@ class ReviewOutputServiceTest extends BaseUnitTest {
                         .counter()
                         .count())
                 .isEqualTo(1);
+    }
+
+    @Test
+    void shouldCountNoGapWhenTheAttemptRollsBack() {
+        pr50Capture(SourceCompleteness.COMPLETE, List.of("CHANGED_FILE_NOT_CAPTURED"));
+        var prepared = prepare(job, pr50ErrorHandling(List.of(searched(PR50_HEAD)), UnaryOperator.identity()));
+
+        TransactionSynchronizationManager.initSynchronization();
+        try {
+            prepared.record(job);
+            assertWithheldAs(CandidateRefusal.SOURCE_UNAVAILABLE, "CHANGED_FILE_NOT_CAPTURED");
+            assertThat(gapsOf(DIFF)).isEmpty();
+            TransactionSynchronizationManager.getSynchronizations()
+                    .forEach(sync -> sync.afterCompletion(TransactionSynchronization.STATUS_ROLLED_BACK));
+            assertThat(gapsOf(DIFF)).isEmpty();
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
     }
 
     /** A trial runs for the team that writes a practice, so a result it withholds costs nobody feedback. */
