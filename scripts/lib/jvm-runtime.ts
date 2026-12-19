@@ -17,7 +17,8 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 
 import { asArray, asRecord, asString, isRecord, parseJson, readJsonFile } from "./json.ts";
-import { output, run } from "./process.ts";
+import { output } from "./process.ts";
+import { retryRegistryRead } from "./registry.ts";
 import { syftImageArguments } from "./syft.ts";
 
 /** The Trivy result type of the appended findings. */
@@ -379,6 +380,8 @@ export interface JvmScan {
 	readonly report: string;
 	/** Whether the image was built from this checkout, so its JRE must be the pinned one. */
 	readonly pinned: boolean;
+	/** The wait between two reads of the image, for a test. */
+	readonly wait?: (milliseconds: number) => Promise<unknown>;
 }
 
 export async function scanJvmRuntime(options: JvmScan): Promise<JvmPackage[]> {
@@ -394,16 +397,21 @@ export async function scanJvmRuntime(options: JvmScan): Promise<JvmPackage[]> {
 
 async function scanInto(scratch: string, options: JvmScan): Promise<JvmPackage[]> {
 	const sbom = path.join(scratch, "jvm.syft.json");
-	await run("syft", [
-		...syftImageArguments(options.reference, options.platform),
-		"--override-default-catalogers",
-		"java-jvm-cataloger",
-		// The shared configuration adds the file catalogers, which read every file; this scan needs none.
-		"--select-catalogers",
-		"-file",
-		"-o",
-		`syft-json=${sbom}`,
-	]);
+	await retryRegistryRead(
+		options.reference,
+		async () =>
+			output("syft", [
+				...syftImageArguments(options.reference, options.platform),
+				"--override-default-catalogers",
+				"java-jvm-cataloger",
+				// The shared configuration adds the file catalogers, which read every file; this scan needs none.
+				"--select-catalogers",
+				"-file",
+				"-o",
+				`syft-json=${sbom}`,
+			]),
+		options.wait,
+	);
 	const packages = jvmPackages(await readJsonFile(sbom));
 	const pin = JAVA_IMAGES[options.image];
 	const pinnedVersion =

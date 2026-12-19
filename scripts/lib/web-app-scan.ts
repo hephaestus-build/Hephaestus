@@ -10,6 +10,7 @@ import path from "node:path";
 
 import { asRecord, isRecord } from "./json.ts";
 import { output, run } from "./process.ts";
+import { retryRegistryRead } from "./registry.ts";
 
 /** The image that carries the web app. */
 export const WEB_APP_IMAGE = "server";
@@ -46,11 +47,16 @@ export async function extractWebApp(
 	reference: string,
 	platform: string,
 	scratch: string,
+	wait?: (milliseconds: number) => Promise<unknown>,
 ): Promise<string | undefined> {
 	await mkdir(scratch, { recursive: true });
 	const jar = path.join(scratch, "runner.jar");
 	// `create` pulls the platform's image and runs nothing.
-	const created = await output("docker", ["create", "--platform", platform, reference]);
+	const created = await retryRegistryRead(
+		reference,
+		async () => output("docker", ["create", "--platform", platform, reference]),
+		wait,
+	);
 	const container = created.trim();
 	try {
 		await run("docker", ["cp", `${container}:${RUNNER_JAR}`, jar]);

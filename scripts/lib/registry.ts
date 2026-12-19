@@ -10,7 +10,8 @@ export const REGISTRY_RETRY_DELAYS_MS = [30_000, 90_000];
  * A registry read that can succeed when repeated: a manifest the CDN does not serve yet, an HTTP 5xx,
  * a dropped connection, a CDN's TLS error, or a read that hung until its own deadline. A digest mismatch is never
  * transient: it means the content changed. An abort for any reason other than the deadline, such as
- * a cancelled job, is not repeated either.
+ * a cancelled job, is not repeated either. A scanner's own progress lines say nothing about the failure, and a count
+ * in them can look like a status code.
  */
 export function isTransientRegistryFailure(error: unknown): boolean {
 	if (!isRecord(error)) {
@@ -19,7 +20,10 @@ export function isTransientRegistryFailure(error: unknown): boolean {
 	if (error.code === "ABORT_ERR") {
 		return isRecord(error.cause) && error.cause.name === "TimeoutError";
 	}
-	const stderr = typeof error.stderr === "string" ? error.stderr : "";
+	const stderr =
+		typeof error.stderr === "string"
+			? error.stderr.replaceAll(/^.*\b(?:DEBUG|INFO|WARN)\b.*$/gmu, "")
+			: "";
 	if (/digest mismatch|unexpected digest/iu.test(stderr)) {
 		return false;
 	}

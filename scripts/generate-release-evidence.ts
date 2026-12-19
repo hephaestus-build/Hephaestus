@@ -282,13 +282,14 @@ async function captureWebApp(
 	subject: Subject,
 	reference: string,
 	stem: string,
-	scan: (tool: string, args: string[], cwd?: string) => Promise<void>,
+	scan: (tool: string, args: string[], cwd: string) => Promise<void>,
+	wait?: (milliseconds: number) => Promise<unknown>,
 ): Promise<void> {
 	const directory = await mkdtemp(path.join(tmpdir(), "web-app-"));
 	// The scans run in the scratch directory, so the reports name the image the web app came from.
 	const web = path.resolve(`${stem}.${WEB_APP_STEM}`);
 	try {
-		const webApp = await extractWebApp(reference, subject.platform, directory);
+		const webApp = await extractWebApp(reference, subject.platform, directory, wait);
 		if (webApp === undefined) {
 			throw new Error(`${reference} carries no web app in ${RUNNER_JAR}`);
 		}
@@ -326,7 +327,11 @@ async function captureWebApp(
 	}
 }
 
-export async function captureSubject(subject: Subject, directory: string): Promise<void> {
+export async function captureSubject(
+	subject: Subject,
+	directory: string,
+	wait?: (milliseconds: number) => Promise<unknown>,
+): Promise<void> {
 	const reference = `${subject.repository}@${subject.digest}`;
 	const stem = path.join(directory, evidenceStem(subject));
 	const timings: { tool: string; durationSeconds: number; success: boolean }[] = [];
@@ -344,11 +349,17 @@ export async function captureSubject(subject: Subject, directory: string): Promi
 			);
 		}
 	};
-	const scan = async (tool: string, args: string[], cwd?: string): Promise<void> =>
+	const scan = async (tool: string, args: string[], cwd: string): Promise<void> =>
 		timed(tool, async () => run(tool, args, { cwd }));
+	// The scanner reads the image from its registry. Each attempt is a new process that keeps no layer of the last one
+	// and writes its reports anew.
+	const scanImage = async (tool: string, args: string[]): Promise<void> =>
+		timed(tool, async () =>
+			retryRegistryRead(`${tool} ${evidenceStem(subject)}`, async () => output(tool, args), wait),
+		);
 	try {
 		// Every default package cataloguer, plus the file digests component-bound exceptions read.
-		await scan("syft", [
+		await scanImage("syft", [
 			...syftImageArguments(reference, subject.platform),
 			"-o",
 			`syft-json=${stem}.syft.json`,
@@ -357,8 +368,11 @@ export async function captureSubject(subject: Subject, directory: string): Promi
 			"-o",
 			`cyclonedx-json=${stem}.cdx.json`,
 		]);
-		await scan("trivy", [
+		await scanImage("trivy", [
 			"image",
+			// Trivy would first report "not found" for each local image store, which hides why the registry refused.
+			"--image-src",
+			"remote",
 			"--skip-db-update",
 			"--skip-java-db-update",
 			"--cache-backend",
@@ -380,10 +394,11 @@ export async function captureSubject(subject: Subject, directory: string): Promi
 				reference,
 				report: `${stem}.trivy.json`,
 				pinned: subject.provenance === "first-party",
+				wait,
 			}),
 		);
 		if (subject.image === WEB_APP_IMAGE) {
-			await captureWebApp(subject, reference, stem, scan);
+			await captureWebApp(subject, reference, stem, scan, wait);
 		}
 		// Both evidence consumers receive the same digest-bound scan, in the bundle's report paths.
 		await copyFile(`${stem}.trivy.json`, `${stem}.license.json`);
