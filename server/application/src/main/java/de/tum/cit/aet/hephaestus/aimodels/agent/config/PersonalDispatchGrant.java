@@ -170,17 +170,10 @@ class PersonalDispatchGrant {
 
     /** The frozen model as it is now, with its current price, in admission's terms. */
     private PersonalAdmissionPolicy.Slot current(PersonalRoute route, LlmModel model) {
-        LlmModelPrice price =
-                prices.findByModelIdAndEffectiveToIsNull(route.modelId()).orElse(null);
-        return new PersonalAdmissionPolicy.Slot(
+        return PersonalAdmissionPolicy.Slot.of(
                 route.tier(),
-                Objects.requireNonNull(model.getId()),
-                Objects.requireNonNull(model.getConnection().getId()),
-                model.getDataHandlingTier(),
-                model.isEnabled() && model.getConnection().isEnabled(),
-                price == null ? null : price.getId(),
-                PersonalAdmissionPolicy.billsEveryRate(price),
-                model.limits());
+                model,
+                prices.findByModelIdAndEffectiveToIsNull(route.modelId()).orElse(null));
     }
 
     /** Only the attempt's own open row of the same claim, on the same model, holds a resend. */

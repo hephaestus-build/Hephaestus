@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.aimodels.agent.catalog;
 
+import de.tum.cit.aet.hephaestus.aimodels.agent.config.PersonalModelAssignmentRepository;
 import de.tum.cit.aet.hephaestus.aimodels.agent.config.WorkspaceModelAssignmentRepository;
 import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.core.auth.spi.LlmModelAudit;
@@ -40,6 +41,7 @@ public class LlmModelService {
     private final LlmModelWorkspaceGrantRepository grantRepository;
     private final WorkspaceSummaryQuery workspaceSummaries;
     private final WorkspaceModelAssignmentRepository modelAssignmentRepository;
+    private final PersonalModelAssignmentRepository personalModelAssignments;
     private final LlmModelAudit llmModelAudit;
     private final SystemSecrets secrets;
 
@@ -198,7 +200,7 @@ public class LlmModelService {
     @Transactional
     public void delete(Long id) {
         LlmModel model = modelRepository.findById(id).orElseThrow(() -> new EntityNotFoundException("LlmModel", id));
-        if (modelAssignmentRepository.existsByInstanceModelId(id)) {
+        if (modelAssignmentRepository.existsByInstanceModelId(id) || personalModelAssignments.existsByModelId(id)) {
             throw new LlmModelInUseException(id);
         }
         modelRepository.delete(model);

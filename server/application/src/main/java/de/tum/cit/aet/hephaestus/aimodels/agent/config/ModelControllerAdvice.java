@@ -40,6 +40,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
             WorkspaceLlmSettingsController.class,
             ModelAssignmentController.class,
             PersonalAiController.class,
+            PersonalAiSettingsController.class,
             LlmUsageAdminController.class,
             LlmUsageController.class,
             WorkspaceLlmBudgetController.class,
@@ -55,13 +56,23 @@ public class ModelControllerAdvice {
     /** {@code declaredTier} lets the client name the tier from its own label registry. */
     @ExceptionHandler(ModelAssignmentSlotMismatchException.class)
     ProblemDetail handleBindingSlotMismatch(ModelAssignmentSlotMismatchException exception) {
-        ProblemDetail problem = AgentProblems.conflict(
-                ProblemType.MODEL_ASSIGNMENT_SLOT_MISMATCH, "Model does not fill this row", exception.getMessage());
+        ProblemDetail problem = refusedChoice("Model does not fill this row", exception);
         DataHandlingTier declaredTier = exception.declaredTier();
         if (declaredTier != null) {
             problem.setProperty("declaredTier", declaredTier);
         }
         return problem;
+    }
+
+    @ExceptionHandler(PersonalModelUnusableException.class)
+    ProblemDetail handlePersonalModelUnusable(PersonalModelUnusableException exception) {
+        ProblemDetail problem = refusedChoice("Model cannot answer yet", exception);
+        problem.setProperty("problem", exception.problem());
+        return problem;
+    }
+
+    private static ProblemDetail refusedChoice(String title, RuntimeException exception) {
+        return AgentProblems.conflict(ProblemType.MODEL_ASSIGNMENT_SLOT_MISMATCH, title, exception.getMessage());
     }
 
     @ExceptionHandler(LlmConnectionInUseException.class)

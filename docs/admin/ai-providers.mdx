@@ -75,6 +75,24 @@ Under **Settings** on **AI models**:
 - **Let workspaces add providers and models** lets workspace admins connect their own provider. It is on by default. Turning it off blocks new connections and models. Existing ones stay manageable.
 - **Allowed provider hosts** limits the hosts that a connection can use. Empty allows any public host.
 
+## Set up questions outside a workspace
+
+A person can let their AI choice also cover questions that they ask outside a workspace.
+Your provider account pays for these questions, and no workspace budget is used.
+People cannot ask such a question yet. This page prepares the models and the budgets.
+
+1. Open **Instance administration → AI models**, and find **Questions outside a workspace**.
+2. Select an **In-house model**, a **Cloud model**, or both. A model that cannot answer shows the reason in the list, and you cannot select it.
+3. Enter the **Monthly budget for everyone (USD)** and the **Monthly budget for each person (USD)**. There is no default.
+4. Select **Save settings**.
+
+A person who allows only in-house models gets the in-house model.
+A person who also allows cloud models gets the cloud model, or the in-house model if no cloud model can answer.
+
+To pause these questions, set a budget to 0.
+To turn them off, clear a budget, or select **No model** in both lists.
+You cannot delete a model that is selected here.
+
 ## Check that it worked
 
 1. As a workspace admin, open the workspace's **Administration → AI models** page.

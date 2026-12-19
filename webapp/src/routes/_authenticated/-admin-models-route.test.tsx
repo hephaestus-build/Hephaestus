@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse, http, type PathParams } from "msw";
 import { beforeAll, afterEach, describe, expect, it } from "vitest";
 
-import type { LlmConnection, LlmModel } from "@/api/types.gen";
+import type { LlmConnection, LlmModel, PersonalAiSettings } from "@/api/types.gen";
 import { problemType } from "@/lib/problem-detail";
 import { currentUser } from "@/mocks/fixtures/auth";
 import { server } from "@/mocks/server";
@@ -11,6 +11,13 @@ import { deferred } from "@/test/async";
 import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAt } from "@/test/router-harness";
 
 beforeAll(async () => loadRouteCode("/admin/models"), ROUTE_RENDER_WAIT.timeout);
+
+const PERSONAL: PersonalAiSettings = {
+	cloudModelId: 7,
+	monthlyBudgetUsd: 200,
+	personMonthlyBudgetUsd: 5,
+	models: [{ id: 7, displayName: "Chosen model", tier: "CLOUD" }],
+};
 
 function mockPage(connections: LlmConnection[] = [], models: LlmModel[] = []) {
 	server.use(
@@ -21,6 +28,7 @@ function mockPage(connections: LlmConnection[] = [], models: LlmModel[] = []) {
 		http.get("*/admin/llm/settings", () =>
 			HttpResponse.json({ allowWorkspaceConnections: true, allowedEgressHosts: "" }),
 		),
+		http.get("*/admin/llm/personal", () => HttpResponse.json(PERSONAL)),
 	);
 }
 
@@ -687,5 +695,59 @@ describe("instance AI models route", () => {
 		} finally {
 			slowToggle.resolve();
 		}
+	});
+
+	describe("questions outside a workspace", () => {
+		const PERSON_BUDGET = "Monthly budget for each person (USD)";
+
+		async function clearPersonBudgetAndSave(user: ReturnType<typeof userEvent.setup>) {
+			const form = await screen.findByRole(
+				"form",
+				{ name: "Questions outside a workspace" },
+				ROUTE_RENDER_WAIT,
+			);
+			await user.clear(within(form).getByRole("textbox", { name: PERSON_BUDGET }));
+			await user.click(within(form).getByRole("button", { name: "Save settings" }));
+		}
+
+		it("leaves a cleared budget out of the request and shows what the server saved", async () => {
+			const user = userEvent.setup();
+			const saves: unknown[] = [];
+			mockPage();
+			server.use(
+				http.put("*/admin/llm/personal", async ({ request }) => {
+					saves.push(await request.json());
+					return HttpResponse.json({ ...PERSONAL, personMonthlyBudgetUsd: undefined });
+				}),
+			);
+			await renderModelsRoute();
+
+			await clearPersonBudgetAndSave(user);
+
+			await screen.findByText("Not set up: a budget is missing.");
+			expect(saves).toStrictEqual([{ cloudModelId: 7, monthlyBudgetUsd: 200 }]);
+		});
+
+		it("keeps a refused edit on screen and says why the server refused it", async () => {
+			const user = userEvent.setup();
+			mockPage();
+			server.use(
+				http.put("*/admin/llm/personal", () =>
+					HttpResponse.json(
+						{ status: 409, detail: "This model has no complete price." },
+						{ status: 409 },
+					),
+				),
+			);
+			await renderModelsRoute();
+
+			await clearPersonBudgetAndSave(user);
+
+			await screen.findByText("This model has no complete price.");
+			expect(screen.getByRole<HTMLInputElement>("textbox", { name: PERSON_BUDGET }).value).toBe("");
+			screen.getByText(
+				"Set up only for people who allow cloud models, because no in-house model can answer.",
+			);
+		});
 	});
 });

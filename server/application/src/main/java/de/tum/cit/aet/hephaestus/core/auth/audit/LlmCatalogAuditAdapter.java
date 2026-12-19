@@ -5,8 +5,10 @@ import de.tum.cit.aet.hephaestus.core.auth.spi.LlmModelAudit;
 import de.tum.cit.aet.hephaestus.core.auth.spi.LlmSettingsAudit;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.core.security.SecurityUtils;
+import java.math.BigDecimal;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.ObjectMapper;
 
@@ -78,6 +80,21 @@ public class LlmCatalogAuditAdapter implements LlmConnectionAudit, LlmModelAudit
     }
 
     @Override
+    public void personalAiChanged(
+            @Nullable Long inHouseModelId,
+            @Nullable Long cloudModelId,
+            @Nullable BigDecimal monthlyBudgetUsd,
+            @Nullable BigDecimal personMonthlyBudgetUsd) {
+        record(
+                AuthEvent.EventType.LLM_SETTINGS_CHANGED,
+                details(
+                        "personalInHouseModelId", inHouseModelId,
+                        "personalCloudModelId", cloudModelId,
+                        "personalMonthlyBudgetUsd", monthlyBudgetUsd,
+                        "personalPersonMonthlyBudgetUsd", personMonthlyBudgetUsd));
+    }
+
+    @Override
     public void callPoolChanged(Long poolId, String slug, String change) {
         record(AuthEvent.EventType.LLM_SETTINGS_CHANGED, details("callPoolId", poolId, "slug", slug, "change", change));
     }
@@ -99,7 +116,7 @@ public class LlmCatalogAuditAdapter implements LlmConnectionAudit, LlmModelAudit
     }
 
     /** Builds the {@code details} object from alternating key/value pairs, preserving declaration order. */
-    private static Map<String, Object> details(Object... keyValuePairs) {
+    private static Map<String, Object> details(@Nullable Object... keyValuePairs) {
         Map<String, Object> details = new LinkedHashMap<>();
         for (int i = 0; i < keyValuePairs.length; i += 2) {
             details.put((String) keyValuePairs[i], keyValuePairs[i + 1]);

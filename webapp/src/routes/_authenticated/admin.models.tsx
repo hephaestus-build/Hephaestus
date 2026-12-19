@@ -14,6 +14,8 @@ import {
 	adminDeleteLlmModelMutation,
 	adminGetLlmSettingsOptions,
 	adminGetLlmSettingsQueryKey,
+	adminGetPersonalAiSettingsOptions,
+	adminGetPersonalAiSettingsQueryKey,
 	adminListLlmConnectionsOptions,
 	adminListLlmConnectionsQueryKey,
 	adminListLlmModelsOptions,
@@ -27,6 +29,7 @@ import {
 	adminUpdateLlmModelPriceMutation,
 	adminUpdateLlmModelSharingMutation,
 	adminUpdateLlmSettingsMutation,
+	adminUpdatePersonalAiSettingsMutation,
 } from "@/api/@tanstack/react-query.gen";
 import type {
 	CreateLlmConnectionRequest,
@@ -42,6 +45,10 @@ import { AdminLlmModelAccessDialog } from "@/components/admin/instance-llm/Admin
 import { AdminLlmModelFormDialog } from "@/components/admin/instance-llm/AdminLlmModelFormDialog";
 import { AdminLlmModelsSection } from "@/components/admin/instance-llm/AdminLlmModelsSection";
 import { InstanceLlmSettingsCard } from "@/components/admin/instance-llm/InstanceLlmSettingsCard";
+import {
+	PersonalAiSettingsCard,
+	type PersonalAiSettingsState,
+} from "@/components/admin/instance-llm/PersonalAiSettingsCard";
 import { ConfirmAccessDialog } from "@/components/auth/ConfirmAccessDialog";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
 import { PageHeader } from "@/components/layout/PageHeader";
@@ -176,8 +183,12 @@ function AdminLlmPage() {
 
 	const invalidateConnections = async () =>
 		queryClient.invalidateQueries({ queryKey: adminListLlmConnectionsQueryKey() });
+	// Whether a model can answer outside a workspace follows every edit of a model or its connection.
 	const invalidateModels = async () =>
-		queryClient.invalidateQueries({ queryKey: adminListLlmModelsQueryKey() });
+		Promise.all([
+			queryClient.invalidateQueries({ queryKey: adminListLlmModelsQueryKey() }),
+			queryClient.invalidateQueries({ queryKey: adminGetPersonalAiSettingsQueryKey() }),
+		]);
 
 	const confirmAccess = useConfirmAccess(challenge !== undefined);
 
@@ -463,6 +474,8 @@ function AdminLlmPage() {
 				/>
 			)}
 
+			<PersonalAiSettingsSection />
+
 			<AdminLlmConnectionFormDialog
 				open={connectionDialog !== null}
 				onOpenChange={(open) => {
@@ -581,4 +594,32 @@ function AdminLlmPage() {
 			/>
 		</PageLayout>
 	);
+}
+
+function PersonalAiSettingsSection() {
+	const queryClient = useQueryClient();
+	const personalQuery = useQuery(adminGetPersonalAiSettingsOptions());
+	const updatePersonal = useMutation({
+		...adminUpdatePersonalAiSettingsMutation(),
+		onSuccess: (saved) => {
+			queryClient.setQueryData(adminGetPersonalAiSettingsQueryKey(), saved);
+			toast.success("Settings saved");
+		},
+		onError: (error) =>
+			toast.error("We could not save settings", { description: problemDetailOf(error) }),
+	});
+
+	let personalState: PersonalAiSettingsState = { status: "loading" };
+	if (personalQuery.isError) {
+		personalState = { status: "error", error: personalQuery.error, ...readRetry(personalQuery) };
+	} else if (personalQuery.data) {
+		personalState = {
+			status: "ready",
+			settings: personalQuery.data,
+			pending: updatePersonal.isPending,
+			onSave: (body) => updatePersonal.mutate({ body }),
+		};
+	}
+
+	return <PersonalAiSettingsCard state={personalState} />;
 }

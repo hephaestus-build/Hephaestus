@@ -1,5 +1,8 @@
 package de.tum.cit.aet.hephaestus.core.auth.spi;
 
+import java.math.BigDecimal;
+import org.jspecify.annotations.Nullable;
+
 /**
  * Cross-module port: record instance LLM governance settings changes on the auth-event trail, for the
  * reason given on {@link LlmConnectionAudit}.
@@ -9,6 +12,13 @@ package de.tum.cit.aet.hephaestus.core.auth.spi;
  */
 public interface LlmSettingsAudit {
     void settingsChanged(boolean allowWorkspaceConnections);
+
+    /** The models or budgets of personal conversations were replaced; {@code null} is a cleared value. */
+    void personalAiChanged(
+            @Nullable Long inHouseModelId,
+            @Nullable Long cloudModelId,
+            @Nullable BigDecimal monthlyBudgetUsd,
+            @Nullable BigDecimal personMonthlyBudgetUsd);
 
     /**
      * A pool of provider capacity was created, changed, deleted or given other models.
