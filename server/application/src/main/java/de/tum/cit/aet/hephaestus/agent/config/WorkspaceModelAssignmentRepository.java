@@ -43,6 +43,9 @@ public interface WorkspaceModelAssignmentRepository extends JpaRepository<Worksp
     Optional<WorkspaceModelAssignment> findByWorkspaceIdAndPurposeAndDataHandlingTier(
             Long workspaceId, ModelPurpose purpose, DataHandlingTier tier);
 
+    @Query("SELECT b FROM WorkspaceModelAssignment b WHERE b.workspace.id = :workspaceId AND b.id = :id")
+    Optional<WorkspaceModelAssignment> findByWorkspaceIdAndId(Long workspaceId, Long id);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT b FROM WorkspaceModelAssignment b WHERE b.workspace.id = :workspaceId AND b.id = :id")
     Optional<WorkspaceModelAssignment> findByWorkspaceIdAndIdForUpdate(Long workspaceId, Long id);
