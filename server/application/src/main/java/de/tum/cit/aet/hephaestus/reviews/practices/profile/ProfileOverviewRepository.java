@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.reviews.practices.profile;
 import de.tum.cit.aet.hephaestus.reviews.practices.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.practices.review.TeamAudience;
 import java.time.Instant;
-import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -18,13 +17,6 @@ public interface ProfileOverviewRepository extends Repository<Result, UUID> {
         GROUP BY p.slug
         """, nativeQuery = true)
     List<FirstOpportunity> firstOpportunities(long ws, long account);
-
-    @Query(value = """
-        SELECT feedback_id AS feedbackId,min(created_at) AS createdAt FROM feedback_response
-        WHERE workspace_id=:ws AND feedback_id IN (:ids) AND resolution IN ('ADDRESSED','NOT_APPLICABLE')
-          AND created_at<=:until GROUP BY feedback_id
-        """, nativeQuery = true)
-    List<AddressedFeedback> addressed(long ws, Collection<UUID> ids, Instant until);
 
     /**
      * The newest item review in flight whose frozen subject is the account and that has recorded no result about the
@@ -56,11 +48,5 @@ public interface ProfileOverviewRepository extends Repository<Result, UUID> {
         String getSlug();
 
         Instant getRecordedAt();
-    }
-
-    interface AddressedFeedback {
-        UUID getFeedbackId();
-
-        Instant getCreatedAt();
     }
 }
