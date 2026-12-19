@@ -5,7 +5,9 @@ import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
+import org.springframework.modulith.NamedInterface;
 
+@NamedInterface(name = "sandbox", propagate = false)
 public final class PracticeRunnerProfile implements PiRunnerProfile {
 
     public static final String SCRIPT = "pi-runner.js";

@@ -9,11 +9,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import org.springframework.modulith.NamedInterface;
 
 /**
  * Issues the attempt tokens and sandbox tokens of this server's sandboxes; {@link AttemptTokenVerifier} checks them on
  * any server.
  */
+@NamedInterface(name = "gateway", propagate = false)
 public class AttemptTokenIssuer {
 
     static final String ISSUER = "hephaestus-worker";

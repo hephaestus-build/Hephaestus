@@ -8,10 +8,12 @@ import java.util.Collection;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
+import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Component;
 
 @Component
 @RequiredArgsConstructor
+@NamedInterface(name = "history", propagate = false)
 public class HistoryCopies {
     private final PersonDataCopyRecorder recorder;
 

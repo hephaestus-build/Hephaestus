@@ -11,6 +11,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
+import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.event.TransactionPhase;
@@ -20,6 +21,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 /** Revokes sandbox credentials in the transaction that changes what a workspace's turns may read. */
 @Component
+@NamedInterface(name = "sandbox", propagate = false)
 public class ConversationSandboxRevocations {
     private final AgentSandboxRepository sandboxes;
     private final ConversationAccess conversations;
@@ -64,6 +66,7 @@ public class ConversationSandboxRevocations {
     }
 
     /** Whether a conversation turn's model request may go to its provider now. */
+    @NamedInterface(name = "sandbox", propagate = false)
     public enum ModelCallAdmission {
         /** No eraser holds the context fence, and the run's sandbox is live. */
         ADMITTED,

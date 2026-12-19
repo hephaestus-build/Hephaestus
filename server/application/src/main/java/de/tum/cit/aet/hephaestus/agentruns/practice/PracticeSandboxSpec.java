@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
+import org.springframework.modulith.NamedInterface;
 
 /**
  * Sandbox configuration of one practice review.
@@ -12,6 +13,7 @@ import org.jspecify.annotations.Nullable;
  * SandboxSpec}. {@code inputFiles} paths are
  * workspace-relative.
  */
+@NamedInterface(name = "sandbox", propagate = false)
 public record PracticeSandboxSpec(
         String image,
         List<String> command,

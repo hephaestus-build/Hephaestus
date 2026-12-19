@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.agentruns.gateway;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxes;
+import org.springframework.modulith.NamedInterface;
 
 /**
  * A sandbox's call for one of its subject's runs: the route's run, named again by {@code X-Agent-Run}, under the claim
@@ -12,4 +13,5 @@ import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxes;
  *
  * @param attempt the attempts the run spent before this claim, for the backoff of a hand-on
  */
+@NamedInterface(name = "gateway", propagate = false)
 public record SandboxRun(AgentSandboxes.LiveSandbox sandbox, AgentRunFence fence, AgentRunKind kind, int attempt) {}

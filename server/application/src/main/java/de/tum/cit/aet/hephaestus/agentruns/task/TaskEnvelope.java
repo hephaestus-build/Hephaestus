@@ -2,8 +2,10 @@ package de.tum.cit.aet.hephaestus.agentruns.task;
 
 import java.util.Objects;
 import java.util.UUID;
+import org.springframework.modulith.NamedInterface;
 
 /** The generic task.json envelope read by image contract 6. */
+@NamedInterface(name = "sandbox", propagate = false)
 public record TaskEnvelope(
         int schemaVersion,
         UUID reviewId,

@@ -3,16 +3,7 @@
 # No change can add an entry, with or without a reason. Remove a line when the use goes away.
 
 # Agent Runs owns agentruns.run.AgentRun. Pass its id or a value instead of the row.
-de.tum.cit.aet.hephaestus.aimodels.agent.productfeedback.DraftReportRuns -> de.tum.cit.aet.hephaestus.agentruns.run.AgentRun x1
-de.tum.cit.aet.hephaestus.aimodels.agent.productfeedback.DraftReportSandboxRun -> de.tum.cit.aet.hephaestus.agentruns.run.AgentRun x3
 de.tum.cit.aet.hephaestus.aimodels.agent.proxy.JobTokenAuthenticationFilter -> de.tum.cit.aet.hephaestus.agentruns.run.AgentRun x1
-de.tum.cit.aet.hephaestus.aimodels.agent.proxy.ProxyRoutingService -> de.tum.cit.aet.hephaestus.agentruns.run.AgentRun x1
-de.tum.cit.aet.hephaestus.mentor.agent.composer.ComposerTranscript -> de.tum.cit.aet.hephaestus.agentruns.run.AgentRun x1
-de.tum.cit.aet.hephaestus.mentor.agent.composer.ReviewComposeSandboxKind -> de.tum.cit.aet.hephaestus.agentruns.run.AgentRun x3
-de.tum.cit.aet.hephaestus.mentor.agent.handler.CompositionAdmissions -> de.tum.cit.aet.hephaestus.agentruns.run.AgentRun x4
-de.tum.cit.aet.hephaestus.reviews.agent.context.ReviewAttemptCustody -> de.tum.cit.aet.hephaestus.agentruns.run.AgentRun x2
-de.tum.cit.aet.hephaestus.reviews.agent.handler.ResultAdmissionService -> de.tum.cit.aet.hephaestus.agentruns.run.AgentRun x1
-de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewSandboxRuns -> de.tum.cit.aet.hephaestus.agentruns.run.AgentRun x1
 
 # AI Models owns aimodels.agent.config.WorkspaceModelAssignment. Pass its id or a value instead of the row.
 de.tum.cit.aet.hephaestus.mentor.agent.conversation.turn.ConversationAdmission -> de.tum.cit.aet.hephaestus.aimodels.agent.config.WorkspaceModelAssignment x1

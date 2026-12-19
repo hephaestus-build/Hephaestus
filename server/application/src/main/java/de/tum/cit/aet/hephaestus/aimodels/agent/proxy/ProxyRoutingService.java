@@ -2,9 +2,9 @@ package de.tum.cit.aet.hephaestus.aimodels.agent.proxy;
 
 import de.tum.cit.aet.hephaestus.agentruns.conversation.turn.ConversationTurnAdmission;
 import de.tum.cit.aet.hephaestus.agentruns.proxy.ProxyAttempt;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRun;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunAuthority;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunBand;
+import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFacts;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunRef;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
@@ -95,8 +95,8 @@ class ProxyRoutingService {
         if (routing.conversationTurn()) {
             var attempt = routing.attempt();
             if (attempt.runId() == null || routing.workspaceId() == null) throw attemptEnded();
-            return runs.find(new AgentRunRef(attempt.runId(), routing.workspaceId()))
-                    .map(AgentRun::getBand)
+            return runs.facts(new AgentRunRef(attempt.runId(), routing.workspaceId()))
+                    .map(AgentRunFacts::band)
                     .orElseThrow(ProxyRoutingService::attemptEnded);
         }
         Long workspace = routing.workspaceId();

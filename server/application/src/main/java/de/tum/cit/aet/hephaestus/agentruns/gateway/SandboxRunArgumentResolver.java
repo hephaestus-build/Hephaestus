@@ -21,6 +21,7 @@ import org.jspecify.annotations.Nullable;
 import org.slf4j.MDC;
 import org.springframework.core.MethodParameter;
 import org.springframework.http.HttpStatus;
+import org.springframework.modulith.NamedInterface;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.support.WebDataBinderFactory;
 import org.springframework.web.context.request.NativeWebRequest;
@@ -35,6 +36,7 @@ import org.springframework.web.servlet.HandlerMapping;
  * with the route, and a missing one all answer {@code 404}, as every hidden route of the gateway does. A route that
  * {@link ReadsContext reads a source} first passes the run's authorization recheck ({@link AgentRunAuthority}).
  */
+@NamedInterface(name = "gateway", propagate = false)
 public final class SandboxRunArgumentResolver implements HandlerMethodArgumentResolver {
 
     public static final String RUN_HEADER = "X-Agent-Run";

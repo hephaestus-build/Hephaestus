@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.agentruns.practice;
 import de.tum.cit.aet.hephaestus.agentruns.catalog.ReasoningEffort;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
+import org.springframework.modulith.NamedInterface;
 
 /**
  * Input for the sandbox of one practice review. Carries no prompt — that travels in the
@@ -10,6 +11,7 @@ import org.jspecify.annotations.Nullable;
  *
  * @param jobToken the job's one proxy credential
  */
+@NamedInterface(name = "sandbox", propagate = false)
 public record PracticeAgentRequest(
         String apiProtocol,
         String upstreamModelId,

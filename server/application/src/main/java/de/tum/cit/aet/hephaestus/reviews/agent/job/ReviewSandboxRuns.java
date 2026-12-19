@@ -270,9 +270,9 @@ public class ReviewSandboxRuns implements SandboxRunKind {
                     reviewRuns.requeue(job.get().getId(), run.fence(), AgentRuns.Charge.SPEND, Duration.ZERO, null);
             custody.release(attempt);
             return held
-                    || runs.find(new AgentRunRef(
+                    || runs.facts(new AgentRunRef(
                                     run.fence().runId(), run.fence().workspaceId()))
-                            .filter(found -> found.getState() == AgentRunState.ENDED)
+                            .filter(found -> found.state() == AgentRunState.ENDED)
                             .isPresent();
         } finally {
             logScope.close();
