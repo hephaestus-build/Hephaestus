@@ -6,7 +6,6 @@ import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.run.StaleRunException;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnAgentRuntime;
 import de.tum.cit.aet.hephaestus.core.runtime.RuntimeRole;
-import de.tum.cit.aet.hephaestus.mentor.agent.job.CompositionInputsRelease;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ProcessingStatus;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewJobStatus;
 import java.time.Instant;
@@ -112,7 +111,7 @@ public class ReviewJobTerminal {
      * Ends the composition attempt and settles its open model calls. If closing could not record every decision,
      * settlement keeps the admitted results and closes the review as composition-unconfirmed. Otherwise the job
      * keeps what its measuring attempt recorded under {@link #MEASURED}.
-     * After the commit, {@link CompositionInputsRelease} releases what the review kept for its composition.
+     * After the commit, the mentor releases what the review kept for its composition.
      *
      * @return false when the attempt no longer owns the job
      */
