@@ -1,4 +1,4 @@
 ---
 ---
 
-Reviews reads what its model calls used, cost and failed on through the run's port instead of the call ledger of AI Models. Every number, retry and metric stays as it was, so this has no user-facing effect.
+Reviews asks the run's port for the outage, the calls, the usage and the spend of a review's attempts. Other reads of the call ledger stay as they are. Every number, retry and metric stays as it was, so this has no user-facing effect.

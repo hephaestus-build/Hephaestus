@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.aimodels.agent.usage;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.agentruns.run.model.ProviderOutage;
@@ -61,6 +62,16 @@ class RunModelUsageAdapterTest extends BaseUnitTest {
                 .thenReturn(new ModelCallFailure(ModelCallFailure.UPSTREAM_STATUS, 401));
 
         assertThat(usage.latestOutage(7L, runId, 2)).isNull();
+    }
+
+    @Test
+    void shouldCountTheCallsOfTheReviewAttemptThatItIsAskedFor() {
+        UUID jobId = UUID.randomUUID();
+        var calls = mock(LlmUsageEventRepository.ReviewCalls.class);
+        when(calls.getCalls()).thenReturn(4L);
+        when(events.countReviewCalls(7L, jobId, 2)).thenReturn(calls);
+
+        assertThat(usage.reviewAttemptCalls(7L, jobId, 2)).isEqualTo(4);
     }
 
     @Test

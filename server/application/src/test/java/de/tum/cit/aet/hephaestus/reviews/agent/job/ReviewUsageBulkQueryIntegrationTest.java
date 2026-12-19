@@ -1,6 +1,8 @@
 package de.tum.cit.aet.hephaestus.reviews.agent.job;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -444,17 +446,32 @@ class ReviewUsageBulkQueryIntegrationTest extends AbstractWorkspaceIntegrationTe
                 .containsExactly(composed(job, 1, 1, 10, 5));
     }
 
+    @Test
+    void shouldNotShowTheStartedCompositionOfAnotherWorkspace() {
+        var workspace = workspace("claims-own");
+        var other = workspace("claims-other");
+        var review = UUID.randomUUID();
+        review(other, review);
+        var job = composition(other, review);
+
+        assertThat(runtime.usageByReview(workspace.getId(), Set.of(review))).isEmpty();
+        assertThat(runtime.usage(other.getId(), review).attempts()).containsExactly(composed(job, 0, 0, 0, 0));
+    }
+
     /** The review's usage, read in one transaction, when {@code write} commits after the claims are read and before the ledger. */
     private ReviewUsageSnapshot usageWhen(Workspace workspace, UUID review, Runnable write) {
         var writer = new TransactionTemplate(transactions);
         writer.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
-        var ledgerAfterTheWrite = mock(RunModelUsage.class);
-        when(ledgerAfterTheWrite.reviewUsage(workspace.getId(), Set.of(review))).thenAnswer(call -> {
-            writer.executeWithoutResult(status -> write.run());
-            return modelUsage.reviewUsage(workspace.getId(), Set.of(review));
-        });
+        // The write follows the read of the claims, so an adapter that reads the ledger first misses it.
+        var claimsBeforeTheWrite = mock(ReviewRuntimeRepository.class);
+        when(claimsBeforeTheWrite.compositionClaims(eq(workspace.getId()), any()))
+                .thenAnswer(call -> {
+                    var claims = repository.compositionClaims(workspace.getId(), new UUID[] {review});
+                    writer.executeWithoutResult(status -> write.run());
+                    return claims;
+                });
         var adapter = new ReviewRuntimeQueryAdapter(
-                mock(ReviewJobRepository.class), repository, ledgerAfterTheWrite, mock(ReviewTimingFactsQuery.class));
+                mock(ReviewJobRepository.class), claimsBeforeTheWrite, modelUsage, mock(ReviewTimingFactsQuery.class));
         var reader = new TransactionTemplate(transactions);
         reader.setReadOnly(true);
         return Objects.requireNonNull(reader.execute(status -> adapter.usage(workspace.getId(), review)));
