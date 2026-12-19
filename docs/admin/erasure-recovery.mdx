@@ -188,6 +188,8 @@ Rules for these kinds:
   The `entryId` in the references identifies the message. The outer `entryId` identifies this edit in the journal.
   Keep each edit. The positive integer `beforeRevision` is the first revision to keep.
   Without this field, recovery erases the entire message.
+  Earlier versions of the server did not record these edits.
+  During an upgrade, check which server processed the edit.
 - `SLACK_MESSAGE_CHANGED`: a stored message that its author edited or deleted in a monitored Slack channel. `change` is `EDITED` or `DELETED`.
 - `SESSION_REVOKED`: `target` is `ACCOUNT`, `SESSION`, `BROWSER_SESSION`, `TOKEN` or `MCP_GRANT`.
   For `SESSION`, `BROWSER_SESSION`, `TOKEN` and `MCP_GRANT`, give `sessionId`, `browserSessionId`, `tokenId` or `grantId`.
@@ -351,7 +353,8 @@ What each fact does:
 - A collection erasure deletes the collection's mirrored documents and its registration, as the admin's erase did. No sync mirrors it again.
 - A message deletion erases the message's words and every summary that read them, as the developer's delete did.
 - For an edit in a Slack direct message, recovery erases a restored revision older than `beforeRevision`.
-  It also erases copies and answers that used those words.
+  It erases copies and keeps earlier answers, as a live edit does.
+  If the author also deleted the question, recovery applies the deletion first and erases the answers that used it.
   Recovery expires the ready export that held those words. The journal holds no replacement text.
   If the backup already holds the replacement or a later revision, recovery keeps it.
 - A goal deletion clears the exact goal and withdraws ready exports for that account. A later goal with a different ID stays.
@@ -752,6 +755,7 @@ It does not quote the manifest or the identities.
    - A person erasure can wait for a journal copy. Restore access to the original destination. Restart the recovery Pod. Recovery confirms each pending copy before it continues.
    - For `ERASURE_INCOMPLETE` on a disconnect, turn on the integration of that connection for the recovery run. Without it, nothing can erase its data.
    - For `ERASURE_INCOMPLETE` on a message deletion, check that the entry ID names a message that a developer wrote. A manifest that names another entry stops the recovery.
+     For a fact with `beforeRevision`, check that the entry is a question from a Slack direct message.
    - For `ERASURE_INCOMPLETE` after `person_data.restricted_sweep.deferred` records, the sweep could not repair the store that `person_data.store` names.
      Correct the cause that `error.type` names, then restart the recovery Pod. The sweep repairs only the data that is still left.
    - For another reason, correct the manifest, or complete the unfinished erasure.

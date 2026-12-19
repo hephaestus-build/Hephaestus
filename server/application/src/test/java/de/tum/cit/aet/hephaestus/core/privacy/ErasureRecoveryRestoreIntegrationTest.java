@@ -476,6 +476,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                 .question()
                 .getId();
         entries.editSlackMessage(workspaceId, main.getId(), "1.5", "Private words");
+        UUID reply = answerToSlackRevision(message, 1);
         long held = readyExport(ownerAccount, "Private words");
         long other = readyExport(accountId(persistUser("restore-edit-other-" + System.nanoTime())), "Other words");
         var owner = PostgreSQLTestContainer.ownerJdbc();
@@ -484,6 +485,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
 
         entries.editSlackMessage(workspaceId, main.getId(), "1.5", "Replacement");
         entries.editSlackMessage(workspaceId, main.getId(), "1.5", "Replacement");
+        assertThat(words(reply)).contains("Earlier answer");
         assertThat(exportStatus(held)).isEqualTo("EXPIRED");
         var facts = jdbc.queryForList("""
                 SELECT jsonb_build_object('entryId', entry_id, 'kind', kind, 'refs', refs)::text
@@ -512,6 +514,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         assertThat(exportStatus(held)).isEqualTo("READY");
         recover(manifest);
         assertThat(words(message)).isBlank();
+        assertThat(words(reply)).contains("Earlier answer");
         assertThat(entries.find(workspaceId, message).orElseThrow().isRedacted())
                 .isTrue();
         assertThat(exportStatus(held)).isEqualTo("EXPIRED");
@@ -520,7 +523,49 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         assertThat(exportStatus(other)).isEqualTo("READY");
         recover(manifest);
         assertThat(words(message)).isBlank();
+        assertThat(words(reply)).contains("Earlier answer");
         assertThat(exportStatus(other)).isEqualTo("READY");
+    }
+
+    @Test
+    void shouldEraseTheAnswerWhenAnEditWasFollowedByADeletion() throws Exception {
+        long workspaceId = workspace.getId();
+        var main = conversations.findOrCreateMain(workspaceId, ownerAccount);
+        UUID message = turns.submit(
+                        workspaceId,
+                        main.getId(),
+                        new ConversationTurnService.Question(
+                                ConversationTurn.Surface.SLACK, "Original words", "slack:T:D:1.6", "1.6", null))
+                .question()
+                .getId();
+        UUID reply = answerToSlackRevision(message, 0);
+        var backup = Backup.of(jdbc, workspaceId);
+        entries.editSlackMessage(workspaceId, main.getId(), "1.6", "Replacement");
+        entries.deleteMessage(workspaceId, message);
+        assertThat(redacted(reply)).isTrue();
+
+        backup.restore();
+        assertThat(redacted(reply)).isFalse();
+        recover("""
+                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
+                 {"kind":"ENTRY_DELETED","recordedAt":"2026-01-02T00:00:00Z",
+                  "refs":{"workspaceId":%1$d,"accountId":%2$d,"entryId":"%3$s","beforeRevision":1}},
+                 {"kind":"ENTRY_DELETED","recordedAt":"2026-01-03T00:00:00Z",
+                  "refs":{"workspaceId":%1$d,"entryId":"%3$s"}}]}
+                """.formatted(workspaceId, ownerAccount, message));
+        assertThat(redacted(message)).isTrue();
+        assertThat(redacted(reply)).isTrue();
+    }
+
+    private UUID answerToSlackRevision(UUID message, int revision) {
+        UUID reply = answer("2026-01-02T00:11:00Z", "Earlier answer");
+        UUID basis = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO basis_edge (basis_id, source_id, source_kind, source_revision, workspace_id)
+                VALUES (?, ?, 'ENTRY', ?, ?)
+                """, basis, message, revision, workspace.getId());
+        jdbc.update("UPDATE conversation_entry SET basis_id = ? WHERE id = ?", basis, reply);
+        return reply;
     }
 
     /**

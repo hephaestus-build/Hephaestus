@@ -204,7 +204,8 @@ public class ConversationEntryService {
             throw new ConversationRejectedException(ConversationRejectedException.Reason.NOT_EDITABLE);
         if (entry.isRedacted() || entry.getRevision() >= beforeRevision) return;
         // The restore can predate an account merge. The restored owner holds the copies and the export.
-        redaction.deleteHistory(workspaceId, entry.getAccountId(), List.of(entryId));
+        // Like a live edit, remove copies but keep answers that read the earlier words.
+        redaction.removeHistory(workspaceId, entry.getAccountId(), List.of(entryId));
     }
 
     /** Holds the write fence of the conversation's owner ({@link ConversationService#holdWrite}). */
