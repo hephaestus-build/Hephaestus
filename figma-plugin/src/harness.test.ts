@@ -111,15 +111,48 @@ await test("Show in file selects the cited notes", async () => {
 	noneMissing(host);
 });
 
-await test("the review button goes on the one selected section", async () => {
+/** What the panel sends after a review of this node exists. */
+function reviewed(section: FakeNode) {
+	return { type: "reviewed", node: section.id, workspaceSlug: "studio", teamId: "7", itemId: 3 };
+}
+
+await test("a review gives the reviewed section the review button, and the panel can remove it", async () => {
 	const host = started();
 	const section = node(host, tableInSection().id);
 	host.select([section]);
-	await host.send({ type: "relaunch", enabled: true });
-	assert.equal(last(host, "relaunch").type, "relaunch");
+	await host.fire("noop");
+	assert.equal(last(host, "selection").relaunch, false);
+	assert.deepEqual(section.getRelaunchData(), {});
+
+	await host.send(reviewed(section));
 	assert.deepEqual(Object.keys(section.getRelaunchData()), ["review"]);
+	host.select([section]);
+	await host.fire("noop");
+	assert.equal(last(host, "selection").relaunch, true);
+
+	await host.send({ type: "remove-relaunch" });
+	assert.deepEqual(section.getRelaunchData(), {});
+	assert.equal(last(host, "selection").relaunch, false);
+	assert.equal(lastPosted(host, "relaunch-refused"), undefined);
 	noneMissing(host);
 });
+
+for (const [name, selected] of [
+	["no node", []],
+	["two nodes", [tableInSection().id, journeyMap().id]],
+] as const) {
+	await test(`with ${name} selected, the panel cannot remove the review button`, async () => {
+		const host = started();
+		const section = node(host, tableInSection().id);
+		await host.send(reviewed(section));
+		host.select(selected.map((id) => node(host, id)));
+		await host.send({ type: "remove-relaunch" });
+		assert.deepEqual(last(host, "relaunch-refused"), { type: "relaunch-refused", by: "selection" });
+		assert.equal(last(host, "selection").relaunch, false);
+		assert.deepEqual(Object.keys(section.getRelaunchData()), ["review"]);
+		noneMissing(host);
+	});
+}
 
 await test(
 	"the built widget registers one card, and a click selects its section and opens the panel",
