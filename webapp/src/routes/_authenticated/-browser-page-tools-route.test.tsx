@@ -260,6 +260,10 @@ describe("what the page tools read after a switch of the workspace", () => {
 		);
 		await registeredTools();
 
+		const { agent } = await pageBridge();
+		expect(agent.snapshot()).toContainEqual(
+			expect.objectContaining({ value: "Only for Acme", offPage: true, actions: [] }),
+		);
 		const results = [
 			await callTool(registered, "snapshot", {}),
 			await callTool(registered, "query", { kind: "textarea" }),

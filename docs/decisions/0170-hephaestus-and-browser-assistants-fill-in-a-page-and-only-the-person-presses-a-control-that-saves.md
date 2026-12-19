@@ -147,6 +147,8 @@ A page proposal is not an action of ADR 0148: it writes nothing, and the person 
 - Bad: every consequential control needs a mark. A mark that is not there is a client-side miss, and the server cannot detect it.
 - Bad: Hephaestus reads less on admin and team pages, because other people's content is hidden, and a page is not attachable until it is declared.
 - Bad: a browser assistant cannot open the practice page, the conversation page or the conversation drawer itself. It gives the person a link.
+- Bad: `act` returns `values` only for refs in the snapshot. The snapshot lists at most 100 components. On a longer page, `values` can omit a field that `act` just set.
+- Bad: the `more` entry of `snapshot` and `query` still counts fields that left the page. UI SDK counts before the page tools remove those fields. The count reveals a number only, never a value.
 - Bad: UI SDK and WebMCP are both in draft. The bridge semantics and `document.modelContext` can change in a version bump.
 - Bad: the bridge has no `destroy`. After the grant ends, the tools are unregistered, but the bridge stays until the page reloads. It sends nothing without a question or a call.
 - Bad: the grant lives in the browser. A person who uses two browsers turns it on twice.

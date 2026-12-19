@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { server } from "@/mocks/server";
 
 import { callTool, installModelContext, liveTools } from "@/test/model-context";
+import { pageBridge } from "./bridge";
 import { type BrowserToolsOptions, registerBrowserTools } from "./browser-tools";
 
 afterEach(() => {
@@ -56,6 +57,16 @@ describe("registerBrowserTools", () => {
 		);
 		for (const tool of registered) {
 			expect(tool.annotations?.untrustedContentHint).toBe(true);
+		}
+	});
+
+	it("describes offPage as a closed tab of this page, never as a page that was left", async () => {
+		const registered = installModelContext();
+		await registerBrowserTools(options());
+		const snapshot = registered.find((tool) => tool.name === "snapshot");
+		expect(snapshot?.description).toContain("behind a closed tab in a query result");
+		for (const tool of registered) {
+			expect(tool.description).not.toContain("left the page");
 		}
 	});
 
@@ -201,6 +212,12 @@ describe("what the page tools read", () => {
 		await expect(callTool(registered, "snapshot", {})).resolves.toContain("Left behind");
 
 		rerender(<Input aria-label="Note" key="next" defaultValue="Here now" />);
+		const { agent } = await pageBridge();
+		await waitFor(() =>
+			expect(agent.snapshot()).toContainEqual(
+				expect.objectContaining({ value: "Left behind", offPage: true, actions: [] }),
+			),
+		);
 		const filled = await act(async () =>
 			callTool(registered, "act", {
 				steps: [{ ref: "Note", action: "setValue", args: ["Changed here"] }],
