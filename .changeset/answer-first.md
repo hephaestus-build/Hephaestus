@@ -6,4 +6,4 @@ When you are stuck, Hephaestus now aims to give you one useful step before it as
 
 If you show why a review was wrong, Hephaestus should leave that point out of later advice unless it finds separate evidence on other work. For requests outside your work, it offers to return to the work.
 
-When a conversation nears its call limit, Hephaestus stops looking things up and uses what it has read to answer. In the same turn, it no longer asks the server again for a feedback link the server refused.
+In a long conversation turn, Hephaestus now answers from what it has already read instead of stopping without an answer. It also stops trying again to show feedback that it may not show.
