@@ -6,6 +6,8 @@
 
 **Amends:** [ADR 0099](0099-aggregates-own-their-lifecycle-and-module-boundaries.md) rules 5, 6 and 8
 
+**Amended by:** [ADR 0188](0188-twelve-verticals-as-closed-modules-one-integration-framework.md)
+
 **Builds on:** [ADR 0081](0081-one-server-role-and-sandboxes-that-reach-only-the-server.md) (one server role), [ADR 0084](0084-every-statement-on-workspace-data-binds-its-workspace.md) (every statement binds its workspace)
 
 **Relates to:** ADR 0120 (proposed in #4862, threads and inbox items), [ADR 0135](0135-every-client-and-channel-uses-one-hephaestus-api.md) (the change feed)
