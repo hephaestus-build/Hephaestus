@@ -519,7 +519,7 @@ A person's erasure deletes the Slack replies of Hephaestus that it lists, throug
 | Prometheus name | Type | Labels | Meaning |
 | --- | --- | --- | --- |
 | `person_data_slack_reply_deletes_total` | Counter | `outcome`, `code` | Answers to the deletes of Hephaestus's own Slack replies |
-| `person_data_erasure_waiting` | Gauge | none | Erasing requests that wait for Slack to answer their deletes |
+| `person_data_erasure_waiting` | Gauge | none | Erasing requests that wait for Slack to answer a send or a delete |
 | `person_data_erasure_waiting_oldest_seconds` | Gauge | none | Seconds since the oldest waiting request started to wait. 0 when no request waits |
 | `person_data_slack_reply_deletes_blocked` | Gauge | `code` | Deletes that can still run and whose latest answer was `code` |
 | `person_data_copy_fence_waiting_oldest_seconds` | Gauge | none | Seconds since the oldest request for the person data copy fence started to wait. 0 when no request waits |

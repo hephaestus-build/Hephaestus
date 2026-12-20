@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.SlackReplyDeletion;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -31,6 +32,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -128,6 +130,7 @@ class PersonDataReplyDeletions {
         for (var row : frozen.rows()) {
             long workspace = Long.parseLong(Objects.requireNonNull(row.columns().get("workspace_id")));
             String locator = Objects.requireNonNull(row.columns().get("locator"));
+            if (!SlackReplyDeletion.namesMessage(locator)) continue;
             jdbc.update(
                     "INSERT INTO person_data_reply_deletion(id,request_id,workspace_id,locator,created_at)"
                             + " VALUES (?,?,?,?,clock_timestamp()) ON CONFLICT (request_id,locator) DO NOTHING",
@@ -171,6 +174,45 @@ class PersonDataReplyDeletions {
         if (replies.stream().allMatch(reply -> reply.removed() || reply.resolvedAt() != null)) return Gate.READY;
         if (recovery != null) return Gate.NEEDS_ADMINISTRATOR;
         return replies.stream().anyMatch(reply -> reply.outcome() == null) ? Gate.WAITING : Gate.NEEDS_ADMINISTRATOR;
+    }
+
+    /**
+     * Whether an answer may be on its way to the account's Slack DM now. The send was admitted before the erasure,
+     * which refuses every later one, and its end says whether Slack has the answer. Such an answer is waited for at
+     * most {@link #LIMIT} after it was enqueued, and then listed as unconfirmed.
+     */
+    @Transactional(readOnly = true)
+    public boolean sending(@Nullable Long account) {
+        return account != null
+                && Boolean.TRUE.equals(jdbc.queryForObject("""
+                        SELECT EXISTS(SELECT 1 FROM agent_action WHERE subject_account_id=? AND kind='SLACK_POST'
+                          AND state='EXECUTING' AND created_at+make_interval(secs=>?)>clock_timestamp())
+                        """, Boolean.class, account, LIMIT.toSeconds()));
+    }
+
+    /**
+     * Records unconfirmed answers that no page has shown yet, so that the gate stops for the administrator. The line
+     * takes the place of its DM's earlier one, also of one that an administrator resolved: it counts other answers.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void recordUnconfirmed(UUID request, PersonDataSelection.RowKey line) {
+        long workspace = Long.parseLong(Objects.requireNonNull(line.columns().get("workspace_id")));
+        String locator = SlackReplyRows.locator(line);
+        jdbc.update(
+                "DELETE FROM person_data_reply_deletion WHERE request_id=? AND workspace_id=? AND locator<>?"
+                        + " AND starts_with(locator,?)",
+                request,
+                workspace,
+                locator,
+                Objects.requireNonNull(SlackReplyDeletion.unconfirmedDm(locator)) + "?after=");
+        jdbc.update(
+                "INSERT INTO person_data_reply_deletion(id,request_id,workspace_id,locator,outcome,created_at)"
+                        + " VALUES (?,?,?,?,?,clock_timestamp()) ON CONFLICT (request_id,locator) DO NOTHING",
+                UUID.randomUUID(),
+                request,
+                workspace,
+                locator,
+                Outcome.NOT_CONFIRMED_GONE.name());
     }
 
     /**
@@ -245,9 +287,10 @@ class PersonDataReplyDeletions {
     }
 
     /**
-     * Every copy outside Hephaestus, with who acts on it. A reply that the selection froze for deletion is Hephaestus's,
-     * until its delete ended without removing it and nobody resolved it. Its own store lists it, so another store's entry
-     * for the same locator is left out.
+     * Every copy outside Hephaestus, with who acts on it. A reply that the selection froze for deletion is
+     * Hephaestus's, until its delete ended without removing it and nobody resolved it. Its own store lists it, so
+     * another store's entry for the same message is left out. No delete reaches unconfirmed answers, so their line is
+     * the administrator's.
      */
     @Transactional(readOnly = true)
     public List<ListedCopy> listed(
@@ -259,18 +302,26 @@ class PersonDataReplyDeletions {
                         Long.parseLong(Objects.requireNonNull(row.columns().get("workspace_id"))),
                         Objects.requireNonNull(row.columns().get("locator"))));
         var known = request == null ? Map.<String, Reply>of() : recorded(request);
+        var messages = replies.stream().map(PersonDataReplyDeletions::message).collect(Collectors.toUnmodifiableSet());
         var copies = new ArrayList<ListedCopy>();
         for (var copy : deliveries)
-            if (!replies.contains(copy))
+            if (!messages.contains(message(copy)))
                 copies.add(new ListedCopy(copy.workspaceId(), copy.locator(), CopyHandler.ADMINISTRATOR));
         for (var reply : replies) {
             var recordedReply = known.get(reply.locator());
-            CopyHandler handler = recordedReply == null || recordedReply.outcome() == null || recordedReply.removed()
-                    ? CopyHandler.HEPHAESTUS
-                    : recordedReply.needsAdministrator() ? CopyHandler.DELETE_FAILED : CopyHandler.ADMINISTRATOR;
+            CopyHandler handler;
+            if (!SlackReplyDeletion.namesMessage(reply.locator())) handler = CopyHandler.ADMINISTRATOR;
+            else if (recordedReply == null || recordedReply.outcome() == null || recordedReply.removed())
+                handler = CopyHandler.HEPHAESTUS;
+            else handler = recordedReply.needsAdministrator() ? CopyHandler.DELETE_FAILED : CopyHandler.ADMINISTRATOR;
             copies.add(new ListedCopy(reply.workspaceId(), reply.locator(), handler));
         }
         return copies;
+    }
+
+    /** The message that a delivery names, whichever DM its locator names. */
+    private static ExternalDelivery message(ExternalDelivery delivery) {
+        return new ExternalDelivery(delivery.workspaceId(), SlackReplyDeletion.messageOf(delivery.locator()));
     }
 
     /** The copies that need the administrator before the erasure can go on. */

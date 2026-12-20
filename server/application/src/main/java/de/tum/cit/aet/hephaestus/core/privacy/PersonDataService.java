@@ -24,6 +24,7 @@ import java.sql.SQLRecoverableException;
 import java.sql.SQLTransientException;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -262,6 +263,8 @@ public class PersonDataService implements AccountErasure {
         }
         var selected = selections(r);
         requireUnchanged(r, selected);
+        if (!addReplies(r, selected, person, true).isEmpty())
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "The preview scope changed. Create a new preview.");
         @Nullable PersonDataCopyUnresolved unresolved = null;
         try {
             requireExternalRemoval(selected, null, null, resolved);
@@ -494,9 +497,37 @@ public class PersonDataService implements AccountErasure {
                         }
                         PersonDataRequest r = lockAdmittedErasure(id);
                         if (r == null) return false;
-                        var completed = completed(r);
+                        var completed = PersonDataStoreReceipt.read(mapper, r.getCompletedJson());
                         if (!inventory.containsAll(completed.keySet()))
                             throw new IllegalStateException("Erasure contributor inventory changed");
+                        boolean sending = false;
+                        if (store.store().equals(SlackReplyDeletion.STORE)) {
+                            activeStore.set(store.store());
+                            // Before the replies: a send that ends in between has its answer among them.
+                            sending = replies.sending(scope(r).accountId());
+                            // A send that was under way at the admission ends only now. No outbox runs during a
+                            // recovery.
+                            if (recovery == null) {
+                                int known = Objects.requireNonNull(frozen.get(store.store()))
+                                        .rows()
+                                        .size();
+                                // Once the step has passed, no send is under way. A later step's redaction drops the
+                                // outbox row of an answer that Slack refused, so nothing unconfirmed is added then.
+                                boolean passed = completed.containsKey(store.store());
+                                // While one is, its end can still change the count of its DM's line.
+                                for (var line : addReplies(r, frozen, scope(r), !passed && !sending))
+                                    replies.recordUnconfirmed(id, line);
+                                // A pass after a failure can find more replies. The step then settles again, so that
+                                // the journal names them too.
+                                if (Objects.requireNonNull(frozen.get(store.store()))
+                                                        .rows()
+                                                        .size()
+                                                > known
+                                        && completed.remove(store.store()) != null)
+                                    r.setCompletedJson(mapper.writeValueAsString(completed));
+                            }
+                            activeStore.set(null);
+                        }
                         var selection = Objects.requireNonNull(frozen.get(store.store()));
                         var previous = completed.get(store.store());
                         var erasing = PersonDataStoreReceipt.stillErases(store, completed, selection);
@@ -505,6 +536,12 @@ public class PersonDataService implements AccountErasure {
                             if (store.store().equals(SlackReplyDeletion.STORE)) {
                                 var frozenReplies = Objects.requireNonNull(frozen.get(store.store()));
                                 var gate = replies.gate(id, frozenReplies, recovery);
+                                // Only a running outbox ends a send, so a recovery leaves it to the administrator's
+                                // Resume.
+                                if (sending)
+                                    gate = recovery == null
+                                            ? PersonDataReplyDeletions.Gate.WAITING
+                                            : PersonDataReplyDeletions.Gate.NEEDS_ADMINISTRATOR;
                                 if (gate == PersonDataReplyDeletions.Gate.WAITING) {
                                     // The database clock, which every runtime shares.
                                     Instant now = Objects.requireNonNull(
@@ -610,7 +647,9 @@ public class PersonDataService implements AccountErasure {
                 tx.executeWithoutResult(status -> {
                     PersonDataRequest r = requests.lock(id).orElseThrow(() -> notFound());
                     if (r.getState() != PersonDataRequest.State.ERASING) return;
-                    if (!completed(r).keySet().equals(inventory))
+                    if (!PersonDataStoreReceipt.read(mapper, r.getCompletedJson())
+                            .keySet()
+                            .equals(inventory))
                         throw new IllegalStateException("Erasure store receipts are incomplete");
                     hold.release(id);
                     replies.forget(id);
@@ -751,6 +790,41 @@ public class PersonDataService implements AccountErasure {
                 .toList();
     }
 
+    /**
+     * Adds to the frozen replies each one whose send ended since, so that Hephaestus deletes it or lists it (#5842). A
+     * reply that is frozen already keeps its locator: without a recorded DM, the rows name the conversation's DM of
+     * now. An unconfirmed line whose count changed takes the place of its DM's earlier line.
+     *
+     * @param unconfirmed whether to add the lines of answers that Slack may hold without having confirmed them
+     * @return the added unconfirmed lines, which no page has shown
+     */
+    private List<PersonDataSelection.RowKey> addReplies(
+            PersonDataRequest r, Map<String, PersonDataSelection> selected, PersonScope person, boolean unconfirmed) {
+        var added = new ArrayList<PersonDataSelection.RowKey>();
+        for (var store : registry.stores()) {
+            if (!store.store().equals(SlackReplyDeletion.STORE)) continue;
+            var frozen = Objects.requireNonNull(selected.get(store.store()));
+            var known = frozen.rows().stream().map(SlackReplyRows::message).collect(Collectors.toSet());
+            var fresh = new ArrayList<PersonDataSelection.RowKey>();
+            for (var row : store.select(person).rows()) {
+                boolean names = SlackReplyDeletion.namesMessage(SlackReplyRows.locator(row));
+                if ((!names && !unconfirmed) || !known.add(SlackReplyRows.message(row))) continue;
+                fresh.add(row);
+                if (!names) added.add(row);
+            }
+            if (fresh.isEmpty()) continue;
+            var rows = new ArrayList<>(SlackReplyRows.withoutReplaced(frozen.rows(), fresh));
+            rows.addAll(fresh);
+            selected.put(
+                    store.store(),
+                    new PersonDataSelection(
+                            rows, frozen.externalDeliveryRevision(), frozen.unerased(), frozen.erasedBefore()));
+            r.setSelectionsJson(mapper.writeValueAsString(selected));
+            r.setCountsJson(mapper.writeValueAsString(registry.counts(selected)));
+        }
+        return added;
+    }
+
     private void requireExternalRemoval(
             Map<String, PersonDataSelection> selected,
             @Nullable UUID request,
@@ -822,10 +896,6 @@ public class PersonDataService implements AccountErasure {
 
     private record StepAdmission(
             @Nullable Long administratorAccountId, @Nullable String scopeJson) {}
-
-    private Map<String, PersonDataStoreReceipt> completed(PersonDataRequest r) {
-        return PersonDataStoreReceipt.read(mapper, r.getCompletedJson());
-    }
 
     private PersonDataRequest require(UUID id) {
         return requests.findById(id).orElseThrow(() -> notFound());

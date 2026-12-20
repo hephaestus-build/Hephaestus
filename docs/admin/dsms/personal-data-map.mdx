@@ -119,7 +119,7 @@ The self-service account export is a separate, narrower operation. Self-service 
 | Configured LLM provider | Prompts and responses for enabled purposes. Provider/operator access process | A completed request cannot be retracted | Provider process | Deployment-specific provider terms must define the bound before processing starts. See the [processor checklist](./processor-checklist.mdx). |
 | Product feedback model provider | Code-redacted report text and public issue titles for the instance-level draft. Personal data can remain after redaction | A completed request cannot be retracted | Provider process under the operator’s agreement | Separate processor assessment for drafts, including retention, training terms, and transfers. The workspace AI choice does not select this instance-level model. |
 | GitHub product feedback repositories, public and private | Rendered issues, report numbers on private issues, and an optional reporter GitHub mention on public issues | Cleanup follows removal of the source report | Public issues move to private. The app replaces issue text and closes the issue. Maintainers remove revision content or delete issues where required | GitHub controls its copy and history. Public readers can retain copies. See [Product feedback legal steps](../legal-pages.mdx#product-feedback-on-github). |
-| GitHub/GitLab/Slack delivery destination | Posted feedback. Source-provider export | Not silently crawled or rewritten | A person's erasure deletes Hephaestus's own Slack replies that showed feedback about the person, through the outbox. It lists for the administrator each reply that it could not delete. Hephaestus's other answers in the person's own Slack DM stay in Slack (#5842). Provider comments: best-effort correction or removal through the operator path | The provider controls its copy and audit history. |
+| GitHub/GitLab/Slack delivery destination | Posted feedback. Source-provider export | Not silently crawled or rewritten | A person's erasure deletes Hephaestus's answers in the person's own Slack DM through the outbox. It also deletes the replies to others that showed feedback about the person. It lists for the administrator each reply that it could not delete, and the answers in the DM that Slack never confirmed. Provider comments: best-effort correction or removal through the operator path | The provider controls its copy and audit history. |
 | Application metrics | Aggregate operational counts without account, workspace, export or source labels | Not applicable | No subject-level series exists | Backend retention is deployment-specific. Operators must record it. |
 | Optional trace export and log collection | Trace timing and outcome. Collected log lines with stacks, account, user and provider ids, and operational correlation | Recipient-specific process | Recipient-specific process. A log store keeps its lines until its retention removes them | Off by default. Configure and document exact recipients, lawful bases and retention before enabling either. The processor checklist owns the approval evidence. |
 | External avatar hosts and browser caches | Image request address and visitor network metadata, including on public pages | Host/browser process | Host/browser process | No Hephaestus export or erasure of a third party's request logs. Record actual hosts and their privacy terms. |
@@ -619,7 +619,16 @@ external copy with a `slack:` locator. A claim that no receipt settled still fai
 A person's erasure deletes a listed reply that names one Slack message (`slack_reply_deletion`). It freezes the
 reply's locator when the erasure is admitted, and deletes the reply through the outbox (`SLACK_REPLY_DELETE`). It
 keeps each outcome on the request (`person_data_reply_deletion`) until the request completes. A reply that Slack does
-not let it delete is listed for the administrator. Hephaestus's other answers in the person's own Slack DM stay in Slack (#5842).
+not let it delete is listed for the administrator.
+
+The same store freezes every answer of Hephaestus in the person's own Slack DMs that has a message timestamp, whatever
+it showed. From the admission on, Hephaestus sends no new answer to the person. The step waits while an answer is on its
+way, for at most 24 hours after Hephaestus queued it. An answer that Slack confirms after the preview joins the frozen
+replies at this step.
+
+Slack may hold an answer without having confirmed it. The store freezes one line for each DM with such answers:
+`slack:<team>/<channel>?after=<ts>&answers=<count>`. It is the administrator's, because it names no message. An answer
+that Slack refused is not counted.
 
 The administrator records what happened to the listed copies: all removed (`externalCopiesRemoved`), or at
 least one not confirmed gone (`externalCopiesUnconfirmed`). The erasure dialog and the erasure recovery manifest
@@ -631,9 +640,11 @@ also reads the stored `slack_ts` and the question's entry ID, which the reply ca
 never reads the outbox row.
 
 When Hephaestus admits the send of a reply, it records the Slack team and DM on the question entry. The columns are
-`conversation_entry.slack_post_team_id` and `slack_post_channel_id`. They outlive the question's redaction,
-a relink to another Slack account and a disconnect. A reply from before these columns falls back to the
-conversation's DM of now.
+`conversation_entry.slack_post_team_id` and `slack_post_channel_id`. A send that Slack refused clears them.
+They outlive the question's redaction, a relink to another Slack account and a disconnect.
+
+A reply from before these columns falls back to the conversation's DM of now, and its locator ends with `&dm=unrecorded`. If Slack does not find that message, the reply can
+be in an earlier DM. Thus, the erasure lists it and does not count it as gone.
 
 A person's erasure also waits while the mentor removes the person's own Slack posts (`person_data_external_removal`).
 
@@ -641,7 +652,10 @@ Hephaestus deletes only the Slack replies that an erasure lists. These copies st
 
 - A reply that an erasure from before this release did not list.
 - A copy from 0.x.
-- A Slack answer that repeated feedback without a claim.
+- A Slack answer in another person's DM that repeated feedback without a claim.
+- An answer in the person's own DM that Slack never confirmed, unless the administrator finds it and removes it.
+- A note in the person's own DM that an answer failed. It holds no words of the person.
+- A fixed notice of Hephaestus, for example the reply with support contacts. It holds no words of the person.
 
 `PersonProcessingSuppression.isReviewJobSuppressed` reads the exact frozen job keys in a fresh
 transaction while an erasure is active or resumable. `suppressedResults` reads the frozen result keys the

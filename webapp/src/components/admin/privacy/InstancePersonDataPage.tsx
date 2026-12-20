@@ -35,6 +35,7 @@ import {
 	TableHeader,
 	TableRow,
 } from "@/components/ui/table";
+import { formatDateTime } from "@/lib/dates";
 import { problemStatusOf } from "@/lib/problem-detail";
 
 import {
@@ -91,6 +92,29 @@ function providerLabel(provider: PersonDataProvider): string {
 
 function isWebAddress(locator: string): boolean {
 	return /^https?:\/\//u.test(locator);
+}
+
+/** The locator of all answers in one Slack direct message that Slack never confirmed. */
+const UNCONFIRMED_ANSWERS =
+	/^slack:[^/]+\/(?<channel>[^?]+)\?after=(?<after>\d+)\.\d+&answers=(?<count>\d+)$/u;
+
+function UnconfirmedAnswers({ locator }: { locator: string }) {
+	const named = UNCONFIRMED_ANSWERS.exec(locator)?.groups;
+	if (!named) {
+		return null;
+	}
+	const count = Number(named.count);
+	return (
+		<>
+			{count === 1 ? "An answer" : `${count} answers`} in the direct message{" "}
+			<code>{named.channel}</code> may still be in Slack, which never confirmed{" "}
+			{count === 1 ? "it. Its question is from" : "them. The first question is from"}{" "}
+			<time dateTime={new Date(Number(named.after) * 1000).toISOString()}>
+				{formatDateTime(new Date(Number(named.after) * 1000))}
+			</time>
+			.{" "}
+		</>
+	);
 }
 
 export function InstancePersonDataPage({
@@ -402,6 +426,7 @@ function RequestCard({
 									<li key={`${delivery.workspaceId}:${delivery.locator}`} className="break-all">
 										{delivery.handler === "DELETE_FAILED" &&
 											"Hephaestus could not delete this reply. "}
+										<UnconfirmedAnswers locator={delivery.locator} />
 										Workspace {delivery.workspaceId}:{" "}
 										{isWebAddress(delivery.locator) ? (
 											<InlineLink href={delivery.locator} external>
@@ -422,7 +447,8 @@ function RequestCard({
 							Slack replies that Hephaestus deletes
 						</h3>
 						<p className="text-sm text-muted-foreground">
-							These replies showed feedback about this person. Hephaestus deletes them during the
+							These are Hephaestus’s answers in this person’s own direct messages, and its replies
+							to others that showed feedback about this person. Hephaestus deletes them during the
 							erasure, so do not remove them by hand. A reply that it cannot delete is listed for
 							you.
 						</p>
@@ -459,10 +485,6 @@ function RequestCard({
 						))}
 					</TableBody>
 				</Table>
-				<p className="text-sm text-muted-foreground">
-					Hephaestus’s other answers in this person’s own Slack direct messages stay in Slack. The
-					erasure erases their text in Hephaestus.
-				</p>
 				{emptyStores.length > 0 && (
 					<Collapsible>
 						<CollapsibleTrigger render={<Button variant="ghost" size="sm" />}>

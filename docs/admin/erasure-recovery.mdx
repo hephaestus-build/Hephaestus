@@ -420,6 +420,11 @@ What each fact does:
     A fact covers only the replies that it names, not the other replies of the same person.
   - Without that evidence, the erasure waits for an administrator, and startup continues.
     The administrator resumes it in step 13 of [Recover the live installation](./backup-restore#recover-the-live-installation), after silent mode ends.
+  - An erasure from an earlier release has no such fact for the answers in the person's own Slack direct messages.
+    If the restored database has such answers, this erasure waits for its own Resume.
+    It does not wait if a replayed resolution covers the answers.
+    That is so when the restored database has only answers that Slack never confirmed.
+    The other erasures and the startup continue.
   - After Resume, Hephaestus tries again to delete a reply with no delete outcome.
     If it cannot delete the reply, the request lists it, as [The erasure stops for a Slack reply](./person-data-requests#the-erasure-stops-for-a-slack-reply) describes.
   - Hephaestus does not try a failed delete again.

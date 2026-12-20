@@ -1,28 +1,35 @@
 package de.tum.cit.aet.hephaestus.mentor.practices.adapter;
 
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonConversationReplies;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.SlackReplyDeletion;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 import org.springframework.beans.factory.ObjectProvider;
 import tools.jackson.databind.JsonNode;
 
 /**
  * Freezes the Slack replies that a person's erasure deletes (#5447 C1): one row key per reply, by its workspace and
- * locator, taken from the person's feedback copies when the erasure is admitted. The erasure step of this store waits
+ * locator. They are the replies that the person's feedback copies name, and every Hephaestus answer in the person's own
+ * DMs (#5842). The erasure adds each reply that Slack confirmed since. The erasure step of this store waits
  * until Slack answered every delete, and an administrator resolves a reply that Hephaestus could not delete. It holds no
- * table: the copies stay in {@code feedback_copy}, and the request keeps each delete's outcome. With Slack off on this
+ * table: the rows stay in their own stores, and the request keeps each delete's outcome. With Slack off on this
  * server, it freezes nothing, and the replies stay the administrator's.
  */
 final class SlackReplyDeletionPersonDataStore implements PersonDataContributor {
     private final ExternalFeedbackPersonDataStore copies;
+    private final PersonConversationReplies replies;
     private final ObjectProvider<SlackReplyDeletion> deletion;
 
     SlackReplyDeletionPersonDataStore(
-            ExternalFeedbackPersonDataStore copies, ObjectProvider<SlackReplyDeletion> deletion) {
+            ExternalFeedbackPersonDataStore copies,
+            PersonConversationReplies replies,
+            ObjectProvider<SlackReplyDeletion> deletion) {
         this.copies = copies;
+        this.replies = replies;
         this.deletion = deletion;
     }
 
@@ -34,7 +41,14 @@ final class SlackReplyDeletionPersonDataStore implements PersonDataContributor {
     @Override
     public PersonDataSelection select(PersonScope person) {
         if (deletion.getIfAvailable() == null) return new PersonDataSelection(List.of());
-        return new PersonDataSelection(copies.deletableSlackReplies(copies.select(person)).stream()
+        Long account = person.accountId();
+        var own = account == null ? List.<ExternalDelivery>of() : replies.ownAnswers(account);
+        return new PersonDataSelection(Stream.concat(
+                        copies.deletableSlackReplies(copies.select(person)).stream(),
+                        own.stream()
+                                .filter(answer -> SlackReplyDeletion.namesMessage(answer.locator())
+                                        || SlackReplyDeletion.listsUnconfirmed(answer.locator())))
+                .distinct()
                 .map(reply -> new PersonDataSelection.RowKey(
                         Map.of("workspace_id", Long.toString(reply.workspaceId()), "locator", reply.locator())))
                 .toList());
@@ -50,7 +64,7 @@ final class SlackReplyDeletionPersonDataStore implements PersonDataContributor {
         return false;
     }
 
-    /** The copies and their locators are exported with {@code feedback_copy}. */
+    /** The copies and the answers are exported with {@code feedback_copy} and {@code conversation_entry}. */
     @Override
     public List<JsonNode> export(PersonDataSelection selection, PersonScope frozenScope) {
         return List.of();
@@ -62,7 +76,7 @@ final class SlackReplyDeletionPersonDataStore implements PersonDataContributor {
         return selection.rows().size();
     }
 
-    /** Before {@code feedback_copy} (-210), whose step deletes the copies that named the replies. */
+    /** Before {@code feedback_copy} (-210) and {@code conversation_entry} (-110), whose rows name the replies. */
     @Override
     public int getOrder() {
         return -211;

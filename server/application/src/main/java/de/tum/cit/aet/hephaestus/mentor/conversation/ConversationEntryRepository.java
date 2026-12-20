@@ -699,6 +699,54 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
     List<CopyingToolResult> findUnredactedCopyingToolResults(
             @Param("workspaceId") long workspaceId, @Param("cutoff") @Nullable Instant cutoff);
 
+    /**
+     * The posted messages of Hephaestus among the rows {@code t}: each has a Slack timestamp. {@code q} is the question
+     * or the retired weekly digest that the post carries as metadata, and {@code m} the main conversation.
+     */
+    String POSTED = "conversation_entry t"
+            + " JOIN conversation_entry q ON q.turn_id=t.turn_id AND q.workspace_id=t.workspace_id"
+            + " AND q.kind IN ('USER','DIGEST') AND t.kind IN ('ANSWER','DIGEST') AND t.slack_ts IS NOT NULL"
+            + " JOIN conversation c ON c.id=t.conversation_id AND c.workspace_id=t.workspace_id"
+            + " JOIN conversation m ON m.id=COALESCE(c.parent_conversation_id,c.id) AND m.workspace_id=c.workspace_id";
+
+    /** What {@code ConversationSlackReplyLocators.delivery} reads of a {@link #POSTED} row: the recorded DM of the post, else the conversation's. */
+    String POSTED_ROW = "jsonb_build_object('workspaceId',t.workspace_id,'ts',t.slack_ts,'question',q.id,"
+            + "'main',m.id,'team',CASE WHEN q.slack_post_team_id IS NULL OR q.slack_post_channel_id IS NULL"
+            + " THEN m.slack_team_id ELSE q.slack_post_team_id END,"
+            + "'channel',CASE WHEN q.slack_post_team_id IS NULL OR q.slack_post_channel_id IS NULL"
+            + " THEN m.slack_channel_id ELSE q.slack_post_channel_id END,"
+            + "'recorded',q.slack_post_team_id IS NOT NULL AND q.slack_post_channel_id IS NOT NULL)::text";
+
+    /**
+     * The answers among the rows {@code t} whose send was admitted and whose timestamp Hephaestus does not have. The
+     * outbox knows which of them Slack refused ({@code ConversationSlackReplyLocators.unconfirmed}). Only an admitted Slack send records the DM on
+     * its question, so each of these turns is a Slack turn.
+     */
+    String UNLINKED = "conversation_entry t"
+            + " JOIN conversation_entry q ON q.turn_id=t.turn_id AND q.workspace_id=t.workspace_id"
+            + " AND q.kind='USER' AND t.kind='ANSWER' AND q.slack_ts IS NOT NULL"
+            + " AND q.slack_post_team_id IS NOT NULL AND q.slack_post_channel_id IS NOT NULL"
+            + " JOIN conversation_turn v ON v.id=t.turn_id AND v.workspace_id=t.workspace_id AND v.status='DONE'"
+            + " AND NOT EXISTS (SELECT 1 FROM conversation_entry p WHERE p.turn_id=t.turn_id"
+            + " AND p.workspace_id=t.workspace_id AND p.kind='ANSWER' AND p.slack_ts IS NOT NULL)";
+
+    String UNLINKED_ROW = "jsonb_build_object('workspaceId',t.workspace_id,'question',q.id,"
+            + "'after',q.slack_ts,'team',q.slack_post_team_id,'channel',q.slack_post_channel_id)::text";
+
+    /** The rows {@code t} of the account's own conversations, its main conversations and their threads. */
+    String OWN_ROWS = " WHERE t.conversation_id IN (SELECT c.id FROM conversation c WHERE c.account_id = :account)"
+            + " ORDER BY t.workspace_id,t.created_at,t.id";
+
+    /** The account's {@link #POSTED} answers in every workspace, each as the JSON text {@link #POSTED_ROW}. */
+    @WorkspaceAgnostic("A person's erasure lists the person's own Slack answers in every workspace")
+    @Query(value = "SELECT " + POSTED_ROW + " FROM " + POSTED + OWN_ROWS, nativeQuery = true)
+    List<String> findOwnPostedAnswers(@Param("account") long accountId);
+
+    /** The account's {@link #UNLINKED} answers in every workspace, each as the JSON text {@link #UNLINKED_ROW}. */
+    @WorkspaceAgnostic("A person's erasure lists the person's own Slack answers in every workspace")
+    @Query(value = "SELECT " + UNLINKED_ROW + " FROM " + UNLINKED + OWN_ROWS, nativeQuery = true)
+    List<String> findOwnUnlinkedAnswers(@Param("account") long accountId);
+
     /** The account's messages and replies without link quotes, in every workspace, oldest first. */
     @WorkspaceAgnostic("The self-service export reads the account's own messages in every workspace")
     @Query(value = """
@@ -1187,6 +1235,16 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
             "UPDATE ConversationEntry e SET e.slackTs = :ts WHERE e.id = :id AND e.workspaceId = :workspaceId AND e.redactedAt IS NULL")
     int setSlackTs(@Param("workspaceId") Long workspaceId, @Param("id") UUID id, @Param("ts") String ts);
 
+    /** Also on a redacted answer: the timestamp is no text, and only it lets an erasure delete the message in Slack. */
+    @Modifying
+    @Query("UPDATE ConversationEntry e SET e.slackTs = :ts WHERE e.workspaceId = :workspaceId AND e.turnId = :turnId"
+            + " AND e.kind = de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntry.Kind.ANSWER"
+            + " AND e.slackTs IS NULL AND e.seq = (SELECT MAX(a.seq) FROM ConversationEntry a"
+            + " WHERE a.workspaceId = :workspaceId AND a.turnId = :turnId"
+            + " AND a.kind = de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntry.Kind.ANSWER)")
+    int setSlackTsOfLastAnswer(
+            @Param("workspaceId") Long workspaceId, @Param("turnId") UUID turnId, @Param("ts") String ts);
+
     @Modifying
     @Query("UPDATE ConversationEntry e SET e.slackPostTeamId = :team, e.slackPostChannelId = :channel"
             + " WHERE e.id = :id AND e.workspaceId = :workspaceId")
@@ -1195,4 +1253,9 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
             @Param("id") UUID id,
             @Param("team") String team,
             @Param("channel") String channel);
+
+    @Modifying
+    @Query("UPDATE ConversationEntry e SET e.slackPostTeamId = NULL, e.slackPostChannelId = NULL"
+            + " WHERE e.id = :id AND e.workspaceId = :workspaceId")
+    int clearSlackPostDestination(@Param("workspaceId") Long workspaceId, @Param("id") UUID id);
 }

@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.SlackReplyDeletion;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -210,6 +211,52 @@ class PersonDataSelectionRebuildTest {
                         .map(id -> new PersonDataSelection.RowKey(Map.of("id", id)))
                         .toList(),
                 erasedBefore);
+    }
+
+    /** #5842: one line stands for all unconfirmed answers of a DM, so a newer count takes the older one's place. */
+    @Test
+    void shouldReplaceTheUnconfirmedLineOfADmWhoseCountChanged() {
+        var rebuilt = rebuildReplies(
+                "{}",
+                replies("slack:T1/D1?after=1.1&answers=1", "slack:T1/D2?after=3.1&answers=1"),
+                replies("slack:T1/D1?after=1.1&answers=2"));
+
+        assertThat(rebuilt).isEqualTo(replies("slack:T1/D2?after=3.1&answers=1", "slack:T1/D1?after=1.1&answers=2"));
+    }
+
+    /** After the step, a later step can have dropped the proof that Slack refused an answer, so no line is new. */
+    @Test
+    void shouldAddNoUnconfirmedLineOnceTheStepOfTheRepliesHasPassed() {
+        String reply = "slack:T1/D1/5.1?question=00000000-0000-0000-0000-000000000001";
+        var rebuilt = rebuildReplies(
+                mapper.writeValueAsString(
+                        Map.of(SlackReplyDeletion.STORE, new PersonDataStoreReceipt(1, Instant.EPOCH, null))),
+                replies("slack:T1/D1?after=1.1&answers=1"),
+                replies(reply, "slack:T1/D1?after=1.1&answers=2"));
+
+        assertThat(rebuilt).isEqualTo(replies("slack:T1/D1?after=1.1&answers=1", reply));
+    }
+
+    private PersonDataSelection rebuildReplies(
+            String completed, PersonDataSelection frozen, PersonDataSelection current) {
+        var frozenScope = new PersonScope(1L, List.of(), List.of(), List.of(), List.of(), List.of());
+        when(scopes.resolve(1L, List.of())).thenReturn(frozenScope);
+        // The store mock is stubbed before the registry's stubbing starts.
+        var stores = List.of(store(SlackReplyDeletion.STORE, false));
+        when(registry.stores()).thenReturn(stores);
+        when(registry.select(any())).thenReturn(Map.of(SlackReplyDeletion.STORE, current));
+        when(registry.counts(any())).thenReturn(Map.of());
+        var request = new PersonDataRequest();
+        request.setCompletedJson(completed);
+        return Objects.requireNonNull(PersonDataSelectionRebuild.rebuild(
+                        scopes, registry, mapper, request, frozenScope, Map.of(SlackReplyDeletion.STORE, frozen))
+                .get(SlackReplyDeletion.STORE));
+    }
+
+    private static PersonDataSelection replies(String... locators) {
+        return new PersonDataSelection(List.of(locators).stream()
+                .map(locator -> new PersonDataSelection.RowKey(Map.of("workspace_id", "7", "locator", locator)))
+                .toList());
     }
 
     private static PersonDataContributor store(String name) {

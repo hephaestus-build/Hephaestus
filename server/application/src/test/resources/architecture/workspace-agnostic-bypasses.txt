@@ -135,6 +135,8 @@ de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryRepository.countC
 de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryRepository.dropReasoningInTreesOf([Ljava.util.UUID;)
 de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryRepository.findDueForRetention(long, de.tum.cit.aet.hephaestus.core.privacy.spi.DueWorkKind, java.lang.Long, de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryRepository$DuePage, int)
 de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryRepository.findOwnMessages(long)
+de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryRepository.findOwnPostedAnswers(long)
+de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryRepository.findOwnUnlinkedAnswers(long)
 de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryRepository.findRedactionTargets([Ljava.util.UUID;, [Ljava.util.UUID;, boolean, boolean, boolean, [Ljava.util.UUID;)
 de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryRepository.lockTreesOf([Ljava.util.UUID;)
 de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryRepository.ownedAmong([Ljava.util.UUID;, long)

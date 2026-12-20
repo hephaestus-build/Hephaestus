@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.conversation;
 
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonProcessingSuppression;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.mentor.practices.spi.ConversationClaims;
 import java.util.Arrays;
@@ -27,6 +28,7 @@ public class ConversationSlackMessages {
     private final ConversationTurnRepository turns;
     private final ConversationEntryViews views;
     private final ConversationClaims claims;
+    private final PersonProcessingSuppression personSuppression;
 
     /**
      * A turn asked in Slack, with where its reply goes.
@@ -135,6 +137,15 @@ public class ConversationSlackMessages {
     }
 
     /**
+     * Forgets the recorded DM of a send that ended without a message in Slack. A redaction deletes the outbox row that
+     * says so, and a person's erasure would then take the answer for one that Slack may hold (#5842).
+     */
+    @Transactional
+    public void forgetDestination(long workspaceId, UUID questionId) {
+        entries.clearSlackPostDestination(workspaceId, questionId);
+    }
+
+    /**
      * The question of the account's ended Slack turn, whose reply the outbox posts. One statement checks the owner and
      * finds the question, so a change of owner cannot fall between two reads, and it reads no content.
      */
@@ -188,6 +199,8 @@ public class ConversationSlackMessages {
         boolean unchanged =
                 entries.lockUnredactedQuestion(workspaceId, questionId, turnId).isPresent();
         if (!unchanged) return false;
+        // An admitted erasure of the person deletes the answers in their DM, so no new one may follow it (#5842).
+        if (personSuppression.isAccountSuppressed(root.get().getAccountId())) return false;
         requireDeliveryAllowed.run();
         return true;
     }
@@ -224,5 +237,14 @@ public class ConversationSlackMessages {
     @Transactional
     public void link(long workspaceId, UUID entryId, String ts) {
         entries.setSlackTs(workspaceId, entryId, ts);
+    }
+
+    /**
+     * Keeps the timestamp of a reply that Slack confirmed after its answer was redacted or its conversation lost its
+     * DM. The message is still in Slack, and a person's erasure deletes it by this timestamp (#5842).
+     */
+    @Transactional
+    public void linkTakenBack(long workspaceId, UUID turnId, String ts) {
+        entries.setSlackTsOfLastAnswer(workspaceId, turnId, ts);
     }
 }

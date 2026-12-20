@@ -386,7 +386,7 @@ public class PracticesPersonDataCatalog
                                 "id,workspace_id",
                                 "actor=NULL",
                                 -216),
-                        new SlackReplyDeletionPersonDataStore(copies, slackReplyDeletion),
+                        new SlackReplyDeletionPersonDataStore(copies, replies, slackReplyDeletion),
                         copies,
                         new CopyingPersonDataStore(
                                 jdbc,

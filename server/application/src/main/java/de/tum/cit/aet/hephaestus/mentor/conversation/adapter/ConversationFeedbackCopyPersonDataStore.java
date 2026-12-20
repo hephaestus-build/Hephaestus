@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.conversation.adapter;
 
+import de.tum.cit.aet.hephaestus.core.action.AgentActions;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.ConversationRedactionSeed;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonConversationCopySource;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonConversationRedactionSeeds;
@@ -33,7 +34,8 @@ final class ConversationFeedbackCopyPersonDataStore extends ConversationEntryPer
             NamedParameterJdbcTemplate jdbc,
             ObjectMapper mapper,
             ConversationRedaction redaction,
-            List<PersonConversationCopySource> sources) {
+            List<PersonConversationCopySource> sources,
+            AgentActions actions) {
         super(
                 jdbc,
                 mapper,
@@ -41,7 +43,8 @@ final class ConversationFeedbackCopyPersonDataStore extends ConversationEntryPer
                 "FALSE",
                 // The conversation is another person's, so a person export names each message without its words.
                 "id,conversation_id,kind,created_at",
-                -240);
+                -240,
+                actions);
         this.jdbc = jdbc;
         this.mapper = mapper;
         this.redaction = redaction;
