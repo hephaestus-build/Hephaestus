@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback.thread;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.mentor.feedback.metrics.FeedbackMetrics;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.metrics.PracticeMetrics;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.util.Locale;
@@ -24,7 +24,7 @@ public class FeedbackThreadMeters {
         }
         for (IntegrationKind provider : new IntegrationKind[] {IntegrationKind.GITHUB, IntegrationKind.GITLAB})
             registry.counter(
-                    PracticeMetrics.FEEDBACK_THREAD_ACTOR_MISMATCH,
+                    FeedbackMetrics.FEEDBACK_THREAD_ACTOR_MISMATCH,
                     "provider",
                     provider.name().toLowerCase(Locale.ROOT));
     }
@@ -32,7 +32,7 @@ public class FeedbackThreadMeters {
     /** A thread event that resembled Hephaestus's own write but named another account or none. */
     void actorMismatch(@Nullable IntegrationKind provider) {
         registry.counter(
-                        PracticeMetrics.FEEDBACK_THREAD_ACTOR_MISMATCH,
+                        FeedbackMetrics.FEEDBACK_THREAD_ACTOR_MISMATCH,
                         "provider",
                         provider == null ? "unknown" : provider.name().toLowerCase(Locale.ROOT))
                 .increment();
@@ -45,7 +45,7 @@ public class FeedbackThreadMeters {
 
     private Counter counter(boolean resolved, @Nullable FeedbackThreadStopReason stopped) {
         return registry.counter(
-                PracticeMetrics.FEEDBACK_THREAD_CHANGES,
+                FeedbackMetrics.FEEDBACK_THREAD_CHANGES,
                 "direction",
                 resolved ? "resolve" : "reopen",
                 "outcome",

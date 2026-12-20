@@ -3,8 +3,8 @@ package de.tum.cit.aet.hephaestus.mentor.feedback.delivery;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyReceipt;
+import de.tum.cit.aet.hephaestus.mentor.feedback.metrics.FeedbackMetrics;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.metrics.PracticeMetrics;
 import de.tum.cit.aet.hephaestus.work.spi.LookupPresence;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -54,7 +54,7 @@ public class FeedbackReadbackMeters {
 
     private Counter counter(IntegrationKind provider, LookupPresence outcome) {
         return registry.counter(
-                PracticeMetrics.FEEDBACK_READBACK,
+                FeedbackMetrics.FEEDBACK_READBACK,
                 "provider",
                 provider.name().toLowerCase(Locale.ROOT),
                 "outcome",

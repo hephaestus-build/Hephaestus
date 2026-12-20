@@ -2,9 +2,9 @@ package de.tum.cit.aet.hephaestus.mentor.feedback;
 
 import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
+import de.tum.cit.aet.hephaestus.mentor.feedback.metrics.FeedbackMetrics;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
-import de.tum.cit.aet.hephaestus.reviews.metrics.PracticeMetrics;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.util.EnumSet;
@@ -40,25 +40,25 @@ class FeedbackDeliveryFreshness {
     FeedbackDeliveryFreshness(FeedbackRepository feedback, AgentActions actions, MeterRegistry registry) {
         this.feedback = feedback;
         this.actions = actions;
-        Gauge.builder(PracticeMetrics.FEEDBACK_OLDEST_WAITING, oldest, FeedbackDeliveryFreshness::seconds)
+        Gauge.builder(FeedbackMetrics.FEEDBACK_OLDEST_WAITING, oldest, FeedbackDeliveryFreshness::seconds)
                 .description("Seconds since the oldest feedback on the work that may be sent and has no posted copy;"
                         + " 0 when none waits, NaN before the first read and after a failed read")
                 .baseUnit("seconds")
                 .register(registry);
-        Gauge.builder(PracticeMetrics.FEEDBACK_SEND_ATTEMPTS, sendAttempts, value -> {
+        Gauge.builder(FeedbackMetrics.FEEDBACK_SEND_ATTEMPTS, sendAttempts, value -> {
                     Integer current = value.get();
                     return current == null ? Double.NaN : current.doubleValue();
                 })
                 .description("Most attempts of a feedback send that has not ended; NaN without a successful read")
                 .register(registry);
-        Gauge.builder(PracticeMetrics.FEEDBACK_MARK_RESTORE_WAITING, awaitingMarkRestore, value -> {
+        Gauge.builder(FeedbackMetrics.FEEDBACK_MARK_RESTORE_WAITING, awaitingMarkRestore, value -> {
                     Long waiting = value.get();
                     return waiting == null ? Double.NaN : waiting.doubleValue();
                 })
                 .description(
                         "Feedback whose mark was removed while the work was not visible and awaits reconsideration")
                 .register(registry);
-        Gauge.builder(PracticeMetrics.FEEDBACK_SEND_READBACK_LIMIT, () -> FeedbackSendQueue.MAX_ATTEMPTS)
+        Gauge.builder(FeedbackMetrics.FEEDBACK_SEND_READBACK_LIMIT, () -> FeedbackSendQueue.MAX_ATTEMPTS)
                 .description("Attempts at which a feedback send whose copies stay unresolved ends")
                 .register(registry);
     }

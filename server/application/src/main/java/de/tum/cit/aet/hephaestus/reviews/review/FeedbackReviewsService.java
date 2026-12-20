@@ -1,0 +1,33 @@
+package de.tum.cit.aet.hephaestus.reviews.review;
+
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
+import java.util.Optional;
+import java.util.UUID;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+
+@Service
+@ConditionalOnServerRole
+@RequiredArgsConstructor
+class FeedbackReviewsService implements FeedbackReviews {
+    private final ReviewRepository reviews;
+
+    @Override
+    public Optional<Timing> timing(long workspaceId, UUID reviewId) {
+        return reviews.findByIdAndWorkspaceId(reviewId, workspaceId)
+                .map(review -> new Timing(review.getOrigin(), review.getOrderedAt()));
+    }
+
+    @Override
+    public Optional<DeliveryTarget> target(long workspaceId, UUID reviewId) {
+        return reviews.findByIdAndWorkspaceId(reviewId, workspaceId)
+                .map(review -> new DeliveryTarget(
+                        review.getItemId(),
+                        review.getItemVersion(),
+                        review.getBaseVersion(),
+                        review.getOrigin(),
+                        review.getKind(),
+                        review.getChecks().path(Review.COMMENT_ANSWER)));
+    }
+}

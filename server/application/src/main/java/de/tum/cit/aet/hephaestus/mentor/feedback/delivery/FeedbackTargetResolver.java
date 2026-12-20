@@ -5,7 +5,7 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.Feedback;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackBasisRepository;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
+import de.tum.cit.aet.hephaestus.reviews.review.FeedbackReviews;
 import de.tum.cit.aet.hephaestus.work.framework.ItemSourceRegistry;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
@@ -21,7 +21,7 @@ import org.springframework.stereotype.Component;
 @ConditionalOnServerRole
 public class FeedbackTargetResolver {
     private final FeedbackBasisRepository basis;
-    private final ReviewRepository reviews;
+    private final FeedbackReviews reviews;
     private final ItemSourceRegistry sources;
 
     public FeedbackTarget resolve(Feedback feedback) {
@@ -45,9 +45,9 @@ public class FeedbackTargetResolver {
                 row.getSourceId(),
                 row.getParentId(),
                 row.getPath());
-        var review = reviews.findByIdAndWorkspaceId(feedback.getReviewId(), feedback.getWorkspaceId())
+        var review = reviews.target(feedback.getWorkspaceId(), feedback.getReviewId())
                 .orElseThrow();
-        var version = new ItemVersion(Objects.requireNonNull(review.getItemVersion()), review.getBaseVersion());
+        var version = new ItemVersion(Objects.requireNonNull(review.itemVersion()), review.baseVersion());
         try {
             var source = sources.sourceFor(item);
             // An edit, a retraction or a readback acts on the copy already on the work, whatever its version is now.
@@ -59,7 +59,7 @@ public class FeedbackTargetResolver {
                 throw new IllegalStateException("Work without a connection has no copy on the work");
             var command = review.command().orElse(null);
             if (command == null) return new FeedbackTarget(item, integration, version);
-            if (review.getItemId() != itemId || integration.kind() != command.kind())
+            if (review.itemId() != itemId || integration.kind() != command.kind())
                 throw new TargetUnavailable(FeedbackStopReason.RECIPIENT_UNAVAILABLE);
             return new FeedbackTarget(item, integration, version, command.commentId());
         } catch (ItemCaptureException failure) {
