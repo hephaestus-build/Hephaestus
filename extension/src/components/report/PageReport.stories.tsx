@@ -395,6 +395,33 @@ export const ManyResults = meta.story({
 	},
 });
 
+export const FirstRequestWaiting = meta.story({
+	args: {
+		expanded: true,
+		activity: "QUEUED",
+		state: {
+			...READY,
+			trace: {
+				...OWN_TRACE,
+				review: {
+					...OWN_TRACE.review,
+					origin: "REQUEST",
+					status: "QUEUED",
+					completedAt: undefined,
+				},
+				events: [],
+			},
+		},
+		feedback: { status: "ready", data: NO_FEEDBACK },
+		results: { status: "ready", data: { ...OWN_PAGE, rows: [], total: 0 } },
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("button", { expanded: true })).toHaveAccessibleName(
+			"Practice review Review waiting · No recorded comments for you",
+		);
+	},
+});
+
 export const ReviewRunning = meta.story({
 	args: { activity: "RUNNING", expanded: true },
 	play: async ({ canvas }) => {
@@ -437,7 +464,7 @@ export const ReviewFailed = meta.story({
 		await expect(canvas.getByRole("button", { expanded: true })).toHaveAccessibleName(
 			/^Practice review 3 comments for you · review failed$/u,
 		);
-		await expect(canvas.getByText("No completed practice review recorded.")).toBeVisible();
+		await expect(canvas.getByText(/^The review stopped before it finished\./u)).toBeVisible();
 	},
 });
 

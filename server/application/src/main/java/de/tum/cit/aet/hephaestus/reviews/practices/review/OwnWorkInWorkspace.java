@@ -1,30 +1,22 @@
 package de.tum.cit.aet.hephaestus.reviews.practices.review;
 
-import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.practices.metrics.PracticeMetrics;
-import de.tum.cit.aet.hephaestus.reviews.practices.profile.OwnReviewFilter;
-import de.tum.cit.aet.hephaestus.reviews.practices.profile.PracticeProfileReviewService;
 import de.tum.cit.aet.hephaestus.reviews.practices.review.dto.WorkInWorkspaceDTO;
 import de.tum.cit.aet.hephaestus.reviews.practices.review.dto.WorkInWorkspaceDTO.WorkspaceRefDTO;
 import de.tum.cit.aet.hephaestus.reviews.practices.trace.OwnItemTraceQueryService;
-import de.tum.cit.aet.hephaestus.reviews.practices.trace.dto.OwnItemTraceDTO;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.util.Optional;
-import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 
 /**
  * Whether one workspace knows a piece of work, and where the signed-in member's latest own review of it stands,
- * through the services that the workspace's own routes call: {@code resolveReviewContext},
- * {@code listOwnItemReviews} and {@code getOwnItemTrace}. It adds no query of its own, so the visibility rules of
- * those routes apply unchanged.
+ * through the same review context and own trace checks as the workspace routes.
  *
  * <p>A separate bean so that method security runs: the caller binds the workspace's context first, as the workspace
  * filter does, and {@code isMember} then judges it exactly as it judges a workspace route.
@@ -36,17 +28,11 @@ public class OwnWorkInWorkspace {
     private static final Logger log = LoggerFactory.getLogger(OwnWorkInWorkspace.class);
 
     private final ReviewContextService contexts;
-    private final PracticeProfileReviewService reviews;
     private final OwnItemTraceQueryService traces;
     private final Counter traceFailures;
 
-    OwnWorkInWorkspace(
-            ReviewContextService contexts,
-            PracticeProfileReviewService reviews,
-            OwnItemTraceQueryService traces,
-            MeterRegistry meters) {
+    OwnWorkInWorkspace(ReviewContextService contexts, OwnItemTraceQueryService traces, MeterRegistry meters) {
         this.contexts = contexts;
-        this.reviews = reviews;
         this.traces = traces;
         // Registered at start, so that the first failure is an increase and not a new series.
         this.traceFailures = meters.counter(PracticeMetrics.WORK_LOOKUP_FAILURES, "part", "trace");
@@ -69,7 +55,7 @@ public class OwnWorkInWorkspace {
             return Optional.empty();
         }
         try {
-            var trace = latestTrace(workspace, Long.parseLong(item.id()));
+            var trace = traces.latest(workspace.id(), Long.parseLong(item.id()));
             return Optional.of(new WorkInWorkspaceDTO(ref(workspace), context, trace, false));
         } catch (RuntimeException failure) {
             traceFailures.increment();
@@ -86,21 +72,5 @@ public class OwnWorkInWorkspace {
 
     static WorkspaceRefDTO ref(WorkspaceContext workspace) {
         return new WorkspaceRefDTO(workspace.slug(), workspace.displayName());
-    }
-
-    private @Nullable OwnItemTraceDTO latestTrace(WorkspaceContext workspace, long itemId) {
-        var latest = reviews
-                .list(workspace, new OwnReviewFilter(null, itemId, null, null, null, false), PageRequest.of(0, 1))
-                .stream()
-                .findFirst();
-        if (latest.isEmpty()) {
-            return null;
-        }
-        try {
-            return traces.own(workspace.id(), itemId, latest.get().review().id());
-        } catch (EntityNotFoundException gone) {
-            // The review is no longer one the reader may see; that says nothing about their other reviews.
-            return null;
-        }
     }
 }

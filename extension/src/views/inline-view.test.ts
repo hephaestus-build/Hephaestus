@@ -5,6 +5,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import {
+	NO_FEEDBACK,
 	NOT_MET_ROW,
 	OWN_PAGE,
 	OWN_TRACE,
@@ -90,6 +91,40 @@ afterEach(async () => {
 });
 
 it.each([
+	{ status: "QUEUED", text: "Review waiting", interval: SETTLING_REFRESH_MS },
+	{ status: "RUNNING", text: "Review running", interval: SETTLING_REFRESH_MS },
+	{ status: "FAILED", text: "review failed", interval: VISIBLE_REFRESH_MS },
+	{ status: "CANCELLED", text: "review cancelled", interval: VISIBLE_REFRESH_MS },
+] as const)(
+	"shows a $status request on first load without observations",
+	async ({ status, text, interval }) => {
+		const trace = required(READY_ON_GITHUB.trace);
+		const context = {
+			...READY_ON_GITHUB,
+			trace: {
+				...trace,
+				review: { ...trace.review, origin: "REQUEST" as const, status, completedAt: undefined },
+				events: [],
+				results: [],
+			},
+		};
+		answers.set("get-context", ok(context));
+		answers.set("get-work-feedback", ok(NO_FEEDBACK));
+		answers.set("list-results", ok({ ...OWN_PAGE, rows: [], total: 0 }));
+		await act(async () => {
+			root.render(createElement(QueryClientProvider, { client }, createElement(InlineView)));
+		});
+		await vi.waitFor(() => {
+			const line = container.querySelector("button[aria-expanded=true]")?.textContent;
+			expect(line).toContain(text);
+			expect(line).toContain("No recorded comments for you");
+			expect(line).not.toContain("status unavailable");
+		});
+		expect(refreshInterval(context)).toBe(interval);
+	},
+);
+
+it.each([
 	{
 		status: "COMPLETE_WITH_NOTES",
 		completedAt: OWN_TRACE.review.completedAt,
@@ -101,7 +136,7 @@ it.each([
 		status: "QUEUED",
 		completedAt: undefined,
 		line: /Review waiting · 3 comments for you/u,
-		footer: /No completed practice review recorded\./u,
+		footer: /The review has not started yet\./u,
 		interval: SETTLING_REFRESH_MS,
 	},
 	{

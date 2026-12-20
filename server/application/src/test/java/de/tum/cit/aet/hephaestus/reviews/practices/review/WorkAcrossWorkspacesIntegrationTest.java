@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.reviews.practices.review.ReviewIntegrationData.
 import de.tum.cit.aet.hephaestus.reviews.practices.review.ReviewLookupData.Mirrored;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.EvidenceAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.SqlRequestTrace;
 import de.tum.cit.aet.hephaestus.work.integration.core.item.ItemRepository;
@@ -206,6 +207,60 @@ class WorkAcrossWorkspacesIntegrationTest extends BaseIntegrationTest {
         String reviewId = reviews.get("content").get(0).get("review").get("id").asString();
         assertThat(entry.get("trace"))
                 .isEqualTo(route(token, slug, "/practices/items/" + itemId + "/own-trace", "reviewId", reviewId));
+    }
+
+    @Test
+    void shouldNotReturnAnotherMembersReceiptOrOneForAnotherItem() {
+        var me = data.scenario();
+        var ws = me.workspace();
+        var mirrored = lookup.mirror(ws, IdentityProviderType.GITHUB, true);
+        var work = onWork(ws, me.account(), me.practice(), lookup.register(ws, mirrored, true));
+        data.requestedReview(
+                work,
+                ReviewStatus.QUEUED,
+                Objects.requireNonNull(data.member(ws.getId()).getId()));
+        data.requestedReview(
+                data.onOtherWork(work),
+                ReviewStatus.RUNNING,
+                Objects.requireNonNull(me.account().getId()));
+
+        var match = entry(resolve(ReviewIntegrationData.memberToken(me), mirrored.url()), ws);
+        assertThat(match.has("trace")).isFalse();
+        assertThat(match.get("traceUnavailable").asBoolean()).isFalse();
+    }
+
+    @Test
+    void shouldFollowTheSameRequestBeforeItsFirstObservation() {
+        var two = twoWorkspaces();
+        var work = two.first();
+        var ws = work.workspace();
+        var request = data.requestedReview(work, ReviewStatus.QUEUED, two.accountId());
+        for (var status : List.of(ReviewStatus.QUEUED, ReviewStatus.RUNNING, ReviewStatus.FAILED)) {
+            if (status != ReviewStatus.QUEUED) {
+                jdbc.update("""
+                    UPDATE review SET status=?, admitted_at=now(),
+                        completed_at=CASE WHEN ? THEN now() END,
+                        stop_reason=CASE WHEN ? THEN 'PREPARATION_FAILED' END
+                    WHERE workspace_id=? AND id=?
+                    """, status.name(), status.isTerminal(), status.isTerminal(), ws.getId(), request.getId());
+            }
+            var answer = resolve(two.token(), two.url());
+            var receipt = entry(answer, ws).get("trace");
+            assertThat(receipt.get("review").get("id").asString())
+                    .isEqualTo(request.getId().toString());
+            assertThat(receipt.get("review").get("status").asString()).isEqualTo(status.name());
+            assertThat(receipt.get("results")).isEmpty();
+            assertThat(receipt.get("events")).isEmpty();
+            assertThat(receipt)
+                    .isEqualTo(route(
+                            two.token(),
+                            ws.getWorkspaceSlug(),
+                            "/practices/items/" + work.item().getId() + "/own-trace",
+                            "reviewId",
+                            request.getId().toString()));
+            assertThat(entry(answer, two.second().workspace()).toString())
+                    .doesNotContain(request.getId().toString());
+        }
     }
 
     // Case: a member of two workspaces that both match.

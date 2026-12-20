@@ -19,6 +19,22 @@ import org.springframework.data.repository.query.Param;
 
 @RawObservationAccess
 public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQueries {
+    /**
+     * Candidates for the exact item's own trace. A request can have no results, and a result about the reader
+     * can come from a review somebody else requested. The trace checks the selected review again.
+     */
+    @Query(value = """
+        SELECT q.id FROM review q
+        WHERE q.workspace_id=:workspaceId AND q.item_id=:itemId
+          AND ((q.kind='ITEM' AND q.origin='REQUEST' AND q.requested_by_id=:account AND q.""" + TeamAudience.REVIEW + """
+            )
+            OR EXISTS (SELECT 1 FROM result r WHERE r.workspace_id=q.workspace_id AND r.review_id=q.id
+              AND r.item_id=:itemId AND r.person_account_id=:account AND\s""" + TeamAudience.RESULT + """
+            ))
+        ORDER BY q.created_at DESC,q.id DESC LIMIT 1
+        """, nativeQuery = true)
+    Optional<UUID> latestOwnTraceId(long workspaceId, long itemId, long account);
+
     /** Whether the developer has a result in (after, through] that today's readers show. */
     @Query(value = """
         SELECT EXISTS(SELECT 1 FROM result r WHERE r.workspace_id=:workspaceId AND r.person_account_id=:developerId
