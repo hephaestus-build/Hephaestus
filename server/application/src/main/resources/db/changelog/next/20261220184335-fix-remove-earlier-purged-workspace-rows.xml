@@ -36,7 +36,7 @@
             <columnExists tableName="item" columnName="id"/>
             <columnExists tableName="workspace_practice_repository" columnName="repository_item_id"/>
             <columnExists tableName="project_team_repository" columnName="repository_item_id"/>
-            <customPrecondition className="de.tum.cit.aet.hephaestus.core.database.PurgedWorkspacePreflight">
+            <customPrecondition className="de.tum.cit.aet.hephaestus.platform.persistence.PurgedWorkspacePreflight">
                 <param name="countsQuery" value="
                     WITH purged AS (SELECT id FROM workspace WHERE status = 'PURGED')
                     SELECT 'connection_audit' AS store, count(*) AS rows_to_delete
