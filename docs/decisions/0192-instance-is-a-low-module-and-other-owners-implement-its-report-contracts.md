@@ -20,7 +20,7 @@ A lower module that needs a fact of a higher module owns a port for it, and the 
 
 ## Considered options
 
-1. **Keep Operations above the other modules.** Its reports read the rows of ten owners, so a change to any of these rows can break them.
+1. **Keep Operations above the other modules.** Operations depends on ten modules, so a change to the rows of any of them can break its reports.
 2. **Instance owns the ports that Workspaces reads.** Workspaces and Instance would then depend on each other.
 3. **Instance is a low module, and the other owners implement its report contracts.** Instance keeps two of its ten dependencies. Six owners implement its contracts. **Chosen.**
 

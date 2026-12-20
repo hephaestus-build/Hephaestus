@@ -40,13 +40,13 @@ This change needs published interfaces and that migration. It needs no move wind
 
 ## Consequences
 
-The split of `feedback_copy` for Delivery needs a second migration and its rollback test.
+The split of `feedback_copy` for Delivery needs its own migration after the module move, and a rollback test for it.
 
 ## Confirmation
 
 Not enforced.
 Review catches a type of Delivery that names a feedback term of the [practice feedback language](../contributor/practice-feedback-language.mdx).
-The move that creates the Delivery module adds a test that fails on such a name. Its debt list starts with the present names.
+The migration that moves the columns of the effect to the placement record of Delivery adds a test that fails on such a name. Its debt list starts with the present names.
 
 ## Revisit trigger
 
