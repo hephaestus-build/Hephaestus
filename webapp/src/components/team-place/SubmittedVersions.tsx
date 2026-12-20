@@ -14,6 +14,7 @@ import {
 import { ReviewStatusBadge } from "@/components/practice-vocabulary/ReviewStatusBadge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatDateTime } from "@/lib/dates";
+import { isolated } from "@/lib/isolate-text";
 
 import { EVIDENCE_GONE } from "./team-threads";
 
@@ -64,7 +65,10 @@ export function submittedVersionTitle({
 	title,
 	number,
 }: Pick<SubmittedVersionData, "available" | "title" | "number">): string {
-	return available ? `${title ?? "Submitted work"}, version ${number}` : `Version ${number}`;
+	if (!available) {
+		return `Version ${number}`;
+	}
+	return `${title === undefined ? "Submitted work" : isolated(title)}, version ${number}`;
 }
 
 /**

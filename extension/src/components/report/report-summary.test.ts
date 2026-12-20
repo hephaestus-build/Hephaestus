@@ -127,7 +127,7 @@ describe("report summary", () => {
 	it("names a workspace that could not be asked, however the others answered", () => {
 		const unavailable = [{ slug: "course", displayName: "Course" }];
 		expect(summarize(feedback(1), { unavailable }).text).toBe(
-			"1 comment for you · Could not ask Course · reviewed 1 hr. ago",
+			"1 comment for you · Could not ask \u2068Course\u2069 · reviewed 1 hr. ago",
 		);
 	});
 
@@ -140,10 +140,10 @@ describe("report summary", () => {
 			unavailable: [{ slug: "course", displayName: "Course" }],
 		};
 		expect(summarizeReport({ state, activity: undefined }).text).toBe(
-			"Could not ask Course · choose a workspace",
+			"Could not ask \u2068Course\u2069 · choose a workspace",
 		);
 		expect(summarizeReport({ state, activity: undefined, readOnly: true }).text).toBe(
-			"Could not ask Course · open it to choose a workspace",
+			"Could not ask \u2068Course\u2069 · open it to choose a workspace",
 		);
 	});
 

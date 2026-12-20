@@ -20,7 +20,9 @@ const meta = preview.meta({
 /** A review discussion names its version, opens it, and says who reads it and from when. */
 export const Default = meta.story({
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("heading", { name: "Journey map, version 1" })).toBeVisible();
+		await expect(
+			canvas.getByRole("heading", { name: "\u2068Journey map\u2069, version 1" }),
+		).toBeVisible();
 		await expect(canvas.getByRole("link", { name: "Open the reviewed version" })).toBeVisible();
 		await expect(
 			canvas.getByText(

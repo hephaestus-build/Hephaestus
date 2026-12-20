@@ -154,7 +154,7 @@ const meta = preview.meta({
 export const Default = meta.story({
 	play: async ({ canvas }) => {
 		await expect(
-			canvas.getByRole("heading", { level: 1, name: "Journey map, version 2" }),
+			canvas.getByRole("heading", { level: 1, name: "\u2068Journey map\u2069, version 2" }),
 		).toBeVisible();
 		await expect(
 			canvas.getByText("The caregiver from the brief has no lane.", { selector: "li li > span" }),
@@ -359,7 +359,7 @@ export const SectionsLoading = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(
-			canvas.getByRole("heading", { level: 1, name: "Journey map, version 2" }),
+			canvas.getByRole("heading", { level: 1, name: "\u2068Journey map\u2069, version 2" }),
 		).toBeVisible();
 		const observations = canvas.getByRole("region", { name: "Observations" });
 		await expect(within(observations).queryByRole("listitem")).toBeNull();

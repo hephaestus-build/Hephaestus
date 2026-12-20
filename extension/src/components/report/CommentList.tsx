@@ -7,6 +7,7 @@ import { where } from "~/components/report/comment-location";
 import { PageLink } from "~/components/report/PageLink";
 import { INDENT, ListSkeleton, LoadError } from "~/components/report/report-parts";
 import type { Loadable } from "~/components/report/report-summary";
+import { isolatedList } from "~/lib/isolate-text";
 import type { WorkComment, WorkFeedback } from "~/shared/review-context";
 import type { WorkPageView } from "~/shared/work-url";
 
@@ -58,7 +59,7 @@ function Comment({
 					</PageLink>
 				)}
 				<span className="text-xs text-muted-foreground">
-					{comment.practices.length === 0 ? "Feedback" : comment.practices.join(", ")}
+					{comment.practices.length === 0 ? "Feedback" : isolatedList(comment.practices)}
 					{" · "}
 					<time dateTime={postedAt} title={formatDateTime(postedAt)}>
 						{formatRelative(postedAt, now)}

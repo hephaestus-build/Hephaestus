@@ -1,3 +1,4 @@
+import { isolated } from "~/lib/isolate-text";
 import type { WorkComment } from "~/shared/review-context";
 
 function lines({ startLine, endLine }: WorkComment): string {
@@ -27,5 +28,5 @@ export function where(comment: WorkComment, short: boolean): string {
 		return comment.kind === "LINE_NOTE" ? "A line of the changes" : "A comment on this work";
 	}
 	const file = short ? (comment.path.split("/").at(-1) ?? comment.path) : comment.path;
-	return `${file}${lines(comment)}`;
+	return `${isolated(file)}${lines(comment)}`;
 }

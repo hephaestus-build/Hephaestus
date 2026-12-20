@@ -391,7 +391,7 @@ describe("the project review page", () => {
 
 		await screen.findByRole(
 			"heading",
-			{ level: 1, name: "Journey map, version 2" },
+			{ level: 1, name: "\u2068Journey map\u2069, version 2" },
 			ROUTE_RENDER_WAIT,
 		);
 		expect(router.state.location.pathname).toBe(`${PAGE}/${SECOND}`);
@@ -400,7 +400,7 @@ describe("the project review page", () => {
 			within(list)
 				.getAllByRole("link")
 				.map((link) => link.textContent),
-		).toStrictEqual(["Journey map, version 2", "Journey map, version 1"]);
+		).toStrictEqual(["\u2068Journey map\u2069, version 2", "\u2068Journey map\u2069, version 1"]);
 	});
 
 	it("opens a sealed review on the next page when the first page holds only open reviews", async () => {
@@ -409,7 +409,7 @@ describe("the project review page", () => {
 
 		await screen.findByRole(
 			"heading",
-			{ level: 1, name: "Journey map, version 2" },
+			{ level: 1, name: "\u2068Journey map\u2069, version 2" },
 			ROUTE_RENDER_WAIT,
 		);
 		expect(router.state.location.pathname).toBe(`${PAGE}/${SECOND}`);
@@ -427,7 +427,11 @@ describe("the project review page", () => {
 			nextPage.resolve([first]);
 		}
 		const sidebar = screen.getByRole("navigation", { name: "Project reviews" });
-		await within(sidebar).findByRole("link", { name: "Journey map, version 1" }, ROUTE_RENDER_WAIT);
+		await within(sidebar).findByRole(
+			"link",
+			{ name: "\u2068Journey map\u2069, version 1" },
+			ROUTE_RENDER_WAIT,
+		);
 	});
 
 	it("shows the observations as text in main", async () => {
@@ -562,7 +566,7 @@ describe("the project review page", () => {
 		try {
 			await screen.findByRole(
 				"heading",
-				{ level: 1, name: "Journey map, version 2" },
+				{ level: 1, name: "\u2068Journey map\u2069, version 2" },
 				ROUTE_RENDER_WAIT,
 			);
 			await waitFor(() =>
@@ -676,7 +680,7 @@ describe("the project review page", () => {
 			{},
 			ROUTE_RENDER_WAIT,
 		);
-		screen.getByRole("heading", { level: 1, name: "Journey map, version 2" });
+		screen.getByRole("heading", { level: 1, name: "\u2068Journey map\u2069, version 2" });
 		screen.getByText("The caregiver has no lane.");
 	});
 
@@ -924,7 +928,7 @@ describe("the review's discussion", () => {
 
 		await within(region).findByText("The discussion could not load", {}, ROUTE_RENDER_WAIT);
 		within(region).getByRole("button", { name: "Retry" });
-		screen.getByRole("heading", { level: 1, name: "Journey map, version 2" });
+		screen.getByRole("heading", { level: 1, name: "\u2068Journey map\u2069, version 2" });
 		await screen.findByText("The caregiver has no lane.", {}, ROUTE_RENDER_WAIT);
 	});
 
@@ -1575,7 +1579,7 @@ describe("the team's decisions on the project review page", () => {
 		await openDecisions();
 
 		await screen.findByText("Team decisions could not load", {}, ROUTE_RENDER_WAIT);
-		screen.getByRole("heading", { level: 1, name: "Journey map, version 2" });
+		screen.getByRole("heading", { level: 1, name: "\u2068Journey map\u2069, version 2" });
 		await user.click(screen.getByRole("button", { name: "Retry" }));
 
 		await screen.findByRole("article", {}, ROUTE_RENDER_WAIT);
@@ -1685,7 +1689,7 @@ describe("the team's decisions on the project review page", () => {
 		const refused = await problemItem(PROBLEM_2_SUMMARY);
 		await within(refused).findByText("Hephaestus cannot show decisions for this problem.");
 		expect(within(refused).queryByRole("button")).toBeNull();
-		screen.getByRole("heading", { level: 1, name: "Journey map, version 2" });
+		screen.getByRole("heading", { level: 1, name: "\u2068Journey map\u2069, version 2" });
 		expect(
 			screen.queryByRole("heading", { name: "No team decisions on this review yet" }),
 		).toBeNull();
@@ -2305,7 +2309,7 @@ describe("one Record at a time on the project review page", () => {
 			await user.click(
 				await within(sidebar).findByRole(
 					"link",
-					{ name: "Journey map, version 1" },
+					{ name: "\u2068Journey map\u2069, version 1" },
 					ROUTE_RENDER_WAIT,
 				),
 			);
@@ -2616,7 +2620,7 @@ describe("withdrawing the reviewed version", () => {
 		const heading = screen.getByRole("heading", { level: 1, name: "Version 2" });
 		await waitFor(() => expect(document.activeElement).toBe(heading));
 		const list = await screen.findByRole("list", { name: "Reviews" });
-		expect(within(list).queryByText(/Journey map, version 2/u)).toBeNull();
+		expect(within(list).queryByText(/\u2068Journey map\u2069, version 2/u)).toBeNull();
 		watch.disconnect();
 		expect(screen.queryByRole("button", { name: "Withdraw this version" })).toBeNull();
 		expect(document.body.textContent).not.toContain("The map names one persona of two.");
@@ -2683,8 +2687,8 @@ describe("withdrawing the reviewed version", () => {
 		renderRouteAtWithRouter(`${PAGE}/${SECOND}`);
 
 		await withdrawShownVersion(user);
-		await user.click(screen.getByRole("link", { name: "Journey map, version 1" }));
-		await screen.findByRole("heading", { level: 1, name: "Journey map, version 1" });
+		await user.click(screen.getByRole("link", { name: "\u2068Journey map\u2069, version 1" }));
+		await screen.findByRole("heading", { level: 1, name: "\u2068Journey map\u2069, version 1" });
 		answer.resolve(busy());
 
 		await screen.findByRole("button", { name: "Withdraw this version" }, ROUTE_RENDER_WAIT);
@@ -2849,7 +2853,7 @@ describe("asking Hephaestus in the discussion", () => {
 
 		await within(region).findByText(/Your question was not posted/u, {}, ROUTE_RENDER_WAIT);
 		expect(field).toHaveProperty("value", "Is the caregiver lane done?");
-		screen.getByRole("heading", { level: 1, name: "Journey map, version 2" });
+		screen.getByRole("heading", { level: 1, name: "\u2068Journey map\u2069, version 2" });
 	});
 
 	it("counts characters as the server does, so an emoji is one", async () => {

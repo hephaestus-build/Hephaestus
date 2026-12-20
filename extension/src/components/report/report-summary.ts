@@ -2,6 +2,7 @@ import { definitionFor, isKnownValue } from "@/components/common/status-def";
 import { OWN_REVIEW_STATUS_DEFS } from "@/components/practice-vocabulary/review-status-defs";
 
 import { formatRelative } from "~/components/common/format";
+import { isolatedList } from "~/lib/isolate-text";
 import type {
 	ReviewActivity,
 	ReviewContext,
@@ -74,7 +75,7 @@ export function unfinishedReview(context: Pick<ReadyContext, "trace">): string |
 }
 
 function couldNotAskShort(workspaces: readonly WorkspaceChoice[]): string {
-	return `Could not ask ${workspaces.map((workspace) => workspace.displayName).join(", ")}`;
+	return `Could not ask ${isolatedList(workspaces.map((workspace) => workspace.displayName))}`;
 }
 
 // No recorded receipt does not prove that the provider has no comment.

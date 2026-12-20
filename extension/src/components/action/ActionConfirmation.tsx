@@ -7,6 +7,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { itemKindNoun } from "@/lib/item-kinds";
 import { Button } from "~/components/common/Button";
 import { conversationMessage } from "~/lib/conversation-copy";
+import { isolated } from "~/lib/isolate-text";
 import type { ActionOutcome, ActionPreview } from "~/shared/review-actions";
 
 export type ActionConfirmationState =
@@ -57,7 +58,7 @@ function WorkCard({ preview }: { preview: ActionPreview }) {
 }
 
 function explanation(preview: ActionPreview): string {
-	return `Hephaestus reviews this ${itemKindNoun(preview.item.kind, 1, preview.item.provider)} against the practices ${preview.workspace.displayName} follows. The workspace’s feedback mode decides whether feedback from the review reaches the developer.`;
+	return `Hephaestus reviews this ${itemKindNoun(preview.item.kind, 1, preview.item.provider)} against the practices ${isolated(preview.workspace.displayName)} follows. The workspace’s feedback mode decides whether feedback from the review reaches the developer.`;
 }
 
 function outcomeText(outcome: ActionOutcome): {

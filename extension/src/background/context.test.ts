@@ -126,7 +126,15 @@ describe("resolveContext", () => {
 		await expect(resolveContext(env, 1)).resolves.toStrictEqual({
 			status: "not-found",
 			instanceHost: "hephaestus.example.test",
-			workLabel: "team/app #4",
+			workLabel: "\u2068team/app\u2069 #4",
+		});
+	});
+
+	it("isolates a repository name that reverses text in the label of work nobody knows", async () => {
+		const { env } = environment("https://github.com/own%E2%80%AEer/repo/issues/4");
+		await expect(resolveContext(env, 1)).resolves.toMatchObject({
+			status: "not-found",
+			workLabel: "\u2068own\u202Eer/repo\u2069 #4",
 		});
 	});
 
@@ -135,7 +143,7 @@ describe("resolveContext", () => {
 		await expect(resolveContext(env, 1)).resolves.toStrictEqual({
 			status: "not-found",
 			instanceHost: "hephaestus.example.test",
-			workLabel: "team/app #4",
+			workLabel: "\u2068team/app\u2069 #4",
 		});
 	});
 
@@ -242,7 +250,7 @@ describe("resolveContext", () => {
 		});
 		await expect(resolveContext(env, 1)).rejects.toMatchObject({
 			code: "server",
-			message: "We could not ask Course about this work. Try again.",
+			message: "We could not ask \u2068Course\u2069 about this work. Try again.",
 		});
 	});
 
@@ -272,7 +280,7 @@ describe("resolveContext", () => {
 		});
 		await expect(requireReady(env, 1, "course")).rejects.toMatchObject({
 			code: "server",
-			message: "We could not ask Course about this work. Try again.",
+			message: "We could not ask \u2068Course\u2069 about this work. Try again.",
 		});
 	});
 
