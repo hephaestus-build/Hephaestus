@@ -102,6 +102,14 @@ public class TeamSnapshot {
     @Column(name = "live_link", columnDefinition = "TEXT")
     private @Nullable String liveLink;
 
+    /**
+     * A random key that the tool made for this submission and keeps on the captured source, such as a Figma node, so
+     * that it finds the item's reviews from there again. It names no person, team or content. Null where the tool sent
+     * none.
+     */
+    @Column(name = "source_key", columnDefinition = "UUID")
+    private @Nullable UUID sourceKey;
+
     /** What the capture did not hold, as {@code [{"code": …, "count": …}]}. */
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "limitations", nullable = false, columnDefinition = "jsonb")

@@ -169,6 +169,7 @@ class TeamVersionElementsIntegrationTest extends BaseIntegrationTest {
                         VERSION_1.getBytes(StandardCharsets.UTF_8),
                         "Cup return",
                         null,
+                        null,
                         null),
                 UUID.randomUUID());
     }

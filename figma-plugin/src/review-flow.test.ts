@@ -4,7 +4,9 @@ import { setImmediate } from "node:timers/promises";
 
 import type {
 	HostReview,
+	HostSourceReview,
 	HostSubmitRequest,
+	HostSubmittedVersion,
 	HostTeam,
 	HostTeamDetail,
 	HostTeamItem,
@@ -93,8 +95,12 @@ function setup() {
 				ok(detail([board, untitled, design])) as Answer<HostTeamDetail> | undefined,
 		),
 		submitVersion: mock.fn(
-			async (_team: unknown, _body: HostSubmitRequest, _cancel?: AbortSignal) =>
-				ok(submitted) as Answer<typeof submitted> | undefined,
+			// Like Hephaestus for a new version: it returns the key that the submission carried.
+			async (_team: unknown, body: HostSubmitRequest, _cancel?: AbortSignal) =>
+				ok({
+					...submitted,
+					...(body.sourceKey === undefined ? {} : { sourceKey: body.sourceKey }),
+				}) as Answer<HostSubmittedVersion> | undefined,
 		),
 		requestReview: mock.fn(
 			async (_team: unknown, _versionId: string) =>
@@ -102,6 +108,10 @@ function setup() {
 		),
 		readReview: mock.fn(
 			async (_team: unknown, _reviewId: string) => ok(review) as Answer<HostReview> | undefined,
+		),
+		findSourceReview: mock.fn(
+			async (_team: Pick<HostTeam, "teamId" | "workspaceSlug">, _source: string) =>
+				ok({}) as Answer<HostSourceReview> | undefined,
 		),
 	};
 	const reloadTeams = mock.fn();
@@ -945,7 +955,7 @@ await test("a created review names the node it was for, once, and a refused one 
 	await h.flow.retry();
 	assert.deepEqual(
 		h.reviewed.mock.calls.map((call) => call.arguments),
-		[[{ node: "1:9", workspaceSlug: "autumn", teamId: "team-1", itemId: 7 }]],
+		[[{ node: "1:9", source: h.submitted()[0]?.sourceKey }]],
 	);
 });
 
@@ -957,20 +967,103 @@ await test("a preview that is not one section, frame or table names no node", as
 	assert.equal(h.reviewed.mock.callCount(), 0);
 });
 
-await test("the file's button opens the latest feedback of its item, also before the teams arrive", async () => {
+await test("each submission of a node sends a new source key, and the node gets it once the review starts", async () => {
 	const h = setup();
-	h.session.getTeam.mock.mockImplementation(async () =>
-		ok(detail([{ ...board, latestReview }, untitled])),
+	await ready(h);
+	h.flow.setPreview({ ...preview, root: "1:9" });
+	await h.flow.submit();
+	const first = h.submitted()[0]?.sourceKey;
+	assert.ok(first !== undefined);
+	assert.notEqual(first, h.submitted()[0]?.requestKey);
+	// The member changes the work on the node and sends it again: the new key replaces the old one on the node.
+	h.flow.setPreview({
+		...preview,
+		root: "1:9",
+		document: {
+			...document,
+			elements: [{ id: "1:2", kind: "sticky", parent: null, text: "Changed" }],
+		},
+	});
+	await h.flow.submit();
+	const again = h.submitted()[1]?.sourceKey;
+	assert.ok(again !== undefined);
+	assert.notEqual(again, first);
+	assert.deepEqual(
+		h.reviewed.mock.calls.map((call) => call.arguments),
+		[[{ node: "1:9", source: first }], [{ node: "1:9", source: again }]],
 	);
-	h.flow.showFeedback({ workspaceSlug: "autumn", teamId: "team-1", itemId: 7 });
+});
+
+const sourceKey = "0f6c2a4e-8b1d-4c3f-9e7a-5d2b1c0a9f88";
+
+await test("the node keeps the key that Hephaestus returns, which is the existing version's for unchanged work", async () => {
+	const h = setup();
+	await ready(h);
+	h.flow.setPreview({ ...preview, root: "1:9" });
+	h.session.submitVersion.mock.mockImplementationOnce(async () =>
+		ok({ ...submitted, created: false, sourceKey }),
+	);
+	await h.flow.submit();
+	assert.notEqual(h.submitted()[0]?.sourceKey, sourceKey);
+	assert.deepEqual(
+		h.reviewed.mock.calls.map((call) => call.arguments),
+		[[{ node: "1:9", source: sourceKey }]],
+	);
+});
+
+await test("a version without a key gives the node no key and no button", async () => {
+	const h = setup();
+	await ready(h);
+	h.flow.setPreview({ ...preview, root: "1:9" });
+	h.session.submitVersion.mock.mockImplementationOnce(async () =>
+		ok({ ...submitted, created: false }),
+	);
+	await h.flow.submit();
+	assert.equal(h.session.requestReview.mock.callCount(), 1);
+	assert.equal(h.reviewed.mock.callCount(), 0);
+});
+
+const found = {
+	itemId: 7,
+	reviewId: "r-5",
+	requestedAt: "2026-12-11T09:00:00Z",
+};
+
+await test("the file's button asks the member's teams in turn once connected, and opens the first review found", async () => {
+	const h = setup();
+	h.session.findSourceReview.mock.mockImplementation(async (asked) =>
+		ok(asked.teamId === other.teamId ? { latest: found } : {}),
+	);
+	h.flow.showFeedback(sourceKey);
 	await setImmediate();
-	assert.equal(h.session.getTeam.mock.callCount(), 0);
+	assert.equal(h.session.findSourceReview.mock.callCount(), 0);
 	h.flow.setTeams([team, other]);
-	await setImmediate();
-	assert.equal(h.flow.view().team !== "", true);
+	for (let turn = 0; turn < 4; turn += 1) {
+		await setImmediate();
+	}
+	assert.deepEqual(
+		h.session.findSourceReview.mock.calls.map((call) => call.arguments),
+		[
+			[team, sourceKey],
+			[other, sourceKey],
+		],
+	);
+	assert.equal(
+		h.flow.view().team,
+		h.flow.view().teams.find(({ label }) => label.startsWith("Workshop"))?.value,
+	);
 	assert.equal(h.flow.view().target, "7");
-	assert.deepEqual(h.session.readReview.mock.calls[0]?.arguments, [team, "r-9"]);
+	assert.deepEqual(h.session.readReview.mock.calls[0]?.arguments, [other, "r-5"]);
 	assert.equal(h.session.submitVersion.mock.callCount(), 0);
+	const askedAt = new Date(found.requestedAt).toLocaleString(undefined, {
+		dateStyle: "medium",
+		timeStyle: "short",
+	});
+	// It names the reviewed work, never "this item": a copy of the node can hold the same key.
+	assert.deepEqual(h.flow.view().result[0], {
+		tag: "h2",
+		text: `Latest review of Retro board, ${askedAt}`,
+	});
 });
 
 await test("the file's button with a single team opens the review, and the slower plain read does not clear its message", async () => {
@@ -983,6 +1076,7 @@ await test("the file's button with a single team opens the review, and the slowe
 		});
 		return ok(detail([{ ...board, latestReview }, untitled]));
 	});
+	h.session.findSourceReview.mock.mockImplementation(async () => ok({ latest: found }));
 	h.session.readReview.mock.mockImplementation(async () => {
 		// oxlint-disable-next-line promise/avoid-new -- The review read stays open, as a slow one does.
 		await new Promise<void>(() => {
@@ -990,7 +1084,7 @@ await test("the file's button with a single team opens the review, and the slowe
 		});
 		return ok(review);
 	});
-	h.flow.showFeedback({ workspaceSlug: "autumn", teamId: "team-1", itemId: 7 });
+	h.flow.showFeedback(sourceKey);
 	h.flow.setTeams([team]);
 	await setImmediate();
 	// The plain read of the team and the quiet read of the relaunch run in parallel.
@@ -1002,14 +1096,12 @@ await test("the file's button with a single team opens the review, and the slowe
 	await setImmediate();
 	assert.equal(h.flow.view().message, "Reading the review…");
 	assert.equal(h.flow.view().target, "7");
-	assert.deepEqual(h.session.readReview.mock.calls[0]?.arguments, [team, "r-9"]);
+	assert.deepEqual(h.session.readReview.mock.calls[0]?.arguments, [team, "r-5"]);
 });
 
 await test("the file's button while a submission runs opens nothing, and does not open later", async () => {
 	const h = setup();
-	h.session.getTeam.mock.mockImplementation(async () =>
-		ok(detail([{ ...board, latestReview }, untitled])),
-	);
+	h.session.findSourceReview.mock.mockImplementation(async () => ok({ latest: found }));
 	await ready(h);
 	let finish: (() => void) | undefined;
 	h.session.submitVersion.mock.mockImplementationOnce(async () => {
@@ -1020,28 +1112,160 @@ await test("the file's button while a submission runs opens nothing, and does no
 		return refused(documented(500, "unavailable"));
 	});
 	const submitting = h.flow.submit();
-	h.flow.showFeedback({ workspaceSlug: "autumn", teamId: "team-1", itemId: 7 });
+	h.flow.showFeedback(sourceKey);
 	await setImmediate();
 	finish?.();
 	await submitting;
 	await setImmediate();
+	assert.equal(h.session.findSourceReview.mock.callCount(), 0);
 	assert.equal(h.session.readReview.mock.callCount(), 0);
 });
 
-await test("the file's button changes nothing when its team, item or review is gone", async () => {
+await test("a slow answer to the file's button does not replace the review that the member asked for meanwhile", async () => {
+	const h = setup();
+	await ready(h);
+	let answer: (() => void) | undefined;
+	h.session.findSourceReview.mock.mockImplementation(async () => {
+		// oxlint-disable-next-line promise/avoid-new -- The lookup answers after the member's own review started.
+		await new Promise<void>((resolve) => {
+			answer = resolve;
+		});
+		return ok({ latest: found });
+	});
+	h.flow.showFeedback(sourceKey);
+	await setImmediate();
+	await h.flow.submit();
+	const before = h.session.readReview.mock.calls.map((call) => call.arguments[1]);
+	assert.equal(before.length, 1);
+	answer?.();
+	await setImmediate();
+	assert.deepEqual(
+		h.session.readReview.mock.calls.map((call) => call.arguments[1]),
+		before,
+	);
+});
+
+for (const [name, act, kept] of [
+	["chose another item", async (h: Harness) => h.flow.chooseTarget("8"), "8"],
+	[
+		"opened the review of another item",
+		async (h: Harness) => {
+			h.flow.chooseTarget("8");
+			await h.flow.showLatest();
+		},
+		"8",
+	],
+	[
+		"chose another item and then New work again",
+		async (h: Harness) => {
+			h.flow.chooseTarget("8");
+			h.flow.chooseTarget("new");
+		},
+		"new",
+	],
+	[
+		"sent work that Hephaestus refused",
+		async (h: Harness) => {
+			h.session.submitVersion.mock.mockImplementationOnce(async () =>
+				refused(documented(500, "unavailable")),
+			);
+			await h.flow.submit();
+		},
+		"new",
+	],
+] as const) {
+	for (const held of ["lookup", "read of the team"] as const) {
+		await test(`a slow ${held} after the file's button opens nothing when the member ${name} meanwhile`, async () => {
+			const h = setup();
+			const items = detail([
+				board,
+				{ ...untitled, latestReview: { ...latestReview, reviewId: "r-8" } },
+			]);
+			h.session.getTeam.mock.mockImplementation(async () => ok(items));
+			await ready(h);
+			const releases: (() => void)[] = [];
+			async function hold<T>(value: T) {
+				// oxlint-disable-next-line promise/avoid-new -- The relaunch's read answers after the member acted.
+				await new Promise<void>((resolve) => {
+					releases.push(resolve);
+				});
+				return value;
+			}
+			if (held === "read of the team") {
+				h.session.getTeam.mock.mockImplementation(async () => hold(ok(items)));
+			}
+			h.session.findSourceReview.mock.mockImplementation(async () =>
+				held === "lookup" ? hold(ok({ latest: found })) : ok({ latest: found }),
+			);
+			h.flow.showFeedback(sourceKey);
+			await setImmediate();
+			assert.equal(releases.length, 1);
+			await act(h);
+			for (const release of releases) {
+				release();
+			}
+			await setImmediate();
+			await setImmediate();
+			assert.equal(h.flow.view().target, kept);
+			assert.ok(
+				!h.session.readReview.mock.calls.some((call) => call.arguments[1] === found.reviewId),
+			);
+		});
+	}
+}
+
+await test("the file's button opens a review found in another team over the review open in this one", async () => {
 	const h = setup();
 	h.session.getTeam.mock.mockImplementation(async () =>
 		ok(detail([{ ...board, latestReview }, untitled])),
 	);
+	h.session.findSourceReview.mock.mockImplementation(async (asked) =>
+		ok(asked.teamId === other.teamId ? { latest: found } : {}),
+	);
+	await ready(h, [team, other]);
+	await choose(h, team);
+	h.flow.chooseTarget("7");
+	await h.flow.showLatest();
+	assert.deepEqual(h.session.readReview.mock.calls.at(-1)?.arguments, [
+		team,
+		latestReview.reviewId,
+	]);
+	h.flow.showFeedback(sourceKey);
+	for (let turn = 0; turn < 4; turn += 1) {
+		await setImmediate();
+	}
+	assert.deepEqual(h.session.readReview.mock.calls.at(-1)?.arguments, [other, found.reviewId]);
+	assert.equal(
+		h.flow.view().team,
+		h.flow.view().teams.find(({ label }) => label.startsWith(other.teamName))?.value,
+	);
+});
+
+await test("the file's button leaves the panel on the selection, and says nothing, without feedback to open", async () => {
+	const h = setup();
 	await ready(h, [other]);
-	h.flow.showFeedback({ workspaceSlug: "autumn", teamId: "team-1", itemId: 7 });
+	const answers: (Answer<HostSourceReview> | undefined)[] = [
+		ok({}),
+		refused({ status: 0 }),
+		refused({ status: 429, retryAfterMs: 1000 }),
+		ok({ latest: { ...found, itemId: 99 } }),
+	];
+	for (const answer of answers) {
+		h.session.findSourceReview.mock.mockImplementationOnce(async () => answer);
+		h.flow.showFeedback(sourceKey);
+		await setImmediate();
+		await setImmediate();
+	}
+	h.session.findSourceReview.mock.mockImplementationOnce(async () => {
+		throw new Error("offline");
+	});
+	h.flow.showFeedback(sourceKey);
 	await setImmediate();
-	h.flow.showFeedback({ workspaceSlug: "winter", teamId: "team-2", itemId: 99 });
-	await setImmediate();
-	h.flow.showFeedback({ workspaceSlug: "winter", teamId: "team-2", itemId: 8 });
-	await setImmediate();
+	assert.equal(h.session.findSourceReview.mock.callCount(), answers.length + 1);
 	assert.equal(h.session.readReview.mock.callCount(), 0);
 	assert.equal(h.flow.view().target, "new");
+	assert.equal(h.flow.view().message, "");
+	assert.deepEqual(h.flow.view().result, []);
 });
 
 await test("a request key is a version 4 UUID from Web Crypto's random bytes", () => {

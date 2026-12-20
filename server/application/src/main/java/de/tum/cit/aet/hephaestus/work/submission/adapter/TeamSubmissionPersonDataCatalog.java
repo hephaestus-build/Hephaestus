@@ -25,7 +25,8 @@ import tools.jackson.databind.ObjectMapper;
  *
  * <p>The export fields hold the versions with their titles and the person's own notes, and the captured work only as
  * ids, kinds and digests: the work is the team's and can hold other members' words. No route returns them
- * (ADR 0164); a request's preview counts the rows.
+ * (ADR 0164); a request's preview counts the rows. The random source key is one of those ids, because it points at the
+ * person's submission until an erasure. After it, the key stays with the team's work and names no person.
  *
  * <p>The stores are live: a version submitted between the preview and the request goes too. The note store runs before
  * the version store, because it finds the notes through the submitter that the version store removes. Both run before
@@ -63,7 +64,7 @@ public class TeamSubmissionPersonDataCatalog implements PersonDataCatalog {
                 new Listed(
                         "team_snapshot",
                         OF_A_SUBMITTED_VERSION,
-                        "id,workspace_id,version_id,snapshot_key,role,entry_route,media_type,content_sha256"),
+                        "id,workspace_id,version_id,snapshot_key,role,entry_route,media_type,content_sha256,source_key"),
                 new Listed(
                         "team_element",
                         "EXISTS (SELECT 1 FROM team_snapshot s JOIN team_item_version v"

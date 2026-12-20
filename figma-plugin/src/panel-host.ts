@@ -1,18 +1,12 @@
-import { feedbackFileId, feedbackLinkKey, randomFileId } from "./feedback-link.ts";
-import {
-	DEFAULT_SIZE,
-	panelSize,
-	parseLink,
-	parseUiMessage,
-	type FeedbackLink,
-	type MainMessage,
-} from "./messages.ts";
+import { DEFAULT_SIZE, panelSize, parseUiMessage, type MainMessage } from "./messages.ts";
 import {
 	addReviewRelaunch,
 	hasReviewRelaunch,
+	readSourceKey,
 	RELAUNCH_COMMAND,
 	removeReviewRelaunch,
 	TAGGABLE,
+	writeSourceKey,
 } from "./node-capabilities.ts";
 import { pairingLink } from "./pairing.ts";
 import { createPreviewer, figjamPreview } from "./previewer.ts";
@@ -47,7 +41,6 @@ function readSelection(): { nodes: SceneNode[]; widened: boolean } {
 	);
 }
 
-/** Tells the panel what is selected now. The panel hears every later change through `selectionchange`. */
 /**
  * Whether the open panel handles the review button. Only the plugin does: its manifest names the button. The widget
  * has its own plugin ID and no button in its manifest, and Figma's docs do not say how relaunch data is scoped to a
@@ -55,12 +48,14 @@ function readSelection(): { nodes: SceneNode[]; widened: boolean } {
  */
 let withRelaunch = false;
 
+/** Tells the panel what is selected now. The panel hears every later change through `selectionchange`. */
 export function sendSelection() {
 	const { nodes: selection } = readSelection();
 	const [only] = selection;
 	send({
 		type: "selection",
-		summary: summarizeSelection(selection),
+		// The Design capture is a later unit (PLUGIN-DESIGN § 8, F3).
+		summary: figma.editorType === "figjam" ? summarizeSelection(selection) : { kind: "NOT_FIGJAM" },
 		relaunch:
 			withRelaunch && selection.length === 1 && only !== undefined && hasReviewRelaunch(only),
 	});
@@ -88,45 +83,31 @@ async function showCitation(id: number, nodes: string[]) {
 }
 
 /**
- * No key without a file ID: nothing is stored and no link is followed, so the panel opens on the selection. Only a
- * review gives the file its ID.
+ * After a review exists, the node it was for carries the relaunch button and the source key of its submission, and the
+ * panel says whether it has the button. The file never holds the feedback or where it lives: Hephaestus answers which
+ * feedback a member may read. Both writes are optional, so a node that cannot hold them never turns a created review
+ * into an error.
  */
-const linkKey = (nodeId: string, create = false) =>
-	feedbackLinkKey(
-		HEPHAESTUS_ORIGIN,
-		feedbackFileId(figma.root, create ? randomFileId : undefined),
-		nodeId,
-	);
-
-/**
- * After a review exists, the node it was for carries the relaunch button, and the panel says whether it does. The
- * file never holds the feedback or where it lives: this device's client storage keeps the item that the node belongs
- * to. Both writes are optional, so a node that cannot hold a button, or storage that refuses, never turns a created
- * review into an error.
- */
-async function markReviewed({ node: id, ...link }: { node: string } & FeedbackLink) {
+async function markReviewed(id: string, source: string) {
 	let added = false;
 	try {
 		const node = await figma.getNodeByIdAsync(id);
 		if (node !== null && TAGGABLE.has(node.type)) {
 			added = addReviewRelaunch(node);
-			const key = linkKey(node.id, true);
-			if (key !== undefined) {
-				await figma.clientStorage.setAsync(key, link);
-			}
+			writeSourceKey(node, source);
 		}
 	} catch {
-		// The button then opens the panel on the selection, as it does for a member who did not ask for the review.
+		// The review stays as it is. The member opens its feedback from the panel.
 	}
 	send({ type: "marked", added });
 }
 
 /**
- * The panel's control for taking the button off the selected item, for any member. It clears this device's link too.
- * Then the selection is sent again, so the control goes away. A selection of more or less than one node, and a refusal
- * by Figma, each get their own sentence in the panel.
+ * The panel's control for taking the button off the selected work, for any member. It clears the source key too, so
+ * nothing of the plugin stays on the node. Then the selection is sent again, so the control goes away. A selection of
+ * more or less than one node, and a refusal by Figma, each get their own sentence in the panel.
  */
-async function removeRelaunch() {
+function removeRelaunch() {
 	const { nodes: selection } = readSelection();
 	const [node] = selection;
 	if (selection.length !== 1 || node === undefined) {
@@ -137,32 +118,23 @@ async function removeRelaunch() {
 		send({ type: "relaunch-refused", by: "figma" });
 		return;
 	}
-	try {
-		const key = linkKey(node.id);
-		if (key !== undefined) {
-			await figma.clientStorage.deleteAsync(key);
-		}
-	} catch {
-		// A link without a button is never followed: the button opens the link only from a selection that holds it.
-	}
+	writeSourceKey(node, "");
 	sendSelection();
 }
 
-/** The relaunch button opens the panel on the latest feedback of the selected node, when this device knows the item. */
-async function openRelaunched() {
+/**
+ * The relaunch button opens the panel on the selected node. The panel asks Hephaestus for the latest feedback of the
+ * node's source key. A node without one, such as a copy that Figma made without its shared data, asks nothing.
+ */
+function openRelaunched() {
 	const { nodes: selection } = readSelection();
 	const [node] = selection;
 	if (figma.command !== RELAUNCH_COMMAND || selection.length !== 1 || node === undefined) {
 		return;
 	}
-	try {
-		const key = linkKey(node.id);
-		const link = key === undefined ? undefined : parseLink(await figma.clientStorage.getAsync(key));
-		if (link !== undefined) {
-			send({ type: "feedback", link });
-		}
-	} catch {
-		// The panel opens on the selection.
+	const source = readSourceKey(node);
+	if (source !== undefined) {
+		send({ type: "relaunched", source });
 	}
 }
 
@@ -259,31 +231,24 @@ export async function openPanel({ relaunch }: { relaunch: boolean }): Promise<vo
 		}
 		if (message.type === "remove-relaunch") {
 			if (withRelaunch) {
-				void removeRelaunch();
+				removeRelaunch();
 			}
 			return;
 		}
 		if (message.type === "reviewed") {
 			if (withRelaunch) {
-				void markReviewed(message);
+				void markReviewed(message.node, message.source);
 			}
 			return;
 		}
 		const read = readSelection();
-		// The Design capture is a later unit (PLUGIN-DESIGN § 8, F3).
-		send({
-			type: "preview",
-			result:
-				figma.editorType === "figjam"
-					? figjamPreview(read, preview(read.nodes, message))
-					: { kind: "NOT_FIGJAM" },
-		});
+		send({ type: "preview", result: figjamPreview(read, preview(read.nodes, message)) });
 	}
 
 	figma.on("selectionchange", sendSelection);
 	figma.ui.on("message", onMessage);
 	sendSelection();
-	void openRelaunched();
+	openRelaunched();
 	// oxlint-disable-next-line promise/avoid-new -- Wraps Figma's close event, a callback API.
 	openRun = new Promise((resolve) => {
 		function end() {

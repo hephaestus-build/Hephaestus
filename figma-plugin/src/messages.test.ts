@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { panelSize, parseLink, parseUiMessage } from "./messages.ts";
+import { panelSize, parseUiMessage } from "./messages.ts";
 
 await test("show in file accepts only a bounded, nonempty list of node ids", () => {
 	const request = { type: "show", id: 1, nodes: ["1:2", "1:3"] };
@@ -33,35 +33,25 @@ await test("panel size is bounded for both drag requests and stored sizes", () =
 	assert.equal(parseUiMessage({ ...resize, team: "extra" }), undefined);
 });
 
-await test("parseUiMessage: accepts exactly a reviewed report with the team and the item", () => {
+await test("parseUiMessage: accepts exactly a reviewed report with its node and source key, and no team or item", () => {
 	const reviewed = {
 		type: "reviewed",
 		node: "1:2",
-		workspaceSlug: "demo",
-		teamId: "t1",
-		itemId: 7,
+		source: "0f6c2a4e-8b1d-4c3f-9e7a-5d2b1c0a9f88",
 	};
 	assert.deepStrictEqual(parseUiMessage(reviewed), reviewed);
 	for (const bad of [
-		{ ...reviewed, itemId: 0 },
-		{ ...reviewed, itemId: 1.5 },
-		{ ...reviewed, itemId: "7" },
-		{ ...reviewed, teamId: "" },
-		{ ...reviewed, workspaceSlug: "x".repeat(129) },
+		{ ...reviewed, source: undefined },
+		{ ...reviewed, source: "not-a-key" },
+		{ type: "reviewed", node: "1:2" },
 		{ ...reviewed, node: "" },
-		{ ...reviewed, extra: true },
-		{ type: "reviewed", node: "1:2", workspaceSlug: "demo", teamId: "t1" },
+		{ ...reviewed, node: "x".repeat(129) },
+		{ ...reviewed, node: 12 },
+		{ ...reviewed, workspaceSlug: "demo", teamId: "t1", itemId: 7 },
+		{ type: "reviewed" },
 	]) {
 		assert.equal(parseUiMessage(bad), undefined);
 	}
-});
-
-await test("parseLink: reads back what the panel stored, and nothing else", () => {
-	const link = { workspaceSlug: "demo", teamId: "t1", itemId: 7 };
-	assert.deepStrictEqual(parseLink(link), link);
-	assert.equal(parseLink({ ...link, itemId: -1 }), undefined);
-	assert.equal(parseLink("demo"), undefined);
-	assert.equal(parseLink(null), undefined);
 });
 
 await test("parseUiMessage: accepts exactly a preview request with the member's choices", () => {

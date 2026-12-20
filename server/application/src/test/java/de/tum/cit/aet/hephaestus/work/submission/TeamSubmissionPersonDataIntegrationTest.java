@@ -191,7 +191,8 @@ class TeamSubmissionPersonDataIntegrationTest extends BaseIntegrationTest {
                                 "role",
                                 "entry_route",
                                 "media_type",
-                                "content_sha256"));
+                                "content_sha256",
+                                "source_key"));
         assertThat(export("team_element", student))
                 .singleElement()
                 .satisfies(record -> assertThat(record.propertyNames())
@@ -333,9 +334,9 @@ class TeamSubmissionPersonDataIntegrationTest extends BaseIntegrationTest {
                     by);
             jdbc.update(
                     "INSERT INTO team_snapshot(id, workspace_id, version_id, snapshot_key, role, entry_route, content,"
-                            + " media_type, content_sha256, source_how, limitations) VALUES (?, ?, ?, 'board', 'MAIN',"
-                            + " 'PLUGIN_CAPTURE', 'board'::bytea, 'application/json',"
-                            + " encode(sha256('board'::bytea), 'hex'), 'MEMBER_SUPPLIED', '[]')",
+                            + " media_type, content_sha256, source_how, limitations, source_key)"
+                            + " VALUES (?, ?, ?, 'board', 'MAIN', 'PLUGIN_CAPTURE', 'board'::bytea, 'application/json',"
+                            + " encode(sha256('board'::bytea), 'hex'), 'MEMBER_SUPPLIED', '[]', gen_random_uuid())",
                     snapshot,
                     board.workspace(),
                     version);

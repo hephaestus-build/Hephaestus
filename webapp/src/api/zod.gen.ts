@@ -1654,6 +1654,15 @@ export const zGroupRef = z.object({
 export const zGuidanceSource = z.enum(["RULE_BASED"]);
 
 /**
+ * The review, with the item of the team that a host opens it under.
+ */
+export const zHostLatestReview = z.object({
+	itemId: z.int(),
+	requestedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	reviewId: z.uuid(),
+});
+
+/**
  * An element of the reviewed version that the observation cites. A host names the element by <code>label</code>, never
  * by the node that the editor holds now, which may have changed or gone.
  */
@@ -1800,6 +1809,13 @@ export const zHostSessionRefresh = z.object({
 	sessionExpiresAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 });
 
+/**
+ * The latest review that the session's account may read of the item that a source key went to
+ */
+export const zHostSourceReview = z.object({
+	latest: zHostLatestReview.optional(),
+});
+
 export const zHostSubmissionElement = z.object({
 	id: z.string(),
 	kind: z.string(),
@@ -1835,6 +1851,7 @@ export const zHostSubmissionDraft = z.object({
 	liveLink: z.url().optional(),
 	normalizer: z.string(),
 	note: zHostSubmissionNote.optional(),
+	sourceKey: z.uuid().optional(),
 	title: z.string().min(0).max(400).optional(),
 });
 
@@ -1861,6 +1878,7 @@ export const zHostSubmitRequest = z.object({
 	normalizer: z.string(),
 	note: zHostSubmissionNote.optional(),
 	requestKey: z.uuid(),
+	sourceKey: z.uuid().optional(),
 	title: z.string().optional(),
 });
 
@@ -1875,6 +1893,7 @@ export const zHostSubmittedVersion = z.object({
 		.int()
 		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
 		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	sourceKey: z.uuid().optional(),
 	submittedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	versionId: z.uuid(),
 });

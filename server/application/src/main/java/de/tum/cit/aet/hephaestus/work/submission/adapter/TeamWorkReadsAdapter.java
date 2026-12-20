@@ -27,7 +27,16 @@ class TeamWorkReadsAdapter implements TeamWorkReads {
 
     @Override
     public List<TeamItem> items(long workspaceId, UUID teamId, long accountId) {
-        return submissions.items(new Sender(workspaceId, teamId, accountId)).stream()
+        return teamItems(submissions.items(new Sender(workspaceId, teamId, accountId)));
+    }
+
+    @Override
+    public List<TeamItem> itemsWithSource(long workspaceId, UUID teamId, long accountId, UUID sourceKey) {
+        return teamItems(submissions.itemsWithSource(new Sender(workspaceId, teamId, accountId), sourceKey));
+    }
+
+    private static List<TeamItem> teamItems(List<TeamSubmissions.Item> items) {
+        return items.stream()
                 .map(item -> new TeamItem(
                         item.itemId(),
                         item.kind().value(),

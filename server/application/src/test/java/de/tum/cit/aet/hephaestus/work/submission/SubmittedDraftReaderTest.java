@@ -62,7 +62,8 @@ class SubmittedDraftReaderTest extends BaseUnitTest {
                 "{}".getBytes(StandardCharsets.UTF_8),
                 title,
                 note,
-                link == null ? null : URI.create(link));
+                link == null ? null : URI.create(link),
+                null);
     }
 
     @Test
@@ -189,7 +190,7 @@ class SubmittedDraftReaderTest extends BaseUnitTest {
 
     @Test
     void shouldNameTheIndexersCodeWhenItRefusesTheDocument() {
-        var empty = new Draft(null, BOARD, "fixture/3", new byte[0], null, null, null);
+        var empty = new Draft(null, BOARD, "fixture/3", new byte[0], null, null, null, null);
 
         assertRefused(
                 () -> reader(element("a", null)).read(empty), Reason.DOCUMENT_REFUSED, SnapshotRefusal.UNKNOWN_FIELD);
@@ -197,8 +198,8 @@ class SubmittedDraftReaderTest extends BaseUnitTest {
 
     @Test
     void shouldRefuseADocumentOverTwoMegabytesBeforeAnIndexerReadsIt() {
-        var large =
-                new Draft(null, BOARD, "fixture/3", new byte[TeamSubmissions.MAX_DOCUMENT_BYTES + 1], null, null, null);
+        var large = new Draft(
+                null, BOARD, "fixture/3", new byte[TeamSubmissions.MAX_DOCUMENT_BYTES + 1], null, null, null, null);
 
         assertRefused(() -> reader(element("a", null)).read(large), Reason.DOCUMENT_REFUSED, SnapshotRefusal.TOO_LARGE);
     }
@@ -208,7 +209,7 @@ class SubmittedDraftReaderTest extends BaseUnitTest {
     void shouldRefuseAKindThatNoIndexerReadsForThatNormalizer(String kind, String normalizer) {
         var reader = new SubmittedDraftReader(List.of(new Answering(
                 Set.of(BOARD, new ItemKind("scm.issue")), new SnapshotIndex(List.of(element("a", null)), List.of()))));
-        var draft = new Draft(null, new ItemKind(kind), normalizer, new byte[1], null, null, null);
+        var draft = new Draft(null, new ItemKind(kind), normalizer, new byte[1], null, null, null, null);
 
         assertRefused(() -> reader.read(draft), Reason.UNSUPPORTED_KIND, null);
     }

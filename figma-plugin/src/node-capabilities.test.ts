@@ -6,7 +6,9 @@ import {
 	type CapabilityNode,
 	hasReviewRelaunch,
 	inspectNode,
+	readSourceKey,
 	removeReviewRelaunch,
+	writeSourceKey,
 } from "./node-capabilities.ts";
 
 /** A node as Figma gives it for some FigJam tables and their cells: none of the relaunch or plugin-data methods. */
@@ -109,4 +111,61 @@ await test("node capability guard: a node without the method or a refused remova
 		}),
 		false,
 	);
+});
+
+/** A node that holds shared plugin data, keyed by namespace and key, as Figma keeps it. */
+function sharedNode(): CapabilityNode & { shared: Map<string, string> } {
+	const shared = new Map<string, string>();
+	return {
+		type: "SECTION",
+		shared,
+		getSharedPluginData: (namespace, key) => shared.get(`${namespace}/${key}`) ?? "",
+		setSharedPluginData: (namespace, key, value) => {
+			if (value === "") {
+				shared.delete(`${namespace}/${key}`);
+			} else {
+				shared.set(`${namespace}/${key}`, value);
+			}
+		},
+	};
+}
+
+const first = "0f6c2a4e-8b1d-4c3f-9e7a-5d2b1c0a9f88";
+const again = "6a1d3b5c-2e4f-4a8b-9c0d-1e2f3a4b5c6d";
+
+await test("source key: the newest submission's key replaces the one before, and nothing else is written", () => {
+	const node = sharedNode();
+	assert.equal(readSourceKey(node), undefined);
+	assert.equal(writeSourceKey(node, first), true);
+	assert.equal(readSourceKey(node), first);
+	assert.equal(writeSourceKey(node, again), true);
+	assert.equal(readSourceKey(node), again);
+	assert.deepStrictEqual([...node.shared], [["hephaestus/source", again]]);
+	// Removing the button clears the key too, so nothing of the plugin stays on the node.
+	assert.equal(writeSourceKey(node, ""), true);
+	assert.equal(readSourceKey(node), undefined);
+	assert.deepStrictEqual([...node.shared], []);
+});
+
+await test("source key: a node without the methods, or one that refuses, reads none and writes nothing", () => {
+	const table = bareNode("TABLE");
+	assert.equal(writeSourceKey(table, first), false);
+	assert.equal(readSourceKey(table), undefined);
+	const refusing: CapabilityNode = {
+		type: "TABLE",
+		getSharedPluginData: () => {
+			throw new Error("refused");
+		},
+		setSharedPluginData: () => {
+			throw new Error("refused");
+		},
+	};
+	assert.equal(writeSourceKey(refusing, first), false);
+	assert.equal(readSourceKey(refusing), undefined);
+});
+
+await test("source key: a value that another plugin wrote in another shape is no key", () => {
+	const node = sharedNode();
+	node.shared.set("hephaestus/source", "workspace/autumn/team/1");
+	assert.equal(readSourceKey(node), undefined);
 });

@@ -18,6 +18,12 @@ public interface TeamWorkReads {
     /** The team's items with an available version and a source that is not suppressed, newest submission first. */
     List<TeamItem> items(long workspaceId, UUID teamId, long accountId);
 
+    /**
+     * The items of {@link #items} with an available version whose submission carried the source key. A key is random, so
+     * at most one item matches; a version submitted without a key never does.
+     */
+    List<TeamItem> itemsWithSource(long workspaceId, UUID teamId, long accountId, UUID sourceKey);
+
     /** The latest review that the account may read, for each of these items that has one. */
     Map<Long, LatestReview> latestReviews(long workspaceId, UUID teamId, long accountId, Collection<Long> itemIds);
 
