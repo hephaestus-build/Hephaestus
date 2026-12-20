@@ -91,7 +91,7 @@ class FeedbackPreparationServiceTest {
         when(descriptor.copyCapabilities()).thenReturn(Set.of(CopyCapability.SUMMARY));
         when(catalog.descriptorFor(item.kind())).thenReturn(Optional.of(descriptor));
         when(results.findByWorkspaceIdAndIdIn(1, List.of(resultId))).thenReturn(List.of(result(resultId, 3)));
-        when(support.select(1, 7, 5, now, null))
+        when(support.select(1, 7, 5, reviewId, now, null))
                 .thenReturn(new PracticePageSupportReader.Selection(Optional.empty(), List.of(result(resultId, 3))));
         when(composition.pageDecision(any(), anyList(), any(), any()))
                 .thenReturn(new FeedbackCompositionContextService.PageAdmission(PracticePageDecision.ADMIT, null));
@@ -180,7 +180,7 @@ class FeedbackPreparationServiceTest {
     @Test
     void shouldBindOnlyServerSelectedDistinctProblemWorkToARecurringCard() {
         UUID previous = UUID.randomUUID();
-        when(support.select(1, 7, 5, now, null))
+        when(support.select(1, 7, 5, reviewId, now, null))
                 .thenReturn(new PracticePageSupportReader.Selection(
                         Optional.empty(), List.of(result(resultId, 3), result(previous, 4))));
         var prepared =
@@ -194,7 +194,7 @@ class FeedbackPreparationServiceTest {
     void shouldKeepAnsweredHistoryInTheBasisAndOmitItFromTheCardsEvidence() {
         UUID answered = UUID.randomUUID(), visible = UUID.randomUUID();
         var cutoff = now.minusSeconds(1);
-        when(support.select(1, 7, 5, now, null))
+        when(support.select(1, 7, 5, reviewId, now, null))
                 .thenReturn(new PracticePageSupportReader.Selection(
                         Optional.empty(), List.of(result(resultId, 3), result(answered, 4), result(visible, 5))));
         var window = new FeedbackStore.PageAnswerWindow(cutoff, Set.of(resultId, visible));
@@ -237,13 +237,13 @@ class FeedbackPreparationServiceTest {
         var older =
                 resultBuilder(result(historical, 4)).reviewId(UUID.randomUUID()).build();
         when(results.findByWorkspaceIdAndIdIn(1, List.of(resultId, historical))).thenReturn(List.of(current, older));
-        when(support.select(1, 7, 5, now, null))
+        when(support.select(1, 7, 5, reviewId, now, null))
                 .thenReturn(new PracticePageSupportReader.Selection(Optional.empty(), List.of(current, older)));
         assertThat(service.prepare(draft(List.of(resultId, historical)), Optional.empty())
                         .draft()
                         .state())
                 .isEqualTo(FeedbackState.READY);
-        when(support.select(1, 7, 5, now, null))
+        when(support.select(1, 7, 5, reviewId, now, null))
                 .thenReturn(new PracticePageSupportReader.Selection(Optional.empty(), List.of(current)));
         assertThatThrownBy(() -> service.prepare(draft(List.of(resultId, historical)), Optional.empty()))
                 .isInstanceOf(ResponseStatusException.class);
@@ -262,7 +262,7 @@ class FeedbackPreparationServiceTest {
         var prepared =
                 service.prepare(draft(List.of(resultId)), Optional.of(stored)).draft();
         assertThat(prepared.basis()).extracting(FeedbackBasisInput::resultId).containsExactly(resultId, retained);
-        verify(support, never()).select(anyLong(), anyLong(), anyLong(), any(), nullable(Instant.class));
+        verify(support, never()).select(anyLong(), anyLong(), anyLong(), any(), any(), nullable(Instant.class));
     }
 
     @Test

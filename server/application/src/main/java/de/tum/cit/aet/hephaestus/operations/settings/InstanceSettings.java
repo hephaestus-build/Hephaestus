@@ -95,6 +95,13 @@ public class InstanceSettings {
     @Column(name = "restore_point")
     private @Nullable Instant restorePoint;
 
+    /**
+     * When the migration ran that stopped reviews from reading earlier reviews' records ({@code ReviewHistoryStart}).
+     * The migration writes it once. Null: the instance had no review then.
+     */
+    @Column(name = "review_history_since")
+    private @Nullable Instant reviewHistorySince;
+
     static InstanceSettings failSafeDefault() {
         InstanceSettings settings = new InstanceSettings();
         settings.setId(SINGLETON_ID);

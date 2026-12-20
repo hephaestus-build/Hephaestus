@@ -111,9 +111,9 @@ class FeedbackCompositionContextServiceTest {
         when(gate.evaluateComposition(any(), anyLong(), anyList(), any())).thenReturn(check);
         when(gate.mode(any())).thenReturn(FeedbackMode.AUTOMATIC);
         when(conversation.isReady(1)).thenReturn(true);
-        when(support.select(1, 7, 5, now, null))
+        when(support.select(1, 7, 5, reviewId, now, null))
                 .thenReturn(new PracticePageSupportReader.Selection(Optional.empty(), List.of(current, historical)));
-        when(support.select(1, 7, 5, now, now))
+        when(support.select(1, 7, 5, reviewId, now, now))
                 .thenReturn(new PracticePageSupportReader.Selection(Optional.empty(), List.of(current, historical)));
     }
 
@@ -228,7 +228,7 @@ class FeedbackCompositionContextServiceTest {
         when(problem.problemId()).thenReturn(problemId);
         when(past.problems()).thenReturn(List.of(problem));
         when(answers.answered(1, 7, List.of(problemId), now, reviewId)).thenReturn(Set.of(problemId));
-        when(support.select(1, 7, 5, now, now))
+        when(support.select(1, 7, 5, reviewId, now, now))
                 .thenReturn(
                         new PracticePageSupportReader.Selection(Optional.empty(), List.of(current, historical, other)));
 
@@ -241,7 +241,7 @@ class FeedbackCompositionContextServiceTest {
 
     @Test
     void shouldReportNoEvidenceOnlyWhenTheAuthorizedSelectionIsEmpty() {
-        when(support.select(1, 7, 5, now, null))
+        when(support.select(1, 7, 5, reviewId, now, null))
                 .thenReturn(new PracticePageSupportReader.Selection(Optional.empty(), List.of()));
         var page = Objects.requireNonNull(
                 service.read(1, reviewId, List.of(current.getId())).practicePageSupport());
@@ -253,7 +253,7 @@ class FeedbackCompositionContextServiceTest {
     void shouldReportNothingNewWhenThePreviousCardAlreadyCoveredTheResult() {
         // The card was prepared after the result was recorded, so support that starts where it left off is empty.
         var previous = new PreviousPracticePageFeedback.Previous(UUID.randomUUID(), now.minusSeconds(30), null, false);
-        when(support.select(1, 7, 5, now, null))
+        when(support.select(1, 7, 5, reviewId, now, null))
                 .thenReturn(new PracticePageSupportReader.Selection(Optional.of(previous), List.of()));
         var read = service.read(1, reviewId, List.of(current.getId()));
         var page = Objects.requireNonNull(read.practicePageSupport());
@@ -266,7 +266,7 @@ class FeedbackCompositionContextServiceTest {
     void shouldReportNoEvidenceWhenThePreviousCardPredatesTheResult() {
         var previous = new PreviousPracticePageFeedback.Previous(
                 UUID.randomUUID(), now.minusSeconds(7200), now.minusSeconds(3600), false);
-        when(support.select(1, 7, 5, now, null))
+        when(support.select(1, 7, 5, reviewId, now, null))
                 .thenReturn(new PracticePageSupportReader.Selection(Optional.of(previous), List.of()));
         var page = Objects.requireNonNull(
                 service.read(1, reviewId, List.of(current.getId())).practicePageSupport());
@@ -364,7 +364,7 @@ class FeedbackCompositionContextServiceTest {
     void shouldKeepARecentlySurfacedPracticeQuietWithoutCopyingWords() {
         var previous =
                 new PreviousPracticePageFeedback.Previous(UUID.randomUUID(), now.minusSeconds(3600), null, false);
-        when(support.select(1, 7, 5, now, null))
+        when(support.select(1, 7, 5, reviewId, now, null))
                 .thenReturn(
                         new PracticePageSupportReader.Selection(Optional.of(previous), List.of(current, historical)));
         var page = Objects.requireNonNull(
@@ -376,7 +376,7 @@ class FeedbackCompositionContextServiceTest {
 
     @Test
     void shouldKeepConsentWithholdingWhenTheSupportReaderReturnsNoWords() {
-        when(support.select(1, 7, 5, now, null))
+        when(support.select(1, 7, 5, reviewId, now, null))
                 .thenReturn(new PracticePageSupportReader.Selection(Optional.empty(), List.of()));
         var refusal = mock(FeedbackCheck.class);
         when(refusal.reason()).thenReturn(FeedbackStopReason.NO_AI);

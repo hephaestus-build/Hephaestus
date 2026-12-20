@@ -59,6 +59,7 @@ import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.PostedText;
+import de.tum.cit.aet.hephaestus.delivery.spi.CopyReadback;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackReadbackObservedEvent;
@@ -173,6 +174,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.ReviewHistoryStartRows;
 import de.tum.cit.aet.hephaestus.testconfig.ReviewJobFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedGitHub;
@@ -570,8 +572,9 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
     }
 
     @AfterEach
-    void restoreSilentMode() {
+    void restoreInstanceSettings() {
         silence(silencedBefore);
+        ReviewHistoryStartRows.set(jdbc, null);
     }
 
     /**
@@ -1349,6 +1352,85 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
+     * The earlier feedback names a person on its own record. A review after the start reads none of it, so its feedback
+     * does not name them, while the earlier feedback keeps them for their erasure.
+     */
+    @Test
+    void shouldNameNobodyOfTheFeedbackOfAReviewFromBeforeTheHistoryStart() {
+        var person = new PersonCopyIdentity("GITHUB", "https://github.com", "9001", null);
+        try (var earlier = claimedReview(FeedbackMode.AUTOMATIC)) {
+            UUID first = published(earlier, SUMMARY);
+            jdbc.update(
+                    "INSERT INTO feedback_copied_identity(workspace_id, feedback_id, provider_type, provider_origin,"
+                            + " subject) VALUES (?, ?, 'GITHUB', 'https://github.com', ?)",
+                    earlier.workspaceId(),
+                    first,
+                    person.subject());
+            deliveredOnTheWork(earlier.workspaceId(), first);
+            ReviewHistoryStartRows.set(jdbc, Instant.now());
+
+            try (var review = claim(earlier.work(), List.of(), false)) {
+                UUID second = published(review, PLACE_SUMMARY);
+                var history = compositionAdmissions.publicFeedbackHistory(review.identity());
+                assertThat(history.history().feedback()).isEmpty();
+                assertThat(feedback.findById(second).orElseThrow().isCopiedIdentitiesRecorded())
+                        .isTrue();
+                assertThat(copiedIdentities.recorded(review.workspaceId(), List.of(first, second)))
+                        .containsEntry(first, List.of(person))
+                        .doesNotContainKey(second);
+            }
+        }
+    }
+
+    /** A review corrects in place the comment of an earlier review from after the start, as before. */
+    @Test
+    void shouldCorrectInPlaceTheCommentOfAReviewFromAfterTheHistoryStart() {
+        ReviewHistoryStartRows.set(jdbc, Instant.now());
+        try (var earlier = claimedReview(FeedbackMode.AUTOMATIC)) {
+            UUID first = published(earlier, SUMMARY);
+            readBackOnTheWork(earlier.workspaceId(), first);
+
+            try (var review = claim(earlier.work(), List.of(), false)) {
+                var correction = correction(review, first);
+                compositionAdmissions.checkPackage(review.identity(), correction);
+                UUID second = compositionAdmissions
+                        .publishPackage(review.identity(), correction)
+                        .pieces()
+                        .getFirst()
+                        .feedbackId();
+
+                assertThat(jdbc.queryForObject(
+                                "SELECT replaces_id FROM feedback WHERE workspace_id = ? AND id = ?"
+                                        + " AND composition->>'editOf' = replaces_id::text",
+                                UUID.class,
+                                review.workspaceId(),
+                                second))
+                        .isEqualTo(first);
+            }
+        }
+    }
+
+    /** A review does not read the comment of a review from before the start, so it cannot correct it. */
+    @Test
+    void shouldNotCorrectTheCommentOfAReviewFromBeforeTheHistoryStart() {
+        try (var earlier = claimedReview(FeedbackMode.AUTOMATIC)) {
+            UUID first = published(earlier, SUMMARY);
+            readBackOnTheWork(earlier.workspaceId(), first);
+            ReviewHistoryStartRows.set(jdbc, Instant.now());
+
+            try (var review = claim(earlier.work(), List.of(), false)) {
+                var correction = correction(review, first);
+
+                assertThatThrownBy(() -> compositionAdmissions.checkPackage(review.identity(), correction))
+                        .isInstanceOf(AdmissionConflictException.class);
+                assertThatThrownBy(() -> compositionAdmissions.publishPackage(review.identity(), correction))
+                        .isInstanceOf(AdmissionConflictException.class);
+                assertThat(onWorkFeedback(review)).isEmpty();
+            }
+        }
+    }
+
+    /**
      * Intended (#6506): nobody can name every person of earlier feedback without a record, so feedback composed from it
      * gets an incomplete record. It names the people whom its jobs' receipts name, and an erasure decides it by these
      * rows, which can delete too much but never too little.
@@ -1459,6 +1541,34 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                 "UPDATE feedback SET state = 'DELIVERED', delivered_at = now() WHERE workspace_id = ? AND id = ?",
                 workspaceId,
                 feedbackId);
+    }
+
+    /** The piece's summary was posted on the work and read back there unchanged, so a later review can correct it. */
+    private void readBackOnTheWork(long workspaceId, UUID feedbackId) {
+        deliveredOnTheWork(workspaceId, feedbackId);
+        var read = new CopyReadback(
+                FeedbackIds.copy(feedbackId, FeedbackCopyKind.SUMMARY, 0),
+                CopyReadback.Status.FOUND,
+                SUMMARY,
+                SUMMARY,
+                null,
+                false,
+                false);
+        jdbc.update(
+                "UPDATE feedback SET composition = composition || jsonb_build_object('readback', ?::jsonb)"
+                        + " WHERE workspace_id = ? AND id = ?",
+                mapper.writeValueAsString(List.of(read)),
+                workspaceId,
+                feedbackId);
+    }
+
+    /** The review's package, as a correction of the comment {@code target}. */
+    private FeedbackPackage correction(ClaimedReview review, UUID target) {
+        var response = admitStaged(review.identity(), request(review));
+        var context =
+                compositionAdmissions.publicFeedbackHistory(review.identity()).publicationContext();
+        var composed = composition(response, PLACE_SUMMARY, context);
+        return new FeedbackPackage(composed.basisResultIds(), composed.composition(), true, context, target);
     }
 
     /**

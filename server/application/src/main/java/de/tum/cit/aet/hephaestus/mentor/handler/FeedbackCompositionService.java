@@ -231,10 +231,10 @@ public class FeedbackCompositionService {
                     new FeedbackCompositionContext(null, null), List.of(), List.of(), null, Map.of(), null, answerAsOf);
         long developer = Objects.requireNonNull(people.getFirst());
         var resultIds = admitted.stream().map(AdmittedResultSnapshot::id).toList();
+        UUID reviewId = job.getReviewId();
         var context = answerAsOf == null
-                ? feedback.compositionContext(job.getWorkspaceId(), job.getReviewId(), resultIds)
-                : feedback.compositionContext(
-                        job.getWorkspaceId(), job.getReviewId(), resultIds, answeredResultIds, answerAsOf);
+                ? feedback.compositionContext(job.getWorkspaceId(), reviewId, resultIds)
+                : feedback.compositionContext(job.getWorkspaceId(), reviewId, resultIds, answeredResultIds, answerAsOf);
         var support = context.practicePageSupport();
         var retained = new ArrayList<ResultHistoryEntry>();
         if (support != null && support.state() == PracticePageSupport.State.COMPLETE) {
@@ -280,7 +280,7 @@ public class FeedbackCompositionService {
         PrivateFeedbackHistory said = routes.isEmpty()
                 ? null
                 : feedbackHistory
-                        .forPrivateComposition(job.getWorkspaceId(), developer, routes, PRIVATE_HISTORY_LIMIT)
+                        .forPrivateComposition(job.getWorkspaceId(), reviewId, developer, routes, PRIVATE_HISTORY_LIMIT)
                         .orElse(null);
         var readCopies = new ArrayList<HistoryCopy>();
         if (said != null)
@@ -390,8 +390,8 @@ public class FeedbackCompositionService {
                     .map(basis -> new PrivateFeedbackHistoryDTO.Basis(
                             basis.resultId(), basis.practiceSlug(), basis.practiceVersionId(), basis.outcome()))
                     .toList();
-            // The history owner decides which words may be copied. Words of a claim that no longer holds are still what
-            // was said; recordedClaimCurrentness says the claim's state, never whether it was said.
+            // The history owner decides which words may be copied. A claim that no longer holds was still said;
+            // recordedClaimCurrentness says the claim's state, never whether it was said.
             String body = row.body();
             var deliveredAt = row.deliveredAt();
             String practice = entry.replaceablePracticeSlug();
@@ -406,7 +406,7 @@ public class FeedbackCompositionService {
                         body == null
                                 ? null
                                 : row.destination() == FeedbackDestination.CONVERSATION
-                                        ? PrivateFeedbackHistoryDTO.BodyRole.CONVERSATION_WORDS
+                                        ? PrivateFeedbackHistoryDTO.BodyRole.CONVERSATION_NOTES
                                         : PrivateFeedbackHistoryDTO.BodyRole.PRACTICE_PAGE_CARD,
                         body));
             else if (practice != null)

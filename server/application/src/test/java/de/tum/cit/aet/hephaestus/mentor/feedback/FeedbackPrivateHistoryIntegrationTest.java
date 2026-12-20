@@ -14,6 +14,9 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyRecorder;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonEvidenceErasure;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmConnectionRepository;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelRepository;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelResolver;
@@ -51,6 +54,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ResultStore;
 import de.tum.cit.aet.hephaestus.testconfig.AdmittedReviewJobFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.ReviewHistoryStartRows;
 import de.tum.cit.aet.hephaestus.work.context.PreparedEvidence;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.item.Item;
@@ -86,6 +90,7 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
@@ -151,6 +156,15 @@ class FeedbackPrivateHistoryIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private IdentityProviderRepository providers;
+
+    @Autowired
+    private FeedbackSupersession supersession;
+
+    @Autowired
+    private PersonEvidenceErasure evidenceErasure;
+
+    @Autowired
+    private TransactionTemplate transactions;
 
     @Autowired
     private FeedbackDecisionRepository decisions;
@@ -265,7 +279,7 @@ class FeedbackPrivateHistoryIntegrationTest extends BaseIntegrationTest {
             assertThat(history.delivered()).singleElement().satisfies(row -> {
                 assertThat(row.id()).isEqualTo(delivered.feedback().getId());
                 assertThat(row.destination()).isEqualTo(FeedbackDestination.CONVERSATION);
-                assertThat(row.bodyRole()).isEqualTo(PrivateFeedbackHistoryDTO.BodyRole.CONVERSATION_WORDS);
+                assertThat(row.bodyRole()).isEqualTo(PrivateFeedbackHistoryDTO.BodyRole.CONVERSATION_NOTES);
                 assertThat(row.body()).isEqualTo("Actual earlier conversation words.");
                 assertThat(row.recordedClaimCurrentness()).isEqualTo(Currentness.CURRENT);
                 assertThat(row.basedOn()).singleElement().satisfies(basis -> {
@@ -295,6 +309,94 @@ class FeedbackPrivateHistoryIntegrationTest extends BaseIntegrationTest {
                             other.job().getId().toString(),
                             onWork.job().getId().toString());
             assertThat(receipt(current).path("dependencies").asString()).isEqualTo("COMPLETE");
+        }
+    }
+
+    /**
+     * A review reads no feedback of a review from before the start, so its receipt does not name that review's people.
+     * The queued piece stays a target that a new piece can replace, without its words, and an erasure of one of those
+     * people still finds the earlier review's job and not the later one.
+     */
+    @Test
+    void shouldNotNameThePeopleOfAReviewFromBeforeTheHistoryStart() {
+        var delivered = historical(
+                scenario, FeedbackDestination.CONVERSATION, FeedbackState.DELIVERED, "Words from before.", "111");
+        var queued = historical(
+                scenario, FeedbackDestination.CONVERSATION, FeedbackState.READY, "Notes from before.", "112");
+        ReviewHistoryStartRows.set(jdbc, Instant.now());
+        var after = historical(
+                scenario, FeedbackDestination.CONVERSATION, FeedbackState.DELIVERED, "Words from after.", "113");
+        try (var captured = admittedResult(scenario, Instant.now(), "999")) {
+            var current = captured.job();
+            var response = compositionAdmissions.admittedResponse(current);
+
+            assertConversationOpen(response);
+            var history = Objects.requireNonNull(response.privateHistory());
+            assertThat(history.delivered())
+                    .extracting(PrivateFeedbackHistoryDTO.Delivered::id)
+                    .containsExactly(after.feedback().getId());
+            assertThat(history.queued()).singleElement().satisfies(row -> {
+                assertThat(row.feedbackId()).isEqualTo(queued.feedback().getId());
+                assertThat(row.threadKey()).isEqualTo(queued.feedback().getId().toString());
+                assertThat(row.practiceSlug()).isEqualTo(scenario.practice().getSlug());
+                assertThat(row.body()).isNull();
+            });
+            assertThat(supersession.canReplaceConversation(
+                            current.getWorkspaceId(),
+                            queued.feedback().getId(),
+                            Objects.requireNonNull(scenario.account().getId()),
+                            scenario.practice().getId()))
+                    .isTrue();
+            assertThat(copiedSubjects(current)).containsExactlyInAnyOrder("999", "113");
+            assertThat(copiedJobs(current)).containsExactly(after.job().getId().toString());
+            assertThat(receipt(current).path("dependencies").asString()).isEqualTo("COMPLETE");
+            assertThat(jobsContaining("111")).containsExactly(delivered.job().getId());
+            assertThat(jobsContaining("112")).containsExactly(queued.job().getId());
+        }
+    }
+
+    /**
+     * Hephaestus may answer from feedback and advice of a review from before the start, and the answer that shows newer
+     * feedback can repeat words from them. The newer feedback's record does not name the person whose words they are. So
+     * a later review reads the feedback's prepared words and none of the answer's, and an erasure of that person has
+     * nothing to find there.
+     */
+    @Test
+    void shouldReadNoWordsThatAnAnswerRepeatsFromAReviewFromBeforeTheHistoryStart() {
+        var repeated = "Rename the rollback step, wrote the maintainer.";
+        var before = historical(scenario, FeedbackDestination.CONVERSATION, FeedbackState.DELIVERED, repeated, "111");
+        ReviewHistoryStartRows.set(jdbc, Instant.now());
+        var after = historical(
+                scenario,
+                FeedbackDestination.CONVERSATION,
+                FeedbackState.DELIVERED,
+                "Words from after.",
+                "113",
+                "As I told you before: " + repeated);
+        answerRead(after.feedback(), before);
+        assertThat(jdbc.queryForObject(
+                        "SELECT payload::text FROM conversation_entry WHERE id=?",
+                        String.class,
+                        answerOf(after.feedback())))
+                .as("the answer that showed the newer feedback")
+                .contains(repeated);
+        try (var captured = admittedResult(scenario, Instant.now(), "999")) {
+            var current = captured.job();
+            var response = compositionAdmissions.admittedResponse(current);
+
+            assertConversationOpen(response);
+            assertThat(Objects.requireNonNull(response.privateHistory()).delivered())
+                    .singleElement()
+                    .satisfies(row -> {
+                        assertThat(row.id()).isEqualTo(after.feedback().getId());
+                        assertThat(row.body()).isEqualTo("Words from after.");
+                    });
+            assertThat(mapper.writeValueAsString(response))
+                    .as("all that the later review reads")
+                    .doesNotContain(repeated);
+            assertThat(copiedSubjects(current)).containsExactlyInAnyOrder("999", "113");
+            assertThat(copiedJobs(current)).containsExactly(after.job().getId().toString());
+            assertThat(jobsContaining("111")).containsExactly(before.job().getId());
         }
     }
 
@@ -393,7 +495,7 @@ class FeedbackPrivateHistoryIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldRetainShownConversationWordsWhenTheRealResultWriterReplacesTheirClaim() {
+    void shouldRetainShownConversationFeedbackWhenTheRealResultWriterReplacesItsClaim() {
         Result original;
         ReviewJob originalJob;
         try (var captured = admittedResult(scenario, Instant.now().minusSeconds(600), "501")) {
@@ -405,7 +507,7 @@ class FeedbackPrivateHistoryIntegrationTest extends BaseIntegrationTest {
                 original,
                 FeedbackDestination.CONVERSATION,
                 FeedbackState.DELIVERED,
-                "Internal notes that were never shown.");
+                "Notes that Hephaestus put in its own words.");
         postedConversation(shown, "The words actually delivered in conversation.");
         try (var captured = admittedResult(scenario, Instant.now(), "999")) {
             assertThat(captured.inputs().filesOnDisk()).containsKey("context/history-fixture.txt");
@@ -426,10 +528,10 @@ class FeedbackPrivateHistoryIntegrationTest extends BaseIntegrationTest {
             assertThat(history.delivered()).singleElement().satisfies(row -> {
                 assertThat(row.id()).isEqualTo(shown.getId());
                 assertThat(row.recordedClaimCurrentness()).isEqualTo(Currentness.STALE);
-                assertThat(row.bodyRole()).isEqualTo(PrivateFeedbackHistoryDTO.BodyRole.CONVERSATION_WORDS);
+                assertThat(row.bodyRole()).isEqualTo(PrivateFeedbackHistoryDTO.BodyRole.CONVERSATION_NOTES);
                 assertThat(row.body())
-                        .isEqualTo("The words actually delivered in conversation.")
-                        .isNotEqualTo(shown.getBody());
+                        .isEqualTo(shown.getBody())
+                        .isNotEqualTo("The words actually delivered in conversation.");
                 assertThat(row.basedOn())
                         .singleElement()
                         .satisfies(basis -> assertThat(basis.resultId()).isEqualTo(original.getId()));
@@ -565,18 +667,23 @@ class FeedbackPrivateHistoryIntegrationTest extends BaseIntegrationTest {
             FeedbackState state,
             String body,
             String subject) {
+        return historical(about, destination, state, body, subject, "The answer's own words for this feedback.");
+    }
+
+    /** @param answer the words of the Hephaestus answer that showed delivered conversation feedback */
+    private Historical historical(
+            ReviewIntegrationData.Scenario about,
+            FeedbackDestination destination,
+            FeedbackState state,
+            String body,
+            String subject,
+            String answer) {
         try (var captured = admittedResult(anotherItem(about), Instant.now().minusSeconds(600), subject)) {
             assertThat(captured.inputs().filesOnDisk()).containsKey("context/history-fixture.txt");
             var result = captured.result();
-            var feedback = fixtures.feedback(
-                    result,
-                    destination,
-                    state,
-                    destination == FeedbackDestination.CONVERSATION && state == FeedbackState.DELIVERED
-                            ? "Internal preparation notes, not the shown words."
-                            : body);
+            var feedback = fixtures.feedback(result, destination, state, body);
             if (destination == FeedbackDestination.CONVERSATION && state == FeedbackState.DELIVERED)
-                postedConversation(feedback, body);
+                postedConversation(feedback, answer);
             assertThat(receipt(captured.job()).path("dependencies").asString()).isEqualTo("COMPLETE");
             return new Historical(result, feedback, captured.job());
         }
@@ -629,18 +736,35 @@ class FeedbackPrivateHistoryIntegrationTest extends BaseIntegrationTest {
                 .orElseThrow();
     }
 
-    /** A completed Hephaestus answer that showed {@code words} through {@code show_feedback}, and its posted copy. */
-    private void postedConversation(Feedback feedback, String words) {
-        var conversation = UUID.randomUUID();
-        var turn = UUID.randomUUID();
-        var answer = UUID.randomUUID();
-        var callId = "call-" + feedback.getId();
+    /** The developer's one conversation, which holds every answer that showed them feedback. */
+    private UUID mainConversation(Feedback feedback) {
+        var existing = jdbc.queryForList(
+                "SELECT id FROM conversation WHERE workspace_id=? AND account_id=?",
+                UUID.class,
+                feedback.getWorkspaceId(),
+                feedback.getDeveloperId());
+        if (!existing.isEmpty()) return existing.getFirst();
+        var created = UUID.randomUUID();
         jdbc.update(
                 "INSERT INTO conversation(id,workspace_id,account_id,created_at,last_activity_at)"
                         + " VALUES (?,?,?,now(),now())",
-                conversation,
+                created,
                 feedback.getWorkspaceId(),
                 feedback.getDeveloperId());
+        return created;
+    }
+
+    /** A completed Hephaestus answer that showed {@code words} through {@code show_feedback}, and its posted copy. */
+    private void postedConversation(Feedback feedback, String words) {
+        var conversation = mainConversation(feedback);
+        int seq = Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT COALESCE(max(seq),0)+1 FROM conversation_entry WHERE workspace_id=? AND conversation_id=?",
+                Integer.class,
+                feedback.getWorkspaceId(),
+                conversation));
+        var turn = UUID.randomUUID();
+        var answer = UUID.randomUUID();
+        var callId = "call-" + feedback.getId();
         UUID run = UUID.randomUUID();
         jdbc.update(ConversationTurnRunRows.insert(run, feedback.getWorkspaceId(), conversation, "DONE", 1));
         jdbc.update(
@@ -663,20 +787,22 @@ class FeedbackPrivateHistoryIntegrationTest extends BaseIntegrationTest {
                 Map.of("feedbackId", feedback.getId().toString(), "text", words));
         jdbc.update(
                 "INSERT INTO conversation_entry(id,workspace_id,conversation_id,account_id,seq,turn_id,kind,surface,"
-                        + "text,payload,created_at) VALUES (?,?,?,?,1,?,'ANSWER','APP','',?::jsonb,now())",
+                        + "text,payload,created_at) VALUES (?,?,?,?,?,?,'ANSWER','APP','',?::jsonb,now())",
                 answer,
                 feedback.getWorkspaceId(),
                 conversation,
                 feedback.getDeveloperId(),
+                seq,
                 turn,
                 mapper.writeValueAsString(Map.of("message", Map.of("role", "assistant", "content", List.of(call)))));
         jdbc.update(
                 "INSERT INTO conversation_entry(id,workspace_id,conversation_id,account_id,seq,turn_id,kind,surface,"
-                        + "text,payload,created_at) VALUES (?,?,?,?,2,?,'TOOL_RESULT','APP','',?::jsonb,now())",
+                        + "text,payload,created_at) VALUES (?,?,?,?,?,?,'TOOL_RESULT','APP','',?::jsonb,now())",
                 UUID.randomUUID(),
                 feedback.getWorkspaceId(),
                 conversation,
                 feedback.getDeveloperId(),
+                seq + 1,
                 turn,
                 mapper.writeValueAsString(Map.of(
                         "message",
@@ -705,6 +831,61 @@ class FeedbackPrivateHistoryIntegrationTest extends BaseIntegrationTest {
                 .conversationEntryId(answer)
                 .createdAt(at)
                 .build());
+    }
+
+    /** The answer that showed {@code shown} read the answer that showed {@code source}, and advice from its result. */
+    private void answerRead(Feedback shown, Historical source) {
+        var workspaceId = shown.getWorkspaceId();
+        var account = shown.getDeveloperId();
+        var basis = UUID.randomUUID();
+        jdbc.update(
+                "INSERT INTO basis_edge (basis_id, source_id, source_kind, source_revision, workspace_id)"
+                        + " VALUES (?, ?, 'ENTRY', 0, ?)",
+                basis,
+                answerOf(source.feedback()),
+                workspaceId);
+        var advice = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO practice_advice (id, workspace_id, person_account_id, practice_id, state, version, created_at)
+                VALUES (?, ?, ?, ?, 'CURRENT', 0, now())
+                """, advice, workspaceId, account, scenario.practice().getId());
+        var revision = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO practice_advice_revision
+                    (id, workspace_id, person_account_id, advice_id, number, text, review_id, cited_count, source_count,
+                     written_at)
+                VALUES (?, ?, ?, ?, 1, 'Name the rollback.', ?, 1, 1, now())
+                """, revision, workspaceId, account, advice, source.result().getReviewId());
+        jdbc.update(
+                """
+                INSERT INTO practice_advice_source (id, workspace_id, person_account_id, revision_id, result_id, cited,
+                                                    ordinal)
+                VALUES (?, ?, ?, ?, ?, true, 0)
+                """,
+                UUID.randomUUID(),
+                workspaceId,
+                account,
+                revision,
+                source.result().getId());
+        jdbc.update(
+                "INSERT INTO basis_advice_edge (basis_id, revision_id, workspace_id) VALUES (?, ?, ?)",
+                basis,
+                revision,
+                workspaceId);
+        assertThat(jdbc.update(
+                        "UPDATE conversation_entry SET basis_id=? WHERE workspace_id=? AND id=?",
+                        basis,
+                        workspaceId,
+                        answerOf(shown)))
+                .isOne();
+    }
+
+    private UUID answerOf(Feedback shown) {
+        return Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT conversation_entry_id FROM feedback_copy WHERE workspace_id=? AND feedback_id=?",
+                UUID.class,
+                shown.getWorkspaceId(),
+                shown.getId()));
     }
 
     private static void assertConversationOpen(AdmissionResponseDTO response) {
@@ -745,6 +926,13 @@ class FeedbackPrivateHistoryIntegrationTest extends BaseIntegrationTest {
                 String.class,
                 job.getWorkspaceId(),
                 job.getId())));
+    }
+
+    /** The jobs that an erasure of the person finds. */
+    private Set<UUID> jobsContaining(String subject) {
+        var person = new PersonScope(
+                null, List.of(new PersonIdentity(Objects.requireNonNull(provider.getId()), subject, null)), List.of());
+        return Objects.requireNonNull(transactions.execute(status -> evidenceErasure.jobsContaining(person)));
     }
 
     private List<String> copiedJobs(ReviewJob job) {

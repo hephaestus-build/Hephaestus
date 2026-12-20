@@ -2579,6 +2579,99 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                 null));
     }
 
+    /**
+     * A review that reads the repository's tree names the people on the work. The repository holds the commits of many
+     * others, whose words the review does not copy. A receipt that named them too would let the erasure of one past
+     * committer delete what other developers were told.
+     */
+    @ParameterizedTest
+    @EnumSource(
+            value = IdentityProviderType.class,
+            names = {"GITHUB", "GITLAB"})
+    void shouldNameOnlyThePeopleOnTheWorkWhenAReviewReadsTheRepositoryTree(IdentityProviderType type) {
+        var fixture = fixture(type);
+        var item = recordedPullRequest(fixture);
+        long pull = Objects.requireNonNull(item.sourceId());
+        var committer = person(fixture, "committer");
+        var commenter = person(fixture, "commenter");
+        var onTheWork = commit(fixture, "a", committer, null);
+        jdbc.update("INSERT INTO commit_pull_request(commit_id,pull_request_id) VALUES (?,?)", onTheWork.getId(), pull);
+        jdbc.update(
+                """
+                INSERT INTO issue_comment(native_id,provider_id,issue_id,body,html_url,author_association,created_at,author_id)
+                VALUES (?,?,?,'A remark','https://example.test/comment/tree','MEMBER',now(),?)
+                """,
+                ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE),
+                fixture.provider().getId(),
+                pull,
+                commenter.getId());
+        var earlier = commit(fixture, "b", person(fixture, "past-author"), person(fixture, "past-committer"));
+        jdbc.update(
+                "INSERT INTO commit_contributor(commit_id,user_id,role,name,email,ordinal) VALUES (?,?,?,?,?,1)",
+                earlier.getId(),
+                person(fixture, "past-co-author").getId(),
+                "CO_AUTHOR",
+                "Past co-author",
+                "past-co-author@example.test");
+        var work = practiceModel.work(
+                fixture.workspace(),
+                "tree-" + UUID.randomUUID(),
+                "chat.thread",
+                ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
+        var job = work.job();
+        ReviewJobFixtures.withStatus(job, ReviewJobStatus.RUNNING);
+        job = RuntimeJobTestData.save(transactions, jdbc, jobs, job);
+        var request = new CaptureRequest(
+                job.getId(),
+                job.getRunId(),
+                job.getAttempt(),
+                Set.of(
+                        PullRequestContentSource.CORE,
+                        GeneralReviewCommentContentSource.KIND,
+                        ReviewThreadContentSource.KIND,
+                        RepositoryTreeContentSource.KIND),
+                "3.1.0",
+                3);
+
+        evidenceFiles.beginPersonCapture(job);
+        try {
+            var captured = sources.capture(sources.pin(item, null), request);
+            evidenceFiles
+                    .prepare(job, new PreparedEvidence(captured.files(), null), null)
+                    .close();
+        } finally {
+            evidenceFiles.abortPersonCapture(job);
+        }
+
+        assertThat(jdbc.queryForList("""
+                SELECT p->>'subject' FROM person_evidence_copy c, jsonb_array_elements(c.payload->'identities') p
+                WHERE c.job_id=? AND c.state='READY'
+                """, String.class, job.getId()))
+                .containsExactlyInAnyOrder(
+                        Long.toString(fixture.author().getNativeId()),
+                        Long.toString(committer.getNativeId()),
+                        Long.toString(commenter.getNativeId()));
+    }
+
+    private User person(Fixture fixture, String login) {
+        return users.saveAndFlush(TestUserFactory.createUser(
+                ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE),
+                login + "-" + UUID.randomUUID(),
+                fixture.provider()));
+    }
+
+    private Commit commit(Fixture fixture, String digit, User author, @Nullable User committer) {
+        var commit = new Commit();
+        commit.setSha(digit.repeat(40));
+        commit.setMessage("Work on the repository");
+        commit.setAuthoredAt(Instant.now());
+        commit.setCommittedAt(Instant.now());
+        commit.setRepository(fixture.repository());
+        commit.setAuthor(author);
+        if (committer != null) commit.setCommitter(committer);
+        return commits.saveAndFlush(commit);
+    }
+
     private ItemRef recordedPullRequest(Fixture fixture) {
         return recordedPullRequest(fixture, 41);
     }

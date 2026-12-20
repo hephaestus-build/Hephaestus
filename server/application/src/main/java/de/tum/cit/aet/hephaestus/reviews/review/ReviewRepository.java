@@ -56,6 +56,11 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
     @Query(value = "SELECT status FROM review WHERE workspace_id = :workspaceId AND id = :reviewId", nativeQuery = true)
     Optional<String> findStatus(@Param("workspaceId") long workspaceId, @Param("reviewId") UUID reviewId);
 
+    /** Those of the reviews that were created at {@code since} or later, without loading a review. */
+    @Query("SELECT r.id FROM Review r WHERE r.workspaceId = :workspaceId AND r.id IN :ids AND r.createdAt >= :since")
+    Set<UUID> findIdsCreatedSince(
+            @Param("workspaceId") long workspaceId, @Param("ids") Collection<UUID> ids, @Param("since") Instant since);
+
     /** Pins the first producer: the column is never written again, and the entity never writes it. */
     @Modifying
     @Query(value = """
