@@ -318,9 +318,9 @@ final class PrivateFeedback {
     }
 
     /**
-     * Each delivered piece, by {@code destination:practice:feedbackId}, with what it may stand for: words said by the
-     * history read are communication whether their claim is current or stale; only a current claim delivered before
-     * this work was captured is advice it could have answered.
+     * Each delivered piece, by {@code destination:practice:feedbackId}, with what it may stand for: a delivery in the
+     * history read is communication whether its claim is current or stale; only a current claim delivered before this
+     * work was captured is advice it could have answered.
      */
     static Map<String, ReviewOnWork.Witness> deliveredWitnesses(
             ComposerFiles files, ObjectMapper mapper, @Nullable String capturedAt) {

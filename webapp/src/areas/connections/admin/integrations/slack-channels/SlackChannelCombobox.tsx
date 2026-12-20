@@ -4,17 +4,8 @@ import type { ReactNode } from "react";
 import { cn } from "cn";
 import type { SlackChannelCandidate } from "@/api/types.gen";
 import { Badge } from "@/components/ui/badge";
-import {
-	Combobox,
-	ComboboxContent,
-	ComboboxEmpty,
-	ComboboxIcon,
-	ComboboxItem,
-	ComboboxItemIndicator,
-	ComboboxList,
-	ComboboxSearchInput,
-	ComboboxTrigger,
-} from "@/components/ui/combobox";
+import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/ui/select";
+import { SelectEmpty, SelectInput, SelectList } from "@/components/ui/select-search";
 import { hasText } from "@/lib/text";
 
 export interface SlackChannelComboboxProps {
@@ -30,10 +21,6 @@ export interface SlackChannelComboboxProps {
 	placeholder?: string;
 	className?: string;
 	"aria-label"?: string;
-}
-
-function searchTextOf(candidate: SlackChannelCandidate) {
-	return `${candidate.channelName} ${candidate.slackChannelId}`;
 }
 
 export function SlackChannelCombobox({
@@ -67,41 +54,52 @@ export function SlackChannelCombobox({
 	}
 
 	return (
-		<Combobox
-			items={candidates}
-			value={selected ?? null}
-			onValueChange={(candidate) => {
+		<Select
+			id={id}
+			items={candidates.map((candidate) => ({
+				value: candidate.slackChannelId,
+				label: candidate.channelName,
+				keywords: [candidate.slackChannelId],
+			}))}
+			value={selectedChannelId ?? null}
+			onValueChange={(channelId) => {
+				const candidate = candidates.find((entry) => entry.slackChannelId === channelId);
 				if (candidate) {
 					onSelect(candidate);
 				}
 			}}
 			disabled={disabled}
-			itemToSearchText={searchTextOf}
-			itemToStringLabel={(candidate) => candidate.channelName}
 		>
-			<ComboboxTrigger
-				id={id}
+			<SelectTrigger
+				// A field's label names it; alone, it names itself.
+				aria-label={hasText(id) ? undefined : "Slack channel"}
 				aria-invalid={invalid}
+				icon={
+					<ChevronsUpDownIcon
+						aria-hidden
+						className="size-4 shrink-0 text-muted-foreground opacity-50"
+					/>
+				}
 				className={cn("w-full justify-between font-normal", className)}
 			>
-				{/* The visible value stays in the name, so a voice command that reads it finds the control. */}
-				{!hasText(id) && <span className="sr-only">Slack channel </span>}
 				{triggerLabel}
-				<ComboboxIcon>
-					<ChevronsUpDownIcon className="size-4 shrink-0 opacity-50" />
-				</ComboboxIcon>
-			</ComboboxTrigger>
+			</SelectTrigger>
 
-			<ComboboxContent align="start" className="min-w-72" aria-label="Slack channels">
-				<ComboboxSearchInput placeholder="Search channels…" aria-label={ariaLabel} />
-				<ComboboxEmpty>No channels found.</ComboboxEmpty>
-				<ComboboxList aria-label="Slack channels">
-					{(candidate: SlackChannelCandidate) => {
+			<SelectContent
+				align="start"
+				alignItemWithTrigger={false}
+				className="min-w-72"
+				aria-label="Slack channels"
+			>
+				<SelectInput placeholder="Search channels…" aria-label={ariaLabel} />
+				<SelectEmpty>No channels found.</SelectEmpty>
+				<SelectList aria-label="Slack channels">
+					{candidates.map((candidate) => {
 						const disabledReason = getDisabledReason?.(candidate);
 						return (
-							<ComboboxItem
+							<SelectItem
 								key={candidate.slackChannelId}
-								value={candidate}
+								value={candidate.slackChannelId}
 								disabled={disabledReason != null}
 							>
 								<div className="min-w-0 flex-1">
@@ -117,12 +115,11 @@ export function SlackChannelCombobox({
 										{candidate.slackChannelId}
 									</div>
 								</div>
-								<ComboboxItemIndicator />
-							</ComboboxItem>
+							</SelectItem>
 						);
-					}}
-				</ComboboxList>
-			</ComboboxContent>
-		</Combobox>
+					})}
+				</SelectList>
+			</SelectContent>
+		</Select>
 	);
 }

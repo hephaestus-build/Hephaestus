@@ -129,6 +129,35 @@ class GitHubIssueDependencyScopeIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldIgnoreTheNextPageWhenAnotherRepositoryTakesTheName() {
+        String path = owner + "/target";
+        monitor(path, nativeId);
+        var source = repository(github, nativeId, path);
+        var first = page(nativeId, node(path, nativeId + 10, 7, List.of()))
+                .replace("\"hasNextPage\":false,\"endCursor\":null", "\"hasNextPage\":true,\"endCursor\":\"next\"");
+        var second = page(nativeId + 1, node(path, nativeId + 11, 8, List.of()));
+
+        service(Map.of("target", first, "next", second)).syncDependenciesForScope(workspace.getId());
+
+        assertThat(stored(source, 7)).isPresent();
+        assertThat(stored(source, 8)).isEmpty();
+    }
+
+    @Test
+    void shouldSkipAnUnavailableTargetEvenWhenGitHubReturnsItsId() {
+        String path = owner + "/target";
+        var monitor = WorkspaceTestFixtures.repositoryMonitor(workspace, path, nativeId);
+        monitor.setUnavailableSince(Instant.now());
+        monitors.saveAndFlush(monitor);
+        var source = repository(github, nativeId, path);
+
+        service(Map.of("target", page(nativeId, node(path, nativeId + 10, 7, List.of()))))
+                .syncDependenciesForScope(workspace.getId());
+
+        assertThat(stored(source, 7)).isEmpty();
+    }
+
+    @Test
     void shouldKeepScopeStubsOnGitHubWhenAnotherProviderHasTheMonitoredPath() {
         String target = owner + "/target";
         String siblingPath = owner + "/sibling";
@@ -138,9 +167,9 @@ class GitHubIssueDependencyScopeIntegrationTest extends BaseIntegrationTest {
         var sibling = repository(github, nativeId + 1, siblingPath);
         var service = service(Map.of(
                 "target",
-                page(node(target, nativeId + 10, 7, List.of())),
+                page(nativeId, node(target, nativeId + 10, 7, List.of())),
                 "sibling",
-                page(node(siblingPath, nativeId + 11, 7, List.of()))));
+                page(nativeId + 1, node(siblingPath, nativeId + 11, 7, List.of()))));
 
         service.syncDependenciesForScope(workspace.getId());
         boolean foreignWritten = stored(foreign, 7).isPresent();
@@ -181,13 +210,15 @@ class GitHubIssueDependencyScopeIntegrationTest extends BaseIntegrationTest {
         var sibling = repository(github, nativeId + 2, siblingPath);
         var service = service(Map.of(
                 "source",
-                page(node(
-                        sourcePath,
-                        nativeId + 10,
-                        7,
-                        List.of(
-                                blocker(target, nativeId + 1, nativeId + 11, 8),
-                                blocker(siblingPath, nativeId + 2, nativeId + 12, 9))))));
+                page(
+                        nativeId,
+                        node(
+                                sourcePath,
+                                nativeId + 10,
+                                7,
+                                List.of(
+                                        blocker(target, nativeId + 1, nativeId + 11, 8),
+                                        blocker(siblingPath, nativeId + 2, nativeId + 12, 9))))));
 
         service.syncDependenciesForScope(workspace.getId());
         var linkedRepositories = blockerRepositoryIds(source, 7);
@@ -220,7 +251,9 @@ class GitHubIssueDependencyScopeIntegrationTest extends BaseIntegrationTest {
         var correct = repository(github, nativeId + 1, target);
         var service = service(Map.of(
                 "source",
-                page(node(sourcePath, nativeId + 10, 7, List.of(blocker(target, nativeId + 1, nativeId + 11, 8))))));
+                page(
+                        nativeId,
+                        node(sourcePath, nativeId + 10, 7, List.of(blocker(target, nativeId + 1, nativeId + 11, 8))))));
 
         @Nullable Throwable failure = catchThrowable(() -> service.syncDependenciesForScope(workspace.getId()));
         boolean correctWritten = stored(correct, 8).isPresent();
@@ -267,8 +300,8 @@ class GitHubIssueDependencyScopeIntegrationTest extends BaseIntegrationTest {
         assertThat(blockerIssueIds(sibling)).containsExactly(siblingMarker.getId());
         assertThat(issues.findById(sibling.getNativeId())).isEmpty();
         var service = service(Map.of(
-                "target", page(node(targetPath, incomingNativeId, 7, List.of())),
-                "sibling", page(node(siblingPath, sibling.getNativeId(), 7, List.of()))));
+                "target", page(nativeId + 1, node(targetPath, incomingNativeId, 7, List.of())),
+                "sibling", page(nativeId + 2, node(siblingPath, sibling.getNativeId(), 7, List.of()))));
 
         service.syncDependenciesForScope(workspace.getId());
         var foreignBlockers = blockerIssueIds(foreign);
@@ -311,13 +344,19 @@ class GitHubIssueDependencyScopeIntegrationTest extends BaseIntegrationTest {
         assertThat(issues.findById(sibling.getNativeId())).isEmpty();
         var service = service(Map.of(
                 "source",
-                page(node(
-                        sourcePath,
-                        source.getNativeId(),
-                        7,
-                        List.of(
-                                blocker(blockerPath, blockerRepository.getNativeId(), incomingNativeId, 8),
-                                blocker(siblingPath, siblingRepository.getNativeId(), sibling.getNativeId(), 9))))));
+                page(
+                        nativeId,
+                        node(
+                                sourcePath,
+                                source.getNativeId(),
+                                7,
+                                List.of(
+                                        blocker(blockerPath, blockerRepository.getNativeId(), incomingNativeId, 8),
+                                        blocker(
+                                                siblingPath,
+                                                siblingRepository.getNativeId(),
+                                                sibling.getNativeId(),
+                                                9))))));
 
         service.syncDependenciesForScope(workspace.getId());
         var linked = blockerIssueIds(source);
@@ -405,8 +444,9 @@ class GitHubIssueDependencyScopeIntegrationTest extends BaseIntegrationTest {
         GraphQlClientInterceptor route = new GraphQlClientInterceptor() {
             @Override
             public Mono<ClientGraphQlResponse> intercept(ClientGraphQlRequest request, Chain chain) {
+                String key = request.getVariables().get("after") == null ? "name" : "after";
                 response.set(
-                        Objects.requireNonNull(pages.get(request.getVariables().get("name"))));
+                        Objects.requireNonNull(pages.get(request.getVariables().get(key))));
                 return chain.next(request);
             }
         };
@@ -438,8 +478,9 @@ class GitHubIssueDependencyScopeIntegrationTest extends BaseIntegrationTest {
                 coordinator);
     }
 
-    private static String page(String node) {
-        return "{\"data\":{\"repository\":{\"issues\":{\"totalCount\":1,\"pageInfo\":{\"hasNextPage\":false,\"endCursor\":null},\"nodes\":["
+    private static String page(long repositoryId, String node) {
+        return "{\"data\":{\"repository\":{\"databaseId\":" + repositoryId
+                + ",\"issues\":{\"totalCount\":1,\"pageInfo\":{\"hasNextPage\":false,\"endCursor\":null},\"nodes\":["
                 + node + "]}}}}";
     }
 

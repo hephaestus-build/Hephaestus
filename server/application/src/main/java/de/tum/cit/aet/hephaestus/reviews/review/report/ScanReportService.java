@@ -47,7 +47,6 @@ import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
-import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
@@ -57,8 +56,7 @@ import tools.jackson.databind.json.JsonMapper;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
-@NamedInterface(name = "review", propagate = false)
-public class ScanReportService {
+public class ScanReportService implements ScanReferenceErasure {
     private static final int READ_BATCH = 256;
     private final ReviewRepository reviews;
     private final ReviewPracticeRepository assignments;
@@ -462,6 +460,7 @@ public class ScanReportService {
                 frozen.redactedProofPairs())));
     }
 
+    @Override
     @Transactional
     public int eraseResultReferences(long workspaceId, Collection<UUID> resultIds) {
         if (resultIds.isEmpty()) return 0;

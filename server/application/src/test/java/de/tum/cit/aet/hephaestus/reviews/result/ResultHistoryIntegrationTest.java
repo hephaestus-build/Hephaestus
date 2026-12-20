@@ -50,10 +50,12 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ResultSort;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAttemptGuard;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewBudget;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewContextResults;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewListSort;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewModelBindings;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRuntimeQuery;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.ReviewHistoryStartRows;
 import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
@@ -120,6 +122,9 @@ class ResultHistoryIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     AssessmentPort assessments;
+
+    @Autowired
+    ReviewContextResults contextResults;
 
     @Autowired
     ReviewAdmissionData admissions;
@@ -595,6 +600,57 @@ class ResultHistoryIntegrationTest extends BaseIntegrationTest {
                 UUID.class,
                 result.getWorkspaceId(),
                 result.getId()));
+    }
+
+    /** An earlier review's result can name people whose words it did not copy, so a later review does not read it. */
+    @Test
+    void shouldReadNoResultOfAReviewFromBeforeTheHistoryStartForAnAssignment() {
+        var start = Instant.now().minusSeconds(60).truncatedTo(ChronoUnit.MILLIS);
+        var earlier = data.result(scenario, ResultOutcome.NOT_MET, start.minusSeconds(1));
+        var pending = admissions.pending(scenario, Instant.now(), scenarioAccountId);
+        long workspaceId = scenario.workspace().getId();
+        var assignment = new ReviewAssignmentId(
+                pending.review().getId(),
+                scenario.practice().getId(),
+                scenario.item().getId());
+        assertThat(history.forAssignment(workspaceId, assignment, 10))
+                .as("an instance without a start")
+                .extracting(ResultHistoryEntry::resultId)
+                .containsExactly(earlier.getId());
+
+        ReviewHistoryStartRows.set(jdbc, start);
+
+        assertThat(history.forAssignment(workspaceId, assignment, 10)).isEmpty();
+        assertThat(history.find(
+                        workspaceId, earlier.getId(), scenarioAccountId, SourceUsePurpose.CONVERSATIONAL_MENTORING))
+                .as("the developer's own read")
+                .isPresent();
+        data.end(earlier, start);
+        var at = data.result(scenario, ResultOutcome.NOT_MET, start);
+        assertThat(history.forAssignment(workspaceId, assignment, 10))
+                .extracting(ResultHistoryEntry::resultId)
+                .containsExactly(at.getId());
+    }
+
+    /** The review's own creation decides, not when its results or feedback came. A review reads its own records. */
+    @Test
+    void shouldReadAsContextTheReviewsOfTheWorkspaceCreatedFromTheHistoryStartAndTheReaderItself() {
+        var start = Instant.now().minusSeconds(60).truncatedTo(ChronoUnit.MILLIS);
+        long workspaceId = scenario.workspace().getId();
+        var crossing = data.result(scenario, ResultOutcome.NOT_MET, start.minusSeconds(1), start.plusSeconds(1));
+        var later = data.result(data.onOtherWork(scenario), ResultOutcome.NOT_MET, start.plusSeconds(2));
+        var foreign = data.result(data.scenario(), ResultOutcome.NOT_MET, start.plusSeconds(2));
+        var reviews = List.of(crossing.getReviewId(), later.getReviewId(), foreign.getReviewId());
+
+        ReviewHistoryStartRows.set(jdbc, start);
+
+        assertThat(history.reviewsReadAsContext(workspaceId, UUID.randomUUID(), reviews))
+                .containsExactly(later.getReviewId());
+        assertThat(history.reviewsReadAsContext(workspaceId, crossing.getReviewId(), reviews))
+                .as("for the review that crosses the start")
+                .containsExactlyInAnyOrder(crossing.getReviewId(), later.getReviewId());
+        assertThat(contextResults.readAsContext(workspaceId, UUID.randomUUID(), List.of(later, crossing)))
+                .containsExactly(later);
     }
 
     @Test

@@ -18,6 +18,8 @@ import {
 import { issue, pullRequest } from "./practice-profile-story-mock-data";
 import { daysBefore } from "./story-clock";
 
+export const reviewsLevel = { kind: "reviews", id: "all" };
+
 const TRACED_REVIEW = "11111111-1111-1111-1111-111111111111";
 
 /** GitLab, since only a GitLab note can be linked to from a review's row. */

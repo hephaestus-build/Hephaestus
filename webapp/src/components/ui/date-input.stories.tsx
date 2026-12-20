@@ -7,6 +7,7 @@ import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui
 import { paintedLayers } from "@/stories/focus";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { themeColor } from "@/stories/theme-color";
+import { expectInvalidFieldBorder } from "@/test/controls";
 
 /**
  * A group of spin buttons (APG), one for each part of a day, in the order of the locale. The value is an ISO string such as `2026-11-02`,
@@ -201,9 +202,7 @@ export const Invalid = meta.story({
 			"The last day cannot come before the first day.",
 		);
 		await expect(group).toHaveAttribute("aria-invalid", "true");
-		await expect(getComputedStyle(group).borderTopColor).toBe(
-			themeColor(group, "destructive", "border-top-color"),
-		);
+		await expectInvalidFieldBorder(group);
 	},
 });
 

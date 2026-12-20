@@ -8,6 +8,7 @@ import { pageBridge } from "@/lib/page-tools/bridge";
 import { toolsOnPage } from "@/lib/page-tools/tools-on-page";
 import { expectFocusRing } from "@/stories/focus";
 import { themeColor } from "@/stories/theme-color";
+import { expectInvalidFieldBorder } from "@/test/controls";
 
 /**
  * A native `<textarea>` from UI SDK's `Textarea`. It reads its label, description and error from the
@@ -94,9 +95,7 @@ export const WithError = meta.story({
 		const field = canvas.getByRole("textbox", { name: "Review" });
 		await expect(field).toHaveAttribute("aria-invalid", "true");
 		await expect(field).toHaveAccessibleDescription("Write at least 20 characters.");
-		await expect(getComputedStyle(field).borderTopColor).toBe(
-			themeColor(field, "destructive", "border-top-color"),
-		);
+		await expectInvalidFieldBorder(field);
 	},
 });
 

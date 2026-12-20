@@ -42,6 +42,12 @@ Startup reconciliation can remove a monitor when a complete, nonempty GitHub ins
 Hephaestus reads every page and checks that the count of distinct repository IDs matches the total on each page.
 If the list is incomplete or empty, the sync job warns and keeps the existing monitors and mirrors.
 
+### GitHub issue relationships
+
+The sync of blockers and sub-issues skips unavailable repositories.
+It finds each repository by its GitHub ID and checks that ID on each page before it changes issues or links.
+If the ID is absent or different, the sync stops for that repository. Earlier pages stay applied.
+
 ### Partial metadata updates preserve known values
 
 An update can omit counts and discussion-lock state. On an existing issue, pull request or merge

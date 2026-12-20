@@ -18,10 +18,13 @@ import de.tum.cit.aet.hephaestus.reviews.result.ResultRetentionService;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
+import de.tum.cit.aet.hephaestus.reviews.review.TrialReads;
 import de.tum.cit.aet.hephaestus.reviews.review.admission.QuestionAnswer;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
@@ -276,6 +279,37 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
                 .expectBody(TrialDTO.class)
                 .returnResult()
                 .getResponseBody());
+    }
+
+    @Test
+    void shouldReadTheOrderedTrialRowsOnlyInTheirWorkspace(@Autowired TrialReads reads) {
+        long workspace = scenario.workspace().getId();
+        long other = data.inAnotherWorkspace(scenario).workspace().getId();
+        var pending = admissions.pending(
+                scenario,
+                Instant.now(),
+                scenario.account().getId(),
+                "item-version-" + UUID.randomUUID(),
+                ReviewOrigin.TRIAL);
+        admissions.withheld(pending, ReviewStopReason.NOT_RUN.name());
+        var id = pending.review().getId();
+
+        assertThat(reads.find(workspace, id).orElseThrow().requestedById())
+                .isEqualTo(scenario.account().getId());
+        var practices = reads.practices(workspace, id);
+        assertThat(practices)
+                .extracting(TrialReads.TrialPractice::practiceId)
+                .hasSize(2)
+                .isSorted();
+        assertThat(practices.getFirst().practiceId())
+                .isEqualTo(scenario.practice().getId());
+        assertThat(reads.items(workspace, id))
+                .extracting(TrialReads.TrialItem::state)
+                .containsExactly(ReviewItemState.LISTED, ReviewItemState.WITHHELD);
+
+        assertThat(reads.find(other, id)).isEmpty();
+        assertThat(reads.practices(other, id)).isEmpty();
+        assertThat(reads.items(other, id)).isEmpty();
     }
 
     @Test

@@ -1186,7 +1186,7 @@ The source file that a citation names does not decide which text it is.
 A file is shown only when its retained bytes match the digest admission verified.
 A citation of lines in the captured change record shows the one changed file whose section of the captured change holds those lines.
 
-Historical advice claims require confirmed shown words with authorized source custody.
+A claim about earlier advice needs a confirmed delivery with authorized source custody.
 Unavailable history is a failed or refused read, not an empty history.
 Delivery facts can remain visible without copying unavailable words.
 Earlier advice cannot be inferred from a provider comment's current contents.
@@ -1206,11 +1206,18 @@ They do not change the recorded result or establish what the earlier work does n
 Preparation does not repeat this display read.
 
 The private feedback history coverage states whether more matching entries exist or some could not be copied.
-Delivered words are a record of what was said.
-Their recorded claim currentness says separately whether the claim still holds.
-As on the work, current or stale words delivered by the history read can show that a point was already said.
-Only current words delivered before the work was captured can show that nothing material changed.
+Delivered feedback is a record that its point was said.
+Its recorded claim currentness says separately whether the claim still holds.
+
+For conversation feedback, the read gives the prepared words of the feedback and not the words of the answer that showed it.
+An answer can repeat words from everything that it read, and the record of the feedback does not name the people of those words.
+
+As on the work, current or stale feedback in the history read can show that a point was already said.
+Only current feedback delivered before the work was captured can show that nothing material changed.
 Withdrawn, unverifiable or unavailable words establish neither.
+
+Delivered feedback of a review from before the [review history start](#review-history-start) is not read.
+Queued feedback of such a review is read without its words, so that a new piece can replace it.
 
 Only private composition reads this history.
 A resumed attempt reads it again without changing the original evidence or admission.
@@ -1283,6 +1290,36 @@ A workspace, item or review ID of another place resolves to nothing.
 `WorkPlaceComposerBoundaryArchTest` fails when the composer side depends, even transitively, on a private source or a write path.
 It also fails when any class other than the scope builds a handoff.
 The cutover gate is in ADR 0121 § Update — 2026-11-26.
+
+#### Review history start
+
+The upgrade to the first release with `instance_settings.review_history_since` stores its own time there.
+A review reads no result, feedback or note of another review that was created before that time (`ReviewHistoryStart`).
+
+Records of those reviews can name people whose words no capture copied.
+A review that reads such a record names its people again on its own receipt, and so does the next review.
+A review that was created before the time and ends after it counts as an earlier one.
+Such a review still reads its own results and feedback.
+
+`ResultHistoryQuery.reviewsReadAsContext` decides this for each read:
+
+- The results and the feedback that a review gets as history.
+- The results that support a practice-page card.
+- The private feedback that a private composition gets.
+- The comparison of a posted comment with the comments of other reviews, after its readback.
+
+Only the context of a review has this limit.
+Replacement, withdrawal, thread resolution, the repeated-summary check, erasure and the developer's own pages read every review.
+The model cannot correct an earlier comment that it does not read, so a later review does not edit it.
+An instance that had no review at the upgrade stores no time, and its reviews read everything.
+
+A requested review can keep an unchanged result of an earlier review.
+No review model reads that result, and the review composes nothing from it.
+Only the membership of the requested review names the people of the result.
+
+A team review still compares with the previous review of the team.
+No later review reads the post of a team review, so it carries no names on.
+An erasure that removes one of those results also clears the post and the team guidance written from it.
 
 ### Copy guardrails
 

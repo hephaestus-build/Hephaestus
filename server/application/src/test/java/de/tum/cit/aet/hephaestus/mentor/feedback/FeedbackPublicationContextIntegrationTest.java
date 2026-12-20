@@ -925,8 +925,12 @@ class FeedbackPublicationContextIntegrationTest extends AbstractFeedbackDelivery
 
             @Override
             public Optional<PrivateFeedbackHistory> forPrivateComposition(
-                    long workspaceId, long developer, Collection<PrivateFeedbackHistory.Route> routes, int limit) {
-                return history.forPrivateComposition(workspaceId, developer, routes, limit);
+                    long workspaceId,
+                    UUID reader,
+                    long developer,
+                    Collection<PrivateFeedbackHistory.Route> routes,
+                    int limit) {
+                return history.forPrivateComposition(workspaceId, reader, developer, routes, limit);
             }
 
             @Override

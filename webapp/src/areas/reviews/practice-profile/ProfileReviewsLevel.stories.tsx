@@ -3,7 +3,6 @@ import preview from "#.storybook/preview";
 
 import type { ProfileReview } from "@/api/types.gen";
 import { ReviewRequestedNotice } from "@/areas/reviews/practice-trace/ReviewRequestedNotice";
-import type { ReviewFeedState } from "@/areas/reviews/profile/reviews";
 import { detailStackKey } from "@/components/layout/detail-drawer/detail-stack";
 import { DetailDrawerStack } from "@/components/layout/detail-drawer/DetailDrawerStack";
 import { DetailStackLink } from "@/components/layout/detail-drawer/DetailStackLink";
@@ -11,6 +10,7 @@ import { withPageBehind } from "@/stories/decorators";
 import { settledDrawerPanel } from "@/stories/overlay";
 import {
 	openProfileReview,
+	reviewsLevel,
 	profileReviews,
 	runningProfileReview,
 } from "@/stories/profile-reviews-story-mock-data";
@@ -19,18 +19,12 @@ import { daysBefore } from "@/stories/story-clock";
 import { themeColor } from "@/stories/theme-color";
 import { levelsOpenedBy } from "@/test/detail-stack";
 
-import {
-	REVIEW_SELECTION_CLEARED,
-	reviewLevel,
-	REVIEWS_LEVEL,
-	REVIEWS_OF_YOUR_WORK,
-} from "./practice-profile-search";
-import { ProfileReviewsLevel } from "./ProfileReviewsLevel";
+import { ProfileReviewsLevel, type ProfileReviewsLevelProps } from "./ProfileReviewsLevel";
 
 const feedOf = (
 	reviews: ProfileReview[],
 	more: { hasMore?: boolean; isLoadingMore?: boolean; loadMoreError?: unknown } = {},
-): ReviewFeedState => ({
+): ProfileReviewsLevelProps["feed"] => ({
 	status: "ready",
 	reviews,
 	hasMore: false,
@@ -40,7 +34,7 @@ const feedOf = (
 });
 
 /** The paging press, a spy of each story's own since `feedOf` makes one per feed. */
-function onLoadMoreOf(feed: ReviewFeedState) {
+function onLoadMoreOf(feed: ProfileReviewsLevelProps["feed"]) {
 	if (feed.status !== "ready") {
 		throw new Error("Expected a loaded feed.");
 	}
@@ -69,7 +63,7 @@ const meta = preview.meta({
 	},
 	argTypes: { path: { control: false } },
 	render: (args) => (
-		<DetailDrawerStack stack={[REVIEWS_LEVEL]} onClose={fn()}>
+		<DetailDrawerStack stack={[reviewsLevel]} onClose={fn()}>
 			{(_entry, level) => <ProfileReviewsLevel {...args} nested={level.nested} />}
 		</DetailDrawerStack>
 	),
@@ -110,7 +104,7 @@ export const Default = meta.story({
 		await expect(status.bottom).toBeLessThanOrEqual((time?.top ?? 0) + 1);
 		await expect(corner.bottom).toBeLessThanOrEqual(status.top);
 		// "What it saw" counts the practices and their outcomes, and says nothing else.
-		const table = within(screen.getByRole("table", { name: REVIEWS_OF_YOUR_WORK }));
+		const table = within(screen.getByRole("table", { name: "Reviews of your work" }));
 		await expect(table.queryByRole("columnheader", { name: "Status" })).toBeNull();
 		// The count of practices on its line, the outcomes on the line under it.
 		const practices = row.getByText("3 practices").getBoundingClientRect();
@@ -225,7 +219,7 @@ export const TrackAWorksReviews = meta.story({
 		});
 		await expect(tip).toHaveAttribute("data-open");
 		await userEvent.unhover(firstTrack);
-		const table = screen.getByRole("table", { name: REVIEWS_OF_YOUR_WORK });
+		const table = screen.getByRole("table", { name: "Reviews of your work" });
 		const legend = screen.getByText(/show only its reviews/u).closest("p");
 		await expect(legend).toHaveTextContent("Request another review");
 		await expect(legend?.getBoundingClientRect().bottom ?? Infinity).toBeLessThanOrEqual(
@@ -530,7 +524,7 @@ export const LoadingEarlierReviews = meta.story({
 			"aria-disabled",
 			"true",
 		);
-		const table = screen.getByRole("table", { name: REVIEWS_OF_YOUR_WORK });
+		const table = screen.getByRole("table", { name: "Reviews of your work" });
 		await expect(table).toHaveAttribute("aria-busy", "true");
 		const placeholders = table.querySelectorAll("tbody [data-loading-row]");
 		await expect(placeholders).toHaveLength(3);
@@ -645,16 +639,11 @@ export const PartialReview = meta.story({
  * review over this list.
  */
 export const WithRequestedReview = meta.story({
-	parameters: { router: { initialUrl: `/?detail=${detailStackKey(REVIEWS_LEVEL)}` } },
+	parameters: { router: { initialUrl: `/?detail=${detailStackKey(reviewsLevel)}` } },
 	args: {
 		requestOutcome: (
 			<ReviewRequestedNotice
-				review={
-					<DetailStackLink
-						entry={reviewLevel(REQUESTED_REVIEW_ID)}
-						levelSearch={REVIEW_SELECTION_CLEARED}
-					/>
-				}
+				review={<DetailStackLink entry={{ kind: "review", id: REQUESTED_REVIEW_ID }} />}
 			/>
 		),
 	},
@@ -664,7 +653,7 @@ export const WithRequestedReview = meta.story({
 			name: "View requested review",
 		});
 		await expect(levelsOpenedBy(link)).toStrictEqual([
-			detailStackKey(REVIEWS_LEVEL),
+			detailStackKey(reviewsLevel),
 			`review:${REQUESTED_REVIEW_ID}`,
 		]);
 		await expect(link.getAttribute("href")).not.toMatch(/admin/u);

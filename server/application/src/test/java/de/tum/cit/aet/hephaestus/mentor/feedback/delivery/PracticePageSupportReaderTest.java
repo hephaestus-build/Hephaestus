@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.PreviousPracticePageFeedback;
 import de.tum.cit.aet.hephaestus.practices.PracticeRepository;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewContextResults;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import java.time.Instant;
 import java.util.List;
@@ -25,7 +26,8 @@ class PracticePageSupportReaderTest {
     private final PracticeRepository practices = mock(PracticeRepository.class);
     private final FeedbackQueryRepository queries = mock(FeedbackQueryRepository.class);
     private final Instant now = Instant.parse("2026-10-14T00:00:00Z");
-    private final PracticePageSupportReader reader = new PracticePageSupportReader(previous, practices, queries);
+    private final PracticePageSupportReader reader =
+            new PracticePageSupportReader(previous, practices, queries, mock(ReviewContextResults.class));
     private final UUID reviewId = UUID.randomUUID();
 
     private Result result(Instant recordedAt) {

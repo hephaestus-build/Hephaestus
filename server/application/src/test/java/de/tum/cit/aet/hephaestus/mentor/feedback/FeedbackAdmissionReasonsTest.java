@@ -35,6 +35,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.PinnedPractice;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultHistoryQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewContextResults;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewMethod;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
@@ -108,7 +109,9 @@ class FeedbackAdmissionReasonsTest {
     private final ItemDescriptorRegistry catalog = mock(ItemDescriptorRegistry.class);
     private final FeedbackBasisRepository basis = mock(FeedbackBasisRepository.class);
     private final PreviousPracticePageFeedback previous = mock(PreviousPracticePageFeedback.class);
-    private final PracticePageSupportReader support = new PracticePageSupportReader(previous, practices, queries);
+    private final ReviewContextResults readContext = mock(ReviewContextResults.class);
+    private final PracticePageSupportReader support =
+            new PracticePageSupportReader(previous, practices, queries, readContext);
     private final FeedbackCompositionContextService composition = new FeedbackCompositionContextService(
             reviews,
             results,
@@ -135,6 +138,7 @@ class FeedbackAdmissionReasonsTest {
 
     @BeforeEach
     void setup() {
+        when(readContext.readAsContext(anyLong(), any(), any())).thenAnswer(call -> call.getArgument(2));
         when(reviews.find(1, reviewId)).thenReturn(Optional.of(snapshot));
         when(queries.reviewOrigins(1, List.of(reviewId))).thenReturn(List.of(ReviewOrigin.EVENT));
         when(gate.mode(current)).thenReturn(FeedbackMode.AUTOMATIC);
@@ -230,7 +234,7 @@ class FeedbackAdmissionReasonsTest {
                     now,
                     new FeedbackCheckFacts(0, 0, true, allowed, true, true, false, true, true, false));
         });
-        var selected = support.select(1, 7, 5, now, null);
+        var selected = support.select(1, 7, 5, about.getReviewId(), now, null);
         assertThat(selected.evidence()).containsExactly(historical);
         var admission = composition.pageDecision(about, selected.evidence(), selected, now);
         assertThat(admission.decision()).isEqualTo(PracticePageDecision.GATE_REFUSED);

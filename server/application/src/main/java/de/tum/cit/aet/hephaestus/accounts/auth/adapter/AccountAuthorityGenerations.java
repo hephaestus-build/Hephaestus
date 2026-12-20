@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.authority.spi.AccountGenerations;
 import de.tum.cit.aet.hephaestus.accounts.authority.spi.Hold;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import java.util.OptionalLong;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
@@ -22,6 +23,15 @@ class AccountAuthorityGenerations implements AccountGenerations {
 
     private final AccountRepository accounts;
     private final IdentityRepository identities;
+
+    /** In the caller's transaction when there is one. */
+    @Override
+    @Transactional(readOnly = true)
+    public OptionalLong active(long accountId) {
+        return accounts.findActiveAuthorityGeneration(accountId)
+                .map(OptionalLong::of)
+                .orElseGet(OptionalLong::empty);
+    }
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)

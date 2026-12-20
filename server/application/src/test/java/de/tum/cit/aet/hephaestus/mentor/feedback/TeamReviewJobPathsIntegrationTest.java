@@ -121,7 +121,12 @@ class TeamReviewJobPathsIntegrationTest extends AbstractFeedbackDeliveryIntegrat
         UUID card = teamCard();
 
         var selection = pageSupport.select(
-                workspace.getId(), developerId, supportingResult.getPracticeId(), Instant.now(), null);
+                workspace.getId(),
+                developerId,
+                supportingResult.getPracticeId(),
+                supportingResult.getReviewId(),
+                Instant.now(),
+                null);
 
         assertThat(selection.previous())
                 .as("previous card of a job, team card %s", card)

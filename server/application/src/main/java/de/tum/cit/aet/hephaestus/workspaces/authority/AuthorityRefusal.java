@@ -19,7 +19,12 @@ public record AuthorityRefusal(AuthorityBoundary boundary, Reason reason) {
          * The workspace's authority narrowed, for example by a membership change, after the work was requested. The
          * work does not go on under the old authority.
          */
-        WORKSPACE_AUTHORITY_NARROWED
+        WORKSPACE_AUTHORITY_NARROWED,
+        /**
+         * The person's account authority narrowed, for example when the account left active or lost an identity link,
+         * after the person's own work was requested.
+         */
+        ACCOUNT_AUTHORITY_NARROWED
     }
 
     /** Counts this refusal. */

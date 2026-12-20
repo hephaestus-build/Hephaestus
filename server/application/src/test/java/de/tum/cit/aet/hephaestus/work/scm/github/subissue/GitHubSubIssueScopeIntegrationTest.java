@@ -155,8 +155,8 @@ class GitHubSubIssueScopeIntegrationTest extends BaseIntegrationTest {
                 .isEmpty();
 
         var client = client(Map.of(
-                "target", page(targetPath, nativeId + 5, 42),
-                "sibling", page(siblingPath, nativeId + 4, 99)));
+                "target", page(targetPath, nativeId + 1, nativeId + 5, 42),
+                "sibling", page(siblingPath, nativeId + 3, nativeId + 4, 99)));
         var boundary = mock(GitHubGraphQlClientProvider.class);
         when(boundary.forScope(workspace.getId())).thenReturn(client);
         var service = new GitHubSubIssueSyncService(
@@ -253,7 +253,7 @@ class GitHubSubIssueScopeIntegrationTest extends BaseIntegrationTest {
                 new ItemRegistration(workspace.getId(), ScmItemEvents.ISSUE, parent.getId(), holder.itemId(), null));
         var original = itemSource.pin(item, null).version();
         Map<String, String> pages = new HashMap<>();
-        pages.put("target", page(path, nativeId + 2, 2));
+        pages.put("target", page(path, nativeId + 1, nativeId + 2, 2));
         var boundary = mock(GitHubGraphQlClientProvider.class);
         when(boundary.forScope(workspace.getId())).thenReturn(client(pages));
         var service = new GitHubSubIssueSyncService(
@@ -281,7 +281,11 @@ class GitHubSubIssueScopeIntegrationTest extends BaseIntegrationTest {
         assertThat(occasion.getFoundBy()).isEqualTo(FoundBy.SYNC);
         resetSync(workspace);
         service.syncSubIssuesForScope(workspace.getId());
-        String complete = page(path, nativeId + 2, 99).strip();
+        pages.put("target", page(path, nativeId + 9, nativeId + 2, 55));
+        resetSync(workspace);
+        service.syncSubIssuesForScope(workspace.getId());
+        assertThat(summary(parent)).isEqualTo(2);
+        String complete = page(path, nativeId + 1, nativeId + 2, 99).strip();
         pages.put(
                 "target",
                 complete.substring(0, complete.length() - 1)
@@ -371,9 +375,9 @@ class GitHubSubIssueScopeIntegrationTest extends BaseIntegrationTest {
         return issues.save(issue);
     }
 
-    private static String page(String path, long nativeId, int total) {
+    private static String page(String path, long repositoryId, long nativeId, int total) {
         return """
-                {"data":{"repository":{"issues":{"totalCount":1,
+                {"data":{"repository":{"databaseId":%d,"issues":{"totalCount":1,
                 "pageInfo":{"hasNextPage":false,"endCursor":null},"nodes":[{
                 "id":"I_scope_%d","fullDatabaseId":%d,"number":7,
                 "title":"Remote GitHub issue","body":"Remote work","state":"OPEN",
@@ -381,6 +385,6 @@ class GitHubSubIssueScopeIntegrationTest extends BaseIntegrationTest {
                 "createdAt":"2026-10-01T00:00:00Z","updatedAt":"2026-10-01T00:00:00Z",
                 "closedAt":null,"parent":null,
                 "subIssuesSummary":{"total":%d,"completed":0,"percentCompleted":0}}]}}}}
-                """.formatted(nativeId, nativeId, path, total);
+                """.formatted(repositoryId, nativeId, nativeId, path, total);
     }
 }

@@ -174,6 +174,47 @@ describe("the page a comment on the work links to", () => {
 		expect(written[0]).toStrictEqual({ usefulness: "HELPFUL", resolution: "DISAGREE" });
 	});
 
+	it("keeps the note that did not save, and sends it on the next try", async () => {
+		const written: unknown[] = [];
+		server.use(
+			http.put(
+				RESPONSE_PATH,
+				async ({ request }) => {
+					written.push(await request.json());
+					return HttpResponse.json(
+						{ status: 500, detail: "The server is restarting." },
+						{ status: 500 },
+					);
+				},
+				{ once: true },
+			),
+			http.put(RESPONSE_PATH, async ({ request }) => {
+				const body = await request.json();
+				written.push(body);
+				return HttpResponse.json(body);
+			}),
+		);
+		renderRouteAt("/w/acme/feedback/1902");
+		await userEvent.click(
+			await screen.findByRole("button", { name: "Disagree" }, ROUTE_RENDER_WAIT),
+		);
+		const note = "The loader never ran on this path.";
+		await userEvent.type(screen.getByRole("textbox", { name: "Why do you disagree?" }), note);
+
+		await userEvent.click(screen.getByRole("button", { name: "Send" }));
+		await screen.findByText("The server is restarting.");
+		expect(
+			screen.getByRole<HTMLInputElement>("textbox", { name: "Why do you disagree?" }).value,
+		).toBe(note);
+
+		await userEvent.click(await screen.findByRole("button", { name: "Send" }));
+		await waitFor(() => expect(screen.queryByRole("textbox")).toBeNull());
+		expect(written).toStrictEqual([
+			{ usefulness: "HELPFUL", resolution: "DISAGREE", comment: note },
+			{ usefulness: "HELPFUL", resolution: "DISAGREE", comment: note },
+		]);
+	});
+
 	it("clears the response through the endpoint's delete", async () => {
 		const cleared: string[] = [];
 		server.use(

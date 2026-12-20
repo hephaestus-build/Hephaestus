@@ -7,7 +7,7 @@ import de.tum.cit.aet.hephaestus.delivery.spi.CopyUpdateKind;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackDecisionAction;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackDecisionInput;
-import de.tum.cit.aet.hephaestus.reviews.metrics.PracticeMetrics;
+import de.tum.cit.aet.hephaestus.mentor.feedback.metrics.FeedbackMetrics;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -247,7 +247,7 @@ class CardCommandWithdrawIntegrationTest extends AbstractCardCommandIntegrationT
     }
 
     private double settled(String outcome) {
-        return meters.counter(PracticeMetrics.CARD_COMMANDS, "command", "withdraw", "outcome", outcome)
+        return meters.counter(FeedbackMetrics.CARD_COMMANDS, "command", "withdraw", "outcome", outcome)
                 .count();
     }
 }

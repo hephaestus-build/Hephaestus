@@ -56,6 +56,33 @@ public record FeedbackHistoryEntry(
         publicHistory = publicHistory == null ? null : publicHistory.deepCopy();
     }
 
+    /** The same piece with no words and none of the people whose words it can hold. */
+    public FeedbackHistoryEntry withoutWords() {
+        return new FeedbackHistoryEntry(
+                feedbackId,
+                reviewId,
+                itemId,
+                developerAccountId,
+                destination,
+                state,
+                null,
+                createdAt,
+                deliveredAt,
+                resultIds,
+                problemIds,
+                practiceSlugs,
+                resolution,
+                usefulness,
+                List.of(),
+                List.of(),
+                List.of(),
+                threadId,
+                copyAuthorityComplete,
+                null,
+                false,
+                copiesRecorded);
+    }
+
     @Override
     @RawObservationAccess
     public @Nullable JsonNode publicHistory() {

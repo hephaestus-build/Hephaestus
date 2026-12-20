@@ -21,6 +21,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.RouteAdmission;
 import de.tum.cit.aet.hephaestus.mentor.spi.ScopeStamp;
 import de.tum.cit.aet.hephaestus.mentor.spi.Transport;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -54,6 +55,7 @@ public class MentorAttempts implements PersonalAttemptLeases {
 
     private final MentorAttemptRepository attempts;
     private final PersonDataCopyFence copies;
+    private final WorkspaceLocks workspaces;
     private final PersonDataWriteFence fence;
     private final OwnerScope owners;
     private final MentorAuthorization authorization;
@@ -166,8 +168,8 @@ public class MentorAttempts implements PersonalAttemptLeases {
     @Transactional
     public boolean renew(AttemptLease lease, Duration duration) {
         long account = lease.accountId();
-        if (!fence.holdForAccountWrite(account)) return false;
         owners.ofJob(account);
+        if (holdWorkspace(lease) == null || !fence.holdForAccountWrite(account)) return false;
         if (attempts.shareLiveRequest(account, lease.requestId(), lease.requestVersion())
                         .isEmpty()
                 || attempts.lockHeldLease(account, lease.attemptId(), lease.leaseEpoch(), lease.leaseToken())
@@ -240,18 +242,17 @@ public class MentorAttempts implements PersonalAttemptLeases {
      * keeps the route an earlier claim froze. A refusal ends the attempt, fails the request and writes what the kind
      * writes for it. Database only.
      *
-     * <p>Lock order: the copy fence shared, the account's write fence, the request, the attempt, then what the kind's
-     * authority, admission and settlement take. The request is taken for update, because a refusal settles it: a share
-     * lock that the refusal upgraded could deadlock with another holder's share lock on the same request.
+     * <p>Lock order: the copy fence shared, the workspace shared, the account's write fence, the request, the attempt,
+     * then what the kind's authority, admission and settlement take. A refusal settles the request, so prepare locks
+     * it for update. Upgrading a share lock could deadlock with another holder's share lock on the same request.
      */
     @Transactional
     public PrepareResult prepare(AttemptLease lease) {
         long account = lease.accountId();
         copies.holdForCapture();
-        if (!fence.holdForAccountWrite(account)) return new PrepareResult.Lost();
         owners.ofJob(account);
-        if (!names(lease)
-                || attempts.lockRequest(account, lease.requestId()).isEmpty()
+        if (holdWorkspace(lease) == null || !fence.holdForAccountWrite(account)) return new PrepareResult.Lost();
+        if (attempts.lockRequest(account, lease.requestId()).isEmpty()
                 || attempts.lockAttempt(account, lease.attemptId()).isEmpty()) return new PrepareResult.Lost();
         var held = attempts.held(account, lease.attemptId(), lease.leaseEpoch(), lease.leaseToken());
         // A request that settled or moved is ended by the claim and the control pass, which never wait.
@@ -291,19 +292,18 @@ public class MentorAttempts implements PersonalAttemptLeases {
      * writes nothing. The request kind rechecks the owner's authority and what the attempt read, then writes what the
      * outcome carries, in this transaction. Database only.
      *
-     * <p>Lock order: the copy fence shared, the account's write fence, the owner row, what the kind locks before the
-     * request ({@link MentorRequestKindRules#holdSources}), the request, the attempt, then what the kind takes. The
-     * lease is checked before the kind's guards, so a holder that lost it learns only that. An outcome of another kind
-     * than the request's is refused before the owner row.
+     * <p>Lock order: the copy fence shared, the workspace shared, the account's write fence, the owner row,
+     * what the kind locks before the request ({@link MentorRequestKindRules#holdSources}), the request, the attempt,
+     * then what the kind takes. The lease is checked before the kind's guards, so a holder that lost it learns only
+     * that. An outcome of another kind than the request's is refused before the owner row.
      */
     @Transactional
     public CommitResult commit(AttemptLease lease, Outcome outcome) {
         long account = lease.accountId();
         copies.holdForCapture();
-        if (!fence.holdForAccountWrite(account)) return new CommitResult.Lost();
         owners.ofJob(account);
-        var answers = attempts.answers(account, lease.attemptId()).orElse(null);
-        if (answers == null || !answers.getRequest().equals(lease.requestId())) return new CommitResult.Lost();
+        var answers = holdWorkspace(lease);
+        if (answers == null || !fence.holdForAccountWrite(account)) return new CommitResult.Lost();
         var kind = MentorRequest.Kind.valueOf(answers.getKind());
         boolean review = kind == MentorRequest.Kind.REVIEW;
         if ((outcome instanceof Outcome.Reviewed) != review && !(outcome instanceof Outcome.Failed))
@@ -376,11 +376,14 @@ public class MentorAttempts implements PersonalAttemptLeases {
         return attempts.answers(account, attempt).map(MentorAttemptRepository.Answers::getRequest);
     }
 
-    /** Whether the attempt that the lease holds belongs to the lease's request; a lease names it, the row decides. */
-    private boolean names(AttemptLease lease) {
-        return attempts.answers(lease.accountId(), lease.attemptId())
-                .filter(found -> found.getRequest().equals(lease.requestId()))
-                .isPresent();
+    /**
+     * A purge holds the request when its membership deletion updates the account. Wait for the workspace before
+     * either row. Only the stored request can name the workspace that the lease must share.
+     */
+    private MentorAttemptRepository.@Nullable Answers holdWorkspace(AttemptLease lease) {
+        var answers = attempts.answers(lease.accountId(), lease.attemptId()).orElse(null);
+        if (answers == null || !answers.getRequest().equals(lease.requestId())) return null;
+        return workspaces.holdActive(answers.getWorkspaceId()) ? answers : null;
     }
 
     /** A prepare refusal always fails the request, so {@code end} names its state and reason. */
@@ -533,12 +536,12 @@ public class MentorAttempts implements PersonalAttemptLeases {
     }
 
     /**
-     * The dispatch fence: whether the credential may still make a model call, in the caller's transaction. Before
-     * evidence is read and inside each grant, it first rechecks the request's stored authority, which holds the
-     * revocation writers' guards. It then holds the Slack store's row of the question, the source, the request and the
+     * The dispatch fence shares the workspace in the caller's transaction before it checks a review or a question.
+     * For a question it rechecks the stored authority, which holds the revocation writers' guards.
+     * It then holds the Slack store's row of the question, the source, the request and the
      * attempt, in that order, against a delete, an edit, a Stop, a reclaim and the commit. Every writer that revokes or
      * erases takes these in the same order: authority, then the provider store, then the mentor rows. Only a Slack
-     * attempt can pass, and it also needs a fresh observation of the asker, bound at this lease epoch. Database only. A
+     * question can pass, and it also needs a fresh observation of the asker, bound at this lease epoch. Database only. A
      * busy authority guard is no refusal: it fails the caller's transaction with a {@link CannotAcquireLockException},
      * and the caller checks again later. It reads the lease time only after it holds the attempt, so a lease that lapsed
      * while the lock waited is not current.
@@ -553,7 +556,7 @@ public class MentorAttempts implements PersonalAttemptLeases {
         long account = credential.accountId();
         owners.ofJob(account);
         var answers = attempts.answers(account, credential.attemptId());
-        if (answers.isEmpty()) return false;
+        if (answers.isEmpty() || !workspaces.holdActive(answers.get().getWorkspaceId())) return false;
         if (MentorRequest.Kind.valueOf(answers.get().getKind()) == MentorRequest.Kind.REVIEW) {
             return reviewCurrent(credential, answers.get());
         }
@@ -636,8 +639,8 @@ public class MentorAttempts implements PersonalAttemptLeases {
 
     /**
      * A review attempt has no provider question: it holds the request live at its version and the attempt, then
-     * rechecks the owner's authority over the review. The account's write fence comes first, as in every path that
-     * writes the account's rows. The authority check can wait for the membership row, so the lease time and the route
+     * rechecks the owner's authority over the review. The caller shares the workspace before this check takes the
+     * account's write fence. The authority check can wait for the membership row, so the lease time and the route
      * are read only after it.
      */
     private boolean reviewCurrent(AttemptCredential credential, MentorAttemptRepository.Answers answers) {

@@ -174,18 +174,6 @@
 		"removeWhen": "By 2026-12-27, LevelHeader.stories no longer uses StandingSummaryBox."
 	},
 	{
-		"id": "base>reviews:PracticeFeedbackCard.stories>CopyOnTheWork",
-		"owner": "base",
-		"reason": "Since the move: a story or test of the shared base uses CopyOnTheWork from reviews.",
-		"removeWhen": "By 2026-12-27, PracticeFeedbackCard.stories no longer uses CopyOnTheWork."
-	},
-	{
-		"id": "base>reviews:PracticeFeedbackCard.stories>copy-commands",
-		"owner": "base",
-		"reason": "Since the move: a story or test of the shared base uses copy-commands from reviews.",
-		"removeWhen": "By 2026-12-27, PracticeFeedbackCard.stories no longer uses copy-commands."
-	},
-	{
 		"id": "base>reviews:StatusBadge.stories>delivery-state-defs",
 		"owner": "base",
 		"reason": "Since the move: a story or test of the shared base uses delivery-state-defs from reviews.",
@@ -370,12 +358,6 @@
 		"owner": "reviews",
 		"reason": "A product module of reviews uses usage-utils from ai-models.",
 		"removeWhen": "formatTokens moves to the shared base."
-	},
-	{
-		"id": "reviews>practices:PracticeDetailLevel.stories>PracticeIntro",
-		"owner": "reviews",
-		"reason": "A story, test or fixture of reviews uses PracticeIntro from practices.",
-		"removeWhen": "PracticeDetailLevel.stories no longer renders or reads PracticeIntro."
 	},
 	{
 		"id": "reviews>practices:PracticeDetailLevel>PracticeGuideMarkdown",

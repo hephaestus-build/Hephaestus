@@ -207,7 +207,7 @@ describe("WorkspaceLlmModelFormDialog", () => {
 			"true",
 		);
 		expect(
-			screen.getByRole("button", { name: /^Model maker \(optional\)/u }).textContent,
+			screen.getByRole("combobox", { name: /^Model maker \(optional\)/u }).textContent,
 		).toContain("Qwen");
 		screen.getByText("Cloud");
 		expect(screen.queryByText(/stop serving/u)).toBeNull();
@@ -220,7 +220,7 @@ describe("WorkspaceLlmModelFormDialog", () => {
 				dataHandlingNote: "EU region",
 			}),
 		);
-		await userEvent.click(screen.getByRole("button", { name: /^Model maker \(optional\)/u }));
+		await userEvent.click(screen.getByRole("combobox", { name: /^Model maker \(optional\)/u }));
 		await userEvent.click(await screen.findByRole("option", { name: "Not listed or unknown" }));
 		await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
 		expect(onUpdate.mock.calls[1]?.[1]).toStrictEqual(

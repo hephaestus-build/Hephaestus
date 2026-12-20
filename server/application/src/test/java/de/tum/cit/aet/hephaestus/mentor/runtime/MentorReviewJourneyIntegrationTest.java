@@ -100,6 +100,7 @@ import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackMode;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.nio.charset.StandardCharsets;
@@ -247,6 +248,9 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
     private MentorTeamAttempts teamAttempts;
 
     @Autowired
+    private WorkspaceLocks workspaceLocks;
+
+    @Autowired
     private MentorAttemptRepository attemptRows;
 
     @Autowired
@@ -337,6 +341,7 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
         var store = new MentorAttempts(
                 attemptRows,
                 copies,
+                workspaceLocks,
                 fence,
                 owners,
                 mock(MentorAuthorization.class),

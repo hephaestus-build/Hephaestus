@@ -26,6 +26,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.CurrentDeveloperLookup;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackResolution;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.ReviewHistoryStartRows;
 import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
@@ -129,6 +130,23 @@ class CardOfReplacedFeedbackIntegrationTest extends AbstractCardCommandIntegrati
         assertThat(card.path("kind").asString()).isEqualTo("REPLACED");
         assertThat(card.path("copy").path("state").asString()).isEqualTo("WITHDRAWN");
         assertThat(allowed(card(first))).isEmpty();
+    }
+
+    /** The start limits what a review reads, not which card it replaces or which copy the person takes off the work. */
+    @Test
+    void shouldReplaceTheCardAndWithdrawTheCopyOfAReviewFromBeforeTheHistoryStart() {
+        provider.retraction = CopyUpdateKind.EDITED;
+        var first = posted();
+        withEvidence(first);
+        ReviewHistoryStartRows.set(jdbc, Instant.now());
+
+        var replacement = replaceAnswered(first, otherWork());
+
+        assertThat(feedback.findById(replacement).orElseThrow().getReplacesId()).isEqualTo(first);
+        assertThat(onThePage(first).path("kind").asString()).isEqualTo("REPLACED");
+        withdrawAndRestore(first);
+        withdrawFromThePage(first);
+        assertThat(onThePage(first).path("copy").path("state").asString()).isEqualTo("WITHDRAWN");
     }
 
     /** A replaced card takes the copy off the work and puts it back; it never posts words that never reached it. */

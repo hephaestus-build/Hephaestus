@@ -1,20 +1,14 @@
 import { expect, fn, userEvent, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import { composeGroupOverview } from "@/areas/reviews/practice-profile/compose-overview";
-import { PracticeGroupDetailLevel } from "@/areas/reviews/practice-profile/PracticeGroupDetailLevel";
 import { ACROSS_THE_WORKSPACE } from "@/areas/reviews/practices-across-the-workspace/across-workspace-copy";
 import { CAME_FROM_YOUR_PROFILE } from "@/areas/reviews/practices-across-the-workspace/WorkspaceComparisonTable";
 import { WorkspaceGroupLevel } from "@/areas/reviews/practices-across-the-workspace/WorkspaceGroupLevel";
 import { DetailDrawerStack } from "@/components/layout/detail-drawer/DetailDrawerStack";
 import { withPageBehind } from "@/stories/decorators";
 import { expectSettledVisible, settledDrawerPanel } from "@/stories/overlay";
-import { detailPractices } from "@/stories/practice-detail-story-mock-data";
-import {
-	OVERVIEW_FIXTURE,
-	packagingGroup,
-	packagingStanding,
-} from "@/stories/practice-profile-story-mock-data";
+import { ProfileGroupLevelExample } from "@/stories/practice-profile-levels";
+import { packagingGroup } from "@/stories/practice-profile-story-mock-data";
 import { PACKAGING_GROUP } from "@/stories/practices-across-the-workspace-story-data";
 
 import { FOCUS_FOOTER_COPY, focusSwitchName, PracticeFocusFooter } from "./PracticeFocusFooter";
@@ -47,20 +41,7 @@ const meta = preview.meta({
 			onClose={noop}
 			footer={() => <PracticeFocusFooter {...args} />}
 		>
-			{(_entry, level) => (
-				<PracticeGroupDetailLevel
-					pending={false}
-					nested={level.nested}
-					path={{ behind: [{ label: "Practice profile", depth: 0 }], onClose: noop }}
-					group={packagingGroup}
-					standing={packagingStanding}
-					practices={detailPractices}
-					{...composeGroupOverview(OVERVIEW_FIXTURE, packagingGroup.slug)}
-					onOpenPractice={noop}
-					loading={false}
-					onRetry={noop}
-				/>
-			)}
+			{(_entry, level) => <ProfileGroupLevelExample nested={level.nested} />}
 		</DetailDrawerStack>
 	),
 	tags: ["autodocs"],

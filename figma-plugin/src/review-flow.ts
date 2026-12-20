@@ -7,6 +7,7 @@ import type {
 } from "./api/types.gen.ts";
 import type { SelectionDocument } from "./capture.ts";
 import type { Answer, HostSession, Problem } from "./host-session.ts";
+import { isolated } from "./isolated.ts";
 
 export const NEW_WORK = "new";
 const BOARD_KIND = "team.board";
@@ -248,7 +249,8 @@ function resultLines(
 	return lines;
 }
 
-const titleOf = (item: HostTeamItem | undefined) => item?.title ?? "Untitled work";
+const titleOf = (item: HostTeamItem | undefined) =>
+	item?.title === undefined ? "Untitled work" : isolated(item.title);
 
 const timeText = (time: string) =>
 	new Date(time).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
@@ -315,7 +317,7 @@ export function createReviewFlow({
 		const shown = open?.review;
 		let destination = "Choose a team to send this preview to.";
 		if (team !== undefined) {
-			destination = `Get feedback sends this preview to ${team.teamName}. Only current members of the team can see it.`;
+			destination = `Get feedback sends this preview to ${isolated(team.teamName)}. Only current members of the team can see it.`;
 			if (!targetKnown) {
 				destination += " Choose where the work goes first.";
 			}
@@ -326,7 +328,7 @@ export function createReviewFlow({
 				...(team === undefined ? [{ value: "", label: "Choose a team" }] : []),
 				...(teams ?? []).map((entry) => ({
 					value: teamValue(entry),
-					label: `${entry.teamName} (${entry.workspaceName})`,
+					label: `${isolated(entry.teamName)} (${isolated(entry.workspaceName)})`,
 				})),
 			],
 			team: team === undefined ? "" : teamValue(team),
@@ -384,7 +386,7 @@ export function createReviewFlow({
 	/** Says that the team is gone and reads the member's teams again. The member chooses the next team. */
 	function teamGone(name: string, stored = "") {
 		if (gone === "") {
-			gone = `${stored}Hephaestus no longer lists ${name} for you.`;
+			gone = `${stored}Hephaestus no longer lists ${isolated(name)} for you.`;
 			reloadTeams();
 		}
 		retry = undefined;
@@ -759,7 +761,8 @@ export function createReviewFlow({
 				emit();
 			} else {
 				// The member chooses the next team. Never moves their work to the one that is left.
-				const text = gone === "" ? `Hephaestus no longer lists ${team.teamName} for you.` : gone;
+				const text =
+					gone === "" ? `Hephaestus no longer lists ${isolated(team.teamName)} for you.` : gone;
 				endScope();
 				team = undefined;
 				message = text;

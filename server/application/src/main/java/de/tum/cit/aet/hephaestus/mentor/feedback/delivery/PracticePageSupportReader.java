@@ -6,12 +6,14 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.PracticeRepository;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewContextResults;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Optional;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
@@ -25,6 +27,7 @@ public class PracticePageSupportReader {
     private final PreviousPracticePageFeedback previous;
     private final PracticeRepository practices;
     private final FeedbackQueryRepository queries;
+    private final ReviewContextResults context;
 
     public record Selection(Optional<PreviousPracticePageFeedback.Previous> previous, List<Result> evidence) {
         public Selection {
@@ -34,13 +37,18 @@ public class PracticePageSupportReader {
 
     @Transactional(readOnly = true)
     public Selection select(
-            long workspaceId, long developerId, long practiceId, Instant now, @Nullable Instant answerAsOf) {
+            long workspaceId,
+            long developerId,
+            long practiceId,
+            UUID reviewId,
+            Instant now,
+            @Nullable Instant answerAsOf) {
         var practice = practices.findByIdAndWorkspaceId(practiceId, workspaceId).orElseThrow();
         var prior = previous.find(workspaceId, developerId, practice.getSlug(), now, answerAsOf);
         var window = now.minus(LOOKBACK);
         var since = prior.map(card -> card.nextEvidenceSince(window)).orElse(window);
-        return new Selection(
-                prior, queries.findPageSupport(workspaceId, developerId, practiceId, since, ResultMarkKind.INCORRECT));
+        var found = queries.findPageSupport(workspaceId, developerId, practiceId, since, ResultMarkKind.INCORRECT);
+        return new Selection(prior, context.readAsContext(workspaceId, reviewId, found));
     }
 
     @Transactional(readOnly = true)

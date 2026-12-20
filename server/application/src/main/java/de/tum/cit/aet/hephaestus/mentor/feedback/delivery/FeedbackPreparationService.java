@@ -140,7 +140,7 @@ public class FeedbackPreparationService {
             } else {
                 var now = clock.instant();
                 var selection = pageSupport.select(
-                        draft.workspaceId(), draft.developerId(), primary.getPracticeId(), now, null);
+                        draft.workspaceId(), draft.developerId(), primary.getPracticeId(), draft.reviewId(), now, null);
                 var selectedIds =
                         selection.evidence().stream().map(Result::getId).toList();
                 if (support.stream()

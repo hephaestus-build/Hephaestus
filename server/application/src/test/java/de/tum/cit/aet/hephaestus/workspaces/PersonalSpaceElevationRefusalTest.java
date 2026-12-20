@@ -278,6 +278,9 @@ class PersonalSpaceElevationRefusalTest extends AbstractWorkspaceIntegrationTest
         result.getResponseHeaders().forEach(headers::put);
         headers.remove(HttpHeaders.DATE);
         headers.remove(RequestReference.HEADER);
+        // Tomcat closes a connection after server.tomcat.max-keep-alive-requests requests and puts "Connection: close"
+        // on the last answer. Which answer that is depends on the requests of the tests that ran before.
+        headers.remove(HttpHeaders.CONNECTION);
         var body = new TreeMap<>(Objects.requireNonNull(result.getResponseBody()));
         body.remove(RequestReference.PROPERTY);
         return new Answer(result.getStatus().value(), headers, body);

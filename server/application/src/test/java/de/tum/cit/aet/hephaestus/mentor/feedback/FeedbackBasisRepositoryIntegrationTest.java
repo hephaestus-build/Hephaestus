@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
+import de.tum.cit.aet.hephaestus.testconfig.ReviewHistoryStartRows;
 import de.tum.cit.aet.hephaestus.work.spi.DeliveredIssueCommentLookup.DeliveredComment;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -91,13 +92,50 @@ class FeedbackBasisRepositoryIntegrationTest extends AbstractFeedbackIntegration
                 .practiceVersionId(expected.getPracticeVersionId())
                 .build();
         currentResultOnNewWork(samePracticeMet, AT.plusSeconds(101), 101);
-        assertThat(support.select(workspace.getId(), developerId, expected.getPracticeId(), AT.plusSeconds(102), null)
+        assertThat(support.select(
+                                workspace.getId(),
+                                developerId,
+                                expected.getPracticeId(),
+                                reviewId,
+                                AT.plusSeconds(102),
+                                null)
                         .evidence())
                 .extracting(Result::getId)
                 .containsExactly(expected.getId());
         assertThatThrownBy(() -> support.select(
-                        workspace.getId() + 1, developerId, expected.getPracticeId(), AT.plusSeconds(102), null))
+                        workspace.getId() + 1,
+                        developerId,
+                        expected.getPracticeId(),
+                        reviewId,
+                        AT.plusSeconds(102),
+                        null))
                 .isInstanceOf(NoSuchElementException.class);
+    }
+
+    /** A card of a later review rests on no result from before the start; a review that crosses it keeps its own. */
+    @Test
+    void shouldSupportACardWithNoResultOfAnotherReviewFromBeforeTheHistoryStart() {
+        var earlier = negativeResult();
+        long practice = earlier.getPracticeId();
+        var later = AT.plusSeconds(1);
+        ReviewHistoryStartRows.set(jdbc, AT);
+        assertThat(support.select(workspace.getId(), developerId, practice, UUID.randomUUID(), later, null)
+                        .evidence())
+                .as("a review created at the start")
+                .extracting(Result::getId)
+                .containsExactly(earlier.getId());
+
+        ReviewHistoryStartRows.set(jdbc, later);
+
+        assertThat(support.select(workspace.getId(), developerId, practice, UUID.randomUUID(), later, null)
+                        .evidence())
+                .as("for a later review")
+                .isEmpty();
+        assertThat(support.select(workspace.getId(), developerId, practice, reviewId, later, null)
+                        .evidence())
+                .as("for the review itself")
+                .extracting(Result::getId)
+                .containsExactly(earlier.getId());
     }
 
     @Test
@@ -107,6 +145,7 @@ class FeedbackBasisRepositoryIntegrationTest extends AbstractFeedbackIntegration
                                 workspace.getId(),
                                 developerId,
                                 expected.getPracticeId(),
+                                reviewId,
                                 AT.plus(Duration.ofDays(90)),
                                 null)
                         .evidence())
@@ -115,6 +154,7 @@ class FeedbackBasisRepositoryIntegrationTest extends AbstractFeedbackIntegration
                                 workspace.getId(),
                                 developerId,
                                 expected.getPracticeId(),
+                                reviewId,
                                 AT.plus(Duration.ofDays(1)),
                                 null)
                         .evidence())

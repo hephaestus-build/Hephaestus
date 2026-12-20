@@ -75,7 +75,7 @@ export const Default = meta.story({
 			.map((heading) => heading.textContent);
 		await expect(headings).toStrictEqual(["Activity by person", "Automation"]);
 		await expect(canvas.getByText(/^History since .* for 2 of 2 repositories\.$/u)).toBeVisible();
-		await userEvent.click(canvas.getByRole("button", { name: "Team: Everyone" }));
+		await userEvent.click(canvas.getByRole("combobox", { name: "Team" }));
 		const options = within(await settledPopup()).getAllByRole("option");
 		await expect(options.map((option) => option.textContent)).toStrictEqual([
 			"Everyone",
@@ -162,14 +162,16 @@ export const NoCompleteHistory = meta.story({
 export const NoTeams = meta.story({
 	args: { facets: { teams: [], repositories: REPOSITORIES } },
 	play: async ({ canvas }) => {
-		await expect(canvas.queryByRole("button", { name: /^Team/u })).not.toBeInTheDocument();
+		await expect(canvas.queryByRole("combobox", { name: "Team" })).not.toBeInTheDocument();
 	},
 });
 
 export const OneTeam = meta.story({
 	args: { team: "payments" },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("button", { name: "Team: Platform / Payments" })).toBeVisible();
+		await expect(canvas.getByRole("combobox", { name: "Team" })).toHaveTextContent(
+			"Platform / Payments",
+		);
 	},
 });
 
@@ -178,7 +180,7 @@ export const Empty = meta.story({
 	args: { people: readyPeople(peopleOf([])) },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("No activity in this range")).toBeVisible();
-		await expect(canvas.getByRole("button", { name: "Team: Everyone" })).toBeVisible();
+		await expect(canvas.getByRole("combobox", { name: "Team" })).toHaveTextContent("Everyone");
 	},
 });
 
@@ -239,7 +241,7 @@ export const Failed = meta.story({
 		await userEvent.click(within(alert).getByRole("button", { name: "Retry" }));
 		await expect(retry).toHaveBeenCalledOnce();
 		// The team still says what the page asked for, so the reader can pick another.
-		await expect(canvas.getByRole("button", { name: "Team: gone" })).toBeVisible();
+		await expect(canvas.getByRole("combobox", { name: "Team" })).toHaveTextContent("gone");
 	},
 });
 
@@ -291,7 +293,7 @@ export const TimelineFiltersFailed = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("alert")).toHaveTextContent("We could not load activity filters");
 		await expect(canvas.getByRole("button", { name: /^Retry$/u })).toBeEnabled();
-		await expect(canvas.getByRole("button", { name: "Team: payments" })).toBeVisible();
+		await expect(canvas.getByRole("combobox", { name: "Team" })).toHaveTextContent("payments");
 		await expect(canvas.getByRole("button", { name: "Copy as Markdown" })).toBeVisible();
 	},
 });

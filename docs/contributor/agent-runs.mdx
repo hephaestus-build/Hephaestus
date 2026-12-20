@@ -562,7 +562,37 @@ This section gives the mechanism for runs.
 - The model proxy checks again with the boundary `MODEL_DISPATCH` just before each request leaves for the provider, after every wait for capacity or budget (`ProxyRoutingService.dispatchRefusal`).
   A refused call answers `409` with the refusal `AUTHORITY_CHANGED` and the text of an ended attempt, so each runner stops as it does for a lost lease.
   A capability probe and a report draft carry no workspace authority, and skip the check.
+- `AgentRunAuthority` skips only a report draft. Every other run without a workspace carries an account stamp.
+  For an account stamp, the run's handler names the account (`AgentRunHandler.account`).
+  The recheck then reads the account's current `authority_generation` without a lock (`AccountGenerations.active`).
+  A different generation, or an account that is not active, refuses with `ACCOUNT_AUTHORITY_NARROWED`.
 - `authority_refused_total` counts each refusal by boundary and reason.
+
+## Runs that the server holds
+
+The `holder` column names who drives a run: a sandbox (`SANDBOX`) or the server (`SERVER`).
+The server holds only answers and feedback (`ANSWER`, `FEEDBACK`).
+
+- The owner calls `AgentRuns.enqueueServer` with a `RunScope`.
+  A workspace run stamps the workspace generation.
+  An account run is an answer without a workspace. It stamps the account generation that the owner read at admission.
+  Every server run has a deadline.
+- The owner calls `AgentRuns.claimServer` for one run that it chose.
+  The claim leases that run only if no other run of its subject is leased.
+  It raises the epoch, as every claim does.
+  Before the claim locks the run, it compares the run's stamp with the current generation, without a lock.
+  The claim does not lease a run with a stale stamp. The run stays queued for its owner.
+- A lease or a renewal of a server run never passes its deadline. A requeue keeps the deadline.
+- Sandbox claims, wakeups and dispatch never offer a server run.
+- The owner lock comes before the run lock.
+  Before `end`, `cancel` or `endBy` writes a server run, the kind's handler must confirm that this transaction holds the owner lock (`AgentRunHandler.requireLocked`).
+  The reaper and `AgentRunAuthority.require` call `AgentRunHandler.lock` first.
+- `cancelAll` and the workspace deletion know only run ids, not owner locks, so they skip server runs.
+  The owner removes its server runs before the workspace purge deletes the workspace.
+- Two database triggers tie a Mentor attempt and its model calls to one server run.
+  An attempt links only a server answer or feedback run of its own workspace.
+  A Mentor call names the run that its attempt links.
+  An open Mentor call needs its run leased at the call's epoch, before the lease and the deadline end.
 
 ## Reaper
 

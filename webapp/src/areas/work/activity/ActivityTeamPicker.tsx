@@ -1,17 +1,8 @@
 import { ChevronsUpDownIcon, UsersIcon } from "lucide-react";
 
 import type { ActivityTeam } from "@/api/types.gen";
-import {
-	Combobox,
-	ComboboxContent,
-	ComboboxEmpty,
-	ComboboxIcon,
-	ComboboxItem,
-	ComboboxItemIndicator,
-	ComboboxList,
-	ComboboxSearchInput,
-	ComboboxTrigger,
-} from "@/components/ui/combobox";
+import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/ui/select";
+import { SelectEmpty, SelectInput, SelectList } from "@/components/ui/select-search";
 import { hasText } from "@/lib/text";
 
 import { type TeamOption, teamPaths } from "./team-paths";
@@ -41,40 +32,38 @@ export function ActivityTeamPicker({ teams, value, onChange }: ActivityTeamPicke
 		label: value ?? EVERYONE.label,
 	};
 	return (
-		<Combobox
-			items={options}
-			value={selected}
-			isItemEqualToValue={(option: TeamOption, current: TeamOption) => option.key === current.key}
-			onValueChange={(next: TeamOption | null) => {
-				const key = next?.key;
-				onChange(hasText(key) ? key : undefined);
-			}}
-			itemToStringLabel={(option: TeamOption) => option.label}
+		<Select
+			items={options.map((option) => ({ value: option.key, label: option.label }))}
+			value={selected.key}
+			onValueChange={(key) => onChange(hasText(key) ? key : undefined)}
 		>
-			<ComboboxTrigger
-				type="button"
+			<SelectTrigger
 				size="sm"
-				aria-label={`Team: ${selected.label}`}
+				aria-label="Team"
+				icon={
+					<ChevronsUpDownIcon aria-hidden className="size-4 text-muted-foreground opacity-50" />
+				}
 				className="w-full justify-between font-normal sm:w-56"
 			>
 				<UsersIcon aria-hidden className="text-muted-foreground" />
 				<span className="min-w-0 flex-1 truncate text-left">{selected.label}</span>
-				<ComboboxIcon>
-					<ChevronsUpDownIcon className="size-4 opacity-50" aria-hidden />
-				</ComboboxIcon>
-			</ComboboxTrigger>
-			<ComboboxContent align="start" className="min-w-64" aria-label="Team">
-				<ComboboxSearchInput placeholder="Search teams…" aria-label="Search teams" />
-				<ComboboxEmpty>{teams === undefined ? "No teams loaded" : "No team matches"}</ComboboxEmpty>
-				<ComboboxList aria-label="Teams">
-					{(option: TeamOption) => (
-						<ComboboxItem key={option.key} value={option}>
-							<ComboboxItemIndicator />
+			</SelectTrigger>
+			<SelectContent
+				align="start"
+				alignItemWithTrigger={false}
+				className="min-w-64"
+				aria-label="Team"
+			>
+				<SelectInput placeholder="Search teams…" aria-label="Search teams" />
+				<SelectEmpty>{teams === undefined ? "No teams loaded" : "No team matches"}</SelectEmpty>
+				<SelectList aria-label="Teams">
+					{options.map((option) => (
+						<SelectItem key={option.key} value={option.key}>
 							<span className="min-w-0 truncate">{option.label}</span>
-						</ComboboxItem>
-					)}
-				</ComboboxList>
-			</ComboboxContent>
-		</Combobox>
+						</SelectItem>
+					))}
+				</SelectList>
+			</SelectContent>
+		</Select>
 	);
 }
