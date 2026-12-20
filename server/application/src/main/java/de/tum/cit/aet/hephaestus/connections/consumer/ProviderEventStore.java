@@ -74,7 +74,20 @@ public class ProviderEventStore {
      * {@code failures} counts only the failed attempts that spend the poison budget.
      */
     public record Claimed(
-            long id, @Nullable Long workspaceId, ProviderEvent event, int attempt, int failures, int leaseEpoch) {}
+            long id,
+            @Nullable Long workspaceId,
+            ProviderEvent event,
+            int attempt,
+            int failures,
+            int leaseEpoch,
+            @Nullable Instant transientSince) {}
+
+    /** Why a leased event goes back to the inbox; it decides the failure budget and the transient window. */
+    public enum RetryKind {
+        TRANSIENT,
+        UNKNOWN,
+        BUSY
+    }
 
     /** A failed event, as the dead-letter API shows it. */
     public record DeadLetter(
@@ -135,7 +148,8 @@ public class ProviderEventStore {
                                 row.getReceivedAt()),
                         row.getAttempt(),
                         row.getFailures(),
-                        row.getLeaseEpoch()));
+                        row.getLeaseEpoch(),
+                        row.getTransientSince()));
     }
 
     /** Ends a leased event; false when its lease was taken back meanwhile. */
@@ -148,8 +162,14 @@ public class ProviderEventStore {
     /** Returns a leased event to its scope's head, due after {@code delay}. */
     @Transactional
     @WorkspaceAgnostic("The event id and its lease epoch identify the claimed row")
-    public boolean retry(long id, int leaseEpoch, Duration delay, boolean counted) {
-        return events.retry(id, leaseEpoch, delay.toMillis() / 1000.0, counted) == 1;
+    public boolean retry(long id, int leaseEpoch, Duration delay, RetryKind kind) {
+        return events.retry(
+                        id,
+                        leaseEpoch,
+                        delay.toMillis() / 1000.0,
+                        kind == RetryKind.UNKNOWN,
+                        kind == RetryKind.TRANSIENT)
+                == 1;
     }
 
     /** Ends a leased event as a dead letter. It keeps its payload, so a replay needs nothing else. */

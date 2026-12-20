@@ -375,7 +375,7 @@ class ProviderEventContentionIntegrationTest extends BaseIntegrationTest {
                 dispatcher,
                 List.of(),
                 inbox,
-                new IntegrationPoisonHandler(properties, registry, store),
+                new IntegrationPoisonHandler(properties, registry, store, clock),
                 traceContext,
                 new IntegrationMessageMeters(registry, clock),
                 mock(ConnectionActivityRecorder.class),

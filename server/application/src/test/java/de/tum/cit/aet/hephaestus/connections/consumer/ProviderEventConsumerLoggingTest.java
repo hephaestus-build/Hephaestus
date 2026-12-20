@@ -70,7 +70,7 @@ class ProviderEventConsumerLoggingTest extends BaseUnitTest {
         when(dispatcher.dispatch(subject)).thenReturn(Optional.of(handler));
         doThrow(failure).when(handler).onMessage(any(ProviderEvent.class));
         var claimed = new ProviderEventStore.Claimed(
-                1234L, 41L, new ProviderEvent(subject, Map.of(), new byte[0], Instant.EPOCH), attempt, 0, 7);
+                1234L, 41L, new ProviderEvent(subject, Map.of(), new byte[0], Instant.EPOCH), attempt, 0, 7, null);
         var consumer = new ProviderEventConsumer(
                 store,
                 dispatcher,
@@ -133,19 +133,21 @@ class ProviderEventConsumerLoggingTest extends BaseUnitTest {
                 new ProviderEvent("github.private.repository.message", Map.of(), new byte[0], Instant.EPOCH),
                 100,
                 99,
-                7);
+                7,
+                null);
         when(store.dead(claimed.id(), claimed.leaseEpoch(), SQLException.class.getName()))
                 .thenReturn(true);
         var registry = new SimpleMeterRegistry();
         try (var logs = new LogCapture(IntegrationPoisonHandler.class)) {
-            var handler =
-                    new IntegrationPoisonHandler(ProviderEventConsumerPropertiesFixture.defaults(), registry, store);
+            var handler = new IntegrationPoisonHandler(
+                    ProviderEventConsumerPropertiesFixture.defaults(), registry, store, Clock.systemUTC());
             handler.handleFailure(claimed, new SQLException(CANARY, "23505"));
             var records = logs.events("integration.message.captured");
             assertThat(records).hasSize(1);
             assertThat(records.getFirst())
                     .containsEntry("integration.event.id", "2345")
                     .containsEntry("integration.operation", "capture-for-replay")
+                    .containsEntry("integration.dead_reason", "unknown-budget")
                     .containsEntry("db.response.status_code", "23505");
             assertThat(records.toString())
                     .doesNotContain(CANARY, claimed.event().subject());

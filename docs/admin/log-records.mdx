@@ -93,7 +93,14 @@ Expected inbox write-fence contention uses `integration.message.retry` at `DEBUG
 
 A failed delivery is a retry, so `integration.message.failed` is a `WARN` with its delivery count.
 The verdict is the one `ERROR`: `integration.message.captured`, when the event becomes a dead letter.
-A transient outage, such as a database that is down, retries the event without a limit and stays at `WARN`.
+A transient outage, such as a provider that is down, retries the event at `WARN` for up to 6 hours from its first transient failure (`hephaestus.integration.consumer.poison.transient-window`).
+The next transient failure after that window is the `ERROR` `integration.message.captured`.
+`integration.dead_reason` on that record says why the event became a dead letter:
+
+- `parse`: the payload does not parse.
+- `unknown-budget`: an unknown failure used its 10 attempts.
+- `transient-window`: a transient failure came after the window.
+
 `integration.message.timed_out` is a `WARN` when the handler stopped and its event returns to the inbox, and an `ERROR` when the handler did not stop.
 
 A failed run of a scheduled job logs `scheduled.job.failed`.

@@ -553,7 +553,7 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
                 dispatcher,
                 List.of(),
                 inbox,
-                new IntegrationPoisonHandler(properties, registry, store),
+                new IntegrationPoisonHandler(properties, registry, store, clock),
                 traceContext,
                 new IntegrationMessageMeters(registry, clock),
                 activity,
@@ -575,7 +575,7 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
                 "UPDATE provider_event SET state='LEASED',lease_epoch=1,leased_until=clock_timestamp()+interval '5 minutes' WHERE id=?",
                 id);
         return new ProviderEventStore.Claimed(
-                id, workspace.getId(), new ProviderEvent(subject, headers, payload, Instant.now()), 1, 0, 1);
+                id, workspace.getId(), new ProviderEvent(subject, headers, payload, Instant.now()), 1, 0, 1, null);
     }
 
     private boolean exists(long id) {

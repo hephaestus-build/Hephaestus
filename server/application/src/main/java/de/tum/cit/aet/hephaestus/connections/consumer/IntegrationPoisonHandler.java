@@ -4,9 +4,11 @@ import de.tum.cit.aet.hephaestus.connections.handler.PayloadParsingException;
 import de.tum.cit.aet.hephaestus.platform.errors.TransientFailures;
 import de.tum.cit.aet.hephaestus.platform.metrics.IntegrationCoreMetrics;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.time.ControlledClock;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.sql.SQLException;
+import java.time.Clock;
 import java.time.Duration;
 import java.util.Arrays;
 import java.util.HashSet;
@@ -26,7 +28,7 @@ import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.stereotype.Component;
 
 /**
- * Decides what a failed event does next. A proven operational failure retries with backoff until it recovers; a
+ * Decides what a failed event does next. A proven operational failure retries with backoff within a time limit; a
  * payload that does not parse, or an unknown failure that used its attempts, becomes a dead letter that keeps its
  * payload for a replay. The event stays at the head of its scope while it waits, so its scope keeps its order.
  */
@@ -47,27 +49,43 @@ public class IntegrationPoisonHandler {
     private final ProviderEventConsumerProperties properties;
     private final MeterRegistry meterRegistry;
     private final ProviderEventStore store;
+    private final Clock clock;
     private final Map<String, Counter> retryCounters = new ConcurrentHashMap<>();
     private final Map<String, Counter> poisonCounters = new ConcurrentHashMap<>();
 
     public IntegrationPoisonHandler(
-            ProviderEventConsumerProperties properties, MeterRegistry meterRegistry, ProviderEventStore store) {
+            ProviderEventConsumerProperties properties,
+            MeterRegistry meterRegistry,
+            ProviderEventStore store,
+            Clock clock) {
         this.properties = properties;
         this.meterRegistry = meterRegistry;
         this.store = store;
+        // The window starts at a database timestamp, so an evaluation's scenario time must not end it.
+        this.clock = ControlledClock.operationalClock(clock);
     }
 
     /** Records the outcome of a failed attempt; a lease that was taken back meanwhile records nothing. */
     public void handleFailure(ProviderEventStore.Claimed claimed, Throwable failure) {
         String subject = claimed.event().subject();
         FailureKind kind = classify(failure);
-        if (kind == FailureKind.PERMANENT
-                || (kind == FailureKind.UNKNOWN && properties.poison().isLastCountedAttempt(claimed.failures()))) {
+        var since = claimed.transientSince();
+        var budget = properties.poison();
+        String reason = switch (kind) {
+            case PERMANENT -> "parse";
+            case UNKNOWN -> budget.isLastCountedAttempt(claimed.failures()) ? "unknown-budget" : null;
+            case TRANSIENT ->
+                since != null && !clock.instant().isBefore(since.plus(budget.transientWindow()))
+                        ? "transient-window"
+                        : null;
+        };
+        if (reason != null) {
             Throwable diagnostic = diagnosticCause(failure);
             if (store.dead(
                     claimed.id(), claimed.leaseEpoch(), diagnostic.getClass().getName())) {
                 var captured = log.atError()
                         .addKeyValue("event.name", "integration.message.captured")
+                        .addKeyValue("integration.dead_reason", reason)
                         .addKeyValue("integration.operation", "capture-for-replay")
                         .addKeyValue("integration.event.id", claimed.id())
                         .addKeyValue("integration.route", ConsumerSubjectMath.routeLabel(subject))
@@ -83,20 +101,24 @@ public class IntegrationPoisonHandler {
             }
             return;
         }
-        retry(claimed, kind == FailureKind.UNKNOWN);
+        retry(
+                claimed,
+                kind == FailureKind.UNKNOWN
+                        ? ProviderEventStore.RetryKind.UNKNOWN
+                        : ProviderEventStore.RetryKind.TRANSIENT);
     }
 
     /**
-     * Returns the event to its scope's head after a backoff that grows with its attempts. An operational failure
-     * does not spend the poison budget: it retries without a limit.
+     * Returns the event to its scope's head after a backoff that grows with its attempts. A transient failure starts
+     * its window, an unknown failure spends the budget and clears the window, and contention changes neither.
      */
-    public void retry(ProviderEventStore.Claimed claimed, boolean counted) {
+    public void retry(ProviderEventStore.Claimed claimed, ProviderEventStore.RetryKind kind) {
         // The attempt is 1-based, so the first retry waits the base delay.
         long delayMs = exponentialBackoffMillis(
                 claimed.attempt() - 1,
                 properties.poison().baseDelay().toMillis(),
                 properties.poison().maxDelay().toMillis());
-        if (store.retry(claimed.id(), claimed.leaseEpoch(), Duration.ofMillis(delayMs), counted)) {
+        if (store.retry(claimed.id(), claimed.leaseEpoch(), Duration.ofMillis(delayMs), kind)) {
             retryCounter(claimed.event().subject()).increment();
         }
     }

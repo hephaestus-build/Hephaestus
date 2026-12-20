@@ -106,7 +106,8 @@ public class GitLabUserService {
                             != GitLabGraphQlResponseHandler.HandleResult.Action.CONTINUE
                     || !Objects.requireNonNull(response).getErrors().isEmpty()
                     || response.field("users.nodes").getValue() == null) {
-                GitLabSyncException failure = new GitLabSyncException("GitLab did not report the requested users");
+                GitLabSyncException failure =
+                        GitLabSyncException.unanswered("GitLab did not report the requested users", response);
                 clients.recordFailure(failure);
                 throw failure;
             }

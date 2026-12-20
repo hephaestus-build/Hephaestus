@@ -5,14 +5,17 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.connections.consumer.ProviderEventStore.Arrival;
 import de.tum.cit.aet.hephaestus.connections.consumer.ProviderEventStore.Claimed;
+import de.tum.cit.aet.hephaestus.connections.handler.PayloadParsingException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.RunningMigration;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabGraphQlFailures;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -22,8 +25,12 @@ import java.util.concurrent.TimeUnit;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpHeaders;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.web.reactive.function.client.WebClientResponseException;
 
 class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
 
@@ -51,6 +58,97 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
                 delivery,
                 Map.of("X-GitHub-Event", "issues"),
                 ("{\"delivery\":\"" + delivery + "\"}").getBytes(StandardCharsets.UTF_8));
+    }
+
+    @Autowired
+    private IntegrationPoisonHandler poison;
+
+    private Claimed nextAttempt(long id) {
+        assertThat(jdbc.update(
+                        "UPDATE provider_event SET available_at = clock_timestamp() WHERE id = ? AND state = 'QUEUED'",
+                        id))
+                .isOne();
+        Claimed next = store.claim(LEASE).orElseThrow();
+        assertThat(next.id()).isEqualTo(id);
+        return next;
+    }
+
+    private static Throwable badGateway() {
+        return WebClientResponseException.create(
+                502, "Bad Gateway", HttpHeaders.EMPTY, new byte[0], StandardCharsets.UTF_8);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void keepsRetryingUntilTheFirstTransientFailureIsSixHoursOld(boolean gitLab) {
+        Throwable failure = gitLab ? GitLabGraphQlFailures.exhaustedBadGateway() : badGateway();
+        if (gitLab) assertThat(failure).hasCauseInstanceOf(RuntimeException.class);
+        store.store(List.of(arrival("github.?.?.installation", "outage")));
+        jdbc.update(
+                "UPDATE provider_event SET received_at = clock_timestamp() - interval '1 day' WHERE delivery_key = 'outage'");
+        Claimed first = store.claim(LEASE).orElseThrow();
+        long id = first.id();
+        poison.handleFailure(first, failure);
+        Claimed second = nextAttempt(id);
+        assertThat(second.transientSince()).isNotNull();
+        poison.handleFailure(second, failure);
+        Claimed third = nextAttempt(id);
+        assertThat(third.transientSince()).isEqualTo(second.transientSince());
+        assertThat(third.failures()).isZero();
+        poison.handleFailure(third, failure);
+        jdbc.update(
+                "UPDATE provider_event SET transient_since = clock_timestamp() - interval '6 hours 1 minute' WHERE id = ?",
+                id);
+        poison.handleFailure(nextAttempt(id), failure);
+        assertThat(jdbc.queryForObject(
+                        "SELECT error_class FROM provider_event WHERE id = ? AND state = 'DEAD'", String.class, id))
+                .isEqualTo((gitLab ? Objects.requireNonNull(failure.getCause()) : failure)
+                        .getClass()
+                        .getName());
+        assertThat(store.replay(null, id, 42L)).isPresent();
+        Claimed replay = store.claim(LEASE).orElseThrow();
+        assertThat(replay.transientSince()).isNull();
+        assertThat(replay.event().payload()).containsExactly(first.event().payload());
+    }
+
+    @Test
+    void unknownFailureStillEndsAtTheAttemptLimit() {
+        store.store(List.of(arrival("github.?.?.installation", "unknown")));
+        Claimed claimed = store.claim(LEASE).orElseThrow();
+        long id = claimed.id();
+        for (int attempt = 1; attempt < 10; attempt++) {
+            poison.handleFailure(claimed, new IllegalStateException());
+            claimed = nextAttempt(id);
+            assertThat(claimed.failures()).isEqualTo(attempt);
+        }
+        poison.handleFailure(claimed, new IllegalStateException());
+        assertThat(jdbc.queryForObject(
+                        "SELECT error_class FROM provider_event WHERE id = ? AND state = 'DEAD'", String.class, id))
+                .isEqualTo(IllegalStateException.class.getName());
+    }
+
+    @Test
+    void contentionPreservesTheWindowAndUnknownFailureResetsIt() {
+        store.store(List.of(arrival("github.?.?.installation", "busy")));
+        Claimed first = store.claim(LEASE).orElseThrow();
+        long id = first.id();
+        poison.retry(first, ProviderEventStore.RetryKind.BUSY);
+        Claimed second = nextAttempt(id);
+        assertThat(second.transientSince()).isNull();
+        poison.handleFailure(second, badGateway());
+        Claimed third = nextAttempt(id);
+        assertThat(third.transientSince()).isNotNull();
+        poison.retry(third, ProviderEventStore.RetryKind.BUSY);
+        Claimed fourth = nextAttempt(id);
+        assertThat(fourth.transientSince()).isEqualTo(third.transientSince());
+        poison.handleFailure(fourth, new IllegalStateException());
+        Claimed fifth = nextAttempt(id);
+        assertThat(fifth.transientSince()).isNull();
+        assertThat(fifth.failures()).isOne();
+        poison.handleFailure(fifth, new PayloadParsingException("invalid"));
+        assertThat(jdbc.queryForObject(
+                        "SELECT error_class FROM provider_event WHERE id = ? AND state = 'DEAD'", String.class, id))
+                .isEqualTo(PayloadParsingException.class.getName());
     }
 
     @Test
@@ -209,7 +307,8 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
                 arrival("github.?.?.installation", "r-1"), arrival("github.?.?.installation_repositories", "r-2")));
 
         Claimed failed = store.claim(LEASE).orElseThrow();
-        assertThat(store.retry(failed.id(), failed.leaseEpoch(), Duration.ofHours(1), true))
+        assertThat(store.retry(
+                        failed.id(), failed.leaseEpoch(), Duration.ofHours(1), ProviderEventStore.RetryKind.UNKNOWN))
                 .isTrue();
 
         assertThat(store.claim(LEASE)).isEmpty();
@@ -222,12 +321,18 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldRefuseTheOutcomeOfALeaseThatWasTakenBack() {
         store.store(List.of(arrival("github.?.?.installation", "f-1")));
-        Claimed stale = store.claim(LEASE).orElseThrow();
+        Claimed first = store.claim(LEASE).orElseThrow();
+        poison.handleFailure(first, badGateway());
+        Claimed stale = nextAttempt(first.id());
+        assertThat(stale.transientSince()).isNotNull();
         jdbc.update("UPDATE provider_event SET leased_until = now() - interval '1 second' WHERE id = ?", stale.id());
 
         assertThat(store.reapExpired(5)).isEqualTo(1);
         Claimed current = store.claim(LEASE).orElseThrow();
 
+        assertThat(current.transientSince()).isNull();
+        assertThat(store.retry(stale.id(), stale.leaseEpoch(), Duration.ZERO, ProviderEventStore.RetryKind.TRANSIENT))
+                .isFalse();
         assertThat(store.complete(stale.id(), stale.leaseEpoch())).isFalse();
         assertThat(store.complete(current.id(), current.leaseEpoch())).isTrue();
     }

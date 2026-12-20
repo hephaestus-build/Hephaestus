@@ -74,6 +74,9 @@ public class ProviderEventRow {
     @Column(name = "failures", nullable = false)
     private int failures;
 
+    @Column(name = "transient_since")
+    private @Nullable Instant transientSince;
+
     @Column(name = "lease_epoch", nullable = false)
     private int leaseEpoch;
 

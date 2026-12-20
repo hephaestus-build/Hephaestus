@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.connections.egress.ProviderGraphQlThrottle;
 import de.tum.cit.aet.hephaestus.connections.egress.SilentModeGraphQlClientFactory;
 import de.tum.cit.aet.hephaestus.connections.graphql.FragmentMergingDocumentSource;
 import de.tum.cit.aet.hephaestus.connections.spi.ProviderReply;
+import de.tum.cit.aet.hephaestus.platform.errors.TransientFailure;
 import de.tum.cit.aet.hephaestus.platform.security.ScmServerEndpointPolicy;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmTransportErrors;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
@@ -206,7 +207,7 @@ public class GitLabGraphQlConfig {
         }
 
         if (Objects.requireNonNull(response).statusCode().value() == 429) {
-            log.error("Exceeded GitLab rate limit: status=429, resetEpoch={}", reset);
+            log.warn("Exceeded GitLab rate limit: status=429, resetEpoch={}", reset);
         }
     }
 
@@ -238,7 +239,7 @@ public class GitLabGraphQlConfig {
                         })
                         .onRetryExhaustedThrow((spec, signal) -> {
                             var ex = (RetryableStatusException) signal.failure();
-                            log.error(
+                            log.warn(
                                     "Failed GitLab GraphQL request after retries exhausted: retryCount={}, statusCode={}",
                                     MAX_RETRIES,
                                     ex.getStatusCode());
@@ -246,7 +247,8 @@ public class GitLabGraphQlConfig {
                                     "GitLab GraphQL request failed after " + MAX_RETRIES
                                             + " retries (status="
                                             + ex.getStatusCode()
-                                            + ")");
+                                            + ")",
+                                    ex);
                         }));
     }
 
@@ -265,8 +267,9 @@ public class GitLabGraphQlConfig {
                         })
                         .onRetryExhaustedThrow((spec, signal) -> {
                             Throwable failure = signal.failure();
-                            log.error(
-                                    "Failed GitLab GraphQL request after transport retries exhausted: errorType={}",
+                            log.warn(
+                                    "Failed GitLab GraphQL request after transport retries exhausted: retryCount={}, errorType={}",
+                                    signal.totalRetries(),
                                     failure.getClass().getSimpleName());
                             return new GitLabTransportRetryExhaustedException(
                                     "GitLab GraphQL request failed after transport retries: " + failure.getMessage(),
@@ -297,20 +300,20 @@ public class GitLabGraphQlConfig {
     /**
      * Thrown when GitLab GraphQL requests fail after exhausting HTTP-level retries.
      */
-    private static class GitLabGraphQlRetryExhaustedException extends RuntimeException {
+    private static class GitLabGraphQlRetryExhaustedException extends RuntimeException implements TransientFailure {
 
         @Serial
         private static final long serialVersionUID = 1L;
 
-        GitLabGraphQlRetryExhaustedException(String message) {
-            super(message);
+        GitLabGraphQlRetryExhaustedException(String message, Throwable cause) {
+            super(message, cause);
         }
     }
 
     /**
      * Thrown when GitLab GraphQL requests fail after exhausting transport-level retries.
      */
-    private static class GitLabTransportRetryExhaustedException extends RuntimeException {
+    private static class GitLabTransportRetryExhaustedException extends RuntimeException implements TransientFailure {
 
         @Serial
         private static final long serialVersionUID = 1L;
