@@ -38,6 +38,7 @@ const DOCUMENT: SelectionDocument = {
 		{ code: "WIDGET", count: 1, nodeTypes: { WIDGET: 1 } },
 		{ code: "DRAWING", count: 2, nodeTypes: { VECTOR: 2 } },
 		{ code: "STAMP", count: 4, nodeTypes: { STAMP: 4 } },
+		{ code: "NOT_PLACED", count: 2, nodeTypes: { STICKY: 2 } },
 		{ code: "NOT_CAPTURED", count: 1, nodeTypes: { FUTURE_NOTE: 1 } },
 	],
 };
@@ -104,6 +105,7 @@ await test("previewOf: says what was left out and why", () => {
 		"1 widget is left out.",
 		"2 drawings are left out, so arrows drawn by hand do not count.",
 		"4 stamps are left out.",
+		"2 notes are on a table but in no one cell, so Hephaestus does not know their row and column.",
 		"1 item is left out because Hephaestus cannot read it.",
 	]);
 });

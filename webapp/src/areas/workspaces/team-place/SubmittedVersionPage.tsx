@@ -56,6 +56,7 @@ const LEFT_OUT: Readonly<Record<string, readonly [one: string, many: string]>> =
 	EMBED: ["embed", "embeds"],
 	WIDGET: ["widget", "widgets"],
 	DRAWING: ["drawing", "drawings"],
+	NOT_PLACED: ["note's place in a table", "notes' places in a table"],
 	NOT_CAPTURED: ["item that Hephaestus cannot read", "items that Hephaestus cannot read"],
 };
 
