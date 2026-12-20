@@ -30,6 +30,7 @@ Three more facts showed that the twelve owners were not yet right:
 
 - Reviews and the Mentor read each other's tables in SQL. Reviews reads `feedback`, `feedback_basis`, `feedback_decision` and `feedback_copy` (25 entries). The Mentor reads `review`, `result` and `result_mark` (35 entries). The module graph does not show this cycle.
 - One transaction publishes a feedback package. It writes the feedback rows of the Mentor, and it also sets the package digest and the time of preparation on the `review_job` row of Reviews. Thus two owners take part in one invariant. This is the revisit trigger of this ADR.
+- The Mentor and Delivery share the lifecycle of a copy on the work. `FeedbackCopy` of the Mentor stores the state of the effect: its state, readback, last error, write key and provider references. Delivery stores the meaning of feedback: `delivery.scm.feedback`, `delivery.review` and the contracts `WorkCopyGenerations`, `ThreadResolutionWriter` and `WorkFeedbackThreadChangedEvent`.
 - Operations depended on ten of the other eleven modules. Its research export, public usage figures and reports about Hephaestus read the rows of other owners.
 
 ## Decision drivers
@@ -53,7 +54,7 @@ All three keep [ADR 0160](0160-a-sealed-review-hands-off-to-the-mentor.md): Revi
 | --- | --- | --- | --- |
 | F1. The Mentor owns feedback, and each cross read goes one way | The Mentor | No package move. One migration moves three columns from `review_job` to the Mentor. Nine classes of Reviews stop reading feedback rows. | One owner for the transaction. Reviews stays the assessor. The responses, follow-ups and commitments stay in the module that holds the relationship. **Chosen.** |
 | F2. Move feedback into Reviews | Reviews | About 186 classes (21,000 lines) move. No migration. | One owner for the transaction. Reviews grows to about 85,000 lines, and its use of Delivery grows from two imports to about 250. It then holds both the assessment and the communication of each result, which change for different reasons. |
-| F3. A Feedback module between Reviews and the Mentor | Feedback | The same 186 classes move, and the same migration and reads change as in F1. | One owner for the transaction. Since every review goes through the Mentor, all three destinations are the Mentor's voice. A person's response, a follow-up and a commitment then cross a module edge at the Mentor's most active seam. The module would also fix the shape of the present pipeline. Rejected. |
+| F3. A Feedback module between Reviews and the Mentor | Feedback | The same 186 classes move, and the same migration and reads change as in F1. | One owner for the transaction. Since every review goes through the Mentor, all three destinations are the Mentor's voice. A person's response, a follow-up and a commitment then cross a module edge at the Mentor's most active seam. The module would also fix the shape of the present pipeline, and it would be a third owner of the lifecycle of a copy, beside the Mentor and Delivery. Rejected. |
 
 ## Decision
 
@@ -102,7 +103,7 @@ It goes to three destinations: the reviewed work, the practice page and the conv
 Every review goes through the Mentor ([ADR 0160](0160-a-sealed-review-hands-off-to-the-mentor.md)), so all three destinations speak with the Mentor's voice.
 The response of a person, a follow-up and a commitment are part of the relationship. Thus the Mentor owns feedback.
 
-The Mentor owns these tables: `feedback`, `feedback_basis`, `feedback_decision`, `feedback_copy`, `feedback_response`, `feedback_copied_identity`, `feedback_thread_resolution`, `card_command` and `work_copy_generation`.
+The Mentor owns these tables: `feedback`, `feedback_basis`, `feedback_decision`, `feedback_copy`, `feedback_response`, `feedback_copied_identity`, `feedback_thread_resolution` and `card_command`.
 The Mentor writes each of these tables. No other module writes them, and this includes erasure.
 Reviews keeps each attempt of a review and the claim of its composition run.
 
@@ -123,6 +124,19 @@ Each nested module exposes named interfaces to the others, as a top-level module
 The nesting change places every other package of the Mentor in one of them or in the Mentor's shared base.
 A package cites raw observations, so the `feedback` nested module holds the grant for the data that `RawObservationAccess` marks.
 The `conversation` nested module still reads that data only through the assessment port of Reviews.
+
+### Reviews judges, the Mentor speaks, Delivery acts
+
+One rule divides the path from a result to a copy on the work:
+
+1. Reviews judges. It decides what the work shows.
+2. The Mentor speaks. It owns the message: the body of each copy, its anchor (path and lines), its kind, its position, its provenance and the decision to send it or not.
+3. Delivery acts. It owns a neutral placement record: what it placed where, for which owner key, the state, the receipt, the readback, the drift, the retries and the provider identity of the posted copy. This includes the generation of each placement lane (`work_copy_generation`).
+
+Delivery names no feedback concept. A receipt goes up through a contract that Delivery owns and the Mentor implements.
+The copy of the Mentor refers to its placement by the delivery key of [ADR 0151](0151-each-external-write-has-one-delivery-key-and-is-read-back-never-retried-blindly.md).
+The columns of the effect move from `feedback_copy` to the placement record of Delivery in one migration.
+This change needs published interfaces and that migration. It needs no move window.
 
 ### Instance
 
@@ -224,6 +238,7 @@ The amendment of 2026-12-20 adds these checks:
 - A test fails when a named interface holds an entity, a repository or a persistence projection.
 - A platform test fails for a dependency on a module, an HTTP endpoint, a product noun in a type name, a table outside its list, or an empty scan.
 - A test fails when the committed module view differs from the model.
+- A test fails when a type of Delivery names a feedback concept.
 
 The design is complete when these lists are empty: `moved-table-reads.txt`, `moved-jpql-reads.txt`, `moved-entity-uses.txt` and `moved-repository-uses.txt`.
 No module may then depend on all the others.
