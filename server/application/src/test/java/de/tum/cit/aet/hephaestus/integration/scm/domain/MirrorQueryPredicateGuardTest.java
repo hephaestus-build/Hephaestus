@@ -113,8 +113,7 @@ class MirrorQueryPredicateGuardTest extends BaseUnitTest {
                 if (query == null || query.nativeQuery()) {
                     continue;
                 }
-                List<String> ownWork =
-                        new ArrayList<>(OWN_WORK_CONDITIONS.getOrDefault(method.getName(), List.of()));
+                List<String> ownWork = new ArrayList<>(OWN_WORK_CONDITIONS.getOrDefault(method.getName(), List.of()));
                 for (String range : monitoredRanges(normalize(query.value()))) {
                     if (!range.contains("wtrs.hiddenFromContributions = true")) {
                         offenders.put(method.getName(), "the hidden-repository exclusion");
@@ -141,9 +140,10 @@ class MirrorQueryPredicateGuardTest extends BaseUnitTest {
         /** A monitor check can be a join or an {@code EXISTS}; both put the query around it in scope. */
         @Test
         void shouldFindTheRangeOfAMonitorCheckInEitherForm() {
-            String counts = "SELECT (SELECT COUNT(a) FROM Issue a JOIN RepositoryToMonitor m ON m.x = a.x WHERE a.y = 1),"
-                    + " (SELECT COUNT(b) FROM Issue b WHERE b.y = (2) AND EXISTS (SELECT 1 FROM RepositoryToMonitor m"
-                    + " WHERE m.x = b.x) AND b.z = 3) FROM Workspace w";
+            String counts =
+                    "SELECT (SELECT COUNT(a) FROM Issue a JOIN RepositoryToMonitor m ON m.x = a.x WHERE a.y = 1),"
+                            + " (SELECT COUNT(b) FROM Issue b WHERE b.y = (2) AND EXISTS (SELECT 1 FROM RepositoryToMonitor m"
+                            + " WHERE m.x = b.x) AND b.z = 3) FROM Workspace w";
 
             assertThat(monitoredRanges(counts))
                     .containsExactly(
@@ -158,17 +158,22 @@ class MirrorQueryPredicateGuardTest extends BaseUnitTest {
         void shouldAcceptAnOwnWorkConditionOnlyWhenEveryRowMustMeetIt() {
             String own = "p.author.id IN :userIds";
 
-            assertThat(requires("FROM PullRequest p WHERE " + own + " AND p.deletedAt IS NULL", own)).isTrue();
-            assertThat(requires("FROM PullRequest p WHERE p.id = 1 AND " + own, own)).isTrue();
-            assertThat(requires("FROM PullRequest p WHERE " + own + " OR p.id = 1", own)).isFalse();
-            assertThat(requires("FROM PullRequest p WHERE (p.id = 1 OR " + own + ")", own)).isFalse();
+            assertThat(requires("FROM PullRequest p WHERE " + own + " AND p.deletedAt IS NULL", own))
+                    .isTrue();
+            assertThat(requires("FROM PullRequest p WHERE p.id = 1 AND " + own, own))
+                    .isTrue();
+            assertThat(requires("FROM PullRequest p WHERE " + own + " OR p.id = 1", own))
+                    .isFalse();
+            assertThat(requires("FROM PullRequest p WHERE (p.id = 1 OR " + own + ")", own))
+                    .isFalse();
             assertThat(requires("FROM PullRequest p WHERE NOT " + own, own)).isFalse();
         }
 
         /** The query or subquery around each monitor check, without the {@code EXISTS} that only holds the check. */
         private static List<String> monitoredRanges(String jpql) {
             List<String> ranges = new ArrayList<>();
-            Matcher monitor = Pattern.compile("\\b(?:FROM|JOIN) RepositoryToMonitor ").matcher(jpql);
+            Matcher monitor =
+                    Pattern.compile("\\b(?:FROM|JOIN) RepositoryToMonitor ").matcher(jpql);
             while (monitor.find()) {
                 int open = enclosing(jpql, monitor.start());
                 if (open >= 0 && jpql.substring(0, open).endsWith("EXISTS ")) {

@@ -828,8 +828,7 @@ public class GitLabRepositorySync {
         try {
             var readersRead = syncTargetProvider.beginReadersProof(
                     scopeId, monitorId, read.nativeId(), read.connection().providerId());
-            ReaderListing listing =
-                    collaboratorSync.listReaders(scopeId, project.getNameWithOwner(), read.nativeId());
+            ReaderListing listing = collaboratorSync.listReaders(scopeId, project.getNameWithOwner(), read.nativeId());
             if (listing instanceof ReaderListing.Stopped stopped
                     && !syncTargetProvider.readersListingDue(
                             scopeId, monitorId, Instant.now(), PROOF_AGES_OUT_WITHIN)) {

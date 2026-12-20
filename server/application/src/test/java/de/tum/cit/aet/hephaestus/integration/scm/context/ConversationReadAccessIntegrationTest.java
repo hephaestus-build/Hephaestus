@@ -203,11 +203,13 @@ class ConversationReadAccessIntegrationTest extends AbstractWorkspaceIntegration
         List<String> commentedOn = new ArrayList<>(all.keySet());
         commentedOn.addAll(List.of("team/public", "team/listed"));
         JsonNode done = activity.buildPayload(workspace.getId(), accountId(developer));
-        Map.of("comments", "on", "inlineComments", "pullRequest").forEach((list, work) -> assertThat(done.path(list)
-                        .valueStream()
-                        .map(comment -> comment.path(work).path("repository").asString()))
-                .as("%s on own work everywhere, on other people's work only where access is confirmed", list)
-                .containsExactlyInAnyOrderElementsOf(commentedOn));
+        Map.of("comments", "on", "inlineComments", "pullRequest")
+                .forEach((list, work) -> assertThat(done.path(list)
+                                .valueStream()
+                                .map(comment ->
+                                        comment.path(work).path("repository").asString()))
+                        .as("%s on own work everywhere, on other people's work only where access is confirmed", list)
+                        .containsExactlyInAnyOrderElementsOf(commentedOn));
     }
 
     @ParameterizedTest

@@ -1050,10 +1050,7 @@ class GitLabDataSyncSchedulerTest extends BaseUnitTest {
     }
 
     @ParameterizedTest
-    @EnumSource(
-            value = Repository.Visibility.class,
-            names = "PRIVATE",
-            mode = EnumSource.Mode.EXCLUDE)
+    @EnumSource(value = Repository.Visibility.class, names = "PRIVATE", mode = EnumSource.Mode.EXCLUDE)
     void shouldListNoReadersOfAProjectThatMorePeopleReadThanAListingNames(Repository.Visibility visibility)
             throws InterruptedException {
         var collaborators = mock(GitLabCollaboratorSyncService.class);

@@ -188,10 +188,7 @@ class RepositoryReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTe
         listed(workspace, one, reader);
         List<Long> accounts = List.of(accountId(reader), accountId(second));
 
-        assertThat(access.confirmedForAll(
-                        id(workspace),
-                        List.of(id(both), id(one)),
-                        () -> accounts))
+        assertThat(access.confirmedForAll(id(workspace), List.of(id(both), id(one)), () -> accounts))
                 .containsExactly(both.getId());
     }
 

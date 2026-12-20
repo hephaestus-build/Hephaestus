@@ -152,7 +152,9 @@ class RepositoryReadAccessAdapterTest extends BaseUnitTest {
 
     @Test
     void shouldProveNothingWithAnExpiredListingOrAMonitorThatCannotReachTheRepository() {
-        monitored(new Row(5L, 7L, Visibility.INTERNAL, NOW.minus(Duration.ofDays(2))), new Row(6L, 7L, Visibility.INTERNAL, NOW));
+        monitored(
+                new Row(5L, 7L, Visibility.INTERNAL, NOW.minus(Duration.ofDays(2))),
+                new Row(6L, 7L, Visibility.INTERNAL, NOW));
         when(confirmations.availableMonitors(WORKSPACE)).thenReturn(List.of(new AvailableMonitor(50, 500, false)));
 
         assertThat(access.confirmedFor(WORKSPACE, 1L)).isEmpty();

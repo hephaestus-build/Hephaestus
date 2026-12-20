@@ -124,14 +124,11 @@ public final class WorkspaceTestFixtures {
                 WHERE m.workspace_id = ? AND r.name_with_owner = m.name_with_owner AND r.native_id = m.native_id
                   AND NOT (r.id = ANY (CAST(? AS bigint[])))
                 """, workspaceId, excluded);
-        listReaders(
-                jdbc,
-                jdbc.query("""
+        listReaders(jdbc, jdbc.query("""
                         SELECT r.id FROM repository_to_monitor m
                         JOIN repository r ON r.name_with_owner = m.name_with_owner AND r.native_id = m.native_id
                         WHERE m.workspace_id = ? AND NOT (r.id = ANY (CAST(? AS bigint[])))
-                        """, (row, index) -> row.getLong(1), workspaceId, excluded),
-                Duration.ZERO);
+                        """, (row, index) -> row.getLong(1), workspaceId, excluded), Duration.ZERO);
     }
 
     /**

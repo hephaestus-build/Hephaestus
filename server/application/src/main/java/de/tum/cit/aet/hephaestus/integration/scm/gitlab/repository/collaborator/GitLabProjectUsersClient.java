@@ -89,7 +89,9 @@ public class GitLabProjectUsersClient {
             rateLimit.updateRateLimit(scopeId, refusal.getHeaders());
             if (ProviderReply.classify(ProviderReply.signalOf(refusal), Instant.now())
                     instanceof ProviderReply.Throttled(Instant until)) {
-                throw new ProviderReply.ThrottleException(until);
+                var throttle = new ProviderReply.ThrottleException(until);
+                throttle.initCause(refusal);
+                throw throttle;
             }
             throw refusal;
         }
