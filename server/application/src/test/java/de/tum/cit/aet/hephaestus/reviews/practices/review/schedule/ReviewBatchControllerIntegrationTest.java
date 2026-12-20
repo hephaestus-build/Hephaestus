@@ -316,7 +316,9 @@ class ReviewBatchControllerIntegrationTest extends BaseIntegrationTest {
                                 "to",
                                 end.plusNanos(1).toString()))
                 .expectStatus()
-                .isEqualTo(422);
+                .isEqualTo(422)
+                .expectHeader()
+                .contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON);
         create(
                         key,
                         Map.of(
@@ -401,7 +403,11 @@ class ReviewBatchControllerIntegrationTest extends BaseIntegrationTest {
         transactions.executeWithoutResult(status -> {
             assertThat(batches.tryLockRequest(scenario.workspace().getId(), key))
                     .isTrue();
-            create(key, input).expectStatus().isEqualTo(409);
+            create(key, input)
+                    .expectStatus()
+                    .isEqualTo(409)
+                    .expectHeader()
+                    .contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON);
             status.setRollbackOnly();
         });
         assertThat(estimate(key, input).status()).isEqualTo(ReviewBatchStatus.AWAITING_CONFIRMATION);

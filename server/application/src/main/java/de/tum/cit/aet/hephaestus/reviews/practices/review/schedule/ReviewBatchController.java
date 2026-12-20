@@ -14,12 +14,16 @@ import de.tum.cit.aet.hephaestus.workspaces.context.TeamOnly;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceScopedController;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import jakarta.validation.Valid;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.http.MediaType;
+import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -55,8 +59,20 @@ public class ReviewBatchController {
             summary = "Create a review batch",
             description =
                     "Send a new UUID in Idempotency-Key for each estimate. Retry with the same key and input to receive the original estimate.")
-    @ApiResponse(responseCode = "409", description = "The estimate for this key is still in progress")
-    @ApiResponse(responseCode = "422", description = "The key belongs to another request")
+    @ApiResponse(
+            responseCode = "409",
+            description = "The estimate for this key is still in progress",
+            content =
+                    @Content(
+                            mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
+                            schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(
+            responseCode = "422",
+            description = "The key belongs to another request",
+            content =
+                    @Content(
+                            mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
+                            schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(responseCode = "201", description = "Created")
     @Audited(ledger = AuditLedger.CONFIG_AUDIT, type = "REVIEW_BATCH")
     public ResponseEntity<ReviewBatchDTO> create(
