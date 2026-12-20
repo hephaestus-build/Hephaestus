@@ -123,7 +123,7 @@ class FeedbackRetentionIntegrationTest extends BaseIntegrationTest {
     void shouldKeepEveryRevisionOfALineageUntilItsNewestExpires() {
         Scenario scenario = data.scenario();
         long workspace = scenario.workspace().getId();
-        Instant now = Instant.now();
+        Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
         UUID result = result(scenario, days(now, 10));
         UUID original = feedback(scenario, result, days(now, 9), days(now, 9));
         UUID middle = edit(feedback(scenario, result, days(now, 8), days(now, 8)), original);
@@ -149,7 +149,7 @@ class FeedbackRetentionIntegrationTest extends BaseIntegrationTest {
     void shouldKeepALineageWhileOneRevisionStillHasAWrite(boolean thread) {
         Scenario scenario = data.scenario();
         long workspace = scenario.workspace().getId();
-        Instant now = Instant.now();
+        Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
         UUID result = result(scenario, days(now, 10));
         UUID original = feedback(scenario, result, days(now, 9), days(now, 9));
         UUID edit = edit(feedback(scenario, result, days(now, 8), days(now, 8)), original);
@@ -193,7 +193,7 @@ class FeedbackRetentionIntegrationTest extends BaseIntegrationTest {
     void shouldKeepALineageThatGetsAnEditWhileRetentionWaits() throws Exception {
         Scenario scenario = data.scenario();
         long workspace = scenario.workspace().getId();
-        Instant now = Instant.now();
+        Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
         UUID result = result(scenario, days(now, 10));
         UUID original = feedback(scenario, result, days(now, 9), days(now, 9));
         var holder = new AtomicInteger();
