@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.job;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
@@ -12,6 +13,7 @@ import de.tum.cit.aet.hephaestus.reviews.handler.RuntimeReviewTestData;
 import de.tum.cit.aet.hephaestus.reviews.runtime.PiResultParser;
 import de.tum.cit.aet.hephaestus.reviews.spi.ScriptRunStatus;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
@@ -93,6 +95,28 @@ class PracticeScriptRunRecorderTest extends BaseUnitTest {
             {"review":1,
              "reviewSessions":{"modelCalls":6,"evidenceRefusals":4,"formatRefusals":1}}
             """));
+    }
+
+    @Test
+    void shouldRegisterEveryStatusAtZeroBeforeTheFirstReport() {
+        var mapper = new JsonMapper();
+        var meters = new SimpleMeterRegistry();
+        var _ = new PracticeScriptRunRecorder(
+                new PiResultParser(mapper, meters),
+                mock(ScriptRunRepository.class),
+                meters,
+                mapper,
+                mock(ReviewJobAssignments.class));
+
+        assertThat(meters.get(AgentMetrics.AGENT_REVIEW_PRACTICE_SCRIPTS).counters())
+                .extracting(counter -> counter.getId().getTag("status"), Counter::count)
+                .containsExactlyInAnyOrder(
+                        tuple("ok", 0.0),
+                        tuple("withheld", 0.0),
+                        tuple("failed", 0.0),
+                        tuple("not_reached", 0.0),
+                        tuple("not_finished", 0.0),
+                        tuple("too_large", 0.0));
     }
 
     @Test
