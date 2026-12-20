@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.mentor.feedback.delivery;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -11,8 +12,8 @@ import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
 import de.tum.cit.aet.hephaestus.mentor.feedback.Feedback;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackBasisRepository;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
-import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
-import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
+import de.tum.cit.aet.hephaestus.reviews.review.DeliveryTarget;
+import de.tum.cit.aet.hephaestus.reviews.review.FeedbackReviews;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -29,10 +30,11 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import tools.jackson.databind.node.JsonNodeFactory;
+import tools.jackson.databind.node.MissingNode;
 
 class FeedbackTargetResolverTest extends BaseUnitTest {
     private final FeedbackBasisRepository basis = mock(FeedbackBasisRepository.class);
-    private final ReviewRepository reviews = mock(ReviewRepository.class);
+    private final FeedbackReviews reviews = mock(FeedbackReviews.class);
     private final ItemSource source = mock(ItemSource.class);
     private final FeedbackTargetResolver resolver =
             new FeedbackTargetResolver(basis, reviews, new ItemSourceRegistry(List.of(source)));
@@ -53,9 +55,9 @@ class FeedbackTargetResolverTest extends BaseUnitTest {
         when(row.getSourceId()).thenReturn(3L);
         when(row.getParentId()).thenReturn(4L);
         when(basis.findItems(1L, List.of(2L))).thenReturn(List.of(row));
-        var review =
-                Review.builder().id(reviewId).workspaceId(1L).itemVersion("v1").build();
-        when(reviews.findByIdAndWorkspaceId(reviewId, 1L)).thenReturn(Optional.of(review));
+        when(reviews.target(1L, reviewId))
+                .thenReturn(Optional.of(new DeliveryTarget(
+                        2L, "v1", null, ReviewOrigin.EVENT, ReviewKind.ITEM, MissingNode.getInstance())));
         when(source.supports(any())).thenReturn(true);
     }
 
@@ -93,22 +95,35 @@ class FeedbackTargetResolverTest extends BaseUnitTest {
         assertReason(() -> resolver.resolve(feedback), FeedbackStopReason.RECIPIENT_UNAVAILABLE);
     }
 
+    @Test
+    void shouldStopForAFailedPinBeforeItReadsAnInvalidCommand() {
+        var answer = JsonNodeFactory.instance.objectNode().put("kind", "GITHUB").put("commentId", -1L);
+        when(reviews.target(1L, reviewId))
+                .thenReturn(
+                        Optional.of(new DeliveryTarget(2L, "v1", null, ReviewOrigin.REQUEST, ReviewKind.ITEM, answer)));
+        when(source.pin(any(), any())).thenThrow(new ItemCaptureException(ItemCaptureCode.ITEM_REMOVED, "Unavailable"));
+
+        assertReason(() -> resolver.resolve(feedback), FeedbackStopReason.ITEM_GONE);
+
+        pinned(IntegrationKind.GITHUB);
+        assertThatThrownBy(() -> resolver.resolve(feedback))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Invalid review command");
+    }
+
     private void command(long itemId, String kind) {
-        var checks = JsonNodeFactory.instance.objectNode();
-        checks.putObject("commentAnswer").put("kind", kind).put("commentId", 87L);
-        var review = Review.builder()
-                .id(reviewId)
-                .workspaceId(1L)
-                .kind(ReviewKind.ITEM)
-                .origin(ReviewOrigin.REQUEST)
-                .itemId(itemId)
-                .itemVersion("v1")
-                .checks(checks)
-                .build();
-        when(reviews.findByIdAndWorkspaceId(reviewId, 1L)).thenReturn(Optional.of(review));
+        var answer = JsonNodeFactory.instance.objectNode().put("kind", kind).put("commentId", 87L);
+        when(reviews.target(1L, reviewId))
+                .thenReturn(Optional.of(
+                        new DeliveryTarget(itemId, "v1", null, ReviewOrigin.REQUEST, ReviewKind.ITEM, answer)));
+        pinned(IntegrationKind.GITHUB);
+    }
+
+    private void pinned(IntegrationKind kind) {
         var snapshot = mock(ItemSnapshot.class);
-        when(snapshot.integration()).thenReturn(new IntegrationRef(IntegrationKind.GITHUB, 1L, null));
-        when(source.pin(any(), any())).thenReturn(snapshot);
+        when(snapshot.integration()).thenReturn(new IntegrationRef(kind, 1L, null));
+        // The stub can replace one that throws, which a when() call would run.
+        doReturn(snapshot).when(source).pin(any(), any());
     }
 
     private static void assertReason(Runnable resolve, FeedbackStopReason reason) {

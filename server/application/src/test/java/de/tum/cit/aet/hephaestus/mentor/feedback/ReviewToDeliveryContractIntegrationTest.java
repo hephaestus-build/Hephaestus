@@ -69,6 +69,7 @@ import de.tum.cit.aet.hephaestus.mentor.composer.CompositionClosing;
 import de.tum.cit.aet.hephaestus.mentor.composer.CompositionPlans;
 import de.tum.cit.aet.hephaestus.mentor.composer.CompositionSessions;
 import de.tum.cit.aet.hephaestus.mentor.composer.WorkPlaceScope;
+import de.tum.cit.aet.hephaestus.mentor.feedback.metrics.FeedbackMetrics;
 import de.tum.cit.aet.hephaestus.mentor.feedback.response.FeedbackResponse;
 import de.tum.cit.aet.hephaestus.mentor.feedback.response.FeedbackResponseRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.text.ComposedFeedback;
@@ -3002,7 +3003,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
     }
 
     private long firstDeliveries() {
-        return meters.find(PracticeMetrics.REVIEW_FIRST_DELIVERY).timers().stream()
+        return meters.find(FeedbackMetrics.REVIEW_FIRST_DELIVERY).timers().stream()
                 .mapToLong(Timer::count)
                 .sum();
     }
@@ -3897,7 +3898,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
     void shouldPostTheAdmittedObservationOnThePullRequestWhenTheReviewedVersionIsStillCurrent() {
         try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
             double deliveredBefore = count(
-                    PracticeMetrics.FEEDBACK_SETTLED, "destination", "on_work", "state", "delivered", "reason", "none");
+                    FeedbackMetrics.FEEDBACK_SETTLED, "destination", "on_work", "state", "delivered", "reason", "none");
             long firstDeliveriesBefore = firstDeliveries();
             var response = admitStaged(review.identity(), request(review));
 
@@ -4069,7 +4070,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             assertThat(sendQueue.current(review.workspaceId(), feedbackId))
                     .hasValueSatisfying(send -> assertThat(send.getState()).isEqualTo(FeedbackSendState.DONE));
             assertThat(count(
-                            PracticeMetrics.FEEDBACK_SETTLED,
+                            FeedbackMetrics.FEEDBACK_SETTLED,
                             "destination",
                             "on_work",
                             "state",
@@ -5545,7 +5546,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                                         && session.destination() == FeedbackDestination.ON_WORK))
                         .isEmpty();
                 double before = count(
-                        PracticeMetrics.FEEDBACK_SETTLED,
+                        FeedbackMetrics.FEEDBACK_SETTLED,
                         "destination",
                         "on_work",
                         "state",
@@ -5572,7 +5573,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                 assertThat(copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(review.workspaceId(), withheld))
                         .isEmpty();
                 assertThat(count(
-                                PracticeMetrics.FEEDBACK_SETTLED,
+                                FeedbackMetrics.FEEDBACK_SETTLED,
                                 "destination",
                                 "on_work",
                                 "state",
@@ -5582,7 +5583,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                         .isEqualTo(before + 1);
                 for (String reason : List.of("nothing_new", "reacted_disagree", "reacted_not_applicable"))
                     assertThat(count(
-                                    PracticeMetrics.FEEDBACK_SETTLED,
+                                    FeedbackMetrics.FEEDBACK_SETTLED,
                                     "destination",
                                     "on_work",
                                     "state",
