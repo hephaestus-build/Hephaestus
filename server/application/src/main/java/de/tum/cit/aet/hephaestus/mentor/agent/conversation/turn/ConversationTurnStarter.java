@@ -4,9 +4,7 @@ import de.tum.cit.aet.hephaestus.agentruns.config.ModelAssignmentLimits;
 import de.tum.cit.aet.hephaestus.agentruns.conversation.turn.ConversationTurnAdmission;
 import de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
-import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.LlmConnectionHealth;
-import de.tum.cit.aet.hephaestus.aimodels.agent.usage.LlmPriceJson;
-import de.tum.cit.aet.hephaestus.aimodels.agent.usage.LlmPriceSnapshot;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelStarts;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.mentor.agent.conversation.ConversationLlmConfig;
 import de.tum.cit.aet.hephaestus.mentor.agent.conversation.turn.exception.ConversationRefusedException;
@@ -60,7 +58,7 @@ public class ConversationTurnStarter {
     private final ConversationTurnAccess turnRows;
     private final PersonDataWriteFence writeFence;
     private final MeterRegistry meters;
-    private final LlmConnectionHealth connections;
+    private final RunModelStarts models;
 
     /** A claimed and admitted turn attempt: what its host runs, for whom, with which model. */
     public record StartedTurn(ConversationTurn turn, long accountId, ConversationLlmConfig llm) {}
@@ -114,7 +112,7 @@ public class ConversationTurnStarter {
         } catch (LlmBudgetExhaustedException | LlmUnpricedUsageBlockedException blocked) {
             return decline(turn, Objects.requireNonNullElse(blocked.getMessage(), PERSON_DATA_HELD));
         }
-        if (connections.isOpen(llm.connectionScope(), llm.connectionId())) {
+        if (models.isPaused(llm.target())) {
             log.info(
                     "conversation turn {} was not started: its provider connection is paused after failures",
                     turn.getId());
@@ -129,22 +127,18 @@ public class ConversationTurnStarter {
         // No call of the attempt is routed before its admission exists. An erasure that suppressed the account after
         // the
         // eligibility read above refuses it.
-        boolean admitted = admit(
-                turn,
-                admission(
-                        llm,
-                        Objects.requireNonNull(llm.priceSnapshot(), "A conversation turn needs an admitted price")));
+        boolean admitted = admit(turn, admission(llm));
         if (!admitted) {
             return decline(turn, PERSON_DATA_HELD);
         }
         return Optional.of(new StartedTurn(turn, accountId, llm));
     }
 
-    /** The admission document of a turn that runs with {@code llm} at {@code price}. */
-    public static ConversationTurnAdmission admission(ConversationLlmConfig llm, LlmPriceSnapshot price) {
+    /** The admission document of a turn that runs with {@code llm} at its admitted price. */
+    public static ConversationTurnAdmission admission(ConversationLlmConfig llm) {
         return new ConversationTurnAdmission(
                 llm.upstreamModelId(),
-                LlmPriceJson.write(price),
+                llm.price(),
                 new ConversationTurnAdmission.Route(
                         llm.apiProtocol(), llm.baseUrl(), llm.connectionScope(), llm.connectionId(), llm.modelId()),
                 llm.contextWindow(),

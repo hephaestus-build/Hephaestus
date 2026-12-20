@@ -15,7 +15,7 @@ sfk_auth_event_viewed_account: auth_event (core) -> account (accounts) | auth_ev
 sfk_config_audit_event_acting_account_id: config_audit_event (core) -> account (accounts) | config_audit_event referenced account within core before the Accounts move.
 sfk_config_audit_event_actor_account_id: config_audit_event (core) -> account (accounts) | config_audit_event referenced account within core before the Accounts move.
 sfk_config_audit_event_mcp_client_grant: config_audit_event (core) -> mcp_client_grant (accounts) | config_audit_event referenced mcp_client_grant within core before the Accounts move.
-sfk_llm_usage_event_review: llm_usage_event (aimodels) -> review (reviews) | aimodels and reviews declare each other. Remove the line when this cycle closes.
+sfk_llm_usage_event_review: llm_usage_event (aimodels) -> review (reviews) | AI Models stores the review that a call was made for. The target map has no edge to Reviews.
 sfk_person_data_request_administrator: person_data_request (core) -> account (accounts) | person_data_request referenced account within core before the Accounts move.
 sfk_provider_event_workspace: provider_event (integration.core) -> workspace (workspaces) | integration.core and workspaces declare each other. Remove the line when this cycle closes.
 sfk_resource_reader_provider: resource_reader (workspaces) -> identity_provider (connections) | Workspaces owns the readers of a monitored repository and stores the provider of each reader. The target map has no edge to Connections.

@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.agentruns.gateway.testing.AgentNextWaitsFixture
 import de.tum.cit.aet.hephaestus.agentruns.gateway.testing.AgentReviewDrainFixtures;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunAuthority;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
+import de.tum.cit.aet.hephaestus.agentruns.run.call.CallTranscript;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelAdmission;
 import de.tum.cit.aet.hephaestus.aimodels.agent.proxy.ProxyAccounting;
 import de.tum.cit.aet.hephaestus.aimodels.agent.proxy.SandboxModelProxy;
@@ -206,7 +207,7 @@ public final class ComposeRunGateway implements AutoCloseable {
                 }
             });
             factory.registerSingleton("agentSandboxes", sandboxes);
-            factory.registerSingleton("reviewJobRepository", jobs);
+            factory.registerSingleton("attemptCallOwners", SandboxModelProxy.owners(context));
             factory.registerSingleton("agentRuns", runs);
             factory.registerSingleton("conversationTurnRepository", mock(ConversationTurnRepository.class));
             factory.registerSingleton(
@@ -307,7 +308,7 @@ public final class ComposeRunGateway implements AutoCloseable {
                     long workspace = Objects.requireNonNull(
                             jdbc.queryForObject("SELECT workspace_id FROM agent_run WHERE id = ?", Long.class, run));
                     if (!(transcript.check(workspace, run, epoch, LlmApiProtocol.OPENAI_COMPLETIONS, body)
-                            instanceof ComposerTranscript.Forward forward))
+                            instanceof CallTranscript.Forward forward))
                         return ServerResponse.status(HttpStatus.FORBIDDEN)
                                 .header("Hephaestus-Proxy-Refusal", "NOT_COMPOSER_REQUEST")
                                 .build();

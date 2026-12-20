@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.aimodels.agent.usage;
 
+import de.tum.cit.aet.hephaestus.agentruns.run.model.AttemptWork;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.ReviewCallUsage;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.ReviewSpend;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUsage;
@@ -34,8 +35,14 @@ class RunModelUsageAdapter implements RunModelUsage {
     }
 
     @Override
-    public long reviewAttemptCalls(long workspaceId, UUID jobId, int attempt) {
-        return events.countReviewCalls(workspaceId, jobId, attempt).getCalls();
+    public AttemptWork reviewAttemptWork(long workspaceId, UUID jobId, int attempt) {
+        var calls = events.countReviewCalls(workspaceId, jobId, attempt);
+        return new AttemptWork(calls.getCalls(), calls.getInputTokens(), calls.getOutputTokens());
+    }
+
+    @Override
+    public long mentorAttemptCalls(long workspaceId, UUID attemptId, int leaseEpoch) {
+        return events.countAttemptCalls(workspaceId, UsageSourceType.MENTOR_ATTEMPT.name(), attemptId, leaseEpoch);
     }
 
     @Override

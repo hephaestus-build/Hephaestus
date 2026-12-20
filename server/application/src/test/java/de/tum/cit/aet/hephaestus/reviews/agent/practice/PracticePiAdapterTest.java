@@ -105,7 +105,7 @@ class PracticePiAdapterTest extends BaseUnitTest {
                 null,
                 null,
                 "job-token-123",
-                PracticePiAdapter.MIN_TIMEOUT_SECONDS,
+                PiRuntimeFactory.MIN_TIMEOUT_SECONDS,
                 false,
                 1);
 

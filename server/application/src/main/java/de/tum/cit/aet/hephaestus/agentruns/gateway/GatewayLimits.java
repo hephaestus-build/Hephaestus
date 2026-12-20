@@ -11,6 +11,9 @@ import org.springframework.modulith.NamedInterface;
  */
 @NamedInterface(name = "gateway", propagate = false)
 public record GatewayLimits(int maxRequestBytes, int requestsPerMinute, int sourceRequestsPerMinute) {
+    /** The largest update of a turn's partial answer, as UTF-8 JSON; its text may escape characters. */
+    public static final int MAX_TURN_UPDATE_BYTES = 1024 * 1024;
+
     static GatewayLimits of(SandboxGatewayProperties properties) {
         return new GatewayLimits(
                 properties.maxRequestBytes(), properties.requestsPerMinute(), properties.sourceRequestsPerMinute());

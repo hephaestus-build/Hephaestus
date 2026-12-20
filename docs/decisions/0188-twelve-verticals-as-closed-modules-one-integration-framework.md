@@ -54,7 +54,7 @@ Check the actual grant, scope and destination again at use. An advertised operat
 A tool can supply selected evidence without a connection or a writer.
 The Mentor holds its rows, its rules and the code that hosts its runs. This replaces the split of ADR 0138 rule 3.
 Two parts of that rule still hold. The Mentor never names a provider adapter, and only the modules that `MentoringModules` lists may depend on it.
-The Mentor and Reviews share a cycle with AI Models until that module closes.
+AI Models and Reviews are closed. Neither depends on the Mentor or on the other.
 Keep one database and the migration history. Move one operation with its callers, failure tests and guard.
 
 ## Consequences
@@ -87,7 +87,7 @@ Full closure is not enforced yet. These lists hold what the move left, and the d
 
 The rules for the Mentor's own code, such as its telemetry and its clock, do not cover the four packages in `moved-mentor-packages.txt`.
 `split-foreign-keys.txt` holds each foreign key against a module edge that a move exposed. No such key touches the Mentor.
-It also holds each key between two modules that declare each other, such as AI Models and Reviews, until the cycle closes.
+It also holds each key between two modules that declare each other, such as Work and the SCM integration, until the cycle closes.
 A new key in this list needs its own reason. The list accepts no new key once it is down to 10 entries.
 Review each remaining event subscription and shared writer before closure.
 

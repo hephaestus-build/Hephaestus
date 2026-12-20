@@ -2,6 +2,8 @@ package de.tum.cit.aet.hephaestus.mentor.runtime;
 
 import static de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttempt.seconds;
 
+import de.tum.cit.aet.hephaestus.agentruns.run.personal.PersonalAttemptCredential;
+import de.tum.cit.aet.hephaestus.agentruns.run.personal.PersonalAttemptLeases;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataWriteFence;
@@ -13,8 +15,6 @@ import de.tum.cit.aet.hephaestus.mentor.spi.AuthorityScope;
 import de.tum.cit.aet.hephaestus.mentor.spi.FrozenRoute;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorAuthorization;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorSourceEvidence;
-import de.tum.cit.aet.hephaestus.mentor.spi.PersonalAttemptCredential;
-import de.tum.cit.aet.hephaestus.mentor.spi.PersonalAttemptLeases;
 import de.tum.cit.aet.hephaestus.mentor.spi.ProviderObservation;
 import de.tum.cit.aet.hephaestus.mentor.spi.RouteAdmission;
 import de.tum.cit.aet.hephaestus.mentor.spi.ScopeStamp;

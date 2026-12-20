@@ -4,11 +4,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunHold;
+import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.aimodels.agent.usage.fx.FxRateLookup;
 import de.tum.cit.aet.hephaestus.core.audit.spi.ConfigAuditEntityType;
 import de.tum.cit.aet.hephaestus.core.audit.spi.ConfigAuditEntry;
 import de.tum.cit.aet.hephaestus.core.audit.spi.ConfigAuditPort;
-import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewRunKind;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspacePortFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -45,7 +46,7 @@ class LlmBudgetCapWriteTest extends BaseUnitTest {
     private ConfigAuditPort configAudit;
 
     @Mock
-    private ReviewRunKind reviewRuns;
+    private AgentRuns runs;
 
     @Mock
     private FxRateLookup fxRateLookup;
@@ -57,18 +58,14 @@ class LlmBudgetCapWriteTest extends BaseUnitTest {
     @BeforeEach
     void setUp() {
         adminService = new LlmUsageAdminService(
-                usageRepository,
-                WorkspacePortFixtures.commands(workspaceRepository),
-                configAudit,
-                reviewRuns,
-                fxRateLookup);
+                usageRepository, WorkspacePortFixtures.commands(workspaceRepository), configAudit, runs, fxRateLookup);
         workspaceService = new LlmUsageService(
                 usageRepository,
                 WorkspacePortFixtures.queries(workspaceRepository),
                 WorkspacePortFixtures.commands(workspaceRepository),
                 llmBudgetService,
                 configAudit,
-                reviewRuns,
+                runs,
                 fxRateLookup);
         workspace = new Workspace();
         workspace.setId(WORKSPACE_ID);
@@ -98,7 +95,7 @@ class LlmBudgetCapWriteTest extends BaseUnitTest {
 
         // Raising a cap must free the jobs held on it immediately, not up to an hour later — and only
         // for this workspace, or one admin's raise would un-hold every tenant's parked work.
-        verify(reviewRuns).releaseBudgetHolds(WORKSPACE_ID);
+        verify(runs).releaseHolds(WORKSPACE_ID, AgentRunHold.BUDGET);
     }
 
     @Test
@@ -118,6 +115,6 @@ class LlmBudgetCapWriteTest extends BaseUnitTest {
         assertThat(entry.getValue().after())
                 .isEqualTo(new LlmUsageService.OwnProviderLlmBudgetSnapshot(new BigDecimal("40.00")));
 
-        verify(reviewRuns).releaseBudgetHolds(WORKSPACE_ID);
+        verify(runs).releaseHolds(WORKSPACE_ID, AgentRunHold.BUDGET);
     }
 }

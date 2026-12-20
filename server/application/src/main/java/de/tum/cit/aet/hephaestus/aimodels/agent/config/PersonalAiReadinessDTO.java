@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.aimodels.agent.config;
 
+import de.tum.cit.aet.hephaestus.agentruns.run.personal.PersonalReadiness;
 import de.tum.cit.aet.hephaestus.core.exception.AccessForbiddenException;
-import de.tum.cit.aet.hephaestus.mentor.spi.PersonalReadiness;
 import org.jspecify.annotations.NonNull;
 
 /** The signed-in person's readiness for personal AI conversations, and nothing about the instance's budget. */

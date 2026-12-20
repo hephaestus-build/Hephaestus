@@ -39,6 +39,7 @@ import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.SourceCarrierSandboxes;
 import de.tum.cit.aet.hephaestus.aimodels.agent.config.ConfigSnapshot;
 import de.tum.cit.aet.hephaestus.aimodels.agent.config.FrozenModel;
 import de.tum.cit.aet.hephaestus.aimodels.agent.proxy.ProxyAccounting;
+import de.tum.cit.aet.hephaestus.aimodels.agent.proxy.SandboxModelProxy;
 import de.tum.cit.aet.hephaestus.core.exception.GlobalControllerAdvice;
 import de.tum.cit.aet.hephaestus.core.lock.ClusterLock;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCopyFence;
@@ -640,7 +641,7 @@ class ReviewGatewayReplicasIntegrationTest extends BaseIntegrationTest {
             factory.registerSingleton("sandboxGatewaySessions", sessions);
             factory.registerSingleton("agentSandboxes", owner);
             factory.registerSingleton("agentRuns", runs);
-            factory.registerSingleton("reviewJobRepository", jobs);
+            factory.registerSingleton("attemptCallOwners", SandboxModelProxy.owners(beans));
             factory.registerSingleton("tracer", beans.getBean(Tracer.class));
             factory.registerSingleton("agentRunAuthority", beans.getBean(AgentRunAuthority.class));
             factory.registerSingleton(

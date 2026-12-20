@@ -12,8 +12,8 @@ import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
 import de.tum.cit.aet.hephaestus.agentruns.proxy.ProxyAttempt;
+import de.tum.cit.aet.hephaestus.agentruns.run.call.CallTranscript;
 import de.tum.cit.aet.hephaestus.core.exception.GlobalControllerAdvice;
-import de.tum.cit.aet.hephaestus.mentor.agent.composer.ComposerTranscript;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.nio.charset.StandardCharsets;
 import java.util.Set;
@@ -43,7 +43,7 @@ class ComposerAnswerReplayTest extends BaseUnitTest {
     }
 
     private final LlmProxyService proxy = mock(LlmProxyService.class);
-    private final ComposerTranscript transcript = mock(ComposerTranscript.class);
+    private final CallTranscript transcript = mock(CallTranscript.class);
 
     @Test
     void shouldAnswerAResentConversationWithItsRecordedAnswerAndAskNoModel() throws Exception {
@@ -78,7 +78,7 @@ class ComposerAnswerReplayTest extends BaseUnitTest {
                 .setAuthentication(new JobTokenAuthentication(ProxyIdentity.of(attempt), Set.of("llm_proxy")));
         when(transcript.composes(7L, attempt.runId())).thenReturn(true);
         when(transcript.check(eq(7L), eq(attempt.runId()), eq(3), any(), any()))
-                .thenReturn(new ComposerTranscript.Replay(ANSWER.getBytes(StandardCharsets.UTF_8)));
+                .thenReturn(new CallTranscript.Replay(ANSWER.getBytes(StandardCharsets.UTF_8)));
         var gateway = MockMvcBuilders.standaloneSetup(
                         new LlmProxyController(proxy, transcript, mock(ProxyAccounting.class), new ObjectMapper()))
                 .setControllerAdvice(new GlobalControllerAdvice())

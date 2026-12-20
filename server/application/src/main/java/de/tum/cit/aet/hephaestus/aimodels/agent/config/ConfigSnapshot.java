@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.aimodels.agent.config;
 
+import de.tum.cit.aet.hephaestus.agentruns.runtime.PiRuntimeFactory;
 import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.LlmModelResolver;
 import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.ModelBindingSource;
 import de.tum.cit.aet.hephaestus.aimodels.agent.usage.LlmPriceSnapshot;
-import de.tum.cit.aet.hephaestus.reviews.agent.practice.PracticePiAdapter;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.JsonNode;
@@ -21,7 +21,7 @@ public record ConfigSnapshot(
     public ConfigSnapshot {
         Objects.requireNonNull(model, "model");
         if (timeoutSeconds <= 0) throw new IllegalArgumentException("timeoutSeconds must be positive");
-        timeoutSeconds = Math.max(timeoutSeconds, PracticePiAdapter.MIN_TIMEOUT_SECONDS);
+        timeoutSeconds = Math.max(timeoutSeconds, PiRuntimeFactory.MIN_TIMEOUT_SECONDS);
     }
 
     public static ConfigSnapshot from(ModelBindingSource source, LlmModelResolver resolver) {

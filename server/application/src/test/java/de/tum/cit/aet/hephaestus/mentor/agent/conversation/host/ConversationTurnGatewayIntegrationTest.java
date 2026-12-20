@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxGatewayTestConfigurati
 import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRunArgumentResolver;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunAuthority;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUsage;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxKind;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxes;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.SandboxOwnerFixtures;
@@ -25,7 +26,6 @@ import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.LlmConnectionRepository;
 import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.LlmModelRepository;
 import de.tum.cit.aet.hephaestus.aimodels.agent.proxy.ProxyAccounting;
 import de.tum.cit.aet.hephaestus.aimodels.agent.proxy.SandboxModelProxy;
-import de.tum.cit.aet.hephaestus.aimodels.agent.usage.LlmUsageRecorder;
 import de.tum.cit.aet.hephaestus.core.exception.GlobalControllerAdvice;
 import de.tum.cit.aet.hephaestus.core.runtime.RuntimeRole;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
@@ -45,7 +45,6 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnProgress;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnRepository;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnService;
 import de.tum.cit.aet.hephaestus.mentor.conversation.spi.ConversationTurnAccess;
-import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -130,9 +129,6 @@ class ConversationTurnGatewayIntegrationTest extends AbstractWorkspaceIntegratio
     private ConversationService conversations;
 
     @Autowired
-    private ReviewJobRepository jobRepository;
-
-    @Autowired
     private AgentRuns agentRuns;
 
     @Autowired
@@ -181,7 +177,7 @@ class ConversationTurnGatewayIntegrationTest extends AbstractWorkspaceIntegratio
     }
 
     private ConfigurableApplicationContext newGateway() throws Exception {
-        var usage = beans.getBean(LlmUsageRecorder.class);
+        var usage = beans.getBean(RunModelUsage.class);
         ConversationTurns served = ConversationTurnFixtures.turns(beans, sandboxes);
         ConversationTurnContexts contexts = ConversationTurnFixtures.contexts(beans);
         var controller = new ConversationTurnController(contexts, completion, served, usage);
@@ -214,7 +210,7 @@ class ConversationTurnGatewayIntegrationTest extends AbstractWorkspaceIntegratio
             factory.registerSingleton("tracer", beans.getBean(Tracer.class));
             factory.registerSingleton("agentRunAuthority", beans.getBean(AgentRunAuthority.class));
             factory.registerSingleton("agentGatewayErrors", AgentGatewayErrorFixtures.errors());
-            factory.registerSingleton("reviewJobRepository", jobRepository);
+            factory.registerSingleton("attemptCallOwners", SandboxModelProxy.owners(beans));
             factory.registerSingleton("agentRuns", agentRuns);
             factory.registerSingleton(
                     "llmProxyController",
@@ -498,7 +494,6 @@ class ConversationTurnGatewayIntegrationTest extends AbstractWorkspaceIntegratio
         var model = beans.getBean(LlmModelRepository.class)
                 .saveAndFlush(LlmCatalogTestFixtures.model(connection, slug, "restart-model"));
         var defaults = LlmCatalogTestFixtures.admittedConversationConfig();
-        var price = Objects.requireNonNull(defaults.priceSnapshot());
         var llm = new ConversationLlmConfig(
                 "openai-completions",
                 upstream,
@@ -510,7 +505,7 @@ class ConversationTurnGatewayIntegrationTest extends AbstractWorkspaceIntegratio
                 connection.getId(),
                 model.getId(),
                 workspace.getId(),
-                price,
+                defaults.price(),
                 defaults.timeoutSeconds());
         beans.getBean(ConversationTurnService.class)
                 .admit(
@@ -518,7 +513,7 @@ class ConversationTurnGatewayIntegrationTest extends AbstractWorkspaceIntegratio
                         turn.getId(),
                         turn.getAttempt(),
                         turn.getRunId(),
-                        ConversationTurnStarter.admission(llm, price).toJson());
+                        ConversationTurnStarter.admission(llm).toJson());
     }
 
     /** Each host endpoint, the body the host sends ({@code null} for none), and the status the gateway answers. */

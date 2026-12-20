@@ -128,7 +128,10 @@ public class ReviewAttemptOutputs {
         // The count of evaluated practices is the sandbox's word; a call that the server's ledger holds is not.
         boolean noneEvaluated = Integer.valueOf(0).equals(agentResult.output().get(PiResultParser.PRACTICES_EVALUATED));
         boolean noCall = noneEvaluated
-                && modelUsage.reviewAttemptCalls(job.getWorkspaceId(), job.getId(), job.getAttempt()) == 0;
+                && modelUsage
+                                .reviewAttemptWork(job.getWorkspaceId(), job.getId(), job.getAttempt())
+                                .calls()
+                        == 0;
         return new AttemptFacts(AttemptServerErrors.describe(job.getCapture(), job.getAttempt()), noCall);
     }
 

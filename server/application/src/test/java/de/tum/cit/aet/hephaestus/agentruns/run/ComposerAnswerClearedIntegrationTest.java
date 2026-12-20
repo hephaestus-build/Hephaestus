@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.agentruns.catalog.LlmApiProtocol;
+import de.tum.cit.aet.hephaestus.agentruns.run.call.CallTranscript;
 import de.tum.cit.aet.hephaestus.mentor.agent.composer.ComposerTranscript;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
@@ -131,7 +132,7 @@ class ComposerAnswerClearedIntegrationTest extends BaseIntegrationTest {
                         lease.runId(),
                         lease.epoch(),
                         LlmApiProtocol.OPENAI_COMPLETIONS,
-                        new ComposerTranscript.Forward("conversation-1", "ON_WORK"),
+                        new CallTranscript.Forward("conversation-1", "ON_WORK"),
                         ANSWER)))
                 .isInstanceOf(StaleRunException.class);
         assertThat(jdbc.queryForObject(

@@ -30,8 +30,11 @@ public interface RunModelUsage {
     @Nullable
     BigDecimal turnAttemptCost(long workspaceId, UUID turnId, int attempt);
 
-    /** How many calls a review job's attempt made on the review's own model, open or ended, measured or not. */
-    long reviewAttemptCalls(long workspaceId, UUID jobId, int attempt);
+    /** The calls that a review job's attempt made on the review's own model, open or ended, measured or not. */
+    AttemptWork reviewAttemptWork(long workspaceId, UUID jobId, int attempt);
+
+    /** How many calls a mentor attempt made in one epoch of its lease, open or ended, measured or not. */
+    long mentorAttemptCalls(long workspaceId, UUID attemptId, int leaseEpoch);
 
     /**
      * What the model calls for each review used, by review, source and attempt in this order. An attempt without a call

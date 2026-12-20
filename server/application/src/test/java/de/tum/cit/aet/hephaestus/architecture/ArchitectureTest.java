@@ -57,7 +57,7 @@ class ArchitectureTest extends HephaestusArchitectureTest {
          * as in Spring Modulith's own check.
          *
          * <p>So this rule does not yet separate Workspaces, Work, Connections and Delivery from the integration
-         * modules, and it does not see AI Models and Reviews. Reviews is closed, but the source-control integration
+         * modules, and it does not see Reviews. Reviews is closed, but the source-control integration
          * implements its ports, so in this coarser view the platform slice and Reviews use each other. Spring Modulith's
          * own check refuses a cycle of Reviews with closed modules only. Each owner leaves the slice,
          * {@code open-modules.txt} or this exception when its cut lands.

@@ -7,19 +7,12 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunAuthority;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
-import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.ConversationSandboxRevocations;
+import de.tum.cit.aet.hephaestus.agentruns.run.call.CallTranscript;
 import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.LlmConnectionHealth;
 import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.LlmModelResolver;
 import de.tum.cit.aet.hephaestus.aimodels.agent.proxy.drafting.ProductFeedbackDraftCalls;
 import de.tum.cit.aet.hephaestus.aimodels.agent.usage.LlmAdmissionService;
 import de.tum.cit.aet.hephaestus.aimodels.agent.usage.LlmUsageRecorder;
-import de.tum.cit.aet.hephaestus.mentor.agent.composer.ComposerTranscript;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationScopeFence;
-import de.tum.cit.aet.hephaestus.mentor.conversation.spi.ConversationTurnAccess;
-import de.tum.cit.aet.hephaestus.mentor.spi.MentorCallSources;
-import de.tum.cit.aet.hephaestus.mentor.spi.MentorDispatchFence;
-import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobRepository;
-import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewSnapshotQuery;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.tracing.Tracer;
@@ -34,6 +27,11 @@ import tools.jackson.databind.ObjectMapper;
 /** Real proxy routing and transport for a sandbox test; capacity, consent and payer caps have separate contracts. */
 public final class SandboxModelProxy {
     private SandboxModelProxy() {}
+
+    /** The owners of the server's context, for a gateway context of its own that loads the proxy's security chain. */
+    public static Object owners(ApplicationContext context) {
+        return CallOwnerFixtures.owners(context);
+    }
 
     public static Object controller(ApplicationContext context) {
         return controller(context, (request, next) -> next.exchange(request));
@@ -61,18 +59,17 @@ public final class SandboxModelProxy {
         var mapper = context.getBean(ObjectMapper.class);
         var budgets = mock(ProxyBudgetGate.class);
         var meters = context.getBean(MeterRegistry.class);
+        var owners = CallOwnerFixtures.owners(context);
         var ledger = new ProxyCallLedger(
                 mock(LlmAdmissionService.class),
                 mock(ProductFeedbackDraftCalls.class),
                 context.getBean(LlmUsageRecorder.class),
                 context.getBean(AgentRuns.class),
-                context.getBean(ReviewJobRepository.class),
-                context.getBean(ConversationTurnAccess.class),
+                owners,
                 budgets,
                 mapper,
                 meters,
-                context.getBean(PlatformTransactionManager.class),
-                context.getBean(MentorCallSources.class));
+                context.getBean(PlatformTransactionManager.class));
         var accounting = new ProxyAccounting(budgets, ledger, meters, mapper);
         var service = new LlmProxyService(
                 Tracer.NOOP,
@@ -81,25 +78,19 @@ public final class SandboxModelProxy {
                 mapper,
                 accounting,
                 policy,
-                mock(ScanCallGuard.class),
+                mock(AttemptCallGuard.class),
                 new ProxyRoutingService(
-                        context.getBean(ReviewJobRepository.class),
-                        context.getBean(ConversationTurnAccess.class),
-                        context.getBean(ConversationScopeFence.class),
+                        owners,
                         mapper,
-                        context.getBean(ReviewSnapshotQuery.class),
                         context.getBean(AgentRuns.class),
                         mock(ProductFeedbackDraftCalls.class),
                         context.getBean(LlmModelResolver.class),
-                        context.getBean(AgentRunAuthority.class),
-                        context.getBean(ConversationSandboxRevocations.class),
-                        context.getBean(MentorCallSources.class),
-                        context.getBean(MentorDispatchFence.class)),
+                        context.getBean(AgentRunAuthority.class)),
                 new ProxyCallsInFlight(12),
                 new LlmConnectionHealth(CircuitBreakerRegistry.ofDefaults()),
                 permits,
                 new ConversationCallProperties(Duration.ofMinutes(5), Duration.ofMinutes(2)));
         return new LlmProxyController(
-                service, context.getBean(ComposerTranscript.class), accounting, context.getBean(ObjectMapper.class));
+                service, context.getBean(CallTranscript.class), accounting, context.getBean(ObjectMapper.class));
     }
 }

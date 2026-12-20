@@ -4,13 +4,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.agentruns.LlmProperties;
 import de.tum.cit.aet.hephaestus.agentruns.integration.core.spi.UsagePricingState;
+import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.aimodels.agent.usage.fx.FxRate;
 import de.tum.cit.aet.hephaestus.aimodels.agent.usage.fx.FxRateLookup;
 import de.tum.cit.aet.hephaestus.aimodels.agent.usage.fx.FxRateRepository;
 import de.tum.cit.aet.hephaestus.core.audit.spi.ConfigAuditPort;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
-import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewRunKind;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspacePortFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -49,7 +49,7 @@ class LlmUsageFxDisplayIntegrationTest extends AbstractWorkspaceIntegrationTest 
     private ConfigAuditPort configAudit;
 
     @Autowired
-    private ReviewRunKind reviewRuns;
+    private AgentRuns runs;
 
     @Autowired
     private Clock clock;
@@ -73,10 +73,10 @@ class LlmUsageFxDisplayIntegrationTest extends AbstractWorkspaceIntegrationTest 
                 WorkspacePortFixtures.commands(workspaceRepository),
                 budgetService,
                 configAudit,
-                reviewRuns,
+                runs,
                 rates);
         adminService = new LlmUsageAdminService(
-                usageRepository, WorkspacePortFixtures.commands(workspaceRepository), configAudit, reviewRuns, rates);
+                usageRepository, WorkspacePortFixtures.commands(workspaceRepository), configAudit, runs, rates);
     }
 
     @Test

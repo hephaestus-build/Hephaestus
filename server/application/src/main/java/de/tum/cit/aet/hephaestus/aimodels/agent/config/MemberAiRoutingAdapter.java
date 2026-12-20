@@ -73,6 +73,13 @@ public class MemberAiRoutingAdapter implements WorkspaceAiAvailability {
         return routePeople(workspaceId, purpose, people);
     }
 
+    /** Whether any assignment of the workspace for this purpose is ready, whoever it may serve. */
+    @Transactional(readOnly = true)
+    public boolean hasReadyModel(long workspaceId, ModelPurpose purpose) {
+        return bindings.findByWorkspaceIdAndPurpose(workspaceId, purpose).stream()
+                .anyMatch(this::ready);
+    }
+
     /**
      * Whether a person's choice rules out every ready assignment that could serve this purpose. Only No AI stops a
      * team review. For a conversation or personal review, a missing choice or a tier ceiling can also stop the call.

@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunRef;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunState;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnRepository;
+import de.tum.cit.aet.hephaestus.reviews.agent.call.ReviewCallFixtures;
 import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewRunKind;
@@ -50,8 +51,8 @@ class JobTokenAuthenticationFilterTest extends BaseUnitTest {
 
     private final AttemptTokenVerifier verifier = mock(AttemptTokenVerifier.class);
     private final AgentRuns runs = mock(AgentRuns.class);
-    private final JobTokenAuthenticationFilter filter =
-            new JobTokenAuthenticationFilter(jobs, runs, verifier, null, Map.of(), mock(ProxyAccounting.class));
+    private final JobTokenAuthenticationFilter filter = new JobTokenAuthenticationFilter(
+            ReviewCallFixtures.attempts(jobs, runs), runs, verifier, null, Map.of(), mock(ProxyAccounting.class));
 
     @AfterEach
     void clearContext() {
