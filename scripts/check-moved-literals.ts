@@ -1,15 +1,7 @@
 import { globSync, readFileSync } from "node:fs";
 
 import { relativeArchitectureType } from "./verticals/architecture.ts";
-import {
-	mappedOwner,
-	destination,
-	main,
-	root,
-	type Sources,
-	testRoot,
-	typeName,
-} from "./verticals/plan.ts";
+import { main, placed, root, type Sources, testRoot, typeName } from "./verticals/plan.ts";
 import { listeners } from "./verticals/publications.ts";
 
 // These persisted keys survive a package move. The inventory and listener tests
@@ -43,11 +35,7 @@ function movedTarget(files: Sources, old: string) {
 		["java", main],
 		["test", testRoot],
 	] as const) {
-		const owner = mappedOwner(scope, path);
-		if (owner === null || !owner.startsWith("owner:")) {
-			continue;
-		}
-		const target = dir + destination(owner.slice(6), path);
+		const target = dir + placed(scope, path);
 		if (files.has(target)) {
 			return target;
 		}

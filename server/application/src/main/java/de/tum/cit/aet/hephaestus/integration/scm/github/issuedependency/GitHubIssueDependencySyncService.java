@@ -30,12 +30,12 @@ import de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubRepositoryN
 import de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubRepositoryNameParser.RepositoryOwnerAndName;
 import de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubSyncProperties;
 import de.tum.cit.aet.hephaestus.integration.scm.github.common.GraphQlConnectionOverflowDetector;
-import de.tum.cit.aet.hephaestus.integration.scm.github.graphql.model.GHIssue;
-import de.tum.cit.aet.hephaestus.integration.scm.github.graphql.model.GHIssueConnection;
 import de.tum.cit.aet.hephaestus.integration.scm.github.issue.GitHubIssueProcessor;
 import de.tum.cit.aet.hephaestus.integration.scm.github.issue.dto.GitHubIssueDTO;
 import de.tum.cit.aet.hephaestus.work.integration.core.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.work.integration.core.spi.SyncTargetProvider.SyncMetadata;
+import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHIssue;
+import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHIssueConnection;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;

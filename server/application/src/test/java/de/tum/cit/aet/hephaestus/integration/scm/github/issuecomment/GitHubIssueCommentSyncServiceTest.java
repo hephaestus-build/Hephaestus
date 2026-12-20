@@ -22,11 +22,11 @@ import de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubExceptionCl
 import de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubGraphQlSyncCoordinator;
 import de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubSyncProperties;
-import de.tum.cit.aet.hephaestus.integration.scm.github.graphql.model.GHIssueComment;
-import de.tum.cit.aet.hephaestus.integration.scm.github.graphql.model.GHIssueCommentConnection;
-import de.tum.cit.aet.hephaestus.integration.scm.github.graphql.model.GHPageInfo;
 import de.tum.cit.aet.hephaestus.integration.scm.github.issuecomment.dto.GitHubIssueCommentEventDTO.GitHubCommentDTO;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHIssueComment;
+import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHIssueCommentConnection;
+import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPageInfo;
 import java.math.BigInteger;
 import java.time.Duration;
 import java.time.OffsetDateTime;

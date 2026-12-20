@@ -20,13 +20,13 @@ import de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubExceptionCl
 import de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubGraphQlSyncCoordinator;
 import de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubSyncProperties;
-import de.tum.cit.aet.hephaestus.integration.scm.github.graphql.model.GHIssue;
-import de.tum.cit.aet.hephaestus.integration.scm.github.graphql.model.GHIssueConnection;
-import de.tum.cit.aet.hephaestus.integration.scm.github.graphql.model.GHRepository;
-import de.tum.cit.aet.hephaestus.integration.scm.github.graphql.model.GHSubIssuesSummary;
 import de.tum.cit.aet.hephaestus.integration.scm.github.issue.GitHubIssueProcessor;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.integration.core.spi.SyncTargetProvider;
+import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHIssue;
+import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHIssueConnection;
+import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHRepository;
+import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHSubIssuesSummary;
 import java.math.BigInteger;
 import java.util.List;
 import java.util.Optional;

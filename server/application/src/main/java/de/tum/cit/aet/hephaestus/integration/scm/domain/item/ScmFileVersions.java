@@ -55,7 +55,8 @@ public class ScmFileVersions {
         return fromContext(new Entry(assignedPath, mode, blobId), context, entries, repositoryVersion);
     }
 
-    ItemVersion fromContext(Entry assigned, List<String> context, List<Entry> entries, String repositoryVersion) {
+    public ItemVersion fromContext(
+            Entry assigned, List<String> context, List<Entry> entries, String repositoryVersion) {
         requireObjectId(assigned.objectId());
         requireObjectId(repositoryVersion);
         // The wire contract fixes this key order; ObjectNode preserves the insertion order.
@@ -76,7 +77,7 @@ public class ScmFileVersions {
                 "scm.file:v1:" + assigned.objectId() + ":" + ScmVersion.contentHash(bytes), repositoryVersion);
     }
 
-    static List<Entry> contextEntries(String assignedPath, List<String> globs, List<Entry> inventory) {
+    public static List<Entry> contextEntries(String assignedPath, List<String> globs, List<Entry> inventory) {
         globs.forEach(ScmFileVersions::validateGlob);
         var matcher = new AntPathMatcher("/");
         return inventory.stream()

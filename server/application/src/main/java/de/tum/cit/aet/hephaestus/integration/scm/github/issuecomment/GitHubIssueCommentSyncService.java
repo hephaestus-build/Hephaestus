@@ -28,11 +28,11 @@ import de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubRepositoryN
 import de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubRepositoryNameParser.RepositoryOwnerAndName;
 import de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubSyncProperties;
 import de.tum.cit.aet.hephaestus.integration.scm.github.common.GraphQlConnectionOverflowDetector;
-import de.tum.cit.aet.hephaestus.integration.scm.github.graphql.model.GHIssueComment;
-import de.tum.cit.aet.hephaestus.integration.scm.github.graphql.model.GHIssueCommentConnection;
-import de.tum.cit.aet.hephaestus.integration.scm.github.graphql.model.GHPageInfo;
 import de.tum.cit.aet.hephaestus.integration.scm.github.issuecomment.dto.GitHubIssueCommentEventDTO.GitHubCommentDTO;
 import de.tum.cit.aet.hephaestus.work.integration.core.spi.SyncResult;
+import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHIssueComment;
+import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHIssueCommentConnection;
+import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPageInfo;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;

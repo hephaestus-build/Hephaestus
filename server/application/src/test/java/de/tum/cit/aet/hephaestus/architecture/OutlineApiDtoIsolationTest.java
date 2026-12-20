@@ -8,7 +8,7 @@ import com.tngtech.archunit.lang.ArchRule;
 import org.junit.jupiter.api.Test;
 
 /**
- * The generated Outline vendor models ({@code integration.outline.client.model}) are an implementation
+ * The generated Outline vendor models ({@code connections.outline.client.model}) are an implementation
  * detail of the client that speaks to Outline, of the sync boundary that maps them onto the
  * {@code outline_document} mirror, of the collection admin control plane that verifies registrations
  * against the live {@code collections.list} and captures catalog fields server-side, of the lifecycle
@@ -23,7 +23,7 @@ class OutlineApiDtoIsolationTest extends HephaestusArchitectureTest {
     void outlineWireModelsStayOnTheExtractSeam() {
         ArchRule rule = classes()
                 .that()
-                .resideInAPackage("..integration.outline.client.model..")
+                .resideInAPackage("..connections.outline.client.model..")
                 .should()
                 .onlyBeAccessed()
                 .byClassesThat()

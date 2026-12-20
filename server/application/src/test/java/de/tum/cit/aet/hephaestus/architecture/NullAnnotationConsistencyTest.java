@@ -77,7 +77,7 @@ class NullAnnotationConsistencyTest extends HephaestusArchitectureTest {
                 // exemption lives here, on the one rule that genuinely trips, rather than as a blanket import
                 // exclusion that would also blind the isolation guard.
                 .and()
-                .resideOutsideOfPackage("..integration.outline.client.model..")
+                .resideOutsideOfPackage("..connections.outline.client.model..")
                 .should()
                 .dependOnClassesThat()
                 .haveFullyQualifiedName("jakarta.annotation.Nonnull")

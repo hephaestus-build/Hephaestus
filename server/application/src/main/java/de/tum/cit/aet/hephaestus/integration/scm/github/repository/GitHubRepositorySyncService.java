@@ -27,11 +27,11 @@ import de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubGraphQlSync
 import de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubRepositoryNameParser;
 import de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubRepositoryNameParser.RepositoryOwnerAndName;
 import de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubSyncProperties;
-import de.tum.cit.aet.hephaestus.integration.scm.github.graphql.model.GHOrganization;
-import de.tum.cit.aet.hephaestus.integration.scm.github.graphql.model.GHRepository;
-import de.tum.cit.aet.hephaestus.integration.scm.github.graphql.model.GHRepositoryOwner;
-import de.tum.cit.aet.hephaestus.integration.scm.github.graphql.model.GHUser;
 import de.tum.cit.aet.hephaestus.work.integration.core.spi.SyncTargetProvider;
+import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHOrganization;
+import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHRepository;
+import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHRepositoryOwner;
+import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHUser;
 import de.tum.cit.aet.hephaestus.workspaces.integration.core.spi.RepositoryReadersProvider.ReadersRead;
 import de.tum.cit.aet.hephaestus.workspaces.integration.core.spi.RepositoryScopeFilter;
 import java.util.List;

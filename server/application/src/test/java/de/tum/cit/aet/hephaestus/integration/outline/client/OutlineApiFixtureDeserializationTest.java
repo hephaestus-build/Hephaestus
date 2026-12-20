@@ -3,10 +3,10 @@ package de.tum.cit.aet.hephaestus.integration.outline.client;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
-import de.tum.cit.aet.hephaestus.integration.outline.client.model.OutlineCollectionModel;
-import de.tum.cit.aet.hephaestus.integration.outline.client.model.OutlineDocumentModel;
-import de.tum.cit.aet.hephaestus.integration.outline.client.model.OutlineNavigationNode;
-import de.tum.cit.aet.hephaestus.integration.outline.client.model.OutlineWebhookSubscription;
+import de.tum.cit.aet.hephaestus.connections.outline.client.model.OutlineCollectionModel;
+import de.tum.cit.aet.hephaestus.connections.outline.client.model.OutlineDocumentModel;
+import de.tum.cit.aet.hephaestus.connections.outline.client.model.OutlineNavigationNode;
+import de.tum.cit.aet.hephaestus.connections.outline.client.model.OutlineWebhookSubscription;
 import java.io.InputStream;
 import java.time.Instant;
 import java.util.List;

@@ -11,12 +11,6 @@ import de.tum.cit.aet.hephaestus.integration.core.graphql.FragmentMergingDocumen
 import de.tum.cit.aet.hephaestus.integration.scm.common.ScmTransportErrors;
 import de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.integration.scm.github.credentials.GitHubCredentialRefusalFilter;
-import de.tum.cit.aet.hephaestus.integration.scm.github.graphql.model.GHActor;
-import de.tum.cit.aet.hephaestus.integration.scm.github.graphql.model.GHIssue;
-import de.tum.cit.aet.hephaestus.integration.scm.github.graphql.model.GHPullRequest;
-import de.tum.cit.aet.hephaestus.integration.scm.github.graphql.model.GHRepositoryOwner;
-import de.tum.cit.aet.hephaestus.integration.scm.github.graphql.model.GHRequestedReviewer;
-import de.tum.cit.aet.hephaestus.integration.scm.github.graphql.model.GHStatusCheckRollupContext;
 import de.tum.cit.aet.hephaestus.integration.scm.github.jackson.GitHubActorMixin;
 import de.tum.cit.aet.hephaestus.integration.scm.github.jackson.GitHubIssueMixin;
 import de.tum.cit.aet.hephaestus.integration.scm.github.jackson.GitHubPullRequestMixin;
@@ -25,6 +19,12 @@ import de.tum.cit.aet.hephaestus.integration.scm.github.jackson.GitHubRequestedR
 import de.tum.cit.aet.hephaestus.integration.scm.github.jackson.GitHubStatusCheckRollupContextMixin;
 import de.tum.cit.aet.hephaestus.integration.scm.github.metrics.GitHubMetrics;
 import de.tum.cit.aet.hephaestus.work.integration.core.spi.ProviderReply;
+import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHActor;
+import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHIssue;
+import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPullRequest;
+import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHRepositoryOwner;
+import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHRequestedReviewer;
+import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHStatusCheckRollupContext;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.netty.resolver.DefaultAddressResolverGroup;

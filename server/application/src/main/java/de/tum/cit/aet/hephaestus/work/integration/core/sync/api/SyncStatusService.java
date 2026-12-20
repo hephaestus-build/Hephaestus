@@ -61,6 +61,7 @@ public class SyncStatusService {
     private final List<ConnectionSyncStateProvider> providers;
     private final List<IntegrationSyncRunner> runners;
     private final Set<IntegrationKind> connectableKinds;
+    private final IntegrationManifestRegistry manifests;
 
     public SyncStatusService(
             ConnectionAdminService connectionAdminService,
@@ -72,7 +73,9 @@ public class SyncStatusService {
             List<ConnectionSyncStateProvider> providers,
             List<IntegrationSyncRunner> runners,
             RepositoryAvailabilityProvider repositoryAvailabilityProvider,
-            List<ConnectionStrategy> connectionStrategies) {
+            List<ConnectionStrategy> connectionStrategies,
+            IntegrationManifestRegistry manifests) {
+        this.manifests = manifests;
         this.repositoryAvailabilityProvider = repositoryAvailabilityProvider;
         this.connectionAdminService = connectionAdminService;
         this.connectionQueries = connectionQueries;
@@ -343,7 +346,6 @@ public class SyncStatusService {
                 .findFirst()
                 .orElse(null);
 
-        IntegrationManifestRegistry manifests = connectionAdminService.manifests();
         return manifests.registeredKinds().stream()
                 .filter(kind -> !kind.readerOnly())
                 .sorted()

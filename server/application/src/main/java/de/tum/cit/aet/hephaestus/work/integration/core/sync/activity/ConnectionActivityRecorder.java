@@ -4,6 +4,7 @@ import static de.tum.cit.aet.hephaestus.core.LoggingUtils.sanitizeForLog;
 
 import de.tum.cit.aet.hephaestus.connections.integration.core.events.ConnectionLifecycleEvent;
 import de.tum.cit.aet.hephaestus.connections.integration.core.spi.ConnectionQueries;
+import de.tum.cit.aet.hephaestus.connections.integration.core.spi.ProcessedEvents;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.work.integration.core.sync.SyncStateChangedEvent;
 import java.time.Clock;
@@ -39,7 +40,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * message; any failure here is swallowed and logged, never allowed to affect ACK/NAK semantics.
  */
 @Service
-public class ConnectionActivityRecorder {
+public class ConnectionActivityRecorder implements ProcessedEvents {
 
     private static final Logger log = LoggerFactory.getLogger(ConnectionActivityRecorder.class);
 
@@ -73,6 +74,7 @@ public class ConnectionActivityRecorder {
      * ACTIVE connection for that pair, or if the last write for the resolved connection is still
      * within {@link #WRITE_THROTTLE}. Never throws.
      */
+    @Override
     public void recordEventProcessed(long workspaceId, IntegrationKind kind, String eventType) {
         try {
             transactionTemplate.executeWithoutResult(status -> doRecord(workspaceId, kind, eventType));

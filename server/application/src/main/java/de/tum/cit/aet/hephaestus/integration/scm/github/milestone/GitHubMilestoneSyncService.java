@@ -26,10 +26,10 @@ import de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubRepositoryN
 import de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubRepositoryNameParser.RepositoryOwnerAndName;
 import de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubSyncProperties;
 import de.tum.cit.aet.hephaestus.integration.scm.github.common.GraphQlConnectionOverflowDetector;
-import de.tum.cit.aet.hephaestus.integration.scm.github.graphql.model.GHMilestone;
-import de.tum.cit.aet.hephaestus.integration.scm.github.graphql.model.GHMilestoneConnection;
 import de.tum.cit.aet.hephaestus.integration.scm.github.milestone.dto.GitHubMilestoneDTO;
 import de.tum.cit.aet.hephaestus.integration.scm.github.user.dto.GitHubUserDTO;
+import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHMilestone;
+import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHMilestoneConnection;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashSet;

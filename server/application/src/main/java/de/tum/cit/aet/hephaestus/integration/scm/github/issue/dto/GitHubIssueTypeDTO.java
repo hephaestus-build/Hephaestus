@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.integration.scm.github.issue.dto;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
-import de.tum.cit.aet.hephaestus.integration.scm.github.graphql.model.GHIssueType;
+import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHIssueType;
 import java.util.Locale;
 import org.jspecify.annotations.Nullable;
 

@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.integration.outline.client;
 
-import de.tum.cit.aet.hephaestus.integration.outline.client.model.OutlineCollectionModel;
-import de.tum.cit.aet.hephaestus.integration.outline.client.model.OutlineDocumentModel;
-import de.tum.cit.aet.hephaestus.integration.outline.client.model.OutlineNavigationNode;
+import de.tum.cit.aet.hephaestus.connections.outline.client.model.OutlineCollectionModel;
+import de.tum.cit.aet.hephaestus.connections.outline.client.model.OutlineDocumentModel;
+import de.tum.cit.aet.hephaestus.connections.outline.client.model.OutlineNavigationNode;
 import java.util.List;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;

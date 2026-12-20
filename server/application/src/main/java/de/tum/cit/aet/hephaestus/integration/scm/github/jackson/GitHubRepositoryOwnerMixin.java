@@ -2,8 +2,8 @@ package de.tum.cit.aet.hephaestus.integration.scm.github.jackson;
 
 import com.fasterxml.jackson.annotation.JsonSubTypes;
 import com.fasterxml.jackson.annotation.JsonTypeInfo;
-import de.tum.cit.aet.hephaestus.integration.scm.github.graphql.model.GHOrganization;
-import de.tum.cit.aet.hephaestus.integration.scm.github.graphql.model.GHUser;
+import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHOrganization;
+import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHUser;
 
 /**
  * Jackson mixin for GitHub GraphQL RepositoryOwner interface.

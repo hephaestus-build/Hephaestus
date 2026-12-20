@@ -22,8 +22,8 @@ import de.tum.cit.aet.hephaestus.connections.integration.core.connection.repair.
 import de.tum.cit.aet.hephaestus.connections.integration.core.connection.repair.ProviderResourceRepairs;
 import de.tum.cit.aet.hephaestus.connections.integration.core.spi.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.integration.core.spi.ConnectionStrategy.ConnectInitiation;
+import de.tum.cit.aet.hephaestus.connections.integration.core.spi.ProviderNames;
 import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
-import de.tum.cit.aet.hephaestus.integration.core.framework.IntegrationManifestRegistry;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationState;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -64,7 +64,7 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
     private EntityManager entityManager;
 
     @Mock
-    private IntegrationManifestRegistry manifests;
+    private ProviderNames providerNames;
 
     @Mock
     private ProviderResourceRepairs repairs;
@@ -87,7 +87,7 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
                 connectionRepository,
                 connectionService,
                 workspaces,
-                manifests,
+                providerNames,
                 credentialConverter,
                 repairs,
                 registrations,
@@ -234,7 +234,7 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
         setId(previous, 99L);
         ConnectionFixtures.reachState(previous, IntegrationState.UNINSTALLED);
         long generation = previous.getCredentialsGeneration();
-        when(manifests.displayName(IntegrationKind.GITLAB)).thenReturn("GitLab");
+        when(providerNames.displayName(IntegrationKind.GITLAB)).thenReturn("GitLab");
         when(workspaces.findStateForUpdate(17L))
                 .thenReturn(Optional.of(new WorkspaceSummaryQuery.WorkspaceState(17L, "test", "ACTIVE", true)));
         when(connectionRepository.findByWorkspaceId(17L)).thenReturn(List.of(previous));

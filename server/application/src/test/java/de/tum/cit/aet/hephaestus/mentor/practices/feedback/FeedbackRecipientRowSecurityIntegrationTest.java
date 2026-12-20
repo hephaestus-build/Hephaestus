@@ -8,7 +8,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUsage;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
-import de.tum.cit.aet.hephaestus.delivery.practices.spi.CopyWriteFence;
+import de.tum.cit.aet.hephaestus.delivery.practices.spi.ConversationCopyWriteFence;
 import de.tum.cit.aet.hephaestus.mentor.agent.conversation.turn.ConversationReceiptAnswers;
 import de.tum.cit.aet.hephaestus.mentor.agent.conversation.turn.ConversationReceiptsDue;
 import de.tum.cit.aet.hephaestus.mentor.agent.conversation.turn.ConversationTurnCompletion;
@@ -559,7 +559,7 @@ class FeedbackRecipientRowSecurityIntegrationTest {
                         recipient.copy()));
     }
 
-    private static ConversationCopyReceipt delivered(CopyWriteFence fence, UUID entry, Instant at) {
+    private static ConversationCopyReceipt delivered(ConversationCopyWriteFence fence, UUID entry, Instant at) {
         return new ConversationCopyReceipt(
                 fence.conversationTurnId(), entry, ConversationCopyOutcome.DELIVERED, at, null);
     }

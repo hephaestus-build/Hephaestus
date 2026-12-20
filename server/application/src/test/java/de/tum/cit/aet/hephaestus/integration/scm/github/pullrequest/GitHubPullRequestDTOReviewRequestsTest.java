@@ -3,11 +3,11 @@ package de.tum.cit.aet.hephaestus.integration.scm.github.pullrequest;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.integration.scm.github.graphql.GitHubGraphQlTestMapper;
-import de.tum.cit.aet.hephaestus.integration.scm.github.graphql.model.GHPullRequest;
-import de.tum.cit.aet.hephaestus.integration.scm.github.graphql.model.GHReviewRequestConnection;
 import de.tum.cit.aet.hephaestus.integration.scm.github.pullrequest.dto.GitHubPullRequestDTO;
 import de.tum.cit.aet.hephaestus.integration.scm.github.user.dto.GitHubUserDTO;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPullRequest;
+import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHReviewRequestConnection;
 import java.util.Objects;
 import org.junit.jupiter.api.Test;
 

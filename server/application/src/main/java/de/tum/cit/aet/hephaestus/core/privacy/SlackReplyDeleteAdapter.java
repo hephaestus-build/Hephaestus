@@ -9,7 +9,8 @@ import de.tum.cit.aet.hephaestus.core.action.ActionState;
 import de.tum.cit.aet.hephaestus.core.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.core.action.ActionVariants;
 import de.tum.cit.aet.hephaestus.core.metrics.CoreMetrics;
-import de.tum.cit.aet.hephaestus.core.privacy.PersonDataReplyDeletion.Outcome;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.ErasureReplyRecord;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.ErasureReplyRecord.Outcome;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.SlackReplyDeletion;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -47,7 +48,7 @@ class SlackReplyDeleteAdapter implements ActionAdapter {
     /** Absent when Slack is off on this server: then no reply can be deleted here. */
     private final ObjectProvider<SlackReplyDeletion> deletion;
 
-    private final PersonDataReplyDeletions replies;
+    private final ErasureReplyRecord replies;
     private final ObjectMapper mapper;
     private final MeterRegistry meters;
 
@@ -58,12 +59,12 @@ class SlackReplyDeleteAdapter implements ActionAdapter {
 
     @Override
     public ActionVariants variants() {
-        return ActionVariants.one(PersonDataReplyDeletions.Payload.class);
+        return ActionVariants.one(SlackReplyDeleteQueue.Payload.class);
     }
 
     @Override
     public ActionResult execute(ActionAttempt attempt) {
-        UUID reply = mapper.treeToValue(attempt.payload(), PersonDataReplyDeletions.Payload.class)
+        UUID reply = mapper.treeToValue(attempt.payload(), SlackReplyDeleteQueue.Payload.class)
                 .reply();
         var started = replies.begin(reply);
         // The request completed, or an earlier attempt recorded the outcome.
@@ -110,7 +111,7 @@ class SlackReplyDeleteAdapter implements ActionAdapter {
     private ActionResult later(
             UUID reply,
             ActionAttempt attempt,
-            PersonDataReplyDeletions.Attempt reached,
+            ErasureReplyRecord.Attempt reached,
             String code,
             @Nullable Duration retryAfter) {
         String known = SlackReplyDeleteCodes.of(code);
@@ -142,8 +143,8 @@ class SlackReplyDeleteAdapter implements ActionAdapter {
     /** An action that ended without an outcome still gives its reply one, so the erasure never waits for it forever. */
     @Override
     public void ended(ActionEnded ended) {
-        if (!ended.idempotencyKey().startsWith(PersonDataReplyDeletions.KEY_PREFIX)) return;
-        UUID reply = UUID.fromString(ended.idempotencyKey().substring(PersonDataReplyDeletions.KEY_PREFIX.length()));
+        if (!ended.idempotencyKey().startsWith(SlackReplyDeleteQueue.KEY_PREFIX)) return;
+        UUID reply = UUID.fromString(ended.idempotencyKey().substring(SlackReplyDeleteQueue.KEY_PREFIX.length()));
         Outcome outcome = ended.state() == ActionState.DONE
                 ? Outcome.DELETED
                 : ended.state() == ActionState.UNCERTAIN

@@ -3,9 +3,9 @@ package de.tum.cit.aet.hephaestus.integration.scm.github.sync;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.integration.scm.github.graphql.GitHubGraphQlTestMapper;
-import de.tum.cit.aet.hephaestus.integration.scm.github.graphql.model.GHIssueConnection;
-import de.tum.cit.aet.hephaestus.integration.scm.github.graphql.model.GHPullRequestConnection;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHIssueConnection;
+import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPullRequestConnection;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;

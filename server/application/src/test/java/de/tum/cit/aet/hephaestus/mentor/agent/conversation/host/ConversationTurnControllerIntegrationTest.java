@@ -48,7 +48,7 @@ import de.tum.cit.aet.hephaestus.aimodels.agent.usage.UsageSourceType;
 import de.tum.cit.aet.hephaestus.core.exception.GlobalControllerAdvice;
 import de.tum.cit.aet.hephaestus.core.exception.ProblemType;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCopyFence;
-import de.tum.cit.aet.hephaestus.delivery.practices.spi.CopyWriteFence;
+import de.tum.cit.aet.hephaestus.delivery.practices.spi.ConversationCopyWriteFence;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.mentor.agent.conversation.ConversationControllerAdvice;
 import de.tum.cit.aet.hephaestus.mentor.agent.conversation.sandbox.TurnAttempt;
@@ -577,7 +577,8 @@ class ConversationTurnControllerIntegrationTest extends AbstractWorkspaceIntegra
         UUID taken = UUID.randomUUID();
         ConversationClaims store = mock(ConversationClaims.class);
         when(store.claimConversationCopy(workspace.getId(), developerAccount, ready, turn.getId(), turn.getAttempt()))
-                .thenReturn(Optional.of(new CopyWriteFence(ready, UUID.randomUUID(), turn.getId(), Instant.now())));
+                .thenReturn(Optional.of(
+                        new ConversationCopyWriteFence(ready, UUID.randomUUID(), turn.getId(), Instant.now())));
         when(store.claimConversationCopy(workspace.getId(), developerAccount, taken, turn.getId(), turn.getAttempt()))
                 .thenReturn(Optional.empty());
         gatewayWith(mock(AssessmentPort.class), store);

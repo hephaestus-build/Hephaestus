@@ -23,11 +23,11 @@ import de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubGraphQlSync
 import de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubGraphQlSyncCoordinator.GraphQlClassificationContext;
 import de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubSyncProperties;
 import de.tum.cit.aet.hephaestus.integration.scm.github.common.GraphQlConnectionOverflowDetector;
-import de.tum.cit.aet.hephaestus.integration.scm.github.graphql.model.GHIssueType;
-import de.tum.cit.aet.hephaestus.integration.scm.github.graphql.model.GHIssueTypeColor;
-import de.tum.cit.aet.hephaestus.integration.scm.github.graphql.model.GHIssueTypeConnection;
 import de.tum.cit.aet.hephaestus.work.integration.core.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.work.integration.core.spi.SyncTargetProvider.SyncMetadata;
+import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHIssueType;
+import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHIssueTypeColor;
+import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHIssueTypeConnection;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashSet;

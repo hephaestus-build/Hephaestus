@@ -30,11 +30,11 @@ import de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubRepositoryN
 import de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubRepositoryNameParser.RepositoryOwnerAndName;
 import de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubSyncProperties;
 import de.tum.cit.aet.hephaestus.integration.scm.github.common.GraphQlConnectionOverflowDetector;
-import de.tum.cit.aet.hephaestus.integration.scm.github.graphql.model.GHRepositoryCollaboratorConnection;
-import de.tum.cit.aet.hephaestus.integration.scm.github.graphql.model.GHRepositoryCollaboratorEdge;
-import de.tum.cit.aet.hephaestus.integration.scm.github.graphql.model.GHRepositoryPermission;
 import de.tum.cit.aet.hephaestus.integration.scm.github.user.GitHubUserProcessor;
 import de.tum.cit.aet.hephaestus.integration.scm.github.user.dto.GitHubUserDTO;
+import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHRepositoryCollaboratorConnection;
+import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHRepositoryCollaboratorEdge;
+import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHRepositoryPermission;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashSet;

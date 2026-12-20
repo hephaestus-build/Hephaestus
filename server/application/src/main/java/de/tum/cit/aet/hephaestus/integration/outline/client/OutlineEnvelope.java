@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.integration.outline.client;
 
-import de.tum.cit.aet.hephaestus.integration.outline.client.model.OutlinePagination;
+import de.tum.cit.aet.hephaestus.connections.outline.client.model.OutlinePagination;
 import org.jspecify.annotations.Nullable;
 
 /**

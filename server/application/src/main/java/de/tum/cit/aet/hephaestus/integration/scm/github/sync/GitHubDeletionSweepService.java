@@ -18,13 +18,13 @@ import de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubGraphQlSync
 import de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubRepositoryNameParser;
 import de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubRepositoryNameParser.RepositoryOwnerAndName;
 import de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubSyncProperties;
-import de.tum.cit.aet.hephaestus.integration.scm.github.graphql.model.GHIssueConnection;
-import de.tum.cit.aet.hephaestus.integration.scm.github.graphql.model.GHPageInfo;
-import de.tum.cit.aet.hephaestus.integration.scm.github.graphql.model.GHPullRequestConnection;
 import de.tum.cit.aet.hephaestus.work.integration.core.spi.SyncExecutionHandle;
 import de.tum.cit.aet.hephaestus.work.integration.core.spi.SyncPhase;
 import de.tum.cit.aet.hephaestus.work.integration.core.spi.SyncProgress;
 import de.tum.cit.aet.hephaestus.work.integration.core.spi.SyncTargetProvider;
+import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHIssueConnection;
+import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPageInfo;
+import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPullRequestConnection;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.LinkedHashSet;

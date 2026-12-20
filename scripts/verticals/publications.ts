@@ -2,9 +2,8 @@ import { parseAllDocuments } from "yaml";
 
 import {
 	application,
-	destination,
+	placed,
 	main,
-	mappedOwner,
 	type Move,
 	packageName,
 	root,
@@ -265,11 +264,7 @@ function matchesType(original: string, current: string) {
 	}
 	const outer = original.split("$")[0] ?? "";
 	const path = `${outer.slice(root.length + 1).replaceAll(".", "/")}.java`;
-	const owner = mappedOwner("java", path);
-	return (
-		owner?.startsWith("owner:") === true &&
-		typeName(main + destination(owner.slice(6), path)) + original.slice(outer.length) === current
-	);
+	return typeName(main + placed("java", path)) + original.slice(outer.length) === current;
 }
 
 function pinnedSignature(file: string, stable: string | undefined, method: string, event: string) {

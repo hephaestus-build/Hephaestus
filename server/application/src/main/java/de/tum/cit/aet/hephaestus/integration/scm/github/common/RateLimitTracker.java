@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.integration.scm.github.common;
 
-import de.tum.cit.aet.hephaestus.integration.scm.github.graphql.model.GHRateLimit;
+import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHRateLimit;
 import java.time.Instant;
 import org.jspecify.annotations.Nullable;
 import org.springframework.graphql.client.ClientGraphQlResponse;

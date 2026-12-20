@@ -51,9 +51,10 @@ export function migration(owner: string, pairs: Sources, fixed: ReadonlySet<stri
 	}
 	// A replay of the same move on a feature branch must produce the same path and ID.
 	const index = ["pilot", "all", ...owners].indexOf(owner);
-	const timestamp = Date.UTC(2026, 11, 18, 9, 0, index);
+	// The whole move ran twice. The second run brings every class to one of the twelve owners or the platform.
+	const timestamp = Date.UTC(2026, 11, owner === "all" ? 20 : 18, 9, 0, index);
 	const prefix = new Date(timestamp).toISOString().replaceAll(/\D/gu, "").slice(0, 14);
-	const file = `${application}src/main/resources/db/changelog/next/${prefix}-move-${owner}.xml`;
+	const file = `${application}src/main/resources/db/changelog/next/${prefix}-move-${owner === "all" ? "twelve-owners" : owner}.xml`;
 	const xml = `<?xml version="1.0" encoding="UTF-8"?>
 <databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
     <changeSet id="${timestamp}-1" author="hephaestus">

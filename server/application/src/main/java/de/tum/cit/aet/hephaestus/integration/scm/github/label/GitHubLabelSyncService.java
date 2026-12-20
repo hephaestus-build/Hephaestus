@@ -18,9 +18,9 @@ import de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubSyncPropert
 import de.tum.cit.aet.hephaestus.integration.scm.github.common.GraphQlPaginationHelper;
 import de.tum.cit.aet.hephaestus.integration.scm.github.common.GraphQlPaginationHelper.PaginationRequest;
 import de.tum.cit.aet.hephaestus.integration.scm.github.common.GraphQlPaginationHelper.PaginationResult;
-import de.tum.cit.aet.hephaestus.integration.scm.github.graphql.model.GHLabel;
-import de.tum.cit.aet.hephaestus.integration.scm.github.graphql.model.GHLabelConnection;
 import de.tum.cit.aet.hephaestus.integration.scm.github.label.dto.GitHubLabelDTO;
+import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHLabel;
+import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHLabelConnection;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;

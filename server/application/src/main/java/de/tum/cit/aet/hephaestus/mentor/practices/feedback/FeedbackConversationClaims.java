@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.mentor.practices.feedback;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.delivery.practices.spi.CopyWriteFence;
+import de.tum.cit.aet.hephaestus.delivery.practices.spi.ConversationCopyWriteFence;
 import de.tum.cit.aet.hephaestus.delivery.practices.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.delivery.practices.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.mentor.practices.spi.ConversationClaims;
@@ -53,7 +53,7 @@ class FeedbackConversationClaims implements ConversationClaims {
     }
 
     @Override
-    public Optional<CopyWriteFence> claimConversationCopy(
+    public Optional<ConversationCopyWriteFence> claimConversationCopy(
             long workspaceId, long accountId, UUID feedbackId, UUID conversationTurnId, int attempt) {
         // Refuses feedback of another person before the claim takes a lock. The same check after the feedback's lock
         // decides, because the feedback can change before that lock.
@@ -83,7 +83,7 @@ class FeedbackConversationClaims implements ConversationClaims {
                 && !held.isBefore(attemptStartedAt.get())
                 && copy.getPostedAt() == null
                 && copy.getLastError() == null)
-            return Optional.of(new CopyWriteFence(feedbackId, copy.getId(), conversationTurnId, held));
+            return Optional.of(new ConversationCopyWriteFence(feedbackId, copy.getId(), conversationTurnId, held));
         if (row.getState() != FeedbackState.READY
                 || !store.check(row).allowed()
                 || copy.getState() != FeedbackCopyState.PLANNED
@@ -91,13 +91,14 @@ class FeedbackConversationClaims implements ConversationClaims {
             return Optional.empty();
         var recorded = copies.findByIdAndWorkspaceId(copy.getId(), workspaceId).orElseThrow();
         outcomes.update(row, FeedbackState.UNCONFIRMED, FeedbackStopReason.DELIVERY_UNCONFIRMED, row.getDeliveredAt());
-        return Optional.of(new CopyWriteFence(
+        return Optional.of(new ConversationCopyWriteFence(
                 feedbackId, copy.getId(), conversationTurnId, Objects.requireNonNull(recorded.getWriteStartedAt())));
     }
 
     @Override
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public void recordConversationReceipt(long workspaceId, CopyWriteFence fence, ConversationCopyReceipt receipt) {
+    public void recordConversationReceipt(
+            long workspaceId, ConversationCopyWriteFence fence, ConversationCopyReceipt receipt) {
         if (!fence.conversationTurnId().equals(receipt.conversationTurnId())
                 || receipt.at().isBefore(fence.writeStartedAt()))
             throw new IllegalArgumentException("The receipt does not belong to this conversation write.");
@@ -169,7 +170,7 @@ class FeedbackConversationClaims implements ConversationClaims {
     }
 
     private void recordUnfulfilledConversationReceipt(
-            long workspaceId, CopyWriteFence fence, ConversationCopyReceipt receipt, boolean unknown) {
+            long workspaceId, ConversationCopyWriteFence fence, ConversationCopyReceipt receipt, boolean unknown) {
         if (copies.recordConversationOutcome(
                         workspaceId,
                         fence.feedbackId(),
@@ -188,7 +189,7 @@ class FeedbackConversationClaims implements ConversationClaims {
             long workspaceId, UUID conversationTurnId, Instant since, Instant until) {
         return copies.findUnsettledConversationClaims(workspaceId, conversationTurnId, since, until).stream()
                 .map(claim -> new Unsettled(
-                        new CopyWriteFence(
+                        new ConversationCopyWriteFence(
                                 claim.getFeedbackId(),
                                 claim.getCopyId(),
                                 conversationTurnId,

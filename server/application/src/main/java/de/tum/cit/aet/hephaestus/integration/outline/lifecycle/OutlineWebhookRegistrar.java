@@ -9,12 +9,12 @@ import de.tum.cit.aet.hephaestus.connections.integration.core.spi.ConnectionQuer
 import de.tum.cit.aet.hephaestus.connections.integration.core.spi.ProviderResourceAdapter;
 import de.tum.cit.aet.hephaestus.connections.integration.core.spi.ProviderResourceAdapter.Resource;
 import de.tum.cit.aet.hephaestus.connections.integration.core.spi.ProviderResourceAdapter.ResourceType;
+import de.tum.cit.aet.hephaestus.connections.outline.client.model.OutlineWebhookSubscription;
 import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.core.lock.ClusterLock;
 import de.tum.cit.aet.hephaestus.core.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.integration.outline.client.OutlineWebhookClient;
-import de.tum.cit.aet.hephaestus.integration.outline.client.model.OutlineWebhookSubscription;
 import de.tum.cit.aet.hephaestus.integration.outline.metrics.OutlineMetrics;
 import de.tum.cit.aet.hephaestus.integration.outline.webhook.OutlineRouteCredential;
 import de.tum.cit.aet.hephaestus.integration.outline.webhook.OutlineWebhookController;

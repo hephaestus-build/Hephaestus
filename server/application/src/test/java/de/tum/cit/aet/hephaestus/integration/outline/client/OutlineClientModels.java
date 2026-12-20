@@ -1,13 +1,13 @@
 package de.tum.cit.aet.hephaestus.integration.outline.client;
 
-import de.tum.cit.aet.hephaestus.integration.outline.client.model.OutlineApiKey;
-import de.tum.cit.aet.hephaestus.integration.outline.client.model.OutlineAuth;
-import de.tum.cit.aet.hephaestus.integration.outline.client.model.OutlineCollectionModel;
-import de.tum.cit.aet.hephaestus.integration.outline.client.model.OutlineDocumentModel;
-import de.tum.cit.aet.hephaestus.integration.outline.client.model.OutlineNavigationNode;
-import de.tum.cit.aet.hephaestus.integration.outline.client.model.OutlineTeam;
-import de.tum.cit.aet.hephaestus.integration.outline.client.model.OutlineUser;
-import de.tum.cit.aet.hephaestus.integration.outline.client.model.OutlineWebhookSubscription;
+import de.tum.cit.aet.hephaestus.connections.outline.client.model.OutlineApiKey;
+import de.tum.cit.aet.hephaestus.connections.outline.client.model.OutlineAuth;
+import de.tum.cit.aet.hephaestus.connections.outline.client.model.OutlineCollectionModel;
+import de.tum.cit.aet.hephaestus.connections.outline.client.model.OutlineDocumentModel;
+import de.tum.cit.aet.hephaestus.connections.outline.client.model.OutlineNavigationNode;
+import de.tum.cit.aet.hephaestus.connections.outline.client.model.OutlineTeam;
+import de.tum.cit.aet.hephaestus.connections.outline.client.model.OutlineUser;
+import de.tum.cit.aet.hephaestus.connections.outline.client.model.OutlineWebhookSubscription;
 import java.math.BigDecimal;
 import java.net.URI;
 import java.time.Instant;

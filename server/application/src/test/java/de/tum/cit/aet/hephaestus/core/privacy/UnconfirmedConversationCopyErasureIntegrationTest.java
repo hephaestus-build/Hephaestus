@@ -950,7 +950,7 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
 
     /** The outbox lane of the delete of one reply. */
     private String laneOf(UUID request, String locator) {
-        return PersonDataReplyDeletions.LANE_PREFIX + request + ":"
+        return "slack-reply-delete:" + request + ":"
                 + jdbc.queryForObject(
                         "SELECT id FROM person_data_reply_deletion WHERE request_id=? AND locator=?",
                         UUID.class,
@@ -1718,7 +1718,7 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
 
     /** Each reply's delete has a lane of its own. */
     private static String lanePattern(UUID request) {
-        return PersonDataReplyDeletions.LANE_PREFIX + request + ":%";
+        return "slack-reply-delete:" + request + ":%";
     }
 
     /** The request's lanes whose delete may still run, in a stable order. */

@@ -8,7 +8,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUsage;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
-import de.tum.cit.aet.hephaestus.delivery.practices.spi.CopyWriteFence;
+import de.tum.cit.aet.hephaestus.delivery.practices.spi.ConversationCopyWriteFence;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnService;
 import de.tum.cit.aet.hephaestus.mentor.practices.spi.ConversationClaims;
 import de.tum.cit.aet.hephaestus.mentor.practices.spi.ConversationCopyOutcome;
@@ -73,7 +73,8 @@ class ConversationReceiptSettlementTest extends BaseUnitTest {
     void shouldRecordTheClaimUnconfirmedAndNotThrowWhenTheAnswerCannotBeRead() {
         UUID turnId = UUID.randomUUID();
         Instant now = Instant.parse("2026-12-08T10:00:00Z");
-        CopyWriteFence fence = new CopyWriteFence(UUID.randomUUID(), UUID.randomUUID(), turnId, now);
+        ConversationCopyWriteFence fence =
+                new ConversationCopyWriteFence(UUID.randomUUID(), UUID.randomUUID(), turnId, now);
         when(claims.unsettledConversationClaims(eq(WORKSPACE), eq(turnId), any(), any()))
                 .thenReturn(List.of(new ConversationClaims.Unsettled(fence, PERSON)));
         when(turns.findAnswer(WORKSPACE, turnId)).thenReturn(Optional.empty());

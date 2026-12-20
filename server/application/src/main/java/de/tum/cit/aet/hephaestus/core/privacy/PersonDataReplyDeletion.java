@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.core.privacy;
 
+import de.tum.cit.aet.hephaestus.core.privacy.spi.ErasureReplyRecord.Outcome;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -65,22 +66,5 @@ public class PersonDataReplyDeletion {
     protected PersonDataReplyDeletion() {
         this.requestId = new UUID(0, 0);
         this.locator = "";
-    }
-
-    /** What a delete came to. Only {@link #DELETED} and {@link #ALREADY_GONE} say that the reply is gone. */
-    public enum Outcome {
-        DELETED,
-        ALREADY_GONE,
-        /** Slack no longer shows the channel to the app: the reply may still be there. */
-        NOT_CONFIRMED_GONE,
-        NOT_DELETABLE,
-        /** Every attempt in the 24 hours after the first one answered "not now". */
-        DELETE_RETRY_EXHAUSTED,
-        /** No Slack connection runs on this server any more. */
-        NOT_CONFIGURED;
-
-        public boolean removed() {
-            return this == DELETED || this == ALREADY_GONE;
-        }
     }
 }

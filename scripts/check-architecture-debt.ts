@@ -6,7 +6,7 @@ import { debtBase } from "./lib/debt-ratchet.ts";
 import { environmentWithoutGitRepository } from "./lib/git-environment.ts";
 import { CAPTURE_LIMIT_BYTES } from "./lib/process.ts";
 import { snapshot as sourceSnapshot } from "./vertical-trees.ts";
-import { destination, main, mappedOwner, packageName } from "./verticals/plan.ts";
+import { main, packageName, placed } from "./verticals/plan.ts";
 import {
 	acceptsNewReasons,
 	BASELINE_DIRECTORY,
@@ -141,11 +141,7 @@ export function projectedBaselines(cwd: string, revision: string) {
 			continue;
 		}
 		const relative = file.slice(main.length);
-		const assigned = mappedOwner("java", relative);
-		if (assigned === null || !assigned.startsWith("owner:")) {
-			continue;
-		}
-		const target = main + destination(assigned.slice("owner:".length), relative);
+		const target = main + placed("java", relative);
 		const current = path.join(cwd, target);
 		if (
 			!existsSync(path.join(cwd, file)) &&

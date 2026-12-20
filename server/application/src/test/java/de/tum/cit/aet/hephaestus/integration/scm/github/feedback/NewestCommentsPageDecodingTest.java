@@ -3,8 +3,8 @@ package de.tum.cit.aet.hephaestus.integration.scm.github.feedback;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.integration.scm.github.graphql.GitHubGraphQlTestMapper;
-import de.tum.cit.aet.hephaestus.integration.scm.github.graphql.model.GHIssueCommentConnection;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHIssueCommentConnection;
 import org.junit.jupiter.api.Test;
 
 // Decode real pagination fields: losing hasPreviousPage or startCursor could falsely authorize a duplicate summary.

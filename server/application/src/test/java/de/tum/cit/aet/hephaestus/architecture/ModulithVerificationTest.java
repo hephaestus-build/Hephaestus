@@ -26,9 +26,7 @@ class ModulithVerificationTest {
     // out of the import itself: Modulith ignores classes through a view of its import, which would keep every
     // generated class in the one architecture JVM.
     private static final List<String> VENDOR_MODELS = List.of(
-            "/integration/scm/github/graphql/model/",
-            "/integration/scm/gitlab/graphql/model/",
-            "/integration/outline/client/model/");
+            "/work/scm/github/graphql/model/", "/work/scm/gitlab/graphql/model/", "/connections/outline/client/model/");
 
     private static final ApplicationModules MODULES = ApplicationModules.of(
             Application.class,

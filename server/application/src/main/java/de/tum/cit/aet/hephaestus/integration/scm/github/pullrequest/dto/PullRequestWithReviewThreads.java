@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.integration.scm.github.pullrequest.dto;
 
-import de.tum.cit.aet.hephaestus.integration.scm.github.graphql.model.GHPullRequest;
 import de.tum.cit.aet.hephaestus.integration.scm.github.issue.dto.EmbeddedCommentsDTO;
+import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPullRequest;
 import org.jspecify.annotations.Nullable;
 
 /**

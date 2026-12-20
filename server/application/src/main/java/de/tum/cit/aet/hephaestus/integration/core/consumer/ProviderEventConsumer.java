@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.integration.core.consumer;
 
+import de.tum.cit.aet.hephaestus.connections.integration.core.spi.ProcessedEvents;
 import de.tum.cit.aet.hephaestus.core.EvaluationObservations;
 import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
@@ -7,7 +8,6 @@ import de.tum.cit.aet.hephaestus.integration.core.handler.IntegrationDispatchSco
 import de.tum.cit.aet.hephaestus.integration.core.handler.IntegrationMessageHandler;
 import de.tum.cit.aet.hephaestus.integration.core.handler.ProviderEvent;
 import de.tum.cit.aet.hephaestus.work.integration.core.spi.EventTypeKey;
-import de.tum.cit.aet.hephaestus.work.integration.core.sync.activity.ConnectionActivityRecorder;
 import jakarta.annotation.PreDestroy;
 import java.time.Clock;
 import java.time.Duration;
@@ -80,7 +80,7 @@ public class ProviderEventConsumer {
     private final IntegrationPoisonHandler failures;
     private final EventTraceContext traceContext;
     private final IntegrationMessageMeters meters;
-    private final ConnectionActivityRecorder activityRecorder;
+    private final ProcessedEvents processedEvents;
     private final ProviderEventNotifications notifications;
     private final ProviderEventConsumerProperties properties;
     private final ApplicationEventPublisher events;
@@ -103,7 +103,7 @@ public class ProviderEventConsumer {
             IntegrationPoisonHandler failures,
             EventTraceContext traceContext,
             IntegrationMessageMeters meters,
-            ConnectionActivityRecorder activityRecorder,
+            ProcessedEvents processedEvents,
             ProviderEventNotifications notifications,
             ProviderEventConsumerProperties properties,
             ApplicationEventPublisher events,
@@ -115,7 +115,7 @@ public class ProviderEventConsumer {
         this.failures = failures;
         this.traceContext = traceContext;
         this.meters = meters;
-        this.activityRecorder = activityRecorder;
+        this.processedEvents = processedEvents;
         this.notifications = notifications;
         this.properties = properties;
         this.events = events;
@@ -274,7 +274,7 @@ public class ProviderEventConsumer {
         if (handler != null && workspaceId != null) {
             // Liveness watermark: the event arrived and was dispatched, also when its handler did nothing with it.
             EventTypeKey key = handler.key();
-            activityRecorder.recordEventProcessed(workspaceId, key.kind(), key.eventType());
+            processedEvents.recordEventProcessed(workspaceId, key.kind(), key.eventType());
         }
     }
 

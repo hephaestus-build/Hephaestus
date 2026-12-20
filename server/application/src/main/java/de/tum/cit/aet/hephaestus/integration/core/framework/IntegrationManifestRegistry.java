@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.integration.core.framework;
 
+import de.tum.cit.aet.hephaestus.connections.integration.core.spi.ProviderNames;
 import de.tum.cit.aet.hephaestus.core.UnknownVocabulary;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationManifest;
@@ -15,7 +16,7 @@ import org.springframework.stereotype.Component;
  * {@link IntegrationManifest} beans; duplicate-kind declarations fail-fast.
  */
 @Component
-public class IntegrationManifestRegistry {
+public class IntegrationManifestRegistry implements ProviderNames {
 
     private final Map<IntegrationKind, IntegrationManifest> byKind;
 
@@ -38,6 +39,7 @@ public class IntegrationManifestRegistry {
         return Optional.ofNullable(byKind.get(kind));
     }
 
+    @Override
     public String displayName(IntegrationKind kind) {
         return manifestFor(kind)
                 .map(IntegrationManifest::displayName)

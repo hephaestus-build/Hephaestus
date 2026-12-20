@@ -5,6 +5,7 @@ import { application, main, packageName, root, type Sources, testRoot, typeName 
 import { externalNames } from "./references.ts";
 import { isStore, projectStores, tableOwners } from "./store.ts";
 
+import homes from "./homes.json" with { type: "json" };
 import mapping from "./mapping.json" with { type: "json" };
 
 export { application, main, packageName, root, type Sources, testRoot, typeName } from "./paths.ts";
@@ -129,6 +130,45 @@ export function destination(owner: string, path: string) {
 	return `${owner}/${path}`;
 }
 
+const moved = {
+	packages: new Map(Object.entries(homes.packages)),
+	types: new Map(Object.entries(homes.types)),
+	testPackages: new Map(Object.entries(homes.testPackages)),
+	tests: new Map(Object.entries(homes.tests)),
+};
+
+/** The place of a source below the application package once only the owners and the platform remain at its top. */
+export function settled(space: "java" | "test", path: string) {
+	const name = path.replace(/\.java$/u, "").replaceAll("/", ".");
+	const simple = name.slice(name.lastIndexOf(".") + 1);
+	const test = space === "test";
+	const exact = (test ? moved.tests.get(name) : undefined) ?? moved.types.get(name);
+	let pkg = name.slice(0, Math.max(name.lastIndexOf("."), 0));
+	let tail = "";
+	let home = exact;
+	while (home === undefined && pkg !== "") {
+		home = (test ? moved.testPackages.get(pkg) : undefined) ?? moved.packages.get(pkg);
+		if (home === undefined) {
+			tail = `.${pkg.slice(pkg.lastIndexOf(".") + 1)}${tail}`;
+			pkg = pkg.slice(0, Math.max(pkg.lastIndexOf("."), 0));
+		}
+	}
+	if (home === undefined) {
+		return path;
+	}
+	const target = exact === undefined ? home + tail : home;
+	return `${(target === "" ? simple : `${target}.${simple}`).replaceAll(".", "/")}.java`;
+}
+
+/** The place of a source after both moves, from any name that it had before one of them. */
+export function placed(space: "java" | "test", path: string) {
+	const owner = mappedOwner(space, path);
+	const first = owner?.startsWith("owner:")
+		? destination(owner.slice("owner:".length), path)
+		: path;
+	return settled(space, first);
+}
+
 function selection(scope: string, files: Sources) {
 	const selections = new Map([
 		["all", owners],
@@ -156,10 +196,11 @@ function selection(scope: string, files: Sources) {
 		group.push(file);
 		const assigned = assignment(file);
 		const owner = assigned.slice("owner:".length);
-		if (!assigned.startsWith("owner:") || !selected.includes(owner)) {
+		const owned = assigned.startsWith("owner:");
+		if (scope !== "all" && (!owned || !selected.includes(owner))) {
 			continue;
 		}
-		const target = `${dir}${destination(owner, path)}`;
+		const target = `${dir}${scope === "all" ? placed(dir === main ? "java" : "test", path) : destination(owner, path)}`;
 		if (target === file) {
 			continue;
 		}
@@ -200,6 +241,31 @@ function packageMoves(groups: Map<string, string[]>, paths: Map<string, string>)
 	return { packages, split };
 }
 
+// Two packages can become one. Their descriptions meet, and the one with the most to say stays: the description that
+// keeps its place, then a module, then a named interface.
+function mergedDescriptions(files: Sources, paths: Map<string, string>) {
+	const meeting = new Map<string, string[]>();
+	for (const file of files.keys()) {
+		if (file.startsWith(main) && file.endsWith("/package-info.java")) {
+			const target = paths.get(file) ?? file;
+			meeting.set(target, [...(meeting.get(target) ?? []), file]);
+		}
+	}
+	const dropped = new Set<string>();
+	for (const [target, sources] of meeting) {
+		const weight = (file: string) =>
+			4 * Number(file === target) +
+			2 * Number(files.get(file)?.includes("ApplicationModule(")) +
+			Number(files.get(file)?.includes("NamedInterface("));
+		const [, ...rest] = sources.toSorted((a, b) => weight(b) - weight(a) || a.localeCompare(b));
+		for (const file of rest) {
+			dropped.add(file);
+			paths.delete(file);
+		}
+	}
+	return dropped;
+}
+
 // A type moved out of a package can still use a sibling that remains there.
 // ChangePackage does not add that import to a file that has already left.
 // A final ChangeType for the sibling asks OpenRewrite to bind its references,
@@ -233,6 +299,7 @@ function importBindings(
 export function plan(owner: string, files: Sources) {
 	const { paths, groups } = selection(owner, files);
 	const { packages, split } = packageMoves(groups, paths);
+	const dropped = mergedDescriptions(files, paths);
 	const types = new Map<string, string>();
 	const create = new Map<string, string>();
 	const targets = new Set<string>();
@@ -274,7 +341,19 @@ export function plan(owner: string, files: Sources) {
 		names.entries.push(`architecture store ${file}`);
 	}
 	const external = [...names.edits.keys()].filter((file) => !file.endsWith(".java"));
-	return { owner, paths, packages, types, split, bindings, modules, create, names, external };
+	return {
+		owner,
+		paths,
+		dropped,
+		packages,
+		types,
+		split,
+		bindings,
+		modules,
+		create,
+		names,
+		external,
+	};
 }
 const relative = (name: string) => name.slice(root.length + 1);
 

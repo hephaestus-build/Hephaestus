@@ -4,9 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.HeadCheckRuns;
 import de.tum.cit.aet.hephaestus.integration.scm.github.graphql.GitHubGraphQlTestMapper;
-import de.tum.cit.aet.hephaestus.integration.scm.github.graphql.model.GHCheckSuiteConnection;
-import de.tum.cit.aet.hephaestus.integration.scm.github.graphql.model.GHStatusCheckRollup;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHCheckSuiteConnection;
+import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHStatusCheckRollup;
 import java.time.Instant;
 import org.junit.jupiter.api.Test;
 

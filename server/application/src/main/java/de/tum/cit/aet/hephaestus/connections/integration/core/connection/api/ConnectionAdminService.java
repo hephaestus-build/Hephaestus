@@ -12,10 +12,10 @@ import de.tum.cit.aet.hephaestus.connections.integration.core.connection.repair.
 import de.tum.cit.aet.hephaestus.connections.integration.core.events.ConnectionCredentialsReplacedEvent;
 import de.tum.cit.aet.hephaestus.connections.integration.core.spi.ApiCredentialProvider.CredentialBundle;
 import de.tum.cit.aet.hephaestus.connections.integration.core.spi.ConnectionStrategy.ConnectInitiation;
+import de.tum.cit.aet.hephaestus.connections.integration.core.spi.ProviderNames;
 import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.core.exception.InvalidInputException;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.integration.core.framework.IntegrationManifestRegistry;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationRef;
@@ -62,7 +62,7 @@ public class ConnectionAdminService {
     private final ProviderResourceRepairs repairs;
     private final ProviderResourceRegistrations registrations;
     private final WorkspaceSummaryQuery workspaces;
-    private final IntegrationManifestRegistry manifests;
+    private final ProviderNames providerNames;
     private final CredentialBundleConverter credentialConverter;
     private final ApplicationEventPublisher events;
     private final SourceProviderNamespaces sourceNamespaces;
@@ -71,7 +71,7 @@ public class ConnectionAdminService {
             ConnectionRepository connectionRepository,
             ConnectionService connectionService,
             WorkspaceSummaryQuery workspaces,
-            IntegrationManifestRegistry manifests,
+            ProviderNames providerNames,
             CredentialBundleConverter credentialConverter,
             ProviderResourceRepairs repairs,
             ProviderResourceRegistrations registrations,
@@ -84,7 +84,7 @@ public class ConnectionAdminService {
         this.connectionRepository = connectionRepository;
         this.connectionService = connectionService;
         this.workspaces = workspaces;
-        this.manifests = manifests;
+        this.providerNames = providerNames;
         this.credentialConverter = credentialConverter;
     }
 
@@ -116,10 +116,6 @@ public class ConnectionAdminService {
             throw new NoSuchElementException("Connection not found in workspace " + workspaceId + ": id=" + id);
         }
         return connection;
-    }
-
-    public IntegrationManifestRegistry manifests() {
-        return manifests;
     }
 
     /**
@@ -197,7 +193,7 @@ public class ConnectionAdminService {
 
     private ConnectionConfig reconnectSource(
             long workspaceId, boolean active, IntegrationKind kind, ConnectInitiation.ReconnectSource reconnect) {
-        String provider = manifests.displayName(kind);
+        String provider = providerNames.displayName(kind);
         if (!active) {
             throw new InvalidInputException("Resume this workspace before reconnecting " + provider + ".");
         }

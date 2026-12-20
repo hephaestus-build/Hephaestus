@@ -76,11 +76,11 @@ public class IdentityProvider {
 
     @PrePersist
     @PreUpdate
-    void storeOutlineOrigin() {
+    public void storeOutlineOrigin() {
         outlineOrigin = outlineOrigin(type.name(), serverUrl);
     }
 
-    static @Nullable String outlineOrigin(String providerType, String serverUrl) {
+    public static @Nullable String outlineOrigin(String providerType, String serverUrl) {
         return "OUTLINE".equals(providerType) ? ScmOrigin.of(serverUrl).orElse(null) : null;
     }
 

@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.practices.spi;
 
-import de.tum.cit.aet.hephaestus.delivery.practices.spi.CopyWriteFence;
+import de.tum.cit.aet.hephaestus.delivery.practices.spi.ConversationCopyWriteFence;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
@@ -14,7 +14,7 @@ public interface ConversationClaims {
      * anyone but the turn's account, and an account absorption moves the feedback with the turn, so this account owns
      * the answer that settles the claim.
      */
-    record Unsettled(CopyWriteFence fence, long personAccountId) {}
+    record Unsettled(ConversationCopyWriteFence fence, long personAccountId) {}
 
     /**
      * The conversation copies a Hephaestus turn claimed from {@code since} to {@code until} that have no receipt yet, on the
@@ -31,11 +31,11 @@ public interface ConversationClaims {
      * fence, then the turn, then the feedback, then the feedback's copy: a caller that holds the turn holds the account
      * first.
      */
-    Optional<CopyWriteFence> claimConversationCopy(
+    Optional<ConversationCopyWriteFence> claimConversationCopy(
             long workspaceId, long accountId, UUID feedbackId, UUID conversationTurnId, int attempt);
 
     /** Holds the feedback in id order against withdrawal until the transaction that admits a reply ends. */
     void shareForReply(long workspaceId, Collection<UUID> feedbackIds);
 
-    void recordConversationReceipt(long workspaceId, CopyWriteFence fence, ConversationCopyReceipt receipt);
+    void recordConversationReceipt(long workspaceId, ConversationCopyWriteFence fence, ConversationCopyReceipt receipt);
 }

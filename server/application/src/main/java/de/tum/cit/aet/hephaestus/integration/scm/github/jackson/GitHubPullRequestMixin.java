@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.integration.scm.github.jackson;
 
 import com.fasterxml.jackson.annotation.JsonAlias;
-import de.tum.cit.aet.hephaestus.integration.scm.github.graphql.model.GHPullRequestState;
+import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPullRequestState;
 
 /**
  * Jackson mixin for GitHub GraphQL PullRequest type.

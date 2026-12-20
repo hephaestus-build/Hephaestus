@@ -6,7 +6,7 @@ import de.tum.cit.aet.hephaestus.agentruns.usage.ModelCallFailure;
 import de.tum.cit.aet.hephaestus.core.EvaluationObservations;
 import de.tum.cit.aet.hephaestus.core.TransactionCallbacks;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.delivery.practices.spi.CopyWriteFence;
+import de.tum.cit.aet.hephaestus.delivery.practices.spi.ConversationCopyWriteFence;
 import de.tum.cit.aet.hephaestus.mentor.agent.conversation.sandbox.TurnAttempt;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLedgerEvents;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurn;
@@ -384,7 +384,7 @@ public class ConversationTurnCompletion {
         for (var person : byPerson.entrySet()) {
             var shownIn = answers.shownIn(workspaceId, person.getKey(), turnId);
             for (var unsettled : person.getValue()) {
-                CopyWriteFence claim = unsettled.fence();
+                ConversationCopyWriteFence claim = unsettled.fence();
                 ConversationCopyReceipt receipt =
                         shownIn.map(shown -> receipt(due, claim, shown, now)).orElseGet(() -> unverified(turnId, now));
                 RuntimeException failure = record(workspaceId, claim, receipt);
@@ -397,7 +397,7 @@ public class ConversationTurnCompletion {
     }
 
     private static ConversationCopyReceipt receipt(
-            ConversationReceiptsDue due, CopyWriteFence claim, Map<UUID, UUID> shownIn, Instant now) {
+            ConversationReceiptsDue due, ConversationCopyWriteFence claim, Map<UUID, UUID> shownIn, Instant now) {
         boolean shownByAnswer = shownIn.containsKey(claim.feedbackId());
         // The end recorded the feedback as shown, but the answer no longer shows it, for example after a redaction
         // before this settlement: what the person saw can no longer be checked, which is not "not shown".
@@ -423,7 +423,8 @@ public class ConversationTurnCompletion {
      * Records the receipt, or returns the failure to try again. A refused delivered receipt means that the answer
      * changed since it was read, for example by a redaction, so the claim is recorded unconfirmed instead.
      */
-    private @Nullable RuntimeException record(long workspaceId, CopyWriteFence claim, ConversationCopyReceipt receipt) {
+    private @Nullable RuntimeException record(
+            long workspaceId, ConversationCopyWriteFence claim, ConversationCopyReceipt receipt) {
         try {
             conversationClaims.recordConversationReceipt(workspaceId, claim, receipt);
             return null;

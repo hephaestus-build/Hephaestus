@@ -8,7 +8,7 @@ import de.tum.cit.aet.hephaestus.core.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonScope;
-import de.tum.cit.aet.hephaestus.delivery.practices.spi.CopyWriteFence;
+import de.tum.cit.aet.hephaestus.delivery.practices.spi.ConversationCopyWriteFence;
 import de.tum.cit.aet.hephaestus.delivery.practices.spi.FeedbackCopyInput;
 import de.tum.cit.aet.hephaestus.delivery.practices.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.delivery.practices.spi.FeedbackCopyState;
@@ -211,12 +211,12 @@ class FeedbackConversationReceiptIntegrationTest extends AbstractFeedbackDeliver
         writeLedger(developerId, () -> jdbc.update(ConversationTurnRunRows.endDone(turnId)));
     }
 
-    private Optional<CopyWriteFence> claim(int attempt) {
+    private Optional<ConversationCopyWriteFence> claim(int attempt) {
         return conversationClaims.claimConversationCopy(
                 workspace.getId(), developerId, conversationId, turnId, attempt);
     }
 
-    private CopyWriteFence claim() {
+    private ConversationCopyWriteFence claim() {
         return claim(1).orElseThrow();
     }
 
@@ -338,7 +338,7 @@ class FeedbackConversationReceiptIntegrationTest extends AbstractFeedbackDeliver
         assertThat(chatCopy().getState()).isEqualTo(FeedbackCopyState.WRITE_STARTED);
     }
 
-    private void assertUnavailableReceipt(CopyWriteFence fence, UUID entryId, Instant at) {
+    private void assertUnavailableReceipt(ConversationCopyWriteFence fence, UUID entryId, Instant at) {
         assertThatThrownBy(() -> conversationClaims.recordConversationReceipt(
                         workspace.getId(), fence, receipt(ConversationCopyOutcome.DELIVERED, entryId, at, null)))
                 .isInstanceOfSatisfying(ResponseStatusException.class, error -> {
@@ -802,12 +802,13 @@ class FeedbackConversationReceiptIntegrationTest extends AbstractFeedbackDeliver
                 null);
         assertThatThrownBy(() -> conversationClaims.recordConversationReceipt(
                         workspace.getId(),
-                        new CopyWriteFence(conversationId, UUID.randomUUID(), turnId, fence.writeStartedAt()),
+                        new ConversationCopyWriteFence(
+                                conversationId, UUID.randomUUID(), turnId, fence.writeStartedAt()),
                         receipt))
                 .isInstanceOf(RuntimeException.class);
         assertThatThrownBy(() -> conversationClaims.recordConversationReceipt(
                         workspace.getId(),
-                        new CopyWriteFence(
+                        new ConversationCopyWriteFence(
                                 conversationId,
                                 copyId,
                                 turnId,

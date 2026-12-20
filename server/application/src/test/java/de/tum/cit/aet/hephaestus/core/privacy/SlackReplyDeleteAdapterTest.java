@@ -20,7 +20,8 @@ import de.tum.cit.aet.hephaestus.core.action.ActionResult;
 import de.tum.cit.aet.hephaestus.core.action.ActionState;
 import de.tum.cit.aet.hephaestus.core.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.core.metrics.CoreMetrics;
-import de.tum.cit.aet.hephaestus.core.privacy.PersonDataReplyDeletion.Outcome;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.ErasureReplyRecord;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.ErasureReplyRecord.Outcome;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.SlackReplyDeletion;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -46,7 +47,7 @@ class SlackReplyDeleteAdapterTest extends BaseUnitTest {
 
     private final UUID reply = UUID.randomUUID();
     private final SlackReplyDeletion port = mock(SlackReplyDeletion.class);
-    private final PersonDataReplyDeletions replies = mock(PersonDataReplyDeletions.class);
+    private final ErasureReplyRecord replies = mock(ErasureReplyRecord.class);
     private final SimpleMeterRegistry meters = new SimpleMeterRegistry();
     private final JsonMapper mapper = JsonMapper.builder().build();
     private final AtomicBoolean fenced = new AtomicBoolean();
@@ -63,8 +64,8 @@ class SlackReplyDeleteAdapterTest extends BaseUnitTest {
     private void startedAt(Instant first) {
         lenient()
                 .when(replies.begin(reply))
-                .thenReturn(Optional.of(new PersonDataReplyDeletions.Attempt(
-                        7L, LOCATOR, first.plus(PersonDataReplyDeletions.LIMIT), NOW)));
+                .thenReturn(Optional.of(
+                        new ErasureReplyRecord.Attempt(7L, LOCATOR, first.plus(Duration.ofHours(24)), NOW)));
     }
 
     private void answers(SlackReplyDeletion.Outcome outcome) {
@@ -76,9 +77,9 @@ class SlackReplyDeleteAdapterTest extends BaseUnitTest {
                 UUID.randomUUID(),
                 7L,
                 ActionKind.SLACK_REPLY_DELETE,
-                PersonDataReplyDeletions.KEY_PREFIX + reply,
+                SlackReplyDeleteQueue.KEY_PREFIX + reply,
                 "v0:key",
-                mapper.valueToTree(new PersonDataReplyDeletions.Payload(reply)),
+                mapper.valueToTree(new SlackReplyDeleteQueue.Payload(reply)),
                 number,
                 1L,
                 false,
@@ -272,7 +273,7 @@ class SlackReplyDeleteAdapterTest extends BaseUnitTest {
                 UUID.randomUUID(),
                 7L,
                 ActionKind.SLACK_REPLY_DELETE,
-                PersonDataReplyDeletions.KEY_PREFIX + reply,
+                SlackReplyDeleteQueue.KEY_PREFIX + reply,
                 state,
                 reason,
                 null,

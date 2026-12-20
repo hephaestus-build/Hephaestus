@@ -2,8 +2,8 @@ package de.tum.cit.aet.hephaestus.integration.scm.github.common;
 
 import de.tum.cit.aet.hephaestus.connections.integration.core.spi.RateLimitSnapshot;
 import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
-import de.tum.cit.aet.hephaestus.integration.scm.github.graphql.model.GHRateLimit;
 import de.tum.cit.aet.hephaestus.integration.scm.github.metrics.GitHubMetrics;
+import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHRateLimit;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.Meter;
 import io.micrometer.core.instrument.MeterRegistry;

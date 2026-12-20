@@ -13,7 +13,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.integration.scm.github.common.GraphQlPaginationHelper.PaginationRequest;
 import de.tum.cit.aet.hephaestus.integration.scm.github.common.GraphQlPaginationHelper.PaginationResult;
 import de.tum.cit.aet.hephaestus.integration.scm.github.common.GraphQlPaginationHelper.TerminationReason;
-import de.tum.cit.aet.hephaestus.integration.scm.github.graphql.model.GHPageInfo;
+import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPageInfo;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;

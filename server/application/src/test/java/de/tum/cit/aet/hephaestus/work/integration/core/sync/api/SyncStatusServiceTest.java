@@ -146,7 +146,8 @@ class SyncStatusServiceTest extends BaseUnitTest {
                 List.of(githubProvider),
                 List.of(githubRunner),
                 syncTargetProvider,
-                List.of(strategyFor(IntegrationKind.GITHUB)));
+                List.of(strategyFor(IntegrationKind.GITHUB)),
+                manifests);
     }
 
     @Test
@@ -352,7 +353,8 @@ class SyncStatusServiceTest extends BaseUnitTest {
                 List.of(),
                 List.of(),
                 mock(SyncTargetProvider.class),
-                List.of());
+                List.of(),
+                manifests);
 
         var status = noProviders.getStatus(WORKSPACE_ID, CONNECTION_ID);
 
@@ -412,7 +414,8 @@ class SyncStatusServiceTest extends BaseUnitTest {
                 List.of(githubProvider),
                 List.of(),
                 mock(SyncTargetProvider.class),
-                List.of());
+                List.of(),
+                manifests);
 
         assertThat(noRunners.getStatus(WORKSPACE_ID, CONNECTION_ID).backfillSupported())
                 .isFalse();
@@ -439,7 +442,8 @@ class SyncStatusServiceTest extends BaseUnitTest {
                 List.of(githubProvider),
                 List.of(),
                 mock(SyncTargetProvider.class),
-                List.of());
+                List.of(),
+                manifests);
 
         assertThatThrownBy(() -> noRunners.triggerSync(WORKSPACE_ID, CONNECTION_ID, SyncJobType.RECONCILIATION, null))
                 .isInstanceOf(SyncNotSupportedException.class);
@@ -619,7 +623,6 @@ class SyncStatusServiceTest extends BaseUnitTest {
 
     @Test
     void catalog_joinsManifestRegistryWithExistingConnections() {
-        when(connectionAdminService.manifests()).thenReturn(manifests);
         when(manifests.registeredKinds()).thenReturn(Set.of(IntegrationKind.GITHUB, IntegrationKind.SLACK));
         when(manifests.manifestFor(any())).thenReturn(Optional.empty());
         when(connectionAdminService.listForWorkspace(WORKSPACE_ID)).thenReturn(List.of(connection));
@@ -676,7 +679,6 @@ class SyncStatusServiceTest extends BaseUnitTest {
 
     @Test
     void catalog_exposesOnlyTheWorkspaceScmProvider() {
-        when(connectionAdminService.manifests()).thenReturn(manifests);
         when(manifests.registeredKinds())
                 .thenReturn(Set.of(IntegrationKind.GITHUB, IntegrationKind.GITLAB, IntegrationKind.SLACK));
         when(manifests.manifestFor(any())).thenReturn(Optional.empty());
@@ -689,7 +691,6 @@ class SyncStatusServiceTest extends BaseUnitTest {
 
     @Test
     void catalog_hidesReaderOnlyKindsButShowsDisabledIntegrations() {
-        when(connectionAdminService.manifests()).thenReturn(manifests);
         when(manifests.registeredKinds())
                 .thenReturn(Set.of(IntegrationKind.GITHUB, IntegrationKind.SLACK, IntegrationKind.FIGMA));
         when(manifests.manifestFor(any())).thenReturn(Optional.empty());

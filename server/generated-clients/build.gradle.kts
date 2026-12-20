@@ -54,7 +54,7 @@ val generateGithub =
         outputDir = layout.buildDirectory.dir("generated/sources/github").get().asFile
         packageName = "de.tum.cit.aet.hephaestus.integration.scm.github.graphql"
         apiPackageName = "de.tum.cit.aet.hephaestus.integration.scm.github.graphql.api"
-        modelPackageName = "de.tum.cit.aet.hephaestus.integration.scm.github.graphql.model"
+        modelPackageName = "de.tum.cit.aet.hephaestus.work.scm.github.graphql.model"
         modelNamePrefix = "GH"
         fieldsWithoutResolvers = hashSetOf("node", "nodes", "relay")
         customTypesMapping =
@@ -80,7 +80,7 @@ val generateGitlab =
         outputDir = layout.buildDirectory.dir("generated/sources/gitlab").get().asFile
         packageName = "de.tum.cit.aet.hephaestus.integration.scm.gitlab.graphql"
         apiPackageName = "de.tum.cit.aet.hephaestus.integration.scm.gitlab.graphql.api"
-        modelPackageName = "de.tum.cit.aet.hephaestus.integration.scm.gitlab.graphql.model"
+        modelPackageName = "de.tum.cit.aet.hephaestus.work.scm.gitlab.graphql.model"
         modelNamePrefix = "GL"
         setGenerateNoArgsConstructorOnly(true)
         customTypesMapping =
@@ -122,7 +122,7 @@ val generateGitlab =
 tasks.withType<GenerateTask>().configureEach {
     generatorName.set("java")
     library.set("webclient")
-    modelPackage.set("de.tum.cit.aet.hephaestus.integration.outline.client.model")
+    modelPackage.set("de.tum.cit.aet.hephaestus.connections.outline.client.model")
     modelNamePrefix.set("Outline")
     modelNameMappings.set(
         mapOf("Collection" to "OutlineCollectionModel", "Document" to "OutlineDocumentModel")

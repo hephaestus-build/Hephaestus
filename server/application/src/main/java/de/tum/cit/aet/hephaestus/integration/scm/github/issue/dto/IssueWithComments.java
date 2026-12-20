@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.integration.scm.github.issue.dto;
 
-import de.tum.cit.aet.hephaestus.integration.scm.github.graphql.model.GHIssue;
+import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHIssue;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 

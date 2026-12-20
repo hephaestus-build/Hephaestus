@@ -80,7 +80,7 @@ public class IdentityRestrictionService
         inheritProviderControls(jdbc, event.providerId());
     }
 
-    static void inheritProviderControls(JdbcOperations jdbc, long providerId) {
+    public static void inheritProviderControls(JdbcOperations jdbc, long providerId) {
         // A registered provider row needs an exact origin, so its controls can be compared with its aliases.
         if (instance(jdbc, providerId).origin().isEmpty())
             throw new IllegalStateException("Provider controls require an exact valid origin");
