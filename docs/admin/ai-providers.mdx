@@ -234,8 +234,10 @@ Developers can see a reached cap and report it, so plan for support requests.
 
 A cap counts each running call at its upper bound until its usage is measured.
 The upper bound comes from the request size, the [output limit](#output-limit), and the rates of the model.
-Calls that start at the same moment can pass a cap by their upper bounds.
-A server that ignores the output limit can pass it by more.
+A call starts only when its upper bound fits under what the cap has left.
+Calls of one workspace that start at the same moment are checked one after the other, so together they cannot pass a cap.
+A capped budget starts no call without an upper bound.
+A server that ignores the output limit can pass a cap by more than the upper bound.
 Hephaestus never estimates tokens or charges.
 
 #### Unpriced and unmeasured usage [#missing-prices-and-unverified-measurements]
