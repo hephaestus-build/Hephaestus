@@ -12,11 +12,10 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore.Observation;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
-import de.tum.cit.aet.hephaestus.work.scm.workspace.ScmWorkspaceContentEraser;
 import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
-import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryMonitorCommands;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceClosing;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRepositoryMonitors;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRoots;
@@ -44,6 +43,7 @@ public class GitHubInstallationLifecycle {
     private static final Logger log = LoggerFactory.getLogger(GitHubInstallationLifecycle.class);
 
     private final WorkspaceRoots workspaces;
+    private final WorkspaceClosing closing;
 
     private final WorkspaceLocks workspaceLocks;
     private final WorkspaceRepositoryMonitors monitors;
@@ -53,9 +53,7 @@ public class GitHubInstallationLifecycle {
     private final IdentityProviderLookup identityProviders;
 
     private final ConnectionService connectionService;
-    private final WorkspaceLifecycleService workspaceLifecycleService;
     private final IntegrationAttentionService attention;
-    private final ScmWorkspaceContentEraser contentEraser;
     private final GitHubInstallationUsage usage;
 
     public GitHubInstallationLifecycle(
@@ -67,10 +65,9 @@ public class GitHubInstallationLifecycle {
             RepositoryObservationStore observations,
             IdentityProviderLookup identityProviders,
             ConnectionService connectionService,
-            WorkspaceLifecycleService workspaceLifecycleService,
             IntegrationAttentionService attention,
-            ScmWorkspaceContentEraser contentEraser,
-            GitHubInstallationUsage usage) {
+            GitHubInstallationUsage usage,
+            WorkspaceClosing closing) {
         this.workspaces = workspaces;
         this.workspaceLocks = workspaceLocks;
         this.monitors = monitors;
@@ -79,91 +76,57 @@ public class GitHubInstallationLifecycle {
         this.observations = observations;
         this.identityProviders = identityProviders;
         this.connectionService = connectionService;
-        this.workspaceLifecycleService = workspaceLifecycleService;
         this.attention = attention;
-        this.contentEraser = contentEraser;
         this.usage = usage;
+        this.closing = closing;
     }
 
     /**
-     * Vendor-side uninstall ({@code installation.deleted}) — runs the purge an admin-initiated workspace
-     * deletion runs, via {@link WorkspaceLifecycleService#purgeWorkspace(String)}, inside the consumer's transaction.
-     * The inbox handler runs {@link #removeAtProvidersBeforePurge(long)} first, so the removals at Slack and Outline
-     * happen before the purge erases their credentials.
-     *
-     * <p><b>Why not a status write.</b> {@code PURGED} is a terminal, slug-burning state that the
-     * rest of the system reads as "this workspace's data is gone". Setting it without running the
-     * purge chain makes that a lie: none of the {@code WorkspacePurgeContributor} beans fire, so
-     * mirrored Slack messages, Outline documents, org-tier {@code team} /
-     * {@code organization_membership} rows, practices/activity derived rows and still-ACTIVE
-     * {@code Connection} rows all survive under a label that says they were erased. An org admin
-     * uninstalling the App on github.com is exactly the moment the lawful basis for holding that
-     * mirror ends, so it must erase at least as much as an admin disconnect does.
+     * Vendor-side uninstall ({@code installation.deleted}) of the installation that the workspace uses: the workspace
+     * closes. It stops like a suspended workspace and keeps all its data, so a new installation on the same organization
+     * reopens it, and an owner can still delete it.
      *
      * <p><b>Only the installation that the workspace uses.</b> GitHub reports an uninstall also after an admin
-     * disconnected GitHub here, and for an installation that a newer one replaced. Such an event purges nothing
+     * disconnected GitHub here, and for an installation that a newer one replaced. Such an event changes nothing
      * ({@link GitHubInstallationUsage}).
      *
-     * <p><b>Idempotent.</b> {@code installation.deleted} can be redelivered; the delegate returns
-     * early on an already-{@code PURGED} workspace, and every step underneath is delete-if-present.
-     *
-     * <p><b>Scope.</b> {@code findByInstallationId} resolves through the {@code Connection} row
-     * ({@code kind=GITHUB, instance_key=installationId}) and is at-most-one by construction, so
-     * this purges exactly the workspace that installation backs — never a sibling tenant. Shared
-     * rows (repositories another workspace still monitors, the {@code Organization} identity) are
-     * protected by the orphan guards inside the purge chain, not by this method.
-     *
-     * <p><b>Transaction.</b> Callers on the webhook-consumer path already run inside the
-     * {@code TransactionTemplate} boundary opened by {@code AbstractIntegrationMessageHandler},
-     * which the delegate's {@code REQUIRED} propagation joins; the reconciliation path opens its
-     * own here. Tenancy needs no ambient workspace context — the purge chain's cross-tenant
-     * queries are the {@code @WorkspaceAgnostic} ones that open their own bypass scope.
+     * <p><b>Idempotent.</b> {@code installation.deleted} can be redelivered. The closing keeps its first time.
      *
      * @param installationId the GitHub App installation ID
-     * @return the purged workspace, or empty if no workspace uses the installation
+     * @return the closed workspace, or empty if no workspace uses the installation
      */
     @Transactional
-    public Optional<Workspace> purgeWorkspaceForInstallation(long installationId) {
+    public Optional<Workspace> closeWorkspaceForInstallation(long installationId) {
         var workspaceOpt = workspaceLocks.lockByInstallation(installationId);
         if (workspaceOpt.isEmpty()) {
             log.warn(
-                    "Skipped installation purge: reason=noWorkspaceForInstallation, installationId={}", installationId);
+                    "Skipped installation closing: reason=noWorkspaceForInstallation, installationId={}",
+                    installationId);
             return Optional.empty();
         }
 
         Workspace workspace = workspaceOpt.get();
         long workspaceId = workspace.getId();
+        if (workspace.getStatus() == Workspace.WorkspaceStatus.PURGED) {
+            return Optional.empty();
+        }
         if (!recordUninstall(workspaceId, installationId)) {
             log.info(
-                    "Skipped installation purge: reason=installationNotInUse, installationId={}, workspaceId={}",
+                    "Skipped installation closing: reason=installationNotInUse, installationId={}, workspaceId={}",
                     installationId,
                     workspaceId);
             return Optional.empty();
         }
-        Workspace purged = workspaceLifecycleService.purgeWorkspace(workspace.getWorkspaceSlug());
+        closing.close(workspaceId);
         log.info(
-                "Purged workspace after vendor-side uninstall: installationId={}, workspaceId={}",
+                "Closed workspace after vendor-side uninstall: installationId={}, workspaceId={}",
                 installationId,
-                purged.getId());
-        return Optional.of(purged);
+                workspaceId);
+        return Optional.of(workspace);
     }
 
     /**
-     * The provider half of {@link #purgeWorkspaceForInstallation(long)}, which the inbox handler runs first with no
-     * transaction open: the purge's transaction cannot call providers, and it erases the credentials those calls need.
-     * Once the purge guards admit the removal, it records GitHub's uninstall on the connection, then the workspace's
-     * other connections, such as Slack and Outline, remove what they set up at their providers. A redelivery runs it
-     * again, and each step skips what is done. It changes nothing for a workspace that does not use the installation.
-     */
-    public void removeAtProvidersBeforePurge(long installationId) {
-        usage.workspaceForRemoval(installationId)
-                .ifPresent(id -> workspaceLifecycleService.removeAtProvidersBeforePurge(
-                        id, () -> recordUninstall(id, installationId)));
-    }
-
-    /**
-     * Disconnects the installation's connection; a connection already disconnected stays. The mirror is the
-     * workspace's, so it is erased only if the workspace ends with the installation.
+     * Disconnects the installation's connection; a connection already disconnected stays.
      *
      * @return whether the workspace ends with the installation, as the records stand after the disconnect: an admin's
      *     disconnect that committed first is seen
@@ -176,19 +139,19 @@ public class GitHubInstallationLifecycle {
                         connection,
                         new ConnectionService.TransitionRequest(
                                 IntegrationState.UNINSTALLED,
-                                // Only an uninstall that started a purge may resume it on redelivery.
+                                // Only the uninstall that closed the workspace may close it again on redelivery.
                                 ends ? GitHubInstallationUsage.PROVIDER_UNINSTALLED : "UNUSED_INSTALLATION_REMOVED",
                                 "PROVIDER",
                                 IntegrationKind.GITHUB.name(),
                                 GitHubInstallationUsage.correlation(installationId),
                                 "GitHub reported the installation was deleted"),
-                        ends ? () -> contentEraser.eraseWorkspaceScmMirror(workspaceId) : null));
+                        null));
         return usage.endsWorkspace(workspaceId, installationId);
     }
 
     /**
-     * Suspends the workspace of an installation that GitHub suspended. A purge is no status change but erases the
-     * workspace's data: {@link #purgeWorkspaceForInstallation(long)} does it.
+     * Suspends the workspace of an installation that GitHub suspended. An uninstall closes it:
+     * {@link #closeWorkspaceForInstallation(long)}.
      *
      * @return the workspace, unchanged if it is purged, or empty if the installation has none
      */

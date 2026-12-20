@@ -57,7 +57,7 @@ de.tum.cit.aet.hephaestus.work.scm.github.installation.adoption.GitHubInstallati
 de.tum.cit.aet.hephaestus.work.scm.github.issuecomment.GitHubIssueCommentProcessor -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider x3
 de.tum.cit.aet.hephaestus.work.scm.github.lifecycle.GitHubInstallationLifecycle -> de.tum.cit.aet.hephaestus.connections.connection.Connection x1
 de.tum.cit.aet.hephaestus.work.scm.github.lifecycle.GitHubInstallationLifecycle -> de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitor x6
-de.tum.cit.aet.hephaestus.work.scm.github.lifecycle.GitHubInstallationLifecycle -> de.tum.cit.aet.hephaestus.workspaces.Workspace x21
+de.tum.cit.aet.hephaestus.work.scm.github.lifecycle.GitHubInstallationLifecycle -> de.tum.cit.aet.hephaestus.workspaces.Workspace x20
 de.tum.cit.aet.hephaestus.work.scm.github.lifecycle.GitHubInstallationProvisioning -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider x1
 de.tum.cit.aet.hephaestus.work.scm.github.lifecycle.GitHubInstallationProvisioning -> de.tum.cit.aet.hephaestus.workspaces.Workspace x16
 de.tum.cit.aet.hephaestus.work.scm.github.lifecycle.GitHubSuspensionResumeGuard -> de.tum.cit.aet.hephaestus.connections.connection.Connection x1

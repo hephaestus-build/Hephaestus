@@ -84,6 +84,7 @@ function AdminSettings() {
 				workspaceSlug={adminWorkspaceSlug}
 				workspaceName={workspace.displayName}
 				github={workspace.providerType === "GITHUB"}
+				closed={workspace.closingAt != null}
 			/>
 		);
 	}
@@ -94,10 +95,12 @@ function SuspendedSettings({
 	workspaceSlug,
 	workspaceName,
 	github,
+	closed,
 }: {
 	workspaceSlug: string;
 	workspaceName: string;
 	github: boolean;
+	closed: boolean;
 }) {
 	const queryClient = useQueryClient();
 	const dangerZone = useWorkspaceDangerZone(workspaceSlug);
@@ -116,6 +119,7 @@ function SuspendedSettings({
 				<SuspendedWorkspaceCard
 					workspaceName={workspaceName}
 					github={github}
+					closed={closed}
 					resuming={resume.isPending}
 					resumeError={resume.error == null ? undefined : problemDetailOf(resume.error)}
 					onResume={() => {

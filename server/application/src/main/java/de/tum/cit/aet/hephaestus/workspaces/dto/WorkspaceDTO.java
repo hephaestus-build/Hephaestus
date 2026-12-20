@@ -31,6 +31,14 @@ public record WorkspaceDTO(
         @NonNull @Schema(description = "Current lifecycle status of the workspace")
         WorkspaceStatus status,
 
+        @Schema(
+                description =
+                        "When GitHub reported that the app installation of this workspace was uninstalled. The workspace"
+                                + " stays suspended until the app is installed again on the same organization, or an"
+                                + " owner deletes it. Null if it is not closed")
+        @Nullable
+        Instant closingAt,
+
         @NonNull @Schema(description = "Git provider account login associated with this workspace")
         String accountLogin,
 
@@ -74,6 +82,7 @@ public record WorkspaceDTO(
                 workspace.getDisplayName(),
                 workspace.getPublicActivityEnabled(),
                 workspace.getStatus(),
+                workspace.getClosingAt(),
                 workspace.getAccountLogin(),
                 kind == null ? null : kind.name(),
                 kind == null ? null : IdentityProviderType.from(kind),

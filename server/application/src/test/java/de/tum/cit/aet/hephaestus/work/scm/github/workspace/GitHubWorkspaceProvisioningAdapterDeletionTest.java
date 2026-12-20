@@ -61,31 +61,26 @@ class GitHubWorkspaceProvisioningAdapterDeletionTest extends BaseUnitTest {
     }
 
     @Test
-    @DisplayName("installation.deleted routes through the real purge instead of writing PURGED")
-    void onInstallationDeleted_runsTheWorkspacePurgeChain() {
+    @DisplayName("installation.deleted closes the workspace")
+    void onInstallationDeleted_closesTheWorkspace() {
         adapter.onInstallationDeleted(INSTALLATION_ID);
 
-        verify(installationLifecycle).purgeWorkspaceForInstallation(INSTALLATION_ID);
-        // A bare status write is exactly the defect: it leaves the contributors unrun.
+        verify(installationLifecycle).closeWorkspaceForInstallation(INSTALLATION_ID);
         verify(installationLifecycle, never()).suspendForInstallation(anyLong());
         verify(installationLifecycle, never()).resumeForInstallation(anyLong());
     }
 
     @Test
-    @DisplayName("the bespoke consumer-stop and monitor sweep are dropped — the purge chain does both")
-    void onInstallationDeleted_doesNotDuplicateWorkAlreadyDoneByThePurgeChain() {
+    @DisplayName("installation.deleted keeps the monitored repositories of the closed workspace")
+    void onInstallationDeleted_keepsTheMonitors() {
         adapter.onInstallationDeleted(INSTALLATION_ID);
 
-        // purgeWorkspace step 1 stops the consumer; ScmWorkspacePurgeAdapter (order -200) drops the
-        // monitors through the orphan-guarded cascade, which — unlike
-        // removeAllRepositoriesFromMonitor
-        // — will not delete a repository another workspace still monitors.
         verify(repositoryMonitorService, never()).removeAllRepositoriesFromMonitor(anyLong(), anyBoolean());
     }
 
     @Test
-    @DisplayName("a null installation id is a silent no-op, not a purge")
-    void onInstallationDeleted_withoutAnInstallationId_purgesNothing() {
+    @DisplayName("a null installation id is a silent no-op")
+    void onInstallationDeleted_withoutAnInstallationId_changesNothing() {
         adapter.onInstallationDeleted(null);
 
         verifyNoInteractions(installationLifecycle, repositoryMonitorService);
@@ -97,7 +92,7 @@ class GitHubWorkspaceProvisioningAdapterDeletionTest extends BaseUnitTest {
         adapter.onInstallationSuspended(INSTALLATION_ID);
 
         verify(installationLifecycle).suspendForInstallation(INSTALLATION_ID);
-        verify(installationLifecycle, never()).purgeWorkspaceForInstallation(anyLong());
+        verify(installationLifecycle, never()).closeWorkspaceForInstallation(anyLong());
     }
 
     @Test

@@ -45,8 +45,11 @@ public interface WorkspaceLocks {
     /** The active workspace that holds or last held the GitHub App installation, locked. */
     Optional<Workspace> lockActiveByInstallation(long installationId);
 
-    /** The one workspace that binds the organization, locked. */
-    Optional<Workspace> lockByOrganization(long organizationId);
+    /**
+     * The one workspace that binds the organization, locked, for a new installation on the organization. A workspace
+     * that an earlier uninstall closed reopens; an admin or provider pause stays.
+     */
+    Optional<Workspace> lockForNewInstallation(long organizationId);
 
     /**
      * Share-locks the account's current membership of the workspace until the caller's transaction ends, and says

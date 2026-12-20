@@ -92,7 +92,7 @@ public interface WorkspaceRepository extends JpaRepository<Workspace, Long> {
 
     @Query("""
         SELECT new de.tum.cit.aet.hephaestus.workspaces.WorkspaceListData(
-            w.id, w.workspaceSlug, w.displayName, w.status, w.accountLogin, w.createdAt,
+            w.id, w.workspaceSlug, w.displayName, w.status, w.closingAt, w.accountLogin, w.createdAt,
             w.features.practicesEnabled, w.publicActivityEnabled)
         FROM Workspace w
         WHERE w.id IN :ids

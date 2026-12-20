@@ -144,6 +144,10 @@ public class Workspace {
     @Setter(AccessLevel.NONE)
     private @Nullable Instant pausedByProviderAt;
 
+    /** When GitHub reported the uninstall of the installation that the workspace used. It holds the workspace paused. */
+    @Setter(AccessLevel.NONE)
+    private @Nullable Instant closingAt;
+
     /** Fixed at creation: the database refuses a change of kind or owner. */
     @Enumerated(EnumType.STRING)
     @Column(name = "kind", nullable = false, length = 16, updatable = false)
@@ -272,6 +276,10 @@ public class Workspace {
 
     /** Clears only the admin pause. Returns whether status changed. */
     public boolean resume() {
+        if (closingAt != null) {
+            throw new WorkspaceResumeBlockedException(
+                    "The GitHub App was uninstalled. Install it again on the same GitHub organization to reopen this workspace.");
+        }
         if (pausedByProviderAt != null) {
             throw new WorkspaceResumeBlockedException(
                     "The provider still suspends this workspace. Resume the installation at the provider first.");
@@ -290,13 +298,39 @@ public class Workspace {
     public boolean resumeByProvider() {
         if (pausedByProviderAt == null) return false;
         pausedByProviderAt = null;
-        return pausedByAdminAt == null && moveTo(WorkspaceStatus.ACTIVE, "resume");
+        return activateIfUnpaused();
+    }
+
+    /** The uninstall of the installation in use pauses the workspace until it is installed again. Returns whether status changed. */
+    public boolean close() {
+        boolean changed = moveTo(WorkspaceStatus.SUSPENDED, "close");
+        if (closingAt == null) closingAt = Instant.now();
+        return changed;
+    }
+
+    /**
+     * A new installation on the same organization ends the closing. An admin or provider pause stays. Returns whether the
+     * workspace was closed.
+     */
+    public boolean reopen() {
+        if (closingAt == null) return false;
+        closingAt = null;
+        activateIfUnpaused();
+        return true;
+    }
+
+    private boolean activateIfUnpaused() {
+        return pausedByAdminAt == null
+                && pausedByProviderAt == null
+                && closingAt == null
+                && moveTo(WorkspaceStatus.ACTIVE, "resume");
     }
 
     /** Only {@link WorkspaceLifecycleService#purgeWorkspace}, which first runs every purge contributor, purges. */
     boolean markPurged() {
         pausedByAdminAt = null;
         pausedByProviderAt = null;
+        closingAt = null;
         return moveTo(WorkspaceStatus.PURGED, "purge");
     }
 
