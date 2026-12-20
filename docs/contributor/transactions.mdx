@@ -132,7 +132,9 @@ This is the [transactional outbox](https://microservices.io/patterns/data/transa
   That transaction locks the item first, when it creates a copy, then takes the fence, then locks the feedback rows.
   The fence is the developer's identity advisory locks and account row (`PersonDataWriteFence`).
   Sort advisory lock keys before you take them.
-  A mentor attempt's commit takes the person-data copy fence in share mode and the account's write fence, then the owner row, the request and the attempt, in separate statements.
+  The commit of a person's mentor attempt shares the person-data copy fence, then tries to share the workspace row without waiting.
+  A purge holds that row while it deletes the request and updates the member's account, so a busy row rolls the commit back for a retry.
+  The commit then takes the account's write fence, the owner row, the review for a review request, the request and the attempt in separate statements.
   The attempt row holds the asker observation of its lease epoch, so the commit's basis check reads it without another lock.
   Then the commit takes the authority rows and, last, the basis check.
   The basis check first tries the workspace's conversation context fence in share mode, without waiting, and then takes the basis rows `FOR SHARE` in the erasers' order: the conversation rows before their entries.

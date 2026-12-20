@@ -14,7 +14,9 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.mentor.adapter.MentorWorkspaceCleanup;
+import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttempt.WorkClass;
 import de.tum.cit.aet.hephaestus.mentor.slack.retention.SlackWorkspaceContentEraser;
+import de.tum.cit.aet.hephaestus.mentor.spi.BasisRef;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
@@ -29,6 +31,7 @@ import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -38,8 +41,10 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -79,6 +84,12 @@ class MentorEraserLockOrderIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private MentorReviewIntakePass intake;
+
+    @Autowired
+    private MentorAttempts attempts;
+
+    @Autowired
+    private MentorSourceRepository sources;
 
     @Autowired
     private List<PersonDataCatalog> catalogs;
@@ -361,6 +372,70 @@ class MentorEraserLockOrderIntegrationTest extends BaseIntegrationTest {
         assertThat(ended.getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
         assertThat(ended.getFailureCode()).isNull();
         assertGone("mentor_request", request);
+    }
+
+    /**
+     * Case 11: the purge has deleted the request and waits to delete the membership. Before the workspace hold, the
+     * commit shared the account and waited for the purge's request or review. Releasing the membership let its
+     * deletion wait for the account in turn (40P01). Now the commit reports a busy workspace before it locks
+     * the account.
+     */
+    @ParameterizedTest
+    @EnumSource(
+            value = WorkClass.class,
+            names = {"INTERACTIVE", "BACKGROUND"})
+    void shouldRetryAnAnswerWhenAPurgeHoldsItsRequest(WorkClass workClass) throws Exception {
+        Outcome answer;
+        if (workClass == WorkClass.INTERACTIVE) {
+            UUID request = messageRequest(source(UUID.randomUUID(), person, "APP"));
+            transactions.executeWithoutResult(status -> {
+                owners.ofJob(person);
+                assertThat(sources.insertOwner(person)).isOne();
+                assertThat(sources.queueAttempt(UUID.randomUUID(), person, request, 600))
+                        .isOne();
+            });
+            answer = new Outcome.Answered(new BasisRef(UUID.randomUUID()), "Use a guard clause.");
+        } else {
+            fixture.event(fixture.sealed("MENTOR"), "now()");
+            assertThat(intake.admit(person, 1)).isOne();
+            answer = new Outcome.Reviewed(ReviewDecision.silent(ReviewOutcome.NOT_ENABLED));
+        }
+        var lease = attempts.claim(person, workClass, 1, Duration.ofMinutes(2)).getFirst();
+
+        try (var workers = Executors.newVirtualThreadPerTaskExecutor()) {
+            var start = new CountDownLatch(1);
+            var commit = workers.submit(() -> {
+                assertThat(start.await(6, TimeUnit.SECONDS)).isTrue();
+                return attempts.commit(lease, answer);
+            });
+            var purge = Objects.requireNonNull(transactions.execute(status -> {
+                int holder = Objects.requireNonNull(jdbc.queryForObject(
+                        "SELECT pg_backend_pid() FROM membership WHERE workspace_id = ? AND account_id = ? FOR UPDATE",
+                        Integer.class,
+                        workspace,
+                        person));
+                var deleting = workers.submit(this::purge);
+                Awaitility.await().atMost(Duration.ofSeconds(4)).until(() -> blocksAnother(holder));
+                assertThat(owner.queryForList(
+                                "SELECT id FROM mentor_request WHERE id = ? FOR UPDATE SKIP LOCKED", lease.requestId()))
+                        .as("the purge holds the request before the answer commits")
+                        .isEmpty();
+                start.countDown();
+                Awaitility.await()
+                        .atMost(Duration.ofSeconds(3))
+                        .until(() -> commit.isDone() || blocksBehindAnother(holder));
+                return deleting;
+            }));
+
+            purge.get(5, TimeUnit.SECONDS);
+            assertThatThrownBy(() -> commit.get(5, TimeUnit.SECONDS))
+                    .cause()
+                    .isInstanceOf(CannotAcquireLockException.class)
+                    .hasNoCause();
+        }
+        assertGone("mentor_request", lease.requestId());
+        assertGone("mentor_attempt", lease.attemptId());
+        assertThat(attempts.commit(lease, answer)).isEqualTo(new CommitResult.Lost());
     }
 
     private record Row(String table, UUID id) {}

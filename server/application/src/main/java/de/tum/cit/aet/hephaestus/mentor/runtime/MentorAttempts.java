@@ -21,6 +21,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.RouteAdmission;
 import de.tum.cit.aet.hephaestus.mentor.spi.ScopeStamp;
 import de.tum.cit.aet.hephaestus.mentor.spi.Transport;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -54,6 +55,7 @@ public class MentorAttempts implements PersonalAttemptLeases {
 
     private final MentorAttemptRepository attempts;
     private final PersonDataCopyFence copies;
+    private final WorkspaceLocks workspaces;
     private final PersonDataWriteFence fence;
     private final OwnerScope owners;
     private final MentorAuthorization authorization;
@@ -291,19 +293,22 @@ public class MentorAttempts implements PersonalAttemptLeases {
      * writes nothing. The request kind rechecks the owner's authority and what the attempt read, then writes what the
      * outcome carries, in this transaction. Database only.
      *
-     * <p>Lock order: the copy fence shared, the account's write fence, the owner row, what the kind locks before the
-     * request ({@link MentorRequestKindRules#holdSources}), the request, the attempt, then what the kind takes. The
-     * lease is checked before the kind's guards, so a holder that lost it learns only that. An outcome of another kind
-     * than the request's is refused before the owner row.
+     * <p>Lock order: the copy fence shared, the workspace shared, the account's write fence, the owner row,
+     * what the kind locks before the request ({@link MentorRequestKindRules#holdSources}), the request, the attempt,
+     * then what the kind takes. The lease is checked before the kind's guards, so a holder that lost it learns only
+     * that. An outcome of another kind than the request's is refused before the owner row.
      */
     @Transactional
     public CommitResult commit(AttemptLease lease, Outcome outcome) {
         long account = lease.accountId();
         copies.holdForCapture();
-        if (!fence.holdForAccountWrite(account)) return new CommitResult.Lost();
         owners.ofJob(account);
         var answers = attempts.answers(account, lease.attemptId()).orElse(null);
         if (answers == null || !answers.getRequest().equals(lease.requestId())) return new CommitResult.Lost();
+        // A purge holds the request when its membership deletion updates the account. Meet it before either row.
+        if (workspaces.tryHold(answers.getWorkspaceId()) == WorkspaceLocks.Hold.BUSY)
+            throw new CannotAcquireLockException("A writer holds the mentor request's workspace");
+        if (!fence.holdForAccountWrite(account)) return new CommitResult.Lost();
         var kind = MentorRequest.Kind.valueOf(answers.getKind());
         boolean review = kind == MentorRequest.Kind.REVIEW;
         if ((outcome instanceof Outcome.Reviewed) != review && !(outcome instanceof Outcome.Failed))
