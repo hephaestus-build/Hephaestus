@@ -183,17 +183,17 @@ Derived rows go first, while the items they reference still exist.
 The eraser publishes a synchronous `ScmMirrorErasedEvent` in its transaction.
 Reviews, Work and the Mentor listen. They erase results, feedback, `activity_event` and item evidence.
 
-Disconnect and purge call the same eraser, so they reach the same end state by construction.
-The purge contributor uses order `-200`.
+Disconnect and purge call the same eraser for mirrored content.
+The connection purge contributor uses order `-300`.
 Disconnect calls the GitHub or GitLab strategy's `eraseLocalData` inside its transaction.
 
-### Retained on both erase triggers
+### Sync history after a disconnect
 
-`sync_job`, `connection_activity` and `connection_audit` survive for all four integration kinds:
-operational audit only (kind, type, status, timestamps), no mirrored third-party content.
+For all four integration kinds, a disconnect keeps `sync_job`, `connection_activity` and `connection_audit`.
+A workspace purge deletes these rows (ADR 0094, rule 12).
 The sync-job pruner keeps the newest runs of each connection.
-`connection_audit` keeps its rows, because its replay guard reads them, and loses the actor and detail of a row after 365 days. Global identity rows (`user`, `organization`,
-`identity_provider`) are cross-tenant shared and never touched here.
+The replay guard reads the audit rows. After 365 days, the audit loses the actor and detail of each row.
+Both operations keep the global identity rows (`user`, `organization`, `identity_provider`) that workspaces share.
 
 ### A redelivered or older payload changes nothing
 

@@ -93,7 +93,7 @@ Two triggers, one choke point per integration, identical row set from either:
   credentials inside the transaction but runs only once the disconnect has committed, so a
   rolled-back disconnect never touches the provider; it is best effort, so an unreachable provider
   does not keep an erased workspace connected.
-- Workspace purge (`WorkspaceStatus.PURGED`), via a `WorkspacePurgeContributor` at order `-200`.
+- Workspace purge (`WorkspaceStatus.PURGED`), via a `WorkspacePurgeContributor` at order `-300`.
   `PURGED` is a soft delete, so `ON DELETE CASCADE` on `workspace_id` never fires and every module
   must delete its own rows.
 
@@ -121,12 +121,9 @@ would close a Spring Modulith cycle.
 
 ### (c) Retained on purpose
 
-`sync_job`, `connection_activity` and `connection_audit` survive both erase triggers for all four
-integration kinds. They are operational audit — kind, type, status, timestamps, no mirrored
-third-party content — capped per connection by the sync-job pruner, and retaining them uniformly is
-what makes a disconnect auditable after the fact. Global identity rows (`user`, `organization`,
-`identity_provider`) are never touched: they are cross-tenant shared, and person-level erasure is a
-separate operator process.
+ADR 0094, rule 12, now governs sync history. A disconnect keeps the history for an audit.
+A workspace purge deletes it. Both operations keep the global identity rows
+(`user`, `organization`, `identity_provider`) that workspaces share. A separate process erases a person's data.
 
 ### (d) Legal framing
 
@@ -180,9 +177,8 @@ the code actually implements.
   means pagination truncation, a filtered subtype, or a thread reply — inferring deletion from
   absence would mass-delete. Slack-side deletions arrive as `message_deleted` (tombstone) and
   `channel_deleted` (erase our copy) events in every consent state.
-- **Operational audit outlives the content it describes.** A disconnected workspace's `sync_job` and
-  `connection_activity` history remains queryable. Accepted per (c); revisit if any of those tables
-  starts carrying vendor content.
+- **A disconnect keeps the sync history.** The workspace can query that history until a purge.
+  See (c) for the retention rule.
 - **Backups.** No off-host backup of the Postgres volume is configured, so no "put beyond use"
   machinery is needed today — only the documented statement. Configuring one makes documenting the
   backup erasure cycle a prerequisite, not a follow-up.

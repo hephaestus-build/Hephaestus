@@ -70,6 +70,7 @@ import de.tum.cit.aet.hephaestus.reviews.practices.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.practices.review.ReviewItemRepository;
 import de.tum.cit.aet.hephaestus.reviews.practices.review.ReviewPracticeRepository;
 import de.tum.cit.aet.hephaestus.reviews.practices.review.ReviewRepository;
+import de.tum.cit.aet.hephaestus.testconfig.DatabaseTestUtils;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ReadyExportFence;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
@@ -2147,24 +2148,12 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                     .collect(Collectors.toUnmodifiableSet());
             var rows = new LinkedHashMap<String, List<Map<String, @Nullable Object>>>();
             rows.put("workspace", jdbc.queryForList("SELECT * FROM workspace WHERE id = ?", workspaceId));
-            for (String table : workspaceTables(jdbc)) {
+            for (String table : DatabaseTestUtils.workspaceTables(jdbc)) {
                 rows.put(table, jdbc.queryForList("SELECT * FROM " + table + " WHERE workspace_id = ?", workspaceId));
             }
             long journalThrough = Objects.requireNonNull(
                     jdbc.queryForObject("SELECT coalesce(max(id), 0) FROM privacy_journal", Long.class));
             return new Backup(jdbc, workspaceId, rows, generated, journalThrough);
-        }
-
-        private static List<String> workspaceTables(JdbcTemplate jdbc) {
-            return jdbc.queryForList("""
-                    SELECT c.table_name FROM information_schema.columns c
-                      JOIN information_schema.tables t ON t.table_schema = c.table_schema AND t.table_name = c.table_name
-                     WHERE c.table_schema = current_schema() AND c.column_name = 'workspace_id'
-                       AND t.table_type = 'BASE TABLE'
-                     ORDER BY c.table_name
-                    """, String.class).stream()
-                    .map(Objects::requireNonNull)
-                    .toList();
         }
 
         /** The same backup, with the rows of one table as a later backup holds them. */

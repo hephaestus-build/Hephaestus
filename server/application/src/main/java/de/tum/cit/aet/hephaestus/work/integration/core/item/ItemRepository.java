@@ -20,6 +20,11 @@ public interface ItemRepository extends JpaRepository<Item, Long> {
     @Query("SELECT i FROM Item i WHERE i.workspaceId = :workspaceId AND i.id = :itemId")
     Optional<Item> lockByIdAndWorkspaceId(@Param("itemId") long itemId, @Param("workspaceId") long workspaceId);
 
+    /** For the removal of a workspace. One statement, because an item can be the parent of another. */
+    @Modifying
+    @Query("DELETE FROM Item i WHERE i.workspaceId = :workspaceId")
+    void deleteAllByWorkspaceId(@Param("workspaceId") long workspaceId);
+
     List<Item> findByWorkspaceIdAndIdIn(long workspaceId, List<Long> ids);
 
     /** The path of each of the workspace's items among {@code ids}, in one read however many there are. */

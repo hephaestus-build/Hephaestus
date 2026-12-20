@@ -594,6 +594,8 @@ class CascadeTableTest extends BaseUnitTest {
             Map.entry("PostgreSQL personal goal", EnumSet.noneOf(CascadeDependent.class)),
             // One column of the workspace row, which the inventory already decides for: no copy lives elsewhere.
             Map.entry("PostgreSQL workspace support resources", EnumSet.noneOf(CascadeDependent.class)),
+            // A restore check records a provider target and times. It carries no words or account.
+            Map.entry("PostgreSQL restore checks", EnumSet.noneOf(CascadeDependent.class)),
             Map.entry("PostgreSQL erasure reply deletes", EnumSet.noneOf(CascadeDependent.class)),
             // A removal names the mentor's post by workspace, effect id and Slack locator: no words and no account.
             Map.entry("PostgreSQL erasure removals", EnumSet.noneOf(CascadeDependent.class)),

@@ -179,6 +179,11 @@ public interface ItemEventRepository extends JpaRepository<ItemEvent, UUID> {
     @WorkspaceAgnostic("Background reaper removes expired evidence across workspaces; each row keeps its workspace")
     int forgetExpiredEvidence(@Param("now") Instant now, @Param("limit") int limit);
 
+    /** For the removal of a workspace, after its reviews. */
+    @Modifying
+    @Query("DELETE FROM ItemEvent e WHERE e.workspaceId = :workspaceId")
+    void deleteAllByWorkspaceId(@Param("workspaceId") long workspaceId);
+
     Optional<ItemEvent> findByWorkspaceIdAndItemIdAndNameAndItemVersionIsNullAndPendingFence(
             long workspaceId, long itemId, String name, String pendingFence);
 

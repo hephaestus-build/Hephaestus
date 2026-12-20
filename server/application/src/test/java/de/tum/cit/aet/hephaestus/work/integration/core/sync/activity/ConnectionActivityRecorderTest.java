@@ -13,28 +13,21 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.connections.integration.core.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionFixtures;
-import de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.integration.core.spi.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationState;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.integration.core.sync.SyncStateChangedEvent;
-import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.util.Optional;
-import java.util.Set;
 import java.util.function.Consumer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.springframework.context.ApplicationEventPublisher;
-import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.TransactionStatus;
 import org.springframework.transaction.UnexpectedRollbackException;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -46,7 +39,7 @@ class ConnectionActivityRecorderTest extends BaseUnitTest {
     private static final long OTHER_CONNECTION_ID = 20L;
 
     @Mock
-    private ConnectionRepository connectionRepository;
+    private ConnectionQueries.Activity connections;
 
     @Mock
     private ConnectionActivityRepository activityRepository;
@@ -72,7 +65,7 @@ class ConnectionActivityRecorderTest extends BaseUnitTest {
                 .when(transactionTemplate)
                 .executeWithoutResult(any());
         recorder = new ConnectionActivityRecorder(
-                connectionRepository, activityRepository, eventPublisher, clock, transactionTemplate);
+                connections, activityRepository, eventPublisher, clock, transactionTemplate);
     }
 
     @Test
@@ -100,9 +93,7 @@ class ConnectionActivityRecorderTest extends BaseUnitTest {
 
     @Test
     void recordEventProcessed_noActiveConnection_noOp() {
-        when(connectionRepository.findFirstByWorkspaceIdAndKindAndStateOrderByCreatedAtDesc(
-                        WORKSPACE_ID, IntegrationKind.GITHUB, IntegrationState.ACTIVE))
-                .thenReturn(Optional.empty());
+        when(connections.findActiveId(WORKSPACE_ID, IntegrationKind.GITHUB)).thenReturn(Optional.empty());
 
         recorder.recordEventProcessed(WORKSPACE_ID, IntegrationKind.GITHUB, "push");
 
@@ -135,9 +126,7 @@ class ConnectionActivityRecorderTest extends BaseUnitTest {
     void invalidate_forcesReResolutionOfConnectionIdOnNextCall() {
         stubActiveConnection(WORKSPACE_ID, IntegrationKind.GITHUB, CONNECTION_ID);
         recorder.recordEventProcessed(WORKSPACE_ID, IntegrationKind.GITHUB, "push");
-        verify(connectionRepository, times(1))
-                .findFirstByWorkspaceIdAndKindAndStateOrderByCreatedAtDesc(
-                        WORKSPACE_ID, IntegrationKind.GITHUB, IntegrationState.ACTIVE);
+        verify(connections, times(1)).findActiveId(WORKSPACE_ID, IntegrationKind.GITHUB);
 
         recorder.invalidate(WORKSPACE_ID, IntegrationKind.GITHUB);
         stubActiveConnection(WORKSPACE_ID, IntegrationKind.GITHUB, OTHER_CONNECTION_ID);
@@ -145,9 +134,7 @@ class ConnectionActivityRecorderTest extends BaseUnitTest {
 
         recorder.recordEventProcessed(WORKSPACE_ID, IntegrationKind.GITHUB, "push");
 
-        verify(connectionRepository, times(2))
-                .findFirstByWorkspaceIdAndKindAndStateOrderByCreatedAtDesc(
-                        WORKSPACE_ID, IntegrationKind.GITHUB, IntegrationState.ACTIVE);
+        verify(connections, times(2)).findActiveId(WORKSPACE_ID, IntegrationKind.GITHUB);
         ArgumentCaptor<Long> connectionIdCaptor = ArgumentCaptor.forClass(Long.class);
         verify(activityRepository, times(2))
                 .upsertActivity(connectionIdCaptor.capture(), eq(WORKSPACE_ID), any(), any());
@@ -155,19 +142,21 @@ class ConnectionActivityRecorderTest extends BaseUnitTest {
     }
 
     private void stubActiveConnection(long workspaceId, IntegrationKind kind, long connectionId) {
-        Workspace workspace = new Workspace();
-        workspace.setId(workspaceId);
-        Connection connection = new Connection(
-                workspace, kind, "100", new ConnectionConfig.GitHubAppConfig(100L, "acme", null, Set.of()));
-        setConnectionId(connection, connectionId);
-        ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
-        when(connectionRepository.findFirstByWorkspaceIdAndKindAndStateOrderByCreatedAtDesc(
-                        workspaceId, kind, IntegrationState.ACTIVE))
-                .thenReturn(Optional.of(connection));
+        when(connections.findActiveId(workspaceId, kind)).thenReturn(Optional.of(connectionId));
+        when(connections.holdForActivity(workspaceId, connectionId)).thenReturn(true);
     }
 
-    private static void setConnectionId(Connection connection, long id) {
-        ReflectionTestUtils.setField(connection, "id", id);
+    @Test
+    void shouldDiscardTheCachedConnectionWhenItIsNoLongerActive() {
+        stubActiveConnection(WORKSPACE_ID, IntegrationKind.GITHUB, CONNECTION_ID);
+        when(connections.holdForActivity(WORKSPACE_ID, CONNECTION_ID)).thenReturn(true, false);
+        recorder.recordEventProcessed(WORKSPACE_ID, IntegrationKind.GITHUB, "push");
+        clock.advance(Duration.ofSeconds(16));
+        recorder.recordEventProcessed(WORKSPACE_ID, IntegrationKind.GITHUB, "push");
+
+        verify(connections, times(2)).holdForActivity(WORKSPACE_ID, CONNECTION_ID);
+        verify(activityRepository).upsertActivity(eq(CONNECTION_ID), eq(WORKSPACE_ID), any(), eq("push"));
+        verify(eventPublisher).publishEvent(any(SyncStateChangedEvent.class));
     }
 
     /** Mutable {@link Clock} test double — advances only when {@link #advance(Duration)} is called. */

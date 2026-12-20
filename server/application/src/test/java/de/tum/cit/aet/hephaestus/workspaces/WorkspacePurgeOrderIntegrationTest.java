@@ -34,11 +34,14 @@ class WorkspacePurgeOrderIntegrationTest extends BaseIntegrationTest {
             assertThat(names(WorkspaceLifecycleService.purgeOrder(injected)))
                     .containsSubsequence(
                             "ConsumerInboxPurge",
+                            "ActionPurgeContributor",
                             "ConnectionPurgeContributor",
                             "SlackWorkspacePurgeAdapter",
                             "MentorWorkspaceCleanup",
                             "PracticesWorkspacePurgeAdapter",
                             "ProjectTeamLifecycleAdapter");
+            assertThat(names(WorkspaceLifecycleService.purgeOrder(injected)))
+                    .containsSubsequence("PracticesWorkspacePurgeAdapter", "ItemEventEvidenceErasure");
         }
     }
 

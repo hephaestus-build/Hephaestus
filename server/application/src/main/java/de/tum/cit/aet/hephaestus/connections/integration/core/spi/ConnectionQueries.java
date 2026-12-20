@@ -32,6 +32,14 @@ public interface ConnectionQueries {
         boolean endsWorkspaceSource(IntegrationRef ref, String eventType, String correlationId);
     }
 
+    /** The recorder caches the ID and checks it again under a lock before each write. */
+    interface Activity {
+        Optional<Long> findActiveId(long workspaceId, IntegrationKind kind);
+
+        /** Holds the active row until the caller commits its activity write. */
+        boolean holdForActivity(long workspaceId, long connectionId);
+    }
+
     record ConnectionSnapshot(long id, long version, ConnectionConfig config) {}
 
     record ConnectionView(

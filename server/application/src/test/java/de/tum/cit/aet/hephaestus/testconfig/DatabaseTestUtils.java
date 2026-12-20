@@ -30,6 +30,21 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Component
 public class DatabaseTestUtils {
 
+    /** Includes join tables. The parent query already reads all rows of a partitioned table. */
+    public static List<String> workspaceTables(JdbcTemplate jdbc) {
+        return jdbc.queryForList("""
+                SELECT c.table_name FROM information_schema.columns c
+                  JOIN information_schema.tables t ON t.table_schema = c.table_schema AND t.table_name = c.table_name
+                 WHERE c.table_schema = current_schema() AND c.column_name = 'workspace_id'
+                   AND t.table_type = 'BASE TABLE'
+                   AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_inherits i
+                                    WHERE i.inhrelid = to_regclass(format('%I.%I', c.table_schema, c.table_name)))
+                 ORDER BY c.table_name
+                """, String.class).stream()
+                .map(Objects::requireNonNull)
+                .toList();
+    }
+
     // ShedLock caches known lock rows; truncating them can strand acquisition until the context restarts.
     /**
      * Kept between tests. {@code provenance_signing_key} holds the key that the start-up bootstrap made for this

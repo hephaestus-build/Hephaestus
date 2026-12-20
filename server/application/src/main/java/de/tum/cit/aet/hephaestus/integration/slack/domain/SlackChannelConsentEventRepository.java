@@ -4,6 +4,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
@@ -11,8 +12,8 @@ import org.springframework.data.repository.query.Param;
 /**
  * Insert-and-read-only access to the Slack channel consent-transition audit trail. The interface deliberately
  * extends the narrow {@link Repository} base (not {@code JpaRepository}) and exposes ONLY {@link #save} (append a
- * transition) and a workspace-scoped chronological read — there is no update or delete method, so the audit trail
- * is immutable through this surface, matching the {@code @Immutable} entity.
+ * transition), workspace-scoped reads and {@link #deleteByWorkspaceId} for the removal of a whole workspace — no method
+ * changes or deletes a single row, so the audit trail of a workspace cannot be rewritten.
  *
  * <p>Every read carries the {@code workspace_id} predicate the tenancy {@code StatementInspector} requires;
  * inserts are exempt (a row that already names its workspace cannot leak across tenants).
@@ -58,4 +59,9 @@ public interface SlackChannelConsentEventRepository extends Repository<SlackChan
     /** The full transition history of one channel, oldest first — the admin audit listing. */
     List<SlackChannelConsentEvent> findByWorkspaceIdAndSlackChannelIdOrderByCreatedAtAscIdAsc(
             Long workspaceId, String slackChannelId);
+
+    /** Only the removal of a workspace calls this. A disconnect keeps the history. */
+    @Modifying
+    @Query("DELETE FROM SlackChannelConsentEvent e WHERE e.workspaceId = :workspaceId")
+    void deleteByWorkspaceId(@Param("workspaceId") long workspaceId);
 }

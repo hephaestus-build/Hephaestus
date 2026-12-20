@@ -10,7 +10,6 @@ de.tum.cit.aet.hephaestus.work.integration.core.sync.SyncJob -> de.tum.cit.aet.h
 de.tum.cit.aet.hephaestus.work.integration.core.sync.SyncJobConflictException -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.Connection x1
 de.tum.cit.aet.hephaestus.work.integration.core.sync.SyncJobService -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.Connection x17
 de.tum.cit.aet.hephaestus.work.integration.core.sync.activity.ConnectionActivity -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.Connection x1
-de.tum.cit.aet.hephaestus.work.integration.core.sync.activity.ConnectionActivityRecorder -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.Connection x1
 de.tum.cit.aet.hephaestus.work.integration.core.sync.api.SyncStatusService -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.Connection x35
 
 # Mentor owns mentor.conversation.Conversation. Pass its id or a value instead of the row.

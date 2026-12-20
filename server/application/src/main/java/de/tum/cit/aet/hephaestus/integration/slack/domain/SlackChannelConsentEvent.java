@@ -24,7 +24,7 @@ import org.jspecify.annotations.Nullable;
  * mutable current state on {@link SlackMonitoredChannel}.
  *
  * <p><strong>Immutable by construction.</strong> The entity is {@link Immutable} and its repository exposes only
- * insert + workspace-scoped read; there is no update or delete path, so the audit trail cannot be rewritten.
+ * insert, workspace-scoped read and the removal of a whole workspace, so the audit trail cannot be rewritten.
  * Workspace-scoped → a tenancy predicate rides every read.
  */
 @Entity

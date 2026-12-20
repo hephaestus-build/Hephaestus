@@ -27,4 +27,8 @@ public interface ConnectionActivityRepository extends JpaRepository<ConnectionAc
             @Param("workspaceId") long workspaceId,
             @Param("lastEventAt") Instant lastEventAt,
             @Param("lastEventType") String lastEventType);
+
+    @Modifying
+    @Query("DELETE FROM ConnectionActivity a WHERE a.workspaceId = :workspaceId")
+    void deleteAllByWorkspaceId(@Param("workspaceId") long workspaceId);
 }

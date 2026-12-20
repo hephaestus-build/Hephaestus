@@ -44,6 +44,12 @@ public class AgentActions {
         return store.eraseKinds(workspaceId, kinds);
     }
 
+    /** Erases every live and ended effect of a removed workspace in the caller's transaction. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public int eraseWorkspace(long workspaceId) {
+        return store.eraseWorkspace(workspaceId);
+    }
+
     /**
      * Enqueues an action due after {@code delay}. Empty when its idempotency key was already enqueued.
      */

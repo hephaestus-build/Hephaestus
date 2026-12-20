@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.integration.slack.retention;
 
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackChannelConsentEventRepository;
 import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackParticipantConsentRepository;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspacePurgeContributor;
 import lombok.RequiredArgsConstructor;
@@ -15,12 +16,14 @@ public class SlackWorkspacePurgeAdapter implements WorkspacePurgeContributor {
 
     private final SlackWorkspaceContentEraser contentEraser;
     private final SlackParticipantConsentRepository participantConsent;
+    private final SlackChannelConsentEventRepository channelHistory;
 
     @Override
     public void deleteWorkspaceData(Long workspaceId) {
         contentEraser.eraseWorkspace(workspaceId);
-        // The choices that a disconnect keeps end with the workspace.
+        // The choices and the channel history that a disconnect keeps end with the workspace.
         var _ = participantConsent.deleteByWorkspaceId(workspaceId);
+        channelHistory.deleteByWorkspaceId(workspaceId);
     }
 
     @Override

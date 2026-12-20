@@ -51,6 +51,10 @@ public interface OAuthStateNonceRepository extends JpaRepository<OAuthStateNonce
             @Param("issued") Instant issuedAt,
             @Param("actor") @Nullable Long actorAccountId);
 
+    @Modifying
+    @Query("DELETE FROM OAuthStateNonce n WHERE n.workspaceId = :workspaceId")
+    void deleteAllByWorkspaceId(@Param("workspaceId") long workspaceId);
+
     /** Cleanup helper — drops rows older than the cutoff. */
     @WorkspaceAgnostic("Retention prunes the expired nonces of every workspace")
     @Modifying

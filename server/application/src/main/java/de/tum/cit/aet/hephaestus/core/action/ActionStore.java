@@ -114,6 +114,11 @@ class ActionStore {
                         workspaceId, kinds.stream().map(ActionKind::name).toList());
     }
 
+    @Transactional(propagation = Propagation.MANDATORY)
+    public int eraseWorkspace(long workspaceId) {
+        return actions.eraseWorkspace(workspaceId);
+    }
+
     /** Adds the action in the caller's transaction, or returns the one already enqueued under its key. */
     @Transactional
     public UUID enqueue(ActionRequest request) {

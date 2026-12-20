@@ -111,6 +111,14 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
     List<Connection> findActiveForRequests(
             @Param("workspaceId") long workspaceId, @Param("kinds") Collection<IntegrationKind> kinds);
 
+    @NativeQuery("""
+            SELECT id FROM connection
+             WHERE workspace_id = :workspaceId AND id = :connectionId AND state = 'ACTIVE'
+             FOR SHARE
+            """)
+    Optional<Long> holdActiveForActivity(
+            @Param("workspaceId") long workspaceId, @Param("connectionId") long connectionId);
+
     default Optional<Connection> findActive(long workspaceId, IntegrationKind kind) {
         return findFirstByWorkspaceIdAndKindAndStateOrderByCreatedAtDesc(workspaceId, kind, IntegrationState.ACTIVE);
     }

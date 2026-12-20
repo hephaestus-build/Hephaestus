@@ -22,16 +22,19 @@ public class ConnectionPurgeContributor implements WorkspacePurgeContributor {
     private static final Logger log = LoggerFactory.getLogger(ConnectionPurgeContributor.class);
 
     private final ConnectionRepository connectionRepository;
+    private final ConnectionAuditRepository audits;
     private final ConnectionService connectionService;
     private final ObjectProvider<ProviderTeardown> providerTeardown;
     private final Map<IntegrationKind, ConnectionStrategy> strategies;
 
     public ConnectionPurgeContributor(
             ConnectionRepository connectionRepository,
+            ConnectionAuditRepository audits,
             ConnectionService connectionService,
             ObjectProvider<ProviderTeardown> providerTeardown,
             List<ConnectionStrategy> strategyBeans) {
         this.connectionRepository = connectionRepository;
+        this.audits = audits;
         this.connectionService = connectionService;
         this.providerTeardown = providerTeardown;
         this.strategies = new EnumMap<>(IntegrationKind.class);
@@ -69,6 +72,8 @@ public class ConnectionPurgeContributor implements WorkspacePurgeContributor {
                             : () -> strategy.eraseLocalDataForPurge(
                                     new IntegrationRef(c.getKind(), workspaceId, c.getInstanceKey(), c.getId())));
         }
+        // Last, because each disconnect above writes a row.
+        audits.deleteAllByWorkspaceId(workspaceId);
     }
 
     /** A disconnect that is still removing its footprint keeps a credential, which the erasure must not leave behind. */

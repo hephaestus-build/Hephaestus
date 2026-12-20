@@ -84,6 +84,13 @@ public class WorkspaceRootsAdapter implements WorkspaceRoots, WorkspaceLookup, W
     }
 
     @Override
+    public Workspace beginConnection(long workspaceId) {
+        return workspaces
+                .findUnpurgedByIdForUpdate(workspaceId)
+                .orElseThrow(() -> new IllegalStateException("Cannot start a connection for a removed workspace."));
+    }
+
+    @Override
     public boolean holdActive(long workspaceId) {
         return workspaces
                 .lockStatusForShare(workspaceId)

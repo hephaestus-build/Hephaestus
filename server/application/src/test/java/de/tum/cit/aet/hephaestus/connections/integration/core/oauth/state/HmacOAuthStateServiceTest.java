@@ -12,7 +12,7 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.observability.LogCapture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.integration.core.sync.MutableClock;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRoots;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
@@ -288,7 +288,7 @@ class HmacOAuthStateServiceTest extends BaseUnitTest {
         private final Map<String, Boolean> consumed = new ConcurrentHashMap<>();
 
         InMemoryNonceStore() {
-            super(mock(OAuthStateNonceRepository.class), mock(ConnectionRepository.class), mock(WorkspaceLocks.class));
+            super(mock(OAuthStateNonceRepository.class), mock(ConnectionRepository.class), mock(WorkspaceRoots.class));
         }
 
         @Override
