@@ -231,39 +231,12 @@ Each model has a call pool that learns how many calls in flight the provider ser
 When the provider refuses calls or slows down, every caller of that model waits.
 [Call pools](./runtime-roles.mdx#call-pools) explains how the limit changes.
 
-Put models into one pool when they share one quota of a provider, for example two models of one account.
-No page does this. An instance admin does it through the API:
+The instance admin API reads the pools:
 
-| Request | What it does |
-| --- | --- |
-| `GET /api/admin/llm/call-pools` | Lists the pools with their IDs and limits. |
-| `GET /api/admin/llm/call-pools/models` | Lists the models with their IDs, their `scope`, their provider host and their pool. |
-| `POST /api/admin/llm/call-pools` | Creates a shared pool. |
-| `PUT /api/admin/llm/call-pools/<id>` | Replaces the name and the limits of a pool. |
-| `PUT /api/admin/llm/call-pools/<id>/models` | Replaces the models of a shared pool. |
-| `DELETE /api/admin/llm/call-pools/<id>` | Deletes a shared pool. Each of its models gets a pool of its own. |
+- `GET /api/admin/llm/call-pools` lists the pools with their IDs.
+- `GET /api/admin/llm/call-pools/models` lists the models with their pools.
 
-To share a limit between models:
-
-1. Send `GET /api/admin/llm/call-pools/models`, and note the `modelId` of each model.
-2. Create the pool with `POST /api/admin/llm/call-pools`.
-   For example: `{"slug": "team-account", "displayName": "Team account", "maxConcurrentCalls": 8}`.
-3. Send `PUT /api/admin/llm/call-pools/<id>/models` with `{"instanceModelIds": [1, 2], "workspaceModelIds": []}`.
-   `workspaceModelIds` names models with the scope `WORKSPACE`, which workspaces added on their own connections.
-   A model that you leave out of the lists leaves the pool.
-
-| Field of a pool | Rule |
-| --- | --- |
-| `slug` | Required. Lowercase words joined by hyphens, at most 64 characters. It labels the pool's metrics and cannot change. |
-| `displayName` | Required. At most 128 characters. |
-| `maxConcurrentCalls` | The most calls in flight. Without it, only the learned limit applies. |
-| `requestsPerMinute` | The most requests each minute. |
-| `tokensPerMinute`, `inputTokensPerMinute`, `outputTokensPerMinute` | The most tokens each minute: together, input alone, or output alone. |
-| `tokensPerCall` | The most tokens that one call can use. Required with `tokensPerMinute` or `inputTokensPerMinute`, and at most as large as each of them. |
-
-A `PUT` of a pool replaces every limit, so a limit that you leave out ends.
-Hephaestus refuses a change with status 409 while a pool in it has calls, recent calls that count against a rate, or a cooldown. Try again later.
-The audit records each change as **AI settings changed**.
+No supported interface changes a pool or puts models into one pool.
 
 ### Test model tool choice
 

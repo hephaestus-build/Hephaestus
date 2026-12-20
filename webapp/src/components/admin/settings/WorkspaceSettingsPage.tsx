@@ -16,6 +16,8 @@ import {
 export interface WorkspaceSettingsPageProps {
 	/** Whether members get value from the workspace yet, first because it is what an admin acts on. */
 	setupSummary?: ReactNode;
+	/** The support resources that the workspace saved itself. Absent when it has none. */
+	supportResources?: ReactNode;
 	security?: ReactNode;
 	/** The connected MCP clients; absent while the instance has MCP clients turned off. */
 	mcpClients?: ReactNode;
@@ -28,6 +30,7 @@ export interface WorkspaceSettingsPageProps {
 
 export function WorkspaceSettingsPage({
 	setupSummary,
+	supportResources,
 	security,
 	mcpClients,
 	workspaceSlug,
@@ -45,6 +48,7 @@ export function WorkspaceSettingsPage({
 			/>
 			<WorkspacePublicActivitySettings {...publicActivity} />
 			<WorkspaceHiddenPeopleSettings workspaceSlug={workspaceSlug} {...hiddenPeople} />
+			{supportResources}
 			{security}
 			{mcpClients}
 			<WorkspaceDangerZoneSettings workspaceSlug={workspaceSlug} {...dangerZone} />

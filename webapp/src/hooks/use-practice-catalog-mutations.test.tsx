@@ -266,14 +266,26 @@ describe("usePracticeCatalogMutations", () => {
 			name: "says how to stop a practice that the server refuses to delete",
 			refusal: {
 				status: 409,
-				detail: "This practice has recorded review history and cannot be deleted.",
+				detail:
+					"This practice has recorded review history and cannot be deleted. To stop it, set Reviewed by to Nobody.",
 			},
 			shown: [
 				"We could not delete the practice",
 				{
 					description:
-						"This practice has recorded review history and cannot be deleted. To stop the practice, set Reviewed by to Nobody.",
+						"This practice has recorded review history and cannot be deleted. To stop it, set Reviewed by to Nobody.",
 				},
+			],
+		},
+		{
+			name: "shows only the server's reason when a delete can work a moment later",
+			refusal: {
+				status: 409,
+				detail: "Another request is changing this data. Reload and try again.",
+			},
+			shown: [
+				"We could not delete the practice",
+				{ description: "Another request is changing this data. Reload and try again." },
 			],
 		},
 		{

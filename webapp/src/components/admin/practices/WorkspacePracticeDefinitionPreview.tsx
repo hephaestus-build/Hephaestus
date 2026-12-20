@@ -187,8 +187,9 @@ export function WorkspacePracticeDefinitionPreview({
 						{questions.length > 0 && (
 							<div className="mt-4 max-w-2xl space-y-2">
 								<p>
-									Hephaestus asks these questions in order. The first answer that is not yes decides
-									the outcome.
+									{definition.reviewedBy.by === "HEPHAESTUS"
+										? "Hephaestus asks these questions in order. The first answer that is not yes decides the outcome."
+										: "Hephaestus asks these questions only while it reviews this practice."}
 								</p>
 								<ol aria-label="Questions" className="list-decimal space-y-1 pl-5">
 									{questions.map((question) => (

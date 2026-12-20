@@ -35,8 +35,8 @@ export function WorkspaceDeletePracticeDialog({
 						Delete practice “{practice === null ? "" : currentDefinition(practice).name}”?
 					</AlertDialogTitle>
 					<AlertDialogDescription>
-						You can delete a practice only if it was never reviewed or tried. You cannot undo this.
-						To stop a practice instead, set Reviewed by to Nobody.
+						This deletes the practice. You cannot undo this. If it was ever reviewed or tried,
+						Hephaestus refuses. To stop it instead, set Reviewed by to Nobody.
 					</AlertDialogDescription>
 				</AlertDialogHeader>
 				<AlertDialogFooter>

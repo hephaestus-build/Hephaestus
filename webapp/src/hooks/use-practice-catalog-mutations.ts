@@ -331,7 +331,7 @@ export function usePracticeCatalogMutations(workspaceSlug: string) {
 		onError: (error) => {
 			if (problemStatusOf(error) === 409) {
 				toast.error("We could not delete the practice", {
-					description: `${problemDetailOf(error)} To stop the practice, set Reviewed by to Nobody.`,
+					description: problemDetailOf(error),
 				});
 				return;
 			}

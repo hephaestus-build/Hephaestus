@@ -11,6 +11,7 @@ import {
 	getWorkspacePublicActivitySettingsQueryKey,
 	listModelAssignmentsQueryKey,
 	listHiddenContributorsQueryKey,
+	getWorkspaceSupportResourcesQueryKey,
 } from "@/api/@tanstack/react-query.gen";
 import type {
 	ConnectionSyncStatus,
@@ -1715,5 +1716,78 @@ describe("the connected MCP clients", () => {
 		await userEvent.click(within(section).getByRole("button", { name: "Disconnect claude.ai" }));
 		await within(section).findByText("No client is connected.");
 		expect(revoked).toStrictEqual(["8a1f6c3e-2b47-4d55-9f0e-1c2d3e4f5a6b"]);
+	});
+});
+
+describe("the support resources that a workspace saved", () => {
+	const SUPPORT = "*/workspaces/acme/support-resources";
+	const instanceText = { source: "INSTANCE", text: "Ask the student counselling service." };
+
+	it("shows no section while only the instance has a text", async () => {
+		server.use(http.get(SUPPORT, () => HttpResponse.json(instanceText)));
+		const queryClient = testQueryClient();
+		renderSettingsRoute(true, [], queryClient);
+		await screen.findByRole("heading", { name: "Capabilities" }, ROUTE_RENDER_WAIT);
+		await waitFor(() =>
+			expect(queryClient.getQueryData(getWorkspaceSupportResourcesQueryKey(ACME))).toStrictEqual(
+				instanceText,
+			),
+		);
+		expect(screen.queryByRole("heading", { name: "Support resources" })).toBeNull();
+	});
+
+	it("lets an admin remove the text, after which the section leaves and the page title has focus", async () => {
+		const user = userEvent.setup();
+		const saved: unknown[] = [];
+		server.use(
+			http.get(SUPPORT, () =>
+				HttpResponse.json({ source: "WORKSPACE", text: "Ask Dana, phone 123." }),
+			),
+			http.put(SUPPORT, async ({ request }) => {
+				saved.push(await request.json());
+				return HttpResponse.json(instanceText);
+			}),
+		);
+		renderSettingsRoute(true);
+		const section = await screen.findByRole(
+			"region",
+			{ name: "Support resources" },
+			ROUTE_RENDER_WAIT,
+		);
+		within(section).getByText("Ask Dana, phone 123.");
+
+		await user.click(within(section).getByRole("button", { name: "Remove text" }));
+		const dialog = await screen.findByRole("alertdialog");
+		expect(saved).toStrictEqual([]);
+		await user.click(within(dialog).getByRole("button", { name: "Remove text" }));
+
+		await waitFor(() =>
+			expect(screen.queryByRole("heading", { name: "Support resources" })).toBeNull(),
+		);
+		expect(saved).toStrictEqual([{ text: null }]);
+		expect(screen.queryByText("Ask Dana, phone 123.")).toBeNull();
+		await waitFor(() =>
+			expect(document.activeElement).toBe(
+				screen.getByRole("heading", { level: 1, name: "Workspace settings" }),
+			),
+		);
+	});
+
+	it("keeps the text and offers the removal again when it fails", async () => {
+		const user = userEvent.setup();
+		server.use(
+			http.get(SUPPORT, () =>
+				HttpResponse.json({ source: "WORKSPACE", text: "Ask Dana, phone 123." }),
+			),
+			http.put(SUPPORT, () => new HttpResponse(null, { status: 503 })),
+		);
+		renderSettingsRoute(true);
+		await user.click(await screen.findByRole("button", { name: "Remove text" }, ROUTE_RENDER_WAIT));
+		await user.click(
+			within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Remove text" }),
+		);
+		await screen.findByText("We could not remove the support resources. Try again.");
+		screen.getByText("Ask Dana, phone 123.");
+		screen.getByRole("button", { name: "Remove text" });
 	});
 });

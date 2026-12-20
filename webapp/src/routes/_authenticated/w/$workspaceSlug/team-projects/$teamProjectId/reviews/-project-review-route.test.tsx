@@ -824,11 +824,16 @@ describe("the review's discussion", () => {
 		expect(within(region).queryByText("Former member")).toBeNull();
 	});
 
-	it("shows one notice that names no member and no cause when the workspace refused the team's AI review", async () => {
-		const refused = summary(SECOND, 2, "2026-12-02T10:00:00Z", {
-			stopReason: "TEAM_AI_NOT_PERMITTED",
-		});
-		server.use(http.get(REVIEW, () => HttpResponse.json(detail(refused))));
+	it("shows one notice that names no member when Hephaestus writes nothing about a finished review", async () => {
+		server.use(
+			http.get(TEAM_PROJECT, () =>
+				HttpResponse.json({
+					id: TEAM,
+					name: "Wayfinding",
+					members: [{ displayName: "Alan Turing" }, { displayName: "Grace Hopper" }],
+				} satisfies TeamProjectView),
+			),
+		);
 		serve([mentorEntry(1, "REVIEW_FEEDBACK", { status: "NOT_COMPOSED", body: undefined })]);
 
 		const region = await openDiscussion();
@@ -839,8 +844,7 @@ describe("the review's discussion", () => {
 			ROUTE_RENDER_WAIT,
 		);
 		expect(within(region).getAllByRole("listitem")).toHaveLength(1);
-		expect(screen.queryByText("Alan Turing", { exact: false })).toBeNull();
-		expect(screen.queryByText("TEAM_AI_NOT_PERMITTED", { exact: false })).toBeNull();
+		expect(region.textContent).not.toMatch(/Alan Turing|Grace Hopper/u);
 	});
 
 	it("shows a stale message of Hephaestus with no content", async () => {

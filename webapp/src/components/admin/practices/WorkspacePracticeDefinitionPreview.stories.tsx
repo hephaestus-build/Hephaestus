@@ -24,6 +24,15 @@ const definition = definitionOf({
 	script: practiceScript(),
 });
 
+const definitionWithQuestions = {
+	...definition,
+	script: null,
+	questions: [
+		{ key: "names-goal", text: "Does the description name the goal of the change?" },
+		{ key: "names-check", text: "Does the description say how the change was checked?" },
+	],
+};
+
 const meta = preview.meta({
 	component: WorkspacePracticeDefinitionPreview,
 	parameters: { layout: "padded", chromatic: { viewports: [320, 1440] } },
@@ -223,14 +232,7 @@ export const CriteriaIsMarkdown = meta.story({
 export const WithQuestions = meta.story({
 	args: {
 		kind: "scm.pull_request",
-		definition: {
-			...definition,
-			script: null,
-			questions: [
-				{ key: "names-goal", text: "Does the description name the goal of the change?" },
-				{ key: "names-check", text: "Does the description say how the change was checked?" },
-			],
-		},
+		definition: definitionWithQuestions,
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("list", { name: "Questions" })).not.toBeInTheDocument();
@@ -247,6 +249,26 @@ export const WithQuestions = meta.story({
 		await expect(
 			canvas.getByText(/The first answer that is not yes decides the outcome/u),
 		).toBeVisible();
+	},
+});
+
+/** A stopped practice keeps its questions, and the text does not say that Hephaestus asks them now. */
+export const QuestionsOfAStoppedPractice = meta.story({
+	args: {
+		kind: "scm.pull_request",
+		definition: {
+			...definitionWithQuestions,
+			reviewedBy: { by: "NOBODY", humanReason: null, limits: [] },
+		},
+	},
+	play: async ({ canvas }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "How it decides" }));
+		await expect(
+			await canvas.findByText(
+				"Hephaestus asks these questions only while it reviews this practice.",
+			),
+		).toBeVisible();
+		await expect(canvas.queryByText(/decides the outcome/u)).not.toBeInTheDocument();
 	},
 });
 
