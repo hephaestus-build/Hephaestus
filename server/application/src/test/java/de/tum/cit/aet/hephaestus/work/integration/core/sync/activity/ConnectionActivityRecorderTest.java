@@ -13,7 +13,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.integration.core.spi.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -23,7 +22,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.util.Optional;
-import java.util.Set;
 import java.util.function.Consumer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -41,7 +39,7 @@ class ConnectionActivityRecorderTest extends BaseUnitTest {
     private static final long OTHER_CONNECTION_ID = 20L;
 
     @Mock
-    private ConnectionQueries connections;
+    private ConnectionQueries.Activity connections;
 
     @Mock
     private ConnectionActivityRepository activityRepository;
@@ -95,7 +93,7 @@ class ConnectionActivityRecorderTest extends BaseUnitTest {
 
     @Test
     void recordEventProcessed_noActiveConnection_noOp() {
-        when(connections.findActive(WORKSPACE_ID, IntegrationKind.GITHUB)).thenReturn(Optional.empty());
+        when(connections.findActiveId(WORKSPACE_ID, IntegrationKind.GITHUB)).thenReturn(Optional.empty());
 
         recorder.recordEventProcessed(WORKSPACE_ID, IntegrationKind.GITHUB, "push");
 
@@ -128,7 +126,7 @@ class ConnectionActivityRecorderTest extends BaseUnitTest {
     void invalidate_forcesReResolutionOfConnectionIdOnNextCall() {
         stubActiveConnection(WORKSPACE_ID, IntegrationKind.GITHUB, CONNECTION_ID);
         recorder.recordEventProcessed(WORKSPACE_ID, IntegrationKind.GITHUB, "push");
-        verify(connections, times(1)).findActive(WORKSPACE_ID, IntegrationKind.GITHUB);
+        verify(connections, times(1)).findActiveId(WORKSPACE_ID, IntegrationKind.GITHUB);
 
         recorder.invalidate(WORKSPACE_ID, IntegrationKind.GITHUB);
         stubActiveConnection(WORKSPACE_ID, IntegrationKind.GITHUB, OTHER_CONNECTION_ID);
@@ -136,7 +134,7 @@ class ConnectionActivityRecorderTest extends BaseUnitTest {
 
         recorder.recordEventProcessed(WORKSPACE_ID, IntegrationKind.GITHUB, "push");
 
-        verify(connections, times(2)).findActive(WORKSPACE_ID, IntegrationKind.GITHUB);
+        verify(connections, times(2)).findActiveId(WORKSPACE_ID, IntegrationKind.GITHUB);
         ArgumentCaptor<Long> connectionIdCaptor = ArgumentCaptor.forClass(Long.class);
         verify(activityRepository, times(2))
                 .upsertActivity(connectionIdCaptor.capture(), eq(WORKSPACE_ID), any(), any());
@@ -144,9 +142,7 @@ class ConnectionActivityRecorderTest extends BaseUnitTest {
     }
 
     private void stubActiveConnection(long workspaceId, IntegrationKind kind, long connectionId) {
-        var config = new ConnectionConfig.GitHubAppConfig(100L, "acme", null, Set.of());
-        when(connections.findActive(workspaceId, kind))
-                .thenReturn(Optional.of(new ConnectionQueries.ConnectionSnapshot(connectionId, 1, config)));
+        when(connections.findActiveId(workspaceId, kind)).thenReturn(Optional.of(connectionId));
         when(connections.holdForActivity(workspaceId, connectionId)).thenReturn(true);
     }
 

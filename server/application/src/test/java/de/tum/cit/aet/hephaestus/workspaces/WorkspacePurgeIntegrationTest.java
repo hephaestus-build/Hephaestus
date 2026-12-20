@@ -85,6 +85,16 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
+    private static final List<String> HISTORY_STORES = List.of(
+            "connection_audit",
+            "sync_job",
+            "connection_activity",
+            "slack_channel_consent_event",
+            "work_copy_generation",
+            "mcp_client_grant",
+            "agent_action",
+            "item_event",
+            "item");
 
     @MockitoSpyBean
     private GitLabPreflightService fixtureGitLabGroups;
@@ -173,7 +183,7 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private ConnectionActivityRepository connectionActivity;
 
     @Autowired
-    private ConnectionQueries connectionQueries;
+    private ConnectionQueries.Activity activityConnections;
 
     @Autowired
     private McpClientGrantRepository grants;
@@ -313,11 +323,12 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
                     ARRAY['deliveryStatus'], '{}', '{}', now(), id FROM mcp_client_grant WHERE workspace_id = ?
                 RETURNING id
                 """, Long.class, ws);
-        assertHistory(removed.getId());
-        assertHistory(kept.getId());
+        assertThat(storesWithHistory(ws)).containsExactlyElementsOf(HISTORY_STORES);
+        assertThat(storesWithHistory(kept.getId())).containsExactlyElementsOf(HISTORY_STORES);
 
         workspaceLifecycleService.purgeWorkspace(removed.getWorkspaceSlug());
 
+        assertThat(storesWithHistory(ws)).isEmpty();
         assertThat(nonces.tryConsume(nonce, binding)).isFalse();
         assertThatThrownBy(() -> nonces.issue(nonce, ws, IntegrationKind.SLACK, issued, accountId))
                 .isInstanceOf(IllegalStateException.class)
@@ -349,7 +360,7 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         "person_data_external_removal", // The same applies to a mentor post.
                         "restore_target_read", // A restore records which provider targets it checked.
                         "support_share"); // The recipient record stays until the share expires.
-        assertHistory(kept.getId());
+        assertThat(storesWithHistory(kept.getId())).containsExactlyElementsOf(HISTORY_STORES);
         assertThat(jdbcTemplate.queryForObject(
                         "SELECT active FROM slack_binding_guard WHERE workspace_id = ?", Boolean.class, ws))
                 .isFalse();
@@ -372,7 +383,7 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .containsExactly(instanceAction);
         // A webhook already in flight can still have this connection in its cache.
         Boolean writable = new TransactionTemplate(transactionManager)
-                .execute(status -> connectionQueries.holdForActivity(ws, connectionId));
+                .execute(status -> activityConnections.holdForActivity(ws, connectionId));
         assertThat(writable).isFalse();
         assertThat(connectionActivity.existsById(connectionId)).isFalse();
     }
@@ -524,24 +535,14 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
         return id;
     }
 
-    private void assertHistory(long workspaceId) {
-        for (String table : List.of(
-                "connection_audit",
-                "sync_job",
-                "connection_activity",
-                "slack_channel_consent_event",
-                "work_copy_generation",
-                "mcp_client_grant",
-                "agent_action",
-                "item_event",
-                "item")) {
-            assertThat(jdbcTemplate.queryForObject(
-                            "SELECT EXISTS (SELECT 1 FROM " + table + " WHERE workspace_id = ?)",
-                            Boolean.class,
-                            workspaceId))
-                    .as("%s in workspace %s", table, workspaceId)
-                    .isTrue();
-        }
+    private static List<String> storesWithHistory(long workspaceId) {
+        var owner = PostgreSQLTestContainer.ownerJdbc();
+        return HISTORY_STORES.stream()
+                .filter(table -> Boolean.TRUE.equals(owner.queryForObject(
+                        "SELECT EXISTS (SELECT 1 FROM " + table + " WHERE workspace_id = ?)",
+                        Boolean.class,
+                        workspaceId)))
+                .toList();
     }
 
     @Test
@@ -551,7 +552,7 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
         seedHistory(
                 workspace,
                 Objects.requireNonNull(persistAccount("Rollback owner").getId()));
-        assertHistory(workspaceId);
+        assertThat(storesWithHistory(workspaceId)).containsExactlyElementsOf(HISTORY_STORES);
         assertThat(activityEventRepository.countByWorkspaceId(workspaceId)).isPositive();
 
         lateFailingContributor.setFail(true);
@@ -564,7 +565,7 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
         }
 
         Workspace reloaded = workspaceRepository.findById(workspaceId).orElseThrow();
-        assertHistory(workspaceId);
+        assertThat(storesWithHistory(workspaceId)).containsExactlyElementsOf(HISTORY_STORES);
         assertThat(reloaded.getStatus()).isEqualTo(Workspace.WorkspaceStatus.ACTIVE);
         assertThat(activityEventRepository.countByWorkspaceId(workspaceId)).isPositive();
         assertThat(connectionRepository.findByWorkspaceId(workspaceId))

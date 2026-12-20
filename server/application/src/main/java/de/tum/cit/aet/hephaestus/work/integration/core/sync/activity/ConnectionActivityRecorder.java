@@ -28,7 +28,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  *
  * <p>Two in-memory caches keep the hot path cheap:
  * <ul>
- *   <li>{@code (workspaceId, kind) -> connectionId} — resolved once via {@link ConnectionQueries},
+ *   <li>{@code (workspaceId, kind) -> connectionId} — resolved once via {@link ConnectionQueries.Activity},
  *       re-resolved only after {@link #invalidate(long, IntegrationKind)} is called (e.g. on
  *       reconnect) or on first use.</li>
  *   <li>{@code connectionId -> lastWriteAt} — throttles the DB write itself to at most once per
@@ -46,7 +46,7 @@ public class ConnectionActivityRecorder {
     /** At most one DB write per connection per this window, regardless of message volume. */
     static final Duration WRITE_THROTTLE = Duration.ofSeconds(15);
 
-    private final ConnectionQueries connections;
+    private final ConnectionQueries.Activity connections;
     private final ConnectionActivityRepository activityRepository;
     private final ApplicationEventPublisher eventPublisher;
     private final Clock clock;
@@ -56,7 +56,7 @@ public class ConnectionActivityRecorder {
     private final ConcurrentHashMap<Long, Instant> lastWriteAtByConnection = new ConcurrentHashMap<>();
 
     public ConnectionActivityRecorder(
-            ConnectionQueries connections,
+            ConnectionQueries.Activity connections,
             ConnectionActivityRepository activityRepository,
             ApplicationEventPublisher eventPublisher,
             Clock clock,
@@ -88,7 +88,7 @@ public class ConnectionActivityRecorder {
 
     /**
      * Evicts the {@code (workspaceId, kind) -> connectionId} cache entry, forcing the next {@link
-     * #recordEventProcessed} call to re-resolve via {@link ConnectionQueries}. Callers should
+     * #recordEventProcessed} call to re-resolve via {@link ConnectionQueries.Activity}. Callers should
      * invoke this whenever a workspace's connection of this kind changes (reconnect, deactivation).
      */
     public void invalidate(long workspaceId, IntegrationKind kind) {
@@ -141,8 +141,7 @@ public class ConnectionActivityRecorder {
             return cached;
         }
         return connections
-                .findActive(workspaceId, kind)
-                .map(ConnectionQueries.ConnectionSnapshot::id)
+                .findActiveId(workspaceId, kind)
                 .map(id -> {
                     connectionIdCache.put(key, id);
                     return id;

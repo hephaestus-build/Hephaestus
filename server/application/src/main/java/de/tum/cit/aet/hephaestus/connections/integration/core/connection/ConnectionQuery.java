@@ -20,7 +20,10 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class ConnectionQuery
-        implements ConnectionQueries, ConnectionQueries.SourceRemoval, IdentityProviderLookup.WorkspaceSources {
+        implements ConnectionQueries,
+                ConnectionQueries.SourceRemoval,
+                ConnectionQueries.Activity,
+                IdentityProviderLookup.WorkspaceSources {
     private final ConnectionRepository connections;
     private final ConnectionAuditRepository audit;
 
@@ -61,6 +64,11 @@ public class ConnectionQuery
     @WorkspaceAgnostic("Enumerates subscribed workspaces; each subscriber check binds its workspace")
     public List<Long> findWorkspaceIdsByKindAndState(IntegrationKind kind, IntegrationState state) {
         return connections.findWorkspaceIdsByKindAndState(kind, state);
+    }
+
+    @Override
+    public Optional<Long> findActiveId(long workspaceId, IntegrationKind kind) {
+        return findActive(workspaceId, kind).map(ConnectionSnapshot::id);
     }
 
     @Override
