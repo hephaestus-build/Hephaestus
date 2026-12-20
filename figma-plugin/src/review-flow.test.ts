@@ -1174,37 +1174,72 @@ for (const [name, act, kept] of [
 		"new",
 	],
 ] as const) {
-	await test(`a slow read of the team after the file's button opens nothing when the member ${name} meanwhile`, async () => {
-		const h = setup();
-		const items = detail([
-			board,
-			{ ...untitled, latestReview: { ...latestReview, reviewId: "r-8" } },
-		]);
-		h.session.getTeam.mock.mockImplementation(async () => ok(items));
-		await ready(h);
-		const releases: (() => void)[] = [];
-		h.session.getTeam.mock.mockImplementation(async () => {
-			// oxlint-disable-next-line promise/avoid-new -- The relaunch's read of the team answers after the member acted.
-			await new Promise<void>((resolve) => {
-				releases.push(resolve);
-			});
-			return ok(items);
+	for (const held of ["lookup", "read of the team"] as const) {
+		await test(`a slow ${held} after the file's button opens nothing when the member ${name} meanwhile`, async () => {
+			const h = setup();
+			const items = detail([
+				board,
+				{ ...untitled, latestReview: { ...latestReview, reviewId: "r-8" } },
+			]);
+			h.session.getTeam.mock.mockImplementation(async () => ok(items));
+			await ready(h);
+			const releases: (() => void)[] = [];
+			async function hold<T>(value: T) {
+				// oxlint-disable-next-line promise/avoid-new -- The relaunch's read answers after the member acted.
+				await new Promise<void>((resolve) => {
+					releases.push(resolve);
+				});
+				return value;
+			}
+			if (held === "read of the team") {
+				h.session.getTeam.mock.mockImplementation(async () => hold(ok(items)));
+			}
+			h.session.findSourceReview.mock.mockImplementation(async () =>
+				held === "lookup" ? hold(ok({ latest: found })) : ok({ latest: found }),
+			);
+			h.flow.showFeedback(sourceKey);
+			await setImmediate();
+			assert.equal(releases.length, 1);
+			await act(h);
+			for (const release of releases) {
+				release();
+			}
+			await setImmediate();
+			await setImmediate();
+			assert.equal(h.flow.view().target, kept);
+			assert.ok(
+				!h.session.readReview.mock.calls.some((call) => call.arguments[1] === found.reviewId),
+			);
 		});
-		h.session.findSourceReview.mock.mockImplementation(async () => ok({ latest: found }));
-		h.flow.showFeedback(sourceKey);
-		await setImmediate();
-		assert.equal(releases.length, 1);
-		await act(h);
-		for (const release of releases) {
-			release();
-		}
-		await setImmediate();
-		assert.equal(h.flow.view().target, kept);
-		assert.ok(
-			!h.session.readReview.mock.calls.some((call) => call.arguments[1] === found.reviewId),
-		);
-	});
+	}
 }
+
+await test("the file's button opens a review found in another team over the review open in this one", async () => {
+	const h = setup();
+	h.session.getTeam.mock.mockImplementation(async () =>
+		ok(detail([{ ...board, latestReview }, untitled])),
+	);
+	h.session.findSourceReview.mock.mockImplementation(async (asked) =>
+		ok(asked.teamId === other.teamId ? { latest: found } : {}),
+	);
+	await ready(h, [team, other]);
+	await choose(h, team);
+	h.flow.chooseTarget("7");
+	await h.flow.showLatest();
+	assert.deepEqual(h.session.readReview.mock.calls.at(-1)?.arguments, [
+		team,
+		latestReview.reviewId,
+	]);
+	h.flow.showFeedback(sourceKey);
+	for (let turn = 0; turn < 4; turn += 1) {
+		await setImmediate();
+	}
+	assert.deepEqual(h.session.readReview.mock.calls.at(-1)?.arguments, [other, found.reviewId]);
+	assert.equal(
+		h.flow.view().team,
+		h.flow.view().teams.find(({ label }) => label.startsWith(other.teamName))?.value,
+	);
+});
 
 await test("the file's button leaves the panel on the selection, and says nothing, without feedback to open", async () => {
 	const h = setup();
