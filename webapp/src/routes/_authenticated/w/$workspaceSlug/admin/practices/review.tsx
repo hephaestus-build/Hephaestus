@@ -6,6 +6,7 @@ import {
 	useQueryClient,
 } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
+import { differenceInCalendarDays } from "date-fns";
 import type { ReactNode } from "react";
 import {
 	createReviewBatchMutation,
@@ -621,9 +622,29 @@ function PastWorkSection({ workspaceSlug }: { workspaceSlug: string }) {
 				isError={batchesQuery.isError}
 				{...readRetry(batchesQuery)}
 				isEstimating={estimate.isPending}
-				onEstimate={(request: CreateReviewBatchRequest) =>
-					estimate.mutate({ path: { workspaceSlug }, body: request })
-				}
+				onEstimate={(request: CreateReviewBatchRequest) => {
+					// The form ends its window at the time of the click. A retry must send the original window too.
+					const previous = estimate.variables;
+					if (
+						estimate.isError &&
+						previous?.path.workspaceSlug === workspaceSlug &&
+						previous.body.itemKind === request.itemKind &&
+						previous.body.from &&
+						previous.body.to &&
+						request.from &&
+						request.to &&
+						differenceInCalendarDays(previous.body.to, previous.body.from) ===
+							differenceInCalendarDays(request.to, request.from)
+					) {
+						estimate.mutate(previous);
+						return;
+					}
+					estimate.mutate({
+						path: { workspaceSlug },
+						body: request,
+						headers: { "Idempotency-Key": crypto.randomUUID() },
+					});
+				}}
 				isUpdating={updateStatus.isPending}
 				onChangeStatus={(batch, status) =>
 					updateStatus.mutate({

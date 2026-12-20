@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1797733417794-1" author="hephaestus">
+        <addColumn tableName="review_batch">
+            <column name="request_digest" type="VARCHAR(64)"/>
+        </addColumn>
+    </changeSet>
+    <changeSet id="1797733417794-2" author="hephaestus">
+        <addColumn tableName="review_batch">
+            <column name="request_key" type="UUID"/>
+        </addColumn>
+    </changeSet>
+    <changeSet id="1797733417794-3" author="hephaestus">
+        <addUniqueConstraint columnNames="workspace_id, request_key" constraintName="uk_review_batch_request" tableName="review_batch"/>
+    </changeSet>
+</databaseChangeLog>

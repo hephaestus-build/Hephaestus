@@ -80,7 +80,14 @@ It permits metadata updates that keep that status, such as freezing the report.
 A requeue keeps the first start time in `checks.startedAt`.
 Terminal reviews do not reopen, including when feedback repair resumes a composition run.
 
-## Scheduled review batches
+## Review batches
+
+When an admin requests an estimate for past work, the client sends a new UUID in `Idempotency-Key`.
+If the reply is lost, the client sends the same key and the same dates, including the end time of the first request.
+The batch keeps the key within its workspace and a digest of the request.
+A retry by the same admin returns the original estimate and target list, even after the batch starts.
+Read the batch list for its current status and version.
+A concurrent request with that key receives 409. Reuse for a different request receives 422.
 
 `ReviewBatchStatus` owns the terminal states.
 A terminal batch cannot resume.

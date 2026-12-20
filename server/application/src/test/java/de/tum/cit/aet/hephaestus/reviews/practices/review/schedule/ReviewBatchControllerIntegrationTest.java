@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.integration.core.framework.ItemDescriptorRegist
 import de.tum.cit.aet.hephaestus.reviews.practices.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.practices.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.practices.review.TeamReviewRows;
+import de.tum.cit.aet.hephaestus.reviews.practices.review.schedule.dto.ReviewBatchDTO;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewBatchOrigin;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewBatchPauseReason;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewBatchStatus;
@@ -15,6 +16,8 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.work.integration.core.item.Item;
 import de.tum.cit.aet.hephaestus.work.integration.core.item.ItemRepository;
 import de.tum.cit.aet.hephaestus.work.integration.core.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
+import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
 import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.time.Instant;
@@ -33,6 +36,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.reactive.server.WebTestClient;
+import org.springframework.transaction.support.TransactionTemplate;
 
 class ReviewBatchControllerIntegrationTest extends BaseIntegrationTest {
     @Autowired
@@ -52,6 +56,12 @@ class ReviewBatchControllerIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     JdbcClient jdbc;
+
+    @Autowired
+    MembershipService memberships;
+
+    @Autowired
+    TransactionTemplate transactions;
 
     Scenario scenario;
 
@@ -127,6 +137,7 @@ class ReviewBatchControllerIntegrationTest extends BaseIntegrationTest {
     void unauthenticatedBatchCreationIsRejected() {
         http.post()
                 .uri(root() + "/practices/review-batches")
+                .header("Idempotency-Key", UUID.randomUUID().toString())
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue(Map.of(
                         "itemKind",
@@ -282,6 +293,146 @@ class ReviewBatchControllerIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldReturnTheOriginalEstimateAfterAReplyIsLostEvenIfTheBatchHasMovedOn() {
+        var key = UUID.randomUUID();
+        var end = Instant.parse("2026-03-01T00:00:00.123456789Z");
+        var input = Map.of(
+                "itemKind", "scm.pull_request", "from", end.minusSeconds(60).toString(), "to", end.toString());
+        opened(scenario.item(), end.minusSeconds(20));
+        var first = estimate(key, input);
+        assertThat(first.targetItemIds())
+                .containsExactly(Long.toString(scenario.item().getId()));
+
+        opened(pullRequest(scenario.workspace().getId()), end.minusSeconds(10));
+        status(first.id(), 0, "CANCELLED").expectStatus().isOk();
+        assertThat(estimate(key, input)).isEqualTo(first);
+        create(
+                        key,
+                        Map.of(
+                                "itemKind",
+                                "scm.pull_request",
+                                "from",
+                                end.minusSeconds(60).toString(),
+                                "to",
+                                end.plusNanos(1).toString()))
+                .expectStatus()
+                .isEqualTo(422)
+                .expectHeader()
+                .contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON);
+        create(
+                        key,
+                        Map.of(
+                                "itemKind",
+                                "scm.pull_request",
+                                "from",
+                                end.minusSeconds(60).toString(),
+                                "to",
+                                end.toString(),
+                                "budgetUsd",
+                                "10"))
+                .expectStatus()
+                .isEqualTo(422);
+        assertThat(batches.findByWorkspaceId(scenario.workspace().getId(), PageRequest.ofSize(10))
+                        .getContent())
+                .singleElement()
+                .extracting(ReviewBatch::getStatus)
+                .isEqualTo(ReviewBatchStatus.CANCELLED);
+        assertThat(estimate(UUID.randomUUID(), input).targetItemIds()).hasSize(2);
+    }
+
+    @Test
+    void shouldRequireAKeyAndScopeItToOneWorkspace() {
+        var key = UUID.randomUUID();
+        var end = Instant.now();
+        var input = Map.of(
+                "itemKind", "scm.pull_request", "from", end.minusSeconds(60).toString(), "to", end.toString());
+        http.post()
+                .uri(root() + "/practices/review-batches")
+                .headers(h -> h.setBearerAuth(ReviewIntegrationData.memberToken(scenario)))
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(input)
+                .exchange()
+                .expectStatus()
+                .isBadRequest();
+        assertThat(batches.findByWorkspaceId(scenario.workspace().getId(), PageRequest.ofSize(1)))
+                .isEmpty();
+        var first = estimate(key, input);
+        var other = data.scenario();
+        memberships.createMembership(
+                scenario.workspace(), Objects.requireNonNull(other.account().getId()), WorkspaceRole.ADMIN);
+        http.post()
+                .uri(root() + "/practices/review-batches")
+                .headers(h -> h.setBearerAuth(ReviewIntegrationData.memberToken(other)))
+                .header("Idempotency-Key", key.toString())
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(input)
+                .exchange()
+                .expectStatus()
+                .isEqualTo(422);
+        http.post()
+                .uri("/workspaces/" + other.workspace().getWorkspaceSlug() + "/practices/review-batches")
+                .headers(h -> h.setBearerAuth(ReviewIntegrationData.memberToken(other)))
+                .header("Idempotency-Key", key.toString())
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(input)
+                .exchange()
+                .expectStatus()
+                .isCreated();
+        assertThat(batches.findByWorkspaceIdAndRequestKey(other.workspace().getId(), key)
+                        .orElseThrow()
+                        .getId())
+                .isNotEqualTo(first.id());
+        assertThat(estimate(key, input)).isEqualTo(first);
+        assertThat(jdbc.sql("""
+                        SELECT action FROM config_audit_event
+                         WHERE workspace_id = :workspace AND entity_type = 'REVIEW_BATCH' AND entity_id = :id
+                        """)
+                        .param("workspace", scenario.workspace().getId())
+                        .param("id", first.id().toString())
+                        .query(String.class)
+                        .list())
+                .containsExactly("CREATED");
+    }
+
+    @Test
+    void shouldRefuseAConcurrentRetryAndReleaseTheKeyWhenTheTransactionEnds() {
+        var key = UUID.randomUUID();
+        var end = Instant.now();
+        var input = Map.of(
+                "itemKind", "scm.pull_request", "from", end.minusSeconds(60).toString(), "to", end.toString());
+        transactions.executeWithoutResult(status -> {
+            assertThat(batches.tryLockRequest(scenario.workspace().getId(), key))
+                    .isTrue();
+            create(key, input)
+                    .expectStatus()
+                    .isEqualTo(409)
+                    .expectHeader()
+                    .contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON);
+            status.setRollbackOnly();
+        });
+        assertThat(estimate(key, input).status()).isEqualTo(ReviewBatchStatus.AWAITING_CONFIRMATION);
+    }
+
+    private ReviewBatchDTO estimate(UUID key, Map<String, String> input) {
+        return Objects.requireNonNull(create(key, input)
+                .expectStatus()
+                .isCreated()
+                .expectBody(ReviewBatchDTO.class)
+                .returnResult()
+                .getResponseBody());
+    }
+
+    private WebTestClient.ResponseSpec create(UUID key, Map<String, String> input) {
+        return http.post()
+                .uri(root() + "/practices/review-batches")
+                .headers(h -> h.setBearerAuth(ReviewIntegrationData.memberToken(scenario)))
+                .header("Idempotency-Key", key.toString())
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(input)
+                .exchange();
+    }
+
+    @Test
     void shouldFreezeOwnPullRequestsInTheWindowWhenThePullRequestKindHasMembers() {
         assertThat(catalog.descriptorFor(new ItemKind("scm.pull_request"))
                         .orElseThrow()
@@ -297,6 +448,7 @@ class ReviewBatchControllerIntegrationTest extends BaseIntegrationTest {
 
         http.post()
                 .uri(root() + "/practices/review-batches")
+                .header("Idempotency-Key", UUID.randomUUID().toString())
                 .headers(h -> h.setBearerAuth(ReviewIntegrationData.memberToken(scenario)))
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue(Map.of("itemKind", "scm.pull_request", "from", from.toString(), "to", to.toString()))
@@ -329,6 +481,7 @@ class ReviewBatchControllerIntegrationTest extends BaseIntegrationTest {
         var to = Instant.now();
         http.post()
                 .uri(root() + "/practices/review-batches")
+                .header("Idempotency-Key", UUID.randomUUID().toString())
                 .headers(h -> h.setBearerAuth(ReviewIntegrationData.memberToken(scenario)))
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue(Map.of(

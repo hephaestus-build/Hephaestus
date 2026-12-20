@@ -171,6 +171,8 @@ erDiagram
         TIMESTAMPTZ started_at
         TIMESTAMPTZ finished_at
         TIMESTAMPTZ updated_at "NOT NULL"
+        VARCHAR(64) request_digest
+        UUID request_key UK
     }
 
     ReviewBatchTarget {

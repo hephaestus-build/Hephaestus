@@ -30,7 +30,10 @@ import org.jspecify.annotations.Nullable;
         uniqueConstraints = {
             @UniqueConstraint(
                     name = "uk_review_batch_workspace_id",
-                    columnNames = {"id", "workspace_id"})
+                    columnNames = {"id", "workspace_id"}),
+            @UniqueConstraint(
+                    name = "uk_review_batch_request",
+                    columnNames = {"workspace_id", "request_key"})
         })
 @Getter
 @Setter
@@ -51,6 +54,12 @@ public class ReviewBatch {
 
     @Column(name = "workspace_id", nullable = false)
     private long workspaceId;
+
+    @Column(name = "request_key", updatable = false)
+    private @Nullable UUID requestKey;
+
+    @Column(name = "request_digest", length = 64, updatable = false)
+    private @Nullable String requestDigest;
 
     @Column(name = "kind", nullable = false, length = 64)
     private String kind;

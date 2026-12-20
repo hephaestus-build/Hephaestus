@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.core.exception.InvalidInputException;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.core.security.SecurityUtils;
 import de.tum.cit.aet.hephaestus.integration.core.framework.ItemDescriptorRegistry;
+import de.tum.cit.aet.hephaestus.practices.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.reviews.practices.review.ProductReferenceQuery;
 import de.tum.cit.aet.hephaestus.reviews.practices.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.practices.review.TeamAudience;
@@ -25,9 +26,11 @@ import de.tum.cit.aet.hephaestus.work.integration.core.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.integration.core.spi.ItemLister;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -64,7 +67,33 @@ public class ReviewBatchService {
     }
 
     @Transactional
-    public ReviewBatchDTO create(WorkspaceContext context, CreateReviewBatchRequestDTO request) {
+    public ReviewBatchDTO create(WorkspaceContext context, UUID key, CreateReviewBatchRequestDTO request) {
+        long accountId = SecurityUtils.getCurrentAccountId().orElseThrow();
+        if (!batches.tryLockRequest(context.id(), key)) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT, "This estimate is in progress. Try again with the same key.");
+        }
+        // PostgreSQL rounds instants to microseconds. Compare the input before that conversion.
+        String digest = new CanonicalDigest()
+                .addNullable(request.itemKind())
+                .addNullable(Objects.toString(request.from(), null))
+                .addNullable(Objects.toString(request.to(), null))
+                .addNullable(request.budgetUsd())
+                .hex();
+        var existing = batches.findByWorkspaceIdAndRequestKey(context.id(), key);
+        if (existing.isPresent()) {
+            var batch = existing.orElseThrow();
+            if (!Objects.equals(batch.getRequestedByAccountId(), accountId)
+                    || !digest.equals(batch.getRequestDigest())) {
+                throw new ResponseStatusException(
+                        HttpStatus.UNPROCESSABLE_CONTENT, "Use a new key for a different estimate.");
+            }
+            // The request is audited, but replay changes nothing. The recorder omits the unchanged update.
+            var snapshot = ReviewBatchSnapshot.of(batch);
+            audit.record(ConfigAuditEntry.updated(
+                    ConfigAuditEntityType.REVIEW_BATCH, batch.getId(), context.id(), snapshot, snapshot));
+            return estimate(batch, request, accountId);
+        }
         var descriptor = requireKind(request.itemKind());
         // A scan enumerates its root through a lister. Graph members, such as a pull request's reviews, do not.
         if (listers.stream().anyMatch(lister -> lister.containerKind().equals(descriptor.kind())))
@@ -76,8 +105,10 @@ public class ReviewBatchService {
                 scope.select(context.id(), request.itemKind(), request.from(), request.to(), properties.maxItems() + 1);
         if (selected.size() > properties.maxItems())
             throw new InvalidInputException("The selected batch is too large.");
-        var now = clock.instant();
+        var now = clock.instant().truncatedTo(ChronoUnit.MICROS);
         var batch = ReviewBatch.builder()
+                .requestKey(key)
+                .requestDigest(digest)
                 .id(UUID.randomUUID())
                 .workspaceId(context.id())
                 .kind(request.itemKind())
@@ -86,7 +117,7 @@ public class ReviewBatchService {
                 .toAt(request.to())
                 .estimatedItems(selected.size())
                 .estimatedCostUsd(costs.estimateTotalUsd(context.id(), request.itemKind(), selected.size()))
-                .requestedByAccountId(SecurityUtils.getCurrentAccountId().orElseThrow())
+                .requestedByAccountId(accountId)
                 .createdAt(now)
                 .updatedAt(now)
                 .build();
@@ -94,7 +125,36 @@ public class ReviewBatchService {
         freezeTargets(batch, selected);
         audit.record(ConfigAuditEntry.created(
                 ConfigAuditEntityType.REVIEW_BATCH, batch.getId(), context.id(), ReviewBatchSnapshot.of(batch)));
-        return dto(batch);
+        return estimate(batch, request, accountId);
+    }
+
+    /** Rebuild the creation answer from the frozen targets, even if an administrator has since started the batch. */
+    private ReviewBatchDTO estimate(ReviewBatch batch, CreateReviewBatchRequestDTO request, long accountId) {
+        var cost = batch.getEstimatedCostUsd();
+        return new ReviewBatchDTO(
+                batch.getId(),
+                "0",
+                batch.getKind(),
+                batch.getOrigin(),
+                null,
+                request.from(),
+                request.to(),
+                ReviewBatchStatus.AWAITING_CONFIRMATION,
+                null,
+                null,
+                batch.getEstimatedItems(),
+                cost == null ? null : decimal(cost.setScale(4, RoundingMode.HALF_UP)),
+                0,
+                0,
+                0,
+                references.accounts(batch.getWorkspaceId(), List.of(accountId)).get(accountId),
+                null,
+                batch.getCreatedAt(),
+                null,
+                null,
+                EntityTagPrecondition.format("0"),
+                List.of(),
+                targetIds(batch));
     }
 
     /** A team's kind is never a batch's: its items are reviewed only for their team (ADR 0167 decision 1). */
@@ -207,9 +267,13 @@ public class ReviewBatchService {
                 reviews.findByWorkspaceIdAndBatchIdOrderByCreatedAtAsc(batch.getWorkspaceId(), batch.getId()).stream()
                         .map(r -> r.getId())
                         .toList(),
-                targets.findByWorkspaceIdAndBatchIdOrderByItemIdAsc(batch.getWorkspaceId(), batch.getId()).stream()
-                        .map(t -> Long.toString(t.getItemId()))
-                        .toList());
+                targetIds(batch));
+    }
+
+    private List<String> targetIds(ReviewBatch batch) {
+        return targets.findByWorkspaceIdAndBatchIdOrderByItemIdAsc(batch.getWorkspaceId(), batch.getId()).stream()
+                .map(t -> Long.toString(t.getItemId()))
+                .toList();
     }
 
     static void checkVersion(long version, @Nullable EntityTagPrecondition precondition) {

@@ -16,6 +16,15 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface ReviewBatchRepository extends JpaRepository<ReviewBatch, UUID> {
+    /** A second creator must see the first receipt or return 409 without waiting for the estimate. */
+    @Query(value = """
+            SELECT pg_try_advisory_xact_lock(hashtextextended(
+                concat('review-batch:', cast(:workspaceId as text), ':', cast(:key as text)), 0))
+            """, nativeQuery = true)
+    boolean tryLockRequest(@Param("workspaceId") long workspaceId, @Param("key") UUID key);
+
+    Optional<ReviewBatch> findByWorkspaceIdAndRequestKey(long workspaceId, UUID requestKey);
+
     boolean existsByWorkspaceIdAndScheduleId(long workspaceId, UUID scheduleId);
 
     Page<ReviewBatch> findByWorkspaceId(long workspaceId, Pageable pageable);
