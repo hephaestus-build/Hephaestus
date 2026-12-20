@@ -1055,28 +1055,39 @@ A segment ends at a comma and before "and", "so", "but", "then", "yet" or "while
 Emphasis, inline code and a hyphen do not hide a marker. Only `no-op` and `all-in-…` compounds are no markers.
 
 The Met rule leaves a Met about only the cited elements, a Not met and any result on a whole capture unchanged.
+A refusal from the verifier or from the absence search comes first, and staging records the first refusal.
+This order also applies to the problem rule that follows.
 
 A problem is a defect that the review read and confirmed.
-A part of the work that the review did not check is a limit of the review, not a defect.
-Thus, admission withholds a result as `problem_unconfirmed` when the summary of one of its problems states such a part.
-Examples are "the limit is unverified for 38 of 40 connectors" and "I did not read the other transports".
-
+A part of the work that the review did not read is a limit of the review, not a defect.
+Thus, admission withholds a result as `problem_unconfirmed` when one of its problems states such a part.
 What the review did not read goes in the open questions of the result.
-Only the summary counts, because it is what the problem claims.
-The explanation of a confirmed defect can name what the review did not read.
 
-A word such as "unverified" or "not checked" can also describe code.
-Thus, such a word is a marker only next to how much of the work it covers, such as "for 38 of 40 connectors".
-It is also a marker next to a claim that it qualifies, such as "the claim is unverified".
-It is no marker when it names an actor other than the review, such as "not verified by the handler".
-`UnconfirmedProblems` holds the markers, and `pi-session-reads.ts` holds the same markers.
+A problem states such a part only when it has two signals.
+First, its summary says that a part is unverified, unconfirmed or not settled.
+The summary also says how much of the work the part covers, such as "unverified for 38 of 40 connectors".
+Instead, the summary can qualify a claim, such as "the claim is unverified".
+It can also speak as the reviewer, such as "I did not read the other transports".
+
+Second, its explanation says that the review did not read that part.
+Examples are "the other 38 transports were not read" and "we did not open the session module".
+
+A word such as "unverified" or "unchecked" can also describe a defect in the work.
+Examples are "TLS certificates are not verified for 2 of 3 HTTP clients" and "the issue was closed with 3 of 5 task boxes unchecked".
+The explanation of such a defect says what the code or the record does, not what the review did not read.
+Thus, the summary alone never decides.
+The read phrase is in the past tense and names no actor other than the review.
+Thus, "is not read by the client" and "was not read by the parser" describe code, and they are no signals.
+
+`UnconfirmedProblems` and `pi-session-reads.ts` hold the same two marker lists.
 `unconfirmed-problem-vectors.json` holds the test cases of both.
 
 The runner refuses such a problem at `upsert_problem` and at `submit_result`.
 The session then reads the part and confirms a defect, or it retracts the problem.
 A review that must record its result and confirmed no other problem submits `NOT_REACHED`.
 The practice then ends without a result, with the reason `BUDGET`.
-A refusal from the verifier or from the absence search comes first, and staging records the first refusal.
+A question session cannot read and cannot end without an answer.
+Thus, the runner asks it to answer no only for a defect that the brief shows, and otherwise to answer open.
 
 Before the runner keeps a practice's first result, it sends the result to `POST /internal/llm/check-result`.
 That check runs the same admission and stores nothing.

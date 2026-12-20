@@ -1573,19 +1573,29 @@ void test("a scan is not asked about a next step, which claims nothing", () => {
 });
 
 const unconfirmedVectors = z
-	.array(z.strictObject({ name: z.string(), summary: z.string(), unconfirmed: z.boolean() }))
+	.array(
+		z.strictObject({
+			name: z.string(),
+			summary: z.string(),
+			explanation: z.string(),
+			unconfirmed: z.boolean(),
+		}),
+	)
 	.parse(
 		JSON.parse(readFileSync(new URL("unconfirmed-problem-vectors.json", import.meta.url), "utf8")),
 	);
-for (const { name, summary, unconfirmed } of unconfirmedVectors) {
-	void test(`a problem summary and the part it did not check: ${name}`, () => {
-		assert.equal(uncheckedPart(summary) !== undefined, unconfirmed, summary);
+for (const { name, unconfirmed, ...problem } of unconfirmedVectors) {
+	void test(`a problem and the part that the review did not read: ${name}`, () => {
+		assert.equal(uncheckedPart(problem) !== undefined, unconfirmed, problem.summary);
 	});
 }
 
-void test("a problem summary quotes only the clause that states the unchecked part", () => {
+void test("a problem quotes only the clause of its summary that states the unread part", () => {
 	assert.equal(
-		uncheckedPart("Vantree waits per page; the limit is unverified for 12 of 40 connectors"),
+		uncheckedPart({
+			summary: "Vantree waits per page; the limit is unverified for 12 of 40 connectors",
+			explanation: "The 12 remaining transports were not read.",
+		}),
 		"the limit is unverified for 12 of 40 connectors",
 	);
 });

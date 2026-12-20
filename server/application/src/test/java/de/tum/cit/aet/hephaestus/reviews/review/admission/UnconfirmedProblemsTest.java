@@ -22,33 +22,41 @@ class UnconfirmedProblemsTest extends BaseUnitTest {
     @Test
     void shouldFindTheSameMarkersWhenTheRunnerRefusesAndAdmissionWithholds() throws IOException {
         String runner = Files.readString(Path.of("src/main/resources/agent/pi-session-reads.ts"));
-        var block = Pattern.compile("export const UNCONFIRMED_PROBLEM_MARKERS = \\[(.*?)\\n];", Pattern.DOTALL)
-                .matcher(runner);
-        assertThat(block.find())
-                .as("pi-session-reads.ts declares UNCONFIRMED_PROBLEM_MARKERS")
-                .isTrue();
-        List<String> markers = Pattern.compile("String\\.raw`([^`]*)`")
-                .matcher(block.group(1))
-                .results()
-                .map(marker -> marker.group(1))
-                .toList();
 
-        assertThat(markers).containsExactlyElementsOf(UnconfirmedProblems.MARKERS);
+        assertThat(markers(runner, "UNCONFIRMED_SUMMARY_MARKERS"))
+                .containsExactlyElementsOf(UnconfirmedProblems.SUMMARY_MARKERS);
+        assertThat(markers(runner, "UNREAD_PART_MARKERS"))
+                .containsExactlyElementsOf(UnconfirmedProblems.UNREAD_MARKERS);
     }
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("vectors")
-    void shouldTellAnUncheckedPartFromADefectAsTheRunnerDoes(String name, JsonNode vector) {
-        assertThat(UnconfirmedProblems.clause(vector.path("summary").asString()) != null)
+    void shouldTellAnUnreadPartFromADefectAsTheRunnerDoes(String name, JsonNode vector) {
+        assertThat(UnconfirmedProblems.clause(
+                                vector.path("summary").asString(),
+                                vector.path("explanation").asString())
+                        != null)
                 .as(name)
                 .isEqualTo(vector.path("unconfirmed").asBoolean());
     }
 
     @Test
-    void shouldQuoteOnlyTheClauseThatStatesTheUncheckedPart() {
+    void shouldQuoteOnlyTheClauseThatStatesTheUnreadPart() {
         assertThat(UnconfirmedProblems.clause(
-                        "Vantree waits per page; the limit is unverified for 12 of 40 connectors"))
+                        "Vantree waits per page; the limit is unverified for 12 of 40 connectors",
+                        "The 12 remaining transports were not read."))
                 .isEqualTo("the limit is unverified for 12 of 40 connectors");
+    }
+
+    private static List<String> markers(String runner, String name) {
+        var block = Pattern.compile("export const " + name + " = \\[(.*?)\\n];", Pattern.DOTALL)
+                .matcher(runner);
+        assertThat(block.find()).as("pi-session-reads.ts declares " + name).isTrue();
+        return Pattern.compile("String\\.raw`([^`]*)`")
+                .matcher(block.group(1))
+                .results()
+                .map(marker -> marker.group(1))
+                .toList();
     }
 
     private static Stream<Arguments> vectors() throws IOException {

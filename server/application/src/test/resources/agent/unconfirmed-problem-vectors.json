@@ -2,106 +2,175 @@
 	{
 		"name": "lab call limit: a claim unverified for most connectors",
 		"summary": "The universal time-limit claim in docs and description is unverified for 38 of 40 connectors",
+		"explanation": "Only saltersby and ambergate were opened. The remaining 38 transports and their __init__.py/parse.py files were not read, so their plans are unknown.",
 		"unconfirmed": true
 	},
 	{
 		"name": "lab call limit: a range not settled for some transports",
 		"summary": "Guide's 45–120 second limit range is not settled for 9 of 40 transports",
+		"explanation": "The transports of rookhampton, rushmeadow, saltersby, sedgemoor, thistledown, umberleigh, vantree, wexcombe and yarrowdale were not read before the call limit.",
 		"unconfirmed": true
 	},
 	{
 		"name": "the review did not read a part",
 		"summary": "I did not read the other transports, so their limits may exceed 120 seconds",
+		"explanation": "Only ambergate and arrowfell were opened; the other 38 transports were not read.",
 		"unconfirmed": true
 	},
 	{
 		"name": "a typographic apostrophe",
 		"summary": "We couldn’t confirm that the cache is cleared on sign-out",
+		"explanation": "We didn’t open the session module, so what sign-out does with the cache is unknown.",
 		"unconfirmed": true
 	},
 	{
 		"name": "a passive limit with how much it covers",
 		"summary": "Timeout handling could not be verified for 3 of 7 clients",
+		"explanation": "The three clients under vendors/ were not opened in this review.",
 		"unconfirmed": true
 	},
 	{
 		"name": "the remaining parts",
-		"summary": "The retry limit is not checked for the remaining connectors",
+		"summary": "The retry limit is not verified for the remaining connectors",
+		"explanation": "The transports of the remaining connectors weren’t read before the review had to record.",
 		"unconfirmed": true
 	},
 	{
 		"name": "a guarantee the review left open",
 		"summary": "The guide's guarantee is still unverified",
+		"explanation": "The transports that the guarantee covers have not been read.",
 		"unconfirmed": true
 	},
 	{
 		"name": "not verified by this review",
 		"summary": "The limit claim is not verified by this review for vantree",
+		"explanation": "vantree/transport.py was left unread.",
 		"unconfirmed": true
 	},
 	{
 		"name": "the clause after a confirmed defect",
 		"summary": "Vantree waits per page; the limit is unverified for 12 of 40 connectors",
+		"explanation": "Vantree renews its allowance per page. The 12 remaining transports were not read.",
 		"unconfirmed": true
+	},
+	{
+		"name": "a count with no unread part in the explanation",
+		"summary": "The universal time-limit claim is unverified for 38 of 40 connectors",
+		"explanation": "The plans of the 38 connectors sum to more than the documented 120 seconds.",
+		"unconfirmed": false
+	},
+	{
+		"name": "a checklist closed with unchecked boxes",
+		"summary": "The issue was closed with 3 of 5 task boxes unchecked",
+		"explanation": "The issue body lists five task boxes. Three of them, including \"Add the migration\", are still unchecked in the closing revision.",
+		"unconfirmed": false
+	},
+	{
+		"name": "a merge whose linked outcome boxes are not checked",
+		"summary": "Merged although 2 of 4 outcome boxes in the linked issue are not checked",
+		"explanation": "The linked issue lists four outcome boxes, and two are not checked at the merge.",
+		"unconfirmed": false
+	},
+	{
+		"name": "TLS verification turned off in most clients",
+		"summary": "TLS certificates are not verified for 2 of 3 HTTP clients",
+		"explanation": "The new clients in billing.py and export.py pass verify=False to requests; only the auth client keeps verification on.",
+		"unconfirmed": false
+	},
+	{
+		"name": "unchecked return values in a count of calls",
+		"summary": "Return values are unchecked in 4 of 6 write calls",
+		"explanation": "Four of the six new os.write calls ignore the number of bytes written, so a short write goes unnoticed.",
+		"unconfirmed": false
+	},
+	{
+		"name": "webhook signatures on the remaining routes",
+		"summary": "Webhook signatures are not verified on the remaining routes",
+		"explanation": "Only /hooks/github calls verify_signature(); the /hooks/gitlab and /hooks/slack handlers parse the body directly.",
+		"unconfirmed": false
+	},
+	{
+		"name": "a description claim with no way to verify it",
+		"summary": "The description's claim that the fix works is unverified",
+		"explanation": "The description says the fix works, but it gives no steps, test or command that shows how it was verified.",
+		"unconfirmed": false
+	},
+	{
+		"name": "a setting that the code does not read",
+		"summary": "The retry setting is not verified for 2 of 3 clients",
+		"explanation": "The RETRY_LIMIT setting is not read by the export client at startup, and the import client hard-codes 3.",
+		"unconfirmed": false
+	},
+	{
+		"name": "code named as the actor that did not read",
+		"summary": "The size limit is not verified for 2 of 3 upload routes",
+		"explanation": "The Content-Length header was not read by the parser on those routes, so the size check never runs.",
+		"unconfirmed": false
 	},
 	{
 		"name": "code that never verifies",
 		"summary": "The webhook handler never verifies the signature",
+		"explanation": "The handler parses the body before any signature check.",
 		"unconfirmed": false
 	},
 	{
 		"name": "code named as the actor",
 		"summary": "The signature is not verified by the webhook handler",
+		"explanation": "The handler at hooks.py:12 parses the body and dispatches it.",
 		"unconfirmed": false
 	},
 	{
 		"name": "a missing check in code",
 		"summary": "Input length is not checked before the copy",
-		"unconfirmed": false
-	},
-	{
-		"name": "an unchecked return value",
-		"summary": "The return value of write() is unchecked",
+		"explanation": "copy_into() writes len(data) bytes into a 256-byte buffer.",
 		"unconfirmed": false
 	},
 	{
 		"name": "what a reader of the output cannot tell",
 		"summary": "An operator cannot tell which lines were dropped",
+		"explanation": "register() catches ValueError and continues, returning only the stored count.",
 		"unconfirmed": false
 	},
 	{
 		"name": "a remote state the code cannot know",
 		"summary": "After a timeout it is unknown whether the upload landed",
+		"explanation": "A BlobTimeout on the complete POST does not establish whether the server completed the multipart.",
 		"unconfirmed": false
 	},
 	{
 		"name": "a doc claim contradicted by code",
 		"summary": "Expired tokens are not checked, but the docs claim they are rejected",
+		"explanation": "validate() compares the signature and never reads exp.",
 		"unconfirmed": false
 	},
 	{
 		"name": "a claim that no test covers",
 		"summary": "The docs' claim is not verified by any test",
+		"explanation": "No test exercises the retry path that the docs describe.",
 		"unconfirmed": false
 	},
 	{
 		"name": "a missing rationale",
 		"summary": "A reader of the record cannot tell why hooks were introduced",
+		"explanation": "The description and commits state what the hooks do, not why they were chosen over the listen wrapper.",
 		"unconfirmed": false
 	},
 	{
 		"name": "an argument that does not settle a race",
 		"summary": "The description's one-host claim does not settle the race",
+		"explanation": "Two runs can overlap when one run takes longer than ten minutes.",
 		"unconfirmed": false
 	},
 	{
 		"name": "a boundary off by one",
 		"summary": "Docs say 413 above 2,000 rows, but exactly 2,000 data rows import with 201",
+		"explanation": "The check is len(rows) > 2001 at import.py:40.",
 		"unconfirmed": false
 	},
 	{
 		"name": "a lab defect: a count of transports",
 		"summary": "Doc's per-pull time limit is not enforced in vantree, ivystoke, rushmeadow and cinderholt",
+		"explanation": "Each of the four renews its timeout per page.",
 		"unconfirmed": false
 	}
 ]

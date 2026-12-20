@@ -399,23 +399,24 @@ class UnreadEvidenceError extends RefusalError {
 	}
 }
 
-/**
- * A problem is a defect that the review read and confirmed. A summary that states a part the review did not check
- * turns a limit of the review into a claim about the work, so the problem is refused before admission withholds it.
- */
-function validateConfirmedProblems(problems: readonly Problem[]): void {
+/** Refuses a problem that states a part of the work that the review did not read, not a defect that it confirmed. */
+function validateConfirmedProblems(problems: readonly Problem[], briefOnly: boolean): void {
 	for (const problem of problems) {
-		const clause = uncheckedPart(problem.summary);
+		const clause = uncheckedPart(problem);
 		if (clause !== undefined) {
 			throw new Error(
-				`the problem "${problem.summary}" says "${clause}": that is a part of the work this review did not check, not a defect it confirmed. ${CONFIRM_THE_PROBLEM}`,
+				`the problem "${problem.summary}" says "${clause}": that is a part of the work this review did not read, not a defect it confirmed. ${briefOnly ? ANSWER_ONLY_A_SHOWN_DEFECT : CONFIRM_THE_PROBLEM}`,
 			);
 		}
 	}
 }
 
-/** What a session does with a problem that states a part it did not check. */
+/** What a session does with a problem that states a part it did not read. */
 const CONFIRM_THE_PROBLEM = `Read that part and confirm a defect, then send the problem again with what you read; or retract the problem. What the review did not read goes in the result's evidence.openQuestions, never in a problem. If the words describe what the code does, say so, for example "the handler never verifies the signature". When this review must record its result and confirmed no other problem, submit ${NO_RESULT}.`;
+
+/** The same for a question session, which can neither read nor end without an answer. */
+const ANSWER_ONLY_A_SHOWN_DEFECT =
+	"Answer no only for a defect that the brief shows; otherwise answer open and name the part in nextStep.";
 
 /** What each admission refusal that a correction can answer asks of the corrected result. */
 const CORRECTION_ASKS: Readonly<Record<string, string>> = {
@@ -444,6 +445,7 @@ const QUESTION_CORRECTION_ASKS: Readonly<Record<string, string>> = {
 		"You cannot search the repository. Claim only what the brief shows, or answer open.",
 	absence_hits_unexplained:
 		"You cannot search the repository. Claim only what the brief shows, or answer open.",
+	problem_unconfirmed: ANSWER_ONLY_A_SHOWN_DEFECT,
 	absence_unbounded:
 		"The capture did not read the content that the refusal names, so do not say that the work lacks something which that content could hold. Claim only what the cited lines show; or answer open, and name that content in nextStep.",
 };
@@ -1411,7 +1413,7 @@ async function runReview(): Promise<void> {
 	}
 
 	function validateProblemClaims(problems: readonly Problem[], slug: string): void {
-		validateConfirmedProblems(problems);
+		validateConfirmedProblems(problems, questionsOf(slug) !== undefined);
 		const submission = { problems };
 		validateDomainBasis(submission, assignedInputs.get(slug));
 		const criteria = criteriaFileOf(slug);

@@ -275,11 +275,31 @@ for (const [what, citation] of [
 	});
 }
 
+void test("an answer of no about a part that the review did not read asks only for what an answer can do", async (t) => {
+	const unread = {
+		...UNCHECKED_NO,
+		summary: "The ticket rule is unverified for 3 of 4 commits; their messages were not read.",
+		citations: [cite("Add login")],
+	};
+	const { cwd, exit } = await reviewByQuestions(t, [unread, ...ANSWERS.slice(1)]);
+
+	assert.deepEqual(asked(cwd).slice(0, 2), [
+		["1", false],
+		["1", true],
+	]);
+	const correction = correctionOf(cwd);
+	assert.match(correction, /did not read, not a defect it confirmed/u, exit.stderr);
+	assert.match(correction, /answer open and name the part in nextStep/u);
+	assert.doesNotMatch(correction, OTHER_TOOL);
+	assert.doesNotMatch(correction, OTHER_WORK);
+});
+
 for (const reason of [
 	"met_on_incomplete_capture",
 	"absence_not_searched",
 	"absence_hits_unexplained",
 	"absence_unbounded",
+	"problem_unconfirmed",
 ]) {
 	void test(`admission's ${reason} asks a question session only for what an answer can do`, async (t) => {
 		// The first answer holds, so the correction is still left when the no is kept.
