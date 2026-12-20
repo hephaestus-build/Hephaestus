@@ -5038,6 +5038,9 @@ export const FeedbackItemSchema = {
 			type: "string",
 			format: "date-time",
 		},
+		heldBySilentMode: {
+			type: "boolean",
+		},
 		id: {
 			type: "string",
 			format: "uuid",
@@ -5098,6 +5101,7 @@ export const FeedbackItemSchema = {
 		"canFile",
 		"canTriage",
 		"createdAt",
+		"heldBySilentMode",
 		"id",
 		"kind",
 		"message",
@@ -8556,6 +8560,11 @@ export const MyProductFeedbackSchema = {
 			description:
 				"while the report drafts or is held for a public issue: the end of the time to keep it private",
 		},
+		heldBySilentMode: {
+			type: "boolean",
+			description:
+				"the report is ready for GitHub, and it files once an admin turns Silent Mode off",
+		},
 		id: {
 			type: "string",
 			format: "uuid",
@@ -8612,6 +8621,7 @@ export const MyProductFeedbackSchema = {
 		"canKeepPrivate",
 		"canMakePrivate",
 		"createdAt",
+		"heldBySilentMode",
 		"id",
 		"kind",
 		"message",

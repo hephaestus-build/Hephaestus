@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.operations.productfeedback;
 
 import de.tum.cit.aet.hephaestus.aimodels.agent.productfeedback.drafting.ProductFeedbackDrafts;
 import de.tum.cit.aet.hephaestus.core.action.AgentActions;
+import de.tum.cit.aet.hephaestus.core.egress.SilentModeQuery;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -24,6 +25,12 @@ class FileIssueQueue {
     private final DestinationSettings destinations;
     private final ProductFeedbackFilingRepository filings;
     private final Optional<ProductFeedbackDrafts.Queue> draftRuns;
+    private final SilentModeQuery silentMode;
+
+    /** Whether Silent Mode holds every report that goes to GitHub. A draft run writes nothing there and goes on. */
+    boolean heldBySilentMode() {
+        return silentMode.isSilentModeEngaged();
+    }
 
     /**
      * Queues the draft of a report that just entered {@link FilingState#DRAFT_QUEUED}, as one sandbox run. A report whose author was not told about the model, or that no model or daily limit lets draft, goes to

@@ -127,7 +127,8 @@ class FilingService {
     @Scheduled(fixedDelayString = "PT1M", initialDelayString = "PT30S")
     void measureWaiting() {
         Instant now = clock.instant();
-        meters.oldestWaiting(filings.oldestWaiting()
+        // Silent Mode holds a routed report on purpose, so its wait is no sign of a stuck filing.
+        meters.oldestWaiting(filings.oldestWaiting(!fileIssues.heldBySilentMode())
                 .map(filing ->
                         Math.max(0, Duration.between(filing.getCreatedAt(), now).toSeconds()))
                 .orElse(0L));
@@ -145,9 +146,10 @@ class FilingService {
     private @Nullable Lookup claim() {
         Instant now = clock.instant();
         if (!filings.tryPaceLock(PACE_LOCK)) return null;
-        // The limit is about GitHub: a report bound for the admins must not wait behind it, or they cannot see it.
-        boolean atLimit = filings.countFiledSince(now.minus(Duration.ofHours(1))) >= HOURLY_LIMIT;
-        UUID id = (atLimit ? filings.claimableForAdmins(now) : filings.claimableFiling(now)).orElse(null);
+        // Both are about GitHub: a report bound for the admins must not wait behind them, or they cannot see it.
+        boolean gitHubWaits = fileIssues.heldBySilentMode()
+                || filings.countFiledSince(now.minus(Duration.ofHours(1))) >= HOURLY_LIMIT;
+        UUID id = (gitHubWaits ? filings.claimableForAdmins(now) : filings.claimableFiling(now)).orElse(null);
         if (id == null) return null;
         ProductFeedbackFiling filing = filings.lock(id).orElseThrow();
         ProductFeedback report = feedback.findById(id).orElseThrow();

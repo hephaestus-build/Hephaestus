@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.core.action.ActionVariants;
 import de.tum.cit.aet.hephaestus.core.action.RestoreScope;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.integration.scm.spi.ProductFeedbackIssues;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
@@ -30,6 +31,9 @@ import tools.jackson.databind.ObjectMapper;
 class FileIssueAdapter implements ActionAdapter {
 
     private static final String KEY_PREFIX = "file_issue:";
+
+    /** How long a GitHub write waits before it asks again whether Silent Mode still holds it. */
+    static final Duration HELD_WAIT = Duration.ofMinutes(5);
 
     /**
      * One hand-over of a report.
@@ -98,7 +102,7 @@ class FileIssueAdapter implements ActionAdapter {
         boolean fenced = false;
         try {
             IssueText issue = payload.issue();
-            if (issue == null || attempt.writeStarted()) {
+            if (issue == null || mayHaveWritten(attempt)) {
                 Optional<ProductFeedbackIssues.Issue> found = issues.findByMarker(
                         payload.repository(), payload.feedbackId().toString(), payload.since());
                 if (found.isPresent()) return done(found.get());
@@ -121,12 +125,22 @@ class FileIssueAdapter implements ActionAdapter {
             return done(issues.create(repository, issue.title(), issue.body(), type));
         } catch (ProductFeedbackIssues.Refused refused) {
             return new ActionResult.Failed(ActionStopReason.REJECTED);
+        } catch (ProductFeedbackIssues.Held held) {
+            return new ActionResult.Defer(HELD_WAIT);
         } catch (RuntimeException unclear) {
             // GitHub may hold the issue: the next attempt looks for it by its marker before it writes again.
             return fenced || attempt.writeStarted()
                     ? new ActionResult.Reread(ActionExecutor.backoff(attempt.attempt()))
                     : new ActionResult.Retry(ActionExecutor.backoff(attempt.attempt()));
         }
+    }
+
+    /**
+     * Whether an earlier attempt may have reached GitHub. A {@link ActionResult.Defer} clears the write fence, also the
+     * one of an earlier attempt, so the fence alone does not answer this.
+     */
+    static boolean mayHaveWritten(ActionAttempt attempt) {
+        return attempt.writeStarted() || attempt.attempt() > 1;
     }
 
     private ActionResult done(ProductFeedbackIssues.Issue issue) {
