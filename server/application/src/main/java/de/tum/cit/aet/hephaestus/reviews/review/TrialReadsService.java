@@ -1,0 +1,50 @@
+package de.tum.cit.aet.hephaestus.reviews.review;
+
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+
+@Service
+@ConditionalOnServerRole
+@RequiredArgsConstructor
+class TrialReadsService implements TrialReads {
+    private final ReviewRepository reviews;
+    private final ReviewPracticeRepository practices;
+    private final ReviewItemRepository items;
+
+    @Override
+    public Optional<Trial> find(long workspaceId, UUID reviewId) {
+        return reviews.findByIdAndWorkspaceId(reviewId, workspaceId)
+                .map(review -> new Trial(
+                        review.getId(),
+                        review.getOrigin(),
+                        review.getRequestedById(),
+                        review.getAudience(),
+                        review.getAudienceTeamId(),
+                        review.getItemId(),
+                        review.getItemVersion(),
+                        review.getVersionKind(),
+                        review.getStatus(),
+                        review.getStopReason(),
+                        review.getCreatedAt(),
+                        review.getCompletedAt(),
+                        review.getReport()));
+    }
+
+    @Override
+    public List<TrialPractice> practices(long workspaceId, UUID reviewId) {
+        return practices.findByWorkspaceIdAndReviewIdOrderByPracticeIdAsc(workspaceId, reviewId).stream()
+                .map(practice -> new TrialPractice(practice.getPracticeId(), practice.getPracticeVersionId()))
+                .toList();
+    }
+
+    @Override
+    public List<TrialItem> items(long workspaceId, UUID reviewId) {
+        return items.findByWorkspaceIdAndReviewIdOrderByPracticeIdAscItemIdAsc(workspaceId, reviewId).stream()
+                .map(item -> new TrialItem(item.getState(), item.getReason(), item.getDetail()))
+                .toList();
+    }
+}
