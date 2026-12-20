@@ -304,6 +304,12 @@ function ProjectReviewRoute() {
 				/>
 			}
 			memberMessageAction={(message) => <OwnQuestionAction message={message} takeBack={takeBack} />}
+			versionsLink={
+				<Link
+					to="/w/$workspaceSlug/team-projects/$teamProjectId"
+					params={{ workspaceSlug, teamProjectId }}
+				/>
+			}
 			reviews={teamReviewListState(history)}
 			reviewLink={(review) => (
 				<Link

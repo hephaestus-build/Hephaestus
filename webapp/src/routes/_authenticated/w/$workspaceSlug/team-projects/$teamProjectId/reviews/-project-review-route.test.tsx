@@ -441,6 +441,13 @@ describe("the project review page", () => {
 		).toBe(COVERAGE_PAGE);
 	});
 
+	it("links to the team's page, where every submitted version is listed", async () => {
+		renderRouteAtWithRouter(`${PAGE}/${SECOND}`);
+
+		const link = await screen.findByRole("link", { name: "Submitted versions" }, ROUTE_RENDER_WAIT);
+		expect(link.getAttribute("href")).toBe(`/w/acme/team-projects/${TEAM}`);
+	});
+
 	it("distinguishes a withheld observation from one with no summary", async () => {
 		server.use(
 			http.get(`${REVIEW}/results`, () =>

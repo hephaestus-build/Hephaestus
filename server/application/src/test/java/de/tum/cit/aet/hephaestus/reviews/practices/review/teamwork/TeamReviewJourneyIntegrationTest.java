@@ -82,17 +82,17 @@ class TeamReviewJourneyIntegrationTest extends RealAuthIntegrationTest {
         A_WITHDRAWN_VERSION_SERVES_NOTHING
     }
 
-    /** The first step that the product cannot do for each capture, and its answer to that step's call. */
+    /** The first step that the product cannot do for each capture, and what its failure says. */
     static Stream<Arguments> firstMissingSteps() {
         return Stream.of(
-                // No route serves a version's captured snapshot to the team.
+                // The team reads version 1 as captured, but no driver call checks yet what outsiders can read.
                 Arguments.of(
-                        Captures.figma(),
-                        Step.VERSION_1_STAYS_AS_CAPTURED_WITHOUT_ITS_LIVE_SOURCE,
-                        HttpStatus.METHOD_NOT_ALLOWED),
+                        Captures.figma(), Step.NOBODY_OUTSIDE_THE_TEAM_SEES_ANY_OF_IT, "This step has no code yet"),
                 // The only editor that submits is the Figma plugin, and it captures no model.
                 Arguments.of(
-                        Captures.apollon(), Step.A_MEMBER_SUBMITS_VERSION_1_ONCE, HttpStatus.UNPROCESSABLE_CONTENT));
+                        Captures.apollon(),
+                        Step.A_MEMBER_SUBMITS_VERSION_1_ONCE,
+                        String.valueOf(HttpStatus.UNPROCESSABLE_CONTENT.value())));
     }
 
     private static final class MissingStep extends AssertionError {
@@ -155,9 +155,9 @@ class TeamReviewJourneyIntegrationTest extends RealAuthIntegrationTest {
 
     @ParameterizedTest(name = "{0} stops at {1}")
     @MethodSource("firstMissingSteps")
-    void shouldStillStopAtItsFirstMissingStep(Captures.Capture capture, Step missing, HttpStatus answer) {
+    void shouldStillStopAtItsFirstMissingStep(Captures.Capture capture, Step missing, String failure) {
         assertThatThrownBy(() -> journey(capture)).isInstanceOfSatisfying(MissingStep.class, stopped -> {
-            assertThat(stopped).hasStackTraceContaining(String.valueOf(answer.value()));
+            assertThat(stopped).hasStackTraceContaining(failure);
             assertThat(stopped.step).isEqualTo(missing);
         });
     }

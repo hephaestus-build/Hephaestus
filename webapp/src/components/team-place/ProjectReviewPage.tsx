@@ -92,6 +92,8 @@ export interface ProjectReviewPageProps {
 	reviews: TeamThreadListState;
 	/** Opens one review, such as a router `Link`. */
 	reviewLink: (thread: TeamThreadData) => ReactElement;
+	/** Opens the team's page, which lists every version that the team submitted, also one without a review. */
+	versionsLink: ReactElement;
 }
 
 /** One sealed review of a team's work and its observations, with the team's other reviews beside it. */
@@ -106,6 +108,7 @@ export function ProjectReviewPage({
 	memberMessageAction,
 	reviews,
 	reviewLink,
+	versionsLink,
 }: ProjectReviewPageProps) {
 	return (
 		<StandardPageSurface>
@@ -128,6 +131,9 @@ export function ProjectReviewPage({
 						selectedReviewId={state.status === "ready" ? state.review.reviewId : undefined}
 						threadLink={reviewLink}
 					/>
+					<p className="mt-4 p-2 text-sm">
+						<InlineLink render={versionsLink}>Submitted versions</InlineLink>
+					</p>
 				</nav>
 			</PageLayout>
 		</StandardPageSurface>
