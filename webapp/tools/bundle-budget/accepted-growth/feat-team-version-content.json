@@ -1,32 +1,20 @@
 {
 	"accepted": [
 		{
-			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/team-projects.tsx?tsr-split=component",
-			"growthBytes": 2136,
-			"acceptedBy": "branch feat/team-version-content",
-			"reason": "A team opens each submitted version as it was captured, on its own page, and the team page lists every submitted version with Withdraw. The version page is a new lazy chunk."
-		},
-		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/team-projects/$teamProjectId/index.tsx?tsr-split=component",
-			"growthBytes": 28407,
+			"growthBytes": 16691,
 			"acceptedBy": "branch feat/team-version-content",
 			"reason": "A team opens each submitted version as it was captured, on its own page, and the team page lists every submitted version with Withdraw. The version page is a new lazy chunk."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/team-projects/$teamProjectId/reviews/$reviewId/index.tsx?tsr-split=component",
-			"growthBytes": 2727,
+			"growthBytes": 2417,
 			"acceptedBy": "branch feat/team-version-content",
 			"reason": "A team opens each submitted version as it was captured, on its own page, and the team page lists every submitted version with Withdraw. The version page is a new lazy chunk."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/team-projects/$teamProjectId/versions/$versionId.tsx?tsr-split=component",
-			"growthBytes": 18616,
-			"acceptedBy": "branch feat/team-version-content",
-			"reason": "A team opens each submitted version as it was captured, on its own page, and the team page lists every submitted version with Withdraw. The version page is a new lazy chunk."
-		},
-		{
-			"load": "src/routes/_authenticated/w/$workspaceSlug/teams/index.tsx?tsr-split=component",
-			"growthBytes": 1649,
+			"growthBytes": 18618,
 			"acceptedBy": "branch feat/team-version-content",
 			"reason": "A team opens each submitted version as it was captured, on its own page, and the team page lists every submitted version with Withdraw. The version page is a new lazy chunk."
 		}
