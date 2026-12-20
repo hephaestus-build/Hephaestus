@@ -181,7 +181,9 @@ function PersonalAiSettingsForm({
 
 	const invalid =
 		budgetError(draft.monthlyBudgetUsd) !== null ||
-		budgetError(draft.personMonthlyBudgetUsd) !== null;
+		budgetError(draft.personMonthlyBudgetUsd) !== null ||
+		gone(settings.models, draft.inHouseModelId) ||
+		gone(settings.models, draft.cloudModelId);
 	const canSave = !invalid && !conflict && !sameValues(draft, saved);
 	const change = (values: Partial<Values>) => {
 		setDraft((current) => ({ ...current, ...values }));
@@ -349,9 +351,17 @@ interface ModelFieldProps {
 	onChange: (modelId: number | undefined) => void;
 }
 
+/** The admin chose a model that the list no longer holds: another admin deleted it, or it lost its tier. */
+function gone(models: PersonalAiModel[], modelId: number | undefined): boolean {
+	return modelId !== undefined && !models.some((model) => model.id === modelId);
+}
+
+const GONE_MODEL = "Model no longer available";
+
 function ModelField({ tier, description, models, savedId, value, onChange }: ModelFieldProps) {
 	const label = modelLabel(tier);
 	const chosen = models.find((model) => model.id === value);
+	const goneChoice = gone(models, value);
 	const items = [
 		{ value: NO_MODEL, label: "No model" },
 		// The saved and the chosen model stay in the list when an edit in the catalog moved them to another tier.
@@ -366,14 +376,19 @@ function ModelField({ tier, description, models, savedId, value, onChange }: Mod
 				// The server refuses a new choice that cannot answer, and keeps one that is already saved.
 				disabled: model.id !== savedId && model.problem !== undefined,
 			})),
+		// Without an item of its own, the select would show the choice with no name.
+		...(goneChoice ? [{ value: String(value), label: GONE_MODEL, disabled: true }] : []),
 	];
 
 	return (
-		<Field orientation="responsive">
+		<Field orientation="responsive" invalid={goneChoice}>
 			<FieldContent>
 				<FieldLabel>{label}</FieldLabel>
 				<FieldDescription>{description}</FieldDescription>
 				{chosen !== undefined && <ChosenModelProblem model={chosen} tier={tier} />}
+				{goneChoice && (
+					<FieldError match>This model is no longer available here. Choose another one.</FieldError>
+				)}
 			</FieldContent>
 			<Select
 				items={items}

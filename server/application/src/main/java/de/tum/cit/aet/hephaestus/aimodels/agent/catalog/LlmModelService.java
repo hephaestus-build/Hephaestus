@@ -202,9 +202,9 @@ public class LlmModelService {
         // A personal assignment holds this row until it commits, so the check below sees it.
         LlmModel model =
                 modelRepository.findByIdForUpdate(id).orElseThrow(() -> new EntityNotFoundException("LlmModel", id));
-        if (modelAssignmentRepository.existsByInstanceModelId(id) || personalModelAssignments.existsByModelId(id)) {
-            throw LlmModelInUseException.ofInstance(id);
-        }
+        if (modelAssignmentRepository.existsByInstanceModelId(id))
+            throw LlmModelInUseException.ofWorkspaceAssignment(id);
+        if (personalModelAssignments.existsByModelId(id)) throw LlmModelInUseException.ofPersonalSettings(id);
         modelRepository.delete(model);
         llmModelAudit.modelDeleted(model.getId(), model.getConnection().getId(), model.getSlug());
     }

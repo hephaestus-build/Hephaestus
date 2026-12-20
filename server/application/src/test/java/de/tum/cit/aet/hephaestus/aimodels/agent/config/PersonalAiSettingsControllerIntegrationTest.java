@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.LlmModelRepository;
 import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.LlmModelService;
 import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.PricingMode;
 import de.tum.cit.aet.hephaestus.core.EntityTagPrecondition;
+import de.tum.cit.aet.hephaestus.core.exception.PreconditionFailedException;
 import de.tum.cit.aet.hephaestus.core.exception.ProblemType;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
@@ -30,6 +31,7 @@ import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
@@ -352,32 +354,21 @@ class PersonalAiSettingsControllerIntegrationTest extends AbstractWorkspaceInteg
     void shouldRefuseToDeleteAModelWhileAnAdminIsChoosingIt() throws Exception {
         LlmModel cloud = model(LlmDataOperator.PROVIDER, PricingMode.PRICED);
         EntityTagPrecondition current = EntityTagPrecondition.parse(read().etag());
-        var choosingPid = new CompletableFuture<Integer>();
         var commit = new CountDownLatch(1);
+        var deletingSession = new CompletableFuture<Integer>();
         try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
-            Future<?> choosing =
-                    executor.submit(() -> new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
-                        try {
-                            settings.update(
-                                    new UpdatePersonalAiSettingsRequestDTO(null, cloud.getId(), SHARED, EACH), current);
-                            choosingPid.complete(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class));
-                            assertThat(commit.await(30, TimeUnit.SECONDS)).isTrue();
-                        } catch (InterruptedException interrupted) {
-                            Thread.currentThread().interrupt();
-                            throw new IllegalStateException(interrupted);
-                        } catch (RuntimeException | AssertionError failure) {
-                            choosingPid.completeExceptionally(failure);
-                            throw failure;
-                        }
-                    }));
-            int choosingAdmin = choosingPid.get(30, TimeUnit.SECONDS);
-            Future<?> deleting = executor.submit(() -> modelService.delete(cloud.getId()));
+            var choosing = savedButNotCommitted(
+                    executor,
+                    new UpdatePersonalAiSettingsRequestDTO(null, cloud.getId(), SHARED, EACH),
+                    current,
+                    commit);
+            Future<?> deleting = inTransaction(executor, deletingSession, () -> modelService.delete(cloud.getId()));
             try {
-                awaitBlockedBy(choosingAdmin, deleting);
+                awaitWaitingOn(choosing.session(), deletingSession.get(30, TimeUnit.SECONDS), deleting);
             } finally {
                 commit.countDown();
             }
-            choosing.get(30, TimeUnit.SECONDS);
+            choosing.done().get(30, TimeUnit.SECONDS);
             assertThatThrownBy(() -> deleting.get(30, TimeUnit.SECONDS))
                     .isInstanceOf(ExecutionException.class)
                     .hasCauseInstanceOf(LlmModelInUseException.class);
@@ -385,6 +376,42 @@ class PersonalAiSettingsControllerIntegrationTest extends AbstractWorkspaceInteg
 
         assertThat(models.existsById(cloud.getId())).isTrue();
         assertThat(read().cloudModelId()).isEqualTo(cloud.getId());
+    }
+
+    @Test
+    void shouldRefuseASecondAdminWhoStartedFromTheSameSettingsWhileTheFirstSaves() throws Exception {
+        LlmModel cloud = model(LlmDataOperator.PROVIDER, PricingMode.PRICED);
+        EntityTagPrecondition loaded = EntityTagPrecondition.parse(
+                saved(new UpdatePersonalAiSettingsRequestDTO(null, cloud.getId(), SHARED, EACH))
+                        .etag());
+        var commit = new CountDownLatch(1);
+        var secondSession = new CompletableFuture<Integer>();
+        try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            var pausing = savedButNotCommitted(
+                    executor,
+                    new UpdatePersonalAiSettingsRequestDTO(null, cloud.getId(), BigDecimal.ZERO, EACH),
+                    loaded,
+                    commit);
+            Future<?> second = inTransaction(
+                    executor,
+                    secondSession,
+                    () -> settings.update(
+                            new UpdatePersonalAiSettingsRequestDTO(null, cloud.getId(), SHARED, BigDecimal.TEN),
+                            loaded));
+            try {
+                awaitWaitingOn(pausing.session(), secondSession.get(30, TimeUnit.SECONDS), second);
+            } finally {
+                commit.countDown();
+            }
+            pausing.done().get(30, TimeUnit.SECONDS);
+            assertThatThrownBy(() -> second.get(30, TimeUnit.SECONDS))
+                    .isInstanceOf(ExecutionException.class)
+                    .hasCauseInstanceOf(PreconditionFailedException.class);
+        }
+
+        PersonalAiSettingsDTO now = read();
+        assertThat(now.monthlyBudgetUsd()).isEqualByComparingTo(BigDecimal.ZERO);
+        assertThat(now.personMonthlyBudgetUsd()).isEqualByComparingTo(EACH);
     }
 
     @Test
@@ -426,16 +453,48 @@ class PersonalAiSettingsControllerIntegrationTest extends AbstractWorkspaceInteg
                 .expectBody(Void.class);
     }
 
-    /** Waits until {@code waiting} is done or waits for a lock that the session {@code pid} holds. */
-    private void awaitBlockedBy(int pid, Future<?> waiting) {
-        Awaitility.await().atMost(20, TimeUnit.SECONDS).until(() -> {
-            jdbc.execute("SELECT pg_stat_clear_snapshot()");
-            return waiting.isDone()
-                    || Boolean.TRUE.equals(jdbc.queryForObject(
-                            "SELECT EXISTS (SELECT FROM pg_stat_activity a WHERE ? = ANY(pg_blocking_pids(a.pid)))",
-                            Boolean.class,
-                            pid));
-        });
+    /** A save on another thread that holds its locks until {@code commit} opens. */
+    private record HeldSave(int session, Future<?> done) {}
+
+    private HeldSave savedButNotCommitted(
+            ExecutorService executor,
+            UpdatePersonalAiSettingsRequestDTO request,
+            EntityTagPrecondition expected,
+            CountDownLatch commit)
+            throws Exception {
+        var session = new CompletableFuture<Integer>();
+        Future<?> done =
+                executor.submit(() -> new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+                    try {
+                        settings.update(request, expected);
+                        session.complete(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class));
+                        assertThat(commit.await(30, TimeUnit.SECONDS)).isTrue();
+                    } catch (InterruptedException interrupted) {
+                        Thread.currentThread().interrupt();
+                        throw new IllegalStateException(interrupted);
+                    } catch (RuntimeException | AssertionError failure) {
+                        session.completeExceptionally(failure);
+                        throw failure;
+                    }
+                }));
+        return new HeldSave(session.get(30, TimeUnit.SECONDS), done);
+    }
+
+    /** Runs {@code work} in a transaction on another thread, and names its session before the work starts. */
+    private Future<?> inTransaction(ExecutorService executor, CompletableFuture<Integer> session, Runnable work) {
+        return executor.submit(() -> new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            session.complete(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class));
+            work.run();
+        }));
+    }
+
+    /** Waits until {@code waiting} is done, or until its session {@code waiter} waits for a lock of {@code holder}. */
+    private void awaitWaitingOn(int holder, int waiter, Future<?> waiting) {
+        Awaitility.await()
+                .atMost(20, TimeUnit.SECONDS)
+                .until(() -> waiting.isDone()
+                        || Boolean.TRUE.equals(jdbc.queryForObject(
+                                "SELECT ? = ANY(pg_blocking_pids(?))", Boolean.class, holder, waiter)));
     }
 
     private PersonalAiSettingsDTO saved(UpdatePersonalAiSettingsRequestDTO request) {

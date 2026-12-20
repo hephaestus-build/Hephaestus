@@ -47,6 +47,22 @@ function WithAnotherAdmin() {
 	);
 }
 
+/** The card beside a button that deletes a model as another admin, which the next read no longer lists. */
+function WithModelDeletedElsewhere() {
+	const [settings, setSettings] = useState<PersonalAiSettings>({
+		...configured,
+		models: [...models, { id: 4, displayName: "New model", tier: "CLOUD" }],
+	});
+	return (
+		<div className="flex flex-col gap-4">
+			<PersonalAiSettingsCard state={ready(settings)} />
+			<Button variant="outline" onClick={() => setSettings(configured)}>
+				Another admin deletes New model
+			</Button>
+		</div>
+	);
+}
+
 const meta = preview.meta({
 	component: PersonalAiSettingsCard,
 	parameters: { layout: "padded" },
@@ -232,14 +248,19 @@ export const ChangedElsewhereAfterFailedSave = meta.story({
 	},
 });
 
+/** The button leaves with the alert, so focus goes to the heading and not to the page. */
 export const ChangedElsewhereDiscard = meta.story({
 	...ChangedElsewhere.input,
 	play: async (context) => {
 		await ChangedElsewhere.input.play(context);
 		const { canvas } = context;
-		await userEvent.click(canvas.getByRole("button", { name: "Discard my changes" }));
+		canvas.getByRole("button", { name: "Discard my changes" }).focus();
+		await userEvent.keyboard("{Enter}");
 		await waitFor(async () =>
 			expect(canvas.queryByText("These settings changed elsewhere")).toBeNull(),
+		);
+		await waitFor(async () =>
+			expect(canvas.getByRole("heading", { name: "Questions outside a workspace" })).toHaveFocus(),
 		);
 		await expect(
 			canvas.getByRole("textbox", { name: "Monthly budget for everyone (USD)" }),
@@ -247,6 +268,26 @@ export const ChangedElsewhereDiscard = meta.story({
 		await expect(
 			canvas.getByRole("textbox", { name: "Monthly budget for each person (USD)" }),
 		).toHaveValue("5");
+	},
+});
+
+/** The chosen model was deleted before the save. The select names it as gone, and Save waits for another choice. */
+export const ChosenModelDeleted = meta.story({
+	render: () => <WithModelDeletedElsewhere />,
+	play: async ({ canvas }) => {
+		const cloud = canvas.getByRole("combobox", { name: "Cloud model" });
+		await userEvent.click(cloud);
+		await userEvent.click(await screen.findByRole("option", { name: "New model" }));
+		await waitFor(async () => expect(cloud).toHaveTextContent("New model"));
+		await userEvent.click(canvas.getByRole("button", { name: "Another admin deletes New model" }));
+		await waitFor(async () => expect(cloud).toHaveTextContent("Model no longer available"));
+		await expect(
+			canvas.getByText("This model is no longer available here. Choose another one."),
+		).toBeVisible();
+		await expect(canvas.getByRole("button", { name: "Save settings" })).toHaveAttribute(
+			"aria-disabled",
+			"true",
+		);
 	},
 });
 

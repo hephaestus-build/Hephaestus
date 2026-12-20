@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.config;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.databind.JavaType;
 import io.swagger.v3.core.converter.AnnotatedType;
 import io.swagger.v3.core.converter.ModelConverter;
@@ -28,8 +29,9 @@ import org.springframework.stereotype.Component;
 // swagger-core inspects declaration annotations; JSpecify nullness is a type-use annotation.
 // Only explicit @NonNull marks a property required; primitives use @Schema(requiredMode = REQUIRED).
 // JsonInclude.ALWAYS records require every key, including nullable values, except a component whose @Schema says
-// NOT_REQUIRED: a request can leave that key out. In any other record a @Nullable component is never required,
-// whatever its @Schema says.
+// NOT_REQUIRED: a request can leave that key out. A @Nullable component that Jackson requires when it reads the
+// record (@JsonProperty(required = true)) is required and nullable too: the server refuses a request without it. In
+// any other record a @Nullable component is never required, whatever its @Schema says.
 @Component
 public class JSpecifyRequiredModelConverter implements ModelConverter {
 
@@ -57,11 +59,12 @@ public class JSpecifyRequiredModelConverter implements ModelConverter {
             boolean alwaysPresent = inclusion != null && inclusion.value() == JsonInclude.Include.ALWAYS;
             for (RecordComponent rc : raw.getRecordComponents()) {
                 boolean optionalKey = alwaysPresent && declaredNotRequired(rc);
-                if ((alwaysPresent && !optionalKey) || isNonNull(rc.getAnnotatedType())) {
+                boolean nullable = rc.getAnnotatedType().isAnnotationPresent(Nullable.class);
+                boolean nullKey = nullable && requiredOnRead(rc);
+                if ((alwaysPresent && !optionalKey) || nullKey || isNonNull(rc.getAnnotatedType())) {
                     markRequired(model, rc.getName());
                 }
-                boolean nullable = rc.getAnnotatedType().isAnnotationPresent(Nullable.class);
-                if (alwaysPresent && nullable) {
+                if ((alwaysPresent || nullKey) && nullable) {
                     markNullable(model, rc.getName());
                 } else if (nullable && !validatedPresent(rc) && model.getRequired() != null) {
                     // Jackson leaves a null out (non_null), so the key can be absent.
@@ -86,6 +89,14 @@ public class JSpecifyRequiredModelConverter implements ModelConverter {
                         component.getAnnotation(io.swagger.v3.oas.annotations.media.Schema.class),
                         component.getAccessor().getAnnotation(io.swagger.v3.oas.annotations.media.Schema.class))
                 .anyMatch(schema -> schema != null && schema.requiredMode() == RequiredMode.NOT_REQUIRED);
+    }
+
+    /** Whether Jackson refuses to read the record when the component's key is missing. */
+    private static boolean requiredOnRead(RecordComponent component) {
+        return Stream.of(
+                        component.getAnnotation(JsonProperty.class),
+                        component.getAccessor().getAnnotation(JsonProperty.class))
+                .anyMatch(property -> property != null && property.required());
     }
 
     /** Whether request validation refuses the component when it is missing, whatever its nullness. */

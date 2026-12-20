@@ -608,7 +608,19 @@ class LlmModelServiceTest extends BaseUnitTest {
         void deletingAModelStillBoundToAModelAssignmentIsRejected() {
             when(modelAssignmentRepository.existsByInstanceModelId(7L)).thenReturn(true);
 
-            assertThatThrownBy(() -> modelService.delete(7L)).isInstanceOf(LlmModelInUseException.class);
+            assertThatThrownBy(() -> modelService.delete(7L))
+                    .isInstanceOf(LlmModelInUseException.class)
+                    .hasMessage("You cannot delete LLM model 7 because a workspace still assigns it.");
+            verify(modelRepository, never()).delete(any());
+        }
+
+        @Test
+        void deletingAModelThatQuestionsOutsideAWorkspaceUseIsRejectedWithThatReason() {
+            when(personalModelAssignments.existsByModelId(7L)).thenReturn(true);
+
+            assertThatThrownBy(() -> modelService.delete(7L))
+                    .isInstanceOf(LlmModelInUseException.class)
+                    .hasMessage("You cannot delete LLM model 7 because Questions outside a workspace still uses it.");
             verify(modelRepository, never()).delete(any());
         }
 
