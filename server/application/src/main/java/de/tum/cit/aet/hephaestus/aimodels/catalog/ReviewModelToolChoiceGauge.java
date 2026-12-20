@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.aimodels.config.ModelPurpose;
 import de.tum.cit.aet.hephaestus.aimodels.config.WorkspaceModelAssignmentRepository;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ActiveWorkspaceIds;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.util.List;
@@ -28,13 +29,16 @@ public class ReviewModelToolChoiceGauge {
     private static final Logger log = LoggerFactory.getLogger(ReviewModelToolChoiceGauge.class);
 
     private final WorkspaceModelAssignmentRepository assignments;
+    private final ActiveWorkspaceIds activeWorkspaces;
     private final AtomicLong instanceUnknown = new AtomicLong();
     private final AtomicLong instanceUnsupported = new AtomicLong();
     private final AtomicLong workspaceUnknown = new AtomicLong();
     private final AtomicLong workspaceUnsupported = new AtomicLong();
 
-    ReviewModelToolChoiceGauge(WorkspaceModelAssignmentRepository assignments, MeterRegistry meters) {
+    ReviewModelToolChoiceGauge(
+            WorkspaceModelAssignmentRepository assignments, ActiveWorkspaceIds activeWorkspaces, MeterRegistry meters) {
         this.assignments = assignments;
+        this.activeWorkspaces = activeWorkspaces;
         // Every series exists from the start, so a panel reads 0 rather than no data.
         register(meters, "instance", "unknown", instanceUnknown);
         register(meters, "instance", "unsupported", instanceUnsupported);
@@ -54,10 +58,11 @@ public class ReviewModelToolChoiceGauge {
     @WorkspaceAgnostic("Counts the review models of every workspace; its series name no workspace and no model")
     public void sample() {
         try {
+            List<Long> teams = activeWorkspaces.activeTeamWorkspaceIds();
             List<WorkspaceModelAssignmentRepository.UnforcedModel> instance =
-                    assignments.findUnforcedInstanceModels(ModelPurpose.PRACTICE_REVIEW);
+                    assignments.findUnforcedInstanceModels(ModelPurpose.PRACTICE_REVIEW, teams);
             List<WorkspaceModelAssignmentRepository.UnforcedModel> workspace =
-                    assignments.findUnforcedWorkspaceModels(ModelPurpose.PRACTICE_REVIEW);
+                    assignments.findUnforcedWorkspaceModels(ModelPurpose.PRACTICE_REVIEW, teams);
             // Published only after both reads, so no scrape sees half a pass.
             instanceUnknown.set(count(instance, true));
             instanceUnsupported.set(count(instance, false));

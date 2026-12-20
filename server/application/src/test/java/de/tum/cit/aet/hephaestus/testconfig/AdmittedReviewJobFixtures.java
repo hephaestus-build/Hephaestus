@@ -34,7 +34,7 @@ public final class AdmittedReviewJobFixtures {
         var connection = connections.save(LlmCatalogTestFixtures.connection(slug));
         var model = models.save(LlmCatalogTestFixtures.model(connection, slug, "test-model"));
         var binding = new WorkspaceModelAssignment();
-        binding.setWorkspace(workspace);
+        binding.setWorkspaceId(workspace.getId());
         binding.setPurpose(ModelPurpose.PRACTICE_REVIEW);
         binding.setInstanceModel(model);
         return ConfigSnapshot.from(bindings.saveAndFlush(binding), resolver).toJson(mapper);

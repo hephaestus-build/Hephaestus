@@ -2531,7 +2531,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 .saveAndFlush(
                         LlmCatalogTestFixtures.model(connection, "unavailable-" + UUID.randomUUID(), "test-model"));
         var binding = new WorkspaceModelAssignment();
-        binding.setWorkspace(workspaces.findById(workspaceId).orElseThrow());
+        binding.setWorkspaceId(workspaceId);
         binding.setPurpose(ModelPurpose.PRACTICE_REVIEW);
         binding.setInstanceModel(model);
         var route = RunModelPortFixtures.route(

@@ -36,7 +36,7 @@ public class LlmAdmissionService {
     public AdmittedLlmModel admit(WorkspaceModelAssignment binding) {
         WorkspaceModelAssignment locked = binding.getId() != null
                 ? bindingRepository
-                        .findByWorkspaceIdAndIdForUpdate(binding.getWorkspace().getId(), binding.getId())
+                        .findByWorkspaceIdAndIdForUpdate(binding.getWorkspaceId(), binding.getId())
                         .orElseThrow(LlmAdmissionService::modelUnavailable)
                 : binding;
         return admitLocked(locked);
@@ -51,7 +51,7 @@ public class LlmAdmissionService {
     public Optional<AdmittedLlmModel> admitIfAvailable(WorkspaceModelAssignment binding) {
         WorkspaceModelAssignment locked = binding.getId() != null
                 ? bindingRepository
-                        .findByWorkspaceIdAndIdForUpdate(binding.getWorkspace().getId(), binding.getId())
+                        .findByWorkspaceIdAndIdForUpdate(binding.getWorkspaceId(), binding.getId())
                         .orElse(null)
                 : binding;
         if (locked == null || !resolver.isAvailable(locked)) {
@@ -82,9 +82,7 @@ public class LlmAdmissionService {
             }
         } else if (locked.getWorkspaceModel() != null) {
             if (workspaceModelRepository
-                    .findByIdAndWorkspaceIdForUpdate(
-                            locked.getWorkspaceModel().getId(),
-                            locked.getWorkspace().getId())
+                    .findByIdAndWorkspaceIdForUpdate(locked.getWorkspaceModel().getId(), locked.getWorkspaceId())
                     .isEmpty()) {
                 throw modelUnavailable();
             }

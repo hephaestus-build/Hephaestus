@@ -203,7 +203,7 @@ class LlmUsageAdminControllerIntegrationTest extends AbstractWorkspaceIntegratio
     void theRollupMarksAWorkspaceOwnProviderInUseFromAConnectedModelOrAnOwnProviderCall() {
         Workspace connected = setupWorkspace("adm-own-connected");
         WorkspaceLlmConnection connection = new WorkspaceLlmConnection();
-        connection.setWorkspace(connected);
+        connection.setWorkspaceId(connected.getId());
         connection.setSlug("own-connection");
         connection.setDisplayName("Own connection");
         connection.setBaseUrl("https://api.openai.com");
@@ -211,7 +211,7 @@ class LlmUsageAdminControllerIntegrationTest extends AbstractWorkspaceIntegratio
         connection.setEnabled(true);
         connection = workspaceLlmConnectionRepository.save(connection);
         WorkspaceLlmModel model = new WorkspaceLlmModel();
-        model.setWorkspace(connected);
+        model.setWorkspaceId(connected.getId());
         model.setConnection(connection);
         model.setSlug("own-model");
         model.setDisplayName("Own model");

@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="20261213233000-1" author="hephaestus">
+        <comment>A workspace's own AI connections, models and model assignments refer to the workspace by its id, with no JPA association, so their foreign keys take the sfk_ prefix. The keys and their delete rules stay.</comment>
+        <sql>
+ALTER TABLE workspace_llm_connection RENAME CONSTRAINT fk_ws_llm_connection_workspace TO sfk_ws_llm_connection_workspace;
+ALTER TABLE workspace_llm_model RENAME CONSTRAINT fk_ws_llm_model_workspace TO sfk_ws_llm_model_workspace;
+ALTER TABLE workspace_model_assignment RENAME CONSTRAINT fk_workspace_model_assignment_workspace TO sfk_workspace_model_assignment_workspace;
+        </sql>
+        <rollback>
+            <sql>
+ALTER TABLE workspace_llm_connection RENAME CONSTRAINT sfk_ws_llm_connection_workspace TO fk_ws_llm_connection_workspace;
+ALTER TABLE workspace_llm_model RENAME CONSTRAINT sfk_ws_llm_model_workspace TO fk_ws_llm_model_workspace;
+ALTER TABLE workspace_model_assignment RENAME CONSTRAINT sfk_workspace_model_assignment_workspace TO fk_workspace_model_assignment_workspace;
+            </sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

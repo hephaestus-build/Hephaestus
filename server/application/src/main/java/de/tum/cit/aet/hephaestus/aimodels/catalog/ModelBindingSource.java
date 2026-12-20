@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.aimodels.catalog;
 
-import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
 import org.jspecify.annotations.Nullable;
 
@@ -18,7 +17,7 @@ public interface ModelBindingSource {
     @Nullable
     WorkspaceLlmModel getWorkspaceModel();
 
-    Workspace getWorkspace();
+    long getWorkspaceId();
 
     boolean isEnabled();
 

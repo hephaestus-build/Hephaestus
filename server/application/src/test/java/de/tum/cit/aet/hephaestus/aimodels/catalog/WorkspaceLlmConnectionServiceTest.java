@@ -28,7 +28,6 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceSummaryFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.spi.LlmConnectionPlatform;
-import jakarta.persistence.EntityManager;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -38,7 +37,6 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
-import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.TransactionStatus;
 import org.springframework.transaction.support.TransactionCallback;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -69,9 +67,6 @@ class WorkspaceLlmConnectionServiceTest extends BaseUnitTest {
     private ConfigAuditPort configAudit;
 
     @Mock
-    private EntityManager entityManager;
-
-    @Mock
     private TransactionTemplate transactions;
 
     private WorkspaceLlmConnectionService connectionService;
@@ -98,8 +93,6 @@ class WorkspaceLlmConnectionServiceTest extends BaseUnitTest {
                 .when(transactions.execute(any()))
                 .thenAnswer(call ->
                         call.<TransactionCallback<?>>getArgument(0).doInTransaction(mock(TransactionStatus.class)));
-        ReflectionTestUtils.setField(connectionService, "entityManager", entityManager);
-        lenient().when(entityManager.getReference(Workspace.class, 1L)).thenReturn(workspace);
         workspaceContext =
                 new WorkspaceContext(1L, "test-workspace", "Test Workspace", AccountType.ORG, null, Set.of());
     }
@@ -184,7 +177,7 @@ class WorkspaceLlmConnectionServiceTest extends BaseUnitTest {
 
             WorkspaceLlmConnection result = connectionService.create(workspaceContext, createRequest());
 
-            assertThat(result.getWorkspace()).isEqualTo(workspace);
+            assertThat(result.getWorkspaceId()).isEqualTo(1L);
             assertThat(result.getSlug()).isEqualTo("openai-prod");
         }
 
@@ -246,7 +239,7 @@ class WorkspaceLlmConnectionServiceTest extends BaseUnitTest {
             // told was deleted.
             WorkspaceLlmConnection connection = new WorkspaceLlmConnection();
             connection.setId(5L);
-            connection.setWorkspace(workspace);
+            connection.setWorkspaceId(workspace.getId());
             connection.setSlug("openai-prod");
             connection.replaceApiKey("sk-abc", SECRETS);
             connection.setEnabled(true);

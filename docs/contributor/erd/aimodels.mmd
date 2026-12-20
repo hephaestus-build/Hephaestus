@@ -254,12 +254,12 @@ erDiagram
     LlmModel ||--o{ PersonalModelAssignment : has
     Workspace ||--o{ WorkspaceLlmConnection : has
     WorkspaceLlmConnection ||--o{ WorkspaceLlmModel : connection_id
-    Workspace ||--o{ WorkspaceLlmModel : has
     LlmCallPool ||--o{ WorkspaceLlmModel : has
     WorkspaceLlmConnection ||--o{ WorkspaceLlmModel : connection_id
+    Workspace ||--o{ WorkspaceLlmModel : has
     LlmModel ||--o{ WorkspaceModelAssignment : references
-    Workspace ||--o{ WorkspaceModelAssignment : has
     WorkspaceLlmModel ||--o{ WorkspaceModelAssignment : workspace_model_id
+    Workspace ||--o{ WorkspaceModelAssignment : has
     WorkspaceLlmModel ||--o{ WorkspaceModelAssignment : workspace_model_id
 
     %% Many-to-Many relationships

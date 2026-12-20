@@ -45,8 +45,8 @@ de.tum.cit.aet.hephaestus.aimodels.catalog.WorkspaceLlmModelRepository.leaveCall
 de.tum.cit.aet.hephaestus.aimodels.config.PersonalAiController
 de.tum.cit.aet.hephaestus.aimodels.config.PersonalModelAssignmentRepository
 de.tum.cit.aet.hephaestus.aimodels.config.WorkspaceModelAssignmentRepository.existsByInstanceModelId(java.lang.Long)
-de.tum.cit.aet.hephaestus.aimodels.config.WorkspaceModelAssignmentRepository.findUnforcedInstanceModels(de.tum.cit.aet.hephaestus.aimodels.config.ModelPurpose)
-de.tum.cit.aet.hephaestus.aimodels.config.WorkspaceModelAssignmentRepository.findUnforcedWorkspaceModels(de.tum.cit.aet.hephaestus.aimodels.config.ModelPurpose)
+de.tum.cit.aet.hephaestus.aimodels.config.WorkspaceModelAssignmentRepository.findUnforcedInstanceModels(de.tum.cit.aet.hephaestus.aimodels.config.ModelPurpose, java.util.Collection)
+de.tum.cit.aet.hephaestus.aimodels.config.WorkspaceModelAssignmentRepository.findUnforcedWorkspaceModels(de.tum.cit.aet.hephaestus.aimodels.config.ModelPurpose, java.util.Collection)
 de.tum.cit.aet.hephaestus.reviews.context.JobEvidenceMaintenanceConfiguration
 de.tum.cit.aet.hephaestus.reviews.context.ReviewAttemptInputRepository.deleteEnded()
 de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnQueueSampler

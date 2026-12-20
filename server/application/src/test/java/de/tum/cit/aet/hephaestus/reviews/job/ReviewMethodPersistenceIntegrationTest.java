@@ -259,7 +259,7 @@ class ReviewMethodPersistenceIntegrationTest extends BaseIntegrationTest {
         price.setEffectiveFrom(Instant.now());
         prices.saveAndFlush(price);
         var binding = new WorkspaceModelAssignment();
-        binding.setWorkspace(workspace);
+        binding.setWorkspaceId(workspace.getId());
         binding.setPurpose(ModelPurpose.PRACTICE_REVIEW);
         binding.setDataHandlingTier(DataHandlingTier.UNDECLARED);
         binding.setInstanceModel(model);

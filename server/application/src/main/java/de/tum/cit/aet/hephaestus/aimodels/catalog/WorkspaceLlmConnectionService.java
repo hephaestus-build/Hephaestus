@@ -8,11 +8,8 @@ import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecretOwner;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
-import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
-import jakarta.persistence.EntityManager;
-import jakarta.persistence.PersistenceContext;
 import java.util.List;
 import java.util.Objects;
 import lombok.RequiredArgsConstructor;
@@ -40,9 +37,6 @@ public class WorkspaceLlmConnectionService implements SystemSecretOwner {
     private final ConfigAuditPort configAudit;
     private final SystemSecrets secrets;
     private final TransactionTemplate transactions;
-
-    @PersistenceContext
-    private @Nullable EntityManager entityManager;
 
     @Transactional(readOnly = true)
     public List<WorkspaceLlmConnection> list(WorkspaceContext workspaceContext) {
@@ -78,7 +72,7 @@ public class WorkspaceLlmConnectionService implements SystemSecretOwner {
             throw new EntityNotFoundException("Workspace", workspaceContext.slug());
 
         WorkspaceLlmConnection connection = new WorkspaceLlmConnection();
-        connection.setWorkspace(Objects.requireNonNull(entityManager).getReference(Workspace.class, workspaceId));
+        connection.setWorkspaceId(workspaceId);
         connection.setSlug(slug);
         connection.setDisplayName(request.displayName());
         connection.setConnectionPlatform(request.connectionPlatform());
