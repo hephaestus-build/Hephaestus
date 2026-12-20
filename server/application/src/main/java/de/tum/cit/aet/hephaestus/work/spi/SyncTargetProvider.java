@@ -42,13 +42,10 @@ public interface SyncTargetProvider
      */
     boolean isScopeActiveForSync(Long scopeId);
 
-    /**
-     * Gets repository nameWithOwner values for a scope's active sync targets — a lightweight
-     * alternative to full Repository entities when only the identifier is needed.
-     */
-    default List<String> getRepositoryNamesForScope(Long scopeId) {
+    /** A relationship sync must wait for metadata to confirm that an unavailable repository is back. */
+    default List<SyncTarget> getAvailableSyncTargetsForScope(Long scopeId) {
         return getSyncTargetsForScope(scopeId).stream()
-                .map(SyncTarget::repositoryNameWithOwner)
+                .filter(target -> !isRepositoryUnavailable(scopeId, target.id()))
                 .toList();
     }
 
