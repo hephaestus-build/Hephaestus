@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1797749202000-1" author="hephaestus">
+        <comment>A Mentor attempt links only a server answer or feedback run of its workspace. A Mentor call with a run names the run that its attempt links, and an open one needs that run's live claim.</comment>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+-- Definer rights: row-level security shows a Mentor attempt only to its bound owner, and the proxy opens a call
+-- before it binds one (as for mentor_call_source). A trigger function cannot be called directly.
+CREATE FUNCTION public.guard_mentor_run_link() RETURNS trigger LANGUAGE plpgsql
+    SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+BEGIN
+ IF TG_TABLE_NAME = 'mentor_attempt' THEN
+  -- An update that keeps the link and the workspace, such as a settlement, needs no check.
+  IF TG_OP = 'UPDATE' AND NEW.run_id IS NOT DISTINCT FROM OLD.run_id
+     AND NEW.workspace_id IS NOT DISTINCT FROM OLD.workspace_id THEN
+   RETURN NULL;
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM public.agent_run r
+                 WHERE r.id = NEW.run_id AND r.holder = 'SERVER' AND r.kind IN ('ANSWER', 'FEEDBACK')
+                   AND r.workspace_id IS NOT DISTINCT FROM NEW.workspace_id) THEN
+   RAISE EXCEPTION 'A Mentor attempt links a server answer or feedback run of its own workspace'
+    USING ERRCODE = '23514';
+  END IF;
+  RETURN NULL;
+ END IF;
+
+ -- Settlement, measurement and erasure keep the run, the epoch, the workspace and the source type.
+ IF TG_OP = 'UPDATE' AND NEW.run_id IS NOT DISTINCT FROM OLD.run_id
+    AND NEW.lease_epoch IS NOT DISTINCT FROM OLD.lease_epoch
+    AND NEW.workspace_id IS NOT DISTINCT FROM OLD.workspace_id
+    AND NEW.source_type IS NOT DISTINCT FROM OLD.source_type THEN
+  RETURN NULL;
+ END IF;
+ IF NOT EXISTS (SELECT 1 FROM public.mentor_attempt a JOIN public.agent_run r ON r.id = a.run_id
+                WHERE a.id = NEW.source_id AND a.run_id = NEW.run_id
+                  AND a.workspace_id IS NOT DISTINCT FROM NEW.workspace_id
+                  AND r.workspace_id IS NOT DISTINCT FROM NEW.workspace_id AND r.holder = 'SERVER'
+                  AND CASE WHEN NEW.source_type = 'PERSONAL_CONVERSATION'
+                           THEN r.kind = 'ANSWER' AND r.workspace_id IS NULL
+                           ELSE r.kind IN ('ANSWER', 'FEEDBACK') AND r.workspace_id IS NOT NULL END) THEN
+  RAISE EXCEPTION 'A Mentor call names the run that its attempt links' USING ERRCODE = '23514';
+ END IF;
+ IF NEW.call_state = 'OPEN' THEN
+  -- The share lock keeps the claim until the transaction of the call ends, as the fence check of a spend does.
+  PERFORM 1 FROM public.agent_run r
+   WHERE r.id = NEW.run_id AND r.state = 'LEASED' AND r.lease_epoch = NEW.lease_epoch
+     AND r.leased_until > clock_timestamp() AND r.deadline > clock_timestamp()
+   FOR SHARE;
+  IF NOT FOUND THEN
+   RAISE EXCEPTION 'An open Mentor call needs its run leased at its epoch, before its deadline'
+    USING ERRCODE = '23514';
+  END IF;
+ END IF;
+ RETURN NULL;
+END $$;
+ALTER FUNCTION public.guard_mentor_run_link() OWNER TO hephaestus_owner;
+REVOKE ALL ON FUNCTION public.guard_mentor_run_link() FROM PUBLIC;
+CREATE TRIGGER mentor_attempt_run_agrees AFTER INSERT OR UPDATE OF run_id, workspace_id ON public.mentor_attempt
+    FOR EACH ROW WHEN (NEW.run_id IS NOT NULL)
+    EXECUTE FUNCTION public.guard_mentor_run_link();
+CREATE TRIGGER llm_usage_mentor_call_run_agrees
+    AFTER INSERT OR UPDATE OF run_id, lease_epoch, workspace_id, source_type ON public.llm_usage_event
+    FOR EACH ROW WHEN (NEW.run_id IS NOT NULL AND NEW.source_type IN ('PERSONAL_CONVERSATION', 'MENTOR_ATTEMPT'))
+    EXECUTE FUNCTION public.guard_mentor_run_link();
+        ]]></sql>
+        <rollback>
+            <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+DROP TRIGGER llm_usage_mentor_call_run_agrees ON public.llm_usage_event;
+DROP TRIGGER mentor_attempt_run_agrees ON public.mentor_attempt;
+DROP FUNCTION public.guard_mentor_run_link();
+            ]]></sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

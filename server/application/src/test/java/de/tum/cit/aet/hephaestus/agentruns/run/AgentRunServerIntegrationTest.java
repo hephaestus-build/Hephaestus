@@ -1,0 +1,412 @@
+package de.tum.cit.aet.hephaestus.agentruns.run;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import de.tum.cit.aet.hephaestus.accounts.authority.spi.AccountGenerations;
+import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.workspaces.authority.AuthorityBoundary;
+import de.tum.cit.aet.hephaestus.workspaces.authority.AuthorityRefusal;
+import de.tum.cit.aet.hephaestus.workspaces.authority.AuthorityRefusedException;
+import de.tum.cit.aet.hephaestus.workspaces.authority.spi.AuthorityGenerations;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.sql.Timestamp;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.OptionalLong;
+import java.util.Set;
+import java.util.UUID;
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
+
+@DisplayName("Agent runs that the server holds Integration")
+class AgentRunServerIntegrationTest extends BaseIntegrationTest {
+
+    @Autowired
+    private AgentRuns contextRuns;
+
+    @Autowired
+    private AgentRunRepository repository;
+
+    @Autowired
+    private AuthorityGenerations generations;
+
+    @Autowired
+    private AccountGenerations accountGenerations;
+
+    @Autowired
+    private AgentRunTiming timing;
+
+    @Autowired
+    private WorkspaceRepository workspaces;
+
+    @Autowired
+    private TransactionTemplate transactions;
+
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    private AnswerHandler handler;
+    private AgentRuns runs;
+    private long workspace;
+
+    @BeforeEach
+    void setUp() {
+        // The sandbox claims below offer the next run of every workspace, so no run of another test may wait.
+        databaseTestUtils.cleanDatabase();
+        workspace = workspaces
+                .save(TestEntities.activeWorkspace("server-runs-" + UUID.randomUUID()))
+                .getId();
+        handler = new AnswerHandler();
+        runs = new AgentRuns(
+                repository, contextRuns.capacity(), new SimpleMeterRegistry(), generations, timing, List.of(handler));
+        runs.readAccountGenerations(accountGenerations);
+    }
+
+    @Test
+    void shouldQueueAWorkspaceRunThatTheServerHoldsWithTheWorkspaceStamp() {
+        Instant deadline = Instant.now().plus(Duration.ofMinutes(10));
+        AgentRunRef run = enqueue(new RunScope.Workspace(workspace), AgentRunKind.FEEDBACK, "feedback:a", deadline);
+
+        assertThat(run.workspaceId()).isEqualTo(workspace);
+        assertThat(column(run.id(), "holder")).isEqualTo("SERVER");
+        assertThat(column(run.id(), "state")).isEqualTo("QUEUED");
+        assertThat(jdbc.queryForObject("SELECT workspace_id FROM agent_run WHERE id = ?", Long.class, run.id()))
+                .isEqualTo(workspace);
+        assertThat(deadline(run.id())).isAfter(Instant.now());
+        AgentRun stored = runs.find(run).orElseThrow();
+        assertThat(stored.getAuthorizationStamp().account()).isNull();
+    }
+
+    @Test
+    void shouldQueueAnAccountAnswerWithoutAWorkspaceAndRefuseAnyOtherAccountKind() {
+        long account = account();
+        long generation = accountGenerations.active(account).orElseThrow();
+
+        AgentRunRef run = enqueue(
+                new RunScope.Account(account, generation),
+                AgentRunKind.ANSWER,
+                "place:" + UUID.randomUUID(),
+                Instant.now().plus(Duration.ofMinutes(10)));
+
+        assertThat(run.workspaceId()).isEqualTo(AgentRunRef.INSTANCE_SCOPE);
+        assertThat(jdbc.queryForObject("SELECT workspace_id FROM agent_run WHERE id = ?", Long.class, run.id()))
+                .isNull();
+        assertThat(column(run.id(), "holder")).isEqualTo("SERVER");
+        assertThat(runs.find(run).orElseThrow().getAuthorizationStamp().account())
+                .isEqualTo(generation);
+        assertThatThrownBy(() -> enqueue(
+                        new RunScope.Account(account, generation),
+                        AgentRunKind.FEEDBACK,
+                        "feedback:" + account,
+                        Instant.now().plus(Duration.ofMinutes(10))))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void shouldLeaseOneServerRunOfASubjectAtATimeAtTheNextEpoch() {
+        Instant deadline = Instant.now().plus(Duration.ofMinutes(10));
+        AgentRunRef first = enqueue(new RunScope.Workspace(workspace), AgentRunKind.ANSWER, "answer:one", deadline);
+        AgentRunRef second = enqueue(new RunScope.Workspace(workspace), AgentRunKind.ANSWER, "answer:one", deadline);
+        int before = epoch(first.id());
+
+        AgentRunLease lease = claimServer(first).orElseThrow();
+
+        assertThat(lease.runId()).isEqualTo(first.id());
+        assertThat(lease.kind()).isEqualTo(AgentRunKind.ANSWER);
+        assertThat(lease.epoch()).isEqualTo(before + 1);
+        assertThat(epoch(first.id())).isEqualTo(before + 1);
+        assertThat(claimServer(second)).as("its subject is leased").isEmpty();
+        assertThat(column(second.id(), "state")).isEqualTo("QUEUED");
+        transactions.executeWithoutResult(status -> runs.requireCurrent(lease.fence()));
+
+        handler.locked = true;
+        transactions.executeWithoutResult(status -> assertThat(runs.end(lease.fence(), AgentRunStopReason.COMPLETED))
+                .isEqualTo(AgentRuns.EndOutcome.ENDED));
+        assertThat(claimServer(second)).as("the subject is free again").isPresent();
+        assertThat(claimServer(second)).as("a leased run is not claimed twice").isEmpty();
+    }
+
+    @Test
+    void shouldNotClaimAServerRunWhoseWorkspaceOrAccountAuthorityEnded() {
+        Instant deadline = Instant.now().plus(Duration.ofMinutes(10));
+        AgentRunRef narrowed =
+                enqueue(new RunScope.Workspace(workspace), AgentRunKind.ANSWER, "answer:narrowed", deadline);
+        long suspended = workspaces
+                .save(TestEntities.activeWorkspace("server-runs-" + UUID.randomUUID()))
+                .getId();
+        AgentRunRef ofSuspended =
+                enqueue(new RunScope.Workspace(suspended), AgentRunKind.FEEDBACK, "feedback:suspended", deadline);
+        long account = account();
+        handler.account = OptionalLong.of(account);
+        AgentRunRef ofAccount = enqueue(
+                new RunScope.Account(account, accountGenerations.active(account).orElseThrow()),
+                AgentRunKind.ANSWER,
+                "place:" + UUID.randomUUID(),
+                deadline);
+
+        jdbc.update("UPDATE workspace SET authority_generation = authority_generation + 1 WHERE id = ?", workspace);
+        jdbc.update("UPDATE workspace SET status = 'SUSPENDED' WHERE id = ?", suspended);
+        jdbc.update("UPDATE account SET authority_generation = authority_generation + 1 WHERE id = ?", account);
+
+        assertThat(claimServer(narrowed)).as("the workspace generation rose").isEmpty();
+        assertThat(claimServer(ofSuspended)).as("the workspace left active").isEmpty();
+        assertThat(claimServer(ofAccount)).as("the account generation rose").isEmpty();
+        for (AgentRunRef run : List.of(narrowed, ofSuspended, ofAccount)) {
+            assertThat(column(run.id(), "state")).as("left to its owner").isEqualTo("QUEUED");
+            assertThat(epoch(run.id())).isZero();
+        }
+
+        AgentRunRef current =
+                enqueue(new RunScope.Workspace(workspace), AgentRunKind.ANSWER, "answer:current", deadline);
+        assertThat(claimServer(current)).as("a run stamped after the narrowing").isPresent();
+    }
+
+    @Test
+    void shouldNeverOfferAServerRunToASandbox() {
+        Instant deadline = Instant.now().plus(Duration.ofMinutes(10));
+        AgentRunRef answer = enqueue(new RunScope.Workspace(workspace), AgentRunKind.ANSWER, "answer:hidden", deadline);
+        AgentRunRef feedback =
+                enqueue(new RunScope.Workspace(workspace), AgentRunKind.FEEDBACK, "feedback:hidden", deadline);
+        Set<AgentRunKind> serverKinds = Set.of(AgentRunKind.ANSWER, AgentRunKind.FEEDBACK);
+
+        transactions.executeWithoutResult(status -> {
+            assertThat(runs.claim(serverKinds, List.of())).isEmpty();
+            assertThat(runs.claimSubject(workspace, "answer:hidden", serverKinds))
+                    .isEmpty();
+            assertThat(runs.claimCapped(AgentRunKind.ANSWER, 10)).isEmpty();
+        });
+        assertThat(runs.due(serverKinds, 0, 100))
+                .extracting(due -> due.run().id())
+                .doesNotContain(answer.id(), feedback.id());
+        assertThat(column(answer.id(), "state")).isEqualTo("QUEUED");
+        assertThat(claimServer(answer)).as("only the owner claims it").isPresent();
+    }
+
+    @Test
+    void shouldNeverLeaseOrRenewAServerRunPastItsDeadline() {
+        // The lease of a claim lasts minutes; this deadline comes first.
+        AgentRunRef run = enqueue(
+                new RunScope.Workspace(workspace),
+                AgentRunKind.ANSWER,
+                "answer:short",
+                Instant.now().plus(Duration.ofSeconds(30)));
+        Instant deadline = deadline(run.id());
+
+        AgentRunLease lease = claimServer(run).orElseThrow();
+        assertThat(lease.leasedUntil()).isEqualTo(deadline);
+
+        Optional<Instant> renewed = Objects.requireNonNull(transactions.execute(status -> runs.renew(lease.fence())));
+        assertThat(renewed).contains(deadline);
+        assertThat(leasedUntil(run.id())).isEqualTo(deadline);
+    }
+
+    @Test
+    void shouldRefuseToEndCancelOrLimitAServerRunWithoutItsOwnerLock() {
+        AgentRunRef run = enqueue(
+                new RunScope.Workspace(workspace),
+                AgentRunKind.ANSWER,
+                "answer:locked",
+                Instant.now().plus(Duration.ofMinutes(10)));
+        AgentRunLease lease = claimServer(run).orElseThrow();
+        handler.locked = false;
+
+        assertThatThrownBy(() -> transactions.executeWithoutResult(
+                        status -> runs.end(lease.fence(), AgentRunStopReason.COMPLETED)))
+                .isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> transactions.executeWithoutResult(status -> runs.cancel(run)))
+                .isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> transactions.executeWithoutResult(
+                        status -> runs.endBy(run, Instant.now().plus(Duration.ofMinutes(1)))))
+                .isInstanceOf(IllegalStateException.class);
+        assertThat(column(run.id(), "state")).isEqualTo("LEASED");
+
+        handler.locked = true;
+        Boolean deadlineMoved =
+                transactions.execute(status -> runs.endBy(run, Instant.now().plus(Duration.ofMinutes(1))));
+        assertThat(deadlineMoved).isTrue();
+        Boolean cancelled = transactions.execute(status -> runs.cancel(run));
+        assertThat(cancelled).isTrue();
+        assertThat(column(run.id(), "state")).isEqualTo("ENDED");
+        assertThat(column(run.id(), "stop_reason")).isEqualTo("CANCELLED");
+    }
+
+    @Test
+    void shouldLeaveServerRunsToTheirOwnerWhenRunsAreCancelledOrDeletedByIdOrWorkspace() {
+        AgentRunRef server = enqueue(
+                new RunScope.Workspace(workspace),
+                AgentRunKind.FEEDBACK,
+                "feedback:kept",
+                Instant.now().plus(Duration.ofMinutes(10)));
+        AgentRunRef sandbox = Objects.requireNonNull(transactions.execute(
+                status -> runs.enqueue(workspace, AgentRunKind.REVIEW, AgentRunBand.BATCH, "review:gone", null)));
+
+        Integer cancelled = transactions.execute(status -> runs.cancelAll(List.of(server.id(), sandbox.id())));
+        assertThat(cancelled).isEqualTo(1);
+        assertThat(column(server.id(), "state")).isEqualTo("QUEUED");
+        assertThat(column(sandbox.id(), "state")).isEqualTo("ENDED");
+
+        transactions.executeWithoutResult(status -> runs.deleteWorkspace(workspace));
+        assertThat(column(server.id(), "state")).isEqualTo("QUEUED");
+        assertThat(column(sandbox.id(), "state")).isNull();
+    }
+
+    @Test
+    void shouldTakeTheOwnerLockBeforeTheReaperTakesBackAServerRunAndKeepItsDeadline() {
+        AgentRunRef run = enqueue(
+                new RunScope.Workspace(workspace),
+                AgentRunKind.ANSWER,
+                "answer:lost",
+                Instant.now().plus(Duration.ofHours(1)));
+        Instant deadline = deadline(run.id());
+        assertThat(claimServer(run)).isPresent();
+        jdbc.update("UPDATE agent_run SET leased_until = now() - interval '1 second' WHERE id = ?", run.id());
+        handler.events.clear();
+
+        new AgentRunReaper(repository, transactions, List.of(handler), new SimpleMeterRegistry(), timing).reap();
+
+        assertThat(handler.events).containsExactly("lock:LEASED", "lost:LEASED");
+        assertThat(column(run.id(), "state")).isEqualTo("QUEUED");
+        assertThat(deadline(run.id())).as("a requeue keeps the deadline").isEqualTo(deadline);
+    }
+
+    @Test
+    void shouldKeepTheAuthorityBypassForAReportDraftOnly() {
+        AgentRunRef draft = Objects.requireNonNull(transactions.execute(
+                status -> runs.enqueueReportDraft("draft:" + UUID.randomUUID() + ":1", Duration.ofMinutes(10))));
+
+        authority().check(new AgentRunFence(draft.id(), AgentRunRef.INSTANCE_SCOPE, 1), AuthorityBoundary.SEND);
+    }
+
+    @Test
+    void shouldEndAnAccountAnswerWhenTheAccountGenerationChanges() {
+        long account = account();
+        handler.account = OptionalLong.of(account);
+        AgentRunRef run = enqueue(
+                new RunScope.Account(account, accountGenerations.active(account).orElseThrow()),
+                AgentRunKind.ANSWER,
+                "place:" + UUID.randomUUID(),
+                Instant.now().plus(Duration.ofMinutes(10)));
+        AgentRunFence fence = claimServer(run).orElseThrow().fence();
+        AgentRunAuthority authority = authority();
+
+        authority.check(fence, AuthorityBoundary.MODEL_DISPATCH);
+        authority.require(fence, AuthorityBoundary.MODEL_DISPATCH);
+
+        jdbc.update("UPDATE account SET authority_generation = authority_generation + 1 WHERE id = ?", account);
+        assertThatThrownBy(() -> authority.check(fence, AuthorityBoundary.MODEL_DISPATCH))
+                .isInstanceOfSatisfying(
+                        AuthorityRefusedException.class,
+                        refused -> assertThat(refused.refusal().reason())
+                                .isEqualTo(AuthorityRefusal.Reason.ACCOUNT_AUTHORITY_NARROWED));
+        assertThat(column(run.id(), "state")).as("a check does not end the run").isEqualTo("LEASED");
+
+        handler.locked = false;
+        handler.events.clear();
+        assertThatThrownBy(() -> authority.require(fence, AuthorityBoundary.MODEL_DISPATCH))
+                .isInstanceOf(AuthorityRefusedException.class);
+        assertThat(handler.events).containsExactly("lock:LEASED", "ended:AUTHORITY_CHANGED");
+        assertThat(column(run.id(), "state")).isEqualTo("ENDED");
+        assertThat(column(run.id(), "stop_reason")).isEqualTo("AUTHORITY_CHANGED");
+    }
+
+    private AgentRunAuthority authority() {
+        return new AgentRunAuthority(
+                runs, generations, accountGenerations, transactions, new SimpleMeterRegistry(), List.of(handler));
+    }
+
+    private AgentRunRef enqueue(RunScope scope, AgentRunKind kind, String subject, Instant deadline) {
+        return Objects.requireNonNull(transactions.execute(
+                status -> runs.enqueueServer(scope, kind, AgentRunBand.INTERACTIVE, subject, deadline)));
+    }
+
+    private Optional<AgentRunLease> claimServer(AgentRunRef run) {
+        return Objects.requireNonNull(transactions.execute(status -> runs.claimServer(run)));
+    }
+
+    private long account() {
+        return Objects.requireNonNull(jdbc.queryForObject(
+                "INSERT INTO account (display_name) VALUES (?) RETURNING id", Long.class, "Server run person"));
+    }
+
+    private @Nullable String column(UUID runId, String column) {
+        return jdbc
+                .query("SELECT " + column + " FROM agent_run WHERE id = ?", (rs, row) -> rs.getString(1), runId)
+                .stream()
+                .filter(Objects::nonNull)
+                .findFirst()
+                .orElse(null);
+    }
+
+    private int epoch(UUID runId) {
+        return Objects.requireNonNull(
+                jdbc.queryForObject("SELECT lease_epoch FROM agent_run WHERE id = ?", Integer.class, runId));
+    }
+
+    private Instant deadline(UUID runId) {
+        return Objects.requireNonNull(
+                        jdbc.queryForObject("SELECT deadline FROM agent_run WHERE id = ?", Timestamp.class, runId))
+                .toInstant();
+    }
+
+    private Instant leasedUntil(UUID runId) {
+        return Objects.requireNonNull(
+                        jdbc.queryForObject("SELECT leased_until FROM agent_run WHERE id = ?", Timestamp.class, runId))
+                .toInstant();
+    }
+
+    /** The owner of answer runs: it records its lock and the reaper's calls, and says whether its lock is held. */
+    private final class AnswerHandler implements AgentRunHandler {
+        private final List<String> events = new ArrayList<>();
+        private boolean locked = true;
+        private OptionalLong account = OptionalLong.empty();
+
+        @Override
+        public AgentRunKind kind() {
+            return AgentRunKind.ANSWER;
+        }
+
+        @Override
+        public int retries() {
+            return 3;
+        }
+
+        @Override
+        public void lock(AgentRunRef run) {
+            events.add("lock:" + column(run.id(), "state"));
+            locked = true;
+        }
+
+        @Override
+        public OptionalLong account(AgentRunRef run) {
+            return account;
+        }
+
+        @Override
+        public void requireLocked(AgentRunRef run) {
+            if (!locked) throw new IllegalStateException("The test owner does not hold the lock of " + run.id());
+        }
+
+        @Override
+        public LossOutcome lost(AgentRunFence fence) {
+            events.add("lost:" + column(fence.runId(), "state"));
+            return new Requeue();
+        }
+
+        @Override
+        public void ended(AgentRunRef run, int lastEpoch, AgentRunStopReason reason) {
+            events.add("ended:" + reason);
+        }
+    }
+}

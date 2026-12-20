@@ -193,6 +193,10 @@ public interface AccountRepository extends JpaRepository<Account, Long>, AuditAc
             """, nativeQuery = true)
     int startErasureOnce(@Param("id") long id);
 
+    /** The authorization generation of an active account, without a lock. */
+    @Query(value = "SELECT authority_generation FROM account WHERE id = :id AND status = 'ACTIVE'", nativeQuery = true)
+    Optional<Long> findActiveAuthorityGeneration(@Param("id") long id);
+
     /** Whether the account is active, without a lock: it tells a skipped row from a missing one. */
     @Query(value = "SELECT EXISTS (SELECT 1 FROM account WHERE id = :id AND status = 'ACTIVE')", nativeQuery = true)
     boolean isActive(@Param("id") long id);

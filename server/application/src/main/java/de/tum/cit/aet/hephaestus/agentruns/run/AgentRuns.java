@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.agentruns.run;
 
 import de.tum.cit.aet.hephaestus.accounts.authority.AuthorizationStamp;
+import de.tum.cit.aet.hephaestus.accounts.authority.spi.AccountGenerations;
 import de.tum.cit.aet.hephaestus.agentruns.AgentCapacityProperties;
 import de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics;
 import de.tum.cit.aet.hephaestus.platform.evaluation.EvaluationObservations;
@@ -21,6 +22,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.OptionalLong;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
@@ -29,6 +31,7 @@ import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -72,28 +75,43 @@ public class AgentRuns {
     private final MeterRegistry meters;
     private final AuthorityGenerations generations;
     private final AgentRunTiming timing;
+    private final List<AgentRunHandler> handlers;
 
     private @Nullable EvaluationObservations evaluation;
+
+    private @Nullable AccountGenerations accounts;
 
     @Autowired(required = false)
     void observeEvaluation(EvaluationObservations observer) {
         evaluation = observer;
     }
 
+    /** Only the server role has accounts. Without them, no run that carries an account stamp is claimed. */
+    @Autowired(required = false)
+    void readAccountGenerations(AccountGenerations generations) {
+        accounts = generations;
+    }
+
     @PersistenceContext
     private @Nullable EntityManager entityManager;
 
+    /**
+     * @param handlers resolved on first use, because each handler writes its runs through this bean; a write of a
+     *     server run asks its handler whether the owner lock is held
+     */
     AgentRuns(
             AgentRunRepository runs,
             AgentCapacityProperties capacity,
             MeterRegistry meters,
             AuthorityGenerations generations,
-            AgentRunTiming timing) {
+            AgentRunTiming timing,
+            @Lazy List<AgentRunHandler> handlers) {
         this.runs = runs;
         this.capacity = capacity;
         this.meters = meters;
         this.generations = generations;
         this.timing = timing;
+        this.handlers = handlers;
         // Registered at start, so a percentile over a band that has had no claim yet reads a series.
         for (AgentRunKind kind : AgentRunKind.values())
             for (AgentRunBand band : AgentRunBand.values()) claimWait(kind, tag(band));
@@ -156,6 +174,90 @@ public class AgentRuns {
                 Duration.ZERO,
                 null,
                 null);
+    }
+
+    /**
+     * Queues a run that the server holds: an answer or feedback. Its owner took its owner lock first, and calls {@link
+     * #claimServer} for it when the run is next in the owner's order. Its deadline bounds the whole work, across every
+     * claim and requeue. No sandbox is offered it, so no claimer is woken.
+     *
+     * <p>A workspace run carries the workspace's generation as the caller's transaction reads it now. An account run has
+     * no workspace, and carries the account generation that the owner's admission read.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public AgentRunRef enqueueServer(
+            RunScope scope, AgentRunKind kind, AgentRunBand band, String concurrencyKey, Instant deadline) {
+        var run = switch (scope) {
+            case RunScope.Workspace(long workspaceId) ->
+                new AgentRun(
+                        UUID.randomUUID(),
+                        workspaceId,
+                        kind,
+                        band,
+                        concurrencyKey,
+                        generations.stamp(workspaceId),
+                        runs.databaseClock(),
+                        deadline);
+            case RunScope.Account account -> {
+                if (kind != AgentRunKind.ANSWER)
+                    throw new IllegalArgumentException("Only an answer runs for an account, not " + kind);
+                yield new AgentRun(
+                        UUID.randomUUID(),
+                        AgentRunRef.INSTANCE_SCOPE,
+                        kind,
+                        band,
+                        concurrencyKey,
+                        new AuthorizationStamp(null, account.accountGeneration()),
+                        runs.databaseClock(),
+                        deadline);
+            }
+        };
+        runs.save(run);
+        return run.ref();
+    }
+
+    /**
+     * Leases exactly this server run, or none: it must be queued, due, not deferred, before its deadline, outside a
+     * database migration, and no other run of its subject may be leased. The claim takes the next epoch. The lease
+     * never passes the run's deadline.
+     *
+     * <p>The owner orders the runs of a subject: it holds the owner lock and claims only the head. A claim of a second
+     * run while another of the subject leases in a concurrent transaction fails on the unique index of the leased
+     * subject, and rolls the caller back.
+     *
+     * <p>No run is leased while its stamp names authority that ended: a workspace that left active or narrowed, or an
+     * account that left active or lost a link. The run stays queued for its owner. The check reads the stamp and the
+     * generations without a lock, before the claim locks the run, so it takes no lock out of the owner-then-run order.
+     * A narrowing that commits after the check meets the run at its next boundary ({@link AgentRunAuthority}).
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Optional<AgentRunLease> claimServer(AgentRunRef run) {
+        if (runs.findServerStamp(run.id(), run.workspaceId())
+                .filter(stamped -> authorityHolds(run, stamped))
+                .isEmpty()) return Optional.empty();
+        return runs.claimServer(
+                        run.id(),
+                        run.workspaceId(),
+                        capacity.leaseTtl().toSeconds(),
+                        capacity.turnLeaseTtl().toSeconds())
+                .map(this::leased);
+    }
+
+    /** Whether the generation that the stamp names is still the current one, as {@link AgentRunAuthority} rechecks it. */
+    private boolean authorityHolds(AgentRunRef run, AgentRunRepository.ServerStamp stamped) {
+        AuthorizationStamp stamp = stamped.getStamp();
+        Long requested = stamp.account();
+        OptionalLong current;
+        if (requested == null) {
+            requested = stamp.workspace();
+            current = generations.workspace(run.workspaceId());
+        } else {
+            OptionalLong account = handler(stamped.getKind()).account(run);
+            current = account.isPresent() && accounts != null
+                    ? accounts.active(account.getAsLong())
+                    : OptionalLong.empty();
+        }
+        return current.isPresent() && requested != null && current.getAsLong() == requested;
     }
 
     /**
@@ -610,6 +712,7 @@ public class AgentRuns {
     public EndOutcome end(AgentRunFence fence, AgentRunStopReason reason) {
         if (reason == AgentRunStopReason.ATTEMPTS_EXHAUSTED || reason == AgentRunStopReason.NOT_STARTED)
             throw new IllegalArgumentException("Only the run reaper ends work with this reason");
+        requireOwnerLock(fence.run());
         if (runs.end(fence.runId(), fence.workspaceId(), fence.epoch(), reason.name()) == 1) {
             settled(runs.settleOpenCalls(fence.runId(), fence.workspaceId(), fence.epoch()));
             observeRun(fence, EvaluationObservations.RunState.ENDED, reason);
@@ -639,6 +742,7 @@ public class AgentRuns {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean endBy(AgentRunRef run, Instant by) {
+        requireOwnerLock(run);
         return runs.endBy(run.id(), run.workspaceId(), by) == 1;
     }
 
@@ -672,10 +776,7 @@ public class AgentRuns {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean cancel(AgentRunRef run) {
-        return cancelInTransaction(run);
-    }
-
-    private boolean cancelInTransaction(AgentRunRef run) {
+        requireOwnerLock(run);
         if (runs.cancel(run.id(), run.workspaceId()) != 1) return false;
         settled(runs.settleOpenCallsOfRun(run.id(), run.workspaceId()));
         if (evaluation != null)
@@ -689,8 +790,26 @@ public class AgentRuns {
     }
 
     /**
-     * Ends these runs for someone other than their holders, as a fleet-wide capacity verdict does, and settles the model
-     * calls they left open; how many ended.
+     * The owner lock of a server run comes before its run lock, so a write for someone other than its holder requires
+     * it. A sandbox run's writers order their locks themselves.
+     */
+    private void requireOwnerLock(AgentRunRef run) {
+        runs.findServerKind(run.id(), run.workspaceId())
+                .map(AgentRunKind::valueOf)
+                .ifPresent(kind -> handler(kind).requireLocked(run));
+    }
+
+    private AgentRunHandler handler(AgentRunKind kind) {
+        return handlers.stream()
+                .filter(handler -> handler.kind() == kind)
+                .findFirst()
+                .orElseThrow(() -> new IllegalStateException("No handler for server runs of kind " + kind));
+    }
+
+    /**
+     * Ends these sandbox runs for someone other than their holders, as a fleet-wide capacity verdict does, and settles
+     * the model calls they left open; how many ended. A server run among them stays: only its owner ends it, under its
+     * owner lock.
      */
     @WorkspaceAgnostic("A fleet-wide verdict ends the runs it selected in every workspace")
     @Transactional(propagation = Propagation.MANDATORY)
@@ -786,7 +905,10 @@ public class AgentRuns {
         return runs.deleteAllInWorkspace(workspaceId, runIds);
     }
 
-    /** Deletes the workspace's runs, after the domain rows that point to them. */
+    /**
+     * Deletes the workspace's sandbox runs, after the domain rows that point to them. Each owner of server runs deletes
+     * its own under its owner lock, before this; a server run left here refuses the workspace's deletion.
+     */
     @Transactional
     public int deleteWorkspace(long workspaceId) {
         return runs.deleteAllByWorkspaceId(workspaceId);

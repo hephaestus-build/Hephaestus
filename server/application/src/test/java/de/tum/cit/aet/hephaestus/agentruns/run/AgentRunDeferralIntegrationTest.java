@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.workspaces.authority.spi.AuthorityGenerations;
 import io.micrometer.core.instrument.Timer;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.sql.Timestamp;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -56,7 +57,7 @@ class AgentRunDeferralIntegrationTest extends BaseIntegrationTest {
     @BeforeEach
     void setUp() {
         databaseTestUtils.cleanDatabase();
-        runs = new AgentRuns(repository, bean.capacity(), meters, generations, timing);
+        runs = new AgentRuns(repository, bean.capacity(), meters, generations, timing, List.of());
         workspace = workspaces
                 .save(TestEntities.activeWorkspace("deferral-" + UUID.randomUUID()))
                 .getId();

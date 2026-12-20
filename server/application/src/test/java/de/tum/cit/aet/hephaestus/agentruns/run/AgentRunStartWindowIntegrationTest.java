@@ -13,6 +13,8 @@ import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -42,6 +44,13 @@ class AgentRunStartWindowIntegrationTest extends AbstractWorkspaceIntegrationTes
         DEFERRED,
         BEHIND_PREDECESSOR,
         PAST_START_WINDOW,
+        PAST_DEADLINE
+    }
+
+    /** A server run never carries a start window: only its deadline and a deferral hold it back. */
+    private enum ServerQueueState {
+        DUE,
+        DEFERRED,
         PAST_DEADLINE
     }
 
@@ -132,6 +141,45 @@ class AgentRunStartWindowIntegrationTest extends AbstractWorkspaceIntegrationTes
                 assertStartPaths(turn, AgentRunKind.TURN, false, List.of());
             }
             assertEndsWithoutStarting(turn);
+        }
+    }
+
+    /** A server run has its own start limits; the claim and the reaper's overdue read must agree on them too. */
+    @ParameterizedTest
+    @EnumSource(ServerQueueState.class)
+    void shouldAgreeOnWhichQueuedServerRunsCanStart(ServerQueueState queueState) {
+        AgentRunRef run = Objects.requireNonNull(transactions.execute(status -> runs.enqueueServer(
+                new RunScope.Workspace(workspace),
+                AgentRunKind.FEEDBACK,
+                AgentRunBand.INTERACTIVE,
+                "feedback:start-window",
+                Instant.now().plus(Duration.ofMinutes(10)))));
+        switch (queueState) {
+            case DEFERRED ->
+                jdbc.update(
+                        "UPDATE agent_run SET deferred_until = clock_timestamp() + interval '1 hour' WHERE id = ?",
+                        run.id());
+            case PAST_DEADLINE ->
+                jdbc.update(
+                        "UPDATE agent_run SET deadline = clock_timestamp() - interval '1 minute' WHERE id = ?",
+                        run.id());
+            case DUE -> {}
+        }
+
+        assertThat(probeLease(() -> runs.claimServer(run), run))
+                .as("server claim")
+                .isEqualTo(queueState == ServerQueueState.DUE);
+        var queued = runRows.findByRef(run.id(), workspace).orElseThrow();
+        assertThat(queued.getState()).isEqualTo(AgentRunState.QUEUED);
+        assertThat(queued.getLeaseEpoch()).isZero();
+        var overdue = runRows.findOverdueQueued(AgentRunKind.FEEDBACK.name(), List.of(), timing.read());
+        if (queueState == ServerQueueState.PAST_DEADLINE) {
+            assertThat(overdue).hasValueSatisfying(row -> {
+                assertThat(row.getId()).isEqualTo(run.id());
+                assertThat(row.getPastDeadline()).isTrue();
+            });
+        } else {
+            assertThat(overdue).isEmpty();
         }
     }
 

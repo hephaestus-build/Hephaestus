@@ -11,6 +11,7 @@
         displayName = "Agent Runs",
         allowedDependencies = {
             "accounts::authority",
+            "accounts::authority-spi",
             "accounts::person-data",
             "platform::errors",
             "platform::evaluation",
