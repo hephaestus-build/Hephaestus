@@ -2,7 +2,9 @@ package de.tum.cit.aet.hephaestus.operations.practices.research;
 
 import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredResearch;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.workspaces.spi.RecoveredResearchPeriods;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -14,13 +16,18 @@ import org.springframework.transaction.annotation.Transactional;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 class ResearchRecoveryAdapter implements RestoredResearch {
+    private final RecoveredResearchPeriods periods;
     private final ResearchDisclosureRepository disclosures;
     private final ResearchDisclosureSubjectRepository subjects;
 
     @Override
     @Transactional
-    public boolean holdsDisclosure(UUID datasetId) {
-        return disclosures.findByIdForUpdate(datasetId).isPresent();
+    public boolean restoreRelease(UUID datasetId, long workspaceId, Instant releasedAt) {
+        if (disclosures.findByIdForUpdate(datasetId).isPresent()) return true;
+        // The application records the release time before the database checks the last day. Allow for UTC midnight.
+        periods.reserveThrough(
+                workspaceId, releasedAt.atOffset(ZoneOffset.UTC).toLocalDate().plusDays(1));
+        return false;
     }
 
     @Override

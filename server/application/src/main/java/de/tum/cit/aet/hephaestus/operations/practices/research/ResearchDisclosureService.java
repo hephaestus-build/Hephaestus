@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.operations.core.release.RunningRelease;
 import de.tum.cit.aet.hephaestus.practices.BundledStandards;
+import de.tum.cit.aet.hephaestus.workspaces.spi.RecoveredResearchPeriods;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
@@ -37,6 +38,7 @@ public class ResearchDisclosureService {
     /** The bundled catalogue's location in the public source tree, resolvable at the exporting release. */
     static final String CATALOG_RESOURCE = "server/application/src/main/resources/practices/default-catalog.json";
 
+    private final RecoveredResearchPeriods periods;
     private final ResearchDatasetSource source;
     private final ResearchDisclosureRecorder recorder;
     private final BundledStandards bundled;
@@ -47,6 +49,7 @@ public class ResearchDisclosureService {
     private final SecureRandom random = new SecureRandom();
 
     public ResearchDisclosureService(
+            RecoveredResearchPeriods periods,
             ResearchDatasetSource source,
             ResearchDisclosureRecorder recorder,
             BundledStandards bundled,
@@ -54,6 +57,7 @@ public class ResearchDisclosureService {
             ResearchProperties research,
             JsonMapper mapper,
             Clock clock) {
+        this.periods = periods;
         this.source = source;
         this.recorder = recorder;
         this.bundled = bundled;
@@ -91,6 +95,11 @@ public class ResearchDisclosureService {
         Instant now = clock.instant();
         requireWindow(firstDay, lastDay);
         requireFutureUse(useUntil, now);
+        if (periods.blocksExport(workspaceId)) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Exports stopped because a restore lost a research release record for this workspace.");
+        }
         Instant from = firstDay.atStartOfDay(ZoneOffset.UTC).toInstant();
         Instant to = lastDay.plusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant();
 

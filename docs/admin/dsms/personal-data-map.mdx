@@ -255,6 +255,8 @@ Recording that the whole copy was deleted or anonymized deletes the subject rows
 
 The disclosure header keeps the releasing administrator's account until that account is erased.
 An open disclosure blocks workspace purge.
+If a restore lacks a disclosure, the workspace keeps the reserved UTC days.
+These dates name no participant, account or dataset.
 Before any further analysis, the research team checks the removal list. Hephaestus cannot revoke a downloaded copy.
 
 A research decision must cover the retained scope and name the current research organization (`consent_decision.research_organization`).
@@ -286,11 +288,9 @@ The operator must close that gap:
    After a Slack message-use opt-out, remove the affected messages the same way.
    For a released research dataset, the removal list names the dataset and the participant keys to remove.
    It also names a key whose grant was withdrawn and later given again.
-   Remove the participant's own rows.
-   Also remove every review whose subject list contains the key.
-   Include each such review's shared facts, such as usage and assignment counts.
-   A participant can be named on a review with no row of their own in the file.
-   If the copy cannot be cleaned selectively, delete it and record the closure. A new release can replace it.
+   Follow [Record a removal](../research-program.mdx#record-a-removal) for each copy.
+   If you cannot remove the participant's data, delete the copy and record the closure.
+   You cannot export the same days again.
 3. Finish the removal without undue delay. This is a manual step of the research team.
    Record the removal, or record that the whole copy was deleted or anonymized. Hephaestus cannot check the research team's storage. The record is the operator's statement.
 

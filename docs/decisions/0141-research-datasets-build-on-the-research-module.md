@@ -105,6 +105,11 @@ Option 7.
 10. **1.x adds** isolated evaluation, shadow evaluation and instance quality signals. They are additions to this module. The steward and period locks are 1.0, in ADR 0149.
 11. **A dataset reveals only its safe fields.**
     - A release follows the disclosure rule of ADR 0125 (proposed in #4863). The definer function enforces it before the first byte.
+    - Figures for a whole review require every developer's consent and must meet ADR 0125 decision 14.
+      Schema 3 omits those figures. A participant's sequence can include review dates, status and practice outcomes.
+      Schema 3 gives all reviews the same limitation, `REVIEW_FIGURES_AND_SUBJECTS_EXCLUDED`.
+      The label depends on no developer's choice.
+      A withdrawal therefore requires no removal for this label.
     - The release schema is a closed set of safe fields.
     - Free text that cannot be redacted is dropped. Guidance text is dropped too when it quotes a private message or names a bystander.
     - A row that quotes a private message or names a bystander is dropped.
@@ -154,7 +159,9 @@ Not enforced. The implementing issues add the checks below, and review of each i
 **Status of this amendment:** Accepted (Felix, 12-05 call). It changes decisions 1, 8 and 10. The other decisions stay.
 
 - **Decision 8: no steward approval by default.** An authorized admin builds, previews and releases a dataset over its eligible scope. A dataset never adds team content that the admin cannot read ([ADR 0167](0167-a-project-has-one-reviews-workflow.md#amendment-of-2026-12-07-only-current-team-members-read-team-reviews), amendment of 2026-12-07). The same person can be admin and researcher.
-  - The admin can run an export again. Each run builds a new dataset under the checks of decisions 2, 3, 5 and 11.
+  - The admin can run another export for UTC days that no earlier export of the workspace covered.
+    Closing a dataset does not make its days available again.
+    Each run builds a new dataset under the checks of decisions 2, 3, 5 and 11.
   - Filters and a preview narrow the scope before the build. The admin chooses the de-identification that the study needs, such as pseudonyms.
   - The receipt records the provenance: the scope, the filters, the content hash, the recipient and the time (decision 7). Withdrawal handling stays (decision 5).
   - Independent approval applies only where the study or the institution requires it. One person who clicks twice is not independent approval.

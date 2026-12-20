@@ -12,7 +12,7 @@ import {
 
 const header = {
 	schema: "hephaestus.research-dataset",
-	schemaVersion: 2,
+	schemaVersion: 3,
 	datasetId: "6f1c2b8e-4d3a-4f6b-9a1e-2c7d8e9f0a1b",
 	classification: "PSEUDONYMOUS_PERSONAL_DATA",
 	purpose: "RESEARCH_PARTICIPATION",
@@ -31,7 +31,7 @@ describe("readReleaseReceipt", () => {
 		const receipt = await readReleaseReceipt(file(header));
 		expect(receipt).toStrictEqual({
 			schema: "hephaestus.research-dataset",
-			schemaVersion: 2,
+			schemaVersion: 3,
 			datasetId: header.datasetId,
 			classification: "PSEUDONYMOUS_PERSONAL_DATA",
 			window: header.window,

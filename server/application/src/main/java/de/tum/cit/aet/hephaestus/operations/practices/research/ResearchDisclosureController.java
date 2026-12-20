@@ -110,6 +110,12 @@ public class ResearchDisclosureController {
                             mediaType = MediaType.APPLICATION_JSON_VALUE,
                             schema = @Schema(type = "string", format = "binary")))
     @ApiResponse(
+            responseCode = "409",
+            description =
+                    "research-window-overlap: an earlier export of this workspace includes at least one requested UTC day."
+                            + " Or consent changed or a restore lost a release record. Nothing was exported.",
+            content = @Content(schema = @Schema(hidden = true)))
+    @ApiResponse(
             responseCode = "422",
             description = "research-too-few-participants: the dataset would have fewer participants than"
                     + " hephaestus.research.min-people. Or the window holds too many records. Nothing was recorded.",

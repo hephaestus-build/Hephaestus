@@ -13,15 +13,8 @@ import de.tum.cit.aet.hephaestus.operations.practices.research.ResearchSnapshot.
 import de.tum.cit.aet.hephaestus.operations.practices.research.ResearchSnapshot.ResultRow;
 import de.tum.cit.aet.hephaestus.operations.practices.research.ResearchSnapshot.ReviewPracticeRow;
 import de.tum.cit.aet.hephaestus.operations.practices.research.ResearchSnapshot.ReviewRow;
-import de.tum.cit.aet.hephaestus.operations.practices.research.ResearchSnapshot.ReviewSubjectRow;
-import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewRuntimeQuery;
-import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewUsageSnapshot;
 import java.time.Instant;
-import java.util.Arrays;
 import java.util.Map;
-import java.util.Set;
-import java.util.UUID;
-import java.util.stream.Collectors;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Isolation;
@@ -46,19 +39,14 @@ class ResearchDatasetSource {
 
     private final ResearchDatasetRepository rows;
     private final ResearchParticipationQuery consent;
-    private final ReviewRuntimeQuery runtime;
 
-    ResearchDatasetSource(
-            ResearchDatasetRepository rows, ResearchParticipationQuery consent, ReviewRuntimeQuery runtime) {
+    ResearchDatasetSource(ResearchDatasetRepository rows, ResearchParticipationQuery consent) {
         this.rows = rows;
         this.consent = consent;
-        this.runtime = runtime;
     }
 
     /**
-     * One read-only snapshot. Consent and usage are read inside it by their owners, so the grants, the
-     * rows they authorise and the usage of those reviews come from the same moment. The window is
-     * half-open, {@code [from, to)}.
+     * The grants and the rows they authorise come from the same snapshot. The window is half-open, {@code [from, to)}.
      */
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ, timeout = 300)
     public ResearchSnapshot read(long workspaceId, Instant from, Instant to) {
@@ -127,28 +115,13 @@ class ResearchDatasetSource {
                         row.getOrderedAt(),
                         row.getCompletedAt()))
                 .toList();
-        var reviewSubjects = rows.reviewSubjects(workspaceId, accounts, from, to).stream()
-                .map(row -> new ReviewSubjectRow(
-                        row.getReviewId(),
-                        row.getAssignments(),
-                        row.getUnattributedAssignments(),
-                        row.getUnattributedResults(),
-                        Arrays.stream(row.getDevelopers()).boxed().collect(Collectors.toSet())))
-                .toList();
         var reviewPractices = rows.reviewPractices(workspaceId, accounts, from, to).stream()
                 .map(row -> new ReviewPracticeRow(
                         row.getReviewId(),
                         row.getPracticeId(),
                         row.getPracticeVersionId(),
                         row.getStatus(),
-                        row.getReason(),
-                        row.getItemsListed(),
-                        row.getListingComplete(),
-                        row.getAssignments(),
-                        row.getListed(),
-                        row.getJudged(),
-                        row.getReused(),
-                        row.getWithheld()))
+                        row.getReason()))
                 .toList();
         var items = rows.items(workspaceId, accounts, from, to).stream()
                 .map(row -> new ItemRow(row.getId(), row.getKind()))
@@ -157,18 +130,9 @@ class ResearchDatasetSource {
                 .map(row -> new PracticeRow(row.getId(), row.getCatalogSlug()))
                 .toList();
         var versions = rows.versions(workspaceId, accounts, from, to).stream()
-                .map(row -> new PracticeVersionRow(
-                        row.getId(), row.getPracticeId(), row.getNumber(), row.getReviewDigest()))
+                .map(row -> new PracticeVersionRow(row.getId(), row.getPracticeId(), row.getReviewDigest()))
                 .toList();
 
-        // One bulk read from the accounting owner, and only for reviews whose every subject consented.
-        Set<UUID> attributable = reviewSubjects.stream()
-                .filter(row ->
-                        ReviewSubjectScope.of(row, grants.keySet()) == ReviewSubjectScope.ALL_SUBJECTS_PARTICIPATING)
-                .map(ReviewSubjectRow::reviewId)
-                .collect(Collectors.toUnmodifiableSet());
-        Map<UUID, ReviewUsageSnapshot> usage =
-                attributable.isEmpty() ? Map.of() : runtime.usageByReview(workspaceId, attributable);
         return new ResearchSnapshot(
                 workspaceId,
                 cutoff,
@@ -177,9 +141,7 @@ class ResearchDatasetSource {
                 results,
                 problems,
                 reviews,
-                reviewSubjects,
                 reviewPractices,
-                usage,
                 items,
                 practices,
                 versions,

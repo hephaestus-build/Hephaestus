@@ -26,8 +26,7 @@ final class ResearchPseudonyms {
         ITEM("i"),
         PRACTICE("s"),
         PRACTICE_VERSION("sv"),
-        FEEDBACK("f"),
-        JOB("j");
+        FEEDBACK("f");
 
         private final String prefix;
 
