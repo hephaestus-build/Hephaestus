@@ -264,15 +264,16 @@ class CleanupService {
                 .ifPresent(row -> needsMaintainer(row, ProductFeedbackCleanup.ManualStep.UNFINISHED, clock.instant())));
     }
 
+    /**
+     * Reads the record's issue back by the one marker that the issue carries ({@link CleanupRecords}). Other issues of
+     * the report carry other markers, so the read never finds one of them. Two issues with that marker are no answer:
+     * the read throws, so neither is taken.
+     */
     private ProductFeedbackIssues.@Nullable Issue findIssue(
             ProductFeedbackIssues.Repository repository, @Nullable Long number, Job job) {
-        // A promoted issue carries the promotion marker, not the report's own.
-        for (UUID marker : List.of(job.marker(), IssueRenderer.promotionMarker(job.marker()))) {
-            var found = issues.findByMarker(repository, marker.toString(), job.since())
-                    .filter(issue -> number == null || issue.number() == number);
-            if (found.isPresent()) return found.get();
-        }
-        return null;
+        return issues.findByMarker(repository, job.marker().toString(), job.since())
+                .filter(issue -> number == null || issue.number() == number)
+                .orElse(null);
     }
 
     private void remember(

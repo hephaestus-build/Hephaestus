@@ -183,7 +183,7 @@ class FollowService {
      * allowed public; and the report needs a model draft. The command never overrides consent, security, the risk latch
      * or abuse. Every attempt first looks for an earlier publication by its promotion marker, from the filing's first
      * attempt on: a restore can lose the frozen recipient and the command, but not the issue on GitHub. A public issue
-     * found so is recorded, and none is created. A promotion of an issue that was published before uses a fresh marker
+     * found so is recorded, and none is created. The marker derives from the private issue that the promotion publishes
      * ({@link ProductFeedbackFiling#promotionMarker}), so an issue found in the private destination is one that the
      * filing does not know: a restore lost its publication and the reporter's move to private. The filing takes that
      * issue, as the move did, and the command goes on with the reporter's choice as the filing holds it.
@@ -298,8 +298,8 @@ class FollowService {
      */
     CheckResult checkPublish(UUID feedbackId, Instant requestedAt) {
         var filing = transactions.execute(status -> filings.findById(feedbackId).orElse(null));
-        // The attempt after the lift finds no report and writes nothing.
-        if (filing == null) return new CheckResult.Absent();
+        // The attempt after the lift finds no report, or no filed issue to publish from, and writes nothing.
+        if (filing == null || filing.getIssueNodeId() == null) return new CheckResult.Absent();
         var frozen = frozenRecipient(filing);
         String current = destinations.current().getPublicRepository();
         var recipient = frozen != null ? frozen : currentRecipient(current);

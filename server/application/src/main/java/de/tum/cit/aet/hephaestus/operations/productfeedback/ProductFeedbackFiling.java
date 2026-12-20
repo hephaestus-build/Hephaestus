@@ -9,6 +9,7 @@ import jakarta.persistence.Index;
 import jakarta.persistence.Table;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Objects;
 import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.Getter;
@@ -232,14 +233,19 @@ public class ProductFeedbackFiling {
         predecessorIssueNodeId = issueNodeId;
     }
 
-    /**
-     * The marker of the public issue that a promotion of the current private issue creates. Only a promotion keeps a
-     * predecessor, so with one the current issue is a published issue that the reporter made private again.
-     */
+    /** The marker of the public issue that a promotion of the current private issue creates. */
     UUID promotionMarker() {
-        return predecessorIssueNodeId == null || issueNodeId == null
-                ? IssueRenderer.promotionMarker(feedbackId)
-                : IssueRenderer.promotionMarker(feedbackId, issueNodeId);
+        return IssueRenderer.promotionMarker(feedbackId, Objects.requireNonNull(issueNodeId));
+    }
+
+    /**
+     * The marker that the current issue carries. Only a promotion keeps a predecessor, and it keeps the issue that it
+     * published from, so with one the current issue is that publication, also after a move to private.
+     */
+    UUID issueMarker() {
+        return predecessorIssueNodeId == null
+                ? feedbackId
+                : IssueRenderer.promotionMarker(feedbackId, predecessorIssueNodeId);
     }
 
     /** The only way a state changes. An event the lifecycle does not allow from here throws and changes nothing. */

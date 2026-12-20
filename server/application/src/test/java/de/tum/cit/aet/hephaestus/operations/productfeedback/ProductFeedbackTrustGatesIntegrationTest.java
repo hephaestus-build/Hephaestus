@@ -1005,7 +1005,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
         verify(updates).comment(eq(PRIVATE_REPOSITORY), eq(92L), body.capture());
         when(issues.findByMarker(
                         eq(PUBLIC_REPOSITORY),
-                        eq(IssueRenderer.promotionMarker(id).toString()),
+                        eq(IssueRenderer.promotionMarker(id, "I_92").toString()),
                         any()))
                 .thenReturn(Optional.of(issue));
         when(updates.states(anyList()))
@@ -1073,7 +1073,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
 
         when(issues.findByMarker(
                         eq(PUBLIC_REPOSITORY),
-                        eq(IssueRenderer.promotionMarker(id).toString()),
+                        eq(IssueRenderer.promotionMarker(id, "I_92").toString()),
                         any()))
                 .thenReturn(Optional.of(new ProductFeedbackIssues.Issue(
                         301, "I_301", "https://github.com/acme/feedback-public/issues/301")));
@@ -1112,7 +1112,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
         verify(issues, atLeastOnce())
                 .findByMarker(
                         eq(PUBLIC_REPOSITORY),
-                        eq(IssueRenderer.promotionMarker(id).toString()),
+                        eq(IssueRenderer.promotionMarker(id, "I_92").toString()),
                         eq(first.minusSeconds(60)));
     }
 

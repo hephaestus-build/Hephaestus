@@ -21,7 +21,6 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
-import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
@@ -43,10 +42,9 @@ class TransferIssueAdapter implements ActionAdapter {
     /**
      * One move of one issue.
      *
-     * @param marker the marker the issue carries: the report's own, or its promotion marker once it was published, so
-     *     a lookup never finds the closed private issue that a publication left behind
-     * @param otherMarker the second marker a published issue may carry, or null: a promotion of an issue published
-     *     before gives the new issue a fresh marker, and the filing does not record which of the two it has
+     * @param marker the marker the issue carries ({@link ProductFeedbackFiling#issueMarker}): the report's own, or the
+     *     promotion marker of its publication. No other issue of the report carries it, so a lookup never finds the
+     *     closed private issue or the moved copy of an earlier publication.
      * @param since a time before the issue's last update, so a lookup by its marker finds it
      * @param requestedAt when the reporter asked; each request is its own move
      */
@@ -54,7 +52,6 @@ class TransferIssueAdapter implements ActionAdapter {
             UUID feedbackId,
             long accountId,
             String marker,
-            @Nullable String otherMarker,
             Instant requestedAt,
             ProductFeedbackIssues.Repository to,
             long number,
@@ -159,9 +156,7 @@ class TransferIssueAdapter implements ActionAdapter {
     }
 
     private Optional<ProductFeedbackIssues.Issue> findMoved(Payload payload) {
-        var moved = issues.findByMarker(payload.to(), payload.marker(), payload.since());
-        String other = payload.otherMarker();
-        return moved.isPresent() || other == null ? moved : issues.findByMarker(payload.to(), other, payload.since());
+        return issues.findByMarker(payload.to(), payload.marker(), payload.since());
     }
 
     /** A done move takes the filing to the private repository, in the transaction that ended the action. */

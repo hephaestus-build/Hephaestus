@@ -38,7 +38,9 @@ public class CleanupRecords {
                     Objects.requireNonNull(filing.getRepository()),
                     filing.getRepositoryId(),
                     filing.getInstallationId(),
-                    filing.getFeedbackId(),
+                    // A published issue carries its own promotion marker; the report's marker would find its old
+                    // private issue.
+                    filing.issueMarker(),
                     filing.getIssueNumber(),
                     filing.publicRoute(),
                     filing.getFirstAttemptAt() == null ? now.minusSeconds(3600) : filing.getFirstAttemptAt(),
@@ -55,7 +57,12 @@ public class CleanupRecords {
         Long repositoryId = filing.getPromotionRepositoryId();
         Long installationId = filing.getPromotionInstallationId();
         Instant requested = filing.getPublishRequestedAt();
-        if (repository == null || repositoryId == null || installationId == null || requested == null) return;
+        // A promotion needs the private issue that it publishes from, so a filing without one created nothing.
+        if (repository == null
+                || repositoryId == null
+                || installationId == null
+                || requested == null
+                || filing.getIssueNodeId() == null) return;
         var record = new ProductFeedbackCleanup(
                 repository,
                 repositoryId,
