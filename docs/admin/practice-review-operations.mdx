@@ -66,7 +66,7 @@ After a refused result, it can read once more to correct it, if a later call can
 One large call can spend the rest of a budget before this request.
 
 If the review confirmed no problem and what it did not read could change the outcome, it records no result.
-If the practice spends its budget or stops for this reason, it ends as `NOT_REACHED` with reason `BUDGET`.
+It then ends as `NOT_REACHED` with reason `BUDGET`, as does a practice that spends its budget with no result.
 The other practices continue.
 
 The timeout of the workspace's **Practice reviews** model assignment limits the whole review run.
