@@ -85,13 +85,7 @@ function git(args: readonly string[], cwd: string): string {
 	});
 }
 
-export function baselineCount(
-	name: string,
-	source: string,
-	base?: string,
-	projected?: string,
-	exposed?: ReturnType<typeof movedUses>,
-): DebtCount[] {
+function hasDebtList(name: string, source: string, base?: string) {
 	// Java ends a line at a lone carriage return too, so a comment could hide an entry from this gate.
 	if (/\r(?!\n)/u.test(source)) {
 		throw new Error(`${name}: remove the carriage return that does not end a line.`);
@@ -100,6 +94,19 @@ export function baselineCount(
 		if (base !== undefined && isDebt(base)) {
 			throw new Error(`${name}: restore the first line "${DEBT_MARKER}".`);
 		}
+		return false;
+	}
+	return true;
+}
+
+export function baselineCount(
+	name: string,
+	source: string,
+	base?: string,
+	projected?: string,
+	exposed?: ReturnType<typeof movedUses>,
+): DebtCount[] {
+	if (!hasDebtList(name, source, base)) {
 		return [];
 	}
 	const previous = entries(name, projected ?? base ?? "");
@@ -116,13 +123,12 @@ export function baselineCount(
 		}
 		// A new count on a listed use is a new use. Only a use that the base has without a line can enter with a move.
 		const arrives = old === undefined && exposed?.(name, key, entry.count, entry.counted) === true;
-		if (arrives && entry.reason !== "") {
-			continue;
-		}
 		if (arrives) {
-			problems.push(
-				`${name}:${String(entry.line)}: give the reason for ${key}, which this move exposes.`,
-			);
+			if (entry.reason === "") {
+				problems.push(
+					`${name}:${String(entry.line)}: give the reason for ${key}, which this move exposes.`,
+				);
+			}
 		} else if (frozen) {
 			problems.push(
 				`${name}:${String(entry.line)}: this list can only shrink, so it cannot take ${key}. Use an interface that the owner publishes, or add one to the owner: scripts/verticals/README.md#when-a-list-refuses-an-entry.`,

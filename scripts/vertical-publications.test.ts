@@ -84,7 +84,12 @@ public class Worker {}
 
 void test("one migration covers every pair, in any file order, and a moved tree needs none", () => {
 	const { change, changes, after } = project(files);
-	assert.ok(change.file.endsWith("/20261220090001-move-twelve-owners.xml"));
+	// The replay generates the same draft before the queue orders the migration.
+	const draftStamp = "20261220090001";
+	assert.equal(
+		change.file,
+		`${application}src/main/resources/db/changelog/next/${draftStamp}-move-twelve-owners.xml`,
+	);
 	assert.match(change.xml, /<changeSet id="1797757201000-1" author="hephaestus">/u);
 	assert.equal(changes.length, 6);
 	for (const name of ["ExportGenerationWorker", "AccountExportRequested", "Send", "Notice"]) {

@@ -150,11 +150,11 @@ function ownership(files: Sources, paths: Sources, descriptor?: MovedDescriptor)
 			}
 		}
 		// JPQL uses the entity name, which can differ from both the table and the Java type.
-		const entity =
+		const annotation =
 			/@(?:jakarta\.persistence\.)?Entity\b(?:\(\s*name\s*=\s*"(?<name>\w+)"\s*\))?/u.exec(code);
-		if (entity) {
-			const name = entity.groups?.name ?? typeName(file).split(".").at(-1);
-			if (!name || entityFiles.has(name)) {
+		if (annotation) {
+			const name = annotation.groups?.name ?? typeName(file).split(".").at(-1) ?? "";
+			if (name === "" || entityFiles.has(name)) {
 				throw new Error(`Ambiguous entity owner: ${name}`);
 			}
 			entityFiles.set(name, file);

@@ -7,7 +7,7 @@ import homes from "./homes.json" with { type: "json" };
 import mapping from "./mapping.json" with { type: "json" };
 
 export { application, main, packageName, root, type Sources, testRoot, typeName } from "./paths.ts";
-const owners = Object.values(mapping.targets).map((target) => target.package);
+const owners = new Set(Object.values(mapping.targets).map((target) => target.package));
 const rules = mapping.rules
 	.map(({ path, to }) => {
 		const space = path.slice(0, path.indexOf(":"));
@@ -32,7 +32,7 @@ function mappedOwner(space: string, path: string) {
 	// Practices and mentor already exist and still have exceptions under their roots.
 	if (
 		(space === "java" || space === "test") &&
-		owners.includes(first) &&
+		owners.has(first) &&
 		first !== "practices" &&
 		first !== "mentor"
 	) {
@@ -109,9 +109,10 @@ function settled(space: "java" | "test", path: string) {
 
 function place(space: "java" | "test", path: string) {
 	const owner = mappedOwner(space, path);
-	const first = owner?.startsWith("owner:")
-		? destination(owner.slice("owner:".length), path)
-		: path;
+	const first =
+		owner !== null && owner.startsWith("owner:")
+			? destination(owner.slice("owner:".length), path)
+			: path;
 	return { first, home: settled(space, first) };
 }
 
@@ -147,7 +148,7 @@ function destinationOf(file: string) {
 	const path = file.slice(dir.length);
 	const { first, home } = place(dir === main ? "java" : "test", path);
 	const [top = "", ...rest] = first.split("/");
-	const owned = rest.length === 0 || top === "platform" || owners.includes(top);
+	const owned = rest.length === 0 || top === "platform" || owners.has(top);
 	if (home === undefined && !owned && !file.endsWith("/package-info.java")) {
 		throw new Error(`unmapped path: ${file}`);
 	}

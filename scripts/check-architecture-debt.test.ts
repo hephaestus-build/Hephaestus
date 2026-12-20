@@ -130,12 +130,13 @@ void test("the core counts its provider and kind branches, and every mapped tabl
 });
 
 void test("a branch answers for its own entries, not for the ones that main removed after it started", () => {
-	const root = mkdtempSync(path.join(tmpdir(), "architecture-debt-"));
+	const checkout = mkdtempSync(path.join(tmpdir(), "architecture-debt-"));
 	const env = environmentForGitFixture({ PR_BASE_SHA: undefined });
-	const git = (...args: string[]) => execFileSync("git", args, { cwd: root, env, stdio: "pipe" });
+	const git = (...args: string[]) =>
+		execFileSync("git", args, { cwd: checkout, env, stdio: "pipe" });
 	const baseline = (...lines: string[]) =>
 		writeFileSync(
-			path.join(root, BASELINE_DIRECTORY, "calls.txt"),
+			path.join(checkout, BASELINE_DIRECTORY, "calls.txt"),
 			[DEBT_MARKER, ...lines].join("\n"),
 		);
 	const commit = (message: string) => {
@@ -146,10 +147,10 @@ void test("a branch answers for its own entries, not for the ones that main remo
 		spawnSync(
 			process.execPath,
 			[fileURLToPath(new URL("check-architecture-debt.ts", import.meta.url))],
-			{ cwd: root, encoding: "utf8", env: { ...env, PR_BASE_SHA: base } },
+			{ cwd: checkout, encoding: "utf8", env: { ...env, PR_BASE_SHA: base } },
 		);
 	try {
-		mkdirSync(path.join(root, BASELINE_DIRECTORY), { recursive: true });
+		mkdirSync(path.join(checkout, BASELINE_DIRECTORY), { recursive: true });
 		git("init", "--quiet", "--initial-branch=main");
 		git("config", "user.email", "fixture@example.test");
 		git("config", "user.name", "Fixture");
@@ -180,7 +181,7 @@ void test("a branch answers for its own entries, not for the ones that main remo
 		assert.match(gate().stderr, /calls.txt grew from 5 to 6/u);
 		baseline("kept", "lowered x3", "removed");
 
-		const keys = path.join(root, BASELINE_DIRECTORY, "split-foreign-keys.txt");
+		const keys = path.join(checkout, BASELINE_DIRECTORY, "split-foreign-keys.txt");
 		const listed = (count: number, ...added: string[]) =>
 			writeFileSync(
 				keys,
@@ -212,7 +213,7 @@ void test("a branch answers for its own entries, not for the ones that main remo
 
 		const modules = (list: string, ...names: string[]) =>
 			writeFileSync(
-				path.join(root, BASELINE_DIRECTORY, list),
+				path.join(checkout, BASELINE_DIRECTORY, list),
 				[DEBT_MARKER, "# Why these modules are here.", ...names].join("\n"),
 			);
 		modules("open-modules.txt", "integration.core", "integration.slack");
@@ -260,7 +261,7 @@ void test("a branch answers for its own entries, not for the ones that main remo
 		assert.notEqual(missing.status, 0);
 		assert.match(missing.stderr, /base origin\/main is unavailable/u);
 	} finally {
-		rmSync(root, { recursive: true, force: true });
+		rmSync(checkout, { recursive: true, force: true });
 	}
 });
 
@@ -357,19 +358,24 @@ for (const name of ["hidden-types.txt", "moved-repository-uses.txt", "moved-enti
 	});
 }
 
+const propertyUse = (count: number) =>
+	`${job("Job")} -> ${runs("AgentProperties")} x${String(count)}`;
+
+const tableRead = (type: string, table: string) =>
+	`reviews ${job(type)} reads ${table} of agentruns x1`;
+
 void test("a move cannot raise the count that a list of the base has for the use", (t) => {
 	const old = `${root}.agent.job.Job -> ${root}.agent.job.AgentProperties x2`;
 	const { gate, list } = moveGate(t, jobs, {
 		"moved-repository-uses.txt": `# No interface yet.\n${old}`,
 		"hidden-types.txt": "",
 	});
-	const use = (count: number) => `${job("Job")} -> ${runs("AgentProperties")} x${String(count)}`;
-	list("moved-repository-uses.txt", "# No interface yet.", use(3));
+	list("moved-repository-uses.txt", "# No interface yet.", propertyUse(3));
 	assert.match(gate().output, /moved-repository-uses\.txt:3: .*can only shrink/u);
 	list("moved-repository-uses.txt");
-	list("hidden-types.txt", "# The repository type is internal.", use(3));
+	list("hidden-types.txt", "# The repository type is internal.", propertyUse(3));
 	assert.match(gate().output, /hidden-types\.txt:3: .*can only shrink/u);
-	list("hidden-types.txt", "# The repository type is internal.", use(2));
+	list("hidden-types.txt", "# The repository type is internal.", propertyUse(2));
 	const closed = gate();
 	assert.ok(closed.passed, closed.output);
 });
@@ -384,14 +390,15 @@ void test("a moved class keeps the tables that its SQL named, and reads no other
 		{ "moved-table-reads.txt": "", "split-native-table-reads.txt": "" },
 	);
 	const why = "# Agent Runs has no read port yet.";
-	const read = (type: string, table: string) =>
-		`reviews ${job(type)} reads ${table} of agentruns x1`;
-	list("moved-table-reads.txt", why, read("Job", "run_lease"));
-	list("split-native-table-reads.txt", `${read("Job", "run_lease")} | one query before the move`);
+	list("moved-table-reads.txt", why, tableRead("Job", "run_lease"));
+	list(
+		"split-native-table-reads.txt",
+		`${tableRead("Job", "run_lease")} | one query before the move`,
+	);
 	const moved = gate();
 	assert.ok(moved.passed, moved.output);
 	list("split-native-table-reads.txt");
-	for (const line of [read("Relay", "run_lease"), read("Job", "run_input")]) {
+	for (const line of [tableRead("Relay", "run_lease"), tableRead("Job", "run_input")]) {
 		list("moved-table-reads.txt", why, line);
 		assert.match(gate().output, /moved-table-reads\.txt:3: .*can only shrink/u, line);
 	}
@@ -422,18 +429,19 @@ void test("a listed JPQL read can move to the stricter table list without increa
 	assert.match(gate().output, /moved-table-reads\.txt:3: .*can only shrink/u);
 });
 
+const javaSource = (file: string) =>
+	[
+		`${main}${file}.java`,
+		`package ${packageName(`${main}${file}.java`)};\n\nclass ${path.posix.basename(file)} {}\n`,
+	] as const;
+
 void test("a package enters the arrivals of the Mentor only when all its classes came from outside", (t) => {
-	const source = (file: string) =>
-		[
-			`${main}${file}.java`,
-			`package ${packageName(`${main}${file}.java`)};\n\nclass ${path.posix.basename(file)} {}\n`,
-		] as const;
 	const { gate, list, write } = moveGate(
 		t,
 		new Map([
-			source("practices/feedback/FeedbackDeliveryPolicy"),
-			source("mentor/agent/composer/Draft"),
-			source("mentor/runtime/Turn"),
+			javaSource("practices/feedback/FeedbackDeliveryPolicy"),
+			javaSource("mentor/agent/composer/Draft"),
+			javaSource("mentor/runtime/Turn"),
 		]),
 		{ "moved-mentor-packages.txt": "mentor.agent.composer" },
 	);
@@ -452,15 +460,16 @@ void test("a package enters the arrivals of the Mentor only when all its classes
 	assert.match(gate().output, /cannot take mentor\.feedback/u);
 });
 
+const packageInfo = (pkg: string) =>
+	[
+		`${main}${pkg.replaceAll(".", "/")}/package-info.java`,
+		`/** ${pkg} */\npackage ${root}.${pkg};\n`,
+	] as const;
+
 void test("a description that meets another one is no rename", (t) => {
-	const info = (pkg: string) =>
-		[
-			`${main}${pkg.replaceAll(".", "/")}/package-info.java`,
-			`/** ${pkg} */\npackage ${root}.${pkg};\n`,
-		] as const;
 	const { gate } = moveGate(
 		t,
-		new Map<string, string>([info("core.web"), info("platform.web"), ...jobs]),
+		new Map<string, string>([packageInfo("core.web"), packageInfo("platform.web"), ...jobs]),
 		{ "hidden-types.txt": "" },
 	);
 	const { passed, output } = gate();
@@ -468,10 +477,9 @@ void test("a description that meets another one is no rename", (t) => {
 });
 
 void test("a moved class with unchanged code keeps a use that its source does not name", (t) => {
-	const relay = (body: string) => oldJob("Relay", body);
 	const { gate, list, write } = moveGate(
 		t,
-		new Map([...jobs, relay("void run(Job job) { var props = job.props; }")]),
+		new Map([...jobs, oldJob("Relay", "void run(Job job) { var props = job.props; }")]),
 		{ "hidden-types.txt": "" },
 	);
 	list(

@@ -91,9 +91,9 @@ void test("the imports of a moved class take the order that the format check exp
 });
 
 void test("the inventory names the homes that match no file, and accepts any earlier name", () => {
-	const home = "unmatched home java:connections.integration.core.spi.IdentityProviderLookup";
+	const missing = "unmatched home java:connections.integration.core.spi.IdentityProviderLookup";
 	const open = (...files: string[]) =>
-		unmatchedHomes(files.map((file) => `${java}${file}.java`)).includes(home);
+		unmatchedHomes(files.map((file) => `${java}${file}.java`)).includes(missing);
 	assert.equal(open(), true);
 	assert.equal(open("connections/integration/core/spi/IdentityProviderLookup"), false);
 	assert.equal(open("integration/core/spi/IdentityProviderLookup"), false);
@@ -201,7 +201,7 @@ void test("a frozen migration class keeps its package and its users keep its nam
 
 void test("a split moves each type to its own owner and the plan is stable across discovery order", () => {
 	const reversed = plan(new Map([...before].toReversed()));
-	assert.deepEqual(new Map([...reversed.paths].toSorted()), new Map([...move.paths].toSorted()));
+	assert.deepEqual(reversed.paths, move.paths);
 	assert.deepEqual(reversed.names.edits, move.names.edits);
 	assert.equal(
 		move.paths.get(`${java}core/authority/spi/AuthorityGenerations.java`),

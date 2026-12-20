@@ -194,12 +194,12 @@ export function inventory(files: Sources, move: Move) {
 	}
 	// The guard and the reader use the same constant within one request, so its value can be any earlier name.
 	function grantKeys(file: string, code: string) {
-		const field = livesAt(file, "accounts/auth/mcp/McpCallGrant.java")
-			? /public static final String ATTRIBUTE = "(?<key>(?<type>[\w.]+))";/u
-			: livesAt(file, "accounts/auth/mcp/McpGrantGuard.java")
-				? /private static final String CHALLENGE = "(?<key>(?<type>[\w.]+)\.challenge)";/u
-				: undefined;
-		if (field === undefined) {
+		let field: RegExp;
+		if (livesAt(file, "accounts/auth/mcp/McpCallGrant.java")) {
+			field = /public static final String ATTRIBUTE = "(?<key>(?<type>[\w.]+))";/u;
+		} else if (livesAt(file, "accounts/auth/mcp/McpGrantGuard.java")) {
+			field = /private static final String CHALLENGE = "(?<key>(?<type>[\w.]+)\.challenge)";/u;
+		} else {
 			return;
 		}
 		const { key, type } = field.exec(code)?.groups ?? {};

@@ -538,10 +538,9 @@ public interface ReviewJobRepository extends JpaRepository<ReviewJob, UUID> {
      */
     @WorkspaceAgnostic("ID-based cancel; job ID from worker-local drain or user-scoped admin call")
     @Modifying(flushAutomatically = true, clearAutomatically = true)
-    @Query(
-            "UPDATE ReviewJob j SET j.status = de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus.CANCELLED, "
-                    + "j.completedAt = :now, j.errorMessage = :error, j.cancellationReason = :reason "
-                    + "WHERE j.id = :id AND j.status IN :fromStatuses")
+    @Query("UPDATE ReviewJob j SET j.status = de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus.CANCELLED, "
+            + "j.completedAt = :now, j.errorMessage = :error, j.cancellationReason = :reason "
+            + "WHERE j.id = :id AND j.status IN :fromStatuses")
     int transitionToCancelled(
             @Param("id") UUID id,
             @Param("now") Instant now,

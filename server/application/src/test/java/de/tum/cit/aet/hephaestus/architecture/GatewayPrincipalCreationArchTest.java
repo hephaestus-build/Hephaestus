@@ -19,10 +19,8 @@ class GatewayPrincipalCreationArchTest extends HephaestusArchitectureTest {
 
     private static final String IDENTITY = "de.tum.cit.aet.hephaestus.aimodels.proxy.ProxyIdentity";
     private static final String CALLER = "de.tum.cit.aet.hephaestus.agentruns.proxy.GatewayCaller";
-    private static final String AUTHENTICATION =
-            "de.tum.cit.aet.hephaestus.aimodels.proxy.JobTokenAuthentication";
-    private static final String PROVIDER =
-            "de.tum.cit.aet.hephaestus.aimodels.proxy.JobTokenAuthenticationProvider";
+    private static final String AUTHENTICATION = "de.tum.cit.aet.hephaestus.aimodels.proxy.JobTokenAuthentication";
+    private static final String PROVIDER = "de.tum.cit.aet.hephaestus.aimodels.proxy.JobTokenAuthenticationProvider";
 
     @Test
     void shouldLetOnlyTheProviderCreateTheGatewaysPrincipal() {

@@ -32,7 +32,7 @@ function remap(name: string, move: Move) {
 
 type Header = NonNullable<ReturnType<typeof header>>;
 
-function importsMatch(before: Header, after: Header, move: Move, declared: ReadonlySet<string>) {
+function expectedImports(before: Header, after: Header, move: Move, declared: ReadonlySet<string>) {
 	const expected = new Set(
 		before.imports.map((line) =>
 			line.replace(/(?<name>[\w.$]+);$/u, (_, name: string) => `${remap(name, move)};`),
@@ -63,6 +63,11 @@ function importsMatch(before: Header, after: Header, move: Move, declared: Reado
 			expected.delete(line);
 		}
 	}
+	return expected;
+}
+
+function importsMatch(before: Header, after: Header, move: Move, declared: ReadonlySet<string>) {
+	const expected = expectedImports(before, after, move, declared);
 	if (new Set(after.imports).size !== after.imports.length) {
 		return false;
 	}

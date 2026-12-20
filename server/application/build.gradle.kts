@@ -217,7 +217,11 @@ sourceSets.main { java.srcDir("src/migrations/java") }
 
 spotless {
     java {
-        target("src/main/java/**/*.java", "src/migrations/java/**/*.java", "src/test/java/**/*.java")
+        target(
+            "src/main/java/**/*.java",
+            "src/migrations/java/**/*.java",
+            "src/test/java/**/*.java",
+        )
         palantirJavaFormat(libs.versions.palantir.java.format.get())
     }
 }
@@ -710,7 +714,8 @@ tasks.jacocoTestReport {
     }
 }
 
-// The move to the owners split one handler package between the Mentor and Reviews. Its one floor still covers
+// The move to the owners split one handler package between the Mentor and Reviews. Its one floor
+// still covers
 // the same classes, so it counts both parts together. When the Mentor's part reaches 0.73, give
 // each part this floor below and delete the task.
 val splitHandlerCoverage =
@@ -722,8 +727,7 @@ val splitHandlerCoverage =
         val root = layout.buildDirectory.dir("classes/java/main").get()
         val mainClasses =
             if (packagedServer.get()) files(root) else sourceSets.main.get().output.classesDirs
-        val packages =
-            listOf("mentor", "reviews").map { "de/tum/cit/aet/hephaestus/$it/handler" }
+        val packages = listOf("mentor", "reviews").map { "de/tum/cit/aet/hephaestus/$it/handler" }
         classDirectories.setFrom(
             mainClasses.asFileTree.matching { include(packages.map { "$it/*.class" }) }
         )

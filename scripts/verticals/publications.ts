@@ -253,6 +253,9 @@ function inherited(
 	return blocked;
 }
 
+const home = (type: string) =>
+	placed("java", `${type.slice(root.length + 1).replaceAll(".", "/")}.java`);
+
 // An explicit ID can predate either move. The outer type moves as one
 // file and the nested part of the binary name must match exactly.
 export function matchesType(original: string, current: string) {
@@ -263,8 +266,6 @@ export function matchesType(original: string, current: string) {
 		return true;
 	}
 	const outer = original.split("$")[0] ?? "";
-	const home = (type: string) =>
-		placed("java", `${type.slice(root.length + 1).replaceAll(".", "/")}.java`);
 	const nested = original.slice(outer.length);
 	return current.endsWith(nested) && home(outer) === home(current.split("$")[0] ?? "");
 }

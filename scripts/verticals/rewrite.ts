@@ -41,7 +41,7 @@ function substitute(file: string, source: string, changes: Sources, types: Sourc
 	);
 	return patterns.length === 0 && types.size === 0
 		? source
-		: source.replace(
+		: source.replaceAll(
 				pattern,
 				(match) => types.get(match) ?? changes.get(match) ?? changes.get(match.trim()) ?? match,
 			);
@@ -60,6 +60,8 @@ function namedSiblings(source: string) {
 	return new Set(code.match(/(?<![\w$.])[A-Z]\w*/gu));
 }
 
+const imports = (block = ""): string[] => block.match(/^import .*;$/gmu) ?? [];
+
 function java(file: string, source: string, move: Move, declared: ReadonlySet<string>) {
 	const changes = new Map<string, string>([
 		...(move.names.edits.get(file) ?? []),
@@ -72,7 +74,6 @@ function java(file: string, source: string, move: Move, declared: ReadonlySet<st
 		return text;
 	}
 	const pkg = packageName(move.paths.get(file) ?? file);
-	const imports = (block = ""): string[] => block.match(/^import .*;$/gmu) ?? [];
 	const bound = new Set(
 		imports(before.groups?.imports)
 			.filter((line) => !line.startsWith("import static "))

@@ -31,6 +31,23 @@ export function canExpose(name: string) {
 	);
 }
 
+/** Each simple name that a source imports, with its full name. */
+function imports(text: string) {
+	return new Map(
+		[...code(text).matchAll(/\bimport\s+(?:static\s+)?(?<name>[\w.]+);/gu)].map((match) => {
+			const name = match.groups?.name ?? "";
+			return [name.slice(name.lastIndexOf(".") + 1), name];
+		}),
+	);
+}
+
+const classBody = (text: string) =>
+	code(text)
+		.replaceAll(/\b(?:package|import)\s[^;]+;/gu, "")
+		.replaceAll(/\s+/gu, "");
+
+const relative = (file: string) => typeName(file).slice(root.length + 1);
+
 function within(name: string, parents: Iterable<string>) {
 	return [...parents].some((parent) => name === parent || name.startsWith(`${parent}.`));
 }
@@ -63,16 +80,6 @@ export function movedUses(
 				)
 			: undefined;
 
-	/** Each simple name that a source imports, with its full name. */
-	function imports(text: string) {
-		return new Map(
-			[...code(text).matchAll(/\bimport\s+(?:static\s+)?(?<name>[\w.]+);/gu)].map((match) => {
-				const name = match.groups?.name ?? "";
-				return [name.slice(name.lastIndexOf(".") + 1), name];
-			}),
-		);
-	}
-
 	/** The name that an imported type or member had on the base. */
 	function former(name: string) {
 		const type = /^(?:[a-z]\w*\.)+[A-Z]\w*/u.exec(name)?.[0] ?? name;
@@ -82,13 +89,9 @@ export function movedUses(
 
 	/** Whether the move changed only the package and the imports of a class, so it can hold no new use. */
 	function sameCode(file: string) {
-		const body = (text: string) =>
-			code(text)
-				.replaceAll(/\b(?:package|import)\s[^;]+;/gu, "")
-				.replaceAll(/\s+/gu, "");
 		const old = files.get(file) ?? "";
 		const now = read(moved.get(file) ?? file);
-		if (now === undefined || body(now) !== body(old)) {
+		if (now === undefined || classBody(now) !== classBody(old)) {
 			return false;
 		}
 		const imported = imports(old);
@@ -176,7 +179,6 @@ export function movedUses(
 
 	function arrival(name: string) {
 		const listed = keys(lists("moved-mentor-packages.txt")).map((entry) => entry.key);
-		const relative = (file: string) => typeName(file).slice(root.length + 1);
 		const below = [...present()].filter(
 			(file) => !file.endsWith("/package-info.java") && within(relative(file), [name]),
 		);
