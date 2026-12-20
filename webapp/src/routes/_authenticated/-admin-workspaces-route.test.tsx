@@ -5,7 +5,14 @@ import { HttpResponse, http } from "msw";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import { adminListWorkspacesQueryKey } from "@/api/@tanstack/react-query.gen";
-import type { AdminWorkspaceView, InstanceSettings } from "@/api/types.gen";
+import type {
+	AdminWorkspaceView,
+	AppointOwnerRequest,
+	InstanceSettings,
+	OffsetPageDtoWorkspaceMembership,
+	WorkspaceMembership,
+} from "@/api/types.gen";
+import { zAppointOwnerRequest } from "@/api/zod.gen";
 import type { Wire } from "@/lib/dates";
 import { server } from "@/mocks/server";
 import { deferred } from "@/test/async";
@@ -101,6 +108,69 @@ async function rereadWorkspaces(queryClient: QueryClient) {
 
 const administration = (name: string) => ({ name: `Open administration of ${name}` });
 
+const ownerlessDesignLab: Wire<AdminWorkspaceView> = {
+	...designLab,
+	ownerLogin: undefined,
+	hasOwner: false,
+};
+
+function member(
+	id: string,
+	displayName: string,
+	{
+		role = "MEMBER",
+		status = "ACTIVE",
+		leftAt = null,
+	}: {
+		role?: WorkspaceMembership["role"];
+		status?: WorkspaceMembership["account"]["status"];
+		leftAt?: string | null;
+	} = {},
+): Wire<WorkspaceMembership> {
+	return {
+		account: { id, status, displayName, identities: [] },
+		role,
+		roleSource: "PERSON",
+		joinedAt: "2026-05-02T09:00:00Z",
+		hidden: false,
+		eligibleForPracticeReview: true,
+		inReviewScope: true,
+		leftAt,
+		publicActivityAnswered: null,
+	};
+}
+
+/**
+ * Serves Design Lab's member list as the server does: sorted by name, narrowed to current members
+ * with an active account when the request asks for them, and paged. Records each `active` value.
+ */
+function serveMembers(members: Wire<WorkspaceMembership>[]) {
+	const read = { active: [] as (string | null)[] };
+	server.use(
+		http.get("*/workspaces/design-lab/members", ({ request }) => {
+			const query = new URL(request.url).searchParams;
+			read.active.push(query.get("active"));
+			const matching = members
+				.filter(
+					(row) =>
+						query.get("active") !== "true" ||
+						(row.leftAt === null && row.account.status === "ACTIVE"),
+				)
+				.sort((a, b) => (a.account.displayName ?? "").localeCompare(b.account.displayName ?? ""));
+			const page = Number(query.get("page") ?? 0);
+			const size = Number(query.get("size") ?? 50);
+			return HttpResponse.json({
+				content: matching.slice(page * size, (page + 1) * size),
+				page,
+				size,
+				totalElements: matching.length,
+				totalPages: Math.ceil(matching.length / size),
+			} satisfies Wire<OffsetPageDtoWorkspaceMembership>);
+		}),
+	);
+	return read;
+}
+
 describe("instance workspaces route", () => {
 	it("keeps the listed workspaces and their actions through a failed refresh, then retries", async () => {
 		const served = serveWorkspaces([aet, fixtureWorkshop]);
@@ -179,5 +249,132 @@ describe("instance workspaces route", () => {
 		expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
 		expect(screen.queryByText("No workspaces yet")).toBeNull();
 		expect(screen.queryByRole("link", administration("Design Lab"))).toBeNull();
+	});
+
+	it("appoints a current member with an active account as the owner, then reads the list again", async () => {
+		const served = serveWorkspaces([aet, ownerlessDesignLab]);
+		const read = serveMembers([
+			member("21", "Grace Hopper", { role: "ADMIN" }),
+			member("22", "Blocked Ben", { status: "BLOCKED" }),
+			member("23", "Left Lena", { leftAt: "2026-06-01T09:00:00Z" }),
+		]);
+		const appointed: AppointOwnerRequest[] = [];
+		server.use(
+			http.post("*/workspaces/design-lab/members/owner", async ({ request }) => {
+				appointed.push(zAppointOwnerRequest.parse(await request.json()));
+				served.rows = [aet, { ...designLab }];
+				return new HttpResponse(null, { status: 204 });
+			}),
+		);
+		renderRouteAt("/admin/workspaces");
+		const user = userEvent.setup();
+		await user.click(
+			await screen.findByRole(
+				"button",
+				{ name: "Appoint an owner of Design Lab" },
+				ROUTE_RENDER_WAIT,
+			),
+		);
+		expect(screen.queryByRole("button", { name: "Appoint an owner of AET" })).toBeNull();
+
+		await user.click(await screen.findByRole("radio", { name: /Grace Hopper/u }));
+		expect(read.active).toContain("true");
+		// A blocked account cannot sign in, and a member who left is no member: neither is offered.
+		expect(screen.queryByRole("radio", { name: /Blocked Ben/u })).toBeNull();
+		expect(screen.queryByRole("radio", { name: /Left Lena/u })).toBeNull();
+		await user.click(screen.getByRole("button", { name: "Make Grace Hopper the owner" }));
+
+		await waitFor(() => expect(appointed).toStrictEqual([{ accountId: "21" }]));
+		await waitFor(() =>
+			expect(screen.queryByRole("button", { name: "Appoint an owner of Design Lab" })).toBeNull(),
+		);
+		screen.getByText("grace");
+	});
+
+	it("offers a candidate whom a full page of members who left or never signed in sorts after", async () => {
+		serveWorkspaces([ownerlessDesignLab]);
+		serveMembers([
+			...Array.from({ length: 13 }, (_, index) =>
+				member(String(100 + index), `Aaron ${String(index).padStart(2, "0")}`, {
+					leftAt: "2026-06-01T09:00:00Z",
+				}),
+			),
+			...Array.from({ length: 12 }, (_, index) =>
+				member(String(200 + index), `Abby ${String(index).padStart(2, "0")}`, {
+					status: "UNCLAIMED",
+				}),
+			),
+			member("21", "Zoe Candidate"),
+		]);
+		renderRouteAt("/admin/workspaces");
+		const user = userEvent.setup();
+		await user.click(
+			await screen.findByRole(
+				"button",
+				{ name: "Appoint an owner of Design Lab" },
+				ROUTE_RENDER_WAIT,
+			),
+		);
+
+		await screen.findByRole("radio", { name: /Zoe Candidate/u });
+		expect(screen.getAllByRole("radio")).toHaveLength(1);
+		expect(screen.queryByText("No member can become the owner")).toBeNull();
+		expect(screen.queryByText(/not listed/u)).toBeNull();
+	});
+
+	it("says how many candidates the first page leaves out", async () => {
+		serveWorkspaces([ownerlessDesignLab]);
+		serveMembers(
+			Array.from({ length: 23 }, (_, index) =>
+				member(String(100 + index), `Member ${String(index).padStart(2, "0")}`),
+			),
+		);
+		renderRouteAt("/admin/workspaces");
+		const user = userEvent.setup();
+		await user.click(
+			await screen.findByRole(
+				"button",
+				{ name: "Appoint an owner of Design Lab" },
+				ROUTE_RENDER_WAIT,
+			),
+		);
+
+		await screen.findByRole("radio", { name: /Member 00/u });
+		expect(screen.getAllByRole("radio")).toHaveLength(20);
+		screen.getByText(/3 more members are not listed/u);
+	});
+
+	it("reads the list again when someone else appointed an owner first", async () => {
+		const served = serveWorkspaces([aet, ownerlessDesignLab]);
+		serveMembers([member("21", "Grace Hopper")]);
+		server.use(
+			http.post("*/workspaces/design-lab/members/owner", () => {
+				served.rows = [aet, { ...designLab }];
+				return HttpResponse.json(
+					{
+						status: 409,
+						title: "Workspace has an owner",
+						detail: "Design Lab has an owner. Its owners decide who else becomes an owner.",
+					},
+					{ status: 409 },
+				);
+			}),
+		);
+		renderRouteAt("/admin/workspaces");
+		const user = userEvent.setup();
+		await user.click(
+			await screen.findByRole(
+				"button",
+				{ name: "Appoint an owner of Design Lab" },
+				ROUTE_RENDER_WAIT,
+			),
+		);
+		await user.click(await screen.findByRole("radio", { name: /Grace Hopper/u }));
+		await user.click(screen.getByRole("button", { name: "Make Grace Hopper the owner" }));
+
+		await screen.findByText(/Design Lab has an owner/u);
+		await waitFor(() =>
+			expect(screen.queryByRole("button", { name: "Appoint an owner of Design Lab" })).toBeNull(),
+		);
 	});
 });
