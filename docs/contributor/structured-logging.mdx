@@ -31,6 +31,7 @@ A failure that the work retries is not yet the outcome of the operation.
 - A transient outage that retries without a limit stays at WARN. Its metric and alert show that it lasts.
 - Log in the retry framework's hook: Reactor's `doBeforeRetry` and `onRetryExhaustedThrow`, a Resilience4j `onRetry` event, a Spring `RetryListener`, or the scheduler's `ErrorHandler`. Do not count attempts by hand.
 - `TransientFailures` decides what is transient. Do not write a second list.
+  An exception type that always means "later" implements `TransientFailure`.
 
 The provider-event inbox follows this rule: each failed delivery is a WARN, and the dead letter is the one ERROR.
 A scheduled job's next run is its retry, so a transient failure of one run is a WARN.
