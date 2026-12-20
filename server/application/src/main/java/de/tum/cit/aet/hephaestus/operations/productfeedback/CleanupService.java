@@ -144,7 +144,7 @@ class CleanupService {
             }
             if (target != null && attempt.writeStarted()) {
                 // An earlier attempt may have moved the issue: its marker is still in it, since no edit ran yet.
-                var transferred = findIssue(target, null, job);
+                var transferred = findMoved(target, job);
                 if (transferred != null) {
                     remember(job.id(), target, transferred.number(), transferred.nodeId(), false);
                     repository = target;
@@ -238,7 +238,7 @@ class CleanupService {
         // A known issue that cannot have moved is where the record says, and its scrub repeats safely.
         if (job.number() != null && target == null) return new CheckResult.Located();
         if (target != null) {
-            var moved = findIssue(target, null, job);
+            var moved = findMoved(target, job);
             if (moved != null)
                 return new CheckResult.WithFollowUp(
                         new CheckResult.Located(), new FoundIssue(target, moved.number(), moved.nodeId(), false));
@@ -265,14 +265,33 @@ class CleanupService {
     }
 
     /**
-     * Reads the record's issue back by the one marker that the issue carries ({@link CleanupRecords}). Other issues of
-     * the report carry other markers, so the read never finds one of them. Two issues with that marker are no answer:
-     * the read throws, so neither is taken.
+     * Reads the record's issue back in its own repository by the one marker that the issue carries ({@link
+     * CleanupRecords}). Other issues of the report carry other markers, so the read never finds one of them. Two issues
+     * with that marker are no answer: the read throws, so neither is taken. A record kept before this release names a
+     * published issue by the report's id, and that issue carries the report's earlier promotion marker. So a public
+     * repository is also read for that marker. The private destination never is: a copy that the reporter made private
+     * keeps it.
      */
     private ProductFeedbackIssues.@Nullable Issue findIssue(
             ProductFeedbackIssues.Repository repository, @Nullable Long number, Job job) {
-        return issues.findByMarker(repository, job.marker().toString(), job.since())
-                .filter(issue -> number == null || issue.number() == number)
+        var found = issues.findByMarker(repository, job.marker().toString(), job.since());
+        if (found.isEmpty() && job.publicIssue())
+            found = issues.findByMarker(
+                    repository,
+                    IssueRenderer.earlierPromotionMarker(job.marker()).toString(),
+                    job.since());
+        return found.filter(issue -> number == null || issue.number() == number).orElse(null);
+    }
+
+    /**
+     * Reads back the copy of the record's public issue that a move put in the private destination. An issue there that
+     * another record names is that record's issue, never this copy. A record kept before this release names a published
+     * issue by the report's id, which the report's closed private issue also carries, and that issue has its own record.
+     */
+    private ProductFeedbackIssues.@Nullable Issue findMoved(ProductFeedbackIssues.Repository target, Job job) {
+        return issues.findByMarker(target, job.marker().toString(), job.since())
+                .filter(issue -> !Boolean.TRUE.equals(transactions.execute(status ->
+                        cleanups.existsByRepositoryIdAndIssueNumberAndIdNot(target.id(), issue.number(), job.id()))))
                 .orElse(null);
     }
 

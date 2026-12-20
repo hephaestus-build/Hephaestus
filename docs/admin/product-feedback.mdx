@@ -219,7 +219,7 @@ For each manual step, Hephaestus lists the step in **Needs action** with the iss
 It also sends the admin email if email delivery is set up.
 
 If the app never learned the issue number, the step shows the repository and a marker instead.
-The scrub can remove the marker before the app remembers the number, for example after a restore.
+The app remembers the number before the scrub removes the marker, but a restore can lose the number that it remembered.
 So find the issue from the locator:
 
 1. In the repository of the step and in the private repository, list the issues that the Hephaestus app opened and that changed after the erasure date of the step.
@@ -227,6 +227,8 @@ So find the issue from the locator:
 3. For an erased issue, open its edit history. If an earlier revision contains the marker, it is the issue of the step.
 
 If no issue matches, the step has no issue in these repositories. Confirm the step.
+
+To finish a step for an issue that you found:
 
 1. Open the issue with the repository access needed for removal.
 2. Delete the issue, or delete each earlier revision that still shows erased text.

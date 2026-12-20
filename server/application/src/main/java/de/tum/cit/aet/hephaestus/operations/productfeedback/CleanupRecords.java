@@ -6,6 +6,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -51,7 +52,11 @@ public class CleanupRecords {
         }
     }
 
-    /** A promotion that froze its recipient may have created a public issue, so that issue needs its own record. */
+    /**
+     * A promotion that froze its recipient may have created a public issue, so that issue needs its own record. An
+     * attempt before this release created it under the report's earlier marker, so that marker gets a record too. Each
+     * record whose issue was never created ends without a step.
+     */
     private void keepPromotion(ProductFeedbackFiling filing, Instant now) {
         String repository = filing.getPromotionRepository();
         Long repositoryId = filing.getPromotionRepositoryId();
@@ -63,17 +68,13 @@ public class CleanupRecords {
                 || installationId == null
                 || requested == null
                 || filing.getIssueNodeId() == null) return;
-        var record = new ProductFeedbackCleanup(
-                repository,
-                repositoryId,
-                installationId,
-                filing.promotionMarker(),
-                null,
-                true,
-                requested.minusSeconds(60),
-                now);
-        // The /publish action may still be writing; reconcile only after its lease has passed.
-        keep(record, AFTER_A_WRITE);
+        for (UUID marker :
+                List.of(filing.promotionMarker(), IssueRenderer.earlierPromotionMarker(filing.getFeedbackId()))) {
+            var record = new ProductFeedbackCleanup(
+                    repository, repositoryId, installationId, marker, null, true, requested.minusSeconds(60), now);
+            // The /publish action may still be writing; reconcile only after its lease has passed.
+            keep(record, AFTER_A_WRITE);
+        }
     }
 
     /** The private issue that a promotion closed still holds the report's text. */

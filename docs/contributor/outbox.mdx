@@ -314,9 +314,9 @@ A read that fails, or a repository that the app cannot reach, proves nothing: th
 | Kind | The check reads | Result |
 | --- | --- | --- |
 | `FILE_ISSUE` | The report's marker in its repository. For a public report, also in the private destination, because a move keeps the marker. | `FOUND`, or `ABSENT`. An issue found in the private destination moves the filing there. |
-| `TRANSFER_ISSUE` | The marker of the moved issue in the target repository. | `FOUND`, or `ABSENT` |
-| `PUBLISH_REPORT` | The promotion marker in the frozen recipient, else in the public destination, then in the private destination. | `LOCATED`: the check freezes the recipient, and the comment and the close run after the lift. Else `ABSENT`. |
-| `CLEANUP_ISSUE` | The marker of the record's issue in the private destination, then in the record's repository. | `LOCATED`: the record names where the issue is, and the scrub repeats after the lift. Else `UNPROVEN` with `MARKER_REMOVED`. |
+| `TRANSFER_ISSUE` | The marker of the moved issue in the target repository. | `FOUND`, or `ABSENT`. A move asked before this release ends `UNPROVEN` with `WRITE_UNCONFIRMED`. |
+| `PUBLISH_REPORT` | The promotion marker in the frozen recipient, else in the public destination, then in the private destination. In the public repository, also the earlier promotion marker. | `LOCATED`: the check freezes the recipient, and the comment and the close run after the lift. Else `ABSENT`. |
+| `CLEANUP_ISSUE` | The marker of the record's issue in the private destination, then in the record's repository. A public repository is also read for the earlier promotion marker. | `LOCATED`: the record names where the issue is, and the scrub repeats after the lift. Else `UNPROVEN` with `MARKER_REMOVED`. |
 
 The `FILE_ISSUE` check does not read the promotion marker.
 A report that was filed and published in the lost interval is found by its private issue, which stays where it was filed.
@@ -340,15 +340,40 @@ Each public issue gets its own promotion marker, derived from the private issue 
 No two issues carry one promotion marker, so an issue that the command finds in the private destination is never the filing's own issue.
 It is a publication and a move to private that a restore lost.
 The filing takes that issue, and the issue that the command was given on becomes its predecessor.
-Then the command follows the filing: it refuses if the reporter did not allow public, else it publishes the linked issue.
+The filing also takes the result of the move: the reporter does not allow public, as after each **Make private**.
+So the command refuses, and the reporter can allow public again.
+If the restored filing allowed public, the command first reads the promotion marker of the linked issue.
+The restore can also have lost a publication of that issue. A public issue found so is recorded.
+The follow-up then reads the linked issue from its first comment.
 
 The predecessor of a filing is the issue that its current issue was published from.
 So the filing gives the one marker that its current issue carries (`ProductFeedbackFiling.issueMarker`).
 **Make private** and the cleanup record of the current issue read back only by that marker.
 A readback never takes the closed private issue or the moved copy of an earlier publication, because those issues carry other markers.
-An issue that `/publish` created before this scheme carries an older marker, derived only from the report's id, so no readback finds it.
-After an unclear answer, **Make private** tries the move of such an issue again.
-A restore check of the scrub of such a public issue ends `UNPROVEN`, and a maintainer takes the step.
+
+An issue that `/publish` created before this release carries the earlier promotion marker, derived only from the report's id (`IssueRenderer.earlierPromotionMarker`).
+Every publication of a report shared it, and a move to private keeps it.
+So only a public repository is read for it:
+
+- A `/publish` attempt reads it in the frozen recipient, else in the public destination.
+  A command that waited at the upgrade finds the issue that it created and creates no second one.
+- For a frozen recipient, erasure keeps a second promotion record under the earlier marker.
+  Its scrub finds an issue that an attempt before the upgrade created.
+  A scrub ends a promotion record whose issue was never created with no maintainer step.
+- A cleanup record kept before this release names a published issue by the report's id.
+  Its scrub also reads the record's public repository for the earlier marker.
+
+In the private destination, such a record's own marker also finds the report's closed private issue.
+That issue has its own cleanup record, so a scrub never takes an issue that another record names.
+The private destination is never read for the earlier marker.
+So if a scrub moved such an issue to the private destination, a restore check finds it nowhere.
+The check ends `UNPROVEN`, and a maintainer takes the step.
+A record that erasure keeps after the upgrade for such an issue gets the marker that the filing derives, which the issue does not carry.
+Its restore check also ends `UNPROVEN`.
+
+After an unclear answer, **Make private** of such an issue finds no moved copy, so it sends the move again.
+If GitHub moves the issue, the move ends `DONE`.
+If GitHub refuses, the move ends `FAILED`. The report then still shows the public issue, and the reporter can select **Make private** again.
 
 If the private destination does not resolve, a `/publish` attempt cannot prove that no move exists.
 A command that is refused for another reason posts that refusal at once, because a refusal writes nothing public.

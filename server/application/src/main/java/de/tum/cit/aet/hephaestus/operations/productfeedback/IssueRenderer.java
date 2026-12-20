@@ -53,6 +53,15 @@ final class IssueRenderer {
     }
 
     /**
+     * The marker that {@code /publish} gave every public issue of a report before each publication got its own. A copy
+     * that the reporter made private keeps it, so it is read only in a public repository: in the private destination it
+     * can find an earlier publication instead of the issue that a read looks for.
+     */
+    static UUID earlierPromotionMarker(UUID feedbackId) {
+        return UUID.nameUUIDFromBytes((feedbackId + "-public").getBytes(StandardCharsets.UTF_8));
+    }
+
+    /**
      * @param publicRepository {@code owner/name} of the public repository, where a related issue lives; null for none
      * @param privateReason the reason line of a private issue, or null for a public one
      * @param reportId the report's id, written on private issues so that instance admins can find the reporter

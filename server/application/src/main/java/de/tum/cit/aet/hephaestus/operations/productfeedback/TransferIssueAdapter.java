@@ -44,7 +44,8 @@ class TransferIssueAdapter implements ActionAdapter {
      *
      * @param marker the marker the issue carries ({@link ProductFeedbackFiling#issueMarker}): the report's own, or the
      *     promotion marker of its publication. No other issue of the report carries it, so a lookup never finds the
-     *     closed private issue or the moved copy of an earlier publication.
+     *     closed private issue or the moved copy of an earlier publication. A move asked before this release can carry
+     *     the report's earlier promotion marker, which every publication of the report shared.
      * @param since a time before the issue's last update, so a lookup by its marker finds it
      * @param requestedAt when the reporter asked; each request is its own move
      */
@@ -146,17 +147,34 @@ class TransferIssueAdapter implements ActionAdapter {
         return mapper.writeValueAsString(new Ref(issue.number(), issue.nodeId(), issue.url(), to));
     }
 
-    /** Reads back a move that a restore left live: the issue keeps its marker in the private repository. */
+    /**
+     * Reads back a move that a restore left live: the issue keeps its marker in the private repository. A move asked
+     * before this release is not read back, so nothing proves it either way.
+     */
     @Override
     public CheckResult check(ActionCheck check) {
         Payload payload = mapper.treeToValue(check.payload(), Payload.class);
+        if (askedBeforeThisRelease(payload))
+            return new CheckResult.Unprovable(ActionStopReason.WRITE_UNCONFIRMED.name());
         return findMoved(payload)
                 .<CheckResult>map(moved -> new CheckResult.Found(ref(moved, payload.to())))
                 .orElseGet(CheckResult.Absent::new);
     }
 
+    /**
+     * The issue that the move put in the target. A move asked before this release carries the report's earlier
+     * promotion marker, which a copy that the reporter made private of an earlier publication also carries. So it is not
+     * read, and the move is sent again: GitHub's answer ends it.
+     */
     private Optional<ProductFeedbackIssues.Issue> findMoved(Payload payload) {
+        if (askedBeforeThisRelease(payload)) return Optional.empty();
         return issues.findByMarker(payload.to(), payload.marker(), payload.since());
+    }
+
+    private static boolean askedBeforeThisRelease(Payload payload) {
+        return payload.marker()
+                .equals(IssueRenderer.earlierPromotionMarker(payload.feedbackId())
+                        .toString());
     }
 
     /** A done move takes the filing to the private repository, in the transaction that ended the action. */
