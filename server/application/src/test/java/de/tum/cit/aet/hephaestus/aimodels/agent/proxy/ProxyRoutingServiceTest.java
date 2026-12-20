@@ -17,11 +17,14 @@ import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptJwt;
 import de.tum.cit.aet.hephaestus.agentruns.catalog.LlmApiProtocol;
 import de.tum.cit.aet.hephaestus.agentruns.conversation.turn.ConversationTurnAdmission;
 import de.tum.cit.aet.hephaestus.agentruns.integration.core.spi.UsagePricingState;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRun;
+import de.tum.cit.aet.hephaestus.agentruns.proxy.ProxyAttempt;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunAuthority;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunBand;
+import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFacts;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
+import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunRef;
+import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunState;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.run.StaleRunException;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.ConversationSandboxRevocations;
@@ -136,7 +139,7 @@ class ProxyRoutingServiceTest extends BaseUnitTest {
         assertThatThrownBy(() -> routing.resolve(identity))
                 .isInstanceOfSatisfying(ResponseStatusException.class, failure -> {
                     assertThat(failure.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
-                    assertThat(failure.getReason()).isEqualTo(JobTokenAuthenticationFilter.ATTEMPT_ENDED);
+                    assertThat(failure.getReason()).isEqualTo(ProxyAttempt.ATTEMPT_ENDED);
                 });
     }
 
@@ -182,9 +185,16 @@ class ProxyRoutingServiceTest extends BaseUnitTest {
     void shouldKeepAProactiveTurnInItsRunBandInsteadOfTheInteractiveReserve() {
         var jwt = turnJwt(3);
         leasedTurn(jwt, true);
-        var run = mock(AgentRun.class);
-        when(run.getBand()).thenReturn(AgentRunBand.BACKGROUND);
-        when(runs.find(new AgentRunRef(jwt.runId(), jwt.workspaceId()))).thenReturn(Optional.of(run));
+        var run = new AgentRunFacts(
+                AgentRunKind.TURN,
+                AgentRunBand.BACKGROUND,
+                "conversation:1",
+                AgentRunState.LEASED,
+                jwt.epoch(),
+                null,
+                Instant.EPOCH,
+                Instant.EPOCH);
+        when(runs.facts(new AgentRunRef(jwt.runId(), jwt.workspaceId()))).thenReturn(Optional.of(run));
         var route = routing.resolve(ProxyIdentity.of(jwt));
 
         assertThat(routing.band(route)).isEqualTo(AgentRunBand.BACKGROUND);

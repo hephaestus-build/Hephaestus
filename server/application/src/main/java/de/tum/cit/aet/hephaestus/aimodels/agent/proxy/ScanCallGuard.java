@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.aimodels.agent.proxy;
 
-import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxGatewayProperties;
+import de.tum.cit.aet.hephaestus.agentruns.gateway.GatewayLimits;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunRef;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.aimodels.agent.config.ConfigSnapshot;
@@ -35,7 +35,7 @@ public class ScanCallGuard {
     private final AgentRuns runs;
     private final ReviewSnapshotQuery reviews;
     private final ScanBudget budget;
-    private final SandboxGatewayProperties gateway;
+    private final GatewayLimits gatewayLimits;
     private final ObjectMapper mapper;
     private final PracticeReviewProperties practiceReview;
     private final LlmUsageEventRepository usage;
@@ -117,7 +117,8 @@ public class ScanCallGuard {
                     .options();
             var context = options.get("contextWindow");
             long maximumInput = context == null ? 0 : context.asLong();
-            if (maximumInput <= 0 || body.length > Math.min(gateway.maxRequestBytes(), maximumInput)) throw refused();
+            if (maximumInput <= 0 || body.length > Math.min(gatewayLimits.maxRequestBytes(), maximumInput))
+                throw refused();
             var request = mapper.readTree(body);
             if (!ProxyRequestBody.hasTextOnlyInput(request)) throw refused();
             Long output;

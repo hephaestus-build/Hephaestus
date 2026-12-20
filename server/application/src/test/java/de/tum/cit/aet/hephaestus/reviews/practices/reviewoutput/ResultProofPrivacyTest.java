@@ -5,10 +5,10 @@ import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.delivery.practices.review.dto.DeliveredWorkFeedbackCopyDTO;
 import de.tum.cit.aet.hephaestus.delivery.practices.spi.FeedbackCopyKind;
-import de.tum.cit.aet.hephaestus.mentor.practices.feedback.FeedbackVisibilityService;
 import de.tum.cit.aet.hephaestus.reviews.practices.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.practices.result.ProblemRepository;
 import de.tum.cit.aet.hephaestus.reviews.practices.result.ResultCommunicationRepository;
+import de.tum.cit.aet.hephaestus.reviews.practices.result.ResultFeedback;
 import de.tum.cit.aet.hephaestus.reviews.practices.result.ResultMarkRepository;
 import de.tum.cit.aet.hephaestus.reviews.practices.result.ResultPresentation;
 import de.tum.cit.aet.hephaestus.reviews.practices.review.ProductReferenceQuery;
@@ -26,7 +26,7 @@ class ResultProofPrivacyTest extends BaseUnitTest {
                 mock(ProblemRepository.class),
                 mock(ProductReferenceQuery.class),
                 mock(ResultCommunicationRepository.class),
-                mock(FeedbackVisibilityService.class),
+                mock(ResultFeedback.class),
                 new JsonMapper());
         var result =
                 Result.builder().evidence(new JsonMapper().createObjectNode()).build();

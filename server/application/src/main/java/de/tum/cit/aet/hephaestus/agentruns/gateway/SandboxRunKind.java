@@ -12,6 +12,7 @@ import java.util.Map;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
+import org.springframework.modulith.NamedInterface;
 import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.JsonNode;
 
@@ -19,6 +20,7 @@ import tools.jackson.databind.JsonNode;
  * The server side of one run kind that a sandbox drives: what its loop reads as its context, and how its run ends with
  * its domain row. One bean for each kind; a kind without one is no route.
  */
+@NamedInterface(name = "gateway", propagate = false)
 public interface SandboxRunKind {
 
     AgentRunKind kind();
@@ -85,6 +87,7 @@ public interface SandboxRunKind {
     }
 
     /** How a sandbox ends a run that it holds. */
+    @NamedInterface(name = "gateway", propagate = false)
     enum Outcome {
         /** The run did its work. */
         COMPLETED,

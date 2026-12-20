@@ -14,6 +14,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import de.tum.cit.aet.hephaestus.agentruns.proxy.ProxyAttempt;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRun;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunAuthority;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
@@ -23,7 +24,6 @@ import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxKind;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxes;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.SourceCarrierSandboxes;
-import de.tum.cit.aet.hephaestus.aimodels.agent.proxy.JobTokenAuthenticationFilter;
 import de.tum.cit.aet.hephaestus.core.authority.AuthorityBoundary;
 import de.tum.cit.aet.hephaestus.core.authority.AuthorityRefusal;
 import de.tum.cit.aet.hephaestus.core.authority.AuthorityRefusedException;
@@ -138,7 +138,7 @@ class AgentRunControllerTest extends BaseUnitTest {
 
         mvc.perform(claimed(get("/internal/agent/runs/{runId}/context", RUN)))
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.detail").value(JobTokenAuthenticationFilter.ATTEMPT_ENDED));
+                .andExpect(jsonPath("$.detail").value(ProxyAttempt.ATTEMPT_ENDED));
         verify(review, never()).context(any());
     }
 
@@ -152,7 +152,7 @@ class AgentRunControllerTest extends BaseUnitTest {
 
         mvc.perform(claimed(get("/internal/agent/runs/{runId}/context", RUN)))
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.detail").value(JobTokenAuthenticationFilter.ATTEMPT_ENDED))
+                .andExpect(jsonPath("$.detail").value(ProxyAttempt.ATTEMPT_ENDED))
                 .andExpect(jsonPath("$.boundary").value("CONTEXT_READ"))
                 .andExpect(jsonPath("$.reason").value("WORKSPACE_AUTHORITY_NARROWED"));
         verify(review, never()).context(any());

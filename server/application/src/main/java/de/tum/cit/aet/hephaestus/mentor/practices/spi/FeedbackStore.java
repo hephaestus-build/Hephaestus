@@ -1,6 +1,8 @@
 package de.tum.cit.aet.hephaestus.mentor.practices.spi;
 
 import de.tum.cit.aet.hephaestus.delivery.practices.spi.FeedbackDecisionInput;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.FeedbackResolution;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.FeedbackUsefulness;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;

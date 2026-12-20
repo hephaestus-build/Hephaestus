@@ -24,7 +24,7 @@ class DatabaseSessionArchitectureTest extends HephaestusArchitectureTest {
 
     /** Each opens one {@code LISTEN} session of its own, outside the pool. */
     private static final Set<String> LISTENERS = Set.of(
-            "de.tum.cit.aet.hephaestus.agentruns.adapter.EvidenceErasureNotifications",
+            "de.tum.cit.aet.hephaestus.reviews.agent.context.EvidenceErasureNotifications",
             "de.tum.cit.aet.hephaestus.aimodels.agent.proxy.LlmPoolNotifications",
             "de.tum.cit.aet.hephaestus.agentruns.run.AgentRunNotifications",
             "de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLedgerNotifications",

@@ -11,6 +11,7 @@ import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Component;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
@@ -28,6 +29,7 @@ import tools.jackson.databind.ObjectMapper;
  * container, so nothing written here may carry one.
  */
 @Component
+@NamedInterface(name = "sandbox", propagate = false)
 public class PiRuntimeFactory {
 
     private static final Logger log = LoggerFactory.getLogger(PiRuntimeFactory.class);
@@ -213,6 +215,7 @@ public class PiRuntimeFactory {
     /**
      * @param promptDigest digest of the prompt scaffolding — the run's prompt version
      */
+    @NamedInterface(name = "sandbox", propagate = false)
     public record PiPlan(
             List<String> command,
             Map<String, String> environment,

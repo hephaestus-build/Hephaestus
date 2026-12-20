@@ -454,7 +454,7 @@ describe("practice review list routes", () => {
 		const { problemUrls } = recordRequests();
 
 		const { router } = renderRouteAtWithRouter("/w/acme/admin/practices/reviews/problems");
-		const severity = await screen.findByRole("button", { name: "Severity" }, ROUTE_RENDER_WAIT);
+		const severity = await screen.findByRole("combobox", { name: "Severity" }, ROUTE_RENDER_WAIT);
 		await userEvent.click(severity);
 		await userEvent.click(await screen.findByRole("option", { name: /Major/u }));
 		await waitFor(() => expect(router.state.location.searchStr).toContain("severity=MAJOR"));
@@ -511,10 +511,10 @@ describe("practice review list routes", () => {
 		const { resultUrls } = recordRequests();
 
 		renderRouteAtWithRouter("/w/acme/admin/practices/reviews/results");
-		await screen.findByRole("button", { name: "Group" }, ROUTE_RENDER_WAIT);
+		await screen.findByRole("combobox", { name: "Group" }, ROUTE_RENDER_WAIT);
 		await waitFor(() => expect(resultUrls.length).toBeGreaterThan(0));
 
-		expect(screen.queryByRole("button", { name: "Developer" })).toBeNull();
+		expect(screen.queryByRole("combobox", { name: "Developer" })).toBeNull();
 		expect(screen.queryAllByRole("columnheader", { name: "Developer" })).toHaveLength(0);
 		expect(resultUrls.flatMap((url) => values(url, "personId"))).toStrictEqual([]);
 	});
@@ -523,7 +523,7 @@ describe("practice review list routes", () => {
 		const { resultUrls } = recordRequests();
 
 		renderRouteAtWithRouter("/w/acme/admin/practices/reviews/results?developerId=7");
-		await screen.findByRole("button", { name: "Group" }, ROUTE_RENDER_WAIT);
+		await screen.findByRole("combobox", { name: "Group" }, ROUTE_RENDER_WAIT);
 		await waitFor(() => expect(resultUrls.length).toBeGreaterThan(0));
 
 		expect(resultUrls.flatMap((url) => values(url, "personId"))).toStrictEqual([]);
@@ -624,11 +624,11 @@ describe("practice review list routes", () => {
 			const filters = screen.getByRole("group", { name: "Filters" });
 			expect(precedes(scope, sections)).toBe(true);
 			expect(precedes(sections, filters)).toBe(true);
-			within(scope).getByRole("button", { name: "Group" });
+			within(scope).getByRole("combobox", { name: "Group" });
 			within(scope).getByRole("button", { name: new RegExp(`^${date}`, "u") });
 			within(scope).getByRole("button", { name: "Clear scope" });
-			within(filters).getByRole("button", { name: own });
-			expect(screen.queryByRole("button", { name: "Developer" })).toBeNull();
+			within(filters).getByRole("combobox", { name: own });
+			expect(screen.queryByRole("combobox", { name: "Developer" })).toBeNull();
 			expect(within(filters).queryByRole("button", { name: "Clear scope" })).toBeNull();
 		},
 	);

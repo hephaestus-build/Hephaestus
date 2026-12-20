@@ -48,6 +48,9 @@ import tools.jackson.databind.json.JsonMapper;
 
 class ResearchDatasetAssemblerTest extends BaseUnitTest {
 
+    /** A raised minimum, so that the default cannot pass for it. */
+    private static final int MINIMUM = 50;
+
     private static final long PARTICIPANT = 9_001L;
     private static final long SECOND = 9_003L;
     private static final long OUTSIDER = 9_002L;
@@ -154,15 +157,38 @@ class ResearchDatasetAssemblerTest extends BaseUnitTest {
     }
 
     /**
-     * The receipt and the audit carry only totals of the whole dataset, and no figure splits the participants into
-     * groups. Any new field fails this test, so whoever adds one decides whether it needs ADR 0125 decision 14's cell
-     * rule. The cell rule for the totals themselves is #6211.
+     * ADR 0125 decision 14: the file lists participants and rows, and carries no total for the whole dataset. Any new
+     * top-level field fails this test, so whoever adds one decides whether it is a figure under that rule.
      */
     @Test
-    void shouldReceiptOnlyTotalsOfTheWholeDataset() {
-        assertThat(Arrays.stream(ResearchDataset.Counts.class.getRecordComponents())
-                        .map(RecordComponent::getName))
-                .containsExactly("participants", "results", "problems", "feedback", "feedbackExcludedIncompleteBasis");
+    void shouldCarryNoTotalsInTheFile() {
+        assertThat(Arrays.stream(ResearchDataset.class.getRecordComponents()).map(RecordComponent::getName))
+                .containsExactly(
+                        "schema",
+                        "schemaVersion",
+                        "datasetId",
+                        "classification",
+                        "purpose",
+                        "research",
+                        "window",
+                        "cutoff",
+                        "useUntil",
+                        "minimumParticipants",
+                        "limitations",
+                        "participants",
+                        "standards",
+                        "practices",
+                        "practiceVersions",
+                        "items",
+                        "reviews",
+                        "results",
+                        "problems",
+                        "feedback");
+        assertThat(assemble(key(1)).dataset().limitations())
+                .contains("NO_DATASET_TOTALS", "FEEDBACK_WITHOUT_WHOLE_SUPPORT_OMITTED");
+        assertThat(assemble(key(1)).dataset().minimumParticipants())
+                .as("the configured minimum, not a count of this dataset")
+                .isEqualTo(MINIMUM);
     }
 
     @Test
@@ -308,12 +334,12 @@ class ResearchDatasetAssemblerTest extends BaseUnitTest {
                         // Two consenting subjects, every assignment judged: whole-review facts are shared, not
                         // allocated.
                         new ReviewSubjectRow(review, 2, 0, 0, Set.of(PARTICIPANT, SECOND)),
-                        new ReviewSubjectRow(mixedReview, 3, 1, 0, Set.of(PARTICIPANT, OUTSIDER)),
+                        new ReviewSubjectRow(mixedReview, 3, 0, 0, Set.of(PARTICIPANT, OUTSIDER)),
                         new ReviewSubjectRow(legacyReview, 0, 0, 0, Set.of(PARTICIPANT))),
                 List.of(
                         new ReviewPracticeRow(review, 11L, 31L, "DONE", null, 1, true, 2, 0, 2, 0, 0),
                         new ReviewPracticeRow(
-                                mixedReview, 12L, 32L, "WITHHELD", "free text, not a code", 3, true, 3, 1, 2, 0, 0),
+                                mixedReview, 12L, 32L, "WITHHELD", "free text, not a code", 3, true, 3, 0, 3, 0, 0),
                         new ReviewPracticeRow(
                                 mixedReview, 11L, 31L, "WITHHELD", "CONSENT_WITHHELD", 3, true, 3, 1, 2, 0, 0),
                         new ReviewPracticeRow(
@@ -371,6 +397,7 @@ class ResearchDatasetAssemblerTest extends BaseUnitTest {
                 FROM,
                 TO,
                 Instant.parse("2036-10-01T00:00:00Z"),
+                MINIMUM,
                 Map.of("small-pull-requests", new BundledStandards.Standard(BUNDLED_DIGEST, PUBLIC_CRITERIA)),
                 SOURCE,
                 keys);
@@ -424,12 +451,15 @@ class ResearchDatasetAssemblerTest extends BaseUnitTest {
 
     @Test
     void shouldExportFeedbackOnlyWithItsWholeSupport() {
-        var dataset = assemble(key(1)).dataset();
+        var assembled = assemble(key(1));
+        var dataset = assembled.dataset();
 
+        assertThat(assembled.receiptCounts().feedbackExcluded())
+                .as("the participant's piece with partial support, not the outsider's")
+                .isOne();
         assertThat(dataset.feedback())
                 .as("partial support and the outsider's piece are absent, not trimmed")
                 .hasSize(2);
-        assertThat(dataset.counts().feedbackExcludedIncompleteBasis()).isEqualTo(1);
         var full = dataset.feedback().stream()
                 .filter(f -> f.basis().size() == 2)
                 .findFirst()
@@ -665,7 +695,7 @@ class ResearchDatasetAssemblerTest extends BaseUnitTest {
         assertThat(ReviewSubjectScope.of(new ReviewSubjectRow(review, 2, 0, 1, Set.of(PARTICIPANT)), participants))
                 .isEqualTo(ReviewSubjectScope.ATTRIBUTION_UNKNOWN);
         assertThat(ReviewSubjectScope.of(
-                        new ReviewSubjectRow(review, 2, 1, 0, Set.of(PARTICIPANT, OUTSIDER)), participants))
+                        new ReviewSubjectRow(review, 2, 0, 0, Set.of(PARTICIPANT, OUTSIDER)), participants))
                 .isEqualTo(ReviewSubjectScope.INCLUDES_NON_PARTICIPANT);
         assertThat(ReviewSubjectScope.of(new ReviewSubjectRow(review, 0, 0, 0, Set.of(PARTICIPANT)), participants))
                 .isEqualTo(ReviewSubjectScope.ASSIGNMENTS_NOT_RECORDED);
@@ -728,6 +758,7 @@ class ResearchDatasetAssemblerTest extends BaseUnitTest {
                 FROM,
                 TO,
                 Instant.parse("2036-10-01T00:00:00Z"),
+                MINIMUM,
                 Map.of("small-pull-requests", new BundledStandards.Standard("v6:" + "d".repeat(64), PUBLIC_CRITERIA)),
                 SOURCE,
                 key(1));
@@ -823,7 +854,15 @@ class ResearchDatasetAssemblerTest extends BaseUnitTest {
                 List.of(),
                 List.of());
         return ResearchDatasetAssembler.assemble(
-                snapshot, UUID.randomUUID(), FROM, TO, Instant.parse("2036-10-01T00:00:00Z"), Map.of(), SOURCE, key(1));
+                snapshot,
+                UUID.randomUUID(),
+                FROM,
+                TO,
+                Instant.parse("2036-10-01T00:00:00Z"),
+                MINIMUM,
+                Map.of(),
+                SOURCE,
+                key(1));
     }
 
     @Test
@@ -871,6 +910,34 @@ class ResearchDatasetAssemblerTest extends BaseUnitTest {
             assertThat(r.subjectParticipants()).isEmpty();
             assertThat(r.usage().state()).isEqualTo("UNAVAILABLE");
         });
+    }
+
+    /**
+     * B is no participant and gets no key, so a withdrawal by B after the release can owe no removal. The label must
+     * therefore read the same with and without a grant of B.
+     */
+    @ParameterizedTest
+    @CsvSource({"0, 0, 0, ASSIGNMENTS_NOT_RECORDED", "2, 1, 0, ATTRIBUTION_UNKNOWN", "2, 0, 1, ATTRIBUTION_UNKNOWN"})
+    void shouldLabelAReviewOfUnknownPeopleWithoutRelyingOnAnybodysGrant(
+            int assignments, int unattributedAssignments, int unattributedResults, ReviewSubjectScope scope) {
+        for (Map<Long, Long> grants :
+                List.of(Map.of(PARTICIPANT, 77_001L, SECOND, 77_003L), Map.of(PARTICIPANT, 77_001L))) {
+            var assembled = sharedReview(
+                    grants,
+                    new ReviewSubjectRow(
+                            review,
+                            assignments,
+                            unattributedAssignments,
+                            unattributedResults,
+                            Set.of(PARTICIPANT, SECOND)));
+
+            assertThat(assembled.dataset().reviews()).singleElement().satisfies(r -> {
+                assertThat(r.subjectScope()).isEqualTo(scope.name());
+                assertThat(r.usage().unavailableReason()).isEqualTo(scope.name());
+                assertThat(r.practices().getFirst().assignments()).isNull();
+            });
+            assertThat(assembled.participantKeys()).containsOnlyKeys(PARTICIPANT);
+        }
     }
 
     @Test

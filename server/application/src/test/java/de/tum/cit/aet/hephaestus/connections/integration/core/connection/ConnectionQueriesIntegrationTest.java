@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.connections.integration.core.connection;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.connections.integration.core.spi.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.integration.core.spi.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationRef;
@@ -11,6 +12,7 @@ import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
+import java.time.Instant;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
@@ -114,5 +116,39 @@ class ConnectionQueriesIntegrationTest extends BaseIntegrationTest {
                         .map(ConnectionQueries.ConnectionView::id))
                 .contains(active.getId());
         assertThat(session.getStatistics().getEntityCount()).isZero();
+    }
+
+    @Test
+    void shouldSayWhichConnectionsHaveAStoredCredentialWhateverTheKeysCanRead() {
+        String suffix = UUID.randomUUID().toString();
+        var workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("setup-" + suffix));
+        var converter = new CredentialBundleConverter("x".repeat(32));
+        // A row from an older version stores the identity of the installation in the credential column.
+        var app = new Connection(
+                workspace,
+                IntegrationKind.GITHUB,
+                "100",
+                new ConnectionConfig.GitHubAppConfig(100L, "acme", null, Set.of()));
+        app.setCredentials(new BearerToken("installation", null), converter);
+        app = connections.saveAndFlush(app);
+        var withoutCredential = connections.saveAndFlush(new Connection(
+                workspace,
+                IntegrationKind.SLACK,
+                "T-" + suffix,
+                new ConnectionConfig.SlackConfig("T-" + suffix, "Engineering", null, Set.of())));
+        var unreadable = new Connection(
+                workspace,
+                IntegrationKind.OUTLINE,
+                "team-" + suffix,
+                new ConnectionConfig.OutlineConfig("https://docs.example.test", null, null, Set.of()));
+        unreadable.setCredentials(new BearerToken("synthetic", null), converter);
+        unreadable.markCredentialRotationFailed(Instant.parse("2026-09-01T00:00:00Z"));
+        unreadable = connections.saveAndFlush(unreadable);
+
+        assertThat(queries.findSetups(workspace.getId()))
+                .containsExactlyInAnyOrder(
+                        new ConnectionQueries.ConnectionSetup(app.getId(), true, false),
+                        new ConnectionQueries.ConnectionSetup(withoutCredential.getId(), false, false),
+                        new ConnectionQueries.ConnectionSetup(unreadable.getId(), false, true));
     }
 }

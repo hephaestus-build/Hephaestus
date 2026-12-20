@@ -108,8 +108,21 @@ This includes backup copies that you keep elsewhere.
 
 ### Keep the privacy journal outside the database
 
-Configure a journal bucket for managed PostgreSQL, external PostgreSQL and volume snapshots.
+The privacy journal records each erasure, so that you can apply it again after a restore.
+Keep a copy of it outside the database: turn on chart backups, or set `privacyJournal.bucket`.
 When `postgresql.backup.enabled` is true, the journal uses the backup bucket under `privacy-journal/` by default.
+Managed PostgreSQL, external PostgreSQL and volume snapshots have no default copy, so set `privacyJournal.bucket` for them.
+
+:::caution[CAUTION: A restore can bring back erased data]
+Without a journal bucket or chart backups, the journal is only in the database.
+The server starts without a warning.
+A restore then replaces the journal with an older one, which does not have the later erasures.
+
+If you have no copy, keep the failed database until you reapply the erasures.
+Its `privacy_journal` table has the facts that the restored database does not have.
+The server logs do not carry every value of a fact.
+If no source shows an erasure, you cannot reapply it, and the erased data stays.
+:::
 
 1. Set `privacyJournal.bucket` to use a separate bucket.
    Give each instance its own prefix if it shares a bucket. Use `privacyJournal.prefix` to set it.

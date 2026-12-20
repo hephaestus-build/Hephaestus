@@ -1,18 +1,19 @@
 package de.tum.cit.aet.hephaestus.agentruns.practice;
 
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.spi.SandboxSpec;
-import de.tum.cit.aet.hephaestus.reviews.agent.practice.PracticePiAdapter;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
+import org.springframework.modulith.NamedInterface;
 
 /**
- * Sandbox configuration produced by {@link PracticePiAdapter#buildSandboxSpec}.
+ * Sandbox configuration of one practice review.
  * The executor combines it with job-level concerns into a {@link
  * SandboxSpec}. {@code inputFiles} paths are
  * workspace-relative.
  */
+@NamedInterface(name = "sandbox", propagate = false)
 public record PracticeSandboxSpec(
         String image,
         List<String> command,

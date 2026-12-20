@@ -14,7 +14,6 @@ import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.agentruns.context.JobFolderIndexBuilder;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.ProvenanceDigest;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProvider;
@@ -43,8 +42,9 @@ import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.workdir.GitRepositoryManager;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.workdir.RepositoryKey;
-import de.tum.cit.aet.hephaestus.mentor.agent.context.WorkspaceContextBuilder;
 import de.tum.cit.aet.hephaestus.practices.spi.ReadNeed;
+import de.tum.cit.aet.hephaestus.reviews.agent.context.ItemEvidenceCapture;
+import de.tum.cit.aet.hephaestus.reviews.agent.context.JobFolderIndexBuilder;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
 import de.tum.cit.aet.hephaestus.work.agent.context.PreparedEvidence;
@@ -1016,11 +1016,8 @@ class PullRequestContentSourceTest extends BaseUnitTest {
             });
             var mapper = new JsonMapper();
             var registry = new ClasspathSourceCatalogRegistry(mapper, Clock.systemUTC());
-            var builder = new WorkspaceContextBuilder(
-                    List.of(),
-                    List.of(owner),
-                    registry,
-                    new JobFolderIndexBuilder(registry, mapper, Clock.systemUTC()));
+            var builder = new ItemEvidenceCapture(
+                    List.of(owner), registry, new JobFolderIndexBuilder(registry, mapper, Clock.systemUTC()));
             var plan = new CaptureRequest(UUID.randomUUID(), UUID.randomUUID(), 0, Set.of(CORE, DIFF), "3.1.0", 3);
             try (var captured = builder.prepare(pinned, plan)) {
                 assertThat(captured.files()).containsKey(PullRequestContentSource.COMMITS_FILE);
@@ -1106,11 +1103,8 @@ class PullRequestContentSourceTest extends BaseUnitTest {
             when(registry.requireSource(DIFF)).thenReturn(catalog.requireSource(DIFF));
             when(registry.isSourceUsePermitted(CORE, SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW))
                     .thenReturn(true);
-            var builder = new WorkspaceContextBuilder(
-                    List.of(),
-                    List.of(owner),
-                    registry,
-                    new JobFolderIndexBuilder(registry, mapper, Clock.systemUTC()));
+            var builder = new ItemEvidenceCapture(
+                    List.of(owner), registry, new JobFolderIndexBuilder(registry, mapper, Clock.systemUTC()));
             var plan = new CaptureRequest(UUID.randomUUID(), UUID.randomUUID(), 0, Set.of(CORE, DIFF), "3.1.0", 3);
             try (var captured = builder.prepare(original.pinned(), plan)) {
                 assertThat(captured.files())

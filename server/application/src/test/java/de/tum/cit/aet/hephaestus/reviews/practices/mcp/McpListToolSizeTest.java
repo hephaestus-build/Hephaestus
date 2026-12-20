@@ -334,7 +334,7 @@ class McpListToolSizeTest {
                 null,
                 practices,
                 null,
-                ReviewFeedbackCountsDTO.from(Map.of()),
+                ReviewFeedbackCountsDTO.NONE,
                 1,
                 0,
                 null,

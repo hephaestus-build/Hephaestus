@@ -8,7 +8,6 @@ import de.tum.cit.aet.hephaestus.mentor.practices.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.mentor.practices.feedback.FeedbackStoreService;
 import de.tum.cit.aet.hephaestus.mentor.practices.feedback.PracticePageFeedbackBody;
 import de.tum.cit.aet.hephaestus.mentor.practices.feedback.dto.FeedbackCopySummaryDTO;
-import de.tum.cit.aet.hephaestus.mentor.practices.feedback.dto.FeedbackResponseDTO;
 import de.tum.cit.aet.hephaestus.mentor.practices.feedback.page.dto.PracticePageCardDTO;
 import de.tum.cit.aet.hephaestus.mentor.practices.feedback.page.dto.PracticePageCleanWorkDTO;
 import de.tum.cit.aet.hephaestus.mentor.practices.feedback.page.dto.PracticePageCopyOnlyDTO;
@@ -16,14 +15,16 @@ import de.tum.cit.aet.hephaestus.mentor.practices.feedback.page.dto.PracticePage
 import de.tum.cit.aet.hephaestus.mentor.practices.feedback.page.dto.PracticePageFeedbackDTO;
 import de.tum.cit.aet.hephaestus.mentor.practices.feedback.response.FeedbackResponse;
 import de.tum.cit.aet.hephaestus.mentor.practices.feedback.response.FeedbackResponseRepository;
+import de.tum.cit.aet.hephaestus.mentor.practices.feedback.response.FeedbackResponses;
 import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackClosedBy;
-import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.practices.model.Practice;
-import de.tum.cit.aet.hephaestus.reviews.practices.model.Result;
+import de.tum.cit.aet.hephaestus.reviews.practices.feedback.dto.FeedbackResponseDTO;
+import de.tum.cit.aet.hephaestus.reviews.practices.model.ResultFacts;
 import de.tum.cit.aet.hephaestus.reviews.practices.result.ResultVisibilityPolicy;
 import de.tum.cit.aet.hephaestus.reviews.practices.result.trend.WorkResolution;
 import de.tum.cit.aet.hephaestus.reviews.practices.review.ProductReferenceQuery;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.CurrentDeveloperLookup;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.work.integration.core.api.ItemRefDTO;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
@@ -110,7 +111,7 @@ public class PracticePageFeedbackService {
                 workspaceId, () -> page(workspaceId, words.worded(workspaceId, locked, true), now, stays));
         var itemIds = page.stream()
                 .flatMap(card -> Stream.concat(
-                        card.evidence().stream().map(Result::getItemId),
+                        card.evidence().stream().map(ResultFacts::itemId),
                         card.resolution().cleanWork().stream().map(WorkResolution.Work::itemId)))
                 .collect(Collectors.toSet());
         var references = items.items(workspaceId, itemIds);
@@ -195,7 +196,7 @@ public class PracticePageFeedbackService {
 
     private record Card(
             Feedback feedback,
-            List<Result> evidence,
+            List<ResultFacts> evidence,
             Practice practice,
             WorkResolution resolution,
             @Nullable FeedbackResponseDTO response,
@@ -218,7 +219,7 @@ public class PracticePageFeedbackService {
         var changed = basis.practiceChangedAt(evidence);
         var resolutions = basis.workResolutions(workspaceId, feedback, evidence, changed, now);
         var answers = responses.findCurrentForFeedbackIds(workspaceId, ids).stream()
-                .collect(Collectors.toMap(FeedbackResponse::getFeedbackId, FeedbackResponseDTO::from));
+                .collect(Collectors.toMap(FeedbackResponse::getFeedbackId, FeedbackResponses::dto));
         var replaced = feedback.stream()
                 .filter(row -> row.getState() == FeedbackState.REPLACED)
                 .map(Feedback::getId)
@@ -226,7 +227,7 @@ public class PracticePageFeedbackService {
         var answersAtReplacement = replaced.isEmpty()
                 ? Map.<UUID, FeedbackResponseDTO>of()
                 : responses.findAtReplacement(workspaceId, replaced).stream()
-                        .collect(Collectors.toMap(FeedbackResponse::getFeedbackId, FeedbackResponseDTO::from));
+                        .collect(Collectors.toMap(FeedbackResponse::getFeedbackId, FeedbackResponses::dto));
         return worded.stream()
                 .map(shown -> {
                     var piece = shown.feedback();
@@ -290,11 +291,11 @@ public class PracticePageFeedbackService {
                         ? List.of()
                         : card.evidence().stream()
                                 .map(result -> new PracticePageEvidenceDTO(
-                                        result.getId(),
-                                        result.getReviewId(),
-                                        Objects.requireNonNull(references.get(result.getItemId())),
-                                        result.getSummary(),
-                                        result.getRecordedAt()))
+                                        result.id(),
+                                        result.reviewId(),
+                                        Objects.requireNonNull(references.get(result.itemId())),
+                                        result.summary(),
+                                        result.recordedAt()))
                                 .toList(),
                 feedback.getCreatedAt(),
                 readAt,
@@ -312,7 +313,7 @@ public class PracticePageFeedbackService {
                 card.withdrawn() ? null : card.closedBy(),
                 card.withdrawn() ? null : card.response(),
                 card.withdrawn(),
-                Result.includesEarlierReviews(card.evidence()),
+                card.evidence().stream().anyMatch(ResultFacts::migratedHistory),
                 copy);
     }
 

@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelTarget;
 import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.LlmCallLimit;
 import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.LlmModelResolver;
@@ -256,8 +257,9 @@ public class ReviewPoolAdmission implements RunAdmission {
     }
 
     /** Rechecks dispatch's decision while holding the pool's admission lock. */
-    Claim claim(LlmModelResolver.ConnectionRef model, ReviewJob job, AgentRunFence fence) {
-        long poolId = pools.poolFor(model);
+    Claim claim(ModelTarget model, ReviewJob job, AgentRunFence fence) {
+        long poolId = pools.poolFor(new LlmModelResolver.ConnectionRef(
+                model.scope(), model.connectionId(), model.modelId(), model.workspaceId()));
         pools.lockAdmission(poolId);
         var load = jobs.poolLoad(poolId);
         var jobIds = new ArrayList<>(runningIds(load));

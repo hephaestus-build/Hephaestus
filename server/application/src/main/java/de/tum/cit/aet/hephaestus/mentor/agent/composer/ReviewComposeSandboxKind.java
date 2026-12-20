@@ -4,7 +4,7 @@ import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRun;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRunKind;
 import de.tum.cit.aet.hephaestus.agentruns.metrics.ReviewStageTelemetry;
 import de.tum.cit.aet.hephaestus.agentruns.proxy.ProxyAttempt;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRun;
+import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFacts;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunLease;
@@ -124,8 +124,8 @@ public class ReviewComposeSandboxKind implements SandboxRunKind {
                         fence.workspaceId(),
                         fence.epoch(),
                         fence.runId(),
-                        runs.find(ref)
-                                .map(AgentRun::getDeadline)
+                        runs.facts(ref)
+                                .map(AgentRunFacts::deadline)
                                 .map(ReviewRunKind::compositionWorkDeadline)
                                 .orElse(null)));
     }
@@ -224,8 +224,8 @@ public class ReviewComposeSandboxKind implements SandboxRunKind {
 
     /** Whether this claim already ended its run, as a repeated end of the same claim finds it. */
     private boolean endedBy(AgentRunFence fence) {
-        return runs.find(new AgentRunRef(fence.runId(), fence.workspaceId()))
-                .filter(found -> found.getState() == AgentRunState.ENDED && found.getLeaseEpoch() == fence.epoch())
+        return runs.facts(new AgentRunRef(fence.runId(), fence.workspaceId()))
+                .filter(found -> found.state() == AgentRunState.ENDED && found.leaseEpoch() == fence.epoch())
                 .isPresent();
     }
 }

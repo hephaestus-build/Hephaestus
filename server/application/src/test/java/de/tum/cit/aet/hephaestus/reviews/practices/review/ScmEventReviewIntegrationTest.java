@@ -26,14 +26,16 @@ import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunBand;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunState;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelRoutes;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUse;
 import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.LlmConnectionRepository;
 import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.LlmModelPrice;
 import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.LlmModelPriceRepository;
 import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.LlmModelRepository;
 import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.LlmModelResolver;
 import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.PricingMode;
-import de.tum.cit.aet.hephaestus.aimodels.agent.config.MemberAiRoutingAdapter;
 import de.tum.cit.aet.hephaestus.aimodels.agent.config.ModelPurpose;
+import de.tum.cit.aet.hephaestus.aimodels.agent.config.RunModelPortFixtures;
 import de.tum.cit.aet.hephaestus.aimodels.agent.config.WorkspaceModelAssignment;
 import de.tum.cit.aet.hephaestus.aimodels.agent.config.WorkspaceModelAssignmentRepository;
 import de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionRepository;
@@ -97,7 +99,6 @@ import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackBasisInput;
 import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackCompositionTrace;
 import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackDraft;
 import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackIds;
-import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.PracticeDefinition;
@@ -123,6 +124,7 @@ import de.tum.cit.aet.hephaestus.reviews.practices.review.model.ReviewItem;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.AdmissionReceipt;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.BoundModelSlot;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.Currentness;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.FrozenModel;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ProcessingStatus;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ResultEndReason;
@@ -2522,16 +2524,23 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         var prepared = prepare(IdentityProviderType.GITHUB, false);
         long workspaceId = prepared.item().workspaceId();
         var occasion = waitingOccasion(prepared);
-        var connection = LlmCatalogTestFixtures.connection("unavailable");
-        var model = LlmCatalogTestFixtures.model(connection, "unavailable", "test-model");
+        var connection = LlmCatalogTestFixtures.connection("unavailable-" + UUID.randomUUID());
         connection.setEnabled(false);
+        connection = context.getBean(LlmConnectionRepository.class).saveAndFlush(connection);
+        var model = context.getBean(LlmModelRepository.class)
+                .saveAndFlush(
+                        LlmCatalogTestFixtures.model(connection, "unavailable-" + UUID.randomUUID(), "test-model"));
         var binding = new WorkspaceModelAssignment();
         binding.setWorkspace(workspaces.findById(workspaceId).orElseThrow());
         binding.setPurpose(ModelPurpose.PRACTICE_REVIEW);
         binding.setInstanceModel(model);
-        var routing = mock(MemberAiRoutingAdapter.class);
-        when(routing.bindingForPeople(eq(workspaceId), eq(ModelPurpose.PRACTICE_REVIEW), anyList()))
-                .thenReturn(Optional.of(binding));
+        var route = RunModelPortFixtures.route(
+                workspaceId,
+                context.getBean(WorkspaceModelAssignmentRepository.class).saveAndFlush(binding),
+                context.getBean(LlmModelResolver.class));
+        var routing = mock(RunModelRoutes.class);
+        when(routing.routeForPeople(eq(workspaceId), eq(RunModelUse.PRACTICE_REVIEW), anyList()))
+                .thenReturn(Optional.of(route));
         var bindings = new ReviewModelBindingsAdapter(routing, reviewMethods);
         when(models.models(eq(workspaceId), anyList()))
                 .thenAnswer(call -> bindings.models(workspaceId, call.getArgument(1)));
@@ -5960,9 +5969,10 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 price.setEffectiveFrom(Instant.now());
                 modelPrices.save(price);
             });
-            var routing = mock(MemberAiRoutingAdapter.class);
-            when(routing.bindingForPeople(eq(workspace), eq(ModelPurpose.PRACTICE_REVIEW), anyList()))
-                    .thenAnswer(call -> Optional.of(reviewBinding(workspace)));
+            var routing = mock(RunModelRoutes.class);
+            when(routing.routeForPeople(eq(workspace), eq(RunModelUse.PRACTICE_REVIEW), anyList()))
+                    .thenAnswer(call -> Optional.of(
+                            RunModelPortFixtures.route(workspace, reviewBinding(workspace), modelResolver)));
             var bindings = new ReviewModelBindingsAdapter(routing, reviewMethods);
             when(models.models(eq(workspace), anyList()))
                     .thenAnswer(call -> bindings.models(workspace, call.getArgument(1)));

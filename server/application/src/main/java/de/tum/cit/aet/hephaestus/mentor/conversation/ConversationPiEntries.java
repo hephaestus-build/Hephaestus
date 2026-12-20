@@ -57,6 +57,9 @@ final class ConversationPiEntries {
     static final Pattern CANONICAL_ID =
             Pattern.compile("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}");
 
+    /** Text that is empty after JavaScript's {@code trim()}, which also removes no-break spaces and a byte order mark. */
+    private static final Pattern BLANK = Pattern.compile("[\\s\\p{Z}\\x{FEFF}]*");
+
     private ConversationPiEntries() {}
 
     /**
@@ -68,6 +71,11 @@ final class ConversationPiEntries {
         /** This call as {@code turnId} made it. */
         ShownCall in(UUID turnId) {
             return new ShownCall(turnId, callId, kind.tool);
+        }
+
+        /** Whether the app has words to show for this link, after the whitespace that its {@code trim()} removes. */
+        boolean hasWords() {
+            return !BLANK.matcher(text).matches();
         }
     }
 

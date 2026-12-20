@@ -11,11 +11,18 @@ import type { AiChoice } from "@/api/types.gen";
 import { isRecord } from "@/lib/is-record";
 import { pageBridge } from "@/lib/page-tools/bridge";
 import { setBrowserAssistantGrant } from "@/lib/page-tools/browser-grant";
+import { workspaceOnboarding } from "@/mocks/fixtures/onboarding";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
 import { mockFeatureFlags } from "@/runtime/feature-flags/testing";
 import { nextFrame } from "@/test/async";
-import { installModelContext, liveTools, type RegisteredTool } from "@/test/model-context";
+import { ConversationFake } from "@/test/conversation-server";
+import {
+	callTool,
+	installModelContext,
+	liveTools,
+	type RegisteredTool,
+} from "@/test/model-context";
 import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAtWithRouter } from "@/test/router-harness";
 
 /** `currentUser` in the mock fixtures has the id 42. */
@@ -25,7 +32,7 @@ const PAGE_TOOLS = new Set(["act", "open_page", "query", "snapshot"]);
 
 beforeAll(async () => {
 	// A switch of the workspace lands on its Activity page, so its code loads here too.
-	await loadRouteCode("/settings", "/w/acme/teams", "/w/acme/activity");
+	await loadRouteCode("/settings", "/w/acme/conversation", "/w/acme/teams", "/w/acme/activity");
 	await import("@/lib/page-tools/browser-tools");
 	await pageBridge();
 }, ROUTE_RENDER_WAIT.timeout);
@@ -197,6 +204,66 @@ describe("the page tools for a browser assistant", () => {
 		await registeredTools();
 		await waitFor(() => expect(openPageIds(liveOpenPage())).not.toContain("members"));
 		expect(openPageIds(liveOpenPage())).toContain("activity");
+	});
+});
+
+describe("what the page tools read after a switch of the workspace", () => {
+	it("holds nothing that the person wrote in the workspace before", async () => {
+		serve({});
+		setBrowserAssistantGrant(ACCOUNT, true);
+		server.use(
+			http.get("*/workspaces/:workspaceSlug/onboarding/me", () =>
+				HttpResponse.json({
+					...workspaceOnboarding(),
+					aiChoice: "IN_HOUSE_ONLY",
+					aiOptions: [
+						{
+							choice: "IN_HOUSE_ONLY",
+							conversationReady: true,
+							practiceReviewsReady: true,
+							models: [],
+						},
+					],
+				}),
+			),
+			...new ConversationFake("acme").handlers(),
+			...new ConversationFake("beta").handlers(),
+		);
+		const user = userEvent.setup();
+		const { router } = renderRouteAtWithRouter("/w/acme/conversation");
+		await registeredTools();
+		const composer = await screen.findByRole(
+			"textbox",
+			{ name: "Message Hephaestus" },
+			ROUTE_RENDER_WAIT,
+		);
+		await user.type(composer, "Only for Acme");
+		await expect(callTool(registered, "query", { kind: "textarea" })).resolves.toContain(
+			"Only for Acme",
+		);
+		await act(async () =>
+			router.navigate({ to: "/w/$workspaceSlug/teams", params: { workspaceSlug: "acme" } }),
+		);
+		await waitFor(() => expect(composer.isConnected).toBe(false), ROUTE_RENDER_WAIT);
+
+		await user.click(
+			await screen.findByRole("button", { name: /Acme/u, expanded: false }, ROUTE_RENDER_WAIT),
+		);
+		await user.click(await screen.findByRole("menuitem", { name: /Beta/u }));
+		await waitFor(
+			() => expect(router.state.location.pathname).toBe("/w/beta/teams"),
+			ROUTE_RENDER_WAIT,
+		);
+		await registeredTools();
+
+		const results = [
+			await callTool(registered, "snapshot", {}),
+			await callTool(registered, "query", { kind: "textarea" }),
+			await act(async () =>
+				callTool(registered, "act", { steps: [{ ref: "Change theme", action: "open" }] }),
+			),
+		];
+		expect(results.filter((result) => result.includes("Only for Acme"))).toStrictEqual([]);
 	});
 });
 

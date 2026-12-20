@@ -62,7 +62,7 @@ class ComposerAnswerReplayTest extends BaseUnitTest {
         when(proxy.replayRefusal())
                 .thenReturn(ResponseEntity.status(HttpStatus.CONFLICT)
                         .header(LlmProxyService.REFUSAL_HEADER, ProxyRefusal.TEAM_AI_NOT_PERMITTED.name())
-                        .body(JobTokenAuthenticationFilter.ATTEMPT_ENDED));
+                        .body(ProxyAttempt.ATTEMPT_ENDED));
 
         var response = resend();
 

@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.mentor.practices.feedback;
 
-import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.practices.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.practices.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.practices.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.practices.review.TeamAudience;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.workspaces.practices.spi.FeedbackDestination;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;

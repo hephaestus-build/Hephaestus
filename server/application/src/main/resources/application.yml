@@ -654,10 +654,6 @@ hephaestus:
             max-items: ${PRACTICE_REVIEW_BACKFILL_MAX_ITEMS:5000}
             # how far back the estimator looks for completed reviews to price a new campaign from
             cost-history-window: ${PRACTICE_REVIEW_BACKFILL_COST_HISTORY_WINDOW:90d}
-        # The scheduler of review setups (SetupReviewScheduler). Leave it off: until the cutover, the recurring
-        # check is the one dispatcher of scheduled scans, and turning this on beside it doubles them.
-        setup-schedule:
-            enabled: ${PRACTICE_REVIEW_SETUP_SCHEDULE_ENABLED:false}
 
     # ═══════════════════════════════════════════════════════════════════════════
     # ITEM EVENT LEDGER (ItemEventLedgerProperties)

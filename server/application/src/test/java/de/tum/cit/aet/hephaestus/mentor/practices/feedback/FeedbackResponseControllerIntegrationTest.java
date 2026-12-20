@@ -3,9 +3,9 @@ package de.tum.cit.aet.hephaestus.mentor.practices.feedback;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.mentor.practices.feedback.dto.FeedbackResponseRequestDTO;
-import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackResolution;
-import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackState;
-import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackUsefulness;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.FeedbackResolution;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.FeedbackState;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.FeedbackUsefulness;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.workspaces.practices.spi.FeedbackDestination;

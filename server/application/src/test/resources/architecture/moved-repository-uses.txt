@@ -4,19 +4,11 @@
 
 # AI Models has no port for the rows behind aimodels.agent.usage.LlmUsageEventRepository yet.
 de.tum.cit.aet.hephaestus.mentor.agent.conversation.turn.ConversationTurnCompletion -> de.tum.cit.aet.hephaestus.aimodels.agent.usage.LlmUsageEventRepository x4
-de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewAttemptOutputs -> de.tum.cit.aet.hephaestus.aimodels.agent.usage.LlmUsageEventRepository x4
 
 # Connections has no port for the rows behind connections.integration.core.connection.ConnectionRepository yet.
 de.tum.cit.aet.hephaestus.integration.core.webhook.ProviderEventReceiver -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionRepository x5
 de.tum.cit.aet.hephaestus.work.integration.core.sync.SyncJobService -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionRepository x5
 de.tum.cit.aet.hephaestus.work.integration.core.sync.activity.ConnectionActivityRecorder -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionRepository x3
-
-# Mentor has no port for the rows behind mentor.practices.feedback.FeedbackRepository yet.
-de.tum.cit.aet.hephaestus.reviews.practices.profile.ProfileFeedbackQuery -> de.tum.cit.aet.hephaestus.mentor.practices.feedback.FeedbackRepository x3
-de.tum.cit.aet.hephaestus.reviews.practices.result.ResultRetentionService -> de.tum.cit.aet.hephaestus.mentor.practices.feedback.FeedbackRepository x5
-
-# Mentor has no port for the rows behind mentor.practices.feedback.decision.FeedbackDecisionRepository yet.
-de.tum.cit.aet.hephaestus.reviews.practices.profile.ProfileFeedbackQuery -> de.tum.cit.aet.hephaestus.mentor.practices.feedback.decision.FeedbackDecisionRepository x3
 
 # Practices has no port for the rows behind practices.PracticeGroupRepository yet.
 de.tum.cit.aet.hephaestus.reviews.practices.profile.ProfileChangeQuery -> de.tum.cit.aet.hephaestus.practices.PracticeGroupRepository x3
@@ -114,7 +106,6 @@ de.tum.cit.aet.hephaestus.mentor.practices.feedback.FeedbackResultErasure -> de.
 de.tum.cit.aet.hephaestus.mentor.practices.feedback.FeedbackSupersession -> de.tum.cit.aet.hephaestus.reviews.practices.result.ResultRepository x3
 de.tum.cit.aet.hephaestus.mentor.practices.feedback.delivery.FeedbackCompositionContextService -> de.tum.cit.aet.hephaestus.reviews.practices.result.ResultRepository x3
 de.tum.cit.aet.hephaestus.mentor.practices.feedback.delivery.FeedbackPreparationService -> de.tum.cit.aet.hephaestus.reviews.practices.result.ResultRepository x4
-de.tum.cit.aet.hephaestus.mentor.practices.feedback.page.PracticePageFeedbackBasis -> de.tum.cit.aet.hephaestus.reviews.practices.result.ResultRepository x3
 de.tum.cit.aet.hephaestus.mentor.practices.feedback.thread.FeedbackThreadEvidence -> de.tum.cit.aet.hephaestus.reviews.practices.result.ResultRepository x3
 de.tum.cit.aet.hephaestus.mentor.practices.feedback.thread.FeedbackThreadResolver -> de.tum.cit.aet.hephaestus.reviews.practices.result.ResultRepository x3
 de.tum.cit.aet.hephaestus.mentor.practices.feedback.thread.FeedbackThreadSteps -> de.tum.cit.aet.hephaestus.reviews.practices.result.ResultRepository x4
@@ -147,5 +138,4 @@ de.tum.cit.aet.hephaestus.mentor.practices.feedback.thread.FeedbackThreadEvidenc
 
 # Workspaces has no port for the rows behind workspaces.practices.review.setup.ReviewSetupRepository yet.
 de.tum.cit.aet.hephaestus.reviews.practices.review.setup.SetupReviewRequests -> de.tum.cit.aet.hephaestus.workspaces.practices.review.setup.ReviewSetupRepository x5
-de.tum.cit.aet.hephaestus.reviews.practices.review.setup.SetupReviewScheduler -> de.tum.cit.aet.hephaestus.workspaces.practices.review.setup.ReviewSetupRepository x3
 de.tum.cit.aet.hephaestus.reviews.practices.review.setup.TeamReviewRequestService -> de.tum.cit.aet.hephaestus.workspaces.practices.review.setup.ReviewSetupRepository x4

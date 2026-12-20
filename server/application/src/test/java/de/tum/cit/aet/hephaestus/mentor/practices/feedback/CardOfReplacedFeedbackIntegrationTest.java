@@ -20,12 +20,12 @@ import de.tum.cit.aet.hephaestus.mentor.practices.feedback.response.FeedbackResp
 import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackCheck;
 import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackCheckFacts;
 import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackIds;
-import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackResolution;
-import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.reviews.practices.model.ResultFacts;
 import de.tum.cit.aet.hephaestus.reviews.practices.result.ResultVisibilityPolicy;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.CurrentDeveloperLookup;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.FeedbackResolution;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;

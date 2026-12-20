@@ -3,8 +3,8 @@ package de.tum.cit.aet.hephaestus.reviews.agent.job;
 import de.tum.cit.aet.hephaestus.agentruns.AgentCapacityProperties;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
-import de.tum.cit.aet.hephaestus.aimodels.agent.proxy.ProviderOutage;
-import de.tum.cit.aet.hephaestus.aimodels.agent.usage.LlmUsageRecorder;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.ProviderOutage;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUsage;
 import de.tum.cit.aet.hephaestus.core.TransactionCallbacks;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import io.micrometer.core.instrument.Counter;
@@ -18,6 +18,7 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -31,17 +32,18 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Component
 @ConditionalOnServerRole
+@NamedInterface(name = "jobs", propagate = false)
 public class ProviderOutages {
 
     private static final Logger log = LoggerFactory.getLogger(ProviderOutages.class);
 
     private final ReviewRunKind reviewRuns;
-    private final LlmUsageRecorder usage;
+    private final RunModelUsage usage;
     private final AgentCapacityProperties capacity;
     private final Map<ProviderOutage, Counter> requeued = new EnumMap<>(ProviderOutage.class);
 
     ProviderOutages(
-            ReviewRunKind reviewRuns, LlmUsageRecorder usage, AgentCapacityProperties capacity, MeterRegistry meters) {
+            ReviewRunKind reviewRuns, RunModelUsage usage, AgentCapacityProperties capacity, MeterRegistry meters) {
         this.reviewRuns = reviewRuns;
         this.usage = usage;
         this.capacity = capacity;
@@ -85,13 +87,10 @@ public class ProviderOutages {
     }
 
     /**
-     * The outage that the claim's newest failed model call shows; null when none failed or the call was answered. A
-     * sandbox reports "no reply" also for calls that the provider answered with an error, so only the proxy's record
-     * of the call tells an outage apart.
+     * The outage that the claim's newest failed model call shows; null when none failed or the call was answered.
      */
     public @Nullable ProviderOutage outageOf(AgentRunFence claim) {
-        var failure = usage.latestFailure(claim.workspaceId(), claim.runId(), claim.epoch());
-        return failure == null ? null : ProviderOutage.of(failure);
+        return usage.latestOutage(claim.workspaceId(), claim.runId(), claim.epoch());
     }
 
     /** The retry backoff of the attempt's number: no retry is spent, so the spent count would not grow it. */

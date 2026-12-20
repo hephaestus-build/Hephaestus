@@ -12,6 +12,7 @@ import java.util.Map;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.modulith.NamedInterface;
 
 /**
  * The immutable, disk-backed folder retained for one attempt through admission.
@@ -20,6 +21,7 @@ import org.slf4j.LoggerFactory;
  *     at it, and the existing sweep removes expired retained files once their runtime lease permits it.
  *     Null when the inputs copy no retained occasion record
  */
+@NamedInterface(name = "evidence", propagate = false)
 public record PreparedJobInputs(
         Map<String, Path> filesOnDisk,
         List<EvidenceDirectory> directories,

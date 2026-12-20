@@ -21,7 +21,8 @@ import java.util.TreeSet;
 /**
  * Each line in {@code src/test/resources/architecture/<name>.txt} must match an actual violation.
  * The architecture debt gate checks the reason on each new or increased entry. It refuses every new entry in the lists of
- * the ten-owner move, so no change can add an access that touches the Mentor.
+ * the ten-owner move, so no change can add an access that touches the Mentor. One exchange is permitted: the change that
+ * closes a module moves its listed uses to {@code hidden-types.txt}.
  */
 final class LegacyBoundaryBaseline {
     private static final Path DIRECTORY = Path.of("src/test/resources/architecture");

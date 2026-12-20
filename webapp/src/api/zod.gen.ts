@@ -2119,11 +2119,13 @@ export const zConnectionSummary = z.object({
  * Integration kind availability + connection status for this workspace
  */
 export const zIntegrationCatalogEntry = z.object({
+	appInstallation: z.boolean(),
 	attentionProblem: zIntegrationAttentionChangedEventProblem.optional(),
 	connectable: z.boolean(),
 	connected: z.boolean(),
 	connectionId: z.int().optional(),
 	connectionState: zIntegrationState.optional(),
+	credentialsStored: z.boolean(),
 	credentialsUnreadableSince: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	displayName: z.string(),
 	kind: zIntegrationKind,
@@ -4679,6 +4681,9 @@ export const zReviewExcludedFile = z.object({
 	reason: zItemExclusionReason,
 });
 
+/**
+ * The feedback of one review or result, per state. The mentor counts it (<code>ReviewFeedbackCounts</code>).
+ */
 export const zReviewFeedbackCounts = z.object({
 	delivered: z
 		.int()
@@ -8779,18 +8784,13 @@ export const zUpdateWorkspaceStatusRequest = z.object({
 });
 
 /**
- * Complete workspace information including configuration and settings
+ * A workspace as each of its members sees it. Its integrations catalog describes how its connections are set up
  */
 export const zWorkspace = z.object({
 	accountLogin: z.string(),
 	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	displayName: z.string(),
-	gitlabWebhookRegistered: z.boolean(),
-	hasPersonalAccessToken: z.boolean(),
-	hasSlackToken: z.boolean(),
 	id: z.int(),
-	installationId: z.int().optional(),
-	installationLinkedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	kind: z.string().optional(),
 	practiceReviewEventEnabled: z.boolean(),
 	practiceReviewRequestEnabled: z.boolean(),
@@ -8798,7 +8798,6 @@ export const zWorkspace = z.object({
 	providerType: zIdentityProviderType.optional(),
 	publicActivityEnabled: z.boolean(),
 	serverUrl: z.string().optional(),
-	slackConnectionId: z.int().optional(),
 	status: zWorkspaceStatus,
 	teamMentorEnabled: z.boolean(),
 	updatedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),

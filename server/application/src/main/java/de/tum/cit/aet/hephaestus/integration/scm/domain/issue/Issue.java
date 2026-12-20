@@ -140,6 +140,12 @@ public class Issue extends BaseGitServiceEntity {
     @Column(name = "deleted_at")
     private @Nullable Instant deletedAt;
 
+    /** Only a newer public version can clear this tombstone. A list of issue numbers cannot. */
+    @Column(name = "hidden_as_confidential", nullable = false, insertable = false, updatable = false)
+    @ColumnDefault("false")
+    @Setter(AccessLevel.NONE)
+    private boolean hiddenAsConfidential;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "author_id")
     @ToString.Exclude

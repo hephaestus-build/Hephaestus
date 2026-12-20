@@ -17,29 +17,14 @@ de.tum.cit.aet.hephaestus.aimodels.agent.proxy.LlmProxyController -> de.tum.cit.
 # Callers of mentor.agent.composer.ComposerTranscript$Replay. Cut them before their module closes.
 de.tum.cit.aet.hephaestus.aimodels.agent.proxy.LlmProxyController -> de.tum.cit.aet.hephaestus.mentor.agent.composer.ComposerTranscript$Replay x1
 
-# Callers of mentor.agent.context.WorkspaceContextBuilder. Cut them before their module closes.
-de.tum.cit.aet.hephaestus.reviews.agent.handler.DefaultReviewExecutionHandler -> de.tum.cit.aet.hephaestus.mentor.agent.context.WorkspaceContextBuilder x3
-
 # Callers of mentor.agent.conversation.turn.ConversationAdmission. Cut them before their module closes.
 de.tum.cit.aet.hephaestus.aimodels.agent.config.MemberAiReadinessAdapter -> de.tum.cit.aet.hephaestus.mentor.agent.conversation.turn.ConversationAdmission x3
 
 # Callers of mentor.agent.conversation.turn.ConversationRefusal. Cut them before their module closes.
 de.tum.cit.aet.hephaestus.aimodels.agent.config.MemberAiReadinessAdapter -> de.tum.cit.aet.hephaestus.mentor.agent.conversation.turn.ConversationRefusal x1
 
-# Callers of mentor.agent.conversation.turn.TurnRunsAdapter. Cut them before their module closes.
-de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.ConversationSandboxRevocations -> de.tum.cit.aet.hephaestus.mentor.agent.conversation.turn.TurnRunsAdapter x2
-
-# Callers of mentor.conversation.ConversationLedgerEvents$ContextChanged. Cut them before their module closes.
-de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.ConversationSandboxRevocations -> de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLedgerEvents$ContextChanged x5
-
-# Callers of mentor.conversation.ConversationLedgerEvents$ScopeChanged. Cut them before their module closes.
-de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.ConversationSandboxRevocations -> de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLedgerEvents$ScopeChanged x4
-
 # Callers of mentor.conversation.ConversationScopeFence. Cut them before their module closes.
 de.tum.cit.aet.hephaestus.aimodels.agent.proxy.ProxyRoutingService -> de.tum.cit.aet.hephaestus.mentor.conversation.ConversationScopeFence x3
-
-# Callers of mentor.conversation.spi.ConversationAccess. Cut them before their module closes.
-de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.ConversationSandboxRevocations -> de.tum.cit.aet.hephaestus.mentor.conversation.spi.ConversationAccess x5
 
 # Callers of mentor.conversation.spi.ConversationTurnAccess. Cut them before their module closes.
 de.tum.cit.aet.hephaestus.aimodels.agent.proxy.ProxyCallLedger -> de.tum.cit.aet.hephaestus.mentor.conversation.spi.ConversationTurnAccess x4
@@ -49,100 +34,6 @@ de.tum.cit.aet.hephaestus.aimodels.agent.proxy.ProxyRoutingService -> de.tum.cit
 # Callers of mentor.conversation.spi.ConversationTurnAccess$TurnState. Cut them before their module closes.
 de.tum.cit.aet.hephaestus.aimodels.agent.proxy.ProxyCallLedger -> de.tum.cit.aet.hephaestus.mentor.conversation.spi.ConversationTurnAccess$TurnState x1
 de.tum.cit.aet.hephaestus.aimodels.agent.proxy.ProxyRoutingService -> de.tum.cit.aet.hephaestus.mentor.conversation.spi.ConversationTurnAccess$TurnState x4
-
-# Callers of mentor.practices.advice.AdviceRedaction. Cut them before their module closes.
-de.tum.cit.aet.hephaestus.reviews.practices.adapter.DerivedResultEraser -> de.tum.cit.aet.hephaestus.mentor.practices.advice.AdviceRedaction x3
-de.tum.cit.aet.hephaestus.reviews.practices.result.ResultRetentionService -> de.tum.cit.aet.hephaestus.mentor.practices.advice.AdviceRedaction x3
-
-# Callers of mentor.practices.feedback.Feedback. Cut them before their module closes.
-de.tum.cit.aet.hephaestus.reviews.practices.profile.ProfileChangeQuery -> de.tum.cit.aet.hephaestus.mentor.practices.feedback.Feedback x5
-de.tum.cit.aet.hephaestus.reviews.practices.profile.ProfileFeedbackQuery -> de.tum.cit.aet.hephaestus.mentor.practices.feedback.Feedback x7
-de.tum.cit.aet.hephaestus.reviews.practices.profile.ProfileFeedbackQuery$Facts -> de.tum.cit.aet.hephaestus.mentor.practices.feedback.Feedback x3
-de.tum.cit.aet.hephaestus.reviews.practices.review.TeamAudience -> de.tum.cit.aet.hephaestus.mentor.practices.feedback.Feedback x1
-de.tum.cit.aet.hephaestus.reviews.practices.reviewoutput.ReviewLineageRepository -> de.tum.cit.aet.hephaestus.mentor.practices.feedback.Feedback x1
-
-# Callers of mentor.practices.feedback.FeedbackBasis. Cut them before their module closes.
-de.tum.cit.aet.hephaestus.reviews.practices.review.TeamAudience -> de.tum.cit.aet.hephaestus.mentor.practices.feedback.FeedbackBasis x2
-
-# Callers of mentor.practices.feedback.FeedbackCopyCleanupCustody. Cut them before their module closes.
-de.tum.cit.aet.hephaestus.reviews.practices.adapter.DerivedResultEraser -> de.tum.cit.aet.hephaestus.mentor.practices.feedback.FeedbackCopyCleanupCustody x3
-de.tum.cit.aet.hephaestus.reviews.practices.adapter.PracticesWorkspacePurgeAdapter -> de.tum.cit.aet.hephaestus.mentor.practices.feedback.FeedbackCopyCleanupCustody x3
-de.tum.cit.aet.hephaestus.reviews.practices.result.ResultRetentionService -> de.tum.cit.aet.hephaestus.mentor.practices.feedback.FeedbackCopyCleanupCustody x3
-
-# Callers of mentor.practices.feedback.FeedbackQueryFilter. Cut them before their module closes.
-de.tum.cit.aet.hephaestus.reviews.practices.review.ReviewTabCountFilterParams -> de.tum.cit.aet.hephaestus.mentor.practices.feedback.FeedbackQueryFilter x2
-
-# Callers of mentor.practices.feedback.FeedbackReadService. Cut them before their module closes.
-de.tum.cit.aet.hephaestus.reviews.practices.review.ReviewSummaryController -> de.tum.cit.aet.hephaestus.mentor.practices.feedback.FeedbackReadService x3
-
-# Callers of mentor.practices.feedback.FeedbackRepository. Cut them before their module closes.
-de.tum.cit.aet.hephaestus.reviews.practices.profile.ProfileFeedbackQuery -> de.tum.cit.aet.hephaestus.mentor.practices.feedback.FeedbackRepository x3
-de.tum.cit.aet.hephaestus.reviews.practices.result.ResultRetentionService -> de.tum.cit.aet.hephaestus.mentor.practices.feedback.FeedbackRepository x5
-
-# Callers of mentor.practices.feedback.FeedbackVisibilityService. Cut them before their module closes.
-de.tum.cit.aet.hephaestus.reviews.practices.result.ResultPresentation -> de.tum.cit.aet.hephaestus.mentor.practices.feedback.FeedbackVisibilityService x3
-
-# Callers of mentor.practices.feedback.decision.FeedbackDecisionRepository. Cut them before their module closes.
-de.tum.cit.aet.hephaestus.reviews.practices.profile.ProfileFeedbackQuery -> de.tum.cit.aet.hephaestus.mentor.practices.feedback.decision.FeedbackDecisionRepository x3
-
-# Callers of mentor.practices.feedback.decision.FeedbackDecisionRepository$Visibility. Cut them before their module closes.
-de.tum.cit.aet.hephaestus.reviews.practices.profile.ProfileFeedbackQuery -> de.tum.cit.aet.hephaestus.mentor.practices.feedback.decision.FeedbackDecisionRepository$Visibility x2
-
-# Callers of mentor.practices.feedback.dto.FeedbackResponseDTO. Cut them before their module closes.
-de.tum.cit.aet.hephaestus.reviews.practices.feedback.dto.OwnFeedbackRefDTO -> de.tum.cit.aet.hephaestus.mentor.practices.feedback.dto.FeedbackResponseDTO x3
-de.tum.cit.aet.hephaestus.reviews.practices.result.ResultPresentation -> de.tum.cit.aet.hephaestus.mentor.practices.feedback.dto.FeedbackResponseDTO x1
-
-# Callers of mentor.practices.feedback.dto.OwnFeedbackCopyRefDTO. Cut them before their module closes.
-de.tum.cit.aet.hephaestus.reviews.practices.feedback.dto.OwnFeedbackRefDTO -> de.tum.cit.aet.hephaestus.mentor.practices.feedback.dto.OwnFeedbackCopyRefDTO x3
-de.tum.cit.aet.hephaestus.reviews.practices.result.ResultPresentation -> de.tum.cit.aet.hephaestus.mentor.practices.feedback.dto.OwnFeedbackCopyRefDTO x1
-
-# Callers of mentor.practices.feedback.page.FeedbackClosure. Cut them before their module closes.
-de.tum.cit.aet.hephaestus.reviews.practices.profile.ProfileChangeQuery -> de.tum.cit.aet.hephaestus.mentor.practices.feedback.page.FeedbackClosure x6
-
-# Callers of mentor.practices.feedback.page.PracticePageFeedbackBasis. Cut them before their module closes.
-de.tum.cit.aet.hephaestus.reviews.practices.profile.ProfileFeedbackQuery -> de.tum.cit.aet.hephaestus.mentor.practices.feedback.page.PracticePageFeedbackBasis x6
-
-# Callers of mentor.practices.feedback.page.PracticePageFeedbackService. Cut them before their module closes.
-de.tum.cit.aet.hephaestus.reviews.practices.acrossworkspace.PracticesAcrossWorkspaceService -> de.tum.cit.aet.hephaestus.mentor.practices.feedback.page.PracticePageFeedbackService x3
-
-# Callers of mentor.practices.spi.FeedbackClosedBy. Cut them before their module closes.
-de.tum.cit.aet.hephaestus.reviews.practices.profile.ProfileChangeQuery -> de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackClosedBy x1
-de.tum.cit.aet.hephaestus.reviews.practices.profile.ProfileChangeQuery$1 -> de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackClosedBy x7
-
-# Callers of mentor.practices.spi.FeedbackHistoryEntry. Cut them before their module closes.
-de.tum.cit.aet.hephaestus.agentruns.context.HistoryCopies -> de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackHistoryEntry x9
-
-# Callers of mentor.practices.spi.FeedbackResolution. Cut them before their module closes.
-de.tum.cit.aet.hephaestus.reviews.practices.metrics.PracticeTrustMeters -> de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackResolution x4
-de.tum.cit.aet.hephaestus.reviews.practices.metrics.PracticeTrustMeters$1 -> de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackResolution x7
-de.tum.cit.aet.hephaestus.reviews.practices.result.ResultCommunicationRepository$OwnFeedback -> de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackResolution x1
-
-# Callers of mentor.practices.spi.FeedbackState. Cut them before their module closes.
-de.tum.cit.aet.hephaestus.reviews.practices.feedback.dto.OwnFeedbackRefDTO -> de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackState x3
-de.tum.cit.aet.hephaestus.reviews.practices.feedback.dto.ReviewBoundFeedbackDTO -> de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackState x3
-de.tum.cit.aet.hephaestus.reviews.practices.feedback.dto.ReviewFeedbackCountsDTO -> de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackState x8
-de.tum.cit.aet.hephaestus.reviews.practices.result.ResultCommunicationRepository$BoundFeedback -> de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackState x1
-de.tum.cit.aet.hephaestus.reviews.practices.result.ResultCommunicationRepository$OwnFeedback -> de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackState x1
-de.tum.cit.aet.hephaestus.reviews.practices.result.ResultPresentation -> de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackState x1
-de.tum.cit.aet.hephaestus.reviews.practices.review.ReviewOverviewRepository$FeedbackCount -> de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackState x1
-de.tum.cit.aet.hephaestus.reviews.practices.review.ReviewOverviewService -> de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackState x8
-de.tum.cit.aet.hephaestus.reviews.practices.review.ReviewRepository$FeedbackStateCount -> de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackState x1
-de.tum.cit.aet.hephaestus.reviews.practices.review.ReviewSummaryQueryService -> de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackState x4
-de.tum.cit.aet.hephaestus.reviews.practices.review.ReviewSummaryQueryService$SummaryReads -> de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackState x2
-de.tum.cit.aet.hephaestus.reviews.practices.reviewoutput.ReviewLineageService -> de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackState x1
-de.tum.cit.aet.hephaestus.reviews.practices.reviewoutput.ReviewResultListRepository$FeedbackCount -> de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackState x1
-de.tum.cit.aet.hephaestus.reviews.practices.reviewoutput.ReviewResultQueryService -> de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackState x2
-
-# Callers of mentor.practices.spi.FeedbackStopReason. Cut them before their module closes.
-de.tum.cit.aet.hephaestus.reviews.agent.composer.CompositionStop -> de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackStopReason x20
-de.tum.cit.aet.hephaestus.reviews.practices.guardrail.Guardrails -> de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackStopReason x2
-de.tum.cit.aet.hephaestus.reviews.practices.guardrail.WorkCopyFacts -> de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackStopReason x5
-
-# Callers of mentor.practices.spi.FeedbackUsefulness. Cut them before their module closes.
-de.tum.cit.aet.hephaestus.reviews.practices.result.ResultCommunicationRepository$OwnFeedback -> de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackUsefulness x1
-
-# Callers of mentor.practices.spi.TeamFeedbackPort. Cut them before their module closes.
-de.tum.cit.aet.hephaestus.reviews.agent.handler.FeedbackProducerSelection -> de.tum.cit.aet.hephaestus.mentor.practices.spi.TeamFeedbackPort x3
 
 # Callers of mentor.spi.FrozenRoute. Cut them before their module closes.
 de.tum.cit.aet.hephaestus.aimodels.agent.config.MentorReviewRouteAdapter -> de.tum.cit.aet.hephaestus.mentor.spi.FrozenRoute x9
@@ -176,25 +67,6 @@ de.tum.cit.aet.hephaestus.aimodels.agent.proxy.ProxyRoutingService -> de.tum.cit
 # Callers of mentor.spi.MentorDispatchFence$Admission. Cut them before their module closes.
 de.tum.cit.aet.hephaestus.aimodels.agent.proxy.ProxyRoutingService -> de.tum.cit.aet.hephaestus.mentor.spi.MentorDispatchFence$Admission x1
 de.tum.cit.aet.hephaestus.aimodels.agent.proxy.ProxyRoutingService$1 -> de.tum.cit.aet.hephaestus.mentor.spi.MentorDispatchFence$Admission x7
-
-# Callers of mentor.spi.MentorReviewIntake. Cut them before their module closes.
-de.tum.cit.aet.hephaestus.reviews.agent.handler.FeedbackProducerSelection -> de.tum.cit.aet.hephaestus.mentor.spi.MentorReviewIntake x4
-
-# Callers of mentor.spi.MentorReviewIntake$Outcome$Refused. Cut them before their module closes.
-de.tum.cit.aet.hephaestus.reviews.agent.handler.FeedbackProducerSelection -> de.tum.cit.aet.hephaestus.mentor.spi.MentorReviewIntake$Outcome$Refused x2
-
-# Callers of mentor.spi.MentorReviewIntake$Refusal. Cut them before their module closes.
-de.tum.cit.aet.hephaestus.reviews.agent.handler.FeedbackProducerSelection -> de.tum.cit.aet.hephaestus.mentor.spi.MentorReviewIntake$Refusal x3
-de.tum.cit.aet.hephaestus.reviews.agent.handler.FeedbackProducerSelection$1 -> de.tum.cit.aet.hephaestus.mentor.spi.MentorReviewIntake$Refusal x11
-
-# Callers of mentor.spi.MentorReviewIntake$SealedReview. Cut them before their module closes.
-de.tum.cit.aet.hephaestus.reviews.agent.handler.FeedbackProducerSelection -> de.tum.cit.aet.hephaestus.mentor.spi.MentorReviewIntake$SealedReview x1
-
-# Callers of mentor.spi.MentorReviewIntake$SealedWorkPlaceReview. Cut them before their module closes.
-de.tum.cit.aet.hephaestus.reviews.agent.handler.FeedbackProducerSelection -> de.tum.cit.aet.hephaestus.mentor.spi.MentorReviewIntake$SealedWorkPlaceReview x1
-
-# Callers of mentor.spi.MentorReviewIntake$WorkPlaceAdmission$Admitted. Cut them before their module closes.
-de.tum.cit.aet.hephaestus.reviews.agent.handler.FeedbackProducerSelection -> de.tum.cit.aet.hephaestus.mentor.spi.MentorReviewIntake$WorkPlaceAdmission$Admitted x1
 
 # Callers of mentor.spi.ModelCatalog. Cut them before their module closes.
 de.tum.cit.aet.hephaestus.aimodels.agent.config.MentorReviewRouteAdapter -> de.tum.cit.aet.hephaestus.mentor.spi.ModelCatalog x3
@@ -305,12 +177,3 @@ de.tum.cit.aet.hephaestus.aimodels.agent.config.MentorReviewRouteAdapter -> de.t
 # Callers of mentor.spi.SealedReviewRef. Cut them before their module closes.
 de.tum.cit.aet.hephaestus.aimodels.agent.config.MentorReviewRouteAdapter -> de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef x12
 de.tum.cit.aet.hephaestus.aimodels.agent.proxy.MentorReviewCallAdapter -> de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef x2
-
-# Callers of mentor.spi.TeamReviewIntake. Cut them before their module closes.
-de.tum.cit.aet.hephaestus.reviews.agent.handler.FeedbackProducerSelection -> de.tum.cit.aet.hephaestus.mentor.spi.TeamReviewIntake x4
-
-# Callers of mentor.spi.TeamReviewIntake$SealedTeamReview. Cut them before their module closes.
-de.tum.cit.aet.hephaestus.reviews.agent.handler.FeedbackProducerSelection -> de.tum.cit.aet.hephaestus.mentor.spi.TeamReviewIntake$SealedTeamReview x1
-
-# Callers of mentor.spi.TeamReviewIntake$TeamAdmission$Admitted. Cut them before their module closes.
-de.tum.cit.aet.hephaestus.reviews.agent.handler.FeedbackProducerSelection -> de.tum.cit.aet.hephaestus.mentor.spi.TeamReviewIntake$TeamAdmission$Admitted x1

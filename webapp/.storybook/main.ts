@@ -15,6 +15,7 @@ export default defineMain({
 	// `components/admin/workspace-llm/ModelPicker`; the runtime's few stories keep their `runtime` root.
 	stories: [
 		{ directory: "../src/components", files: "**/*.stories.@(ts|tsx)" },
+		{ directory: "../src/areas", files: "**/*.stories.@(ts|tsx)" },
 		{ directory: "../src/runtime", titlePrefix: "runtime", files: "**/*.stories.@(ts|tsx)" },
 	],
 	addons: [

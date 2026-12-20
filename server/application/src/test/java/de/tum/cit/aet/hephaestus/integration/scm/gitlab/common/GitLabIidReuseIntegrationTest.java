@@ -33,6 +33,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -187,6 +188,93 @@ class GitLabIidReuseIntegrationTest extends BaseIntegrationTest {
             assertThat(purged).isTrue();
             assertThat(row("ISSUE").deletedAt()).isNotNull();
             assertThat(row("ISSUE").id()).isEqualTo(before.id());
+        }
+
+        @Test
+        void shouldHideTheStoredIssueWhenASyncReadsItAsConfidential() {
+            Row before = storeIssueA(false);
+
+            var result = issues.processFromSync(confidentialSync(ITEM_A, CREATED.plusSeconds(60)), syncContext());
+
+            assertThat(result).isInstanceOf(GitLabItemWrite.Skipped.class);
+            assertThat(row("ISSUE").deletedAt()).isNotNull();
+            assertThat(row("ISSUE").id()).isEqualTo(before.id());
+            assertThat(issueRepository.findLiveIssueNumbersByRepositoryId(repository.getId()))
+                    .doesNotContain(IID);
+        }
+
+        @Test
+        void shouldLeaveTheStoredIssueAloneWhenASyncReadsAnotherConfidentialIssueAtItsNumber() {
+            Row before = storeIssueA(false);
+
+            issues.processFromSync(confidentialSync(ITEM_B, CREATED.plusSeconds(60)), syncContext());
+
+            assertUnchanged("ISSUE", before);
+        }
+
+        @Test
+        void shouldStoreNothingWhenASyncReadsAnUnknownConfidentialIssue() {
+            issues.processFromSync(confidentialSync(ITEM_A, CREATED), syncContext());
+
+            assertThat(issueRepository.findByRepositoryIdAndNumber(repository.getId(), IID))
+                    .isEmpty();
+        }
+
+        @ParameterizedTest
+        @ValueSource(booleans = {true, false})
+        void shouldKeepTheIssueHiddenWhenAnOlderPublicReadArrivesLate(boolean hiddenByHook) throws IOException {
+            storeIssueA(false);
+            if (hiddenByHook) issues.purgeConfidential(confidentialHook(ITEM_A), webhookContext("update"));
+            else issues.processFromSync(confidentialSync(ITEM_A, CREATED.plusSeconds(60)), syncContext());
+
+            issues.processFromSync(issueSync(ITEM_A, TITLE_A, CREATED), syncContext());
+
+            assertThat(row("ISSUE").deletedAt()).isNotNull();
+        }
+
+        @Test
+        void shouldKeepThePublicVersionHiddenAfterAnUndatedConfidentialRead() throws IOException {
+            storeIssueA(false);
+            issues.processFromSync(confidentialSync(ITEM_A, null), syncContext());
+
+            assertThat(row("ISSUE").deletedAt()).isNotNull();
+            assertThat(issues.process(issueHook("update", ITEM_A, CREATED), webhookContext("update")))
+                    .isNull();
+            assertThat(row("ISSUE").deletedAt()).isNotNull();
+        }
+
+        @Test
+        void shouldKeepTheLatestConfidentialVersionEvenWhenTheIssueWasAlreadyHidden() {
+            storeIssueA(true);
+            issues.processFromSync(confidentialSync(ITEM_A, CREATED.plusSeconds(60)), syncContext());
+            issues.processFromSync(confidentialSync(ITEM_A, CREATED.plusSeconds(120)), syncContext());
+
+            for (long offset : List.of(90L, 120L)) {
+                var result =
+                        issues.processFromSync(issueSync(ITEM_A, TITLE_A, CREATED.plusSeconds(offset)), syncContext());
+                assertThat(result).isInstanceOf(GitLabItemWrite.Skipped.class);
+                assertThat(row("ISSUE").deletedAt()).isNotNull();
+            }
+        }
+
+        @Test
+        void shouldShowTheIssueAgainWhenALaterReadFindsItPublic() {
+            storeIssueA(false);
+            issues.processFromSync(confidentialSync(ITEM_A, CREATED.plusSeconds(60)), syncContext());
+
+            issues.processFromSync(issueSync(ITEM_A, TITLE_A, CREATED.plusSeconds(120)), syncContext());
+
+            assertThat(row("ISSUE").deletedAt()).isNull();
+        }
+
+        @Test
+        void shouldKeepTheIssueVisibleWhenAnOlderConfidentialReadArrivesLate() {
+            storeIssueA(false);
+            issues.processFromSync(issueSync(ITEM_A, TITLE_A, CREATED.plusSeconds(120)), syncContext());
+
+            issues.processFromSync(confidentialSync(ITEM_A, CREATED.plusSeconds(60)), syncContext());
+
+            assertThat(row("ISSUE").deletedAt()).isNull();
         }
 
         @Test
@@ -389,7 +477,8 @@ class GitLabIidReuseIntegrationTest extends BaseIntegrationTest {
         assertThat(issues.processFromSync(issueSync(ITEM_A, TITLE_A, CREATED), syncContext()))
                 .isInstanceOf(GitLabItemWrite.Stored.class);
         Row original = row("ISSUE");
-        var other = issues.processFromSync(issueSync(ITEM_A, "Other issue", CREATED, otherRepository), otherContext);
+        var other =
+                issues.processFromSync(issueSync(ITEM_A, "Other issue", CREATED, otherRepository, false), otherContext);
         assertThat(other).isInstanceOf(GitLabItemWrite.Stored.class);
         assertThat(Objects.requireNonNull(other.item()).getId()).isNotEqualTo(original.id());
         assertThat(row("ISSUE")).isEqualTo(original);
@@ -451,21 +540,25 @@ class GitLabIidReuseIntegrationTest extends BaseIntegrationTest {
     }
 
     private GitLabIssueProcessor.SyncIssueData issueSync(long nativeId, String title, Instant updatedAt) {
-        return issueSync(nativeId, title, updatedAt, repository);
+        return issueSync(nativeId, title, updatedAt, repository, false);
+    }
+
+    private GitLabIssueProcessor.SyncIssueData confidentialSync(long nativeId, @Nullable Instant updatedAt) {
+        return issueSync(nativeId, "Now confidential", updatedAt, repository, true);
     }
 
     private GitLabIssueProcessor.SyncIssueData issueSync(
-            long nativeId, String title, Instant updatedAt, Repository project) {
+            long nativeId, String title, @Nullable Instant updatedAt, Repository project, boolean confidential) {
         return new GitLabIssueProcessor.SyncIssueData(
                 "gid://gitlab/Issue/" + nativeId,
                 Integer.toString(IID),
                 title,
                 null,
                 "opened",
-                false,
+                confidential,
                 project.getHtmlUrl() + "/-/issues/" + IID,
                 CREATED.toString(),
-                updatedAt.toString(),
+                updatedAt == null ? null : updatedAt.toString(),
                 null,
                 null,
                 null,

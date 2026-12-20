@@ -64,7 +64,7 @@ final class ProxyStallErrors {
         }
         if (refusal == null
                 && (status.value() == 429 || status.is5xxServerError())
-                && (failure == null || !LlmProxyService.UPSTREAM_STALLED.equals(failure.kind()))) {
+                && (failure == null || !ModelCallFailure.UPSTREAM_STALLED.equals(failure.kind()))) {
             return providerError(status, "draft_unavailable", "The model provider is temporarily unavailable.");
         }
         return result;
@@ -98,7 +98,7 @@ final class ProxyStallErrors {
      * stream that just stops would read as a broken one. The event name and envelope match the selected protocol.
      */
     void writeStallFrame(HttpServletResponse response, LlmApiProtocol protocol, String message) {
-        writeErrorFrame(response, protocol, LlmProxyService.UPSTREAM_STALLED, message);
+        writeErrorFrame(response, protocol, ModelCallFailure.UPSTREAM_STALLED, message);
     }
 
     void writeDraftDeadlineFrame(HttpServletResponse response, LlmApiProtocol protocol) {

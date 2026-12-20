@@ -1,21 +1,28 @@
 /**
  * Admission, findings and trial results.
  *
- * <p>Open while it shares a cycle with Agent Runs, AI Models and Mentor (ADR 0188).
+ * <p>Each type that another module uses names its interface, without the types of its signatures: annotate a type with
+ * {@code propagate = false} (ADR 0188).
  *
- * <p>The target map of ADR 0188 has no dependency on AI Models, Delivery and Mentor. Remove these grants with their
- * last callers.
+ * <p>The target map of ADR 0188 has no dependency on AI Models and Delivery. Remove these grants with their last
+ * callers.
  */
 @org.springframework.modulith.ApplicationModule(
         displayName = "Reviews",
-        type = org.springframework.modulith.ApplicationModule.Type.OPEN,
         allowedDependencies = {
             "accounts::auth-dto",
             "accounts::auth-reference",
             "accounts::auth-spi",
             "accounts::auth-types",
             "agentruns",
+            "agentruns::catalog",
+            "agentruns::gateway",
+            "agentruns::history",
+            "agentruns::runs",
+            "agentruns::sandbox",
+            "agentruns::stage-telemetry",
             "agentruns::integration-core-spi",
+            "agentruns::proxy",
             "agentruns::run-model",
             "agentruns::spi",
             "aimodels",
@@ -39,9 +46,6 @@
             "integration.core::framework",
             "integration.core::review-metrics",
             "integration.core::spi",
-            "mentor",
-            "mentor::practices-spi",
-            "mentor::spi",
             "observability",
             "practices",
             "practices::model",

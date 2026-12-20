@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.operations.practices.research;
 
-import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackResolution;
 import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.operations.practices.research.ResearchPseudonyms.Kind;
 import de.tum.cit.aet.hephaestus.operations.practices.research.ResearchSnapshot.BasisRow;
@@ -11,6 +10,7 @@ import de.tum.cit.aet.hephaestus.operations.practices.research.ResearchSnapshot.
 import de.tum.cit.aet.hephaestus.operations.practices.research.ResearchSnapshot.ReviewSubjectRow;
 import de.tum.cit.aet.hephaestus.practices.BundledStandards;
 import de.tum.cit.aet.hephaestus.reviews.practices.model.Result;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.FeedbackResolution;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewUsageAttempt;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewUsageSnapshot;
@@ -37,7 +37,7 @@ import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Turns one snapshot into the schema-1 file. It has no I/O: everything it needs is passed in, so it
+ * Turns one snapshot into the research dataset file. It has no I/O: everything it needs is passed in, so it
  * can be tested on fixtures alone.
  *
  * <p>Only allow-listed columns are read from the snapshot. Each record kind gets keys from its own
@@ -59,8 +59,16 @@ final class ResearchDatasetAssembler {
     /**
      * @param participantKeys account id → the participant key printed in the file, for the participants
      *     that the file names; what the protected mapping stores
+     * @param receiptCounts exact counts for the receipt row only, never the file, the audit or the console
      */
-    record Assembled(ResearchDataset dataset, Map<Long, String> participantKeys) {}
+    record Assembled(ResearchDataset dataset, Map<Long, String> participantKeys, ReceiptCounts receiptCounts) {}
+
+    /**
+     * Exact counts for the receipt row, whose columns require them. No route, page, file or audit entry shows them. A
+     * left-out piece of feedback counts only when the person it is for is a participant, whose grant the release
+     * re-checks.
+     */
+    record ReceiptCounts(int participants, int results, int problems, int feedback, int feedbackExcluded) {}
 
     enum ReviewDisclosure {
         SAFE,
@@ -113,6 +121,7 @@ final class ResearchDatasetAssembler {
     }
 
     /**
+     * @param minimumParticipants the configured minimum that the release must meet, as the file states it
      * @param bundled slug → the definition this release ships under that slug, from the bundled loader
      * @param standardSource where a reader resolves the bundled content and digests
      */
@@ -122,6 +131,7 @@ final class ResearchDatasetAssembler {
             Instant from,
             Instant to,
             Instant useUntil,
+            int minimumParticipants,
             Map<String, BundledStandards.Standard> bundled,
             ResearchDataset.StandardSource standardSource,
             ResearchPseudonyms keys) {
@@ -139,14 +149,14 @@ final class ResearchDatasetAssembler {
 
         // A piece of feedback is either exported with all of its support or not at all.
         List<FeedbackRow> keptFeedback = new ArrayList<>();
-        int excluded = 0;
+        List<Long> excludedFor = new ArrayList<>();
         for (FeedbackRow feedback : snapshot.feedback()) {
             if (!authorised.contains(feedback.developerId())) continue;
             boolean complete = basisByFeedback.getOrDefault(feedback.id(), List.of()).stream()
                     .allMatch(basis -> resultIds.contains(basis.resultId())
                             && (basis.problemId() == null || problemIds.contains(basis.problemId())));
             if (complete) keptFeedback.add(feedback);
-            else excluded++;
+            else excludedFor.add(feedback.developerId());
         }
         Set<UUID> feedbackIds = keptFeedback.stream().map(FeedbackRow::id).collect(Collectors.toSet());
 
@@ -357,13 +367,8 @@ final class ResearchDatasetAssembler {
                 new ResearchDataset.Window(day(from), day(to)),
                 snapshot.cutoff().toString(),
                 day(useUntil),
+                minimumParticipants,
                 ResearchDataset.LIMITATIONS,
-                new ResearchDataset.Counts(
-                        participantKeys.size(),
-                        resultRecords.size(),
-                        problemRecords.size(),
-                        feedbackRecords.size(),
-                        excluded),
                 sortedBy(
                         participantKeys.values().stream()
                                 .map(ResearchDataset.Participant::new)
@@ -377,7 +382,10 @@ final class ResearchDatasetAssembler {
                 sortedBy(resultRecords, ResearchDataset.Result::key),
                 sortedBy(problemRecords, ResearchDataset.Problem::key),
                 sortedBy(feedbackRecords, ResearchDataset.Feedback::key));
-        return new Assembled(dataset, Map.copyOf(participantKeys));
+        var receiptCounts = new ReceiptCounts(
+                participantKeys.size(), resultRecords.size(), problemRecords.size(), feedbackRecords.size(), (int)
+                        excludedFor.stream().filter(participants::contains).count());
+        return new Assembled(dataset, Map.copyOf(participantKeys), receiptCounts);
     }
 
     /** Derived from the identities actually recorded, not from the evidence-version number alone. */

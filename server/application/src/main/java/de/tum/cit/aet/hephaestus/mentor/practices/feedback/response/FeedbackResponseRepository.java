@@ -62,4 +62,18 @@ public interface FeedbackResponseRepository extends JpaRepository<FeedbackRespon
         ORDER BY r.feedback_id, r.created_at DESC, r.id DESC
         """, nativeQuery = true)
     List<FeedbackResponse> findAtReplacement(long workspaceId, Collection<UUID> feedbackIds);
+
+    /** When the developer first marked each feedback addressed or not applicable, at or before {@code until}. */
+    @Query(value = """
+        SELECT feedback_id AS feedbackId,min(created_at) AS createdAt FROM feedback_response
+        WHERE workspace_id=:ws AND feedback_id IN (:ids) AND resolution IN ('ADDRESSED','NOT_APPLICABLE')
+          AND created_at<=:until GROUP BY feedback_id
+        """, nativeQuery = true)
+    List<AddressedFeedback> addressed(long ws, Collection<UUID> ids, Instant until);
+
+    interface AddressedFeedback {
+        UUID getFeedbackId();
+
+        Instant getCreatedAt();
+    }
 }

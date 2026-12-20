@@ -78,8 +78,8 @@ export function useScmIntegration(
 	const catalog =
 		!catalogQuery.isError || refreshRetryable(catalogQuery) ? catalogQuery.data : undefined;
 	const { kind, label } = workspaceScmProvider(workspaceData, catalog);
-	const isAppInstallationWorkspace = kind === "GITHUB" && workspaceData?.installationId != null;
 	const entry = catalog?.find((e) => e.kind === kind);
+	const isAppInstallationWorkspace = entry?.appInstallation === true;
 	const hasConnection = entry?.connected === true;
 	const isConnectionActive = entry?.connectionState === "ACTIVE";
 	const canReconnectGitLab = isDisconnectedGitLab(entry);

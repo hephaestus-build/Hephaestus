@@ -1,11 +1,12 @@
-import { act, render, screen } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import { Button } from "@ui-sdk/react/button";
 import { Input } from "@ui-sdk/react/input";
+import { Tabs, TabsList, TabsPanel, TabsTab } from "@ui-sdk/react/tabs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { server } from "@/mocks/server";
 
-import { installModelContext, liveTools } from "@/test/model-context";
+import { callTool, installModelContext, liveTools } from "@/test/model-context";
 import { type BrowserToolsOptions, registerBrowserTools } from "./browser-tools";
 
 afterEach(() => {
@@ -189,5 +190,67 @@ describe("snapshot, query and act through the browser's tools", () => {
 		).resolves.toMatchObject({ ok: false });
 		expect(save).not.toHaveBeenCalled();
 		expect(send).not.toHaveBeenCalled();
+	});
+});
+
+describe("what the page tools read", () => {
+	it("is never a field that left the page, in any result", async () => {
+		const registered = installModelContext();
+		const { rerender } = render(<Input aria-label="Question" defaultValue="Left behind" />);
+		await registerBrowserTools(options());
+		await expect(callTool(registered, "snapshot", {})).resolves.toContain("Left behind");
+
+		rerender(<Input aria-label="Note" key="next" defaultValue="Here now" />);
+		const filled = await act(async () =>
+			callTool(registered, "act", {
+				steps: [{ ref: "Note", action: "setValue", args: ["Changed here"] }],
+			}),
+		);
+		const listed = await callTool(registered, "snapshot", {});
+		const results = [
+			filled,
+			listed,
+			await callTool(registered, "act", { steps: [{ ref: "Question", action: "clear" }] }),
+			await callTool(registered, "query", { kind: "input" }),
+			await callTool(registered, "query", { text: "Question" }),
+			await callTool(registered, "query", { closed: true }),
+		];
+		expect(results.filter((result) => result.includes("Left behind"))).toStrictEqual([]);
+		expect(filled).toMatch(/"values":\{"c\d+ Note":"Changed here"\}/u);
+		expect(listed).toContain('"label":"Note"');
+	});
+
+	it("still covers a closed tab of this page when the query asks for it", async () => {
+		const registered = installModelContext();
+		render(
+			<Tabs defaultValue="first">
+				<TabsList aria-label="Parts">
+					<TabsTab value="first">First</TabsTab>
+					<TabsTab value="second">Second</TabsTab>
+				</TabsList>
+				<TabsPanel value="first">One</TabsPanel>
+				<TabsPanel value="second">
+					<Input aria-label="Second note" defaultValue="Behind the tab" />
+					<Input aria-label="Locked note" defaultValue="Locked behind it" disabled />
+					<Input aria-label="Fixed note" defaultValue="Fixed behind it" readOnly />
+				</TabsPanel>
+			</Tabs>,
+		);
+		await registerBrowserTools(options());
+		// The query opens the tab and reads it, so React must commit as in a browser, not at the end of an
+		// `act` scope. `waitFor` does that.
+		await waitFor(async () => {
+			const found = await callTool(registered, "query", { closed: true });
+			for (const text of ["Behind the tab", "Locked behind it", "Fixed behind it"]) {
+				expect(found).toContain(text);
+			}
+		});
+	});
+
+	it("answers a call with the wrong shape instead of throwing", async () => {
+		const registered = installModelContext();
+		await registerBrowserTools(options());
+		await expect(callTool(registered, "act", { steps: "all" })).resolves.toContain('"ok":false');
+		await expect(callTool(registered, "query", { kind: 1 })).resolves.toContain('"error"');
 	});
 });

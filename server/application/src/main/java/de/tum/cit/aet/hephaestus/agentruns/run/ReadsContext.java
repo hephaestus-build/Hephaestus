@@ -5,6 +5,7 @@ import java.lang.annotation.ElementType;
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
+import org.springframework.modulith.NamedInterface;
 
 /**
  * Marks a sandbox route that reads a source for its run: the context read boundary of ADR 0134. The run's authority is
@@ -15,4 +16,5 @@ import java.lang.annotation.Target;
 @Documented
 @Target(ElementType.METHOD)
 @Retention(RetentionPolicy.RUNTIME)
+@NamedInterface(name = "runs", propagate = false)
 public @interface ReadsContext {}

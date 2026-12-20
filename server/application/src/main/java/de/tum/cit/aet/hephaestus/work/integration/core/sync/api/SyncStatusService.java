@@ -2,6 +2,8 @@ package de.tum.cit.aet.hephaestus.work.integration.core.sync.api;
 
 import de.tum.cit.aet.hephaestus.connections.integration.core.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.integration.core.connection.api.ConnectionAdminService;
+import de.tum.cit.aet.hephaestus.connections.integration.core.spi.ConnectionQueries;
+import de.tum.cit.aet.hephaestus.connections.integration.core.spi.ConnectionQueries.ConnectionSetup;
 import de.tum.cit.aet.hephaestus.connections.integration.core.spi.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
@@ -50,6 +52,7 @@ import org.springframework.stereotype.Service;
 public class SyncStatusService {
 
     private final ConnectionAdminService connectionAdminService;
+    private final ConnectionQueries connectionQueries;
     private final RepositoryAvailabilityProvider repositoryAvailabilityProvider;
     private final SyncJobService syncJobService;
     private final SyncJobRepository syncJobRepository;
@@ -61,6 +64,7 @@ public class SyncStatusService {
 
     public SyncStatusService(
             ConnectionAdminService connectionAdminService,
+            ConnectionQueries connectionQueries,
             SyncJobService syncJobService,
             SyncJobRepository syncJobRepository,
             ConnectionActivityRepository connectionActivityRepository,
@@ -71,6 +75,7 @@ public class SyncStatusService {
             List<ConnectionStrategy> connectionStrategies) {
         this.repositoryAvailabilityProvider = repositoryAvailabilityProvider;
         this.connectionAdminService = connectionAdminService;
+        this.connectionQueries = connectionQueries;
         this.syncJobService = syncJobService;
         this.syncJobRepository = syncJobRepository;
         this.connectionActivityRepository = connectionActivityRepository;
@@ -325,6 +330,8 @@ public class SyncStatusService {
         for (Connection c : connections) {
             byKind.merge(c.getKind(), c, SyncStatusService::preferred);
         }
+        Map<Long, ConnectionSetup> setups = connectionQueries.findSetups(workspaceId).stream()
+                .collect(Collectors.toMap(ConnectionSetup::connectionId, Function.identity()));
 
         // A workspace runs at most one SCM at a time, so once one is LIVE we hide the sibling SCM kind.
         // But an UNINSTALLED SCM must NOT keep hiding the alternative — otherwise the admin can never
@@ -344,6 +351,8 @@ public class SyncStatusService {
                 .map(kind -> {
                     Connection c = byKind.get(kind);
                     boolean connected = c != null && c.getState() != IntegrationState.UNINSTALLED;
+                    Long connectionId = c == null ? null : c.getId();
+                    ConnectionSetup setup = connectionId == null ? null : setups.get(connectionId);
                     String displayName = manifests
                             .manifestFor(kind)
                             .map(IntegrationManifest::displayName)
@@ -353,8 +362,10 @@ public class SyncStatusService {
                             displayName,
                             connected,
                             connectableKinds.contains(kind),
-                            c == null ? null : c.getId(),
+                            connectionId,
                             c == null ? null : c.getState(),
+                            setup != null && setup.appInstallation(),
+                            setup != null && setup.credentialsStored(),
                             c == null ? null : c.credentialsUnreadableSince(),
                             c == null ? null : c.getAttentionProblem());
                 })

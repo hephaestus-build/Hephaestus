@@ -84,8 +84,8 @@ function volume(context: TestContext) {
 		);
 	}
 	program(
-		"lib/18/bin/pg_ctl",
-		`echo "pg_ctl $*" >>"${calls}"; case "$*" in *stop) [ -n "$CRASHES" ] || printf '${CLEAN}' >"$2/global/pg_control" ;; esac`,
+		"lib/18/bin/postgres",
+		`echo "postgres $*$(cat)" >>"${calls}"; [ -n "$CRASHES" ] || printf '${CLEAN}' >"$3/global/pg_control"`,
 	);
 	program(
 		"lib/19/bin/initdb",
@@ -210,10 +210,19 @@ void test(
 		disk.cluster("18", CLEAN);
 		const total = 1000 * MIB;
 		const size = 200 * MIB;
-		for (const [mode, reserve] of [
-			["link", 256 * MIB],
-			["copy", 256 * MIB + size + size / 10],
+		// The databases of initdb and the directory of temporary files add nothing.
+		const added = ["16384", "16385", "123456"];
+		for (const [mode, databases] of [
+			["link", 0],
+			["link", 1],
+			["link", 3],
+			["copy", 3],
 		] as const) {
+			rmSync(disk.at("data/18/docker/base"), { recursive: true, force: true });
+			for (const name of ["1", "4", "5", "pgsql_tmp", ...added.slice(0, databases)]) {
+				mkdirSync(disk.at("data/18/docker/base", name), { recursive: true });
+			}
+			const reserve = Math.max(databases, 1) * 256 * MIB + (mode === "copy" ? size + size / 10 : 0);
 			const fits = { TOTAL: `${total}`, SIZE: `${size}`, FREE: `${(total * 15) / 100 + reserve}` };
 			assert.match(
 				await outputOf(disk.upgrade(mode, fits)),
@@ -250,9 +259,12 @@ void test(
 			const disk = volume(context);
 			disk.cluster("18", state);
 			assert.match(await outputOf(disk.upgrade("link")), /upgrading PostgreSQL 18 to 19/u, state);
-			const [start, stop] = disk.calls().split("\n");
-			assert.match(start ?? "", /listen_addresses= .*archive_mode=off.* start$/u, state);
-			assert.match(stop ?? "", /-m fast stop$/u, state);
+			// One server without input. fsync stays on, because nothing else syncs this cluster.
+			assert.equal(
+				disk.calls().split("\n", 1)[0],
+				`postgres --single -D ${disk.at("data/18/docker")} -c archive_mode=off template1`,
+				state,
+			);
 		}
 	},
 );
@@ -470,7 +482,7 @@ void test(
 		const upgrade = await disk.upgrade("link");
 		assert.equal(upgrade.status, 1);
 		assert.match(upgrade.output, /18 cluster is not complete, .*Repeat the restore/u);
-		assert.doesNotMatch(disk.calls(), /pg_ctl|initdb/u);
+		assert.doesNotMatch(disk.calls(), /postgres|initdb/u);
 
 		disk.cluster("19", CLEAN, "hephaestus-upgraded-from");
 		disk.record("19");
@@ -683,7 +695,7 @@ void test(
 		case "$*" in
 			*datcon* | *NOT*) ;;
 			*pg_database_size*) echo 6291456 ;;
-			*max_wal_size*) echo "1048576 \${ARCHIVED:-f}" ;;
+			*max_wal_size*) echo "1048576 \${ARCHIVED:-f} 2" ;;
 			*datname*) printf 'postgres\\nhephaestus\\nsecond database\\n' ;;
 			*) case $PGDATABASE in
 				hephaestus) echo "4194304 1048576" ;;
@@ -702,6 +714,7 @@ void test(
 			);
 		const { output } = await check();
 		assert.match(output, / 6\.00 GiB {2}the database without its indexes/u);
+		assert.match(output, /-0\.50 GiB {2}link upgrade \(databases: 2\)/u);
 		assert.match(output, /-6\.00 GiB {2}index rebuild at the first start/u);
 		assert.match(output, /-1\.65 GiB {2}way back: temporary files of its largest index/u);
 		assert.match(output, /[- ]0\.00 GiB {2}WAL of the index rebuild/u);

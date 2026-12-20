@@ -9,13 +9,19 @@ import org.jspecify.annotations.Nullable;
  * one of:
  * <ul>
  *   <li>a closed vocabulary,</li>
- *   <li>a count, a token total or a decimal amount,</li>
+ *   <li>a count, a token total or a decimal amount of one row,</li>
  *   <li>a UTC day,</li>
  *   <li>a per-export key, or</li>
  *   <li>public content shipped in the exporting release's bundled practice catalogue.</li>
  * </ul>
  * There is no participant-authored or model-written text, code, quote, citation, path, URL, commit
  * or source hash of a person's work, provider or database identifier, name, login or email.
+ *
+ * <p>The file carries no totals for the whole dataset. The participants and the rows are listed, and a total would be
+ * a figure under ADR 0125 decision 14, which a dataset of this kind cannot meet: a total of one person's rows describes
+ * that person, and two exports of overlapping windows could be subtracted. {@code minimumParticipants} is no count of
+ * this dataset: it is the configured minimum ({@link ResearchProperties#minPeople()}) that the release met. The
+ * assignment, item and usage counts of one {@link Review} stay (#6211).
  *
  * <p>A null is an honest "not recorded" or "withheld" and is always written out. It is never replaced
  * by a zero or an invented default.
@@ -31,8 +37,8 @@ record ResearchDataset(
         Window window,
         String cutoff,
         String useUntil,
+        int minimumParticipants,
         List<String> limitations,
-        Counts counts,
         List<Participant> participants,
         List<Standard> standards,
         List<Practice> practices,
@@ -44,7 +50,7 @@ record ResearchDataset(
         List<Feedback> feedback) {
 
     static final String SCHEMA = "hephaestus.research-dataset";
-    static final int VERSION = 1;
+    static final int VERSION = 2;
     static final String CLASSIFICATION = "PSEUDONYMOUS_PERSONAL_DATA";
 
     /** What the file deliberately does not contain or claim, so its absence is not read as "none happened". */
@@ -73,7 +79,11 @@ record ResearchDataset(
             // Standard content appears only where a version's review digest equals the exporting bundle's.
             "STANDARD_CONTENT_ONLY_FOR_EXPORTING_BUNDLE_MATCHES",
             // Keys are only stable inside this file; other values can still link files together.
-            "KEYS_PER_EXPORT_NOT_ANONYMOUS");
+            "KEYS_PER_EXPORT_NOT_ANONYMOUS",
+            // A piece of feedback whose support lies partly outside the export is left out whole, and not counted.
+            "FEEDBACK_WITHOUT_WHOLE_SUPPORT_OMITTED",
+            // The file carries no totals for the whole dataset (ADR 0125 decision 14); count its rows.
+            "NO_DATASET_TOTALS");
 
     @JsonInclude(JsonInclude.Include.ALWAYS)
     record Research(String organization, String noticeVersion) {}
@@ -81,18 +91,6 @@ record ResearchDataset(
     /** UTC days, {@code from} inclusive and {@code to} exclusive. */
     @JsonInclude(JsonInclude.Include.ALWAYS)
     record Window(String from, String to) {}
-
-    /**
-     * Totals of the whole dataset, the only figures that the receipt and the audit carry. None of them splits the
-     * participants into groups. {@code participants} is at least {@link ResearchProperties#minPeople()} (ADR 0141
-     * decision 2). The other totals can come from fewer people: one person's excluded feedback row makes
-     * {@code feedbackExcludedIncompleteBasis} 1. Their cell rule of ADR 0125 decision 14 is not enforced yet (#6211),
-     * and a person whose only row is excluded is counted without the locked grant re-check (#6212).
-     * The file's rows for each participant are the research carve-out of ADR 0125 decision 13, which the floor of ADR
-     * 0141 covers.
-     */
-    @JsonInclude(JsonInclude.Include.ALWAYS)
-    record Counts(int participants, int results, int problems, int feedback, int feedbackExcludedIncompleteBasis) {}
 
     @JsonInclude(JsonInclude.Include.ALWAYS)
     record Participant(String key) {}

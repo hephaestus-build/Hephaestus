@@ -39,8 +39,8 @@ import de.tum.cit.aet.hephaestus.mentor.practices.feedback.text.FeedbackTextPoli
 import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackStore;
 import de.tum.cit.aet.hephaestus.mentor.practices.spi.OnWorkFeedback;
 import de.tum.cit.aet.hephaestus.mentor.practices.spi.PreparedPackage;
-import de.tum.cit.aet.hephaestus.mentor.practices.spi.TeamFeedbackPort;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewCompleted;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.TeamFeedbackPort;
 import de.tum.cit.aet.hephaestus.work.integration.core.spi.CopyCapability;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -139,6 +139,7 @@ class WorkPlaceComposerBoundaryArchTest extends HephaestusArchitectureTest {
     private static final String CONVERSATION_SPI = BASE_PACKAGE + ".mentor.conversation.spi.";
     private static final String CORE_ACTION = BASE_PACKAGE + ".core.action.";
     private static final String PRACTICES_REVIEW = BASE_PACKAGE + ".reviews.practices.review.";
+    private static final String REVIEWS_SPI = BASE_PACKAGE + ".reviews.practices.spi.";
     private static final String PRACTICES_SPI = BASE_PACKAGE + ".mentor.practices.spi.";
 
     private static final String DELIVERY = BASE_PACKAGE + ".mentor.practices.feedback.";
@@ -153,7 +154,7 @@ class WorkPlaceComposerBoundaryArchTest extends HephaestusArchitectureTest {
 
     static final List<Door> DOORS = List.of(
             new Door(PRACTICES_SPI + "OnWorkFeedback", Set.of("submit"), Set.of(MENTOR)),
-            new Door(PRACTICES_SPI + "TeamFeedbackPort", Set.of("delivered"), Set.of(MENTOR)),
+            new Door(REVIEWS_SPI + "TeamFeedbackPort", Set.of("delivered"), Set.of(MENTOR)),
             new Door(CONVERSATION_SPI + "TeamPlacePosts", Set.of("post", "tryPost"), Set.of(MENTOR)),
             new Door(PRACTICES_SPI + "PracticeAdviceWrites", Set.of("revise"), Set.of(MENTOR)),
             new Door(PRACTICES_SPI + "TeamGuidanceWrites", Set.of("revise"), Set.of(MENTOR)),

@@ -38,9 +38,9 @@ import de.tum.cit.aet.hephaestus.mentor.practices.feedback.FeedbackCopy;
 import de.tum.cit.aet.hephaestus.mentor.practices.feedback.FeedbackCopyRepository;
 import de.tum.cit.aet.hephaestus.mentor.practices.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackIds;
-import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.reviews.practices.result.ResultRepository;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
 import de.tum.cit.aet.hephaestus.testconfig.ReviewJobFixtures;
@@ -494,12 +494,26 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
             ConversationEntry question = conversationEntries.append(
                     workspace.getId(), main.getId(), ConversationLedgerFixtures.hephaestus("Question A"));
             Conversation thread = conversations.openThread(workspace.getId(), question.getId());
+            ConversationEntry answer = conversationEntries.append(
+                    workspace.getId(), main.getId(), ConversationLedgerFixtures.hephaestus("Answer A"));
+            UUID basis = UUID.randomUUID();
+            jdbcTemplate.update(
+                    "INSERT INTO basis_edge (basis_id, source_id, source_kind, source_revision, workspace_id)"
+                            + " VALUES (?, ?, 'ENTRY', 0, ?)",
+                    basis,
+                    question.getId(),
+                    workspace.getId());
+            jdbcTemplate.update("UPDATE conversation_entry SET basis_id = ? WHERE id = ?", basis, answer.getId());
 
             workspaceLifecycleService.purgeWorkspace(workspace.getWorkspaceSlug());
 
             assertThat(conversationRepository.findById(main.getId())).isEmpty();
             assertThat(conversationRepository.findById(thread.getId())).isEmpty();
             assertThat(conversationEntryRepository.findById(question.getId())).isEmpty();
+            assertThat(conversationEntryRepository.findById(answer.getId())).isEmpty();
+            assertThat(jdbcTemplate.queryForList(
+                            "SELECT source_id FROM basis_edge WHERE basis_id = ?", UUID.class, basis))
+                    .isEmpty();
         }
     }
 

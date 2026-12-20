@@ -30,6 +30,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.integration.core.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.integration.core.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.workspaces.practices.spi.FeedbackModeQuery;
+import de.tum.cit.aet.hephaestus.workspaces.practices.spi.ReviewAudience;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -201,15 +202,42 @@ class ReviewAssignmentQueryServiceRetainedTest extends BaseUnitTest {
                         new ReviewAssignmentQuery.RetainedRun(REVIEW, boundJob, List.of()),
                         new ReviewAssignmentQuery.RetainedRun(missingReview, UUID.randomUUID(), List.of())));
 
-        assertThat(retained).as("a run whose review is gone is not answered").containsOnlyKeys(JOB, boundJob);
-        assertThat(retained.get(JOB))
+        assertThat(retained.byJob())
+                .as("a run whose review is gone is not answered")
+                .containsOnlyKeys(JOB, boundJob);
+        assertThat(retained.teamJobs())
+                .as("a run whose review is gone is not a team review's run")
+                .isEmpty();
+        assertThat(retained.byJob().get(JOB))
                 .as("the keyed run reads exactly its recorded keys, the shared row once")
                 .extracting(ReviewAssignmentQuery.Retained::id)
                 .containsExactlyElementsOf(keyed);
-        assertThat(retained.get(boundJob))
+        assertThat(retained.byJob().get(boundJob))
                 .as("the bound run reads only the row bound to it, not the keyed run's rows")
                 .extracting(ReviewAssignmentQuery.Retained::id)
                 .containsExactly(new ReviewAssignmentId(REVIEW, 3, ITEM));
+    }
+
+    @Test
+    void shouldNameATeamReviewsRunWithoutReadingItsRows() {
+        when(reviews.findByWorkspaceIdAndIdIn(eq(WORKSPACE), anyCollection()))
+                .thenReturn(List.of(Review.builder()
+                        .id(REVIEW)
+                        .workspaceId(WORKSPACE)
+                        .itemId(ITEM)
+                        .kind(ReviewKind.ITEM)
+                        .audience(ReviewAudience.TEAM)
+                        .build()));
+
+        var retained =
+                service.retained(WORKSPACE, List.of(new ReviewAssignmentQuery.RetainedRun(REVIEW, JOB, keys(2))));
+
+        assertThat(retained.teamJobs()).containsExactly(JOB);
+        assertThat(retained.byJob()).isEmpty();
+        assertThat(service.retained(WORKSPACE, REVIEW, JOB, keys(2)))
+                .as("no reader of one run is given a team review's developers")
+                .isEmpty();
+        verify(items, never()).findByWorkspaceIdAndReviewedItems(anyLong(), any(), any());
     }
 
     private static Review partialReview() {

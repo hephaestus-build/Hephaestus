@@ -8,7 +8,6 @@ import de.tum.cit.aet.hephaestus.connections.integration.core.connection.Connect
 import de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.integration.core.connection.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationState;
@@ -71,17 +70,13 @@ class WorkspaceConnectionReadCostIntegrationTest extends AbstractWorkspaceIntegr
                 "TREADCOST",
                 new ConnectionConfig.SlackConfig("TREADCOST", "Read cost", null, Set.of()));
         ConnectionFixtures.reachState(slack, IntegrationState.ACTIVE);
-        slack = connections.saveAndFlush(slack);
+        connections.saveAndFlush(slack);
 
         var read = reads.measure(() -> queries.toWorkspaceDTO(workspace));
 
         assertThat(read.value().id()).isEqualTo(workspace.getId());
         assertThat(read.value().kind()).isEqualTo("GITHUB");
-        assertThat(read.value().installationId()).isEqualTo(workspace.getId() + 10000);
         assertThat(read.value().serverUrl()).isEqualTo("https://api.github.com");
-        assertThat(read.value().hasPersonalAccessToken()).isFalse();
-        assertThat(read.value().hasSlackToken()).isFalse();
-        assertThat(read.value().slackConnectionId()).isEqualTo(slack.getId());
         assertThat(read.cost()).isEqualTo(new SqlReadMeasurement.Cost(1, 0));
         assertThat(plans.fullScans(read.sql())).isEmpty();
     }
@@ -101,34 +96,12 @@ class WorkspaceConnectionReadCostIntegrationTest extends AbstractWorkspaceIntegr
                 new ConnectionConfig.GitLabConfig("https://gitlab.example.test", 42L, 7L, Set.of(), null));
         ConnectionFixtures.reachState(gitlab, IntegrationState.ACTIVE);
         connections.saveAndFlush(gitlab);
-        storeUnreadableCredential(workspace, IntegrationKind.GITLAB);
 
         var read = reads.measure(() -> queries.toWorkspaceDTO(workspace));
 
         assertThat(read.value().kind()).isEqualTo("GITLAB");
         assertThat(read.value().providerType()).isEqualTo(IdentityProviderType.GITLAB);
         assertThat(read.value().serverUrl()).isEqualTo("https://gitlab.example.test");
-        assertThat(read.value().installationId()).isNull();
-        assertThat(read.value().installationLinkedAt()).isNull();
-        assertThat(read.value().gitlabWebhookRegistered()).isTrue();
-        assertThat(read.value().hasPersonalAccessToken()).isTrue();
-    }
-
-    @Test
-    void shouldReportStoredCredentialsWhenTheyCannotBeDecrypted() {
-        var workspace = workspace(owner, 0, true);
-        assertThat(jdbc.update(
-                        """
-                UPDATE connection SET credentials_encrypted=?, credentials_alg=?, credentials_key_version=?
-                WHERE workspace_id=? AND kind='GITHUB'
-                """, new byte[] {1, 2, 3}, CredentialBundleConverter.ALGORITHM_TAG, 999, workspace.getId()))
-                .isEqualTo(1);
-
-        var read = reads.measure(() -> queries.toWorkspaceDTO(workspace));
-
-        assertThat(read.value().hasPersonalAccessToken()).isTrue();
-        assertThat(read.value().installationId()).isNull();
-        assertThat(read.value().serverUrl()).isEqualTo("https://api.github.com");
     }
 
     @Test
@@ -206,7 +179,6 @@ class WorkspaceConnectionReadCostIntegrationTest extends AbstractWorkspaceIntegr
         var read = reads.measure(() -> queries.toWorkspaceDTO(workspace));
 
         assertThat(read.value().status()).isEqualTo(Workspace.WorkspaceStatus.SUSPENDED);
-        assertThat(read.value().installationId()).isEqualTo(workspace.getId() + 10000);
         assertThat(read.value().providerType()).isEqualTo(IdentityProviderType.GITHUB);
         // Its owner still finds it, so they can resume it; a member does not.
         assertThat(reads.measure(queries::findAccessibleWorkspaceListItems).value())
@@ -237,7 +209,6 @@ class WorkspaceConnectionReadCostIntegrationTest extends AbstractWorkspaceIntegr
                 "UPDATE connection SET created_at = ? WHERE workspace_id = ?",
                 Timestamp.from(Instant.parse("2020-01-01T00:00:00Z")),
                 workspace.getId());
-        var linkedAt = Instant.parse("2020-01-01T00:00:00Z");
         jdbc.update(
                 "UPDATE connection SET created_at = ? WHERE id = ?",
                 Timestamp.from(Instant.parse("2021-01-01T00:00:00Z")),
@@ -245,8 +216,6 @@ class WorkspaceConnectionReadCostIntegrationTest extends AbstractWorkspaceIntegr
 
         var read = reads.measure(() -> queries.toWorkspaceDTO(workspace));
 
-        assertThat(read.value().installationId()).isEqualTo(workspace.getId() + 10000);
-        assertThat(read.value().installationLinkedAt()).isEqualTo(linkedAt);
         assertThat(read.value().serverUrl()).isEqualTo("https://api.github.com");
     }
 
@@ -263,10 +232,7 @@ class WorkspaceConnectionReadCostIntegrationTest extends AbstractWorkspaceIntegr
 
         assertThat(read.value().kind()).isNull();
         assertThat(read.value().providerType()).isNull();
-        assertThat(read.value().installationId()).isNull();
-        assertThat(read.value().installationLinkedAt()).isNull();
         assertThat(read.value().serverUrl()).isNull();
-        assertThat(read.value().hasPersonalAccessToken()).isFalse();
         assertThat(reads.measure(queries::findAccessibleWorkspaceListItems)
                         .value()
                         .getFirst()
@@ -291,44 +257,7 @@ class WorkspaceConnectionReadCostIntegrationTest extends AbstractWorkspaceIntegr
                 .containsExactly(first.getId(), second.getId(), zeta.getId());
     }
 
-    @Test
-    void shouldReportStoredSlackCredentialsWithoutDecryptingThem() {
-        var workspace = workspace(owner, 0);
-        var slack = new Connection(
-                workspace,
-                IntegrationKind.SLACK,
-                "TSTORED",
-                new ConnectionConfig.SlackConfig("TSTORED", "Stored", null, Set.of()));
-        ConnectionFixtures.reachState(slack, IntegrationState.ACTIVE);
-        slack = connections.saveAndFlush(slack);
-        storeUnreadableCredential(workspace, IntegrationKind.SLACK);
-
-        var read = reads.measure(() -> queries.toWorkspaceDTO(workspace));
-
-        assertThat(read.value().hasSlackToken()).isTrue();
-        assertThat(read.value().slackConnectionId()).isEqualTo(slack.getId());
-        assertThat(plans.fullScans(read.sql())).isEmpty();
-    }
-
-    private void storeUnreadableCredential(Workspace workspace, IntegrationKind kind) {
-        assertThat(jdbc.update(
-                        """
-                UPDATE connection SET credentials_encrypted=?, credentials_alg=?, credentials_key_version=?
-                WHERE workspace_id=? AND kind=?
-                """,
-                        new byte[] {1, 2, 3},
-                        CredentialBundleConverter.ALGORITHM_TAG,
-                        999,
-                        workspace.getId(),
-                        kind.name()))
-                .isEqualTo(1);
-    }
-
     private Workspace workspace(Account account, int index) {
-        return workspace(account, index, false);
-    }
-
-    private Workspace workspace(Account account, int index, boolean personalAccessToken) {
         var workspace = new Workspace();
         workspace.setWorkspaceSlug("connection-read-" + index);
         workspace.setDisplayName("Connection read " + index);
@@ -339,12 +268,12 @@ class WorkspaceConnectionReadCostIntegrationTest extends AbstractWorkspaceIntegr
         workspaceMembershipService.createMembership(
                 workspace, Objects.requireNonNull(account.getId()), Membership.WorkspaceRole.OWNER);
         long installation = workspace.getId() + 10000;
-        ConnectionConfig config = personalAccessToken
-                ? new ConnectionConfig.GitHubPatConfig(workspace.getAccountLogin(), "https://api.github.com", Set.of())
-                : new ConnectionConfig.GitHubAppConfig(
-                        installation, workspace.getAccountLogin(), "https://api.github.com", Set.of());
         var connection = new Connection(
-                workspace, IntegrationKind.GITHUB, personalAccessToken ? null : Long.toString(installation), config);
+                workspace,
+                IntegrationKind.GITHUB,
+                Long.toString(installation),
+                new ConnectionConfig.GitHubAppConfig(
+                        installation, workspace.getAccountLogin(), "https://api.github.com", Set.of()));
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         connections.saveAndFlush(connection);
         return workspace;

@@ -27,6 +27,7 @@ import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptJwt;
 import de.tum.cit.aet.hephaestus.agentruns.catalog.LlmApiProtocol;
 import de.tum.cit.aet.hephaestus.agentruns.config.ModelAssignmentLimits;
 import de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics;
+import de.tum.cit.aet.hephaestus.agentruns.proxy.ProxyAttempt;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunBand;
 import de.tum.cit.aet.hephaestus.agentruns.usage.ModelCallFailure;
 import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
@@ -239,7 +240,7 @@ class LlmProxyServiceTest extends BaseUnitTest {
                 jsonBody()));
         assertThat(result.getStatusCode().value()).isEqualTo(409);
         assertThat(result.getHeaders().getFirst(LlmProxyService.REFUSAL_HEADER)).isEqualTo("TEAM_AI_NOT_PERMITTED");
-        assertThat(result.getBody()).isEqualTo(JobTokenAuthenticationFilter.ATTEMPT_ENDED);
+        assertThat(result.getBody()).isEqualTo(ProxyAttempt.ATTEMPT_ENDED);
         verify(requestPolicy).endTeamRefusedJob(routing);
         assertThat(meterRegistry
                         .get(AgentMetrics.LLM_PROXY_REFUSED)
@@ -1022,7 +1023,7 @@ class LlmProxyServiceTest extends BaseUnitTest {
                                 any(),
                                 eq(CALL),
                                 any(),
-                                eq(new ModelCallFailure(LlmProxyService.UPSTREAM_STALLED, null)));
+                                eq(new ModelCallFailure(ModelCallFailure.UPSTREAM_STALLED, null)));
                 call.start(streamingRouting());
                 provider.emitNext(sse(": scheduled\n\n"), Sinks.EmitFailureHandler.FAIL_FAST);
                 call.relayed();
@@ -1042,7 +1043,7 @@ class LlmProxyServiceTest extends BaseUnitTest {
                                 any(),
                                 eq(CALL),
                                 any(),
-                                eq(new ModelCallFailure(LlmProxyService.UPSTREAM_STALLED, null)));
+                                eq(new ModelCallFailure(ModelCallFailure.UPSTREAM_STALLED, null)));
                 assertThat(provider.currentSubscriberCount()).isZero();
             }
         }
@@ -1188,7 +1189,7 @@ class LlmProxyServiceTest extends BaseUnitTest {
                 response = call.response;
             }
 
-            assertThat(response.getContentAsString()).doesNotContain(LlmProxyService.UPSTREAM_STALLED);
+            assertThat(response.getContentAsString()).doesNotContain(ModelCallFailure.UPSTREAM_STALLED);
             JsonNode message = Objects.requireNonNull(answer.answer())
                     .path("choices")
                     .path(0)
@@ -1272,7 +1273,7 @@ class LlmProxyServiceTest extends BaseUnitTest {
             when(requestPolicy.refusal(any())).thenReturn(null, ProxyRefusal.TEAM_AI_NOT_PERMITTED);
             var answer = proxyPooledStream(upstream.url("/v1").toString(), permit);
             assertThat(answer.status()).isEqualTo(409);
-            assertThat(answer.body()).isEqualTo(JobTokenAuthenticationFilter.ATTEMPT_ENDED);
+            assertThat(answer.body()).isEqualTo(ProxyAttempt.ATTEMPT_ENDED);
             assertThat(upstream.getRequestCount()).isZero();
             verify(callLedger, never()).open(any(), any(), any(), any());
         }
@@ -1626,7 +1627,8 @@ class LlmProxyServiceTest extends BaseUnitTest {
                     .isEqualTo("upstream_stalled");
             assertThat(String.valueOf(result.getBody())).contains("no first byte within 1 seconds");
             verify(callLedger)
-                    .complete(any(), eq(CALL), any(), eq(new ModelCallFailure(LlmProxyService.UPSTREAM_STALLED, null)));
+                    .complete(
+                            any(), eq(CALL), any(), eq(new ModelCallFailure(ModelCallFailure.UPSTREAM_STALLED, null)));
         }
 
         @Test
@@ -1662,8 +1664,8 @@ class LlmProxyServiceTest extends BaseUnitTest {
             verify(callLedger, times(3)).complete(any(), eq(CALL), any(), failures.capture());
             assertThat(failures.getAllValues())
                     .containsExactly(
-                            new ModelCallFailure(LlmProxyService.UPSTREAM_STATUS, 503),
-                            new ModelCallFailure(LlmProxyService.UPSTREAM_STATUS, 503),
+                            new ModelCallFailure(ModelCallFailure.UPSTREAM_STATUS, 503),
+                            new ModelCallFailure(ModelCallFailure.UPSTREAM_STATUS, 503),
                             new ModelCallFailure("upstream_idle", 200));
         }
 
@@ -1730,7 +1732,7 @@ class LlmProxyServiceTest extends BaseUnitTest {
             controllerProxy(new MockHttpServletResponse());
 
             verify(callLedger)
-                    .complete(any(), eq(CALL), any(), eq(new ModelCallFailure(LlmProxyService.UPSTREAM_STATUS, 503)));
+                    .complete(any(), eq(CALL), any(), eq(new ModelCallFailure(ModelCallFailure.UPSTREAM_STATUS, 503)));
         }
 
         @Test
@@ -2704,7 +2706,7 @@ class LlmProxyServiceTest extends BaseUnitTest {
                         // event.
                         .expectNextMatches(content -> conversation
                                 ? content.startsWith(USAGE_FRAME)
-                                        && content.contains(LlmProxyService.UPSTREAM_STALLED)
+                                        && content.contains(ModelCallFailure.UPSTREAM_STALLED)
                                         && !content.contains("after 600 seconds")
                                 : content.equals(USAGE_FRAME + lateFrame))
                         .expectComplete()

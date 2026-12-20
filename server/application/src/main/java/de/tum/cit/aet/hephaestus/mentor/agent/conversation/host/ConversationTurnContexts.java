@@ -24,7 +24,6 @@ import de.tum.cit.aet.hephaestus.work.evidence.capture.ConversationContextReques
 import de.tum.cit.aet.hephaestus.work.evidence.capture.ConversationContextRequest.Access;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
-import java.time.Duration;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Base64;
@@ -48,11 +47,6 @@ import tools.jackson.databind.node.ObjectNode;
 @ConditionalOnAgentRuntime
 @Profile(ConversationTurnConfiguration.PROFILES)
 public class ConversationTurnContexts {
-
-    /** How far back, and over how many results, a problem link looks for the result that carries the problem. */
-    static final Duration PROBLEM_LOOKBACK = Duration.ofDays(90);
-
-    static final int PROBLEM_RESULTS = 90;
 
     private final ConversationContextPathBuilder paths;
     private final TurnSituation situations;
@@ -290,15 +284,7 @@ public class ConversationTurnContexts {
     public boolean admitsProblem(TurnAttempt turn, UUID problemId) {
         if (!hasFullAccess(turn)) return false;
         return assessments
-                .observations(
-                        turn.workspaceId(), turn.accountId(), clock.instant().minus(PROBLEM_LOOKBACK), PROBLEM_RESULTS)
-                .entries()
-                .stream()
-                .filter(entry -> entry.problems().stream()
-                        .anyMatch(problem -> problem.problemId().equals(problemId)))
-                .map(AssessmentPort.Observation::resultId)
-                .findFirst()
-                .filter(resultId -> admitsResult(turn, resultId))
+                .observationOfProblem(turn.workspaceId(), turn.accountId(), problemId)
                 .isPresent();
     }
 

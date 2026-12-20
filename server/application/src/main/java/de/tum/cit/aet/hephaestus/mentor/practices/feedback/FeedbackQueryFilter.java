@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.mentor.practices.feedback;
 
 import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackLocation;
-import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.practices.web.QueryFilterSupport;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewFeedbackSort;
 import de.tum.cit.aet.hephaestus.work.integration.core.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.practices.spi.FeedbackDestination;

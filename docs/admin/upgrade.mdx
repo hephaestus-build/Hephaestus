@@ -941,8 +941,8 @@ The check reads the live sizes from PostgreSQL and counts these items:
 | --- | --- |
 | Other writes of the window | The unpacked images that the host has not pulled yet, and the growth of the database in the migration of the release |
 | Final archive | The database without its indexes, multiplied by the ratio that your rehearsal measured |
-| Link upgrade | 256 MiB for the new catalogs and the first WAL segments |
-| Copy upgrade | The size of the cluster without its WAL, plus 10 %, and the same 256 MiB |
+| Link upgrade | 256 MiB for each database except `postgres`, `template0` and `template1`. The upgrade writes new catalogs, WAL, and a dump of the schema and statistics for each one. |
+| Copy upgrade | The size of the cluster without its WAL, plus 10 %, and the same 256 MiB for each database |
 | Index rebuild at the first start of PostgreSQL 19 | The size of the indexes of all databases. After a link, the 18 cluster keeps the old index files. After a copy, the largest index plus 10 % for its sort files. |
 | WAL of the index rebuild, only with `postgresql.backup.enabled` | The size of all indexes. The archive accepts the WAL of PostgreSQL 19 only after the rebuild. |
 | WAL of PostgreSQL 19 | `max_wal_size` |
@@ -962,8 +962,8 @@ Set `release` to the Helm release name. Set `namespace` to the release namespace
      --dump-percent <measured ratio> --pending-mib <images and migration growth>
    ```
 
-   If you cannot run commands in the PostgreSQL Pod, read the eight sizes another way, and give them in KiB with `--sizes`.
-   The header of the script names them in order.
+   If you cannot run commands in the PostgreSQL Pod, read the eight sizes and the number of databases another way, and give them with `--sizes`.
+   The header of the script names them in order. The sizes are in KiB.
    Then make sure yourself that each database except `template0` allows connections.
 
 4. Record the output. Require the line `GO` and the exit code 0.
@@ -974,7 +974,7 @@ Free the missing space first, then run the check again.
 Do not plan to delete the old clusters in the window: they can hold the only copy of the newest writes.
 :::
 
-For example, a 100 GiB file system has 40 GiB free. The cluster has 10 GiB without its WAL, and 4 GiB of that are indexes.
+For example, a 100 GiB file system has 40 GiB free. The cluster has one database besides `postgres`, `template0` and `template1`. It has 10 GiB without its WAL, and 4 GiB of that are indexes.
 An archive of 6 GiB and a link leave 40 − 6 − 0.25 − 4 − 1 = 28.75 GiB after the upgrade.
 With a largest index of 1 GiB, the return leaves 28.75 − 10 − 1.1 − 1 = 16.65 GiB. This is above the floor of 15 GiB.
 
@@ -995,7 +995,8 @@ The space check needs these numbers from the rehearsal:
    Round the percentage up. Use it as `--dump-percent` for production.
    The space check rounds to 0.01 GiB. For a database below 1 GiB, do not use this ratio. Keep the default of 100.
 2. **The space of the link.** Read `the upgrade took up to <size> MiB of free space` in the log of `postgresql-upgrade`.
-   If it is more than the 256 MiB that the upgrade reserves, do not upgrade production, and report it.
+   The same line names the reserve. If the upgrade took more than the reserve, do not upgrade production, and report it.
+   The size comes from the free space of the file system, so other writes at the same time also count.
 
 3. **The growth of the migration.** Run this query on PostgreSQL 19 before phase 3, and again after the migration Job is `Complete`.
    The growth includes new indexes. Add it to `--pending-mib` for production:
@@ -1213,6 +1214,8 @@ Use the steps below only if the log of the last attempt ends with one of these m
 - `the upgrade failed, and PostgreSQL 18 is unchanged`
 - `the <mode> upgrade needs <size> MiB`: the volume has too little free space.
 - `did not stop cleanly`: the recovery did not succeed, or the cluster is a restored backup that never started.
+  If the log also says `lock file "postmaster.pid" is empty`, a kill came while PostgreSQL created that file.
+  After step 2 below, remove the empty file: `on_volume 'test -s 18/docker/postmaster.pid || rm -f 18/docker/postmaster.pid'`.
 - `still wait for the archive`: the archive did not take all WAL files before PostgreSQL 18 stopped.
   Step 4 below starts the cluster with the earlier release, which archives them.
   [Repair the archive](./production-operations-runbook#alert-response) before you repeat the window.

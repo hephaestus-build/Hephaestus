@@ -1,9 +1,13 @@
 package de.tum.cit.aet.hephaestus.architecture;
 
+import static com.tngtech.archunit.base.DescribedPredicate.not;
+import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAPackage;
+import static com.tngtech.archunit.core.domain.JavaClass.Predicates.type;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.springframework.modulith.NamedInterface;
 
 /**
  * Architecture tests for the handler module.
@@ -27,8 +31,10 @@ class HandlerArchitectureTest extends HephaestusArchitectureTest {
                     .that()
                     .resideInAPackage("..reviews.agent.handler.spi..")
                     .should()
-                    .dependOnClassesThat()
-                    .resideInAPackage("org.springframework..")
+                    .dependOnClassesThat(resideInAPackage("org.springframework..")
+                            // The annotation of a module's interface is the only way to publish a type to another
+                            // module.
+                            .and(not(type(NamedInterface.class))))
                     .because("SPI types must be framework-agnostic — no Spring annotations or imports")
                     .check(classes);
         }

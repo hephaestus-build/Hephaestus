@@ -6,10 +6,12 @@ import type { VariantProps } from "class-variance-authority";
 import { type ComponentProps, createContext, type ReactNode, useContext } from "react";
 
 import { cn } from "cn";
+import { Spinner } from "@/components/ui/spinner";
 import { toggleVariants } from "@/components/ui/toggle";
+import { usePendingSpinner } from "@/lib/use-pending-spinner";
 
 const ToggleGroupContext = createContext<
-	VariantProps<typeof toggleVariants> & {
+	Pick<VariantProps<typeof toggleVariants>, "variant" | "size"> & {
 		spacing?: number;
 		orientation?: "horizontal" | "vertical";
 	}
@@ -20,26 +22,37 @@ const ToggleGroupContext = createContext<
 	orientation: "horizontal",
 });
 
+/**
+ * `pending` while the change of one toggle saves. The group then ignores presses, as `disabled` does,
+ * and its toggles keep their look and their tooltips. Put `pending` on the toggle that saves too: it
+ * shows a `<Spinner />` in place of its icon after a second. Its label stays (`webapp/DESIGN.md`
+ * § Loading and errors).
+ */
 function ToggleGroup<Value extends string>({
 	className,
 	variant,
 	size,
 	spacing = 0,
 	orientation = "horizontal",
+	pending = false,
+	disabled = false,
 	children,
 	...props
 }: Omit<ComponentProps<typeof ToggleGroupPrimitive<Value>>, "className" | "children" | "role"> &
-	VariantProps<typeof toggleVariants> & {
+	Pick<VariantProps<typeof toggleVariants>, "variant" | "size"> & {
 		className?: string;
 		children?: ReactNode;
 		spacing?: number;
 		orientation?: "horizontal" | "vertical";
+		pending?: boolean;
 	}) {
 	return (
 		<ToggleGroupPrimitive
 			data-variant={variant}
 			data-size={size}
 			data-spacing={spacing}
+			data-pending={pending ? "" : undefined}
+			disabled={disabled || pending}
 			orientation={orientation}
 			style={{ "--gap": spacing }}
 			className={cn(
@@ -61,10 +74,17 @@ function ToggleGroupItem({
 	children,
 	variant = "default",
 	size = "default",
+	pressedTone,
+	pending = false,
 	...props
-}: Omit<ComponentProps<typeof TogglePrimitive>, "className"> &
-	VariantProps<typeof toggleVariants> & { className?: string }) {
+}: Omit<ComponentProps<typeof TogglePrimitive>, "className" | "children"> &
+	VariantProps<typeof toggleVariants> & {
+		className?: string;
+		children?: ReactNode;
+		pending?: boolean;
+	}) {
 	const context = useContext(ToggleGroupContext);
+	const showSpinner = usePendingSpinner(pending);
 
 	return (
 		<TogglePrimitive
@@ -78,11 +98,14 @@ function ToggleGroupItem({
 				toggleVariants({
 					variant: context.variant ?? variant,
 					size: context.size ?? size,
+					pressedTone,
 				}),
+				"group-data-pending/toggle-group:aria-disabled:pointer-events-auto group-data-pending/toggle-group:aria-disabled:opacity-100 [&>[data-slot=spinner]+svg]:hidden",
 				className,
 			)}
 			{...props}
 		>
+			{showSpinner && <Spinner data-slot="spinner" data-icon="inline-start" />}
 			{children}
 		</TogglePrimitive>
 	);

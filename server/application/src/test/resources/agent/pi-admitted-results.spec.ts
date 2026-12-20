@@ -56,6 +56,30 @@ void test("admission accepts the unchanged raw response", () => {
 	assert.doesNotThrow(() => parseAdmission(response));
 });
 
+void test("a withheld practice is logged by its reason codes, never by the text of a result", (t) => {
+	const canary = "sk-withheld-canary";
+	const lines: string[] = [];
+	t.mock.method(console, "error", (line: string) => {
+		lines.push(line);
+	});
+	const [result] = z.array(z.looseObject({})).parse(response.admitted);
+
+	parseAdmission({
+		...response,
+		admitted: [{ ...result, summary: canary, explanation: canary }],
+		withheld: [
+			{ practiceSlug: "names-things", itemId: "42", reason: "NO_EVIDENCE" },
+			{ practiceSlug: "handles-errors", itemId: "42", reason: "duty_quote_unverified" },
+			{ practiceSlug: "secure-authentication", itemId: "42", reason: "NO_EVIDENCE" },
+		],
+	});
+
+	assert.deepEqual(lines, [
+		"[pi-runner] admission.withheld withheld=3 reasons=NO_EVIDENCE,duty_quote_unverified",
+	]);
+	assert.ok(lines.every((line) => !line.includes(canary) && !line.includes("names-things")));
+});
+
 void test("admission refuses the version 3 answer", () => {
 	assert.throws(() => parseAdmission({ ...response, contractVersion: 3 }));
 });

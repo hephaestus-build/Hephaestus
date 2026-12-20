@@ -172,27 +172,35 @@ public class ReviewAssignmentQueryService implements ReviewAssignmentQuery {
     @Override
     public List<Retained> retained(long workspaceId, UUID reviewId, UUID jobId, Collection<ReviewAssignmentId> ids) {
         return retained(workspaceId, List.of(new RetainedRun(reviewId, jobId, ids)))
+                .byJob()
                 .getOrDefault(jobId, List.of());
     }
 
     @Override
-    public Map<UUID, List<Retained>> retained(long workspaceId, Collection<RetainedRun> runs) {
+    public RetainedRuns retained(long workspaceId, Collection<RetainedRun> runs) {
         var readable = runs.stream()
                 .filter(run -> run.ids().stream().allMatch(id -> id.reviewId().equals(run.reviewId())))
                 .toList();
-        if (readable.isEmpty()) return Map.of();
+        if (readable.isEmpty()) return new RetainedRuns(Map.of(), Set.of());
         var reviewById = reviews
                 .findByWorkspaceIdAndIdIn(
                         workspaceId,
                         readable.stream().map(RetainedRun::reviewId).distinct().toList())
                 .stream()
                 .collect(Collectors.toMap(Review::getId, Function.identity()));
-        // Only each run's own rows: a scan's review holds every file it lists, and a run reviews one of them. A team
-        // review's run stays unattributed: this reader feeds a person's conversation, which reads no team review (ADR
-        // 0167 decision 3).
+        // A team review's run stays unattributed: this reader feeds a person's conversation, which reads no team review
+        // (ADR 0167 decision 3).
+        var teamReviews = reviewById.values().stream()
+                .filter(review -> !TeamAudience.shown(review))
+                .map(Review::getId)
+                .collect(Collectors.toSet());
+        var teamJobs = readable.stream()
+                .filter(run -> teamReviews.contains(run.reviewId()))
+                .map(RetainedRun::jobId)
+                .collect(Collectors.toUnmodifiableSet());
+        // Only each run's own rows: a scan's review holds every file it lists, and a run reviews one of them.
         var known = readable.stream()
-                .filter(run ->
-                        reviewById.containsKey(run.reviewId()) && TeamAudience.shown(reviewById.get(run.reviewId())))
+                .filter(run -> reviewById.containsKey(run.reviewId()) && !teamReviews.contains(run.reviewId()))
                 .toList();
         Map<ReviewItem.Id, ReviewItem> selected = new LinkedHashMap<>();
         var keyed = known.stream()
@@ -225,9 +233,8 @@ public class ReviewAssignmentQueryService implements ReviewAssignmentQuery {
                         .distinct()
                         .toList());
         Map<UUID, List<Retained>> retained = new HashMap<>();
-        for (var run : readable) {
-            var review = reviewById.get(run.reviewId());
-            if (review == null) continue;
+        for (var run : known) {
+            var review = Objects.requireNonNull(reviewById.get(run.reviewId()));
             var reviewRows = rowsByReview.getOrDefault(run.reviewId(), List.of());
             List<ReviewItem> rows;
             if (run.ids().isEmpty()) {
@@ -247,7 +254,7 @@ public class ReviewAssignmentQueryService implements ReviewAssignmentQuery {
             attributed(run.reviewId(), review.getKind() == ReviewKind.SCAN, rows, refs)
                     .ifPresent(list -> retained.put(run.jobId(), list));
         }
-        return retained;
+        return new RetainedRuns(retained, teamJobs);
     }
 
     private static final Comparator<ReviewItem> BY_ASSIGNMENT =

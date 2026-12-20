@@ -300,7 +300,6 @@ class ScanEndToEndIntegrationTest extends ScanEndToEndFixtures {
                     upstream.workspace().getId(),
                     setup,
                     new ReviewedItem.RepositoryCommit(upstream.repository().itemId(), null, null),
-                    ReviewOrigin.REQUEST,
                     UUID.randomUUID(),
                     accountId(upstream.admin())));
         }

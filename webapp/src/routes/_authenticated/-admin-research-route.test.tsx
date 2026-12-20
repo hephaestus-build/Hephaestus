@@ -40,19 +40,13 @@ const course: Wire<AdminWorkspaceView> = {
 
 const fileHeader = {
 	schema: "hephaestus.research-dataset",
-	schemaVersion: 1,
+	schemaVersion: 2,
 	datasetId: DATASET,
 	classification: "PSEUDONYMOUS_PERSONAL_DATA",
 	purpose: "RESEARCH_PARTICIPATION",
 	window: { from: "2026-04-01", to: "2026-10-01" },
 	useUntil: "2027-10-01",
-	counts: {
-		participants: 12,
-		results: 340,
-		problems: 81,
-		feedback: 57,
-		feedbackExcludedIncompleteBasis: 0,
-	},
+	minimumParticipants: 50,
 	participants: [{ key: KEY }],
 };
 
@@ -233,6 +227,7 @@ describe("research datasets route", () => {
 		expect(revoked).toStrictEqual([]);
 		screen.getByText("2026-04-01 to 2026-09-30 (UTC)");
 		screen.getByText("2027-09-30 (UTC)");
+		screen.getByText("50 or more");
 		// The release proved a fresh passkey, so the open datasets are read again from the server.
 		await waitFor(() => expect(research.checks).toBe(1));
 		await screen.findByRole("heading", { name: /Intro Course, exported 20 October 2026/u });

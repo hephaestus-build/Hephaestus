@@ -101,7 +101,7 @@ de.tum.cit.aet.hephaestus.integration.scm.github.lifecycle.GitHubInstallationLif
 de.tum.cit.aet.hephaestus.integration.scm.github.lifecycle.GitHubInstallationLifecycle -> de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitor x6
 de.tum.cit.aet.hephaestus.integration.scm.github.lifecycle.GitHubInstallationLifecycle -> de.tum.cit.aet.hephaestus.workspaces.Workspace x21
 de.tum.cit.aet.hephaestus.integration.scm.github.lifecycle.GitHubInstallationProvisioning -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProvider x1
-de.tum.cit.aet.hephaestus.integration.scm.github.lifecycle.GitHubInstallationProvisioning -> de.tum.cit.aet.hephaestus.workspaces.Workspace x19
+de.tum.cit.aet.hephaestus.integration.scm.github.lifecycle.GitHubInstallationProvisioning -> de.tum.cit.aet.hephaestus.workspaces.Workspace x16
 de.tum.cit.aet.hephaestus.integration.scm.github.lifecycle.GitHubSuspensionResumeGuard -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.Connection x1
 de.tum.cit.aet.hephaestus.integration.scm.github.organization.GitHubOrganizationSyncService -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProvider x1
 de.tum.cit.aet.hephaestus.integration.scm.github.pullrequest.GitHubPullRequestProcessor -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProvider x2

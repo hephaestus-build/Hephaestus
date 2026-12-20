@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.reviews.practices.reviewoutput;
 import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.core.exception.InvalidInputException;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.practices.feedback.dto.ReviewBoundFeedbackDTO;
 import de.tum.cit.aet.hephaestus.reviews.practices.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.practices.result.ProblemRepository;
@@ -18,6 +17,7 @@ import de.tum.cit.aet.hephaestus.reviews.practices.reviewoutput.dto.ReviewLineag
 import de.tum.cit.aet.hephaestus.reviews.practices.reviewoutput.dto.ReviewLineageEdgeDTO;
 import de.tum.cit.aet.hephaestus.reviews.practices.reviewoutput.dto.ReviewLineageNodeDTO;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.EvidenceAuthorization;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.LineageKind;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.workspaces.practices.spi.FeedbackDestination;

@@ -7,6 +7,11 @@ inputs:
   install-syft:
     description: Install Syft and Grype, and download the Grype database; Cosign and Trivy are always installed
     default: "true"
+  grype-database:
+    description: >-
+      newest, or pinned for the Grype database in security/advisory-database.json (ADR 0190). Read only
+      with install-syft.
+    default: "newest"
 runs:
   using: composite
   steps:
@@ -54,5 +59,6 @@ runs:
       shell: bash
       env:
         INSTALL_SYFT: ${{ inputs.install-syft }}
+        ADVISORY_DATABASE: ${{ inputs.grype-database }}
         GITHUB_TOKEN: ${{ github.token }}
       run: node scripts/setup-release-security-tools.ts

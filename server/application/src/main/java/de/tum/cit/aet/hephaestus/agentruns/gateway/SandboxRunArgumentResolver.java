@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.agentruns.gateway;
 
+import de.tum.cit.aet.hephaestus.agentruns.practices.spi.ReviewAttemptNumber;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunAuthority;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunRef;
@@ -8,7 +9,6 @@ import de.tum.cit.aet.hephaestus.agentruns.run.ReadsContext;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxes;
 import de.tum.cit.aet.hephaestus.core.authority.AuthorityBoundary;
 import de.tum.cit.aet.hephaestus.observability.StructuredLogKeys;
-import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewRunKind;
 import io.micrometer.tracing.Span;
 import io.micrometer.tracing.Tracer;
 import jakarta.servlet.http.HttpServletRequest;
@@ -21,6 +21,7 @@ import org.jspecify.annotations.Nullable;
 import org.slf4j.MDC;
 import org.springframework.core.MethodParameter;
 import org.springframework.http.HttpStatus;
+import org.springframework.modulith.NamedInterface;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.support.WebDataBinderFactory;
 import org.springframework.web.context.request.NativeWebRequest;
@@ -35,6 +36,7 @@ import org.springframework.web.servlet.HandlerMapping;
  * with the route, and a missing one all answer {@code 404}, as every hidden route of the gateway does. A route that
  * {@link ReadsContext reads a source} first passes the run's authorization recheck ({@link AgentRunAuthority}).
  */
+@NamedInterface(name = "gateway", propagate = false)
 public final class SandboxRunArgumentResolver implements HandlerMethodArgumentResolver {
 
     public static final String RUN_HEADER = "X-Agent-Run";
@@ -93,7 +95,7 @@ public final class SandboxRunArgumentResolver implements HandlerMethodArgumentRe
         if (sandbox.subjectKey().startsWith("review:"))
             MDC.put(
                     StructuredLogKeys.JOB_ATTEMPT,
-                    Integer.toString(ReviewRunKind.attempt(run.fence().epoch())));
+                    Integer.toString(ReviewAttemptNumber.ofEpoch(run.fence().epoch())));
         else MDC.remove(StructuredLogKeys.JOB_ATTEMPT);
         String reviewId = sandbox.reviewId();
         if (reviewId == null) MDC.remove(StructuredLogKeys.REVIEW_ID);

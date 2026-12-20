@@ -13,8 +13,12 @@
 -- ((x >= a) AND (x <= b)) AND c, which BETWEEN leaves, as (x >= a) AND (x <= b) AND c.
 -- Whitespace folds to one space, so each object is one line. SchemaFingerprint and scripts/release-upgrade-test.ts both
 -- run this file.
-WITH owned AS (
-    SELECT objid FROM pg_depend WHERE deptype = 'e' AND classid IN ('pg_class'::regclass, 'pg_proc'::regclass)
+-- An object identifier is unique only in its own catalog. pg_upgrade gives functions new ones, so a function of an
+-- extension can have the identifier of a table.
+WITH owned_relation AS (
+    SELECT objid FROM pg_depend WHERE deptype = 'e' AND classid = 'pg_class'::regclass
+), owned_function AS (
+    SELECT objid FROM pg_depend WHERE deptype = 'e' AND classid = 'pg_proc'::regclass
 )
 SELECT line FROM (
 SELECT regexp_replace(regexp_replace(regexp_replace(regexp_replace(regexp_replace(line,
@@ -30,20 +34,20 @@ SELECT regexp_replace(regexp_replace(regexp_replace(regexp_replace(regexp_replac
     JOIN pg_class c ON c.oid = a.attrelid
     LEFT JOIN pg_attrdef d ON d.adrelid = a.attrelid AND d.adnum = a.attnum
     WHERE c.relnamespace = 'public'::regnamespace AND c.relkind IN ('r', 'p', 'v', 'm', 'f')
-        AND NOT c.relispartition AND a.attnum > 0 AND NOT a.attisdropped AND c.oid NOT IN (SELECT objid FROM owned)
+        AND NOT c.relispartition AND a.attnum > 0 AND NOT a.attisdropped AND c.oid NOT IN (SELECT objid FROM owned_relation)
     UNION ALL
     SELECT 'constraint|' || c.relname || '|' || k.conname || '|' || pg_get_constraintdef(k.oid)
     FROM pg_constraint k
     JOIN pg_class c ON c.oid = k.conrelid
     WHERE k.connamespace = 'public'::regnamespace AND NOT c.relispartition AND k.contype <> 'n'
-        AND c.oid NOT IN (SELECT objid FROM owned)
+        AND c.oid NOT IN (SELECT objid FROM owned_relation)
     UNION ALL
     SELECT 'index|' || t.relname || '|' || i.relname || '|' || pg_get_indexdef(i.oid)
         || CASE WHEN x.indisvalid THEN '' ELSE '|invalid' END
     FROM pg_index x
     JOIN pg_class i ON i.oid = x.indexrelid
     JOIN pg_class t ON t.oid = x.indrelid
-    WHERE i.relnamespace = 'public'::regnamespace AND NOT t.relispartition AND t.oid NOT IN (SELECT objid FROM owned)
+    WHERE i.relnamespace = 'public'::regnamespace AND NOT t.relispartition AND t.oid NOT IN (SELECT objid FROM owned_relation)
     UNION ALL
     SELECT 'trigger|' || c.relname || '|' || g.tgname || '|' || pg_get_triggerdef(g.oid)
         || CASE g.tgenabled WHEN 'O' THEN '' ELSE '|enabled=' || g.tgenabled::text END
@@ -54,22 +58,22 @@ SELECT regexp_replace(regexp_replace(regexp_replace(regexp_replace(regexp_replac
     SELECT 'storage|' || c.relname || '|' || array_to_string(c.reloptions, ',')
     FROM pg_class c
     WHERE c.relnamespace = 'public'::regnamespace AND c.reloptions IS NOT NULL AND NOT c.relispartition
-        AND c.oid NOT IN (SELECT objid FROM owned)
+        AND c.oid NOT IN (SELECT objid FROM owned_relation)
     UNION ALL
     SELECT 'view|' || c.relname || '|' || md5(pg_get_viewdef(c.oid))
     FROM pg_class c
-    WHERE c.relnamespace = 'public'::regnamespace AND c.relkind IN ('v', 'm') AND c.oid NOT IN (SELECT objid FROM owned)
+    WHERE c.relnamespace = 'public'::regnamespace AND c.relkind IN ('v', 'm') AND c.oid NOT IN (SELECT objid FROM owned_relation)
     UNION ALL
     SELECT 'function|' || p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')|'
         || md5(CASE WHEN p.prokind IN ('f', 'p') THEN pg_get_functiondef(p.oid) ELSE p.prosrc END)
     FROM pg_proc p
-    WHERE p.pronamespace = 'public'::regnamespace AND p.oid NOT IN (SELECT objid FROM owned)
+    WHERE p.pronamespace = 'public'::regnamespace AND p.oid NOT IN (SELECT objid FROM owned_function)
     UNION ALL
     SELECT 'sequence|' || s.sequencename || '|' || s.data_type || '|' || s.increment_by || '|' || s.min_value || '|'
         || s.max_value || '|' || s.cycle
     FROM pg_sequences s
     WHERE s.schemaname = 'public'
-        AND to_regclass(quote_ident(s.schemaname) || '.' || quote_ident(s.sequencename)) NOT IN (SELECT objid FROM owned)
+        AND to_regclass(quote_ident(s.schemaname) || '.' || quote_ident(s.sequencename)) NOT IN (SELECT objid FROM owned_relation)
     UNION ALL
     SELECT 'extension|' || e.extname || '|' || n.nspname || '|' || split_part(e.extversion, '.', 1)
     FROM pg_extension e
@@ -81,7 +85,7 @@ SELECT regexp_replace(regexp_replace(regexp_replace(regexp_replace(regexp_replac
     UNION ALL
     SELECT 'partition|' || c.relname || '|' || pg_get_partkeydef(c.oid)
     FROM pg_class c
-    WHERE c.relnamespace = 'public'::regnamespace AND c.relkind = 'p' AND c.oid NOT IN (SELECT objid FROM owned)
+    WHERE c.relnamespace = 'public'::regnamespace AND c.relkind = 'p' AND c.oid NOT IN (SELECT objid FROM owned_relation)
 ) facts
 WHERE line NOT LIKE '%databasechangelog%'
 ) folded

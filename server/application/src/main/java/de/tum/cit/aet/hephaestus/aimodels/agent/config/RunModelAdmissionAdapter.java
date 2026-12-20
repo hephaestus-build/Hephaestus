@@ -103,6 +103,11 @@ class RunModelAdmissionAdapter implements RunModelAdmission, RunModelStarts {
     }
 
     @Override
+    public int schemaVersion() {
+        return ConfigSnapshot.SCHEMA_VERSION;
+    }
+
+    @Override
     public JsonNode withSessionLimit(JsonNode frozen, int sessionLimit) {
         if (!(frozen instanceof ObjectNode object))
             throw new IllegalArgumentException("A frozen model is a JSON object");

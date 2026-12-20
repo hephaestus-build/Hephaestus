@@ -4,6 +4,7 @@ import org.apache.catalina.connector.Connector;
 import org.apache.coyote.http11.AbstractHttp11Protocol;
 import org.apache.tomcat.util.threads.VirtualThreadExecutor;
 import org.springframework.boot.tomcat.servlet.TomcatServletWebServerFactory;
+import org.springframework.modulith.NamedInterface;
 
 /**
  * The Tomcat connector that sandboxes reach the server on, and the port it listens on. Port {@code 0} binds a free
@@ -16,6 +17,7 @@ import org.springframework.boot.tomcat.servlet.TomcatServletWebServerFactory;
  * socket read or write unmounts its virtual thread, also inside a monitor since JEP 491, so the gateway needs no carrier
  * per connection.
  */
+@NamedInterface(name = "gateway", propagate = false)
 public final class SandboxGatewayConnector {
 
     /** The request attribute that holds the address of the TCP peer, which no header can change. */

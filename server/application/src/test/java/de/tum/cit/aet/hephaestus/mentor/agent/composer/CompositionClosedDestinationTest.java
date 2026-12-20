@@ -356,7 +356,7 @@ class CompositionClosedDestinationTest {
                 .close(run, new CompositionController.CloseRequest(Map.of()))
                 .handedOn();
 
-        if (refusal == null) assertWithheld(server, destinations.openDestinations(), stop.reason());
+        if (refusal == null) assertWithheld(server, destinations.openDestinations(), CompositionClosing.reasonOf(stop));
         else assertThat(server.accepted).isEmpty();
         verify(server.repairs).stop(server.job.getWorkspaceId(), server.job.getReviewId(), stop.name());
         boolean hasWrites = !destinations.openDestinations().isEmpty();
@@ -678,7 +678,7 @@ class CompositionClosedDestinationTest {
                     .containsOnly(open.toArray(FeedbackDestination[]::new));
             assertThat(server.accepted)
                     .allSatisfy(batch -> assertThat(batch.composition()).allSatisfy(piece -> {
-                        assertThat(piece.withheldReason()).isEqualTo(path.cause.reason());
+                        assertThat(piece.withheldReason()).isEqualTo(CompositionClosing.reasonOf(path.cause));
                     }));
         } else {
             assertThat(server.accepted).isEmpty();
