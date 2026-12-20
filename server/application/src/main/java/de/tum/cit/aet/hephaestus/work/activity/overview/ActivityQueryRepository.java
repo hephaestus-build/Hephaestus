@@ -21,14 +21,14 @@ public interface ActivityQueryRepository extends Repository<ActivityEvent, UUID>
 
     /** What counts: actors in scope, the event types asked for, and never a review of one's own work. */
     String COUNTED = """
-            e.workspace.id = :#{#scope.workspaceId()}
-            AND e.actor.id IN :#{#scope.actorIds()}
-            AND (:#{#scope.repositoryIds().isEmpty()} = true OR e.repository.id IN :#{#scope.repositoryIds()})
+            e.workspaceId = :#{#scope.workspaceId()}
+            AND e.actorId IN :#{#scope.actorIds()}
+            AND (:#{#scope.repositoryIds().isEmpty()} = true OR e.repositoryId IN :#{#scope.repositoryIds()})
             AND e.eventType IN :eventTypes
             AND e.occurredAt >= :#{#range.from()}
             AND e.occurredAt < :#{#range.to()}
             AND (e.targetType <> 'review' OR reviewedWork.author.id IS NULL
-                OR reviewedWork.author.id <> e.actor.id)
+                OR reviewedWork.author.id <> e.actorId)
             """;
 
     /**
@@ -36,14 +36,14 @@ public interface ActivityQueryRepository extends Repository<ActivityEvent, UUID>
      * not hidden, and reviews only on pull requests carrying one of the team's labels where it filters by label.
      */
     String IN_TEAMS = """
-            AND (e.repository IS NULL OR EXISTS (
+            AND (e.repositoryId IS NULL OR EXISTS (
                 SELECT 1 FROM TeamRepositoryPermission trp
-                WHERE trp.repository = e.repository
+                WHERE trp.repository.id = e.repositoryId
                 AND trp.team.id IN :#{#scope.teamIds()}
             ))
-            AND (e.repository IS NULL OR NOT EXISTS (
+            AND (e.repositoryId IS NULL OR NOT EXISTS (
                 SELECT 1 FROM WorkspaceTeamRepositorySettings wtrs
-                WHERE wtrs.repository = e.repository
+                WHERE wtrs.repository.id = e.repositoryId
                 AND wtrs.workspace.id = :#{#scope.workspaceId()}
                 AND wtrs.team.id IN :#{#scope.teamIds()}
                 AND wtrs.hiddenFromContributions = true
@@ -88,7 +88,7 @@ public interface ActivityQueryRepository extends Repository<ActivityEvent, UUID>
     String GROUPED = "SELECT CASE WHEN (" + WORK_ID + ") IS NULL THEN concat('event:', cast(e.id AS String))"
             + " ELSE concat('work:', cast((" + WORK_ID + ") AS String)) END AS id,"
             + """
-                e.occurredAt AS occurredAt, e.eventType AS eventType, e.actor.id AS actorId
+                e.occurredAt AS occurredAt, e.eventType AS eventType, e.actorId AS actorId
             FROM ActivityEvent e
             LEFT JOIN PullRequestReview review ON e.targetType = 'review' AND review.id = e.targetId
             LEFT JOIN Issue reviewedWork ON reviewedWork.id = review.pullRequest.id

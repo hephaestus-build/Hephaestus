@@ -14,8 +14,8 @@ ruleTester.run("no-unsafe-definition-lookup", noUnsafeDefinitionLookup, {
 		"ACTIVITY_CATEGORY_DEFS[category].label(provider);",
 		{ code: "OUTCOME_DEFS[result.outcome].label;", filename: "result.stories.tsx" },
 		...[
-			"src/components/admin/practice-reviews/fixtures.ts",
-			"src/components/admin/practice-reviews/lineage-story.ts",
+			"src/areas/reviews/admin/practice-reviews/fixtures.ts",
+			"src/areas/reviews/admin/practice-reviews/lineage-story.ts",
 			"src/stories/results.ts",
 		].flatMap((filename) =>
 			[filename, filename.replaceAll("/", "\\")].map((path) => ({

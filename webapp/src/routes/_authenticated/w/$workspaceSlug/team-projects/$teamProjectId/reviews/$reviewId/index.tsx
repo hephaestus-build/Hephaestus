@@ -8,11 +8,9 @@ import {
 	listTeamReviewResultsInfiniteOptions,
 } from "@/api/@tanstack/react-query.gen";
 import type { ReviewDetail } from "@/api/types.gen";
-import { PageError } from "@/components/common/PageError";
-import { panelState } from "@/components/common/panel-state";
-import { LazyRecordTeamDecisionForm } from "@/components/team-place/LazyRecordTeamDecisionForm";
-import { ProblemDecisionAction } from "@/components/team-place/ProblemDecisionAction";
-import { ProblemDecisionUnavailable } from "@/components/team-place/ProblemDecisionUnavailable";
+import { LazyRecordTeamDecisionForm } from "@/areas/workspaces/team-place/LazyRecordTeamDecisionForm";
+import { ProblemDecisionAction } from "@/areas/workspaces/team-place/ProblemDecisionAction";
+import { ProblemDecisionUnavailable } from "@/areas/workspaces/team-place/ProblemDecisionUnavailable";
 import {
 	problemAnchorId,
 	type ProjectDiscussionState,
@@ -21,10 +19,12 @@ import {
 	type ProjectObservationsState,
 	type ProjectReviewState,
 	REVIEW_HEADING_ID,
-} from "@/components/team-place/ProjectReviewPage";
-import { capturedElementKey } from "@/components/team-place/team-place-entries";
-import { TeamDecisionList } from "@/components/team-place/TeamDecisionList";
-import { WithdrawTeamVersion } from "@/components/team-place/WithdrawTeamVersion";
+} from "@/areas/workspaces/team-place/ProjectReviewPage";
+import { capturedElementKey } from "@/areas/workspaces/team-place/team-place-entries";
+import { TeamDecisionList } from "@/areas/workspaces/team-place/TeamDecisionList";
+import { WithdrawTeamVersion } from "@/areas/workspaces/team-place/WithdrawTeamVersion";
+import { PageError } from "@/components/common/PageError";
+import { panelState } from "@/components/common/panel-state";
 import { pageHead } from "@/lib/page-title";
 import { problemStatusOf } from "@/lib/problem-detail";
 import { loadedPages, nextCursorOf } from "@/runtime/tanstack-query/list-pages";

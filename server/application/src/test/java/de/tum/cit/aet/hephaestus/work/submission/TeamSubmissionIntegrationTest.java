@@ -147,7 +147,7 @@ class TeamSubmissionIntegrationTest extends BaseIntegrationTest {
         var submitted = submissions.submit(
                 sender(student),
                 CaptureRoute.PLUGIN_CAPTURE,
-                new Draft(null, BOARD, "figma-selection/1", document("figma-v1.json"), "Cup return", note, link),
+                new Draft(null, BOARD, "figma-selection/1", document("figma-v1.json"), "Cup return", note, link, null),
                 UUID.randomUUID());
 
         assertThat(submitted.created()).isTrue();
@@ -313,7 +313,8 @@ class TeamSubmissionIntegrationTest extends BaseIntegrationTest {
                 document("figma-v1.json"),
                 " Cup return ",
                 new Note("  ", true),
-                URI.create("https://www.figma.com/board/abc"));
+                URI.create("https://www.figma.com/board/abc"),
+                null);
 
         var preview = submissions.preview(sender(student), draft);
 
@@ -451,8 +452,8 @@ class TeamSubmissionIntegrationTest extends BaseIntegrationTest {
     void shouldStoreNothingAndNameOnlyTheCodeWhenTheIndexerRefusesTheDocument() {
         var named = new String(document("figma-v1.json"), StandardCharsets.UTF_8)
                 .replace("\"text\": \"Deposit machine\"", "\"text\": \"Deposit machine\", \"authorName\": \"Ada\"");
-        var draft =
-                new Draft(null, BOARD, "figma-selection/1", named.getBytes(StandardCharsets.UTF_8), null, null, null);
+        var draft = new Draft(
+                null, BOARD, "figma-selection/1", named.getBytes(StandardCharsets.UTF_8), null, null, null, null);
 
         assertThatThrownBy(() ->
                         submissions.submit(sender(student), CaptureRoute.PLUGIN_CAPTURE, draft, UUID.randomUUID()))
@@ -477,7 +478,8 @@ class TeamSubmissionIntegrationTest extends BaseIntegrationTest {
                 document("figma-v1.json"),
                 "Cup return",
                 new Note("Why", false),
-                URI.create("https://www.figma.com/board/abc"));
+                URI.create("https://www.figma.com/board/abc"),
+                null);
         var first = submissions.submit(sender(student), CaptureRoute.PLUGIN_CAPTURE, draft, key);
 
         var retried = submissions.submit(sender(student), CaptureRoute.PLUGIN_CAPTURE, draft, key);
@@ -492,7 +494,8 @@ class TeamSubmissionIntegrationTest extends BaseIntegrationTest {
                         draft.document(),
                         draft.title(),
                         draft.note(),
-                        draft.liveLink()),
+                        draft.liveLink(),
+                        null),
                 key);
 
         for (var again : List.of(retried, named)) {
@@ -514,7 +517,7 @@ class TeamSubmissionIntegrationTest extends BaseIntegrationTest {
         var first = submissions.submit(
                 sender(student),
                 CaptureRoute.PLUGIN_CAPTURE,
-                new Draft(null, BOARD, "figma-selection/1", document("figma-v1.json"), "Cup return", note, link),
+                new Draft(null, BOARD, "figma-selection/1", document("figma-v1.json"), "Cup return", note, link, null),
                 key);
         long other = submit(student, null, "figma-v2.json").itemId();
         if (change.equals("ended")) {
@@ -530,7 +533,8 @@ class TeamSubmissionIntegrationTest extends BaseIntegrationTest {
                 document(change.equals("document") ? "figma-v2.json" : "figma-v1.json"),
                 change.equals("title") ? "Cups" : "Cup return",
                 change.equals("note") ? null : change.equals("shared") ? new Note("Why", true) : note,
-                change.equals("link") ? null : link);
+                change.equals("link") ? null : link,
+                null);
         var sender = sender(change.equals("member") ? classmate : student);
         long stored = count("SELECT count(*) FROM team_item_version");
 
@@ -586,7 +590,7 @@ class TeamSubmissionIntegrationTest extends BaseIntegrationTest {
         var two = CompletableFuture.supplyAsync(() -> submissions.submit(
                 sender(classmate),
                 CaptureRoute.PLUGIN_CAPTURE,
-                new Draft(item, BOARD, "figma-selection/1", renamed, null, null, null),
+                new Draft(item, BOARD, "figma-selection/1", renamed, null, null, null, null),
                 UUID.randomUUID()));
         holding.commitAfter(one, () -> awaitWaiting(2));
 
@@ -610,6 +614,7 @@ class TeamSubmissionIntegrationTest extends BaseIntegrationTest {
                         document("figma-v1.json"),
                         "Another title",
                         new Note("Another note", true),
+                        null,
                         null),
                 UUID.randomUUID());
 
@@ -618,6 +623,50 @@ class TeamSubmissionIntegrationTest extends BaseIntegrationTest {
         assertThat(title(first.versionId())).isEqualTo("Cup return");
         assertThat(count("SELECT count(*) FROM team_item_version")).isOne();
         assertThat(count("SELECT count(*) FROM team_context")).isZero();
+    }
+
+    @Test
+    void shouldReturnTheNewestVersionWithItsOwnSourceKeyWhenTheSameDocumentComesWithAnotherKey() {
+        UUID original = UUID.randomUUID();
+        var first = submissions.submit(
+                sender(student),
+                CaptureRoute.PLUGIN_CAPTURE,
+                new Draft(
+                        null,
+                        BOARD,
+                        "figma-selection/1",
+                        document("figma-v1.json"),
+                        "Cup return",
+                        null,
+                        null,
+                        original),
+                UUID.randomUUID());
+
+        var again = submissions.submit(
+                sender(student),
+                CaptureRoute.PLUGIN_CAPTURE,
+                new Draft(
+                        first.itemId(),
+                        BOARD,
+                        "figma-selection/1",
+                        document("figma-v1.json"),
+                        "Cup return",
+                        null,
+                        null,
+                        UUID.randomUUID()),
+                UUID.randomUUID());
+
+        assertThat(first.sourceKey()).isEqualTo(original);
+        assertThat(again.created()).isFalse();
+        assertThat(again.versionId()).isEqualTo(first.versionId());
+        assertThat(again.sourceKey()).isEqualTo(original);
+        assertThat(count("SELECT count(*) FROM team_item_version WHERE item_id = ?", first.itemId()))
+                .isOne();
+        assertThat(count(
+                        "SELECT count(*) FROM team_snapshot WHERE version_id = ? AND source_key = ?",
+                        first.versionId(),
+                        original))
+                .isOne();
     }
 
     @Test
@@ -866,6 +915,7 @@ class TeamSubmissionIntegrationTest extends BaseIntegrationTest {
                 document("figma-v1.json"),
                 "Cup return",
                 new Note("We added the refund step.", true),
+                null,
                 null);
         var submitting = HeldTransaction.holdIn(
                 transactions,
@@ -995,7 +1045,7 @@ class TeamSubmissionIntegrationTest extends BaseIntegrationTest {
     }
 
     private static Draft draft(@Nullable Long item, String fixture) {
-        return new Draft(item, BOARD, "figma-selection/1", document(fixture), "Cup return", null, null);
+        return new Draft(item, BOARD, "figma-selection/1", document(fixture), "Cup return", null, null, null);
     }
 
     private Submitted submit(long account, @Nullable Long item, String fixture) {
@@ -1010,7 +1060,7 @@ class TeamSubmissionIntegrationTest extends BaseIntegrationTest {
         return submissions.submit(
                 sender(student),
                 CaptureRoute.EDITOR_CAPTURE,
-                new Draft(null, kind, normalizer, content, "Synthetic shop", null, null),
+                new Draft(null, kind, normalizer, content, "Synthetic shop", null, null, null),
                 UUID.randomUUID());
     }
 

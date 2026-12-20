@@ -8,7 +8,7 @@ import {
 	adminGetInstanceSettingsQueryKey,
 	getPublicActivityPolicyQueryKey,
 } from "@/api/@tanstack/react-query.gen";
-import { setPublicUsagePublished } from "@/hooks/use-public-usage-published";
+import { setPublicUsagePublished } from "@/areas/operations/hooks/use-public-usage-published";
 import { problemType } from "@/lib/problem-detail";
 import { toast } from "@/lib/toast";
 import { server } from "@/mocks/server";

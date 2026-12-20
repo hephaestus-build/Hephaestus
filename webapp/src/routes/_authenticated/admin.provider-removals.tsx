@@ -1,10 +1,10 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { ShieldAlertIcon } from "lucide-react";
 
-import { ProviderResourceRepairs } from "@/components/admin/integrations/ProviderResourceRepairs";
+import { ProviderResourceRepairs } from "@/areas/connections/admin/integrations/ProviderResourceRepairs";
+import { useInstanceProviderResourceRepairs } from "@/areas/connections/hooks/use-provider-resource-repairs";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { PageLayout } from "@/components/layout/PageLayout";
-import { useInstanceProviderResourceRepairs } from "@/hooks/use-provider-resource-repairs";
 import { instanceAdminHead } from "@/lib/page-title";
 
 export const Route = createFileRoute("/_authenticated/admin/provider-removals")({

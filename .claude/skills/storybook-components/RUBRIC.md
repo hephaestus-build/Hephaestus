@@ -1,6 +1,6 @@
 # Grading instrument — Storybook + component API
 
-Scope: `webapp/src/components/**` and their colocated `*.stories.tsx`. **Grade a diff, not the repo.**
+Scope: `webapp/src/areas/**`, `webapp/src/components/**` and their colocated `*.stories.tsx`. **Grade a diff, not the repo.**
 
 **Calibration contract.** A file that renders correctly, is formatted, passes `vp run check`, has a
 story per variant and a green a11y panel scores **C**. C is the floor for competent work, not a
@@ -30,13 +30,13 @@ ratio is evidence about a band, not a defect count.
   The screen has exactly one `switch`.
 
 ```
-git grep -nE '^[[:space:]]+loading[?]?: boolean' -- 'webapp/src/components/**/*.tsx' ':!*.stories.tsx'
-grep -rnE "^\s+\w+\??: boolean;" webapp/src/components --include="*.tsx" | grep -v stories
+git grep -nE '^[[:space:]]+loading[?]?: boolean' -- 'webapp/src/areas/**/*.tsx' 'webapp/src/components/**/*.tsx' ':!*.stories.tsx'
+grep -rnE "^\s+\w+\??: boolean;" webapp/src/areas webapp/src/components --include="*.tsx" | grep -v stories
 ```
 Then ask of each hit: *how many of the 2^n combinations does the render actually distinguish?*
 
 A list shell whose toolbar renders through every branch legitimately takes the triple. Exemplar:
-`webapp/src/components/admin/practice-reviews/review-states.ts`, whose `ReviewSectionState` is a
+`webapp/src/areas/reviews/admin/practice-reviews/review-states.ts`, whose `ReviewSectionState` is a
 discriminated union over the states a section can be in rather than parallel flags.
 
 ## Dimension 2 — Composition: was the cheap rung tried before the expensive one?
@@ -56,7 +56,7 @@ discriminated union over the states a section can be in rather than parallel fla
   These args belong to the main component.
   Thus, a part needing its own controls deliberately stayed a prop.
 
-Detection: `grep -rn "createContext" webapp/src/components` — for each, name the common ancestor. If one
+Detection: `grep -rn "createContext" webapp/src/areas webapp/src/components` — for each, name the common ancestor. If one
 exists and renders both consumers, it is D. The opposite failure is a role flag drilled through
 several components to reach one leaf. The practice profile route shows the fix: it renders
 `TraceRefusalAlert` with its `RefusalFixLink` and passes the alert down as a node.
@@ -104,13 +104,13 @@ is not a gap** — a component whose prop is one domain object has nothing explo
 **Anti-criterion — the swallowed spy.** A stateful wrapper that *overrides* a callback from `args` makes
 the `fn()` in `meta.args` unreachable: never assertable, Actions panel permanently empty, file looks well
 instrumented. Detection: for each `fn()` in `meta.args`, grep for a JSX attribute of the same name that
-is **not** `{...args}`. `webapp/src/components/admin/practice-editor/PracticeGuideEditor.stories.tsx`
+is **not** `{...args}`. `webapp/src/areas/practices/admin/practice-editor/PracticeGuideEditor.stories.tsx`
 is the shape that survives: spread `{...args}`, call the spy, patch only the props the wrapper holds state for.
 
 ## Dimension 5 — Which states does the file actually show?
 
 - **D** — One story, no play, for a component with branches
-  (`webapp/src/components/admin/teams/TeamTree.stories.tsx` and `.../conversation/Greeting.stories.tsx` are
+  (`webapp/src/areas/workspaces/admin/teams/TeamTree.stories.tsx` and `.../conversation/Greeting.stories.tsx` are
   the shape).
 - **C** — Default + each `variant` enum value.
 - **B** — C plus every branch of the component's own state union.
@@ -209,7 +209,7 @@ Nearly every file carries `tags: ["autodocs"]`, so a JSDoc block above `meta` or
   a why.
 - **A** — B, and the block is addressed to somebody reading the *component*, not the test.
 - **A+** — A file with no `autodocs` says in its meta why it opted out
-  (`webapp/src/components/admin/practice-editor/SortableCatalogTree.stories.tsx` — the stories render
+  (`webapp/src/areas/practices/admin/practice-editor/SortableCatalogTree.stories.tsx` — the stories render
   a harness).
 
 `node scripts/check-story-prose.ts` gates `<p>` only. For the D band there is no gate — it is a review

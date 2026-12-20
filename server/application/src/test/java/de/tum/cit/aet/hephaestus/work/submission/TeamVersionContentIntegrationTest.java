@@ -321,6 +321,7 @@ class TeamVersionContentIntegrationTest extends BaseIntegrationTest {
                         document(fixture).getBytes(StandardCharsets.UTF_8),
                         "Cup return",
                         null,
+                        null,
                         null),
                 UUID.randomUUID());
     }

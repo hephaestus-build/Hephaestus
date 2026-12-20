@@ -16,22 +16,22 @@ import {
 	withdrawTeamReviewSetupMutation,
 } from "@/api/@tanstack/react-query.gen";
 import type { Practice, WorkspaceMembership } from "@/api/types.gen";
-import { OfferReviewSetupDialog } from "@/components/admin/team-projects/OfferReviewSetupDialog";
+import { OfferReviewSetupDialog } from "@/areas/workspaces/admin/team-projects/OfferReviewSetupDialog";
 import {
 	RemoveTeamMemberDialog,
 	type TeamMemberRemoval,
-} from "@/components/admin/team-projects/RemoveTeamMemberDialog";
-import { RemoveTeamProjectDialog } from "@/components/admin/team-projects/RemoveTeamProjectDialog";
+} from "@/areas/workspaces/admin/team-projects/RemoveTeamMemberDialog";
+import { RemoveTeamProjectDialog } from "@/areas/workspaces/admin/team-projects/RemoveTeamProjectDialog";
 import type {
 	TeamProjectPerson,
 	TeamProjectRow,
 	TeamReviewPractice,
-} from "@/components/admin/team-projects/team-projects";
+} from "@/areas/workspaces/admin/team-projects/team-projects";
 import {
 	TeamProjectsPage,
 	type TeamProjectsState,
-} from "@/components/admin/team-projects/TeamProjectsPage";
-import { WithdrawReviewSetupDialog } from "@/components/admin/team-projects/WithdrawReviewSetupDialog";
+} from "@/areas/workspaces/admin/team-projects/TeamProjectsPage";
+import { WithdrawReviewSetupDialog } from "@/areas/workspaces/admin/team-projects/WithdrawReviewSetupDialog";
 import { pathString, usePendingMutationIds } from "@/hooks/use-pending-mutation-ids";
 import { useUpdateWorkspaceFeatures } from "@/hooks/use-update-workspace-features";
 import { workspaceAdminHead } from "@/lib/page-title";

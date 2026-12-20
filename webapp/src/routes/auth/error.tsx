@@ -1,8 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 
-import { AuthErrorPage } from "@/components/auth/AuthErrorPage";
-import { ConfirmAccessDialog } from "@/components/auth/ConfirmAccessDialog";
+import { AuthErrorPage } from "@/areas/accounts/auth/AuthErrorPage";
+import { ConfirmAccessDialog } from "@/areas/accounts/auth/ConfirmAccessDialog";
 import { useConfirmAccess } from "@/hooks/use-confirm-access";
 import { pageHead } from "@/lib/page-title";
 import { useAuth } from "@/runtime/auth/AuthContext";

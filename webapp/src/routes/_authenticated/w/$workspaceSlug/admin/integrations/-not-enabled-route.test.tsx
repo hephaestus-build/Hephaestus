@@ -18,7 +18,7 @@ beforeAll(
 	ROUTE_RENDER_WAIT.timeout,
 );
 
-vi.mock("@/hooks/use-sync-events", () => ({ useSyncEvents: () => false }));
+vi.mock("@/areas/connections/hooks/use-sync-events", () => ({ useSyncEvents: () => false }));
 
 function entry(
 	kind: IntegrationCatalogEntry["kind"],

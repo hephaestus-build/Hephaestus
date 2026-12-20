@@ -1,10 +1,10 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
 
 import { listWorkspacesOptions } from "@/api/@tanstack/react-query.gen";
+import { useLoginNavigation } from "@/areas/accounts/hooks/use-login-navigation";
+import { LandingPage } from "@/areas/site/landing/LandingPage";
 import { StandardPageSurface } from "@/components/layout/StandardPageSurface";
-import { LandingPage } from "@/components/site/landing/LandingPage";
 import { defaultWorkspace } from "@/hooks/use-active-workspace";
-import { useLoginNavigation } from "@/hooks/use-login-navigation";
 import { pageHead } from "@/lib/page-title";
 import { hasText } from "@/lib/text";
 import { useAuth } from "@/runtime/auth/AuthContext";

@@ -17,7 +17,7 @@ beforeEach(() => {
 	server.use(http.get("*/workspaces", () => HttpResponse.json([])));
 });
 
-vi.mock("@/hooks/use-sync-events", () => ({ useSyncEvents: () => false }));
+vi.mock("@/areas/connections/hooks/use-sync-events", () => ({ useSyncEvents: () => false }));
 
 const CONFLICT =
 	'This Slack workspace is already connected to the Hephaestus workspace "Staging" (staging). Disconnect Slack there before you connect it here.';

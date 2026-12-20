@@ -287,6 +287,17 @@ At most one instance call can be active in each pool: a draft or an instance mod
 Another such call does not wait for it, and a waiting one stops when another one gets its grant.
 A personal AI call also has no workspace, but it is an interactive call. It waits like a conversation turn, and the one-instance-call rule does not apply to it.
 A personal AI call that never returns is settled at its upper cost bound after its deadline, as an abandoned probe is.
+A personal AI call is an in-process call of the agent runtime (`RunModelCalls.askPersonal`), on the route that personal admission froze.
+It shares the request and the answer of a review's mentor call. Before it leaves, the proxy checks it in this order:
+
+1. The lease of the conversation's attempt, before the wait for the pool and while the call waits.
+2. The dispatch grant, after the wait. It holds the call's cost bound against both personal caps and opens the call's usage row, with the attempt and its lease epoch as the source.
+
+Each check runs in its own short transaction, and the caller holds none while the provider answers.
+A refused check sends nothing and holds nothing.
+Each call asks for its own grant, so a call under a later lease epoch never takes an earlier call's row.
+The proxy sends a personal AI call once and does not wait out a provider's refusal of it: the caller decides whether to ask again.
+Personal readiness reads the same runtime: a server without it shows personal AI as not set up.
 A draft that the pool could not take returns to the queue without spending an attempt. Its deadline stays the same.
 A probe gets no permit and reports unknown capabilities.
 A later call does not revoke an active draft: it can wait for that draft's transport to close.

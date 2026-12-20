@@ -9,13 +9,13 @@ import type {
 	PracticeGroup,
 	PracticeGuidanceDto,
 } from "@/api/types.gen";
-import { mockDefinitionOptions } from "@/components/admin/practice-editor/fixtures";
+import { mockDefinitionOptions } from "@/areas/practices/admin/practice-editor/fixtures";
 import {
 	mockPracticeOf,
 	practiceGroup,
 	mockAdmin,
 	OWN_ORIGIN,
-} from "@/components/admin/practices/fixtures";
+} from "@/areas/practices/admin/practices/fixtures";
 import type { Wire } from "@/lib/dates";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { toWire } from "@/test/to-wire";

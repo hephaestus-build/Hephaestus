@@ -1,8 +1,8 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 
-import { LoginPage } from "@/components/auth/LoginPage";
-import { useSignInProviders } from "@/hooks/use-sign-in-providers";
+import { LoginPage } from "@/areas/accounts/auth/LoginPage";
+import { useSignInProviders } from "@/areas/accounts/hooks/use-sign-in-providers";
 import { pageHead } from "@/lib/page-title";
 import {
 	recentAccountDeletionNotice,

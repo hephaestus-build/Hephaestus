@@ -133,7 +133,7 @@ class ScanReviewIntegrationTest extends BaseIntegrationTest {
         });
         assertThat(jobs.hasUnsettledInvocation(workspace.getId(), first.getReviewId()))
                 .isTrue();
-        var candidate = jobs.findTerminalForProcessing(100).stream()
+        var candidate = jobs.findTerminalForProcessing(100, 0).stream()
                 .filter(row -> row.getId().equals(first.getId()))
                 .findFirst()
                 .orElseThrow();
@@ -328,7 +328,10 @@ class ScanReviewIntegrationTest extends BaseIntegrationTest {
         RuntimeJobTestData.persistParent(jdbc, nativePending);
         jobs.saveAndFlush(nativePending);
 
-        var candidates = jobs.findTerminalForProcessing(2);
+        var candidates = jobs.findTerminalForProcessing(2, 0);
+        assertThat(jobs.findTerminalForProcessing(1, 1))
+                .extracting(ReviewJobRepository.CompletionCandidate::getId)
+                .containsExactly(nativePending.getId());
         assertThat(candidates)
                 .extracting(ReviewJobRepository.CompletionCandidate::getId)
                 .containsExactly(nativeNone.getId(), nativePending.getId());

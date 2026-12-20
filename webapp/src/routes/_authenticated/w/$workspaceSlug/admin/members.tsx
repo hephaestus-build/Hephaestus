@@ -15,6 +15,8 @@ import {
 	removeMemberMutation,
 	setMemberHiddenMutation,
 } from "@/api/@tanstack/react-query.gen";
+import { accountName } from "@/areas/accounts/admin/users/account-labels";
+import { ConfirmAccessDialog } from "@/areas/accounts/auth/ConfirmAccessDialog";
 import {
 	assignableWorkspaceRoles,
 	roleChangeAsksFirst,
@@ -22,13 +24,11 @@ import {
 	type WorkspaceMemberRow,
 	type WorkspaceRoleChange,
 	workspaceMemberRows,
-} from "@/components/admin/members/workspace-members";
-import { WorkspaceChangeRoleDialog } from "@/components/admin/members/WorkspaceChangeRoleDialog";
-import { WorkspaceMembersPage } from "@/components/admin/members/WorkspaceMembersPage";
-import type { WorkspaceMembersTableView } from "@/components/admin/members/WorkspaceMembersTable";
-import { WorkspaceRemoveMemberDialog } from "@/components/admin/members/WorkspaceRemoveMemberDialog";
-import { accountName } from "@/components/admin/users/account-labels";
-import { ConfirmAccessDialog } from "@/components/auth/ConfirmAccessDialog";
+} from "@/areas/workspaces/admin/members/workspace-members";
+import { WorkspaceChangeRoleDialog } from "@/areas/workspaces/admin/members/WorkspaceChangeRoleDialog";
+import { WorkspaceMembersPage } from "@/areas/workspaces/admin/members/WorkspaceMembersPage";
+import type { WorkspaceMembersTableView } from "@/areas/workspaces/admin/members/WorkspaceMembersTable";
+import { WorkspaceRemoveMemberDialog } from "@/areas/workspaces/admin/members/WorkspaceRemoveMemberDialog";
 import { useConfirmAccess } from "@/hooks/use-confirm-access";
 import { filedUnder, pathString, usePendingMutationIds } from "@/hooks/use-pending-mutation-ids";
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";

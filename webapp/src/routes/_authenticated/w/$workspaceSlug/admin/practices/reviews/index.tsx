@@ -2,23 +2,23 @@ import { useInfiniteQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 
 import { listReviewsInfiniteOptions } from "@/api/@tanstack/react-query.gen";
-import { REVIEWABLE_ON_DEMAND } from "@/components/admin/practice-reviews/job-utils";
+import { REVIEWABLE_ON_DEMAND } from "@/areas/reviews/admin/practice-reviews/job-utils";
 import {
 	parsePracticeReviewLevels,
 	practiceReviewsHead,
-} from "@/components/admin/practice-reviews/review-levels";
+} from "@/areas/reviews/admin/practice-reviews/review-levels";
 import {
 	ACTIVE_REVIEW_POLL_MS,
 	REVIEW_PAGE_SIZE,
 	type ReviewsSearch,
 	reviewsQuery,
 	reviewsSearchSchema,
-} from "@/components/admin/practice-reviews/review-search";
-import { ReviewsPage } from "@/components/admin/practice-reviews/ReviewsPage";
+} from "@/areas/reviews/admin/practice-reviews/review-search";
+import { ReviewsPage } from "@/areas/reviews/admin/practice-reviews/ReviewsPage";
+import { useRequestPracticeReview } from "@/areas/reviews/hooks/use-request-practice-review";
+import { useReviewScopeSources } from "@/areas/reviews/hooks/use-review-scope-sources";
+import { useScopeRecordFilter } from "@/areas/reviews/hooks/use-scope-record-filter";
 import { isActiveReview } from "@/components/practice-vocabulary/review-status-defs";
-import { useRequestPracticeReview } from "@/hooks/use-request-practice-review";
-import { useReviewScopeSources } from "@/hooks/use-review-scope-sources";
-import { useScopeRecordFilter } from "@/hooks/use-scope-record-filter";
 import { useSearchState } from "@/lib/search-params";
 import { pagedListState, usePausedNextPage } from "@/runtime/tanstack-query/infinite-list";
 import { loadedPages, offsetPageParams } from "@/runtime/tanstack-query/list-pages";

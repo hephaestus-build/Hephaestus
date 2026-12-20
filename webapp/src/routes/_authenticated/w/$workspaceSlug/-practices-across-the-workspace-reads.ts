@@ -2,7 +2,7 @@ import {
 	getPracticeWorkspaceOverviewOptions,
 	getPracticeWorkspaceTilesOptions,
 } from "@/api/@tanstack/react-query.gen";
-import type { AcrossWorkspaceWindow } from "@/components/practices-across-the-workspace/across-workspace-copy";
+import type { AcrossWorkspaceWindow } from "@/areas/reviews/practices-across-the-workspace/across-workspace-copy";
 
 // The route's loader and component share these reads, so they live outside the route file (`prefetchPageRead`).
 

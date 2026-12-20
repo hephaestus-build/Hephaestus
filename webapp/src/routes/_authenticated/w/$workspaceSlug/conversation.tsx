@@ -2,16 +2,16 @@ import { useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, useLocation } from "@tanstack/react-router";
 // oxlint-disable-next-line no-restricted-imports -- React detaches and reattaches a ref callback whose identity changes. The observer must survive a render.
 import { useCallback, useId, useState } from "react";
-import { conversationSearchSchema } from "@/lib/conversation-search";
+import { conversationSearchSchema } from "@/areas/mentor/lib/conversation-search";
 
 import { getMemberOnboardingOptions } from "@/api/@tanstack/react-query.gen";
-import { ConversationMenu } from "@/components/conversation/ConversationMenu";
-import type { ThreadFocus } from "@/components/conversation/ConversationTimeline";
-import { pixelsPerRem, ThreadPanel } from "@/components/conversation/ThreadPanel";
+import { ConversationMenu } from "@/areas/mentor/conversation/ConversationMenu";
+import type { ThreadFocus } from "@/areas/mentor/conversation/ConversationTimeline";
+import { pixelsPerRem, ThreadPanel } from "@/areas/mentor/conversation/ThreadPanel";
+import { useDeleteConversation } from "@/areas/mentor/hooks/use-conversation";
+import { useConversationLive } from "@/areas/mentor/hooks/use-conversation-live";
+import { WorkspaceConversationNotice } from "@/areas/workspaces/onboarding/WorkspaceConversationNotice";
 import { PageBack } from "@/components/layout/PageBack";
-import { WorkspaceConversationNotice } from "@/components/onboarding/WorkspaceConversationNotice";
-import { useDeleteConversation } from "@/hooks/use-conversation";
-import { useConversationLive } from "@/hooks/use-conversation-live";
 import { conversationNotice } from "@/lib/conversation-availability";
 import { pageHead } from "@/lib/page-title";
 import { useSearchState } from "@/lib/search-params";

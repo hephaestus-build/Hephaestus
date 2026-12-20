@@ -154,9 +154,7 @@ await test("the card's panel offers no review button control, and a review there
 	uiEvents.emit("message", {
 		type: "reviewed",
 		node: section.id,
-		workspaceSlug: "studio",
-		teamId: "7",
-		itemId: 3,
+		source: "0f6c2a4e-8b1d-4c3f-9e7a-5d2b1c0a9f88",
 	});
 	await setImmediate();
 	assert.deepEqual(relaunchWrites, []);

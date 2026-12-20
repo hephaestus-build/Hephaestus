@@ -69,6 +69,7 @@ public final class SandboxModelProxy {
                 budgets,
                 mapper,
                 meters,
+                mock(PersonalCallChecks.class),
                 context.getBean(PlatformTransactionManager.class));
         var accounting = new ProxyAccounting(budgets, ledger, meters, mapper);
         var service = new LlmProxyService(
@@ -85,7 +86,8 @@ public final class SandboxModelProxy {
                         context.getBean(AgentRuns.class),
                         mock(ProductFeedbackDraftCalls.class),
                         context.getBean(LlmModelResolver.class),
-                        context.getBean(AgentRunAuthority.class)),
+                        context.getBean(AgentRunAuthority.class),
+                        mock(PersonalCallChecks.class)),
                 new ProxyCallsInFlight(12),
                 new LlmConnectionHealth(CircuitBreakerRegistry.ofDefaults()),
                 permits,

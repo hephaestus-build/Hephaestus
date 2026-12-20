@@ -7,9 +7,9 @@ import {
 	awaitingApprovalFeedbackDetail,
 	feedbackDetail,
 	uncertainWriteFeedbackDetail,
-} from "@/components/admin/practice-reviews/fixtures";
+} from "@/areas/reviews/admin/practice-reviews/fixtures";
+import { DELIVERY_POLL_MS } from "@/areas/reviews/hooks/use-feedback-controller";
 import { stackInSearch } from "@/components/layout/detail-drawer/detail-stack";
-import { DELIVERY_POLL_MS } from "@/hooks/use-feedback-controller";
 import { server } from "@/mocks/server";
 import {
 	reviewHandlers,

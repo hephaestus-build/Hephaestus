@@ -7,10 +7,10 @@ import {
 	getWorkspaceOptions,
 	listMyTeamProjectsOptions,
 } from "@/api/@tanstack/react-query.gen";
+import { YourTeamProjects } from "@/areas/workspaces/team-projects/YourTeamProjects";
+import { TeamsPage, type TeamsPageProps } from "@/areas/workspaces/teams/TeamsPage";
 import { panelState, queryLoadState } from "@/components/common/panel-state";
 import { queryErrorIsRetryable } from "@/components/common/QueryErrorAlert";
-import { YourTeamProjects } from "@/components/team-projects/YourTeamProjects";
-import { TeamsPage, type TeamsPageProps } from "@/components/teams/TeamsPage";
 import { useActiveWorkspaceSlug } from "@/hooks/use-active-workspace";
 import { pageHead } from "@/lib/page-title";
 import { hasText } from "@/lib/text";

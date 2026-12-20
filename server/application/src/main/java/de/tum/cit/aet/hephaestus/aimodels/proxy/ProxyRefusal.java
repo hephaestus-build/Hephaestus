@@ -33,5 +33,10 @@ public enum ProxyRefusal {
     /** An erasure of what the conversation's turns read held the context fence: ask again. */
     CONTEXT_BUSY,
     /** A sandbox's chat call does not stream, so the proxy could not tell a long generation from a stalled one. */
-    NOT_STREAMED
+    NOT_STREAMED,
+    /**
+     * The dispatch grant refused a person's own call: the account, their AI choice, the operator's model or a personal
+     * cap. {@code llm_personal_grants_total} names the reason.
+     */
+    PERSONAL_NOT_GRANTED
 }

@@ -133,6 +133,7 @@ GitLabProjectDTO.id  # identifier
 HostCoverage.failedReads
 HostCoverage.reads
 HostCoverage.truncatedReads
+HostLatestReviewDTO.itemId  # identifier
 HostPairingController.redeem()  # opaque: a session, or the answer that approval is pending
 HostReviewDTO.itemId  # identifier
 HostReviewDTO.sequence  # version number

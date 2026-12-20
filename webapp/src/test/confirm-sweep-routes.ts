@@ -1,6 +1,6 @@
 import { createRouter } from "@tanstack/react-router";
 
-import { COMPLETE_SCAN } from "@/components/admin/practice-scans/fixtures";
+import { COMPLETE_SCAN } from "@/areas/reviews/admin/practice-scans/fixtures";
 import { commandList } from "@/lib/commands/command-list";
 import { isRecord } from "@/lib/is-record";
 import { openablePages } from "@/lib/page-tools/openable-pages";

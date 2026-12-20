@@ -2,12 +2,12 @@ import { useInfiniteQuery } from "@tanstack/react-query";
 
 import { listTeamVersionsInfiniteOptions } from "@/api/@tanstack/react-query.gen";
 import type { ReviewSummary, TeamVersion } from "@/api/types.gen";
-import { type PanelState, panelState, readRetry } from "@/components/common/panel-state";
 import type {
 	SubmittedVersionData,
 	SubmittedVersionsState,
 	VersionReview,
-} from "@/components/team-place/SubmittedVersions";
+} from "@/areas/workspaces/team-place/SubmittedVersions";
+import { type PanelState, panelState, readRetry } from "@/components/common/panel-state";
 import { loadedPages, nextCursorOf } from "@/runtime/tanstack-query/list-pages";
 import { useEveryPage } from "@/runtime/tanstack-query/use-every-page";
 

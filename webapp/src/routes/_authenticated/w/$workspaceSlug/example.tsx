@@ -1,12 +1,12 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 
-import { feedbackExample } from "@/components/onboarding/feedback-example";
-import { FeedbackExamplePage } from "@/components/onboarding/FeedbackExamplePage";
-import { writeExampleFollowed } from "@/components/onboarding/get-started-record";
+import { workspaceReturnTo } from "@/areas/workspaces/lib/workspace-return-to";
+import { feedbackExample } from "@/areas/workspaces/onboarding/feedback-example";
+import { FeedbackExamplePage } from "@/areas/workspaces/onboarding/FeedbackExamplePage";
+import { writeExampleFollowed } from "@/areas/workspaces/onboarding/get-started-record";
 import { pageHead } from "@/lib/page-title";
 import { useWorkProvider } from "@/lib/work-provider-context";
-import { workspaceReturnTo } from "@/lib/workspace-return-to";
 import { useAuth } from "@/runtime/auth/AuthContext";
 
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/example")({

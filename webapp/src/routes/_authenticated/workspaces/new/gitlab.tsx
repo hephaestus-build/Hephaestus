@@ -23,15 +23,18 @@ import {
 	listWorkspacesQueryKey,
 } from "@/api/@tanstack/react-query.gen";
 import type { WorkspaceListItem } from "@/api/types.gen";
-import { ConfigureWorkspaceStep } from "@/components/create-workspace/ConfigureWorkspaceStep";
-import { ConnectGitLabStep } from "@/components/create-workspace/ConnectGitLabStep";
-import { GitLabWizardSkeleton } from "@/components/create-workspace/CreateWorkspaceSkeletons";
+import { ConfigureWorkspaceStep } from "@/areas/workspaces/create-workspace/ConfigureWorkspaceStep";
+import { ConnectGitLabStep } from "@/areas/workspaces/create-workspace/ConnectGitLabStep";
+import { GitLabWizardSkeleton } from "@/areas/workspaces/create-workspace/CreateWorkspaceSkeletons";
 import {
 	type ProjectChoices,
 	ProjectScopeField,
-} from "@/components/create-workspace/ProjectScopeField";
-import { workspaceDetailsSchema } from "@/components/create-workspace/schemas";
-import { NoGroupsFound, SelectGroupStep } from "@/components/create-workspace/SelectGroupStep";
+} from "@/areas/workspaces/create-workspace/ProjectScopeField";
+import { workspaceDetailsSchema } from "@/areas/workspaces/create-workspace/schemas";
+import {
+	NoGroupsFound,
+	SelectGroupStep,
+} from "@/areas/workspaces/create-workspace/SelectGroupStep";
 import {
 	createInitialWizardState,
 	hasProjectChoice,
@@ -41,8 +44,8 @@ import {
 	WizardContext,
 	type WizardStep,
 	wizardReducer,
-} from "@/components/create-workspace/wizard-context";
-import { WizardStepIndicator } from "@/components/create-workspace/WizardStepIndicator";
+} from "@/areas/workspaces/create-workspace/wizard-context";
+import { WizardStepIndicator } from "@/areas/workspaces/create-workspace/WizardStepIndicator";
 import { Alert, AlertDescription, AlertRegion, AlertTitle } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { pageHead } from "@/lib/page-title";

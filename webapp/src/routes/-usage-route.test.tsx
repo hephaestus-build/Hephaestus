@@ -2,7 +2,7 @@ import { cleanup, screen, waitFor } from "@testing-library/react";
 import { delay, HttpResponse, http } from "msw";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 
-import { setPublicUsagePublished } from "@/hooks/use-public-usage-published";
+import { setPublicUsagePublished } from "@/areas/operations/hooks/use-public-usage-published";
 import { unauthenticatedUser } from "@/mocks/handlers";
 import { server } from "@/mocks/server";
 import {

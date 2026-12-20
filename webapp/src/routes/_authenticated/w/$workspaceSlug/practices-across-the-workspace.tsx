@@ -7,6 +7,23 @@ import type {
 	PracticesAcrossWorkspaceTiles,
 	WorkspaceGroupSplit,
 } from "@/api/types.gen";
+import { ALL_GROUPS_FOCUS, isFocusSwitchStep } from "@/areas/reviews/practice-focus/practice-focus";
+import {
+	FOCUS_FOOTER_COPY,
+	focusSwitchName,
+	PracticeFocusFooter,
+} from "@/areas/reviews/practice-focus/PracticeFocusFooter";
+import { usePracticeFocusSwitch } from "@/areas/reviews/practice-focus/use-practice-focus-switch";
+import {
+	ACROSS_THE_WORKSPACE,
+	DEFAULT_WINDOW,
+	WINDOW_VALUES,
+} from "@/areas/reviews/practices-across-the-workspace/across-workspace-copy";
+import { PracticesAcrossTheWorkspacePage } from "@/areas/reviews/practices-across-the-workspace/PracticesAcrossTheWorkspacePage";
+import {
+	WorkspaceGroupLevel,
+	type WorkspaceGroupLevelState,
+} from "@/areas/reviews/practices-across-the-workspace/WorkspaceGroupLevel";
 import { type PanelState, panelState, queryLoadState } from "@/components/common/panel-state";
 import {
 	detailStackSchema,
@@ -15,23 +32,6 @@ import {
 import { DetailDrawerStack } from "@/components/layout/detail-drawer/DetailDrawerStack";
 import { levelPathAt } from "@/components/layout/detail-drawer/level-path";
 import { useDetailStack } from "@/components/layout/detail-drawer/use-detail-stack";
-import { ALL_GROUPS_FOCUS, isFocusSwitchStep } from "@/components/practice-focus/practice-focus";
-import {
-	FOCUS_FOOTER_COPY,
-	focusSwitchName,
-	PracticeFocusFooter,
-} from "@/components/practice-focus/PracticeFocusFooter";
-import { usePracticeFocusSwitch } from "@/components/practice-focus/use-practice-focus-switch";
-import {
-	ACROSS_THE_WORKSPACE,
-	DEFAULT_WINDOW,
-	WINDOW_VALUES,
-} from "@/components/practices-across-the-workspace/across-workspace-copy";
-import { PracticesAcrossTheWorkspacePage } from "@/components/practices-across-the-workspace/PracticesAcrossTheWorkspacePage";
-import {
-	WorkspaceGroupLevel,
-	type WorkspaceGroupLevelState,
-} from "@/components/practices-across-the-workspace/WorkspaceGroupLevel";
 import { useWorkspaceFeatures } from "@/hooks/use-workspace-features";
 import { pageHead } from "@/lib/page-title";
 import { keepSameSubject } from "@/runtime/tanstack-query/keep-same-subject";

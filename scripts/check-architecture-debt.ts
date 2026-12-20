@@ -213,6 +213,17 @@ export function measure(cwd: string, revision: string | undefined): DebtCount[] 
 			: undefined;
 	const listedBefore = (name: string) =>
 		projected?.get(`${BASELINE_DIRECTORY}/${name}`) ?? before(name);
+	const directory = path.join(cwd, BASELINE_DIRECTORY);
+	const current = revision !== undefined && !existsSync(directory) ? [] : readdirSync(directory);
+	for (const name of listed.difference(new Set(current))) {
+		if (!name.endsWith(".txt")) {
+			continue;
+		}
+		const base = listedBefore(name);
+		if (base !== undefined && isDebt(base) && entries(name, base).size > 0) {
+			throw new Error(`${name}: restore the file, or empty the list in an earlier change.`);
+		}
+	}
 	const known = moves
 		? movedUses(
 				change.files,
@@ -245,7 +256,7 @@ export function measure(cwd: string, revision: string | undefined): DebtCount[] 
 		);
 		return [list, ...closed].join("\n");
 	};
-	return readdirSync(path.join(cwd, BASELINE_DIRECTORY))
+	return current
 		.filter((name) => name.endsWith(".txt"))
 		.toSorted()
 		.flatMap((name) => {

@@ -1,12 +1,14 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.agentruns.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobCompletionService;
+import de.tum.cit.aet.hephaestus.reviews.job.ReviewRuntimeRepository;
 import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.reviews.metrics.PracticeMetrics;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
@@ -34,6 +36,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -55,6 +58,9 @@ class ReviewClosureIntegrationTest extends AbstractResultAdmissionIntegrationTes
 
     @Autowired
     ReviewJobCompletionService completion;
+
+    @Autowired
+    ReviewRuntimeRepository runtimeRows;
 
     @Autowired
     JdbcTemplate jdbc;
@@ -446,6 +452,75 @@ class ReviewClosureIntegrationTest extends AbstractResultAdmissionIntegrationTes
                         pending.review().getWorkspaceId(),
                         pending.review().getId()))
                 .isEqualTo(ended);
+    }
+
+    /**
+     * A deleted issue or repository removes the item while its review can still run (#5550). However the job ended, its
+     * settlement must finish: retention and workspace removal wait for it. Every session hides a draft practice, but its
+     * trial settles the same.
+     */
+    @ParameterizedTest
+    @CsvSource(
+            nullValues = "-",
+            value = {
+                "ACTIVE, CANCELLED, -, CANCELLED/CANCELLED, WITHHELD/CANCELLED, FAILED",
+                "ACTIVE, FAILED, -, PARTIAL/EXECUTION_FAILED, WITHHELD/EXECUTION_FAILED, FAILED",
+                "ACTIVE, COMPLETED, BUDGET, PARTIAL/EXECUTION_INCOMPLETE, WITHHELD/BUDGET, DONE",
+                "DRAFT, COMPLETED, BUDGET, PARTIAL/EXECUTION_INCOMPLETE, WITHHELD/BUDGET, DONE"
+            })
+    void shouldSettleAReviewWhoseItemWasRemoved(
+            String practiceState,
+            String jobStatus,
+            @Nullable String nonResult,
+            String ended,
+            String practice,
+            String processing) {
+        var scenario = data.scenario();
+        var pending = admissions.pending(scenario, Instant.now(), null);
+        RuntimeJobTestData.updateJobs(
+                jdbc,
+                "UPDATE review_job SET status=?,processing_status='NONE',cancellation_reason=NULL,started_at=now(),"
+                        + "execution_started_at=now(),completed_at=now() WHERE id=?",
+                jobStatus,
+                pending.jobId());
+        if (nonResult != null)
+            RuntimeJobTestData.updateJobs(
+                    jdbc,
+                    "UPDATE review_job SET capture=CAST(? AS jsonb),admission_attempt=0,admission_digest=? WHERE id=?",
+                    "{\"nonResults\":[{\"practiceSlug\":\""
+                            + scenario.practice().getSlug() + "\",\"reason\":\"" + nonResult + "\"}]}",
+                    "a".repeat(64),
+                    pending.jobId());
+        jdbc.update(
+                "UPDATE item SET removed_at=now() WHERE id=?", pending.review().getItemId());
+        // The runtime is a mock here. Settlement withholds a practice only for an unsettled job, and closes the review
+        // only after the job settled, so both checks read the job row.
+        long workspace = pending.review().getWorkspaceId();
+        var reviewId = pending.review().getId();
+        doAnswer(ignored -> runtimeRows.unsettledJobIds(workspace, reviewId))
+                .when(runtime)
+                .unsettledJobIds(workspace, reviewId);
+        jdbc.update(
+                "UPDATE practice SET state=? WHERE id=?",
+                practiceState,
+                scenario.practice().getId());
+
+        ScheduledLocks.free(jdbc, ReviewJobCompletionService.class, "tick");
+        completion.tick();
+
+        assertThat(jdbc.queryForObject(
+                        "SELECT processing_status FROM review_job WHERE id=?", String.class, pending.jobId()))
+                .isEqualTo(processing);
+        assertThat(jdbc.queryForObject(
+                        "SELECT status||'/'||stop_reason FROM review WHERE id=?",
+                        String.class,
+                        pending.review().getId()))
+                .isEqualTo(ended);
+        assertThat(jdbc.queryForObject(
+                        "SELECT state||'/'||reason FROM review_item WHERE review_id=?",
+                        String.class,
+                        pending.review().getId()))
+                .isEqualTo(practice);
     }
 
     @Test

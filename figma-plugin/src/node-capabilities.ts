@@ -1,3 +1,5 @@
+import { isSourceKey } from "./messages.ts";
+
 /**
  * The relaunch and plugin-data methods of a Figma node. Some FigJam table nodes and their cells have none of them, and
  * calling a missing one throws a `TypeError` inside Figma (#5406, proof 1). So every call checks for the method first.
@@ -8,6 +10,13 @@ export interface CapabilityNode {
 	getRelaunchData?: (this: CapabilityNode) => Record<string, string>;
 	setRelaunchData?: (this: CapabilityNode, data: Record<string, string>) => void;
 	getPluginDataKeys?: (this: CapabilityNode) => string[];
+	getSharedPluginData?: (this: CapabilityNode, namespace: string, key: string) => string;
+	setSharedPluginData?: (
+		this: CapabilityNode,
+		namespace: string,
+		key: string,
+		value: string,
+	) => void;
 }
 
 export interface NodeInspection {
@@ -31,6 +40,42 @@ export function inspectNode(node: CapabilityNode): NodeInspection {
 
 /** The node types that carry the relaunch button after a review (PLUGIN-DESIGN § 1). */
 export const TAGGABLE: ReadonlySet<string> = new Set(["SECTION", "FRAME", "TABLE"]);
+
+/**
+ * Where a node keeps the source key of its last submission. Shared data, because the widget runs under its own plugin
+ * id and reads it too. Any plugin can read it, and the key is random: it names no person, team, review or content.
+ */
+export const SHARED_NAMESPACE = "hephaestus";
+export const SOURCE_KEY = "source";
+
+/**
+ * Writes the key of the node's newest submission over any earlier one. An empty key removes it, as Figma documents for
+ * `setSharedPluginData`. A missing method or a refusal changes nothing.
+ */
+export function writeSourceKey(node: CapabilityNode, source: string): boolean {
+	if (typeof node.setSharedPluginData !== "function") {
+		return false;
+	}
+	try {
+		node.setSharedPluginData(SHARED_NAMESPACE, SOURCE_KEY, source);
+		return true;
+	} catch {
+		return false;
+	}
+}
+
+/** The node's source key, or undefined where it has none, cannot hold one, or holds a value of another shape. */
+export function readSourceKey(node: CapabilityNode): string | undefined {
+	if (typeof node.getSharedPluginData !== "function") {
+		return undefined;
+	}
+	try {
+		const value = node.getSharedPluginData(SHARED_NAMESPACE, SOURCE_KEY);
+		return isSourceKey(value) ? value : undefined;
+	} catch {
+		return undefined;
+	}
+}
 
 /** The one relaunch command that the plugin gives a node. Its button is named in `manifest.json`. */
 export const RELAUNCH_COMMAND = "review";

@@ -9,7 +9,7 @@ import { createFileRoute, Link, retainSearchParams } from "@tanstack/react-route
 import { ListChecks } from "lucide-react";
 import { lazy, Suspense, type ReactNode, useState } from "react";
 import { downloadPracticeFiles } from "@/api/sdk.gen";
-import { currentDefinition } from "@/components/admin/practices/practice-definition-fields";
+import { currentDefinition } from "@/areas/practices/admin/practices/practice-definition-fields";
 import { saveBlobFile } from "@/lib/download";
 import { toast } from "@/lib/toast";
 
@@ -36,50 +36,57 @@ import type {
 	UpdatePracticeGroupRequest,
 	UpdatePracticeRequest,
 } from "@/api/types.gen";
-import { generateSlug } from "@/components/admin/practice-editor/constants";
+import { ConfirmAccessDialog } from "@/areas/accounts/auth/ConfirmAccessDialog";
+import { generateSlug } from "@/areas/practices/admin/practice-editor/constants";
 import {
 	type GroupAdoptionPreview,
 	parseAdoptablePractices,
 	parseGroupAdoptionPreview,
 	parsePracticeAdoptionPreview,
 	type PracticeAdoptionPreview,
-} from "@/components/admin/practices/catalog-adoption";
+} from "@/areas/practices/admin/practices/catalog-adoption";
 import {
 	DETAIL_LEVEL_KINDS,
 	GUARDED_LEVEL_KINDS,
 	PRACTICE_SEARCH_PARAMS,
 	PRACTICE_SETUP_LEVEL_LABELS,
 	practiceSetupSearchSchema,
-} from "@/components/admin/practices/practice-search";
+} from "@/areas/practices/admin/practices/practice-search";
 import {
 	PracticeDefinitionSkeleton,
 	PracticeTreeSkeleton,
-} from "@/components/admin/practices/PracticeSkeletons";
-import { WorkspaceCatalogUpdatesLink } from "@/components/admin/practices/WorkspaceCatalogUpdatesLink";
-import { WorkspaceDeletePracticeDialog } from "@/components/admin/practices/WorkspaceDeletePracticeDialog";
-import { WorkspaceDeletePracticeGroupDialog } from "@/components/admin/practices/WorkspaceDeletePracticeGroupDialog";
+} from "@/areas/practices/admin/practices/PracticeSkeletons";
+import { WorkspaceCatalogUpdatesLink } from "@/areas/practices/admin/practices/WorkspaceCatalogUpdatesLink";
+import { WorkspaceDeletePracticeDialog } from "@/areas/practices/admin/practices/WorkspaceDeletePracticeDialog";
+import { WorkspaceDeletePracticeGroupDialog } from "@/areas/practices/admin/practices/WorkspaceDeletePracticeGroupDialog";
 import {
 	WorkspaceGroupAdoptionPanel,
 	type GroupAdoptionState,
-} from "@/components/admin/practices/WorkspaceGroupAdoptionPanel";
+} from "@/areas/practices/admin/practices/WorkspaceGroupAdoptionPanel";
 import {
 	WorkspacePracticeAdoptionPanel,
 	type PracticeAdoptionState,
-} from "@/components/admin/practices/WorkspacePracticeAdoptionPanel";
+} from "@/areas/practices/admin/practices/WorkspacePracticeAdoptionPanel";
 import {
 	type FocusFilter,
 	type LibraryState,
 	WorkspacePracticeCatalog,
-} from "@/components/admin/practices/WorkspacePracticeCatalog";
-import { WorkspacePracticeEditedInNote } from "@/components/admin/practices/WorkspacePracticeEditedInNote";
-import { WorkspacePracticeForm } from "@/components/admin/practices/WorkspacePracticeForm";
-import { WorkspacePracticeFormLevel } from "@/components/admin/practices/WorkspacePracticeFormLevel";
+} from "@/areas/practices/admin/practices/WorkspacePracticeCatalog";
+import { WorkspacePracticeEditedInNote } from "@/areas/practices/admin/practices/WorkspacePracticeEditedInNote";
+import { WorkspacePracticeForm } from "@/areas/practices/admin/practices/WorkspacePracticeForm";
+import { WorkspacePracticeFormLevel } from "@/areas/practices/admin/practices/WorkspacePracticeFormLevel";
 import {
 	WorkspacePracticePanel,
 	type WorkspacePracticeState,
-} from "@/components/admin/practices/WorkspacePracticePanel";
-import { WorkspaceResetToCatalogDialog } from "@/components/admin/practices/WorkspaceResetToCatalogDialog";
-import { ConfirmAccessDialog } from "@/components/auth/ConfirmAccessDialog";
+} from "@/areas/practices/admin/practices/WorkspacePracticePanel";
+import { WorkspaceResetToCatalogDialog } from "@/areas/practices/admin/practices/WorkspaceResetToCatalogDialog";
+import { practiceCatalogStructureScope } from "@/areas/practices/hooks/practice-catalog-cache";
+import { refreshPracticeGuidance } from "@/areas/practices/hooks/practice-guidance-cache";
+import { useEditInHephaestus } from "@/areas/practices/hooks/use-edit-in-hephaestus";
+import { usePracticeCatalogMutations } from "@/areas/practices/hooks/use-practice-catalog-mutations";
+import { usePracticeCatalogReset } from "@/areas/practices/hooks/use-practice-catalog-reset";
+import { usePracticeEditor } from "@/areas/practices/hooks/use-practice-editor";
+import { useMoveToRepository } from "@/areas/practices/hooks/use-practice-repository";
 import { combineReadFailures, panelState } from "@/components/common/panel-state";
 import { QueryErrorAlert, queryErrorIsRetryable } from "@/components/common/QueryErrorAlert";
 import {
@@ -101,13 +108,6 @@ import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { DrawerBody } from "@/components/ui/drawer";
 import { Skeleton } from "@/components/ui/skeleton";
-import { practiceCatalogStructureScope } from "@/hooks/practice-catalog-cache";
-import { refreshPracticeGuidance } from "@/hooks/practice-guidance-cache";
-import { useEditInHephaestus } from "@/hooks/use-edit-in-hephaestus";
-import { usePracticeCatalogMutations } from "@/hooks/use-practice-catalog-mutations";
-import { usePracticeCatalogReset } from "@/hooks/use-practice-catalog-reset";
-import { usePracticeEditor } from "@/hooks/use-practice-editor";
-import { useMoveToRepository } from "@/hooks/use-practice-repository";
 import { isRecord } from "@/lib/is-record";
 import { workspaceAdminHead } from "@/lib/page-title";
 import { problemStatusOf } from "@/lib/problem-detail";

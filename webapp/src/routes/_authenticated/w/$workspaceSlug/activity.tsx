@@ -5,8 +5,11 @@ import { toast } from "@/lib/toast";
 
 import { resolveReviewContextOptions } from "@/api/@tanstack/react-query.gen";
 import type { WorkspaceMembership } from "@/api/types.gen";
-import { ACTIVITY_CATEGORY_DEFS } from "@/components/activity/activity-kind-defs";
-import { periodFromSearch, periodSearch } from "@/components/activity/activity-period";
+import { useRequestPracticeReview } from "@/areas/reviews/hooks/use-request-practice-review";
+import { reviewLevel } from "@/areas/reviews/practice-profile/practice-profile-search";
+import { ReviewRequestedNotice } from "@/areas/reviews/practice-trace/ReviewRequestedNotice";
+import { ACTIVITY_CATEGORY_DEFS } from "@/areas/work/activity/activity-kind-defs";
+import { periodFromSearch, periodSearch } from "@/areas/work/activity/activity-period";
 import {
 	ACTIVITY_SEARCH_DEFAULTS,
 	type ActivitySearch,
@@ -14,20 +17,17 @@ import {
 	PERIOD_SEARCH_KEYS,
 	parseActivityStack,
 	SELF_ACTIVITY_LEVEL_KINDS,
-} from "@/components/activity/activity-search";
-import { ActivityDetailDrawer } from "@/components/activity/ActivityDetailDrawer";
-import { type ActivityAccount, ActivityPage } from "@/components/activity/ActivityPage";
-import { workLogTitle } from "@/components/activity/work-log-markdown";
+} from "@/areas/work/activity/activity-search";
+import { ActivityDetailDrawer } from "@/areas/work/activity/ActivityDetailDrawer";
+import { type ActivityAccount, ActivityPage } from "@/areas/work/activity/ActivityPage";
+import { workLogTitle } from "@/areas/work/activity/work-log-markdown";
+import { useActivityPerson, useActivityWork, useOpenWork } from "@/areas/work/hooks/use-activity";
+import { PracticeReviewsOffNote } from "@/areas/workspaces/onboarding/PracticeReviewsOffNote";
 import { detailSearch } from "@/components/layout/detail-drawer/detail-stack";
 import { useDetailStack } from "@/components/layout/detail-drawer/use-detail-stack";
-import { PracticeReviewsOffNote } from "@/components/onboarding/PracticeReviewsOffNote";
-import { reviewLevel } from "@/components/practice-profile/practice-profile-search";
-import { ReviewRequestedNotice } from "@/components/practice-trace/ReviewRequestedNotice";
 import { buttonVariants } from "@/components/ui/button";
 import { useActiveWorkspaceSlug } from "@/hooks/use-active-workspace";
-import { useActivityPerson, useActivityWork, useOpenWork } from "@/hooks/use-activity";
 import { pathNumber, usePendingMutationIds } from "@/hooks/use-pending-mutation-ids";
-import { useRequestPracticeReview } from "@/hooks/use-request-practice-review";
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
 import { pageHead } from "@/lib/page-title";
 import { problemDetailOf } from "@/lib/problem-detail";

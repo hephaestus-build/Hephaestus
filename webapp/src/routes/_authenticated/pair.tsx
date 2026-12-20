@@ -19,7 +19,7 @@ import {
 	PairingApprovalPage,
 	type PairingApprovalPageProps,
 	type PairingApprovalState,
-} from "@/components/auth/PairingApprovalPage";
+} from "@/areas/accounts/auth/PairingApprovalPage";
 import { isRecord } from "@/lib/is-record";
 import { pageTitle } from "@/lib/page-title";
 import { isProblemType, problemIsRetryable } from "@/lib/problem-detail";

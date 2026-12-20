@@ -221,6 +221,12 @@ public class ReviewServiceImpl implements ReviewService {
 
     @Override
     @Transactional(readOnly = true)
+    public Optional<KindAndOrigin> kindAndOrigin(long workspaceId, UUID reviewId) {
+        return snapshots.kindAndOrigin(workspaceId, reviewId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public Map<UUID, List<PinnedPractice>> findPinned(long workspaceId, Collection<UUID> reviewIds) {
         return snapshots.findPinned(workspaceId, reviewIds);
     }

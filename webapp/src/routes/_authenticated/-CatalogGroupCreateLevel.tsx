@@ -5,8 +5,8 @@ import {
 	createCatalogGroupMutation,
 	getInstanceCatalogQueryKey,
 } from "@/api/@tanstack/react-query.gen";
-import { CatalogFormLevel } from "@/components/admin/catalog/CatalogFormLevel";
-import { CatalogGroupForm } from "@/components/admin/catalog/CatalogGroupForm";
+import { CatalogFormLevel } from "@/areas/practices/admin/catalog/CatalogFormLevel";
+import { CatalogGroupForm } from "@/areas/practices/admin/catalog/CatalogGroupForm";
 import type { LevelPath } from "@/components/layout/detail-drawer/DetailPath";
 import { LevelCancel } from "@/components/layout/detail-drawer/LevelCancel";
 import { problemDetailOf } from "@/lib/problem-detail";

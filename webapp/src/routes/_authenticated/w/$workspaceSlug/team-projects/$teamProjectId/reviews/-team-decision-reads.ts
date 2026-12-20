@@ -21,15 +21,15 @@ import type {
 	ReviewSummary,
 	TeamDecision,
 } from "@/api/types.gen";
-import { readRetry } from "@/components/common/panel-state";
 import type {
 	RecordDecisionError,
 	RecordDraft,
 	RecordHold,
-} from "@/components/team-place/RecordTeamDecisionForm";
-import type { TeamDecisionData } from "@/components/team-place/team-decisions";
-import type { TeamMemberRef } from "@/components/team-place/team-place-entries";
-import type { TeamDecisionListState } from "@/components/team-place/TeamDecisionList";
+} from "@/areas/workspaces/team-place/RecordTeamDecisionForm";
+import type { TeamDecisionData } from "@/areas/workspaces/team-place/team-decisions";
+import type { TeamMemberRef } from "@/areas/workspaces/team-place/team-place-entries";
+import type { TeamDecisionListState } from "@/areas/workspaces/team-place/TeamDecisionList";
+import { readRetry } from "@/components/common/panel-state";
 import { isProblemType, problemIsRetryable, problemStatusOf } from "@/lib/problem-detail";
 import { isNotFound } from "@/routes/_authenticated/w/$workspaceSlug/team-projects/$teamProjectId/reviews/-team-review-reads";
 

@@ -8,7 +8,7 @@ import {
 import {
 	GitHubInstallationSetupPage,
 	type GitHubInstallationSetupState,
-} from "@/components/create-workspace/GitHubInstallationSetupPage";
+} from "@/areas/workspaces/create-workspace/GitHubInstallationSetupPage";
 import { pageTitle } from "@/lib/page-title";
 import { problemDetailOf } from "@/lib/problem-detail";
 import { useAuth } from "@/runtime/auth/AuthContext";

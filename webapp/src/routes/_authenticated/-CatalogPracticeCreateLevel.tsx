@@ -9,9 +9,9 @@ import {
 	getInstanceCatalogQueryKey,
 	getInstanceDefinitionOptionsOptions,
 } from "@/api/@tanstack/react-query.gen";
-import { CatalogFormLevel } from "@/components/admin/catalog/CatalogFormLevel";
-import { CatalogPracticeForm } from "@/components/admin/catalog/CatalogPracticeForm";
-import { PracticeDefinitionSkeleton } from "@/components/admin/practices/PracticeSkeletons";
+import { CatalogFormLevel } from "@/areas/practices/admin/catalog/CatalogFormLevel";
+import { CatalogPracticeForm } from "@/areas/practices/admin/catalog/CatalogPracticeForm";
+import { PracticeDefinitionSkeleton } from "@/areas/practices/admin/practices/PracticeSkeletons";
 import { QueryErrorAlert, queryErrorIsRetryable } from "@/components/common/QueryErrorAlert";
 import { useRetryView } from "@/components/common/use-retry-view";
 import type { LevelPath } from "@/components/layout/detail-drawer/DetailPath";

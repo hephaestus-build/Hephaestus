@@ -1,20 +1,20 @@
 [
 	{
-		"id": "accounts>conversation:ConsentPage>HephaestusSays",
+		"id": "accounts>mentor:ConsentPage>HephaestusSays",
 		"owner": "accounts",
-		"reason": "A product module of accounts uses HephaestusSays from conversation.",
+		"reason": "A product module of accounts uses HephaestusSays from mentor.",
 		"removeWhen": "HephaestusSays moves to the shared base."
 	},
 	{
-		"id": "accounts>conversation:SupportSharesSection.stories>fixtures",
+		"id": "accounts>mentor:SupportSharesSection.stories>fixtures",
 		"owner": "accounts",
-		"reason": "A story, test or fixture of accounts uses fixtures from conversation.",
+		"reason": "A story, test or fixture of accounts uses fixtures from mentor.",
 		"removeWhen": "SupportSharesSection.stories no longer renders or reads fixtures."
 	},
 	{
-		"id": "accounts>conversation:SupportSharesSection>support-share-words",
+		"id": "accounts>mentor:SupportSharesSection>support-share-words",
 		"owner": "accounts",
-		"reason": "A product module of accounts uses support-share-words from conversation.",
+		"reason": "A product module of accounts uses support-share-words from mentor.",
 		"removeWhen": "support-share-words moves to the shared base."
 	},
 	{
@@ -72,6 +72,12 @@
 		"removeWhen": "account-labels moves to the shared base."
 	},
 	{
+		"id": "base>ai-models:status-def.test>model-purpose-defs",
+		"owner": "base",
+		"reason": "Since the move: a story or test of the shared base uses model-purpose-defs from ai-models.",
+		"removeWhen": "By 2026-12-27, status-def.test no longer uses model-purpose-defs."
+	},
+	{
 		"id": "base>connections:open-enum-registries.test>WorkspaceIntegrationOverviewCard",
 		"owner": "base",
 		"reason": "A story, test or fixture of the shared base uses WorkspaceIntegrationOverviewCard from connections.",
@@ -84,15 +90,15 @@
 		"removeWhen": "open-enum-registries.test no longer renders or reads sync-format."
 	},
 	{
-		"id": "base>conversation:Header.stories>ConversationPanel",
+		"id": "base>mentor:Header.stories>ConversationPanel",
 		"owner": "base",
-		"reason": "A story, test or fixture of the shared base uses ConversationPanel from conversation.",
+		"reason": "A story, test or fixture of the shared base uses ConversationPanel from mentor.",
 		"removeWhen": "Header.stories no longer renders or reads ConversationPanel."
 	},
 	{
-		"id": "base>conversation:open-enum-registries.test>timeline-rows",
+		"id": "base>mentor:open-enum-registries.test>timeline-rows",
 		"owner": "base",
-		"reason": "A story, test or fixture of the shared base uses timeline-rows from conversation.",
+		"reason": "A story, test or fixture of the shared base uses timeline-rows from mentor.",
 		"removeWhen": "open-enum-registries.test no longer renders or reads timeline-rows."
 	},
 	{
@@ -120,6 +126,30 @@
 		"removeWhen": "open-enum-registries.test no longer renders or reads research-labels."
 	},
 	{
+		"id": "base>practices:StatusBadge.stories>practice-edited-in-defs",
+		"owner": "base",
+		"reason": "Since the move: a story or test of the shared base uses practice-edited-in-defs from practices.",
+		"removeWhen": "By 2026-12-27, StatusBadge.stories no longer uses practice-edited-in-defs."
+	},
+	{
+		"id": "base>practices:StatusBadge.stories>profile-visibility-defs",
+		"owner": "base",
+		"reason": "Since the move: a story or test of the shared base uses profile-visibility-defs from practices.",
+		"removeWhen": "By 2026-12-27, StatusBadge.stories no longer uses profile-visibility-defs."
+	},
+	{
+		"id": "base>practices:StatusBadge.stories>review-batch-status-defs",
+		"owner": "base",
+		"reason": "Since the move: a story or test of the shared base uses review-batch-status-defs from practices.",
+		"removeWhen": "By 2026-12-27, StatusBadge.stories no longer uses review-batch-status-defs."
+	},
+	{
+		"id": "base>practices:group-visuals.test>group-icons",
+		"owner": "base",
+		"reason": "Since the move: a story or test of the shared base uses group-icons from practices.",
+		"removeWhen": "By 2026-12-27, group-visuals.test no longer uses group-icons."
+	},
+	{
 		"id": "base>practices:palette-pages>practice-search",
 		"owner": "base",
 		"reason": "A product module of the shared base uses practice-search from practices.",
@@ -132,28 +162,46 @@
 		"removeWhen": "unknown-wire-values.test no longer renders or reads review-events."
 	},
 	{
-		"id": "base>reviews:RecordTable>review-groups",
+		"id": "base>reviews:LevelHeader.stories>StandingBadge",
 		"owner": "base",
-		"reason": "A product module of the shared base uses review-groups from reviews.",
-		"removeWhen": "review-groups moves to the shared base."
+		"reason": "Since the move: a story or test of the shared base uses StandingBadge from reviews.",
+		"removeWhen": "By 2026-12-27, LevelHeader.stories no longer uses StandingBadge."
 	},
 	{
-		"id": "base>reviews:coverage-mark-defs>coverage-tree",
+		"id": "base>reviews:LevelHeader.stories>StandingSummaryBox",
 		"owner": "base",
-		"reason": "A product module of the shared base uses coverage-tree from reviews.",
-		"removeWhen": "CoverageMark moves to the shared base."
+		"reason": "Since the move: a story or test of the shared base uses StandingSummaryBox from reviews.",
+		"removeWhen": "By 2026-12-27, LevelHeader.stories no longer uses StandingSummaryBox."
 	},
 	{
-		"id": "base>reviews:delivery-family-defs.test>review-outcomes",
+		"id": "base>reviews:PracticeFeedbackCard.stories>CopyOnTheWork",
 		"owner": "base",
-		"reason": "A story, test or fixture of the shared base uses review-outcomes from reviews.",
-		"removeWhen": "delivery-family-defs.test no longer renders or reads review-outcomes."
+		"reason": "Since the move: a story or test of the shared base uses CopyOnTheWork from reviews.",
+		"removeWhen": "By 2026-12-27, PracticeFeedbackCard.stories no longer uses CopyOnTheWork."
 	},
 	{
-		"id": "base>reviews:feedback-send-defs.test>fixtures",
+		"id": "base>reviews:PracticeFeedbackCard.stories>copy-commands",
 		"owner": "base",
-		"reason": "A story, test or fixture of the shared base uses fixtures from reviews.",
-		"removeWhen": "feedback-send-defs.test no longer renders or reads fixtures."
+		"reason": "Since the move: a story or test of the shared base uses copy-commands from reviews.",
+		"removeWhen": "By 2026-12-27, PracticeFeedbackCard.stories no longer uses copy-commands."
+	},
+	{
+		"id": "base>reviews:StatusBadge.stories>delivery-state-defs",
+		"owner": "base",
+		"reason": "Since the move: a story or test of the shared base uses delivery-state-defs from reviews.",
+		"removeWhen": "By 2026-12-27, StatusBadge.stories no longer uses delivery-state-defs."
+	},
+	{
+		"id": "base>reviews:StatusBadge.stories>standing-basis-defs",
+		"owner": "base",
+		"reason": "Since the move: a story or test of the shared base uses standing-basis-defs from reviews.",
+		"removeWhen": "By 2026-12-27, StatusBadge.stories no longer uses standing-basis-defs."
+	},
+	{
+		"id": "base>reviews:StatusBadge.stories>withholding-defs",
+		"owner": "base",
+		"reason": "Since the move: a story or test of the shared base uses withholding-defs from reviews.",
+		"removeWhen": "By 2026-12-27, StatusBadge.stories no longer uses withholding-defs."
 	},
 	{
 		"id": "base>reviews:open-enum-registries.test>FeedbackLevel",
@@ -166,6 +214,12 @@
 		"owner": "base",
 		"reason": "A story, test or fixture of the shared base uses TraceStepFacts from reviews.",
 		"removeWhen": "open-enum-registries.test no longer renders or reads TraceStepFacts."
+	},
+	{
+		"id": "base>reviews:open-enum-registries.test>delivery-state-defs",
+		"owner": "base",
+		"reason": "Since the move: a story or test of the shared base uses delivery-state-defs from reviews.",
+		"removeWhen": "By 2026-12-27, open-enum-registries.test no longer uses delivery-state-defs."
 	},
 	{
 		"id": "base>reviews:open-enum-registries.test>lineage-story",
@@ -240,15 +294,15 @@
 		"removeWhen": "open-enum-registries.test no longer renders or reads AdminWorkspacesTable."
 	},
 	{
-		"id": "conversation>reviews:WeeklyDigestCard>compose-overview",
-		"owner": "conversation",
-		"reason": "A product module of conversation uses compose-overview from reviews.",
+		"id": "mentor>reviews:WeeklyDigestCard>compose-overview",
+		"owner": "mentor",
+		"reason": "A product module of mentor uses compose-overview from reviews.",
 		"removeWhen": "A route passes the part of reviews in, or compose-overview moves to the shared base."
 	},
 	{
-		"id": "conversation>reviews:WeeklyDigestCard>practice-profile-search",
-		"owner": "conversation",
-		"reason": "A product module of conversation uses practice-profile-search from reviews.",
+		"id": "mentor>reviews:WeeklyDigestCard>practice-profile-search",
+		"owner": "mentor",
+		"reason": "A product module of mentor uses practice-profile-search from reviews.",
 		"removeWhen": "practiceLevel moves to the shared base."
 	},
 	{
@@ -480,42 +534,6 @@
 		"removeWhen": "STALE moves to the shared base."
 	},
 	{
-		"id": "teams>conversation:TeamAnswerUse>AnswerUseDisclosure",
-		"owner": "teams",
-		"reason": "A product module of teams uses AnswerUseDisclosure from conversation.",
-		"removeWhen": "A route passes the part of conversation in, or AnswerUseDisclosure moves to the shared base."
-	},
-	{
-		"id": "teams>conversation:TeamMemberMessage.stories>MessageStatus",
-		"owner": "teams",
-		"reason": "A story, test or fixture of teams uses MessageStatus from conversation.",
-		"removeWhen": "TeamMemberMessage.stories no longer renders or reads MessageStatus."
-	},
-	{
-		"id": "teams>conversation:TeamMemberMessage>ConversationMessage",
-		"owner": "teams",
-		"reason": "A product module of teams uses ConversationMessage from conversation.",
-		"removeWhen": "A route passes the part of conversation in, or ConversationMessage moves to the shared base."
-	},
-	{
-		"id": "teams>conversation:TeamMentorMessage>ConversationMessage",
-		"owner": "teams",
-		"reason": "A product module of teams uses ConversationMessage from conversation.",
-		"removeWhen": "A route passes the part of conversation in, or ConversationMessage moves to the shared base."
-	},
-	{
-		"id": "teams>practices:OfferReviewSetupDialog>reviewed-by",
-		"owner": "teams",
-		"reason": "A product module of teams uses reviewed-by from practices.",
-		"removeWhen": "REVIEWED_BY_LABELS moves to the shared base."
-	},
-	{
-		"id": "teams>practices:TeamReviewSetup>reviewed-by",
-		"owner": "teams",
-		"reason": "A product module of teams uses reviewed-by from practices.",
-		"removeWhen": "REVIEWED_BY_LABELS moves to the shared base."
-	},
-	{
 		"id": "work>accounts:CheckInsSection>TimeZoneCombobox",
 		"owner": "work",
 		"reason": "A product module of work uses TimeZoneCombobox from accounts.",
@@ -558,10 +576,46 @@
 		"removeWhen": "account-labels moves to the shared base."
 	},
 	{
-		"id": "workspaces>conversation:WorkspaceOnboardingPage>HephaestusSays",
+		"id": "workspaces>mentor:TeamAnswerUse>AnswerUseDisclosure",
 		"owner": "workspaces",
-		"reason": "A product module of workspaces uses HephaestusSays from conversation.",
+		"reason": "A product module of workspaces uses AnswerUseDisclosure from mentor.",
+		"removeWhen": "A route passes the part of mentor in, or AnswerUseDisclosure moves to the shared base."
+	},
+	{
+		"id": "workspaces>mentor:TeamMemberMessage.stories>MessageStatus",
+		"owner": "workspaces",
+		"reason": "A story, test or fixture of workspaces uses MessageStatus from mentor.",
+		"removeWhen": "TeamMemberMessage.stories no longer renders or reads MessageStatus."
+	},
+	{
+		"id": "workspaces>mentor:TeamMemberMessage>ConversationMessage",
+		"owner": "workspaces",
+		"reason": "A product module of workspaces uses ConversationMessage from mentor.",
+		"removeWhen": "A route passes the part of mentor in, or ConversationMessage moves to the shared base."
+	},
+	{
+		"id": "workspaces>mentor:TeamMentorMessage>ConversationMessage",
+		"owner": "workspaces",
+		"reason": "A product module of workspaces uses ConversationMessage from mentor.",
+		"removeWhen": "A route passes the part of mentor in, or ConversationMessage moves to the shared base."
+	},
+	{
+		"id": "workspaces>mentor:WorkspaceOnboardingPage>HephaestusSays",
+		"owner": "workspaces",
+		"reason": "A product module of workspaces uses HephaestusSays from mentor.",
 		"removeWhen": "HephaestusSays moves to the shared base."
+	},
+	{
+		"id": "workspaces>practices:OfferReviewSetupDialog>reviewed-by",
+		"owner": "workspaces",
+		"reason": "A product module of workspaces uses reviewed-by from practices.",
+		"removeWhen": "REVIEWED_BY_LABELS moves to the shared base."
+	},
+	{
+		"id": "workspaces>practices:TeamReviewSetup>reviewed-by",
+		"owner": "workspaces",
+		"reason": "A product module of workspaces uses reviewed-by from practices.",
+		"removeWhen": "REVIEWED_BY_LABELS moves to the shared base."
 	},
 	{
 		"id": "workspaces>practices:use-workspace-setup>review-readiness",

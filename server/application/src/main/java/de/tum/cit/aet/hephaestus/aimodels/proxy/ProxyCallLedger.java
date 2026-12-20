@@ -10,6 +10,8 @@ import de.tum.cit.aet.hephaestus.agentruns.run.StaleRunException;
 import de.tum.cit.aet.hephaestus.agentruns.run.call.AttemptCallBilling.Bill;
 import de.tum.cit.aet.hephaestus.agentruns.run.call.CallAttempt;
 import de.tum.cit.aet.hephaestus.agentruns.run.call.CallSource;
+import de.tum.cit.aet.hephaestus.agentruns.run.personal.PersonalAttemptCredential;
+import de.tum.cit.aet.hephaestus.agentruns.run.personal.PersonalGrant;
 import de.tum.cit.aet.hephaestus.agentruns.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.agentruns.usage.ModelCallFailure;
 import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
@@ -66,6 +68,19 @@ class ProxyCallLedger {
         }
     }
 
+    /** The dispatch grant refused a person's own call, for {@code reason}; a lost lease is {@link ClaimLost}. */
+    static final class PersonalRefused extends RuntimeException {
+        @Serial
+        private static final long serialVersionUID = 1L;
+
+        final PersonalGrant.Reason reason;
+
+        PersonalRefused(PersonalGrant.Reason reason) {
+            super("The personal dispatch grant refused the model call: " + reason);
+            this.reason = reason;
+        }
+    }
+
     /** A budget refusal, with a separate reason for a report that reached its daily draft limit. */
     static final class BudgetHeld extends RuntimeException {
         @Serial
@@ -91,6 +106,7 @@ class ProxyCallLedger {
     private final ProxyBudgetGate budgetGate;
     private final ObjectMapper mapper;
     private final MeterRegistry meterRegistry;
+    private final PersonalCallChecks personal;
     private final TransactionTemplate ownTransaction;
 
     ProxyCallLedger(
@@ -102,6 +118,7 @@ class ProxyCallLedger {
             ProxyBudgetGate budgetGate,
             ObjectMapper mapper,
             MeterRegistry meterRegistry,
+            PersonalCallChecks personal,
             PlatformTransactionManager transactionManager) {
         this.admission = admission;
         this.drafts = drafts;
@@ -111,6 +128,7 @@ class ProxyCallLedger {
         this.budgetGate = budgetGate;
         this.mapper = mapper;
         this.meterRegistry = meterRegistry;
+        this.personal = personal;
         this.ownTransaction = new TransactionTemplate(transactionManager);
         this.ownTransaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     }
@@ -139,6 +157,8 @@ class ProxyCallLedger {
         var billed = routing.attempt();
         if (billed.sourceType() == UsageSourceType.PRODUCT_FEEDBACK_DRAFT) return draftCall(routing, bound);
         if (billed.sourceType() == UsageSourceType.PROBE) return probeCall(routing, bound, upstreamModel);
+        var credential = billed.personal();
+        if (credential != null) return personalCall(credential, bound);
         var attempt = Objects.requireNonNull(routing.ownedAttempt(), "a billed call has an owner");
         if (attempt.source() == CallSource.MENTOR) return mentorCall(routing, attempt, bound, upstreamModel);
         UUID runId = Objects.requireNonNull(attempt.runId(), "a billed call has a run");
@@ -199,6 +219,24 @@ class ProxyCallLedger {
         } catch (StaleRunException lost) {
             throw new ClaimLost(lost);
         }
+    }
+
+    /**
+     * A person's own call: its dispatch grant holds the person's fence, the lease and both personal caps, and opens the
+     * row in a transaction of its own, so the row commits before the call leaves. The row carries its own recovery
+     * deadline, as a mentor call's does.
+     *
+     * @throws ClaimLost when the lease no longer holds the attempt
+     * @throws PersonalRefused for any other refusal of the grant
+     */
+    private UUID personalCall(PersonalAttemptCredential credential, Bound bound) {
+        return switch (personal.grant(credential, bound)) {
+            case PersonalGrant.Granted(UUID callId) -> callId;
+            case PersonalGrant.Refused(PersonalGrant.Reason reason)
+            when reason == PersonalGrant.Reason.STALE_ATTEMPT ->
+                throw new ClaimLost(new IllegalStateException("The personal attempt's lease ended"));
+            case PersonalGrant.Refused(PersonalGrant.Reason reason) -> throw new PersonalRefused(reason);
+        };
     }
 
     /** After the call's row committed, so a failure here cannot refuse the call: readers only see the change late. */

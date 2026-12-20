@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.work.scm.spi;
 
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.Team;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import java.util.Collection;
@@ -20,9 +19,6 @@ public interface ActivityScmFacts {
 
     /** A reference for an activity row's actor, without a read. */
     User userReference(long userId);
-
-    /** A reference for an activity row's repository, without a read. */
-    Repository repositoryReference(long repositoryId);
 
     /** A member of the workspace by login, including one hidden from workspace activity. */
     Optional<User> member(long workspaceId, String login, long providerId);

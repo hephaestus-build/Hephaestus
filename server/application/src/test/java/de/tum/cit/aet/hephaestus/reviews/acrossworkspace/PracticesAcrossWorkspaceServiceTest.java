@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.reviews.acrossworkspace.WorkspaceSplits.Verdict
 import de.tum.cit.aet.hephaestus.reviews.acrossworkspace.dto.WorkspaceGroupSplitDTO;
 import de.tum.cit.aet.hephaestus.reviews.acrossworkspace.dto.WorkspacePracticeSplitDTO;
 import de.tum.cit.aet.hephaestus.reviews.acrossworkspace.dto.WorkspaceSplitPartDTO;
+import de.tum.cit.aet.hephaestus.reviews.model.EvidenceVersion;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
 import de.tum.cit.aet.hephaestus.reviews.profile.ProfileFeedbackFacts;
@@ -368,7 +369,7 @@ class PracticesAcrossWorkspaceServiceTest {
                 .outcome(recorded.outcome())
                 .severity(recorded.severity())
                 .recordedAt(recorded.recordedAt())
-                .evidenceVersion(earlierReview ? Result.MIGRATED_EVIDENCE_VERSION : Result.CAPTURED_EVIDENCE_VERSION)
+                .evidenceVersion(earlierReview ? EvidenceVersion.MIGRATED : EvidenceVersion.CAPTURED)
                 .build();
         data.add(new ResultView(
                 row.facts(),

@@ -6,6 +6,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import java.net.URI;
+import java.util.UUID;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
@@ -28,10 +29,17 @@ public record HostSubmissionDraftDTO(
         @Valid @Nullable HostSubmissionNoteDTO note,
 
         @Schema(description = HostSubmissionDraftDTO.LIVE_LINK_DESCRIPTION) @Nullable
-        URI liveLink) {
+        URI liveLink,
+
+        @Schema(description = HostSubmissionDraftDTO.SOURCE_KEY_DESCRIPTION) @Nullable
+        UUID sourceKey) {
 
     static final String LIVE_LINK_DESCRIPTION =
             "Optional. Where the team opens the work today: HTTPS on figma.com or www.figma.com for the Figma plugin.";
+
+    static final String SOURCE_KEY_DESCRIPTION = "Optional. A random key that the editor makes for this submission"
+            + " and keeps on the captured node, so that the node finds this item's reviews again. It names no person,"
+            + " team or content.";
 
     public record HostSubmissionNoteDTO(
             @NotNull @NonNull @Size(max = 2 * TeamSubmissions.MAX_NOTE_LENGTH)

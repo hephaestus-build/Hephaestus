@@ -1,4 +1,4 @@
-import type { LegalPageId, ResolvedLegalContent } from "@/lib/legal";
+import type { LegalPageId, ResolvedLegalContent } from "@/areas/site/lib/legal";
 
 interface Candidate {
 	url: string;

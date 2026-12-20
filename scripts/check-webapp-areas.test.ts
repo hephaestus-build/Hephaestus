@@ -5,6 +5,8 @@ import path from "node:path";
 import { test } from "node:test";
 
 import { measure, readTable } from "./check-webapp-areas.ts";
+import { baselineIds } from "./lib/debt-ratchet.ts";
+import { areaPath, inAreaDebt, inAreaPaths } from "./lib/webapp-area-paths.ts";
 
 const AREAS = {
 	base: { components: ["ui"] },
@@ -224,4 +226,35 @@ void test("the table covers every component folder once and names nothing that i
 		() => readTable({ a: { lib: ["x"] }, b: { lib: ["x"] } }, "areas.json"),
 		/lib\/x has two areas/u,
 	);
+});
+
+void test("the move gives each file one new place and leaves the shared base", () => {
+	assert.equal(areaPath("components/teams/Team.tsx"), "areas/workspaces/teams/Team.tsx");
+	assert.equal(areaPath("components/site/landing/Hero.tsx"), "areas/site/landing/Hero.tsx");
+	assert.equal(
+		areaPath("lib/conversation-copy.test.ts"),
+		"areas/mentor/lib/conversation-copy.test.ts",
+	);
+	assert.equal(
+		areaPath("components/practice-vocabulary/coverage-mark-defs.ts"),
+		"areas/reviews/review-coverage/coverage-mark-defs.ts",
+	);
+	assert.equal(areaPath("components/ui/button.tsx"), "components/ui/button.tsx");
+	assert.equal(
+		inAreaPaths('"@/components/teams/Team" "components/teams/Team" "@/components/ui/button"'),
+		'"@/areas/workspaces/teams/Team" "components/teams/Team" "@/components/ui/button"',
+	);
+});
+
+const teamDebt = (id: string) =>
+	JSON.stringify([{ id, owner: "teams", reason: "r", removeWhen: "w" }]);
+
+void test("the move renames areas and adds its own debt once", () => {
+	const after = inAreaDebt(teamDebt("teams>conversation:Team>conversation"));
+	const ids = baselineIds(after, "debt.json");
+	assert.equal(ids.length, 14);
+	assert.ok(ids.includes("workspaces>mentor:Team>conversation"));
+	assert.equal(inAreaDebt(after), after);
+	const paid = teamDebt("workspaces>mentor:Team>conversation");
+	assert.equal(inAreaDebt(paid), paid);
 });

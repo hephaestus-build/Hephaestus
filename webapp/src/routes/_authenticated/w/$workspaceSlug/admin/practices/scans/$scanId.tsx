@@ -1,8 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
 
-import { ScanReportPage } from "@/components/admin/practice-scans/ScanReportPage";
-import { scanReportSearchSchema } from "@/components/admin/practice-scans/scans-search";
-import { useScanReport } from "@/hooks/use-scan-report";
+import { ScanReportPage } from "@/areas/reviews/admin/practice-scans/ScanReportPage";
+import { scanReportSearchSchema } from "@/areas/reviews/admin/practice-scans/scans-search";
+import { useScanReport } from "@/areas/reviews/hooks/use-scan-report";
 import { useSearchPatch } from "@/lib/search-params";
 
 export const Route = createFileRoute(

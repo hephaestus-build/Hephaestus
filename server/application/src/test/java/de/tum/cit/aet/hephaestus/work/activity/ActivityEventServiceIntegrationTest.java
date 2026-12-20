@@ -416,8 +416,8 @@ class ActivityEventServiceIntegrationTest extends BaseIntegrationTest {
                     testWorkspace.getId(),
                     ActivityEventType.PULL_REQUEST_OPENED,
                     occurredAt,
-                    testUser,
-                    testRepository,
+                    testUser.getId(),
+                    testRepository.getId(),
                     ActivityTargetType.PULL_REQUEST,
                     100L);
 
@@ -429,10 +429,9 @@ class ActivityEventServiceIntegrationTest extends BaseIntegrationTest {
             ActivityEvent event = events.get(0);
             assertThat(event.getEventType()).isEqualTo(ActivityEventType.PULL_REQUEST_OPENED);
             assertThat(event.getOccurredAt()).isEqualTo(occurredAt);
-            assertThat(event.getActor()).isNotNull();
-            assertThat(event.getActor().getId()).isEqualTo(testUser.getId());
-            assertThat(event.getRepository().getId()).isEqualTo(testRepository.getId());
-            assertThat(event.getWorkspace().getId()).isEqualTo(testWorkspace.getId());
+            assertThat(event.getActorId()).isEqualTo(testUser.getId());
+            assertThat(event.getRepositoryId()).isEqualTo(testRepository.getId());
+            assertThat(event.getWorkspaceId()).isEqualTo(testWorkspace.getId());
             assertThat(event.getTargetType()).isEqualTo(ActivityTargetType.PULL_REQUEST.getValue());
             assertThat(event.getTargetId()).isEqualTo(100L);
         }
@@ -452,8 +451,8 @@ class ActivityEventServiceIntegrationTest extends BaseIntegrationTest {
 
             List<ActivityEvent> events = activityEventRepository.findAll();
             assertThat(events).hasSize(1);
-            assertThat(events.get(0).getActor()).isNull();
-            assertThat(events.get(0).getRepository()).isNull();
+            assertThat(events.get(0).getActorId()).isNull();
+            assertThat(events.get(0).getRepositoryId()).isNull();
         }
     }
 
@@ -469,8 +468,8 @@ class ActivityEventServiceIntegrationTest extends BaseIntegrationTest {
                     testWorkspace.getId(),
                     ActivityEventType.PULL_REQUEST_OPENED,
                     occurredAt,
-                    testUser,
-                    testRepository,
+                    testUser.getId(),
+                    testRepository.getId(),
                     ActivityTargetType.PULL_REQUEST,
                     100L);
 
@@ -479,8 +478,8 @@ class ActivityEventServiceIntegrationTest extends BaseIntegrationTest {
                     testWorkspace.getId(),
                     ActivityEventType.PULL_REQUEST_OPENED,
                     occurredAt,
-                    testUser,
-                    testRepository,
+                    testUser.getId(),
+                    testRepository.getId(),
                     ActivityTargetType.PULL_REQUEST,
                     100L);
 
@@ -498,8 +497,8 @@ class ActivityEventServiceIntegrationTest extends BaseIntegrationTest {
                     testWorkspace.getId(),
                     ActivityEventType.REVIEW_APPROVED,
                     time1,
-                    testUser,
-                    testRepository,
+                    testUser.getId(),
+                    testRepository.getId(),
                     ActivityTargetType.REVIEW,
                     100L);
 
@@ -507,8 +506,8 @@ class ActivityEventServiceIntegrationTest extends BaseIntegrationTest {
                     testWorkspace.getId(),
                     ActivityEventType.REVIEW_APPROVED,
                     time2,
-                    testUser,
-                    testRepository,
+                    testUser.getId(),
+                    testRepository.getId(),
                     ActivityTargetType.REVIEW,
                     100L);
 
@@ -571,8 +570,8 @@ class ActivityEventServiceIntegrationTest extends BaseIntegrationTest {
                         testWorkspace.getId(),
                         ActivityEventType.ISSUE_REOPENED,
                         Instant.now(),
-                        testUser,
-                        testRepository,
+                        testUser.getId(),
+                        testRepository.getId(),
                         ActivityTargetType.ISSUE,
                         302L,
                         ScmEventIdentity.transition(302L, "reopened", reopenedAt));
@@ -719,8 +718,8 @@ class ActivityEventServiceIntegrationTest extends BaseIntegrationTest {
                     999999L, // Non-existent workspace ID
                     ActivityEventType.PULL_REQUEST_OPENED,
                     Instant.now(),
-                    testUser,
-                    testRepository,
+                    testUser.getId(),
+                    testRepository.getId(),
                     ActivityTargetType.PULL_REQUEST,
                     100L);
 
@@ -740,8 +739,8 @@ class ActivityEventServiceIntegrationTest extends BaseIntegrationTest {
                     testWorkspace.getId(),
                     ActivityEventType.PULL_REQUEST_OPENED,
                     occurredAt,
-                    testUser,
-                    testRepository,
+                    testUser.getId(),
+                    testRepository.getId(),
                     ActivityTargetType.PULL_REQUEST,
                     42L);
 

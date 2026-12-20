@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.connections.consumer;
 
 import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -10,6 +9,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.connections.egress.ProviderGraphQlThrottle;
 import de.tum.cit.aet.hephaestus.connections.egress.SilentModeGraphQlClientFactory;
@@ -21,18 +21,30 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ResilienceConfig;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabExceptionClassifier;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlResponseHandler;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabRateLimitTracker;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncException;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.credentials.GitLabCredentialHealthFilter;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.user.GitLabUserService;
+import de.tum.cit.aet.hephaestus.workspaces.scm.gitlab.common.GitLabProperties;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Clock;
 import java.time.Duration;
+import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
+import org.springframework.graphql.ResponseError;
+import org.springframework.graphql.client.ClientGraphQlResponse;
+import org.springframework.graphql.client.GraphQlClient;
 import org.springframework.graphql.client.HttpGraphQlClient;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -48,7 +60,7 @@ class ProviderWaitRetryTest extends BaseUnitTest {
 
     private final ProviderEventStore store = mock(ProviderEventStore.class);
     private final IntegrationPoisonHandler handler = new IntegrationPoisonHandler(
-            ProviderEventConsumerPropertiesFixture.defaults(), new SimpleMeterRegistry(), store);
+            ProviderEventConsumerPropertiesFixture.defaults(), new SimpleMeterRegistry(), store, Clock.systemUTC());
 
     @Test
     void shouldKeepTheEventWhenTheProviderLimitOutlastsTheBudget() {
@@ -72,13 +84,49 @@ class ProviderWaitRetryTest extends BaseUnitTest {
         assertRetriedWithoutCounting();
     }
 
+    @ParameterizedTest
+    @CsvSource({"INTERNAL_ERROR, failed, false", "OTHER, timed out, true"})
+    void shouldWaitForGitLabToAnswerTheUserRead(String code, String message, boolean partial) {
+        handler.handleFailure(atTheBudget(), userReadFailure(code, message, partial));
+        assertRetriedWithoutCounting();
+    }
+
+    private static Throwable userReadFailure(String code, String message, boolean partial) {
+        var error = mock(ResponseError.class);
+        when(error.getExtensions()).thenReturn(Map.of("code", code));
+        when(error.getMessage()).thenReturn(message);
+        var response = mock(ClientGraphQlResponse.class);
+        when(response.getErrors()).thenReturn(List.of(error));
+        when(response.isValid()).thenReturn(partial);
+        var clients = mock(GitLabGraphQlClientProvider.class);
+        var client = mock(HttpGraphQlClient.class);
+        var request = mock(GraphQlClient.RequestSpec.class);
+        when(clients.forScope(3L)).thenReturn(client);
+        when(client.documentName(anyString())).thenReturn(request);
+        when(request.variable(anyString(), any())).thenReturn(request);
+        when(request.execute()).thenReturn(Mono.just(response));
+        var settings = mock(GitLabProperties.class);
+        when(settings.graphqlTimeout()).thenReturn(Duration.ofSeconds(2));
+        var beans = new StaticListableBeanFactory();
+        beans.addBean("clients", clients);
+        beans.addBean(
+                "handler", new GitLabGraphQlResponseHandler(new GitLabExceptionClassifier(new SimpleMeterRegistry())));
+        var users = new GitLabUserService(
+                mock(),
+                mock(),
+                settings,
+                beans.getBeanProvider(GitLabGraphQlClientProvider.class),
+                beans.getBeanProvider(GitLabGraphQlResponseHandler.class));
+        return failureOf(() -> users.fetchCanonicalUsers(3L, List.of(42L)));
+    }
+
     /** GitLab's error can also be permanent, so it keeps its budget. */
     @Test
     void shouldEndTheEventWhenGitLabStillRefusesTheReadAfterItsTries() {
-        handler.handleFailure(atTheBudget(), new GitLabSyncException("GitLab did not report the requested users"));
+        handler.handleFailure(atTheBudget(), userReadFailure("FORBIDDEN", "denied", true));
 
         verify(store).dead(1L, 1, GitLabSyncException.class.getName());
-        verify(store, never()).retry(anyLong(), anyInt(), any(Duration.class), anyBoolean());
+        verify(store, never()).retry(anyLong(), anyInt(), any(Duration.class), any(ProviderEventStore.RetryKind.class));
     }
 
     @Test
@@ -109,7 +157,8 @@ class ProviderWaitRetryTest extends BaseUnitTest {
         handler.handleFailure(claimed(1, 0), new PayloadParsingException("invalid JSON", openScmCircuit()));
 
         verify(store).dead(eq(1L), eq(1), anyString());
-        verify(store, never()).retry(anyLong(), anyInt(), any(Duration.class), eq(false));
+        verify(store, never())
+                .retry(anyLong(), anyInt(), any(Duration.class), eq(ProviderEventStore.RetryKind.TRANSIENT));
     }
 
     @Test
@@ -121,7 +170,7 @@ class ProviderWaitRetryTest extends BaseUnitTest {
     }
 
     private void assertRetriedWithoutCounting() {
-        verify(store).retry(eq(1L), eq(1), any(Duration.class), eq(false));
+        verify(store).retry(eq(1L), eq(1), any(Duration.class), eq(ProviderEventStore.RetryKind.TRANSIENT));
         verify(store, never()).dead(anyLong(), anyInt(), anyString());
     }
 
@@ -169,6 +218,6 @@ class ProviderWaitRetryTest extends BaseUnitTest {
 
     private static ProviderEventStore.Claimed claimed(int attempt, int failures) {
         return new ProviderEventStore.Claimed(
-                1L, 42L, ProviderEvents.event("gitlab.?connection.7.note", "{}"), attempt, failures, 1);
+                1L, 42L, ProviderEvents.event("gitlab.?connection.7.note", "{}"), attempt, failures, 1, null);
     }
 }

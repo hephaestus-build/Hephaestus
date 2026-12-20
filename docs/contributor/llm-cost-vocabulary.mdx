@@ -71,7 +71,7 @@ The field names are history.** Do not rename copy to match a field.
 `PRICED` / `NO_CHARGE` / `UNPRICED` and `WITHIN` / `EXHAUSTED` / `UNVERIFIABLE` are internal states.
 None of those words appears on screen.
 
-For price, `webapp/src/lib/llm-pricing.ts#priceLabel` owns the word choice, and it varies by audience:
+For price, `webapp/src/areas/ai-models/lib/llm-pricing.ts#priceLabel` owns the word choice, and it varies by audience:
 
 - `PRICED` → the number itself, never the word ("$0.075 input · $0.30 output / 1M tokens")
 - `NO_CHARGE` → "No metered API cost"
@@ -309,7 +309,7 @@ It refuses images, audio, files and provider-stored input because request bytes 
 
 | Concern | Owner |
 | --- | --- |
-| Price wording (rules 1, 4) | `webapp/src/lib/llm-pricing.ts` |
+| Price wording (rules 1, 4) | `webapp/src/areas/ai-models/lib/llm-pricing.ts` |
 | USD rendering (rules 1, 5) | `webapp/src/lib/money.ts` |
 | Which purse, and whether it pauses (rules 2, 4) | `LlmBudgetVerdict`, `UsageFundingSource`, `LlmBudgetService` |
 | Measurement acceptance and repair eligibility (rule 9) | `MeasurementVerification`, `LlmUsageRecorder`, `LlmUsageRepricer`, `LlmUsageEventRepository` |

@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.mentor.feedback;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.reviews.model.EvidenceVersion;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.review.TeamAudience;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace.WorkspaceStatus;
@@ -124,8 +125,7 @@ public interface FeedbackBasisRepository extends JpaRepository<FeedbackBasis, UU
         WHERE r.workspace_id = :workspaceId AND r.person_account_id = ANY(:developerIds)
            AND r.practice_id = ANY(:practiceIds) AND r.recorded_at > :from AND r.recorded_at < :to
            AND r.ended_at IS NULL AND r.lineage_setup_id IS NULL AND v.origin NOT IN ('REQUEST','BACKFILL') AND v.""" + TeamAudience.REVIEW + """
-           AND r.evidence_version <>""" + " " + Result.MIGRATED_EVIDENCE_VERSION
-                    + " ORDER BY r.recorded_at, r.id",
+           AND r.evidence_version <>""" + " " + EvidenceVersion.MIGRATED + " ORDER BY r.recorded_at, r.id",
             nativeQuery = true)
     List<Result> findLaterOpportunities(
             @Param("workspaceId") long workspaceId,

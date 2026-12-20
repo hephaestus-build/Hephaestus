@@ -2,13 +2,13 @@ import { render, screen } from "@testing-library/react";
 import { expect, it } from "vitest";
 
 import {
-	UNKNOWN_ACTIVITY_KIND_DEF,
-	ACTIVITY_KIND_DEFS,
-} from "@/components/activity/activity-kind-defs";
-import {
 	UNKNOWN_MODEL_PURPOSE_DEF,
 	MODEL_PURPOSE_DEFS,
-} from "@/components/practice-vocabulary/model-purpose-defs";
+} from "@/areas/ai-models/vocabulary/model-purpose-defs";
+import {
+	UNKNOWN_ACTIVITY_KIND_DEF,
+	ACTIVITY_KIND_DEFS,
+} from "@/areas/work/activity/activity-kind-defs";
 import { OUTCOME_DEFS } from "@/components/practice-vocabulary/outcome-defs";
 import { definitionFor, UNKNOWN_STATUS_DEF } from "./status-def";
 import { StatusBadge } from "./StatusBadge";

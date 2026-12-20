@@ -21,7 +21,7 @@ function illustration(file: string) {
 		file === "scripts/move-vertical.test.ts" ||
 		file === "scripts/check-configuration-reference.test.ts" ||
 		file === "webapp/src/stories/practice-detail-story-mock-data.ts" ||
-		file === "webapp/src/components/admin/practice-reviews/fixtures.ts" ||
+		file === "webapp/src/areas/reviews/admin/practice-reviews/fixtures.ts" ||
 		(file.startsWith("webapp/") && file.endsWith(".stories.tsx"))
 	);
 }
@@ -68,7 +68,7 @@ function pathConsumer(file: string) {
 		(file.startsWith("scripts/") && file.endsWith(".test.ts")) ||
 		file === "server/application/src/test/resources/native-id-provider-binding-baseline.txt" ||
 		file === "server/application/src/test/resources/agent/pi-provider-usage.spec.ts" ||
-		file === "webapp/src/components/practice-guidance/practice-svg.test.ts"
+		file === "webapp/src/areas/practices/practice-guidance/practice-svg.test.ts"
 	);
 }
 

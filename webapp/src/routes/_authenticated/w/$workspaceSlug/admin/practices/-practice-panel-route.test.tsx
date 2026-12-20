@@ -2,7 +2,7 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { currentDefinition } from "@/components/admin/practices/practice-definition-fields";
+import { currentDefinition } from "@/areas/practices/admin/practices/practice-definition-fields";
 
 import {
 	getPracticeDefinitionOptionsQueryKey,
@@ -10,7 +10,7 @@ import {
 } from "@/api/@tanstack/react-query.gen";
 import { getPractice } from "@/api/sdk.gen";
 import type { PracticeReleaseProposal, UpdatePracticeRequest } from "@/api/types.gen";
-import { definitionOf } from "@/components/admin/practice-editor/fixtures";
+import { definitionOf } from "@/areas/practices/admin/practice-editor/fixtures";
 import { detailSearch } from "@/components/layout/detail-drawer/detail-stack";
 import type { Wire } from "@/lib/dates";
 import { problemType } from "@/lib/problem-detail";

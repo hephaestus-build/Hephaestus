@@ -378,9 +378,9 @@ public interface ReviewJobRepository extends JpaRepository<ReviewJob, UUID> {
         SELECT j.id,j.workspace_id AS "workspaceId",j.review_id AS "reviewId"
         FROM review_job j
         WHERE j.status NOT IN ('QUEUED','RUNNING') AND j.processing_status IN ('NONE','PENDING')
-        ORDER BY j.completed_at,j.id LIMIT :limit
+        ORDER BY j.completed_at,j.id LIMIT :limit OFFSET :skipped
         """, nativeQuery = true)
-    List<CompletionCandidate> findTerminalForProcessing(@Param("limit") int limit);
+    List<CompletionCandidate> findTerminalForProcessing(@Param("limit") int limit, @Param("skipped") int skipped);
 
     interface CompletionCandidate {
         UUID getId();

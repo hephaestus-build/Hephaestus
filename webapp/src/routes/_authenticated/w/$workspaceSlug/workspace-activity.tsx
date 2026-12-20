@@ -13,12 +13,12 @@ import type {
 	ActivityTeam,
 	UpdatePublicActivityObjectionData,
 } from "@/api/types.gen";
-import { ACTIVITY_CATEGORY_DEFS } from "@/components/activity/activity-kind-defs";
+import { ACTIVITY_CATEGORY_DEFS } from "@/areas/work/activity/activity-kind-defs";
 import {
 	type ActivityPeriod,
 	periodFromSearch,
 	periodSearch,
-} from "@/components/activity/activity-period";
+} from "@/areas/work/activity/activity-period";
 import {
 	PERIOD_SEARCH_KEYS,
 	parseActivityStack,
@@ -28,24 +28,24 @@ import {
 	WORKSPACE_ACTIVITY_SEARCH_DEFAULTS,
 	type WorkspaceActivitySearch,
 	workspaceActivitySearchSchema,
-} from "@/components/activity/activity-search";
-import { ActivityDetailDrawer } from "@/components/activity/ActivityDetailDrawer";
-import type { PeopleOrder } from "@/components/activity/ActivityPeopleTable";
-import { HidePersonAction } from "@/components/activity/HidePersonAction";
-import { teamPaths } from "@/components/activity/team-paths";
-import { workLogTitle } from "@/components/activity/work-log-markdown";
-import { WorkspaceActivityPage } from "@/components/activity/WorkspaceActivityPage";
-import { stackInSearch } from "@/components/layout/detail-drawer/detail-stack";
-import { useDetailStack } from "@/components/layout/detail-drawer/use-detail-stack";
-import { Button } from "@/components/ui/button";
-import { useActiveWorkspaceSlug } from "@/hooks/use-active-workspace";
+} from "@/areas/work/activity/activity-search";
+import { ActivityDetailDrawer } from "@/areas/work/activity/ActivityDetailDrawer";
+import type { PeopleOrder } from "@/areas/work/activity/ActivityPeopleTable";
+import { HidePersonAction } from "@/areas/work/activity/HidePersonAction";
+import { teamPaths } from "@/areas/work/activity/team-paths";
+import { workLogTitle } from "@/areas/work/activity/work-log-markdown";
+import { WorkspaceActivityPage } from "@/areas/work/activity/WorkspaceActivityPage";
 import {
 	useActivityFacets,
 	useActivityPeople,
 	useActivityPerson,
 	useActivityWork,
 	useWorkspaceSyncing,
-} from "@/hooks/use-activity";
+} from "@/areas/work/hooks/use-activity";
+import { stackInSearch } from "@/components/layout/detail-drawer/detail-stack";
+import { useDetailStack } from "@/components/layout/detail-drawer/use-detail-stack";
+import { Button } from "@/components/ui/button";
+import { useActiveWorkspaceSlug } from "@/hooks/use-active-workspace";
 import { filedUnder, pathNumber, usePendingMutationIds } from "@/hooks/use-pending-mutation-ids";
 import { pageHead } from "@/lib/page-title";
 import { problemDetailOf } from "@/lib/problem-detail";

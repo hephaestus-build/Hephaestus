@@ -11,17 +11,17 @@ import {
 	listCheckInsQueryKey,
 	savePersonalGoalMutation,
 } from "@/api/@tanstack/react-query.gen";
-import { ConfirmAccessDialog } from "@/components/auth/ConfirmAccessDialog";
-import { HOME_BACK_PARENT, PageBack } from "@/components/layout/PageBack";
-import { PageHeader } from "@/components/layout/PageHeader";
-import { PageLayout } from "@/components/layout/PageLayout";
-import { CheckInsSection } from "@/components/our-work/CheckInsSection";
+import { ConfirmAccessDialog } from "@/areas/accounts/auth/ConfirmAccessDialog";
+import { useCheckIns } from "@/areas/work/hooks/use-check-ins";
+import { CheckInsSection } from "@/areas/work/our-work/CheckInsSection";
 import {
 	GoalEditor,
 	type GoalEditorState,
 	type GoalWriteFailure,
-} from "@/components/our-work/GoalEditor";
-import { useCheckIns } from "@/hooks/use-check-ins";
+} from "@/areas/work/our-work/GoalEditor";
+import { HOME_BACK_PARENT, PageBack } from "@/components/layout/PageBack";
+import { PageHeader } from "@/components/layout/PageHeader";
+import { PageLayout } from "@/components/layout/PageLayout";
 import { useConfirmAccess } from "@/hooks/use-confirm-access";
 import { pageHead } from "@/lib/page-title";
 import { problemStatusOf, type StepUpChallenge, stepUpChallengeOf } from "@/lib/problem-detail";

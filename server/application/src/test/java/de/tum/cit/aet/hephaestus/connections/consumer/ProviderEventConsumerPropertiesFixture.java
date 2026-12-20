@@ -12,14 +12,16 @@ final class ProviderEventConsumerPropertiesFixture {
     static ProviderEventConsumerProperties defaults() {
         return build(
                 SHIPPED_HANDLER_TIMEOUT,
-                new ProviderEventConsumerProperties.Poison(10, Duration.ofSeconds(2), Duration.ofMinutes(5)));
+                new ProviderEventConsumerProperties.Poison(
+                        10, Duration.ofSeconds(2), Duration.ofMinutes(5), Duration.ofHours(6)));
     }
 
     /** Poison backoff short enough that a retry finishes inside a test. */
     static ProviderEventConsumerProperties withFastPoisonBackoff() {
         return build(
                 SHIPPED_HANDLER_TIMEOUT,
-                new ProviderEventConsumerProperties.Poison(10, Duration.ofMillis(1), Duration.ofSeconds(1)));
+                new ProviderEventConsumerProperties.Poison(
+                        10, Duration.ofMillis(1), Duration.ofSeconds(1), Duration.ofHours(6)));
     }
 
     /** The shipped defaults with a handler timeout that a test can wait out. */

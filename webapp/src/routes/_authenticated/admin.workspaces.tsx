@@ -6,7 +6,7 @@ import { z } from "zod";
 
 import { adminListWorkspacesOptions } from "@/api/@tanstack/react-query.gen";
 import type { AdminWorkspaceView } from "@/api/types.gen";
-import { AdminWorkspacesTable } from "@/components/admin/workspaces/AdminWorkspacesTable";
+import { AdminWorkspacesTable } from "@/areas/workspaces/admin/workspaces/AdminWorkspacesTable";
 import { queryErrorIsRetryable } from "@/components/common/QueryErrorAlert";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { PageLayout } from "@/components/layout/PageLayout";

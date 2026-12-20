@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1797747046716-1" author="hephaestus">
+        <comment>Record when an event started to fail transiently, so the consumer can end it after the transient window. The column is nullable and has no default, so PostgreSQL adds it without a table rewrite. The lock timeout bounds the wait on this busy table; the next start retries.</comment>
+        <sql>SET LOCAL lock_timeout = '5s'; ALTER TABLE provider_event ADD COLUMN IF NOT EXISTS transient_since timestamp(6) with time zone</sql>
+        <rollback><sql>SET LOCAL lock_timeout = '5s'; ALTER TABLE provider_event DROP COLUMN IF EXISTS transient_since</sql></rollback>
+    </changeSet>
+</databaseChangeLog>

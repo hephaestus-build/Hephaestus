@@ -16,23 +16,23 @@ import type {
 	WorkItem,
 	WorkItemList,
 } from "@/api/types.gen";
-import type { ActivityOverviewState, DateSpan } from "@/components/activity/activity-buckets";
-import { ACTIVITY_KINDS, type ActivityKind } from "@/components/activity/activity-kind-defs";
-import { publicPeopleRows } from "@/components/activity/activity-people-rows";
+import type { ActivityOverviewState, DateSpan } from "@/areas/work/activity/activity-buckets";
+import { ACTIVITY_KINDS, type ActivityKind } from "@/areas/work/activity/activity-kind-defs";
+import { publicPeopleRows } from "@/areas/work/activity/activity-people-rows";
 import {
 	type ActivityPreset,
 	DEFAULT_ACTIVITY_PRESET,
-} from "@/components/activity/activity-period";
-import { ACTIVITY_RANGE_DEFS } from "@/components/activity/activity-range";
+} from "@/areas/work/activity/activity-period";
+import { ACTIVITY_RANGE_DEFS } from "@/areas/work/activity/activity-range";
 import {
 	type ActivityOverview,
 	type ActivityTally,
 	weekStarts,
-} from "@/components/activity/activity-tally";
+} from "@/areas/work/activity/activity-tally";
 import type {
 	ActivityPeopleState,
 	PeopleTableState,
-} from "@/components/activity/ActivityPeopleTable";
+} from "@/areas/work/activity/ActivityPeopleTable";
 
 import { daysBefore, hoursBefore, minutesBefore, STORY_NOW } from "./story-clock";
 

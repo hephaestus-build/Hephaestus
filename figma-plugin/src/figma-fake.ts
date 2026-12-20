@@ -52,6 +52,8 @@ export interface NodeSpec {
 	/** Every type but those in `UNFILLED`. */
 	readonly fills?: Fills;
 	readonly pluginData?: Readonly<Record<string, string>>;
+	/** Shared plugin data by namespace. Every plugin reads and writes it. */
+	readonly sharedPluginData?: Readonly<Record<string, Readonly<Record<string, string>>>>;
 	readonly relaunchData?: Readonly<Record<string, string>>;
 	/** The node was deleted after the selection was read: `removed` is true, and every other member but `id` throws. */
 	readonly removed?: boolean;
@@ -84,6 +86,13 @@ export interface FakeNode {
 	readonly fills?: Fills;
 	readonly getPluginData: (this: unknown, key: string) => string;
 	readonly getPluginDataKeys: (this: unknown) => string[];
+	readonly getSharedPluginData: (this: unknown, namespace: string, key: string) => string;
+	readonly setSharedPluginData: (
+		this: unknown,
+		namespace: string,
+		key: string,
+		value: string,
+	) => void;
 	readonly getRelaunchData: (this: unknown) => Record<string, string>;
 	readonly setRelaunchData: (this: unknown, data: Record<string, string>) => void;
 }
@@ -251,6 +260,11 @@ export function figmaNode(spec: NodeSpec, parent: () => FakeNode | null = () => 
 	// Called only after `self` is set below.
 	const owner = (): FakeNode => self;
 	const pluginData = { ...spec.pluginData };
+	const shared = new Map(
+		Object.entries(spec.sharedPluginData ?? {}).flatMap(([namespace, entries]) =>
+			Object.entries(entries).map(([key, value]) => [JSON.stringify([namespace, key]), value]),
+		),
+	);
 	let relaunchData = { ...spec.relaunchData };
 	const node: FakeNode = {
 		id: spec.id,
@@ -267,6 +281,24 @@ export function figmaNode(spec: NodeSpec, parent: () => FakeNode | null = () => 
 		// `PluginDataMixin` and `BaseNodeMixin`: every node but a table cell has these.
 		getPluginData: methodOf(owner, "getPluginData", (key: string) => pluginData[key] ?? ""),
 		getPluginDataKeys: methodOf(owner, "getPluginDataKeys", () => Object.keys(pluginData)),
+		getSharedPluginData: methodOf(
+			owner,
+			"getSharedPluginData",
+			(namespace: string, key: string) => shared.get(JSON.stringify([namespace, key])) ?? "",
+		),
+		// `PluginDataMixin`: an empty value removes the key.
+		setSharedPluginData: methodOf(
+			owner,
+			"setSharedPluginData",
+			(namespace: string, key: string, value: string) => {
+				const entry = JSON.stringify([namespace, key]);
+				if (value === "") {
+					shared.delete(entry);
+				} else {
+					shared.set(entry, value);
+				}
+			},
+		),
 		getRelaunchData: methodOf(owner, "getRelaunchData", () => ({ ...relaunchData })),
 		setRelaunchData: methodOf(owner, "setRelaunchData", (data: Record<string, string>) => {
 			relaunchData = { ...data };

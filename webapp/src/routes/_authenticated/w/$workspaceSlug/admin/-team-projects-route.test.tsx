@@ -10,8 +10,8 @@ import type {
 	TeamProjectJoinLink,
 	WorkspaceMembership,
 } from "@/api/types.gen";
-import { definitionOf } from "@/components/admin/practice-editor/fixtures";
-import { mockPracticeOf } from "@/components/admin/practices/fixtures";
+import { definitionOf } from "@/areas/practices/admin/practice-editor/fixtures";
+import { mockPracticeOf } from "@/areas/practices/admin/practices/fixtures";
 import type { Wire } from "@/lib/dates";
 import { problemType } from "@/lib/problem-detail";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";

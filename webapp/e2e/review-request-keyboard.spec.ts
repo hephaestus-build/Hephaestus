@@ -13,7 +13,7 @@ import type { BrowserContext, Locator, Page } from "@playwright/test";
 import { getResponse, http, HttpResponse } from "msw";
 
 import type { ReviewDetail } from "@/api/types.gen";
-import { reviewDetail, reviewDetailRunning } from "@/components/admin/practice-reviews/fixtures";
+import { reviewDetail, reviewDetailRunning } from "@/areas/reviews/admin/practice-reviews/fixtures";
 import { reviewHandlers } from "@/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/-reviews-server";
 
 import { expect, test } from "./fixtures.ts";

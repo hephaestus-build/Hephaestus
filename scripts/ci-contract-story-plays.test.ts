@@ -50,8 +50,8 @@ void test("the story plays run when the Storybook setup changes, not for a story
 		assert.ok(selects(file), file);
 	}
 	for (const file of [
-		"webapp/src/components/conversation/ConversationTimeline.tsx",
-		"webapp/src/components/conversation/ConversationTimeline.stories.tsx",
+		"webapp/src/areas/mentor/conversation/ConversationTimeline.tsx",
+		"webapp/src/areas/mentor/conversation/ConversationTimeline.stories.tsx",
 		"webapp/package.json",
 		"docs/contributor/ci-cd.mdx",
 	]) {

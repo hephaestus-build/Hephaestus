@@ -48,15 +48,7 @@ public class LlmModelResolver {
             if (!isUsable(instance, config.getWorkspaceId()) || !matchesTier(config, instance.getDataHandlingTier())) {
                 return null;
             }
-            LlmConnection c = instance.getConnection();
-            return new ResolvedLlmModel(
-                    c.getBaseUrl(),
-                    c.getApiProtocol().wire(),
-                    instance.getUpstreamModelId(),
-                    instance.limits().contextWindow(),
-                    instance.limits().maxOutputTokens(),
-                    instance.getReasoningEffort(),
-                    Boolean.TRUE.equals(instance.getForcedToolChoice()));
+            return resolved(instance);
         }
         WorkspaceLlmModel byo = config.getWorkspaceModel();
         if (byo != null) {
@@ -224,6 +216,35 @@ public class LlmModelResolver {
                 model.getReasoningEffort(),
                 model.limits().contextWindow(),
                 model.limits().maxOutputTokens());
+    }
+
+    /**
+     * An instance model as a call that the server makes itself reads it, for a caller without a workspace, such as a
+     * person's own question. Workspace grants and visibility do not apply. Returns null when the model or its connection
+     * is disabled or gone, or the model is no longer on {@code connectionId}.
+     */
+    @Transactional(readOnly = true)
+    public @Nullable ResolvedLlmModel resolveInstance(long modelId, long connectionId) {
+        return llmModelRepository
+                .findById(modelId)
+                .filter(model -> model.isEnabled()
+                        && model.getConnection().isEnabled()
+                        && Long.valueOf(connectionId)
+                                .equals(model.getConnection().getId()))
+                .map(LlmModelResolver::resolved)
+                .orElse(null);
+    }
+
+    private static ResolvedLlmModel resolved(LlmModel instance) {
+        LlmConnection c = instance.getConnection();
+        return new ResolvedLlmModel(
+                c.getBaseUrl(),
+                c.getApiProtocol().wire(),
+                instance.getUpstreamModelId(),
+                instance.limits().contextWindow(),
+                instance.limits().maxOutputTokens(),
+                instance.getReasoningEffort(),
+                Boolean.TRUE.equals(instance.getForcedToolChoice()));
     }
 
     /** Pool-lock rechecks must read the database even when the claim already loaded the model entity. */

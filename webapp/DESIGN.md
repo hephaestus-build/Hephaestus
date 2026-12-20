@@ -85,7 +85,7 @@ Each layer uses only the layers above it.
 | Primitives | `src/components/ui/` | One control or surface, with UI SDK's shape and our look (§ Behavior layer). It knows no product word and no API type. |
 | Shared components | `common/`, `layout/`, `practice-vocabulary/`, `icons/` and `brand/` in `src/components/` | A composite that more than one product area renders, such as `StatusBadge`, `ConfirmDialog` or `PageHeader` |
 | Patterns | This document | A recipe for one need, such as a standard page, a drawer level or a loading region. § Composition owners lists them. |
-| Product workflows | `src/components/<area>/` and `src/routes/` | The screens. A route owns the data, and its components take props (`AGENTS.md` § Container/presentation split). |
+| Product workflows | `src/areas/<area>/` and `src/routes/` | The screens. A route owns the data, and its components take props (`AGENTS.md` § Container/presentation split). |
 
 Three rules keep the layers apart:
 
@@ -461,8 +461,8 @@ Mount it closed and open it one layout effect later.
 
 ## Status vocabularies
 
-Every enum a practice surface renders goes in `components/practice-vocabulary/` as `StatusDefs` and
-renders through `StatusBadge`. The icon is required and unique within its enum because badge variants
+Every enum a practice surface renders goes in `components/practice-vocabulary/`, or in the one area that uses it, next to its user.
+It is a `StatusDefs` and renders through `StatusBadge`. The icon is required and unique within its enum because badge variants
 collapse, and colour alone fails WCAG 2.2 SC 1.4.1. **Nothing else may hold words, a colour or an icon for an enum value**.
 A bare `<Badge>` next to a registry badge reads as the same family.
 Thus, a *setting* becomes indistinguishable from a *provenance state*.

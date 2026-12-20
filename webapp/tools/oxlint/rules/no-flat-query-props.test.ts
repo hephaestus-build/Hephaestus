@@ -23,7 +23,7 @@ ruleTester.run("no-flat-query-props", noFlatQueryProps, {
 			code: "const props = { isLoading: query.isLoading, isPending: mutation.isPending };",
 		},
 		{
-			filename: "src/components/settings/AiChoiceSection.tsx",
+			filename: "src/areas/accounts/settings/AiChoiceSection.tsx",
 			code: "type Props = {isError?: boolean}",
 		},
 	],
@@ -53,12 +53,12 @@ ruleTester.run("no-flat-query-props", noFlatQueryProps, {
 			errors: [{ messageId: "flat" }, { messageId: "flat" }],
 		},
 		{
-			filename: "src/components/settings/AiChoiceSection.tsx",
+			filename: "src/areas/accounts/settings/AiChoiceSection.tsx",
 			code: "type Props = {isError?: boolean}; type More = {isError:boolean}",
 			errors: [{ messageId: "flat" }],
 		},
 		{
-			filename: "src/components/settings/AiChoiceSection.tsx",
+			filename: "src/areas/accounts/settings/AiChoiceSection.tsx",
 			code: "type Props = {state: LoadState}",
 			errors: [{ messageId: "removed" }],
 		},

@@ -250,6 +250,11 @@ class ResearchDatasetAssemblerTest extends BaseUnitTest {
 
     /** The fixture, with these responses to the complete piece in the order the person gave them. */
     private ResearchSnapshot snapshot(List<ResponseRow> responses, String withheldReason) {
+        return snapshot(responses, withheldReason, false);
+    }
+
+    private ResearchSnapshot snapshot(
+            List<ResponseRow> responses, String withheldReason, boolean legacyItemVersionRecorded) {
         return new ResearchSnapshot(
                 41L,
                 Instant.parse("2026-10-20T06:00:00Z"),
@@ -267,7 +272,7 @@ class ResearchDatasetAssemblerTest extends BaseUnitTest {
                                 "NOT_MET",
                                 "MAJOR",
                                 (short) 0,
-                                false,
+                                legacyItemVersionRecorded,
                                 false,
                                 AT,
                                 AT.plusSeconds(60),
@@ -439,6 +444,22 @@ class ResearchDatasetAssemblerTest extends BaseUnitTest {
         assertThat(dataset.limitations())
                 .contains("LEGACY_RESULTS_CAPTURE_CONTRACT_NOT_ESTABLISHED", "RESULT_COVERAGE_IS_PER_RESULT_MARKER")
                 .doesNotContain("MODEL_USAGE_NOT_EXPORTED");
+    }
+
+    @Test
+    void shouldKeepTheLegacyProofLabelWhenAMigratedResultHasBothVersionIdentities() {
+        var keys = key(1);
+        var dataset = assemble(keys, snapshot(List.of(), "NOTHING_NEW", true)).dataset();
+
+        assertThat(dataset.results())
+                .filteredOn(result -> result.key().equals(keys.key(Kind.RESULT, legacy)))
+                .singleElement()
+                .satisfies(result -> {
+                    assertThat(result.evidenceVersion()).isZero();
+                    assertThat(result.practiceVersion()).isNotNull();
+                    assertThat(result.itemVersionRecorded()).isTrue();
+                    assertThat(result.proof()).isEqualTo("LEGACY_CAPTURE_CONTRACT_NOT_ESTABLISHED");
+                });
     }
 
     @Test

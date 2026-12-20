@@ -27,6 +27,7 @@ import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 import org.jspecify.annotations.Nullable;
+import org.springframework.modulith.NamedInterface;
 import tools.jackson.databind.JsonNode;
 
 @Entity
@@ -48,6 +49,7 @@ import tools.jackson.databind.JsonNode;
 @NoArgsConstructor
 @AllArgsConstructor
 @RawObservationAccess
+@NamedInterface(name = "model", propagate = false)
 public class Result {
 
     @Id
@@ -169,31 +171,19 @@ public class Result {
         recordedSourceKinds = kinds == null ? null : kinds.toArray(String[]::new);
     }
 
-    /**
-     * Migrated history (ADR 0070 F-1): a read-only earlier review. It is never current and never newly delivered. No current
-     * version describes these results, so they keep this one: raising it would claim a capture contract that they never
-     * had. The {@code ck_result_evidence_version} constraint allows only this value and
-     * {@link #CAPTURED_EVIDENCE_VERSION}, and a trigger refuses it on a new result. SQL that filters
-     * {@code evidence_version} names these constants.
-     */
-    public static final short MIGRATED_EVIDENCE_VERSION = 0;
-
-    /** Evidence captured under the established capture contract. */
-    public static final short CAPTURED_EVIDENCE_VERSION = 1;
-
     @Default
     @ColumnDefault("1")
     @Column(name = "evidence_version", nullable = false)
-    private short evidenceVersion = CAPTURED_EVIDENCE_VERSION;
+    private short evidenceVersion = EvidenceVersion.CAPTURED;
 
     /** {@link ResultFacts#carriesCapturedProof()} in SQL, for a query that names the result table {@code r}. */
-    public static final String CAPTURED_PROOF_SQL = "(r.evidence_version=" + CAPTURED_EVIDENCE_VERSION
+    public static final String CAPTURED_PROOF_SQL = "(r.evidence_version=" + EvidenceVersion.CAPTURED
             + " AND r.summary IS NOT NULL AND r.explanation IS NOT NULL AND r.evidence IS NOT NULL"
             + " AND r.coverage IS NOT NULL)";
 
     /** True for migrated history, which stays read-only. */
     public boolean isMigratedHistory() {
-        return evidenceVersion == MIGRATED_EVIDENCE_VERSION;
+        return evidenceVersion == EvidenceVersion.MIGRATED;
     }
 
     /** {@link ResultFacts#isAdmissibleProof()} of this record, without reading its source kinds. */

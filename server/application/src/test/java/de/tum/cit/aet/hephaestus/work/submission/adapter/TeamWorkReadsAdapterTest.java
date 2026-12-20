@@ -51,4 +51,18 @@ class TeamWorkReadsAdapterTest extends BaseUnitTest {
                 .containsExactlyEntriesOf(
                         Map.of(7L, new LatestReview(review, version, 3, "COMPLETE", true, requested)));
     }
+
+    @Test
+    void shouldReturnOnlyTheItemsThatTheSubmissionsFindForTheSourceKey() {
+        UUID source = UUID.randomUUID();
+        UUID version = UUID.randomUUID();
+        Instant submitted = Instant.parse("2026-12-18T10:00:00Z");
+        when(submissions.itemsWithSource(new Sender(2L, teamId, 1L), source))
+                .thenReturn(List.of(
+                        new TeamSubmissions.Item(7L, new ItemKind("team.board"), "Cups", version, 3, submitted)));
+
+        assertThat(adapter.itemsWithSource(2L, teamId, 1L, source))
+                .containsExactly(new TeamItem(7L, "team.board", "Cups", version, 3, submitted));
+        assertThat(adapter.itemsWithSource(2L, teamId, 1L, UUID.randomUUID())).isEmpty();
+    }
 }

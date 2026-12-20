@@ -8,6 +8,8 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { inAreaPaths } from "../../../scripts/lib/webapp-area-paths.ts";
+
 import {
 	type Acceptance,
 	acceptedGrowth,
@@ -24,7 +26,7 @@ const UPDATE_COMMAND =
 
 /** The acceptances in one change's file. */
 function acceptancesOf(file: string): Acceptance[] {
-	const parsed = acceptedGrowth.safeParse(JSON.parse(readFileSync(file, "utf8")));
+	const parsed = acceptedGrowth.safeParse(JSON.parse(inAreaPaths(readFileSync(file, "utf8"))));
 	if (!parsed.success) {
 		throw new Error(
 			`${file} is not an accepted-growth file: ${parsed.error.message}\nDelete it, then run \`${UPDATE_COMMAND}\`.`,
@@ -45,7 +47,7 @@ function changeFiles(directory: string): string[] {
 /** The acceptances that `base` holds. It can have a file in an older form, which then grants nothing. */
 function spentIn(base: string): Acceptance[] {
 	return changeFiles(base).flatMap((name) => {
-		const source: unknown = JSON.parse(readFileSync(path.join(base, name), "utf8"));
+		const source: unknown = JSON.parse(inAreaPaths(readFileSync(path.join(base, name), "utf8")));
 		return acceptedGrowth.safeParse(source).data?.accepted ?? [];
 	});
 }
@@ -60,7 +62,10 @@ const sameAcceptance = (a: Acceptance, b: Acceptance) =>
  */
 function ownIn(directory: string, base: string, name: string): Acceptance[] {
 	const [file, merged] = [path.join(directory, name), path.join(base, name)];
-	if (existsSync(merged) && readFileSync(merged, "utf8") === readFileSync(file, "utf8")) {
+	if (
+		existsSync(merged) &&
+		inAreaPaths(readFileSync(merged, "utf8")) === inAreaPaths(readFileSync(file, "utf8"))
+	) {
 		return [];
 	}
 	const spent = spentIn(base);
@@ -119,7 +124,8 @@ export function recordAcceptances(
 }
 
 function sizesOf(file: string): BundleSizes {
-	return measure(bundleMetadata.parse(JSON.parse(readFileSync(file, "utf8"))).chunks).sizes;
+	return measure(bundleMetadata.parse(JSON.parse(inAreaPaths(readFileSync(file, "utf8")))).chunks)
+		.sizes;
 }
 
 const signed = (bytes: number) => (bytes > 0 ? `+${bytes}` : String(bytes));

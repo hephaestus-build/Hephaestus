@@ -17,7 +17,7 @@ import {
 	catalogGroup,
 	catalogPractice,
 	catalogPracticeDefinition,
-} from "@/components/admin/catalog/fixtures";
+} from "@/areas/practices/admin/catalog/fixtures";
 import { mockPracticeDefinitionOptions } from "@/mocks/fixtures/practice";
 import { server } from "@/mocks/server";
 import { deferred } from "@/test/async";

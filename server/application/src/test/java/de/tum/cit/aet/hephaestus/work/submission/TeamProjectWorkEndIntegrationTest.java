@@ -534,7 +534,7 @@ class TeamProjectWorkEndIntegrationTest extends AbstractWorkspaceIntegrationTest
         return submissions.submit(
                 new Sender(id(workspace), team, account),
                 CaptureRoute.PLUGIN_CAPTURE,
-                new Draft(null, BOARD, "figma-selection/1", document(fixture), "Cup return", null, null),
+                new Draft(null, BOARD, "figma-selection/1", document(fixture), "Cup return", null, null, null),
                 UUID.randomUUID());
     }
 

@@ -1,8 +1,8 @@
 import { createFileRoute, Outlet } from "@tanstack/react-router";
 
-import { WorkspaceSyncFreshnessBanner } from "@/components/admin/integrations/WorkspaceSyncFreshnessBanner";
-import { useSyncEvents } from "@/hooks/use-sync-events";
-import { SyncLivenessProvider } from "@/hooks/use-sync-liveness";
+import { WorkspaceSyncFreshnessBanner } from "@/areas/connections/admin/integrations/WorkspaceSyncFreshnessBanner";
+import { useSyncEvents } from "@/areas/connections/hooks/use-sync-events";
+import { SyncLivenessProvider } from "@/areas/connections/hooks/use-sync-liveness";
 import { workspaceAdminHead } from "@/lib/page-title";
 
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/admin/integrations")({

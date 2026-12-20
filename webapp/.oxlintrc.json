@@ -234,7 +234,7 @@
 	// Entries whose globs overlap but set different rules are fine, and there are several below.
 	"overrides": [
 		{
-			"files": ["src/{components,areas}/conversation/live/**/*.{ts,tsx}"],
+			"files": ["src/areas/mentor/conversation/live/**/*.{ts,tsx}"],
 			"excludeFiles": ["**/*.stories.tsx", "**/*.test.{ts,tsx}"],
 			"rules": { "hephaestus/conversation-catalog-copy": "error" }
 		},
@@ -565,7 +565,7 @@
 								"message": "A UI primitive cannot depend on a route. Take what it needs as a prop."
 							},
 							{
-								"group": ["@/components/**", "!@/components/ui/**"],
+								"group": ["@/components/**", "!@/components/ui/**", "@/areas/**"],
 								"message": "A UI primitive cannot depend on a feature component; the dependency runs the other way."
 							}
 						]

@@ -10,7 +10,7 @@ import {
 	listOwnResultsQueryKey,
 } from "@/api/@tanstack/react-query.gen";
 import type { ResultMark, ReviewResultDetail } from "@/api/types.gen";
-import { reviewResultDetail } from "@/components/admin/practice-reviews/fixtures";
+import { reviewResultDetail } from "@/areas/reviews/admin/practice-reviews/fixtures";
 import { stackInSearch } from "@/components/layout/detail-drawer/detail-stack";
 import { server } from "@/mocks/server";
 import { reviewHandlers } from "@/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/-reviews-server";

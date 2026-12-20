@@ -2,7 +2,7 @@ import { HttpResponse, http } from "msw";
 import { assert, describe, expect, it } from "vitest";
 
 import { adminListAuthEvents, getReview, listReviewBatches } from "@/api/sdk.gen";
-import { reviewDetailCompleted } from "@/components/admin/practice-reviews/fixtures";
+import { reviewDetailCompleted } from "@/areas/reviews/admin/practice-reviews/fixtures";
 import { server } from "@/mocks/server";
 
 /**

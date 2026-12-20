@@ -115,6 +115,13 @@ public class ReviewSnapshotQueryService implements ReviewSnapshotQuery {
 
     @Override
     @Transactional(readOnly = true)
+    public Optional<KindAndOrigin> kindAndOrigin(long workspaceId, UUID reviewId) {
+        return reviews.findByIdAndWorkspaceId(reviewId, workspaceId)
+                .map(review -> new KindAndOrigin(review.getKind(), review.getOrigin()));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public Map<UUID, List<PinnedPractice>> findPinned(long workspaceId, Collection<UUID> reviewIds) {
         if (reviewIds.isEmpty()) return Map.of();
         var found = reviews.findByWorkspaceIdAndIdIn(workspaceId, reviewIds);

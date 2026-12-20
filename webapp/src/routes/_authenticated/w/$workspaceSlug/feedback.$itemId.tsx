@@ -3,11 +3,11 @@ import { createFileRoute, Link, notFound } from "@tanstack/react-router";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
 import { listOwnItemReviewsInfiniteOptions } from "@/api/@tanstack/react-query.gen";
-import { ItemFeedbackPage } from "@/components/profile/ItemFeedbackPage";
-import { reviewFeedState } from "@/components/profile/reviews";
+import { useFeedbackResponseWrite } from "@/areas/reviews/hooks/use-feedback-response-write";
+import { REVIEW_PAGE_SIZE } from "@/areas/reviews/hooks/use-practice-group-detail";
+import { ItemFeedbackPage } from "@/areas/reviews/profile/ItemFeedbackPage";
+import { reviewFeedState } from "@/areas/reviews/profile/reviews";
 import { buttonVariants } from "@/components/ui/button";
-import { useFeedbackResponseWrite } from "@/hooks/use-feedback-response-write";
-import { REVIEW_PAGE_SIZE } from "@/hooks/use-practice-group-detail";
 import { useWorkspaceFeatures } from "@/hooks/use-workspace-features";
 import { pageHead } from "@/lib/page-title";
 import { usePausedNextPage } from "@/runtime/tanstack-query/infinite-list";

@@ -69,6 +69,9 @@ public final class AgentMetrics {
     public static final String AGENT_PI_RESULT_PARSE_FAILURE = "agent.pi.result.parse.failure";
     public static final String AGENT_REVIEW_PRACTICE_COVERAGE_ELIGIBLE = "agent.review.practice.coverage.eligible";
     public static final String AGENT_REVIEW_PRACTICE_COVERAGE_EVALUATED = "agent.review.practice.coverage.evaluated";
+    /** Ended review jobs that a settlement pass could not settle. A job that keeps failing counts in each pass. */
+    public static final String AGENT_REVIEW_SETTLEMENT_FAILURES = "agent.review.settlement.failures";
+
     public static final String AGENT_REVIEW_ZERO_EVALUATED = "agent.review.zero.evaluated";
     public static final String AGENT_REVIEW_LAST_ZERO_EVALUATED_TIMESTAMP_SECONDS =
             "agent.review.last_zero_evaluated.timestamp_seconds";

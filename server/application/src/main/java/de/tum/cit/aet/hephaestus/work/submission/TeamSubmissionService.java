@@ -105,6 +105,20 @@ class TeamSubmissionService implements TeamSubmissions {
     @Override
     @Transactional(readOnly = true)
     public List<Item> items(Sender sender) {
+        return readableItems(sender);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<Item> itemsWithSource(Sender sender, UUID sourceKey) {
+        var items = readableItems(sender);
+        if (items.isEmpty()) return List.of();
+        var holding = Set.copyOf(store.findItemIdsWithSource(sender.workspaceId(), sender.teamId(), sourceKey));
+        return items.stream().filter(item -> holding.contains(item.itemId())).toList();
+    }
+
+    /** The items that {@link #items} lists, in the caller's transaction. */
+    private List<Item> readableItems(Sender sender) {
         requireCurrentMember(sender);
         var rows = store.findItems(sender.workspaceId(), sender.teamId());
         var attributionRead = attribution.check(
@@ -194,7 +208,8 @@ class TeamSubmissionService implements TeamSubmissions {
                     store.lockNewest(workspaceId, itemId).map(id -> store.findVersion(workspaceId, id, SNAPSHOT_KEY));
             if (newest.isPresent()) {
                 var head = newest.get();
-                // The same document as the newest version is that version. An older one again is a new revision.
+                // The same document as the newest version is that version, whatever source key it carries: the
+                // answer names the version's own key. An older one again is a new revision.
                 if (head.available() && digest.equals(head.contentSha256())) return existing(head);
                 sequence = head.sequence() + 1;
             }
@@ -227,6 +242,7 @@ class TeamSubmissionService implements TeamSubmissions {
                 reading.normalizerId(),
                 reading.normalizerVersion(),
                 liveLink == null ? null : liveLink.toString(),
+                draft.sourceKey(),
                 mapper.writeValueAsString(reading.limitations())));
         store.insertElements(workspaceId, snapshotId, mapper.writeValueAsString(rows(reading)));
         @Nullable Note note = reading.note();
@@ -237,7 +253,8 @@ class TeamSubmissionService implements TeamSubmissions {
                 itemId,
                 versionId,
                 sequence);
-        return new Submitted(itemId, versionId, sequence, true, times.submittedAt(), times.expiresAt());
+        return new Submitted(
+                itemId, versionId, sequence, true, times.submittedAt(), times.expiresAt(), draft.sourceKey());
     }
 
     /** The receiving-team authority and the settings, for a read. */
@@ -303,7 +320,8 @@ class TeamSubmissionService implements TeamSubmissions {
                 version.sequence(),
                 false,
                 version.submittedAt(),
-                version.expiresAt());
+                version.expiresAt(),
+                version.sourceKey());
     }
 
     /** The elements with the lines that each takes in the snapshot's text, in the order of the index. */

@@ -13,15 +13,19 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.agentruns.catalog.LlmApiProtocol;
 import de.tum.cit.aet.hephaestus.agentruns.catalog.ReasoningEffort;
+import de.tum.cit.aet.hephaestus.agentruns.config.ModelAssignmentLimits;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelRoute;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelTarget;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelCalls;
+import de.tum.cit.aet.hephaestus.agentruns.run.personal.PersonalAttemptCredential;
+import de.tum.cit.aet.hephaestus.agentruns.run.personal.PersonalRoute;
 import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelResolver;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.ResolvedLlmModel;
 import de.tum.cit.aet.hephaestus.aimodels.config.RunModelRouteReader;
 import de.tum.cit.aet.hephaestus.aimodels.usage.UsageSourceType;
 import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -41,7 +45,10 @@ import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
-/** The mentor's in-process model call: what it bills, what it sends, and what it reads back. */
+/**
+ * The mentor's in-process model call: what it bills, what it sends, and what it reads back, for a review and for a
+ * person's own question.
+ */
 @Tag("unit")
 class RunModelCallsAdapterTest {
     private static final long WORKSPACE = 3L;
@@ -56,6 +63,13 @@ class RunModelCallsAdapterTest {
             new ModelTarget(UsageFundingSource.WORKSPACE, 12L, 11L, WORKSPACE));
     private static final RunModelCalls.Prompt PROMPT = new RunModelCalls.Prompt(
             "You review work.", "The work.", "check_package", "Check the complete draft.", "{\"type\":\"object\"}");
+
+    /** The route that personal admission froze: a model of the instance, its price row, and its limits then. */
+    private static final PersonalRoute PERSONAL_ROUTE =
+            new PersonalRoute(7L, 21L, 22L, DataHandlingTier.CLOUD, 23L, 100_000, 4_000);
+
+    private static final PersonalAttemptCredential CREDENTIAL =
+            new PersonalAttemptCredential(7L, ATTEMPT, 2L, UUID.randomUUID(), PERSONAL_ROUTE);
 
     private final LlmProxyService proxy = mock(LlmProxyService.class);
     private final RunModelRouteReader routes = mock(RunModelRouteReader.class);
@@ -333,6 +347,111 @@ class RunModelCallsAdapterTest {
                 .isEqualTo(new RunModelCalls.Answer.Refused(RunModelCallsAdapter.REVIEW_UNAVAILABLE, true));
         assertThat(gateway.ask(call()))
                 .isEqualTo(new RunModelCalls.Answer.Refused(RunModelCallsAdapter.WORK_SPENT, true));
+    }
+
+    /**
+     * A person's own question bills its attempt at the lease epoch on the personal purse: no workspace, the instance's
+     * connection, the output limit that admission froze, and the credential that the lease check and the dispatch grant
+     * read. It sends the same request as a review's call.
+     */
+    @Test
+    void shouldBillAPersonalQuestionToItsAttemptWithoutAWorkspace() {
+        personalRouted();
+        doReturn(ResponseEntity.ok("{\"choices\":[{\"message\":{\"tool_calls\":[{\"function\":{\"name\":"
+                        + "\"check_package\",\"arguments\":\"{\\\"a\\\":1}\"}}]}}]}"))
+                .when(proxy)
+                .serve(any(), eq(LlmApiProtocol.OPENAI_COMPLETIONS), isNull(), any(), any(), isNull());
+
+        assertThat(gateway.askPersonal(personalCall(DEADLINE)))
+                .isEqualTo(new RunModelCalls.Answer.Called("{\"a\":1}", "personal-model"));
+
+        var routing = ArgumentCaptor.forClass(ProxyRouting.class);
+        var body = ArgumentCaptor.forClass(byte[].class);
+        verify(proxy).serve(routing.capture(), any(), isNull(), any(), body.capture(), isNull());
+        assertThat(routing.getValue().attempt())
+                .isEqualTo(new ProxyRouting.BilledAttempt(
+                        UsageSourceType.PERSONAL_CONVERSATION, ATTEMPT, 2, null, null, null, CREDENTIAL));
+        assertThat(routing.getValue().attempt().epoch()).isEqualTo(2);
+        assertThat(routing.getValue().workspaceId()).isNull();
+        assertThat(routing.getValue().connectionScope()).isEqualTo(UsageFundingSource.INSTANCE);
+        assertThat(routing.getValue().connectionId()).isEqualTo(22L);
+        assertThat(routing.getValue().modelId()).isEqualTo(21L);
+        assertThat(routing.getValue().outputLimit())
+                .as("the frozen limit, not the model's now")
+                .isEqualTo(4_000L);
+        assertThat(routing.getValue().workDeadline()).isEqualTo(DEADLINE);
+        assertThat(mapper.readTree(body.getValue()))
+                .isEqualTo(mapper.readTree(
+                        mapper.writeValueAsBytes(gateway.body(LlmApiProtocol.OPENAI_COMPLETIONS, PROMPT, true, null))));
+    }
+
+    /** A lease longer than the call ceiling ends the call by the ceiling, before the ledger recovers its open row. */
+    @Test
+    void shouldEndAPersonalCallByTheCallCeilingWhenTheLeaseRunsLonger() {
+        personalRouted();
+        doReturn(ResponseEntity.ok("{}")).when(proxy).serve(any(), any(), isNull(), any(), any(), isNull());
+
+        Instant before = Instant.now();
+        gateway.askPersonal(personalCall(before.plus(Duration.ofDays(1))));
+
+        var routing = ArgumentCaptor.forClass(ProxyRouting.class);
+        verify(proxy).serve(routing.capture(), any(), isNull(), any(), any(), isNull());
+        assertThat(routing.getValue().workDeadline())
+                .isAfterOrEqualTo(before.plus(ModelAssignmentLimits.CONVERSATION_CALL_CEILING))
+                .isBeforeOrEqualTo(Instant.now().plus(ModelAssignmentLimits.CONVERSATION_CALL_CEILING));
+    }
+
+    /** The dispatch grant's refusal names the grant's reason, and the attempt may not call on this claim again. */
+    @Test
+    void shouldNameTheGrantsReasonWhenTheDispatchGrantRefusesAPersonalCall() {
+        personalRouted();
+        doReturn(ResponseEntity.status(403)
+                        .header(LlmProxyService.REFUSAL_HEADER, ProxyRefusal.PERSONAL_NOT_GRANTED.name())
+                        .body("CAPACITY"))
+                .when(proxy)
+                .serve(any(), any(), isNull(), any(), any(), isNull());
+
+        assertThat(gateway.askPersonal(personalCall(DEADLINE)))
+                .isEqualTo(new RunModelCalls.Answer.Refused(RunModelCalls.PERSONAL_GRANT + "CAPACITY", true));
+    }
+
+    /** A personal model that is disabled or gone is refused with no call. */
+    @Test
+    void shouldCallNothingWhenThePersonalModelIsGone() {
+        when(routes.readPersonal(PERSONAL_ROUTE)).thenReturn(Optional.empty());
+
+        assertThat(gateway.askPersonal(personalCall(DEADLINE)))
+                .isEqualTo(new RunModelCalls.Answer.Refused("ROUTE_CHANGED", true));
+        verifyNoInteractions(proxy);
+    }
+
+    /** A lease epoch that the ledger cannot keep is no lease that a call may bill. */
+    @Test
+    void shouldCallNothingForALeaseEpochThatTheLedgerCannotKeep() {
+        var credential = new PersonalAttemptCredential(
+                7L, ATTEMPT, Integer.MAX_VALUE + 1L, CREDENTIAL.leaseToken(), PERSONAL_ROUTE);
+
+        assertThat(gateway.askPersonal(new RunModelCalls.PersonalCall(credential, DEADLINE, PROMPT, false)))
+                .isEqualTo(new RunModelCalls.Answer.Refused(ProxyRefusal.ATTEMPT_ENDED.name(), true));
+        verifyNoInteractions(proxy, routes);
+    }
+
+    private void personalRouted() {
+        when(routes.readPersonal(PERSONAL_ROUTE))
+                .thenReturn(Optional.of(new RunModelRouteReader.Routed(
+                        new LlmModelResolver.ConnectionRef(UsageFundingSource.INSTANCE, 22L, 21L, null),
+                        new ResolvedLlmModel(
+                                "https://models.invalid",
+                                LlmApiProtocol.OPENAI_COMPLETIONS.wire(),
+                                "personal-model",
+                                32_000,
+                                2_048,
+                                null,
+                                true))));
+    }
+
+    private static RunModelCalls.PersonalCall personalCall(Instant deadline) {
+        return new RunModelCalls.PersonalCall(CREDENTIAL, deadline, PROMPT, false);
     }
 
     private void routed(LlmApiProtocol protocol, boolean forced) {

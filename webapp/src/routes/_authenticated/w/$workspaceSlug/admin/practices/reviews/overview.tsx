@@ -2,21 +2,21 @@ import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, redirect } from "@tanstack/react-router";
 
 import { listPracticesOptions } from "@/api/@tanstack/react-query.gen";
-import { PracticeReviewOverviewPage } from "@/components/admin/practice-reviews/PracticeReviewOverviewPage";
+import { reviewReadinessTone } from "@/areas/practices/admin/practices/review/review-readiness";
+import { ReviewReadinessAction } from "@/areas/practices/admin/practices/review/ReviewReadinessAction";
+import { ReviewReadinessBanner } from "@/areas/practices/admin/practices/review/ReviewReadinessBanner";
+import { useReviewReadiness } from "@/areas/practices/hooks/use-review-readiness";
+import { PracticeReviewOverviewPage } from "@/areas/reviews/admin/practice-reviews/PracticeReviewOverviewPage";
 import {
 	rangeToRestore,
 	rememberRange,
-} from "@/components/admin/practice-reviews/remembered-range";
-import { practiceReviewsHead } from "@/components/admin/practice-reviews/review-levels";
-import { rangeScope } from "@/components/admin/practice-reviews/review-outcomes";
-import { ALL_TIME, reviewRangeStart } from "@/components/admin/practice-reviews/review-range";
-import { clearedScope, readScope } from "@/components/admin/practice-reviews/review-scope";
-import { overviewSearchSchema } from "@/components/admin/practice-reviews/review-search";
-import { ReviewScopeFilters } from "@/components/admin/practice-reviews/ReviewScopeFilters";
-import { reviewReadinessTone } from "@/components/admin/practices/review/review-readiness";
-import { ReviewReadinessAction } from "@/components/admin/practices/review/ReviewReadinessAction";
-import { ReviewReadinessBanner } from "@/components/admin/practices/review/ReviewReadinessBanner";
-import { useNow } from "@/components/common/use-now";
+} from "@/areas/reviews/admin/practice-reviews/remembered-range";
+import { practiceReviewsHead } from "@/areas/reviews/admin/practice-reviews/review-levels";
+import { rangeScope } from "@/areas/reviews/admin/practice-reviews/review-outcomes";
+import { ALL_TIME, reviewRangeStart } from "@/areas/reviews/admin/practice-reviews/review-range";
+import { clearedScope, readScope } from "@/areas/reviews/admin/practice-reviews/review-scope";
+import { overviewSearchSchema } from "@/areas/reviews/admin/practice-reviews/review-search";
+import { ReviewScopeFilters } from "@/areas/reviews/admin/practice-reviews/ReviewScopeFilters";
 import {
 	useDeliveryBreakdown,
 	usePracticeReviewOverview,
@@ -24,9 +24,9 @@ import {
 	usePracticeReviewTiming,
 	usePreviousReviewPeriod,
 	useSettleWhenReviewsFinish,
-} from "@/hooks/use-practice-review-overview";
-import { useReviewReadiness } from "@/hooks/use-review-readiness";
-import { useReviewScopeSources } from "@/hooks/use-review-scope-sources";
+} from "@/areas/reviews/hooks/use-practice-review-overview";
+import { useReviewScopeSources } from "@/areas/reviews/hooks/use-review-scope-sources";
+import { useNow } from "@/components/common/use-now";
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
 import { useSearchState } from "@/lib/search-params";
 import { hasMinimumWorkspaceRole } from "@/lib/workspace-roles";

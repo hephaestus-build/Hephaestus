@@ -20,6 +20,7 @@
             "platform::runtime",
             "platform::security",
             "platform::tenancy",
+            "platform::time",
             "platform::web",
             "workspaces",
             "workspaces::authority-spi",

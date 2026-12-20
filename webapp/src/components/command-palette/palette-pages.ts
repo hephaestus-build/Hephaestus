@@ -2,9 +2,9 @@ import { type LinkOptions, linkOptions } from "@tanstack/react-router";
 
 import type { Practice, PracticeStanding } from "@/api/types.gen";
 
-import { practiceSetupLevelFor } from "@/components/admin/practices/practice-search";
+import { practiceSetupLevelFor } from "@/areas/practices/admin/practices/practice-search";
+import { practiceLevel } from "@/areas/reviews/practice-profile/practice-profile-search";
 import { detailSearch } from "@/components/layout/detail-drawer/detail-stack";
-import { practiceLevel } from "@/components/practice-profile/practice-profile-search";
 import type { Command } from "@/lib/commands/command-list";
 
 /**

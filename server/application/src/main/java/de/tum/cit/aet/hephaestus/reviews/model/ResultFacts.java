@@ -9,6 +9,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
+import org.springframework.modulith.NamedInterface;
 
 /**
  * What a read of results needs to place, authorize and summarize a result, without its evidence, explanation or
@@ -18,6 +19,7 @@ import org.jspecify.annotations.Nullable;
  *     null withholds the result, because one of them is not named
  */
 @RawObservationAccess
+@NamedInterface(name = "model", propagate = false)
 public record ResultFacts(
         UUID id,
         long workspaceId,

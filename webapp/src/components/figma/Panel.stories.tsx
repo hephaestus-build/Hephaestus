@@ -16,10 +16,14 @@ import {
 // oxlint-disable-next-line import/no-relative-parent-imports -- The plugin owns the panel template and its renderer.
 import template from "../../../../figma-plugin/src/ui.html?raw";
 
+/** The result lines that the panel renders. */
+type Lines = Parameters<ReturnType<typeof reviewRenderer>>[0]["result"];
+
 const meta = preview.meta({ parameters: { layout: "centered" } });
 
 type State =
 	| "connect"
+	| "design"
 	| "ready"
 	| "versions"
 	| "relaunch"
@@ -29,6 +33,7 @@ type State =
 	| "waiting"
 	| "error"
 	| "feedback"
+	| "found"
 	| "badges"
 	| keyof typeof unobserved;
 
@@ -102,7 +107,8 @@ function panel(state: State, dark = false) {
 	}
 	const action = byId("session-action", HTMLButtonElement, root);
 	action.hidden = false;
-	if (state !== "connect") {
+	byId("editor-note", HTMLElement, root).hidden = state !== "design";
+	if (state !== "connect" && state !== "design") {
 		action.textContent = "Sign out";
 		byId("session-status", HTMLElement, root).textContent = "Connected to Hephaestus";
 	}
@@ -151,8 +157,40 @@ function drawReview(
 	state: State,
 	show: Parameters<typeof reviewRenderer>[1] = (_nodes, report) => report("shown"),
 ) {
+	const results: Partial<Record<State, Lines>> = {
+		found: [
+			{ tag: "h2", text: "Latest review of Bike share, 18 Dec 2026, 09:12" },
+			{ tag: "p", text: "Review complete" },
+			{ tag: "p", text: "Only Team Wheelie can read this." },
+			{ tag: "h3", text: "Stakeholders" },
+			{ tag: "span", kind: "outcome", code: "MET", text: "Met" },
+			{ tag: "p", text: "You name the riders, the repair crew and the people walking past." },
+		],
+		feedback: [
+			{ tag: "h2", text: "Bike share, version 2" },
+			{ tag: "p", text: "Only Team Wheelie can read this." },
+			{ tag: "h3", text: "Stakeholders" },
+			{ tag: "span", kind: "outcome", code: "NOT_MET", text: "Not met" },
+			{
+				tag: "p",
+				text: "Riders want a nearby bike. The repair crew needs a safe place to collect it.",
+			},
+			{ tag: "h4", text: "Cited in the work" },
+			{ tag: "small", text: "Sticky note: Find a bike" },
+			{ tag: "button", text: "Show in file", nodes: ["1:2"] },
+			{ tag: "span", kind: "severity", code: "MINOR", text: "Minor" },
+			{
+				tag: "aside",
+				text: "Show how a parked bike affects someone walking past with a stroller.",
+			},
+			{ tag: "h3", text: "Change over time" },
+			{ tag: "span", kind: "outcome", code: "MET", text: "Met" },
+			{ tag: "p", text: "You follow the rider from pickup to return." },
+		],
+	};
 	const messages = {
 		connect: "",
+		design: "",
 		empty: "",
 		ready: "",
 		versions: "",
@@ -160,6 +198,7 @@ function drawReview(
 		marked: "",
 		cell: "",
 		feedback: "",
+		found: "",
 		badges: "",
 		running: "",
 		heldBack: "",
@@ -171,7 +210,7 @@ function drawReview(
 		root,
 		show,
 	)({
-		visible: state !== "connect",
+		visible: state !== "connect" && state !== "design",
 		teams: [{ value: "bike", label: "Team Wheelie (Studio)" }],
 		team: "bike",
 		targets: [
@@ -189,36 +228,32 @@ function drawReview(
 		retry: false,
 		latest: false,
 		// A closed review does not reopen, so the panel offers no Check again for it.
-		checkAgain: ["feedback", "waiting", "error", "badges", "running"].includes(state),
+		checkAgain: ["feedback", "found", "waiting", "error", "badges", "running"].includes(state),
 		announcement: "",
-		result:
-			state === "feedback"
-				? [
-						{ tag: "h2", text: "Bike share, version 2" },
-						{ tag: "p", text: "Only Team Wheelie can read this." },
-						{ tag: "h3", text: "Stakeholders" },
-						{ tag: "span", kind: "outcome", code: "NOT_MET", text: "Not met" },
-						{
-							tag: "p",
-							text: "Riders want a nearby bike. The repair crew needs a safe place to collect it.",
-						},
-						{ tag: "h4", text: "Cited in the work" },
-						{ tag: "small", text: "Sticky note: Find a bike" },
-						{ tag: "button", text: "Show in file", nodes: ["1:2"] },
-						{ tag: "span", kind: "severity", code: "MINOR", text: "Minor" },
-						{
-							tag: "aside",
-							text: "Show how a parked bike affects someone walking past with a stroller.",
-						},
-						{ tag: "h3", text: "Change over time" },
-						{ tag: "span", kind: "outcome", code: "MET", text: "Met" },
-						{ tag: "p", text: "You follow the rider from pickup to return." },
-					]
-				: sampleLines(state),
+		result: results[state] ?? sampleLines(state),
 	});
 }
 
 export const Connect = meta.story({ render: () => panel("connect") });
+/** The plugin also opens in Figma Design, where it reads nothing: it says so before the member connects. */
+export const FigmaDesignFile = meta.story({
+	render: () => panel("design"),
+	play: async ({ canvas }) => {
+		const frame = canvas.getByTitle("FigJam panel");
+		const note = await waitFor(() => {
+			const element =
+				frame instanceof HTMLIFrameElement
+					? frame.contentDocument?.getElementById("editor-note")
+					: undefined;
+			if (!element) {
+				throw new Error("Waiting for the panel");
+			}
+			return element;
+		});
+		await expect(note).toBeVisible();
+		await expect(note).toHaveTextContent("Open a FigJam board to get feedback.");
+	},
+});
 export const Empty = meta.story({ render: () => panel("empty") });
 export const Loading = meta.story({ render: () => panel("waiting") });
 export const ErrorState = meta.story({ render: () => panel("error") });
@@ -401,6 +436,29 @@ export const ReviewHeldBack = meta.story({
 });
 export const ReviewFailed = meta.story({ render: () => panel("failed") });
 export const DarkFeedback = meta.story({ render: () => panel("feedback", true) });
+/**
+ * The item's **Hephaestus feedback** button opened the panel, and Hephaestus found a review that the member may read.
+ * The heading names the reviewed work and when it was asked for, not the selected item: the node can be one of
+ * another file with the same id.
+ */
+export const FoundByButton = meta.story({
+	render: () => panel("found"),
+	play: async ({ canvas }) => {
+		const frame = canvas.getByTitle("FigJam panel");
+		const heading = await waitFor(() => {
+			const element =
+				frame instanceof HTMLIFrameElement
+					? frame.contentDocument?.querySelector("#review-result h2")
+					: undefined;
+			if (!element) {
+				throw new Error("Waiting for the review");
+			}
+			return element;
+		});
+		await expect(heading).toHaveTextContent("Latest review of Bike share, 18 Dec 2026, 09:12");
+		await expect(heading).not.toHaveTextContent("version");
+	},
+});
 export const BadgeTones = meta.story({
 	render: () => (
 		<div className="flex flex-wrap justify-center gap-4">

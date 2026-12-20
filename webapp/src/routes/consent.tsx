@@ -8,7 +8,7 @@ import {
 	getConsentStatusOptions,
 	getConsentStatusQueryKey,
 } from "@/api/@tanstack/react-query.gen";
-import { ConsentPage, type ConsentSubmission } from "@/components/auth/ConsentPage";
+import { ConsentPage, type ConsentSubmission } from "@/areas/accounts/auth/ConsentPage";
 import { pageHead } from "@/lib/page-title";
 import { useAuth } from "@/runtime/auth/AuthContext";
 import { rememberConsent, resolveCurrentUser } from "@/runtime/auth/guard";

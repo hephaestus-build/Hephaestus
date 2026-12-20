@@ -27,15 +27,15 @@ import {
 	reviewUsageTwoAttempts,
 	reviews,
 	workspacePractices,
-} from "@/components/admin/practice-reviews/fixtures";
+} from "@/areas/reviews/admin/practice-reviews/fixtures";
 import {
 	LINEAGE_REVIEW_ID,
 	storyLineage,
-} from "@/components/admin/practice-reviews/lineage-fixtures";
-import { RESULT_WORDS_UNAVAILABLE } from "@/components/admin/practice-reviews/result-words";
-import { ACTIVE_REVIEW_POLL_MS } from "@/components/admin/practice-reviews/review-search";
+} from "@/areas/reviews/admin/practice-reviews/lineage-fixtures";
+import { RESULT_WORDS_UNAVAILABLE } from "@/areas/reviews/admin/practice-reviews/result-words";
+import { ACTIVE_REVIEW_POLL_MS } from "@/areas/reviews/admin/practice-reviews/review-search";
+import { itemTrace } from "@/areas/reviews/practice-trace/fixtures";
 import { stackInSearch } from "@/components/layout/detail-drawer/detail-stack";
-import { itemTrace } from "@/components/practice-trace/fixtures";
 import { SEVERITY_DEFS } from "@/components/practice-vocabulary/severity-defs";
 import { itemName } from "@/lib/item-kinds";
 import { server } from "@/mocks/server";

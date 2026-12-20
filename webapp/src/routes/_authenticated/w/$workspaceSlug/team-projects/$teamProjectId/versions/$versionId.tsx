@@ -3,10 +3,10 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { z } from "zod";
 
 import { getTeamVersionOptions } from "@/api/@tanstack/react-query.gen";
+import { SubmittedVersionPage } from "@/areas/workspaces/team-place/SubmittedVersionPage";
+import { capturedElementKey } from "@/areas/workspaces/team-place/team-place-entries";
 import { PageError } from "@/components/common/PageError";
 import { panelState } from "@/components/common/panel-state";
-import { SubmittedVersionPage } from "@/components/team-place/SubmittedVersionPage";
-import { capturedElementKey } from "@/components/team-place/team-place-entries";
 import { pageHead } from "@/lib/page-title";
 
 import {

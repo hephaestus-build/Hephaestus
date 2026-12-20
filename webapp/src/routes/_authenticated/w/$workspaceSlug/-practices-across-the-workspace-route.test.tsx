@@ -4,10 +4,10 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 
+import { FIGURES_LOAD_ERROR } from "@/areas/reviews/practices-across-the-workspace/across-workspace-copy";
+import { EARLIER_REVIEWS_COUNTED } from "@/areas/reviews/vocabulary/standing-basis-defs";
+import { writeGetStartedRecord } from "@/areas/workspaces/onboarding/get-started-record";
 import { stackInSearch } from "@/components/layout/detail-drawer/detail-stack";
-import { writeGetStartedRecord } from "@/components/onboarding/get-started-record";
-import { EARLIER_REVIEWS_COUNTED } from "@/components/practice-vocabulary/standing-basis-defs";
-import { FIGURES_LOAD_ERROR } from "@/components/practices-across-the-workspace/across-workspace-copy";
 import { currentUser } from "@/mocks/fixtures/auth";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";

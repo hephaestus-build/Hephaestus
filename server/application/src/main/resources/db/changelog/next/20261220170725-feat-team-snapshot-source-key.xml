@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1797629580000-1" author="hephaestus">
+        <comment>The random key that a tool made for a submission and keeps on the captured source. Null for each earlier snapshot and for a tool that sends none.</comment>
+        <addColumn tableName="team_snapshot">
+            <column name="source_key" type="UUID"/>
+        </addColumn>
+        <rollback>
+            <dropColumn tableName="team_snapshot" columnName="source_key"/>
+        </rollback>
+    </changeSet>
+    <changeSet id="1797629580000-2" author="hephaestus">
+        <comment>The source key arrives with its snapshot. It can be removed, but never set later or replaced. Only the function changes: no table is locked.</comment>
+        <createProcedure>
+CREATE OR REPLACE FUNCTION public.guard_team_snapshot() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF ROW(NEW.id, NEW.workspace_id, NEW.version_id, NEW.snapshot_key, NEW.role, NEW.entry_route, NEW.content,
+            NEW.media_type, NEW.content_sha256, NEW.normalized, NEW.normalized_sha256, NEW.normalizer_id,
+            NEW.normalizer_version, NEW.normalized_by, NEW.preview, NEW.source_how, NEW.source_revision,
+            NEW.limitations)
+        IS DISTINCT FROM ROW(OLD.id, OLD.workspace_id, OLD.version_id, OLD.snapshot_key, OLD.role, OLD.entry_route,
+            OLD.content, OLD.media_type, OLD.content_sha256, OLD.normalized, OLD.normalized_sha256,
+            OLD.normalizer_id, OLD.normalizer_version, OLD.normalized_by, OLD.preview, OLD.source_how,
+            OLD.source_revision, OLD.limitations)
+        OR (NEW.live_link IS NOT NULL AND NEW.live_link IS DISTINCT FROM OLD.live_link)
+        OR (NEW.source_key IS NOT NULL AND NEW.source_key IS DISTINCT FROM OLD.source_key) THEN
+        RAISE EXCEPTION 'a snapshot never changes; only its live link and its source key can be removed' USING ERRCODE = '23514';
+    END IF;
+    RETURN NULL;
+END $$
+        </createProcedure>
+        <rollback>
+            <createProcedure>
+CREATE OR REPLACE FUNCTION public.guard_team_snapshot() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF ROW(NEW.id, NEW.workspace_id, NEW.version_id, NEW.snapshot_key, NEW.role, NEW.entry_route, NEW.content,
+            NEW.media_type, NEW.content_sha256, NEW.normalized, NEW.normalized_sha256, NEW.normalizer_id,
+            NEW.normalizer_version, NEW.normalized_by, NEW.preview, NEW.source_how, NEW.source_revision,
+            NEW.limitations)
+        IS DISTINCT FROM ROW(OLD.id, OLD.workspace_id, OLD.version_id, OLD.snapshot_key, OLD.role, OLD.entry_route,
+            OLD.content, OLD.media_type, OLD.content_sha256, OLD.normalized, OLD.normalized_sha256,
+            OLD.normalizer_id, OLD.normalizer_version, OLD.normalized_by, OLD.preview, OLD.source_how,
+            OLD.source_revision, OLD.limitations)
+        OR (NEW.live_link IS NOT NULL AND NEW.live_link IS DISTINCT FROM OLD.live_link) THEN
+        RAISE EXCEPTION 'a snapshot never changes; only its live link can be removed' USING ERRCODE = '23514';
+    END IF;
+    RETURN NULL;
+END $$
+            </createProcedure>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

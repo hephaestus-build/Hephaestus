@@ -43,8 +43,7 @@ public class ActivityFactDelivery {
                     return;
                 }
             }
-            var actor = fact.actorId() != null ? scm.user(fact.actorId()).orElse(null) : null;
-            if (fact.actorId() != null && actor == null) {
+            if (fact.actorId() != null && scm.user(fact.actorId()).isEmpty()) {
                 meters.counter(ActivityMetrics.ACTIVITY_EVENTS_FAILED).increment();
                 return;
             }
@@ -52,8 +51,8 @@ public class ActivityFactDelivery {
                     fact.workspaceId(),
                     fact.eventType(),
                     fact.occurredAt(),
-                    actor,
-                    fact.repositoryId() != null ? scm.repositoryReference(fact.repositoryId()) : null,
+                    fact.actorId(),
+                    fact.repositoryId(),
                     fact.targetType(),
                     fact.targetId(),
                     fact.sourceKey());

@@ -38,34 +38,34 @@ import type {
 import {
 	type FeedbackModeTreeState,
 	PracticeFeedbackModePage,
-} from "@/components/admin/practices/practice-feedback-mode/PracticeFeedbackModePage";
+} from "@/areas/practices/admin/practices/practice-feedback-mode/PracticeFeedbackModePage";
 import {
 	FeedbackModeSkeleton,
 	ReviewSettingsSkeleton,
-} from "@/components/admin/practices/PracticeSkeletons";
+} from "@/areas/practices/admin/practices/PracticeSkeletons";
 import {
 	DEFAULT_REVIEW_SECTION,
 	reviewSearchSchema,
-} from "@/components/admin/practices/review/review-sections";
-import { ReviewPage } from "@/components/admin/practices/review/ReviewPage";
-import { ReviewReadinessAction } from "@/components/admin/practices/review/ReviewReadinessAction";
-import { WorkspacePracticeReviewBatch } from "@/components/admin/practices/WorkspacePracticeReviewBatch";
-import { WorkspacePracticeReviewSchedule } from "@/components/admin/practices/WorkspacePracticeReviewSchedule";
+} from "@/areas/practices/admin/practices/review/review-sections";
+import { ReviewPage } from "@/areas/practices/admin/practices/review/ReviewPage";
+import { ReviewReadinessAction } from "@/areas/practices/admin/practices/review/ReviewReadinessAction";
+import { WorkspacePracticeReviewBatch } from "@/areas/practices/admin/practices/WorkspacePracticeReviewBatch";
+import { WorkspacePracticeReviewSchedule } from "@/areas/practices/admin/practices/WorkspacePracticeReviewSchedule";
 import type {
 	PeopleScopeOptions,
 	RepositoryScopeOptions,
-} from "@/components/admin/practices/WorkspacePracticeReviewScopeSettings";
+} from "@/areas/practices/admin/practices/WorkspacePracticeReviewScopeSettings";
 import {
 	type PracticeReviewField,
 	WorkspacePracticeReviewSettings,
 	type PracticeReviewWorkspaceUpdate,
-} from "@/components/admin/practices/WorkspacePracticeReviewSettings";
+} from "@/areas/practices/admin/practices/WorkspacePracticeReviewSettings";
+import { useBulkReviewerChange } from "@/areas/practices/hooks/use-bulk-reviewer-change";
+import { usePracticeFeedbackModeMutations } from "@/areas/practices/hooks/use-practice-feedback-mode-mutations";
+import { usePracticeReviewSettingsMutation } from "@/areas/practices/hooks/use-practice-review-settings";
+import { reviewModelOf, useReviewReadiness } from "@/areas/practices/hooks/use-review-readiness";
 import { combineReadFailures, readRetry } from "@/components/common/panel-state";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
-import { useBulkReviewerChange } from "@/hooks/use-bulk-reviewer-change";
-import { usePracticeFeedbackModeMutations } from "@/hooks/use-practice-feedback-mode-mutations";
-import { usePracticeReviewSettingsMutation } from "@/hooks/use-practice-review-settings";
-import { reviewModelOf, useReviewReadiness } from "@/hooks/use-review-readiness";
 import { useUpdateWorkspaceFeatures } from "@/hooks/use-update-workspace-features";
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
 import { ITEM_KIND } from "@/lib/item-kinds";

@@ -4,8 +4,8 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonResultSuppression;
 import de.tum.cit.aet.hephaestus.mentor.advice.TeamAdviceSourceRepository.DecisionRef;
 import de.tum.cit.aet.hephaestus.mentor.spi.TeamGuidanceReads;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.model.Result;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
+import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
+import de.tum.cit.aet.hephaestus.reviews.result.ResultFactsQuery;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.api.TeamItemAttribution;
 import de.tum.cit.aet.hephaestus.work.spi.SubmittedVersions;
@@ -55,7 +55,7 @@ public class TeamGuidanceReader implements TeamGuidanceReads {
     private final ContentAudienceGuard audience;
     private final SubmittedVersions versions;
     private final ItemIndexService items;
-    private final ResultRepository results;
+    private final ResultFactsQuery results;
     private final TeamItemAttribution attribution;
     private final ProjectTeamRecords decisions;
     private final TeamAdviceRepository entries;
@@ -154,15 +154,16 @@ public class TeamGuidanceReader implements TeamGuidanceReads {
 
         var resultRefs = sources.findByWorkspaceIdAndRevisionIdIn(workspaceId, revisionIds);
         var resultsByRevision = resultRefs.stream().collect(Collectors.groupingBy(TeamAdviceSource::getRevisionId));
-        var observed = results.findByWorkspaceIdAndIdIn(
+        var observed = results.facts(
                 workspaceId,
                 resultRefs.stream()
                         .map(TeamAdviceSource::getResultId)
                         .distinct()
                         .toList());
-        var observedById = observed.stream().collect(Collectors.toMap(Result::getId, Function.identity()));
+        var observedById = observed.stream().collect(Collectors.toMap(ResultFacts::id, Function.identity()));
         var itemRows = items.findAll(
-                workspaceId, observed.stream().map(Result::getItemId).distinct().toList());
+                workspaceId,
+                observed.stream().map(ResultFacts::itemId).distinct().toList());
         // One answer for every revision of the call: a result that an erasure froze takes its revision with it.
         var frozen = freezes.suppressedResultsInSnapshot(resultRefs.stream()
                 .map(TeamAdviceSource::getResultId)
@@ -186,7 +187,7 @@ public class TeamGuidanceReader implements TeamGuidanceReads {
             List<SubmittedVersions.Ref> refs = new ArrayList<>();
             for (var source : observedRefs) {
                 var result = observedById.get(source.getResultId());
-                var item = result == null ? null : itemRows.get(result.getItemId());
+                var item = result == null ? null : itemRows.get(result.itemId());
                 if (item != null && item.kind().isTeamWork()) {
                     var ref = SubmittedVersions.Ref.of(
                             item.sourceId(), source.getVersionId().toString());
@@ -222,7 +223,7 @@ public class TeamGuidanceReader implements TeamGuidanceReads {
             }
             var reviewIds = evidence.stream()
                     .map(source -> Objects.requireNonNull(observedById.get(source.getResultId()))
-                            .getReviewId())
+                            .reviewId())
                     .distinct()
                     .toList();
             checked.put(revisionId, new Basis(state, evidence.size(), reviewIds));

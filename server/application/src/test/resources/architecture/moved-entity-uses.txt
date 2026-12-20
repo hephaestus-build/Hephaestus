@@ -147,13 +147,11 @@ de.tum.cit.aet.hephaestus.mentor.job.ReviewCompositionContinuation -> de.tum.cit
 # Reviews owns reviews.model.Problem. Pass its id or a value instead of the row.
 de.tum.cit.aet.hephaestus.mentor.advice.AdviceRows -> de.tum.cit.aet.hephaestus.reviews.model.Problem x2
 de.tum.cit.aet.hephaestus.mentor.advice.PracticeAdviceWriter -> de.tum.cit.aet.hephaestus.reviews.model.Problem x2
-de.tum.cit.aet.hephaestus.mentor.advice.TeamGuidanceWriter -> de.tum.cit.aet.hephaestus.reviews.model.Problem x2
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackPreparationStore -> de.tum.cit.aet.hephaestus.reviews.model.Problem x1
 
 # Reviews owns reviews.model.Result. Pass its id or a value instead of the row.
 de.tum.cit.aet.hephaestus.mentor.advice.AdviceRows -> de.tum.cit.aet.hephaestus.reviews.model.Result x2
 de.tum.cit.aet.hephaestus.mentor.advice.PracticeAdviceWriter -> de.tum.cit.aet.hephaestus.reviews.model.Result x6
-de.tum.cit.aet.hephaestus.mentor.advice.TeamGuidanceReader -> de.tum.cit.aet.hephaestus.reviews.model.Result x4
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackBasisRead -> de.tum.cit.aet.hephaestus.reviews.model.Result x3
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackBasisRead$Snapshot -> de.tum.cit.aet.hephaestus.reviews.model.Result x3
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackBasisRepository -> de.tum.cit.aet.hephaestus.reviews.model.Result x1
