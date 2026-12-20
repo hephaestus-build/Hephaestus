@@ -234,9 +234,7 @@ class PracticeDraftControllerIntegrationTest extends BaseIntegrationTest {
         assertThat(dismiss(proposed.versionId())).isEqualTo(204);
 
         assertThat(proposalIds()).containsExactly(kept.versionId());
-        var stored = versionRows
-                .findById(Long.parseLong(proposed.versionId()))
-                .orElseThrow();
+        var stored = versionRows.findById(Long.parseLong(proposed.versionId())).orElseThrow();
         assertThat(stored.getDismissedAt()).isNotNull();
         assertThat(practices
                         .findByWorkspaceIdAndSlug(scenario.workspace().getId(), slug)

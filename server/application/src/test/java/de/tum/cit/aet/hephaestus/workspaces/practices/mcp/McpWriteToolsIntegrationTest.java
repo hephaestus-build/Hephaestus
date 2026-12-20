@@ -666,8 +666,7 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
                 .path("proposedVersionId")
                 .asString();
 
-        JsonNode removed =
-                structured(call(writeToken, "remove_practice_proposal", Map.of("versionId", proposed)));
+        JsonNode removed = structured(call(writeToken, "remove_practice_proposal", Map.of("versionId", proposed)));
 
         assertThat(removed.path("removed").asString()).isEqualTo(proposed);
         assertThat(slugs(structured(call(writeToken, "list_practice_proposals", Map.of()))
