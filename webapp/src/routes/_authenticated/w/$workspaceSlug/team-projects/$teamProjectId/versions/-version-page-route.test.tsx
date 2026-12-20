@@ -36,12 +36,17 @@ const content = {
 			elements: [
 				{ elementId: "12:40", kind: "figma.sticky", label: "Sticky note", text: "Ask the kiosk" },
 			],
+			leftOut: [{ code: "HIDDEN", count: 1 }],
 		},
 		{
 			snapshotId: OTHER_SNAPSHOT,
 			document: "{}",
 			elements: [
 				{ elementId: "12:40", kind: "figma.sticky", label: "Sticky note", text: "Ask the depot" },
+			],
+			leftOut: [
+				{ code: "HIDDEN", count: 2 },
+				{ code: "NOT_CAPTURED", count: 1 },
 			],
 		},
 	],
@@ -75,11 +80,21 @@ describe("one submitted version", () => {
 			{ level: 1, name: "Journey map, version 1" },
 			ROUTE_RENDER_WAIT,
 		);
-		expect(screen.getByText("Cited in a review").closest("li")?.textContent).toContain(
+		expect(screen.getByText("Linked place").closest("[role=listitem]")?.textContent).toContain(
 			"Ask the depot",
 		);
-		expect(scrolledTo).toStrictEqual(["Cited in a reviewAsk the depot"]);
+		expect(scrolledTo).toStrictEqual(["Linked placeAsk the depot"]);
 		screen.getByText("Ask the kiosk");
+	});
+
+	it("says what the capture left out, over both snapshots", async () => {
+		renderRouteAtWithRouter(PAGE);
+
+		await screen.findByText(
+			"Not in this version: 3 hidden layers and 1 item that Hephaestus cannot read.",
+			{},
+			ROUTE_RENDER_WAIT,
+		);
 	});
 
 	it("shows no content and no title of a version that has ended", async () => {

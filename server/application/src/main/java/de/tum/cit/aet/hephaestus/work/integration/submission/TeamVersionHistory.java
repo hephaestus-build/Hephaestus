@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.work.integration.core.api.TeamItemAttribution;
 import de.tum.cit.aet.hephaestus.work.integration.submission.TeamItemVersionRepository.SnapshotElement;
 import de.tum.cit.aet.hephaestus.work.integration.submission.dto.TeamVersionContentDTO;
 import de.tum.cit.aet.hephaestus.work.integration.submission.dto.TeamVersionContentDTO.TeamElementDTO;
+import de.tum.cit.aet.hephaestus.work.integration.submission.dto.TeamVersionContentDTO.TeamLeftOutDTO;
 import de.tum.cit.aet.hephaestus.work.integration.submission.dto.TeamVersionContentDTO.TeamSnapshotDTO;
 import de.tum.cit.aet.hephaestus.work.integration.submission.dto.TeamVersionDTO;
 import de.tum.cit.aet.hephaestus.workspaces.integration.core.spi.ContentAudienceGuard;
@@ -21,6 +22,7 @@ import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.json.JsonMapper;
 
 /** The versions that a project team submitted, for its current members. */
 @Service
@@ -36,6 +38,7 @@ class TeamVersionHistory {
     private final WorkspaceQueries workspaces;
     private final ContentAudienceGuard guard;
     private final TeamItemAttribution attribution;
+    private final JsonMapper mapper;
 
     /**
      * One page, newest submission first. A version that has ended, or whose work a person-data restriction withholds,
@@ -85,7 +88,8 @@ class TeamVersionHistory {
                 .map(snapshot -> new TeamSnapshotDTO(
                         snapshot.getSnapshotId(),
                         new String(snapshot.getContent(), StandardCharsets.UTF_8),
-                        elements.getOrDefault(snapshot.getSnapshotId(), List.of())))
+                        elements.getOrDefault(snapshot.getSnapshotId(), List.of()),
+                        List.of(mapper.readValue(snapshot.getLimitations(), TeamLeftOutDTO[].class))))
                 .toList();
         // Checked after the content, so that a restriction that starts beside this read withholds it.
         boolean withheld =

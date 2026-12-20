@@ -11,7 +11,7 @@ import type {
 	TeamProjectView,
 	TeamVersion,
 } from "@/api/types.gen";
-import type { Wire } from "@/lib/dates";
+import { formatDateTime, type Wire } from "@/lib/dates";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
 import { deferred } from "@/test/async";
@@ -94,6 +94,13 @@ function review(
 	};
 }
 
+/** The name of a row and of its button: the number alone does not say which board the version is of. */
+const named = (number: number, work = "Journey map, version") =>
+	`${work} ${number}, submitted ${formatDateTime(new Date(`2026-12-0${number}T09:00:00Z`))}`;
+
+const untitled = (versionId: string, itemId: number, submittedAt: string) =>
+	version(1, { versionId, itemId, submittedAt, title: undefined });
+
 const problem = (status: number) =>
 	HttpResponse.json(
 		{ type: "about:blank", title: "Problem", status },
@@ -164,11 +171,13 @@ describe("the team's submitted versions", () => {
 		);
 		renderRouteAtWithRouter(PAGE);
 
-		const open = await row("Journey map, version 2");
+		const open = await row(named(2));
 		expect(
-			within(open).getByRole("link", { name: "Journey map, version 2" }).getAttribute("href"),
+			within(open)
+				.getByRole("link", { name: named(2) })
+				.getAttribute("href"),
 		).toBe(`${PAGE}/versions/v-2`);
-		const ended = await row("Version 1");
+		const ended = await row(named(1, "Version"));
 		within(ended).getByText("Evidence no longer available");
 		expect(within(ended).queryByRole("link")).toBeNull();
 	});
@@ -176,11 +185,11 @@ describe("the team's submitted versions", () => {
 	it("shows where the review of each version stands, and opens a finished one", async () => {
 		renderRouteAtWithRouter(PAGE);
 
-		await within(await row("Journey map, version 3")).findByText(NONE);
-		const running = await row("Journey map, version 2");
+		await within(await row(named(3))).findByText(NONE);
+		const running = await row(named(2));
 		within(running).getByText("Running");
 		expect(within(running).queryByRole("link", { name: "Open the review" })).toBeNull();
-		const finished = await row("Journey map, version 1");
+		const finished = await row(named(1));
 		within(finished).getByText("Completed");
 		expect(
 			within(finished).getByRole("link", { name: "Open the review" }).getAttribute("href"),
@@ -192,9 +201,9 @@ describe("the team's submitted versions", () => {
 		mockReviewPages([review(2, "RUNNING"), FINISHED], [review(3, "FAILED")], lastPage.promise);
 		renderRouteAtWithRouter(PAGE);
 
-		const newest = await row("Journey map, version 3");
+		const newest = await row(named(3));
 		try {
-			await within(await row("Journey map, version 2")).findByText("Running");
+			await within(await row(named(2))).findByText("Running");
 			expect(within(newest).queryByText(NONE)).toBeNull();
 		} finally {
 			lastPage.resolve();
@@ -220,7 +229,7 @@ describe("the team's submitted versions", () => {
 		);
 		renderRouteAtWithRouter(PAGE, queryClient);
 
-		const newest = await row("Journey map, version 3");
+		const newest = await row(named(3));
 		try {
 			expect(within(newest).queryByText(NONE)).toBeNull();
 		} finally {
@@ -236,11 +245,11 @@ describe("the team's submitted versions", () => {
 
 		await screen.findByText("The reviews of these versions could not load", {}, ROUTE_RENDER_WAIT);
 		expect(screen.queryByText(NONE)).toBeNull();
-		screen.getByRole("button", { name: "Withdraw Journey map, version 3" });
+		screen.getByRole("button", { name: `Withdraw ${named(3)}` });
 
 		server.use(http.get(REVIEWS, () => reviewsOf([FINISHED])));
 		await user.click(screen.getByRole("button", { name: "Retry" }));
-		await within(await row("Journey map, version 3")).findByText(NONE);
+		await within(await row(named(3))).findByText(NONE);
 	});
 
 	it("claims no missing review while one review names no version", async () => {
@@ -251,12 +260,8 @@ describe("the team's submitted versions", () => {
 		);
 		renderRouteAtWithRouter(PAGE);
 
-		await within(await row("Journey map, version 1")).findByText(
-			"Completed",
-			{},
-			ROUTE_RENDER_WAIT,
-		);
-		await within(await row("Journey map, version 2")).findByText(/could not check/u);
+		await within(await row(named(1))).findByText("Completed", {}, ROUTE_RENDER_WAIT);
+		await within(await row(named(2))).findByText(/could not check/u);
 		expect(screen.queryByText(NONE)).toBeNull();
 	});
 
@@ -271,10 +276,10 @@ describe("the team's submitted versions", () => {
 		);
 		renderRouteAtWithRouter(PAGE);
 
-		const only = await row("Journey map, version 1");
+		const only = await row(named(1));
 		await within(only).findByText("Failed");
 		expect(
-			within(only).getByRole("link", { name: "Open the review" }).getAttribute("href"),
+			within(only).getByRole("link", { name: "Open the earlier review" }).getAttribute("href"),
 		).toContain(FINISHED.id);
 	});
 
@@ -306,9 +311,9 @@ describe("withdrawing a version from the list", () => {
 		);
 		renderRouteAtWithRouter(PAGE);
 
-		await withdraw(user, "Journey map, version 2");
+		await withdraw(user, named(2));
 
-		const ended = await row("Version 2");
+		const ended = await row(named(2, "Version"));
 		within(ended).getByText("Evidence no longer available");
 		expect(within(ended).queryByText("Running")).toBeNull();
 		expect(within(ended).queryByRole("button", { name: /Withdraw/u })).toBeNull();
@@ -318,16 +323,40 @@ describe("withdrawing a version from the list", () => {
 		expect(sent).toStrictEqual(["v-2"]);
 	});
 
+	it("names each of two first versions without a title by its time, and withdraws the one that was chosen", async () => {
+		const user = userEvent.setup();
+		const sent: string[] = [];
+		const times = { board: "2026-12-04T09:00:00Z", poster: "2026-12-04T09:20:00Z" };
+		server.use(
+			http.get(VERSIONS, () =>
+				versionsOf(untitled("v-poster", 502, times.poster), untitled("v-board", 501, times.board)),
+			),
+			http.get(REVIEWS, () => reviewsOf([])),
+			http.delete(`${VERSIONS}/:versionId`, ({ params }) => {
+				sent.push(String(params.versionId));
+				return new HttpResponse(null, { status: 204 });
+			}),
+		);
+		renderRouteAtWithRouter(PAGE);
+
+		await withdraw(
+			user,
+			`Submitted work, version 1, submitted ${formatDateTime(new Date(times.board))}`,
+		);
+
+		await row(`Version 1, submitted ${formatDateTime(new Date(times.board))}`);
+		await row(`Submitted work, version 1, submitted ${formatDateTime(new Date(times.poster))}`);
+		expect(sent).toStrictEqual(["v-board"]);
+	});
+
 	it("says why on the row whose withdrawal was refused, and only there", async () => {
 		const user = userEvent.setup();
 		server.use(http.delete(`${VERSIONS}/:versionId`, () => problem(409)));
 		renderRouteAtWithRouter(PAGE);
 
-		await withdraw(user, "Journey map, version 3");
+		await withdraw(user, named(3));
 
-		await within(await row("Journey map, version 3")).findByText(
-			/was not withdrawn\. Try again\./u,
-		);
+		await within(await row(named(3))).findByText(/was not withdrawn\. Try again\./u);
 		expect(screen.getAllByText(/was not withdrawn/u)).toHaveLength(1);
 	});
 
@@ -341,7 +370,7 @@ describe("withdrawing a version from the list", () => {
 		);
 		renderRouteAtWithRouter(PAGE);
 
-		await withdraw(user, "Journey map, version 3");
+		await withdraw(user, named(3));
 
 		await screen.findByRole("heading", { name: "We could not find this page" }, ROUTE_RENDER_WAIT);
 	});

@@ -343,7 +343,8 @@ public interface TeamItemVersionRepository extends Repository<TeamItemVersion, U
             @Param("workspaceId") long workspaceId, @Param("teamId") UUID teamId, @Param("versionId") UUID versionId);
 
     /** The snapshots of the version with their captured content, while it is available as {@link #findOfTeam} reads it. */
-    @NativeQuery("SELECT s.id AS \"snapshotId\", s.content AS \"content\""
+    @NativeQuery("SELECT s.id AS \"snapshotId\", s.content AS \"content\","
+            + " CAST(s.limitations AS text) AS \"limitations\""
             + " FROM team_item_version v"
             + " JOIN team_item i ON i.id = v.item_id AND i.workspace_id = v.workspace_id"
             + " JOIN team_snapshot s ON s.version_id = v.id AND s.workspace_id = v.workspace_id"
@@ -357,6 +358,9 @@ public interface TeamItemVersionRepository extends Repository<TeamItemVersion, U
         UUID getSnapshotId();
 
         byte[] getContent();
+
+        /** What the capture left out, stored as {@code [{"code": …, "count": …}]}. */
+        String getLimitations();
     }
 
     /** The elements of the version's snapshots, in line order, while it is available as {@link #findOfTeam} reads it. */

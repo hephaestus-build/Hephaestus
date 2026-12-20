@@ -31,7 +31,7 @@ const meta = preview.meta({
 	parameters: { layout: "fullscreen" },
 	tags: ["autodocs"],
 	args: {
-		state: { status: "ready", version: VERSION, elements: ELEMENTS },
+		state: { status: "ready", version: VERSION, elements: ELEMENTS, leftOut: [] },
 		teamLink: <a href="#team" />,
 	},
 });
@@ -43,16 +43,40 @@ export const Default = meta.story({
 			canvas.getByRole("heading", { level: 1, name: "Journey map, version 1" }),
 		).toBeVisible();
 		await expect(canvas.getAllByRole("listitem")).toHaveLength(ELEMENTS.length);
-		await expect(canvas.queryByText("Cited in a review")).toBeNull();
+		await expect(canvas.queryByText("Linked place")).toBeNull();
+		await expect(canvas.queryByText(/Not in this version/u)).toBeNull();
 	},
 });
 
-/** Opened from a citation: the page scrolls to the cited element, which says that it is cited. */
+/** Opened from a citation: the page scrolls to the cited element, which says that it is the linked place. */
 export const Cited = meta.story({
 	args: { citedElement: "s1:10:2/2/1" },
 	play: async ({ canvas }) => {
-		const cited = canvas.getByText("Cited in a review").closest("li");
+		const cited = canvas.getByText("Linked place").closest("[role=listitem]");
 		await expect(cited).toHaveTextContent("Wider impact × Use: (empty)");
+	},
+});
+
+/** The capture left parts out, so the page says what is not in the version, also for a kind that this build does not know. */
+export const PartlyCaptured = meta.story({
+	args: {
+		state: {
+			status: "ready",
+			version: VERSION,
+			elements: ELEMENTS,
+			leftOut: [
+				{ code: "IMAGE", count: 1 },
+				{ code: "NOT_CAPTURED", count: 2 },
+				{ code: "SOMETHING_NEW", count: 1 },
+			],
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(
+			canvas.getByText(
+				"Not in this version: 1 image, 2 items that Hephaestus cannot read and 1 other item.",
+			),
+		).toBeVisible();
 	},
 });
 
@@ -61,7 +85,7 @@ export const CitedPlaceMissing = meta.story({
 	args: { citedElement: "s1:99:1" },
 	play: async ({ canvas }) => {
 		await expect(
-			canvas.getByText("We could not find the cited place in this version."),
+			canvas.getByText("We could not find the linked place in this version."),
 		).toBeVisible();
 		await expect(canvas.getAllByRole("listitem")).toHaveLength(ELEMENTS.length);
 	},
@@ -75,6 +99,7 @@ export const NoLongerAvailable = meta.story({
 			status: "ready",
 			version: { ...VERSION, title: undefined, available: false },
 			elements: [],
+			leftOut: [],
 		},
 	},
 	play: async ({ canvas }) => {
@@ -123,6 +148,7 @@ export const Reflow = meta.story({
 					text: "Sticky note: Orientierungssystem-für-das-Hauptgebäude-und-die-Bibliothek-der-Hochschule",
 				},
 			],
+			leftOut: [],
 		},
 	},
 	play: async () => {

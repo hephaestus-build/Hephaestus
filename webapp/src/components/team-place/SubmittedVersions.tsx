@@ -5,7 +5,6 @@ import { EmptyState } from "@/components/common/EmptyState";
 import { InlineLink } from "@/components/common/InlineLink";
 import type { PanelState } from "@/components/common/panel-state";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
-import { RelativeTime } from "@/components/common/RelativeTime";
 import { definitionFor } from "@/components/common/status-def";
 import { Section } from "@/components/layout/Section";
 import {
@@ -14,6 +13,7 @@ import {
 } from "@/components/practice-vocabulary/review-status-defs";
 import { ReviewStatusBadge } from "@/components/practice-vocabulary/ReviewStatusBadge";
 import { Skeleton } from "@/components/ui/skeleton";
+import { formatDateTime } from "@/lib/dates";
 
 import { EVIDENCE_GONE } from "./team-threads";
 
@@ -26,8 +26,11 @@ export type VersionReview =
 	/** The reviews could not load, or one of them does not say which version it read. */
 	| { kind: "UNKNOWN" }
 	| { kind: "NONE" }
-	/** The newest review of the version. `openReviewId` is the review that the project review page can show. */
-	| { kind: "REVIEW"; status: ReviewStatus; openReviewId?: string };
+	/**
+	 * The newest review of the version. `open` is the newest one that the project review page can show, and `isNewest`
+	 * says if that is the review of the status.
+	 */
+	| { kind: "REVIEW"; status: ReviewStatus; open?: { reviewId: string; isNewest: boolean } };
 
 export interface SubmittedVersionData {
 	versionId: string;
@@ -62,6 +65,16 @@ export function submittedVersionTitle({
 	number,
 }: Pick<SubmittedVersionData, "available" | "title" | "number">): string {
 	return available ? `${title ?? "Submitted work"}, version ${number}` : `Version ${number}`;
+}
+
+/**
+ * The version's name where several are listed. Each piece of work counts its versions from 1 and the Figma plugin
+ * sends no title, so only the time of submission tells two first versions apart.
+ */
+export function listedVersionTitle(
+	version: Pick<SubmittedVersionData, "available" | "title" | "number" | "submittedAt">,
+): string {
+	return `${submittedVersionTitle(version)}, submitted ${formatDateTime(version.submittedAt)}`;
 }
 
 /**
@@ -125,7 +138,7 @@ function VersionList({
 						icon={<FileStackIcon />}
 						title="No versions yet"
 						headingLevel={3}
-						description="A version shows here as soon as a member of your team submits it."
+						description="A version shows here after a member of your team submits it."
 					/>
 				);
 			}
@@ -157,7 +170,7 @@ function VersionRow({
 	"versionLink" | "reviewLink" | "withdraw"
 >) {
 	const headingId = `version-${version.versionId}`;
-	const title = submittedVersionTitle(version);
+	const title = listedVersionTitle(version);
 	return (
 		<div role="listitem" className="flex flex-wrap items-start justify-between gap-3 p-4">
 			<div className="flex min-w-0 flex-col gap-1 text-sm">
@@ -173,9 +186,6 @@ function VersionRow({
 						title
 					)}
 				</h3>
-				<div className="text-muted-foreground">
-					Submitted <RelativeTime value={version.submittedAt} />
-				</div>
 				{version.available ? (
 					<ReviewState review={version.review} reviewLink={reviewLink} />
 				) : (
@@ -211,8 +221,10 @@ function ReviewState({
 				<div className="flex flex-wrap items-center gap-2">
 					<span className="text-muted-foreground">Review</span>
 					<ReviewStatusBadge def={definitionFor(OWN_REVIEW_STATUS_DEFS, review.status)} />
-					{review.openReviewId !== undefined && (
-						<InlineLink render={reviewLink(review.openReviewId)}>Open the review</InlineLink>
+					{review.open !== undefined && (
+						<InlineLink render={reviewLink(review.open.reviewId)}>
+							{review.open.isNewest ? "Open the review" : "Open the earlier review"}
+						</InlineLink>
 					)}
 				</div>
 			);

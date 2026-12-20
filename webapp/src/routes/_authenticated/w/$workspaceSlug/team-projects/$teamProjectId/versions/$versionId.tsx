@@ -46,6 +46,7 @@ function SubmittedVersionRoute() {
 						text,
 					})),
 				),
+				leftOut: data.snapshots.flatMap(({ leftOut }) => leftOut),
 			}))}
 			citedElement={element}
 			teamLink={

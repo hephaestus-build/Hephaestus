@@ -1,12 +1,13 @@
 import { expect, fn, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
+import { expectNoPageOverflow } from "@/stories/reflow";
 import { minutesBefore } from "@/stories/story-clock";
 
 import {
 	type SubmittedVersionData,
 	SubmittedVersions,
-	submittedVersionTitle,
+	listedVersionTitle,
 	type VersionReview,
 } from "./SubmittedVersions";
 import { WithdrawTeamVersion } from "./WithdrawTeamVersion";
@@ -27,7 +28,11 @@ function version(
 	};
 }
 
-const FINISHED = version(1, { kind: "REVIEW", status: "COMPLETE", openReviewId: "r1" });
+const FINISHED = version(1, {
+	kind: "REVIEW",
+	status: "COMPLETE",
+	open: { reviewId: "r1", isNewest: true },
+});
 
 const meta = preview.meta({
 	component: SubmittedVersions,
@@ -48,7 +53,7 @@ const meta = preview.meta({
 		withdraw: (shown, headingId) => (
 			<WithdrawTeamVersion
 				versionNumber={shown.number}
-				versionTitle={submittedVersionTitle(shown)}
+				versionTitle={listedVersionTitle(shown)}
 				onWithdraw={fn()}
 				headingId={headingId}
 			/>
@@ -64,16 +69,67 @@ export const Default = meta.story({
 	play: async ({ canvas }) => {
 		const rows = within(canvas.getByRole("list", { name: "Versions" })).getAllByRole("listitem");
 		const [notRequested, running, failed, ended, finished] = rows;
-		await expect(canvas.getByRole("link", { name: "Journey map, version 5" })).toBeVisible();
+		await expect(
+			canvas.getByRole("link", { name: /^Journey map, version 5, submitted /u }),
+		).toBeVisible();
 		await expect(notRequested).toHaveTextContent("No review requested");
 		await expect(running).toHaveTextContent("Running");
 		await expect(failed).toHaveTextContent("Failed");
 		await expect(ended).toHaveTextContent("Version 2");
 		await expect(ended).toHaveTextContent("Evidence no longer available");
 		await expect(ended).not.toHaveTextContent("No review requested");
-		await expect(canvas.queryByRole("link", { name: "Version 2" })).toBeNull();
+		await expect(canvas.queryByRole("link", { name: /^Version 2/u })).toBeNull();
 		await expect(finished).toHaveTextContent("Open the review");
 		await expect(canvas.getAllByRole("button", { name: /^Withdraw Journey map/u })).toHaveLength(4);
+	},
+});
+
+/**
+ * The Figma plugin sends no title, and each board counts its versions from 1. The time of submission tells the two
+ * rows and their buttons apart, because a withdrawal cannot be undone.
+ */
+export const TwoBoardsWithoutATitle = meta.story({
+	args: {
+		state: {
+			status: "ready",
+			versions: [
+				version(1, { kind: "NONE" }, { title: undefined, submittedAt: minutesBefore(5) }),
+				version(
+					1,
+					{ kind: "NONE" },
+					{
+						versionId: "v1000000-0000-4000-8000-000000000009",
+						title: undefined,
+						submittedAt: minutesBefore(9),
+					},
+				),
+			],
+		},
+	},
+	play: async ({ canvas }) => {
+		const names = canvas
+			.getAllByRole("button", { name: /^Withdraw Submitted work, version 1, submitted /u })
+			.map((button) => button.getAttribute("aria-label"));
+		await expect(new Set(names).size).toBe(2);
+	},
+});
+
+/** The newest review failed, so the link says that it opens an earlier one. */
+export const NewestReviewFailed = meta.story({
+	args: {
+		state: {
+			status: "ready",
+			versions: [
+				version(1, {
+					kind: "REVIEW",
+					status: "FAILED",
+					open: { reviewId: "r1", isNewest: false },
+				}),
+			],
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("link", { name: "Open the earlier review" })).toBeVisible();
 	},
 });
 
@@ -164,5 +220,6 @@ export const LongTitle = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: /^Withdraw Journey map/u })).toBeVisible();
+		await expectNoPageOverflow();
 	},
 });

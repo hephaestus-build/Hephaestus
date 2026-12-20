@@ -185,6 +185,24 @@ class TeamVersionHistoryIntegrationTest extends BaseIntegrationTest {
         list(course, student, team, query).expectStatus().isBadRequest().expectBody(Void.class);
     }
 
+    /** A restriction covers the work, not one submission, so it also withholds a version that another member sent. */
+    @Test
+    void shouldWithholdEveryVersionOfTheWorkOfARestrictedSubmitter() {
+        version(course, board, 1, MORNING, "Cup return", student);
+        version(course, board, 2, MORNING.plusSeconds(60), "Cup return", classmate);
+        version(course, item(course, team), 1, MORNING.minusSeconds(60), "Poster", classmate);
+
+        jdbc.update("UPDATE account SET status = 'DELETING' WHERE id = ?", student);
+
+        assertThat(page(classmate, "")
+                        .path("content")
+                        .valueStream()
+                        .map(row -> row.path("available").asBoolean())
+                        .toList())
+                .containsExactly(false, false, true);
+        assertThat(page(classmate, "").toString()).doesNotContain("Cup return");
+    }
+
     /** Each of these reads the same, so a guessed id tells nothing. */
     @ParameterizedTest
     @ValueSource(

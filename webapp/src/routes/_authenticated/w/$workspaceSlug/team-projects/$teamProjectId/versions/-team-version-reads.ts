@@ -45,8 +45,12 @@ export function versionReview(
 		return { kind: "UNKNOWN" };
 	}
 	if (newest !== undefined) {
-		const openReviewId = own.find(({ sealedAt }) => sealedAt !== null)?.id;
-		return { kind: "REVIEW", status: newest.status, openReviewId };
+		const sealed = own.find(({ sealedAt }) => sealedAt !== null);
+		return {
+			kind: "REVIEW",
+			status: newest.status,
+			open: sealed && { reviewId: sealed.id, isNewest: sealed === newest },
+		};
 	}
 	if (!settled) {
 		return { kind: "LOADING" };
@@ -58,7 +62,7 @@ export function versionReview(
 
 /**
  * Every version that the team submitted, with its review. The reviews are read after the versions, and again when this
- * page opens, so a version that the list shows never misses a review that was requested before the list was read.
+ * page opens, so that a listed version does not read as not reviewed from an older read of the reviews.
  */
 export function useSubmittedVersions(
 	workspaceSlug: string,

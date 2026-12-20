@@ -8,7 +8,7 @@ import { StandardPageSurface } from "@/components/layout/StandardPageSurface";
 import {
 	type SubmittedVersionData,
 	SubmittedVersions,
-	submittedVersionTitle,
+	listedVersionTitle,
 } from "@/components/team-place/SubmittedVersions";
 import { WithdrawTeamVersion } from "@/components/team-place/WithdrawTeamVersion";
 import { LeaveTeamProject } from "@/components/team-projects/LeaveTeamProject";
@@ -168,7 +168,7 @@ function WithdrawListedVersion({
 	return (
 		<WithdrawTeamVersion
 			versionNumber={version.number}
-			versionTitle={submittedVersionTitle(version)}
+			versionTitle={listedVersionTitle(version)}
 			pending={pending}
 			error={error}
 			onWithdraw={send}

@@ -11,6 +11,7 @@ import { Section } from "@/components/layout/Section";
 import { StandardPageSurface } from "@/components/layout/StandardPageSurface";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Skeleton } from "@/components/ui/skeleton";
+import { formatNumber } from "@/lib/numbers";
 
 import { type SubmittedVersionData, submittedVersionTitle } from "./SubmittedVersions";
 import { EVIDENCE_GONE } from "./team-threads";
@@ -22,10 +23,17 @@ export interface CapturedElement {
 	text: string;
 }
 
+/** What the capture left out, by the kind of content that the server names. */
+export interface LeftOutContent {
+	code: string;
+	count: number;
+}
+
 export type SubmittedVersionState = PanelState<{
 	version: Omit<SubmittedVersionData, "versionId" | "review">;
 	/** In the order in which a review reads them. None once the version has ended. */
 	elements: readonly CapturedElement[];
+	leftOut: readonly LeftOutContent[];
 }>;
 
 export interface SubmittedVersionPageProps {
@@ -34,6 +42,37 @@ export interface SubmittedVersionPageProps {
 	citedElement?: string;
 	/** Opens the team's page. */
 	teamLink: ReactElement;
+}
+
+/** One and many of each kind. A newer server can name a kind that this build does not know. */
+const LEFT_OUT: Readonly<Record<string, readonly [one: string, many: string]>> = {
+	HIDDEN: ["hidden layer", "hidden layers"],
+	EXCLUDED: [
+		"item that was left out before submission",
+		"items that were left out before submission",
+	],
+	IMAGE: ["image", "images"],
+	MEDIA: ["video or GIF", "videos and GIFs"],
+	EMBED: ["embed", "embeds"],
+	WIDGET: ["widget", "widgets"],
+	DRAWING: ["drawing", "drawings"],
+	NOT_CAPTURED: ["item that Hephaestus cannot read", "items that Hephaestus cannot read"],
+};
+
+const LIST = new Intl.ListFormat("en", { type: "conjunction" });
+
+function leftOutText(leftOut: readonly LeftOutContent[]): string {
+	const counts = new Map<string, number>();
+	for (const { code, count } of leftOut) {
+		const kind = code in LEFT_OUT ? code : "OTHER";
+		counts.set(kind, (counts.get(kind) ?? 0) + count);
+	}
+	return LIST.format(
+		[...counts].map(([kind, count]) => {
+			const [one, many] = LEFT_OUT[kind] ?? ["other item", "other items"];
+			return `${formatNumber(count)} ${count === 1 ? one : many}`;
+		}),
+	);
 }
 
 function scrollToCited(element: HTMLElement | null) {
@@ -82,7 +121,7 @@ function VersionContent({
 			/>
 		);
 	}
-	const { version, elements } = state;
+	const { version, elements, leftOut } = state;
 	if (!version.available) {
 		return (
 			<Alert>
@@ -99,28 +138,35 @@ function VersionContent({
 			title="Captured content"
 			description="The text that Hephaestus got with this version. Later changes to the work are not in it."
 		>
-			{citedIsMissing && (
+			{leftOut.length > 0 && (
 				<Alert>
-					<AlertDescription>We could not find the cited place in this version.</AlertDescription>
+					<AlertDescription>Not in this version: {leftOutText(leftOut)}.</AlertDescription>
 				</Alert>
 			)}
-			<ul aria-label="Captured content" className="divide-y rounded-lg border text-sm">
+			{citedIsMissing && (
+				<Alert>
+					<AlertDescription>We could not find the linked place in this version.</AlertDescription>
+				</Alert>
+			)}
+			{/* A div list, as the version list is: Safari drops the role of a marker-less native list. */}
+			<div role="list" aria-label="Captured content" className="divide-y rounded-lg border text-sm">
 				{elements.map(({ key, text }) => {
 					const cited = key === citedElement;
 					return (
-						<li
+						<div
 							key={key}
+							role="listitem"
 							ref={cited ? scrollToCited : undefined}
 							className={cn("px-4 py-2", cited && "bg-muted")}
 						>
-							{cited && <p className="font-medium">Cited in a review</p>}
+							{cited && <p className="font-medium">Linked place</p>}
 							<p dir="auto" className="break-words whitespace-pre-line">
 								{text}
 							</p>
-						</li>
+						</div>
 					);
 				})}
-			</ul>
+			</div>
 		</Section>
 	);
 }

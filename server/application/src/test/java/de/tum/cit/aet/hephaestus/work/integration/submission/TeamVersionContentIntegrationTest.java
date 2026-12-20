@@ -1,9 +1,16 @@
 package de.tum.cit.aet.hephaestus.work.integration.submission;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.Identity;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.IdentityRepository;
+import de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProvider;
+import de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProviderRepository;
+import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -22,6 +29,7 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -62,6 +70,15 @@ class TeamVersionContentIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private TeamProjectService teamProjects;
 
+    @Autowired
+    private TeamVersionHistory history;
+
+    @Autowired
+    private IdentityRepository identities;
+
+    @Autowired
+    private IdentityProviderRepository providers;
+
     private Workspace course;
     private Workspace otherCourse;
     private long student;
@@ -92,16 +109,28 @@ class TeamVersionContentIntegrationTest extends BaseIntegrationTest {
         assertThat(read.path("snapshots")).hasSize(1);
         var snapshot = read.path("snapshots").get(0);
         assertThat(snapshot.path("document").asString()).isEqualTo(document("figma-v1.json"));
+        // A citation names an element by this pair, so the answer must give each element under both stored ids.
         assertThat(snapshot.path("elements")
                         .valueStream()
-                        .map(element -> element.path("elementId").asString())
+                        .map(element -> Map.of(
+                                "snapshot_id", UUID.fromString(snapshot.path("snapshotId").asString()),
+                                "element_id", element.path("elementId").asString(),
+                                "kind", element.path("kind").asString(),
+                                "label", element.path("label").asString(),
+                                "text", element.path("text").asString()))
                         .toList())
+                .isNotEmpty()
                 .isEqualTo(jdbc.queryForList(
-                        "SELECT e.element_id FROM team_element e JOIN team_snapshot s ON s.id = e.snapshot_id"
+                        "SELECT e.snapshot_id, e.element_id, e.kind, e.label, e.text FROM team_element e"
+                                + " JOIN team_snapshot s ON s.id = e.snapshot_id"
                                 + " WHERE s.workspace_id = ? AND s.version_id = ? ORDER BY e.first_line",
-                        String.class,
                         id(course),
                         first.versionId()));
+        assertThat(snapshot.path("leftOut"))
+                .as("what the plugin could not take from the board")
+                .isEqualTo(mapper.readTree("""
+                        [{"code": "HIDDEN", "count": 1}, {"code": "NOT_CAPTURED", "count": 1}]
+                        """));
         assertThat(version(student, second.versionId())
                         .path("snapshots")
                         .get(0)
@@ -112,7 +141,15 @@ class TeamVersionContentIntegrationTest extends BaseIntegrationTest {
 
     /** The answer differs in nothing that tells how the version ended, or that a restriction withholds it. */
     @ParameterizedTest
-    @ValueSource(strings = {"withdrawn", "expired", "past its expiry date", "item removed", "submitter restricted"})
+    @ValueSource(
+            strings = {
+                "withdrawn",
+                "expired",
+                "past its expiry date",
+                "item removed",
+                "submitter in deletion",
+                "submitter's identity erased",
+            })
     void shouldServeNoContentOfAVersionThatIsNotAvailable(String end) {
         switch (end) {
             case "withdrawn", "expired" ->
@@ -126,8 +163,9 @@ class TeamVersionContentIntegrationTest extends BaseIntegrationTest {
                         first.versionId());
             case "item removed" ->
                 jdbc.update("UPDATE team_item SET removed_at = now() WHERE id = ?", first.itemId());
-            case "submitter restricted" ->
+            case "submitter in deletion" ->
                 jdbc.update("UPDATE account SET status = 'DELETING' WHERE id = ?", student);
+            case "submitter's identity erased" -> eraseIdentity(student);
             default -> throw new IllegalArgumentException(end);
         }
 
@@ -139,14 +177,52 @@ class TeamVersionContentIntegrationTest extends BaseIntegrationTest {
         assertThat(read.path("snapshots")).isEmpty();
     }
 
+    /** A restriction covers the work, not one submission: the reviews of a later version are withheld with it. */
+    @Test
+    void shouldWithholdALaterVersionByAnotherMemberOfTheSameWork() {
+        var second = submit(first.itemId(), "figma-v2.json", classmate);
+        assertThat(version(classmate, second.versionId()).path("snapshots")).hasSize(1);
+
+        jdbc.update("UPDATE account SET status = 'DELETING' WHERE id = ?", student);
+
+        var read = version(classmate, second.versionId());
+        assertThat(read.path("version").path("available").asBoolean()).isFalse();
+        assertThat(read.path("snapshots")).isEmpty();
+    }
+
+    /** A suspension that commits after the filter has admitted the request must still refuse the read. */
+    @Test
+    void shouldRefuseTheReadWhenTheWorkspaceIsSuspendedAfterTheRequestWasAdmitted() {
+        jdbc.update("UPDATE workspace SET status = 'SUSPENDED' WHERE id = ?", id(course));
+
+        assertThatThrownBy(() -> history.read(id(course), team, first.versionId(), student))
+                .isInstanceOf(EntityNotFoundException.class);
+    }
+
+    @Test
+    void shouldRefuseASignedOutClient() {
+        client.get()
+                .uri(
+                        "/workspaces/{slug}/team-projects/{team}/versions/{version}",
+                        course.getWorkspaceSlug(),
+                        team,
+                        first.versionId())
+                .exchange()
+                .expectStatus()
+                .isUnauthorized();
+    }
+
     /** Each of these reads the same, so a guessed id tells nothing. */
     @ParameterizedTest
     @ValueSource(
             strings = {
+                "member outside the team",
                 "workspace admin outside the team",
                 "member of another team",
                 "former member",
+                "blocked account",
                 "team mentor off",
+                "removed team",
                 "version of another team",
                 "another workspace",
             })
@@ -157,6 +233,9 @@ class TeamVersionContentIntegrationTest extends BaseIntegrationTest {
         UUID path = team;
         Workspace workspace = course;
         switch (refusal) {
+            case "member outside the team" -> caller = member(course, WorkspaceRole.MEMBER);
+            case "blocked account" -> jdbc.update("UPDATE account SET status = 'BLOCKED' WHERE id = ?", student);
+            case "removed team" -> jdbc.update("UPDATE project_team SET removed_at = now() WHERE id = ?", team);
             case "workspace admin outside the team" -> caller = member(course, WorkspaceRole.ADMIN);
             case "member of another team" -> {
                 caller = member(course, WorkspaceRole.MEMBER);
@@ -213,9 +292,27 @@ class TeamVersionContentIntegrationTest extends BaseIntegrationTest {
                 .replace(asked.toString(), "");
     }
 
+    private void eraseIdentity(long account) {
+        var provider = providers
+                .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
+                .orElseGet(
+                        () -> providers.save(new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com")));
+        var identity = new Identity();
+        identity.setAccount(accounts.findById(account).orElseThrow());
+        identity.setProviderId(Objects.requireNonNull(provider.getId()));
+        identity.setProviderUserKey("S" + UUID.randomUUID().toString().substring(0, 8));
+        identity.setTeamKey("");
+        identities.save(identity);
+        databaseTestUtils.erase(Objects.requireNonNull(provider.getId()), identity.getProviderUserKey(), "");
+    }
+
     private Submitted submit(@Nullable Long item, String fixture) {
+        return submit(item, fixture, student);
+    }
+
+    private Submitted submit(@Nullable Long item, String fixture, long account) {
         return submissions.submit(
-                new Sender(id(course), team, student),
+                new Sender(id(course), team, account),
                 CaptureRoute.PLUGIN_CAPTURE,
                 new Draft(
                         item,
