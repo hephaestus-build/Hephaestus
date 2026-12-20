@@ -449,6 +449,8 @@ class ResearchDisclosureControllerIntegrationTest extends RealAuthIntegrationTes
     @Test
     void shouldRefuseOnlyTheDaysReservedByARecoveredRelease() {
         prepareAdjacentDay();
+        LocalDate after = day;
+        prepareAdjacentDay();
         long before = researchAuditCount();
         jdbc.update(
                 "UPDATE workspace SET recovered_research_periods = ? WHERE id = ?",
@@ -466,6 +468,11 @@ class ResearchDisclosureControllerIntegrationTest extends RealAuthIntegrationTes
         assertUnchanged(before);
 
         prepareAdjacentDay();
+        send(Entry.RELEASE, request(Entry.RELEASE, token(admin, Instant.now())))
+                .expectStatus()
+                .isOk();
+
+        day = after;
         send(Entry.RELEASE, request(Entry.RELEASE, token(admin, Instant.now())))
                 .expectStatus()
                 .isOk();

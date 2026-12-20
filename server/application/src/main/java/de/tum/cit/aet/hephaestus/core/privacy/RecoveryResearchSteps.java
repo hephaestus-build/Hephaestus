@@ -20,9 +20,8 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
 
 /**
- * The steps of the research disclosure facts. A release whose disclosure the restore lacks cannot be reapplied: the
- * restore holds no subject mapping for it, so each owed removal for it stays owed by the research steward. Recovery
- * reserves the days of that release, counts it, names its dataset and goes on: a stop would block every restore of an instance with a released dataset.
+ * A missing disclosure has no subject mapping in the restore. The research steward still owes each removal.
+ * Recovery reserves the days of that release, counts it, reports the dataset ID and continues.
  */
 @Component
 @Profile("erasure-recovery")

@@ -1558,7 +1558,10 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                         workspace.getId(),
                         "b".repeat(64));
 
+        long journal = journalMark();
         recover(manifest);
+        // A restart after the reservation committed but before the journal recorded the replay.
+        restoreJournal(journal);
         recover(manifest);
 
         assertThat(jdbc.queryForObject(
