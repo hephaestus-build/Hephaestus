@@ -447,7 +447,7 @@ class FeedbackReadbackRepeatsTest {
                         piece.toString(),
                         MAPPER.valueToTree(new FeedbackCompositionTrace(
                                 Objects.requireNonNull(support.get(piece)), List.of(), null, null)));
-            return new CompositionTrace(id, null, true, compositions);
+            return new CompositionTrace(id, null, compositions);
         }
     }
 }

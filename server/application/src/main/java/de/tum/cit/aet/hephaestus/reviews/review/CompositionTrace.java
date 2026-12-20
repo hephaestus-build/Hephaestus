@@ -7,11 +7,10 @@ import tools.jackson.databind.JsonNode;
 
 /**
  * The composition record of a review: for each piece of its feedback, keyed by the piece's id, what the composer
- * recorded. The Mentor decodes a piece's record. {@code shown} tells whether today's routes show the review's content
- * ({@link TeamAudience#shown}).
+ * recorded. The Mentor decodes a piece's record.
  */
 @NamedInterface(name = "review", propagate = false)
-public record CompositionTrace(UUID id, @Nullable String itemVersion, boolean shown, JsonNode feedbackComposition) {
+public record CompositionTrace(UUID id, @Nullable String itemVersion, JsonNode feedbackComposition) {
     public CompositionTrace {
         feedbackComposition = feedbackComposition.deepCopy();
     }

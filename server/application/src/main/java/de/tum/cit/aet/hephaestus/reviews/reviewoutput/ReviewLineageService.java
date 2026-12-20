@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ProductReferenceQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewSummaryQueryService;
 import de.tum.cit.aet.hephaestus.reviews.review.TeamContentReader;
+import de.tum.cit.aet.hephaestus.reviews.review.TeamReaders;
 import de.tum.cit.aet.hephaestus.reviews.reviewoutput.dto.ReviewLineageDTO;
 import de.tum.cit.aet.hephaestus.reviews.reviewoutput.dto.ReviewLineageEdgeDTO;
 import de.tum.cit.aet.hephaestus.reviews.reviewoutput.dto.ReviewLineageNodeDTO;
@@ -89,7 +90,7 @@ public class ReviewLineageService {
             if (item == null) throw missing(root);
             nodes.put(key(kind, root), new ReviewLineageNodeDTO(key(kind, root), kind, item, null, null, null, null));
             reviews.findByWorkspaceIdAndItemIdOrderByOrderedAtDescIdDesc(ws, itemId).stream()
-                    .filter(content::shows)
+                    .filter(review -> TeamReaders.shows(content, review))
                     .filter(review -> !review.isTrialOfAnother(readerAccountId))
                     .limit(LIMIT)
                     .map(r -> r.getId())
@@ -101,7 +102,7 @@ public class ReviewLineageService {
             // A trial writes no result, so only an item or a review id leads to one.
             if (review.isTrialOfAnother(readerAccountId))
                 throw new EntityNotFoundException("Review", reviewId.toString());
-            content.require(review);
+            TeamReaders.require(content, review);
         }
         if (kind == LineageKind.PROBLEM) {
             var problem = problems.findByIdAndWorkspaceId(Objects.requireNonNull(problemId), ws)

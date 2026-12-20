@@ -6,7 +6,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultProofAccess;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import java.time.Instant;
-import java.util.List;
 import java.util.UUID;
 import org.jspecify.annotations.NullMarked;
 import org.junit.jupiter.api.Tag;
@@ -29,8 +28,7 @@ class ResultTest {
                 .isTrue();
         assertThat(ResultProofAccess.readsAsHistory(migrated.facts(), SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW))
                 .isFalse();
-        assertThat(Result.includesEarlierReviews(List.of(complete().build(), migrated)))
-                .isTrue();
+        assertThat(migrated.facts().migratedHistory()).isTrue();
     }
 
     @Test
@@ -41,7 +39,7 @@ class ResultTest {
         assertThat(captured.isAdmissibleProof()).isTrue();
         assertThat(ResultProofAccess.readsAsHistory(captured.facts(), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
                 .isFalse();
-        assertThat(Result.includesEarlierReviews(List.of(captured))).isFalse();
+        assertThat(captured.facts().migratedHistory()).isFalse();
 
         Result withoutPracticeVersion = complete().practiceVersionId(null).build();
         Result withoutItemVersion = complete().itemVersion(null).build();
