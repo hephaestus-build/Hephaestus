@@ -139,6 +139,8 @@ The constraints with direct authoring consequences are:
   The elements source stages the main snapshot's elements at the line numbers that the submission stored.
   A snapshot that the capturing tool limited makes the source `PARTIAL`, so an absence claim needs a complete source.
   A main snapshot without elements leaves the elements source unavailable, not empty.
+  The elements source also stages `board.json`, a [file derived for scripts](#files-derived-for-scripts).
+  It holds the board's elements as typed records, each with its lines in the snapshot's text.
   Which person may read a team's work is the reader's check, not the source's.
 - The checks source (`scm.pull-request.checks`) carries `head_checks`, `head_check_runs`, and `merge_state_status` in `checks.json`.
   The core record carries none of these fields.
@@ -241,6 +243,16 @@ It names the item kind, the folder index's capture time, and one decision per pr
 A folder index captured under a contract version the runtime no longer ships is *unreplayable*, not invalid.
 The recorded result stands.
 Only the ability to re-derive it is unavailable.
+
+### Files derived for scripts
+
+A source can stage a file that it derives from its own captured files, for practice scripts only.
+The folder index marks that file with `derivedForScripts`.
+A script reads it as a record. A review session does not have to read it, and no citation names it.
+A citation names the captured text that the file was derived from.
+
+The runtime keeps the file out of the required reads and out of the citable files.
+A derived file adds no meaning to its source, so it needs no new contract version.
 
 ## Practice definition and source requirements
 

@@ -139,6 +139,24 @@ class JobEvidenceReadReceiptsTest extends BaseUnitTest {
         }
     }
 
+    /** A script's read of a file derived for it gives no citable text: a citation names the source's own text. */
+    @Test
+    void shouldRegisterNoCitableTextForAReadOfAFileDerivedForScripts() {
+        var files = files();
+        var job = job();
+        var prepared = files.prepare(job, new PreparedEvidence(Map.of(WITNESS, BYTES), null), null);
+        try {
+            var index = manifest(
+                    List.of(),
+                    List.of(new FolderSource(
+                            SOURCE, new CapturedSource(WITNESS, "text/plain", DIGEST, BYTES.length), true)));
+            var updated = reads(files).registerReadReceipts(job, index, List.of(receipt(WITNESS, DIGEST)), catalogs);
+            assertThat(updated.citableTexts()).isEmpty();
+        } finally {
+            prepared.close();
+        }
+    }
+
     @Test
     void shouldLocateAHostReadOnlyInItsUniqueCapturedDirectory() {
         var files = files();

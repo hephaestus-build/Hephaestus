@@ -105,6 +105,8 @@ public class EvidenceFileReads {
                             job, receipt.sourcePath(), witness.getFirst().file().sha256())) {
                 throw new IllegalArgumentException("The host read has no authenticated source witness");
             }
+            // A script reads a file derived for it, and a citation names the source's text instead.
+            if (witness.getFirst().forScripts()) continue;
             var contract = catalogs.requireSource(receipt.sourceKind());
             String commit = contract.citation().commit() == CitationRequirement.FORBIDDEN ? null : receipt.version();
             var existing = texts.stream()

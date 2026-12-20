@@ -85,6 +85,54 @@ await test("captureSelection: writes the section, the table with every cell, the
 	});
 });
 
+await test("captureSelection: tells a connector end attached to nothing from one attached outside the document", () => {
+	const document = captureSelection([
+		{ id: "3:1", type: "STICKY", text: { characters: "Start" } },
+		{
+			id: "3:2",
+			type: "CONNECTOR",
+			text: { characters: "" },
+			connectorStart: { endpointNodeId: "3:1" },
+			connectorEnd: { position: { x: 10, y: 20 } },
+		},
+		{
+			id: "3:3",
+			type: "CONNECTOR",
+			text: { characters: "" },
+			connectorStart: { position: { x: 0, y: 0 } },
+			connectorEnd: { endpointNodeId: "9:9" },
+		},
+		{
+			id: "3:4",
+			type: "CONNECTOR",
+			text: { characters: "" },
+			connectorStart: { endpointNodeId: "9:8" },
+			connectorEnd: { endpointNodeId: "3:1" },
+		},
+	]);
+	assert.deepStrictEqual(document.elements.slice(1), [
+		{
+			id: "3:2",
+			kind: "connector",
+			parent: null,
+			text: "",
+			from: "3:1",
+			to: null,
+			freeEnds: ["to"],
+		},
+		{
+			id: "3:3",
+			kind: "connector",
+			parent: null,
+			text: "",
+			from: null,
+			to: null,
+			freeEnds: ["from"],
+		},
+		{ id: "3:4", kind: "connector", parent: null, text: "", from: null, to: "3:1" },
+	]);
+});
+
 await test("captureSelection: marks headers only where the member confirmed them", () => {
 	const document = captureSelection([journey()], {
 		headers: new Map([["1:2", { row: true, column: false }]]),

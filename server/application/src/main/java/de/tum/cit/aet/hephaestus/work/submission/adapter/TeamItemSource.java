@@ -20,6 +20,9 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSource;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSourceAccess;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
+import de.tum.cit.aet.hephaestus.work.spi.SnapshotBoard;
+import de.tum.cit.aet.hephaestus.work.spi.SnapshotIndexer;
+import de.tum.cit.aet.hephaestus.work.spi.SnapshotRefusedException;
 import de.tum.cit.aet.hephaestus.work.submission.TeamItemVersionRepository;
 import de.tum.cit.aet.hephaestus.work.submission.TeamItemVersionRepository.SnapshotLine;
 import de.tum.cit.aet.hephaestus.work.submission.TeamSnapshotRole;
@@ -30,10 +33,14 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
@@ -43,6 +50,7 @@ import org.springframework.stereotype.Component;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 /**
  * The source of every team item: the versions that a team submitted, as this server stores them (ADR 0165). It reads
@@ -67,10 +75,19 @@ public class TeamItemSource implements ItemSource, ItemSourceAccess {
 
     public static final String SUPPORTING_PREFIX = "inputs/context/supporting/";
 
+    /**
+     * The main snapshot's board as typed records, derived for practice scripts: a script reads it, a review session is
+     * not required to, and a citation names the snapshot's text instead. Each element names its lines in that text.
+     */
+    public static final String BOARD_PATH = "inputs/context/board.json";
+
+    private static final String CONTEXT_PREFIX = "inputs/context/";
+
     /** A snapshot key names a file, so it holds no path separator, dot segment or space. */
     private static final Pattern SNAPSHOT_KEY = Pattern.compile("[a-z0-9][a-z0-9_-]{0,63}");
 
     private final TeamItemVersionRepository versions;
+    private final List<SnapshotIndexer> indexers;
     private final ObjectMapper mapper;
     private final Clock clock;
 
@@ -152,6 +169,10 @@ public class TeamItemSource implements ItemSource, ItemSourceAccess {
                         ItemCaptureCode.STORED_RECORD_INVALID,
                         "A submitted version has exactly one main snapshot: versionId=" + versionId);
             capture.add(ELEMENTS, SNAPSHOT_PREFIX, main);
+            var snapshot = main.getFirst();
+            if (!snapshot.elements().isEmpty())
+                board(item, sourceId, versionId, snapshot)
+                        .ifPresent(board -> capture.addDerived(BOARD_PATH, mapper.writeValueAsBytes(board)));
         }
         if (supporting) capture.add(SUPPORTING, SUPPORTING_PREFIX, snapshots(lines, TeamSnapshotRole.SUPPORTING));
         return capture.contribution();
@@ -194,6 +215,98 @@ public class TeamItemSource implements ItemSource, ItemSourceAccess {
 
     private static ItemCaptureException removed() {
         return new ItemCaptureException(ItemCaptureCode.ITEM_REMOVED, "The submitted version is not available");
+    }
+
+    /**
+     * The main snapshot's board, from the indexer of its normalizer. Empty when that indexer gives no board, or no longer
+     * reads the stored document: the review still reads the text, and a script that needs the board reads none.
+     */
+    private Optional<ObjectNode> board(ItemRef item, long sourceId, UUID versionId, Snapshot main) {
+        var document = versions.findAvailableMainDocument(
+                item.workspaceId(), sourceId, item.kind().value(), versionId);
+        if (document.isEmpty()) return Optional.empty();
+        String normalizer =
+                document.get().getNormalizerId() + "/" + document.get().getNormalizerVersion();
+        Optional<SnapshotBoard> board;
+        try {
+            board = indexers.stream()
+                    .filter(indexer -> indexer.normalizer().equals(normalizer)
+                            && indexer.kinds().contains(item.kind()))
+                    .findFirst()
+                    .flatMap(indexer -> indexer.board(document.get().getDocument()));
+        } catch (SnapshotRefusedException refused) {
+            return Optional.empty();
+        }
+        return board.map(read -> boardJson(read, main));
+    }
+
+    /** The board as the {@code team} script kit reads it, each element with its lines in the snapshot's text. */
+    private ObjectNode boardJson(SnapshotBoard board, Snapshot main) {
+        var lines = new HashMap<String, SnapshotLine>();
+        for (var line : main.elements()) {
+            @Nullable String id = line.getElementId();
+            if (id != null) lines.put(id, line);
+        }
+        var root = mapper.createObjectNode();
+        root.put("text", SNAPSHOT_PREFIX.substring(CONTEXT_PREFIX.length()) + main.key() + ".txt");
+        var elements = root.putArray("elements");
+        var ids = new HashSet<String>();
+        for (var node : board.elements()) {
+            @Nullable SnapshotLine line = lines.get(node.id());
+            @Nullable Integer first = line == null ? null : line.getFirstLine();
+            @Nullable Integer last = line == null ? null : line.getLastLine();
+            if (first == null || last == null || !ids.add(node.id()))
+                throw new ItemCaptureException(
+                        ItemCaptureCode.STORED_RECORD_INVALID, "A board element has no stored lines of its own");
+            var element = elements.addObject();
+            element.put("id", node.id());
+            if (node.parent() == null) element.putNull("parent");
+            else element.put("parent", node.parent());
+            element.put("firstLine", first.intValue());
+            element.put("lastLine", last.intValue());
+            switch (node) {
+                case SnapshotBoard.Section section -> {
+                    element.put("kind", "section");
+                    element.put("text", section.name());
+                }
+                case SnapshotBoard.Table table -> {
+                    element.put("kind", "table");
+                    element.put("rows", table.rows());
+                    element.put("columns", table.columns());
+                    element.put("headerRow", table.headerRow());
+                    element.put("headerColumn", table.headerColumn());
+                }
+                case SnapshotBoard.Cell cell -> {
+                    element.put("kind", "cell");
+                    element.put("row", cell.row());
+                    element.put("column", cell.column());
+                    element.put("text", cell.text());
+                }
+                case SnapshotBoard.Note note -> {
+                    element.put("kind", note.kind());
+                    element.put("text", note.text());
+                    if (note.cell() == null) element.putNull("cell");
+                    else element.put("cell", note.cell());
+                    var tables = element.putArray("tables");
+                    note.tables().forEach(tables::add);
+                }
+                case SnapshotBoard.Connector connector -> {
+                    element.put("kind", "connector");
+                    element.put("text", connector.text());
+                    end(element.putObject("from"), connector.from());
+                    end(element.putObject("to"), connector.to());
+                }
+            }
+        }
+        var limitations = root.putArray("limitations");
+        for (var limitation : board.limitations())
+            limitations.addObject().put("code", limitation.code()).put("count", limitation.count());
+        return root;
+    }
+
+    private static void end(ObjectNode written, SnapshotBoard.End end) {
+        written.put("end", end.kind().name().toLowerCase(Locale.ROOT));
+        if (end.element() != null) written.put("element", end.element());
     }
 
     private record Snapshot(String key, TeamSnapshotRole role, List<String> limitations, List<SnapshotLine> elements) {}
@@ -255,6 +368,7 @@ public class TeamItemSource implements ItemSource, ItemSourceAccess {
         private final Map<SourceKind, SourceCaptureState> states = new LinkedHashMap<>();
         private final Map<SourceKind, List<String>> limitations = new LinkedHashMap<>();
         private final List<CitableText> texts = new ArrayList<>();
+        private final Set<String> derived = new HashSet<>();
 
         private Capture(String version, Clock clock) {
             this.version = version;
@@ -295,6 +409,12 @@ public class TeamItemSource implements ItemSource, ItemSourceAccess {
             contentStates.put(source, withElements.isEmpty() ? SourceContentState.EMPTY : SourceContentState.NON_EMPTY);
         }
 
+        /** A file of {@link #ELEMENTS} derived for practice scripts: it is staged, and no citable text names it. */
+        void addDerived(String staged, byte[] bytes) {
+            files.put(staged, bytes);
+            derived.add(staged);
+        }
+
         CaptureContribution contribution() {
             return new CaptureContribution(
                     files,
@@ -309,7 +429,8 @@ public class TeamItemSource implements ItemSource, ItemSourceAccess {
                     limitations,
                     List.of(),
                     List.of(),
-                    texts);
+                    texts,
+                    derived);
         }
 
         /**
