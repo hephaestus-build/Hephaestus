@@ -66,7 +66,9 @@ public class PersonalAiSettingsService {
 
     /**
      * Only a model that is new to the tier must be able to answer. One that stopped being able to, after an edit in the
-     * catalog, stays chosen, so an admin can still change a budget.
+     * catalog, stays chosen, so an admin can still change a budget. The new model's row stays locked until the commit:
+     * a delete takes the same lock, so it sees this assignment or this assignment sees the model gone. A foreign key
+     * alone takes a lock that the delete's row lock does not wait for.
      */
     private void assign(DataHandlingTier tier, @Nullable Long modelId) {
         PersonalModelAssignment current = assignments.findById(tier).orElse(null);
@@ -75,7 +77,7 @@ public class PersonalAiSettingsService {
             return;
         }
         if (current != null && modelId.equals(current.getModel().getId())) return;
-        LlmModel model = models.findByIdWithConnection(modelId).orElseThrow(PersonalModelUnusableException::gone);
+        LlmModel model = models.findByIdForUpdate(modelId).orElseThrow(PersonalModelUnusableException::gone);
         DataHandlingTier declared = model.getDataHandlingTier();
         if (declared != tier) throw PersonalModelUnusableException.declaredAs(declared);
         PersonalModelProblem problem = PersonalAdmissionPolicy.problem(PersonalAdmissionPolicy.Slot.of(

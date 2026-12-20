@@ -1,15 +1,19 @@
 package de.tum.cit.aet.hephaestus.aimodels.agent.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.DataHandlingFacts;
 import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.LlmConnectionRepository;
 import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.LlmDataOperator;
 import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.LlmModel;
+import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.LlmModelInUseException;
 import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.LlmModelPrice;
 import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.LlmModelPriceRepository;
 import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.LlmModelRepository;
+import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.LlmModelService;
 import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.PricingMode;
+import de.tum.cit.aet.hephaestus.core.EntityTagPrecondition;
 import de.tum.cit.aet.hephaestus.core.exception.ProblemType;
 import de.tum.cit.aet.hephaestus.mentor.spi.PersonalModelAdmission;
 import de.tum.cit.aet.hephaestus.mentor.spi.PersonalReadiness;
@@ -22,6 +26,13 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import org.awaitility.Awaitility;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -33,6 +44,8 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.reactive.server.WebTestClient;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /** An admin's settings decide whether a person who allowed personal conversations can start one. */
 @Tag("integration")
@@ -63,6 +76,15 @@ class PersonalAiSettingsControllerIntegrationTest extends AbstractWorkspaceInteg
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    private PersonalAiSettingsService settings;
+
+    @Autowired
+    private LlmModelService modelService;
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
 
     private long admin;
     private long account;
@@ -325,6 +347,45 @@ class PersonalAiSettingsControllerIntegrationTest extends AbstractWorkspaceInteg
     }
 
     @Test
+    void shouldRefuseToDeleteAModelWhileAnAdminIsChoosingIt() throws Exception {
+        LlmModel cloud = model(LlmDataOperator.PROVIDER, PricingMode.PRICED);
+        EntityTagPrecondition current = EntityTagPrecondition.parse(read().etag());
+        var choosingPid = new CompletableFuture<Integer>();
+        var commit = new CountDownLatch(1);
+        try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            Future<?> choosing =
+                    executor.submit(() -> new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+                        try {
+                            settings.update(
+                                    new UpdatePersonalAiSettingsRequestDTO(null, cloud.getId(), SHARED, EACH), current);
+                            choosingPid.complete(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class));
+                            assertThat(commit.await(30, TimeUnit.SECONDS)).isTrue();
+                        } catch (InterruptedException interrupted) {
+                            Thread.currentThread().interrupt();
+                            throw new IllegalStateException(interrupted);
+                        } catch (RuntimeException | AssertionError failure) {
+                            choosingPid.completeExceptionally(failure);
+                            throw failure;
+                        }
+                    }));
+            int choosingAdmin = choosingPid.get(30, TimeUnit.SECONDS);
+            Future<?> deleting = executor.submit(() -> modelService.delete(cloud.getId()));
+            try {
+                awaitBlockedBy(choosingAdmin, deleting);
+            } finally {
+                commit.countDown();
+            }
+            choosing.get(30, TimeUnit.SECONDS);
+            assertThatThrownBy(() -> deleting.get(30, TimeUnit.SECONDS))
+                    .isInstanceOf(ExecutionException.class)
+                    .hasCauseInstanceOf(LlmModelInUseException.class);
+        }
+
+        assertThat(models.existsById(cloud.getId())).isTrue();
+        assertThat(read().cloudModelId()).isEqualTo(cloud.getId());
+    }
+
+    @Test
     void shouldRecordWhoChangedWhatInTheAuditLog() {
         LlmModel cloud = model(LlmDataOperator.PROVIDER, PricingMode.PRICED);
 
@@ -361,6 +422,18 @@ class PersonalAiSettingsControllerIntegrationTest extends AbstractWorkspaceInteg
                 .expectStatus()
                 .isForbidden()
                 .expectBody(Void.class);
+    }
+
+    /** Waits until {@code waiting} is done or waits for a lock that the session {@code pid} holds. */
+    private void awaitBlockedBy(int pid, Future<?> waiting) {
+        Awaitility.await().atMost(20, TimeUnit.SECONDS).until(() -> {
+            jdbc.execute("SELECT pg_stat_clear_snapshot()");
+            return waiting.isDone()
+                    || Boolean.TRUE.equals(jdbc.queryForObject(
+                            "SELECT EXISTS (SELECT FROM pg_stat_activity a WHERE ? = ANY(pg_blocking_pids(a.pid)))",
+                            Boolean.class,
+                            pid));
+        });
     }
 
     private PersonalAiSettingsDTO saved(UpdatePersonalAiSettingsRequestDTO request) {

@@ -199,7 +199,7 @@ public class LlmModelService {
 
     @Transactional
     public void delete(Long id) {
-        // An assignment in progress holds the row by its foreign key, so the check below sees it.
+        // A personal assignment holds this row until it commits, so the check below sees it.
         LlmModel model =
                 modelRepository.findByIdForUpdate(id).orElseThrow(() -> new EntityNotFoundException("LlmModel", id));
         if (modelAssignmentRepository.existsByInstanceModelId(id) || personalModelAssignments.existsByModelId(id)) {
