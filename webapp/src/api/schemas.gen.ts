@@ -21102,18 +21102,20 @@ export const TeamRefSchema = {
 export const TeamReviewRequestSchema = {
 	type: "object",
 	description:
-		"A current member's request for the team's review of a version that the team submitted (ADR 0165). It names the setup\n that the member saw and the version. It needs no request key: the server keeps one review for each version, setup and\n set of practice versions, so a repeat, or another member's request, returns the same review.",
+		"A current member's request for the team's review of a version that the team submitted (ADR 0165). It names the setup\n only if the request must be refused once staff replaced the setup that the member saw. It needs no request key: the\n server keeps one review for each version, setup and set of practice versions, so a repeat, or another member's\n request, returns the same review.",
 	properties: {
 		setupId: {
 			type: "string",
 			format: "uuid",
+			description:
+				"The review setup that the member saw. Without it, the team's current setup applies.",
 		},
 		versionId: {
 			type: "string",
 			format: "uuid",
 		},
 	},
-	required: ["setupId", "versionId"],
+	required: ["versionId"],
 } as const;
 
 export const TeamReviewRequestedSchema = {
