@@ -487,7 +487,10 @@ public class PracticeService {
             practices.flush();
         } catch (DataIntegrityViolationException exception) {
             throw new ResponseStatusException(
-                    HttpStatus.CONFLICT, "This practice has recorded review history and cannot be deleted.", exception);
+                    HttpStatus.CONFLICT,
+                    "This practice has recorded review history and cannot be deleted. To stop it, set Reviewed by to"
+                            + " Nobody.",
+                    exception);
         }
     }
 
