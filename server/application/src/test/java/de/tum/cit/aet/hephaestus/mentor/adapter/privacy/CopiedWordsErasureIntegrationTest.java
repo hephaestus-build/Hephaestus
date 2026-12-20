@@ -633,8 +633,8 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * ADR 0184 rule 6: a withdrawal of one revision hides the later ones, so the whole lineage goes (#6157). The export
-     * of the person names a revision that does not name them by its keys alone.
+     * ADR 0184 rule 6: a withdrawal of one revision hides the later ones, so the whole lineage goes (#6157). Both
+     * revisions are another developer's feedback, so the export of the person names each of them by its keys alone.
      */
     @Test
     void shouldDeleteTheWholeLineageOfFeedbackThatNamesThePerson() {
@@ -649,13 +649,10 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
         var frozen = select(person);
 
         assertThat(exported(frozen, person, "feedback"))
-                .filteredOn(row -> row.path("id").asString().equals(later.toString()))
-                .singleElement()
-                .satisfies(row -> assertThat(row.propertyNames()).containsExactlyInAnyOrder("id", "workspace_id"));
-        assertThat(exported(frozen, person, "feedback"))
-                .filteredOn(row -> row.path("id").asString().equals(naming.toString()))
-                .singleElement()
-                .satisfies(row -> assertThat(row.path("body").asString()).isEqualTo("Keep the cause."));
+                .filteredOn(row -> List.of(naming.toString(), later.toString())
+                        .contains(row.path("id").asString()))
+                .hasSize(2)
+                .allSatisfy(row -> assertThat(row.propertyNames()).containsExactlyInAnyOrder("id", "workspace_id"));
 
         eraseInOrder(frozen, person);
 
