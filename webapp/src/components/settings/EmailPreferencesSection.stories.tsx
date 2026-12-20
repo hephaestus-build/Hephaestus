@@ -12,7 +12,7 @@ const ready = {
 	preferences: {
 		productFeedback: false,
 		productFeedbackUpdates: true,
-		workspaceAlerts: false,
+		workspaceAlerts: true,
 		emailAvailable: true,
 		deliveryConfigured: true,
 	},
@@ -51,13 +51,13 @@ const meta = preview.meta({
 
 export const Default = meta.story({
 	play: async ({ canvas }) => {
-		const product = canvas.getByRole("switch", { name: "Workspace connection alerts" });
-		await expect(product).not.toBeChecked();
-		await userEvent.click(product);
-		await expect(product).toBeChecked();
-		await expect(ready.onChange).toHaveBeenCalledWith({ workspaceAlerts: true });
-		await userEvent.click(product);
-		await expect(product).not.toBeChecked();
+		const alerts = canvas.getByRole("switch", { name: "Workspace connection alerts" });
+		await expect(alerts).toBeChecked();
+		await userEvent.click(alerts);
+		await expect(alerts).not.toBeChecked();
+		await expect(ready.onChange).toHaveBeenCalledWith({ workspaceAlerts: false });
+		await userEvent.click(alerts);
+		await expect(alerts).toBeChecked();
 	},
 });
 
@@ -104,11 +104,11 @@ export const FormerInstanceAdmin = meta.story({
 	},
 });
 
-export const Subscribed = meta.story({
+export const Unsubscribed = meta.story({
 	args: {
 		state: {
 			...ready,
-			preferences: { ...ready.preferences, workspaceAlerts: true },
+			preferences: { ...ready.preferences, workspaceAlerts: false },
 		},
 	},
 });
@@ -120,6 +120,7 @@ export const NoVerifiedAddress = meta.story({
 			preferences: {
 				...ready.preferences,
 				emailAvailable: false,
+				workspaceAlerts: false,
 			},
 		},
 	},
@@ -133,29 +134,19 @@ export const NoVerifiedAddress = meta.story({
 
 export const DeliveryNotConfigured = meta.story({
 	args: {
-		state: {
-			...ready,
-			preferences: {
-				...ready.preferences,
-				deliveryConfigured: false,
-				productFeedbackUpdates: false,
-			},
-		},
-	},
-});
-
-export const RetainedSubscriptions = meta.story({
-	args: {
 		isAppAdmin: true,
 		state: {
 			...ready,
 			preferences: {
 				...ready.preferences,
 				deliveryConfigured: false,
-				emailAvailable: false,
 				productFeedback: true,
 			},
 		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.queryByRole("region", { name: "Email notifications" })).toBeNull();
+		await expect(canvas.queryByRole("switch")).toBeNull();
 	},
 });
 

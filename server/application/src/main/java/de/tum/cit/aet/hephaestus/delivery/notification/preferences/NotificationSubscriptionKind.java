@@ -6,6 +6,6 @@ public enum NotificationSubscriptionKind {
     WORKSPACE_ALERTS;
 
     public boolean enabledByDefault() {
-        return this == PRODUCT_FEEDBACK_UPDATES;
+        return this == PRODUCT_FEEDBACK_UPDATES || this == WORKSPACE_ALERTS;
     }
 }

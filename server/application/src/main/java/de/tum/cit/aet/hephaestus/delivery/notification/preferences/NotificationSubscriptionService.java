@@ -39,8 +39,19 @@ public class NotificationSubscriptionService {
 
     @Transactional
     public boolean prepareProductFeedbackUpdates(long accountId) {
-        subscriptions.insertDefaultProductFeedbackUpdates(accountId);
+        subscriptions.insertEnabled(accountId, NotificationSubscriptionKind.PRODUCT_FEEDBACK_UPDATES.name());
         return isEnabled(accountId, NotificationSubscriptionKind.PRODUCT_FEEDBACK_UPDATES);
+    }
+
+    /**
+     * Stores the default of an account that made no choice, because the unsubscribe link needs a row. A stored choice
+     * stays. The lock on the account keeps a concurrent erasure from leaving a row behind.
+     */
+    @Transactional
+    public boolean prepareWorkspaceAlerts(long accountId) {
+        if (!contacts.lockForNotification(accountId, true)) return false;
+        subscriptions.insertEnabled(accountId, NotificationSubscriptionKind.WORKSPACE_ALERTS.name());
+        return true;
     }
 
     public List<Long> subscribedAccountIds(NotificationSubscriptionKind kind) {

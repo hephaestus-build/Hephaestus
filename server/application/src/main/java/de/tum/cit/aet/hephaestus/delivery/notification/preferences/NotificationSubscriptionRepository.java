@@ -31,11 +31,11 @@ interface NotificationSubscriptionRepository extends JpaRepository<NotificationS
     @Query(value = """
             INSERT INTO notification_subscription
                 (id, account_id, kind, enabled, enabled_since, unsubscribe_token, version)
-            VALUES (gen_random_uuid(), :accountId, 'PRODUCT_FEEDBACK_UPDATES', true,
+            VALUES (gen_random_uuid(), :accountId, :kind, true,
                     TIMESTAMPTZ 'epoch', gen_random_uuid(), 0)
             ON CONFLICT (account_id, kind) DO NOTHING
             """, nativeQuery = true)
-    void insertDefaultProductFeedbackUpdates(long accountId);
+    void insertEnabled(long accountId, String kind);
 
     void deleteAllByAccountId(long accountId);
 }

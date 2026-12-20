@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.NotificationPreferencesExportQuery.Preferences;
 import de.tum.cit.aet.hephaestus.core.EntityTagPrecondition;
+import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import java.time.Instant;
@@ -59,7 +60,7 @@ class NotificationSubscriptionIntegrationTest extends BaseIntegrationTest {
                 .isOk()
                 .expectBody()
                 .jsonPath("$.workspaceAlerts")
-                .isEqualTo(false)
+                .isEqualTo(true)
                 .jsonPath("$.deliveryConfigured")
                 .isEqualTo(false)
                 .returnResult();
@@ -206,6 +207,7 @@ class NotificationSubscriptionIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldRefuseEmailOptInUntilTheCurrentAccountsContactIsVerified() {
         long account = account();
+        update(account, false);
         var unverified = accounts.findById(account).orElseThrow();
         unverified.setPrimaryEmailVerifiedAt(null);
         accounts.saveAndFlush(unverified);
@@ -232,7 +234,8 @@ class NotificationSubscriptionIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(HttpStatus.CONFLICT)
                 .expectBody(Void.class);
 
-        assertThat(repository.findAllByAccountIdOrderByKind(account)).isEmpty();
+        assertThat(subscriptions.isEnabled(account, NotificationSubscriptionKind.WORKSPACE_ALERTS))
+                .isFalse();
     }
 
     @Test
@@ -311,16 +314,40 @@ class NotificationSubscriptionIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldDefaultToReporterUpdatesWithoutCreatingRows() {
+    void shouldStartWithReporterUpdatesAndWorkspaceAlertsWithoutCreatingRows() {
         long account = account();
         Account unverified = accounts.findById(account).orElseThrow();
         unverified.setPrimaryEmailVerifiedAt(null);
         accounts.saveAndFlush(unverified);
         var preferences = subscriptions.get(account);
         assertThat(preferences.productFeedback()).isFalse();
-        assertThat(preferences.workspaceAlerts()).isFalse();
+        assertThat(preferences.workspaceAlerts()).isTrue();
         assertThat(preferences.productFeedbackUpdates()).isTrue();
         assertThat(preferences.emailAvailable()).isFalse();
+        assertThat(repository.findAllByAccountIdOrderByKind(account)).isEmpty();
+    }
+
+    @Test
+    void shouldKeepAStoredChoiceWhenAWorkspaceAlertIsPrepared() {
+        long account = account();
+        update(account, false);
+
+        subscriptions.prepareWorkspaceAlerts(account);
+
+        assertThat(subscriptions.isEnabled(account, NotificationSubscriptionKind.WORKSPACE_ALERTS))
+                .isFalse();
+    }
+
+    @ParameterizedTest
+    @EnumSource(
+            value = Account.Status.class,
+            names = {"DELETING", "DELETED"})
+    void shouldStoreNoChoiceForAnAccountInErasure(Account.Status status) {
+        var erased = accounts.save(AccountFixtures.withStatus("Erased administrator", status));
+        long account = Objects.requireNonNull(erased.getId());
+
+        assertThat(subscriptions.prepareWorkspaceAlerts(account)).isFalse();
+
         assertThat(repository.findAllByAccountIdOrderByKind(account)).isEmpty();
     }
 

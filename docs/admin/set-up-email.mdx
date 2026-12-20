@@ -6,7 +6,9 @@ page_type: how-to
 
 Connect your instance to one SMTP relay so that Hephaestus can send email.
 Account-security and account-deletion confirmations are essential mail.
-Other mail, such as connection alerts, is optional, and each person chooses it in their settings.
+Other mail is optional, and each person can turn it off in their settings.
+Connection alerts to workspace owners and admins start turned on.
+An upgrade keeps the saved setting, including an alert that stayed off when someone saved another email setting.
 Hephaestus runs without email: then it sends no mail, and every operation still completes.
 
 ## Before you start
@@ -103,7 +105,7 @@ Other results name their cause:
 | **Rejected by mail server** | The relay refuses the recipient. |
 | **Not confirmed** | The relay may have taken the message without a confirmation. Look for it in the relay log before you send another test. |
 | **Rate limited** | The instance used its attempt budget for the day, or it could not check it. The test email can still go out within two minutes. |
-| **Not subscribed** | The recipient has not opted in to this optional email. |
+| **Not subscribed** | The recipient does not get this optional email. |
 | **Expired** | The email was too old to be useful when its turn came, so Hephaestus did not send it. |
 
 [Configuration readiness](./configuration-readiness#email) reports **Action required** while a host is set without a sender address.

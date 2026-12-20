@@ -66,7 +66,7 @@ export const EMAIL_TEST_OUTCOME_DEFS: StatusDefs<EmailTestOutcome> = {
 		label: "Not subscribed",
 		icon: CircleMinusIcon,
 		badgeVariant: "secondary",
-		description: "The recipient has not opted in to this optional email.",
+		description: "The recipient does not get this optional email.",
 	},
 	RATE_LIMITED: {
 		label: "Rate limited",
