@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorAuthorization;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorSourceEvidence;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -35,6 +36,7 @@ class MentorAttemptsControlTest {
     private final MentorAttempts attempts = new MentorAttempts(
             rows,
             mock(PersonDataCopyFence.class),
+            mock(WorkspaceLocks.class),
             fence,
             mock(OwnerScope.class),
             mock(MentorAuthorization.class),
