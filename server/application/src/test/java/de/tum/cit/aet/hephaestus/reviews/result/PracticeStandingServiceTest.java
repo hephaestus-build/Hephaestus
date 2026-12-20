@@ -14,7 +14,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.practices.PracticeRepository;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
 import de.tum.cit.aet.hephaestus.reviews.result.dto.PracticeStandingDTO;
 import de.tum.cit.aet.hephaestus.reviews.result.dto.PracticeStandingResultDTO;
@@ -56,7 +56,7 @@ class PracticeStandingServiceTest {
     private final ResultViewQuery views = mock(ResultViewQuery.class);
     private final CurrentDeveloperLookup developer = mock(CurrentDeveloperLookup.class);
     private final ResultVisibilityPolicy visibility = mock(ResultVisibilityPolicy.class);
-    private final PracticeRepository practices = mock(PracticeRepository.class);
+    private final ReviewPracticeQueries practices = mock(ReviewPracticeQueries.class);
     private final ResultRepository results = mock(ResultRepository.class);
     private final List<ResultView> data = new ArrayList<>();
     private final Clock clock = Clock.fixed(now, ZoneOffset.UTC);
@@ -75,7 +75,7 @@ class PracticeStandingServiceTest {
         when(visibility.asOneRead(anyLong(), any()))
                 .thenAnswer(i -> i.<Supplier<?>>getArgument(1).get());
         when(developer.currentDeveloperId()).thenReturn(Optional.of(7L));
-        when(practices.findByWorkspaceId(1L))
+        when(practices.inUse(1L))
                 .thenAnswer(i -> data.isEmpty()
                         ? List.of(ReviewTestData.practice(1, 1, "test-practice"))
                         : List.of(data.getFirst().practice()));
@@ -184,9 +184,8 @@ class PracticeStandingServiceTest {
     }
 
     @Test
-    void shouldKeepCountingAnObservationRecordedBeforeThePracticeWasSetToFeedbackModeOff() {
+    void shouldKeepCountingAnObservationRecordedBeforeModesWereSealed() {
         add(1, ResultOutcome.MET);
-        data.getFirst().practice().setFeedbackMode(FeedbackMode.OFF);
         assertThat(card().standing()).isEqualTo(PracticeStanding.STRENGTH);
     }
 

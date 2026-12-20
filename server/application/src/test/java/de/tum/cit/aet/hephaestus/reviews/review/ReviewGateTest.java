@@ -12,12 +12,12 @@ import de.tum.cit.aet.hephaestus.practices.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.PracticeItemOptions;
 import de.tum.cit.aet.hephaestus.practices.PracticeReadSource;
 import de.tum.cit.aet.hephaestus.practices.PracticeReads;
-import de.tum.cit.aet.hephaestus.practices.PracticeRepository;
 import de.tum.cit.aet.hephaestus.practices.ReviewLimit;
 import de.tum.cit.aet.hephaestus.practices.ReviewOn;
 import de.tum.cit.aet.hephaestus.practices.ReviewedBy;
-import de.tum.cit.aet.hephaestus.practices.model.Practice;
 import de.tum.cit.aet.hephaestus.practices.spi.ReadNeed;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeFacts;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewedByKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
@@ -36,7 +36,6 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.settings.PracticeDeliveryStatus;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackMode;
 import java.time.Clock;
 import java.util.List;
 import java.util.Map;
@@ -51,7 +50,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 @Tag("unit")
 class ReviewGateTest {
-    private final PracticeRepository practices = mock(PracticeRepository.class);
+    private final ReviewPracticeQueries practices = mock(ReviewPracticeQueries.class);
     // The registered descriptors: selection reads the same offered events and roles as authoring and capture.
     private final PracticeItemOptions items = new PracticeItemOptions(new ItemDescriptorRegistry(List.of(
             new PullRequestItemDescriptor(), new PullRequestReviewItemDescriptor(), new IssueItemDescriptor())));
@@ -65,7 +64,7 @@ class ReviewGateTest {
     @ParameterizedTest
     @EnumSource(ReviewOrigin.class)
     void shouldRefuseOnlyTheDisabledWayToStartAReview(ReviewOrigin origin) {
-        when(practices.findByWorkspaceIdAndKind(1L, new ItemKind("scm.pull_request")))
+        when(practices.inUseForKind(1L, new ItemKind("scm.pull_request")))
                 .thenReturn(List.of(practice(1, DefinitionTestFixtures.definition())));
         workspace.getFeatures().setPracticeReviewEventEnabled(origin != ReviewOrigin.EVENT);
         workspace.getFeatures().setPracticeReviewRequestEnabled(origin == ReviewOrigin.EVENT);
@@ -114,8 +113,7 @@ class ReviewGateTest {
                 original.lineNotes(),
                 original.guidance(),
                 null);
-        when(practices.findByWorkspaceIdAndKind(1L, new ItemKind("scm.pull_request")))
-                .thenReturn(List.of(practice(1, unreadable)));
+        when(practices.inUseForKind(1L, new ItemKind("scm.pull_request"))).thenReturn(List.of(practice(1, unreadable)));
         assertThat(gate.evaluate(
                         WorkspacePortFixtures.reviewWorkspace(workspace),
                         snapshot(Map.of()),
@@ -146,8 +144,7 @@ class ReviewGateTest {
                 null);
         var opened = practice(1, original);
         var pushed = practice(2, onPush);
-        when(practices.findByWorkspaceIdAndKind(1L, new ItemKind("scm.pull_request")))
-                .thenReturn(List.of(opened, pushed));
+        when(practices.inUseForKind(1L, new ItemKind("scm.pull_request"))).thenReturn(List.of(opened, pushed));
         assertThat(gate.evaluate(
                         WorkspacePortFixtures.reviewWorkspace(workspace),
                         snapshot(Map.of()),
@@ -173,11 +170,9 @@ class ReviewGateTest {
     }
 
     @Test
-    void feedbackModeOffStillAdmitsTheReview() {
+    void shouldAdmitAnEventWhenThePracticeMatches() {
         var p = practice(1, DefinitionTestFixtures.definition());
-        p.setFeedbackMode(FeedbackMode.OFF);
-        when(practices.findByWorkspaceIdAndKind(1L, new ItemKind("scm.pull_request")))
-                .thenReturn(List.of(p));
+        when(practices.inUseForKind(1L, new ItemKind("scm.pull_request"))).thenReturn(List.of(p));
         assertThat(gate.evaluate(
                         WorkspacePortFixtures.reviewWorkspace(workspace),
                         snapshot(Map.of()),
@@ -210,7 +205,7 @@ class ReviewGateTest {
                     true,
                     original.guidance(),
                     null);
-            when(practices.findByWorkspaceIdAndKind(1L, new ItemKind("scm.pull_request")))
+            when(practices.inUseForKind(1L, new ItemKind("scm.pull_request")))
                     .thenReturn(List.of(practice(1, definition)));
             assertThat(gate.evaluate(
                             WorkspacePortFixtures.reviewWorkspace(workspace),
@@ -242,9 +237,8 @@ class ReviewGateTest {
             assertThat(definition.reviewedBy().humanReason()).as(entry.getKey()).isNotNull();
             assertThat(definition.script()).as(entry.getKey()).isNull();
             var kind = entry.getValue().kind();
-            var practice = ReviewTestData.practice(1, ++id, entry.getKey(), definition);
-            practice.setKind(kind);
-            when(practices.findByWorkspaceIdAndKind(1L, kind)).thenReturn(List.of(practice));
+            var practice = ReviewTestData.practice(1, ++id, entry.getKey(), definition, kind);
+            when(practices.inUseForKind(1L, kind)).thenReturn(List.of(practice));
             // The practice's own event and an unfiltered state: only who reviews it keeps it from running.
             assertThat(definition.reviewOn().state()).as(entry.getKey()).isEmpty();
             var event = definition.reviewOn().events().getFirst();
@@ -278,8 +272,7 @@ class ReviewGateTest {
                 true,
                 original.guidance(),
                 null);
-        when(practices.findByWorkspaceIdAndKind(1L, new ItemKind("scm.pull_request")))
-                .thenReturn(List.of(practice(1, d)));
+        when(practices.inUseForKind(1L, new ItemKind("scm.pull_request"))).thenReturn(List.of(practice(1, d)));
         assertThat(gate.evaluate(
                         WorkspacePortFixtures.reviewWorkspace(workspace),
                         snapshot(Map.of("state", "closed")),
@@ -301,7 +294,7 @@ class ReviewGateTest {
     @Test
     void feedbackPauseDoesNotStopResultCapture() {
         workspace.getReviewSettings().setDeliveryStatus(PracticeDeliveryStatus.PAUSED);
-        when(practices.findByWorkspaceIdAndKind(1L, new ItemKind("scm.pull_request")))
+        when(practices.inUseForKind(1L, new ItemKind("scm.pull_request")))
                 .thenReturn(List.of(practice(1, DefinitionTestFixtures.definition())));
         assertThat(gate.evaluate(
                         WorkspacePortFixtures.reviewWorkspace(workspace),
@@ -317,8 +310,7 @@ class ReviewGateTest {
     void selectsOnlyRequestedPractices() {
         var first = practice(1, DefinitionTestFixtures.definition());
         var second = practice(2, DefinitionTestFixtures.definition());
-        when(practices.findByWorkspaceIdAndKind(1L, new ItemKind("scm.pull_request")))
-                .thenReturn(List.of(first, second));
+        when(practices.inUseForKind(1L, new ItemKind("scm.pull_request"))).thenReturn(List.of(first, second));
         var result = gate.evaluate(
                 WorkspacePortFixtures.reviewWorkspace(workspace),
                 snapshot(Map.of()),
@@ -335,8 +327,7 @@ class ReviewGateTest {
     @Test
     void shouldSelectPracticesBeforeRecipientSpecificModelBinding() {
         var practice = practice(1, DefinitionTestFixtures.definition());
-        when(practices.findByWorkspaceIdAndKind(1L, new ItemKind("scm.pull_request")))
-                .thenReturn(List.of(practice));
+        when(practices.inUseForKind(1L, new ItemKind("scm.pull_request"))).thenReturn(List.of(practice));
         assertThat(gate.evaluate(
                         WorkspacePortFixtures.reviewWorkspace(workspace),
                         snapshot(Map.of()),
@@ -370,8 +361,7 @@ class ReviewGateTest {
                         DefinitionTestFixtures.definition(),
                         new ReviewOn(List.of(new ItemEventName("scm.pull_request_review.submitted")), Map.of())));
         var runnable = practice(2, DefinitionTestFixtures.definition());
-        when(practices.findByWorkspaceIdAndKind(1L, new ItemKind("scm.pull_request")))
-                .thenReturn(List.of(unrunnable, runnable));
+        when(practices.inUseForKind(1L, new ItemKind("scm.pull_request"))).thenReturn(List.of(unrunnable, runnable));
 
         assertThat(gate.evaluate(
                         WorkspacePortFixtures.reviewWorkspace(workspace),
@@ -385,7 +375,7 @@ class ReviewGateTest {
                         run -> assertThat(run.matchedPractices()).containsExactly(runnable));
     }
 
-    private static Practice practice(long id, PracticeDefinition d) {
+    private static PracticeFacts practice(long id, PracticeDefinition d) {
         return ReviewTestData.practice(1, id, "practice-" + id, d);
     }
 

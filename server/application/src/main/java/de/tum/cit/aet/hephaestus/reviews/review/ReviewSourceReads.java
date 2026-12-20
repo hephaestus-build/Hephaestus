@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.PracticeDefinition;
-import de.tum.cit.aet.hephaestus.practices.model.PracticeVersion;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeVersionFacts;
 import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCaptureDecision;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
@@ -62,10 +62,10 @@ class ReviewSourceReads {
     }
 
     /** The sources that these practice versions read, and those that their applicability conditions read. */
-    Set<SourceKind> readKinds(ItemSnapshot item, List<PracticeVersion> versions) {
+    Set<SourceKind> readKinds(ItemSnapshot item, List<PracticeVersionFacts> versions) {
         var kinds = new HashSet<SourceKind>();
         for (var version : versions) {
-            var definition = json.treeToValue(version.getDefinition(), PracticeDefinition.class);
+            var definition = json.treeToValue(version.definition(), PracticeDefinition.class);
             definition.reads().sources().forEach(read -> kinds.add(read.source()));
             var conditions = definition.appliesWhen();
             if (conditions == null) continue;

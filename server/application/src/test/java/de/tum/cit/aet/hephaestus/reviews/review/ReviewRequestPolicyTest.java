@@ -8,7 +8,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.practices.PracticeItemOptions;
-import de.tum.cit.aet.hephaestus.practices.PracticeRepository;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspacePortFixtures;
@@ -31,7 +31,7 @@ class ReviewRequestPolicyTest {
     private final PracticeReviewProperties properties = mock(PracticeReviewProperties.class);
     private final PracticeReviewCoverageService coverage = mock(PracticeReviewCoverageService.class);
     private final ReviewGate gate = new ReviewGate(
-            mock(PracticeRepository.class),
+            mock(ReviewPracticeQueries.class),
             mock(PracticeItemOptions.class),
             new JsonMapper(),
             mock(ClasspathSourceCatalogRegistry.class));

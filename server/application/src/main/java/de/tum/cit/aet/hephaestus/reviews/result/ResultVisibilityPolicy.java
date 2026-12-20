@@ -1,10 +1,9 @@
 package de.tum.cit.aet.hephaestus.reviews.result;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.practices.PracticeRepository;
-import de.tum.cit.aet.hephaestus.practices.PracticeVersionRepository;
-import de.tum.cit.aet.hephaestus.practices.model.Practice;
-import de.tum.cit.aet.hephaestus.practices.model.PracticeVersion;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeFacts;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeVersionFacts;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
 import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
@@ -18,7 +17,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
-import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -32,8 +30,7 @@ public class ResultVisibilityPolicy {
 
     private final EvidenceAuthorization evidenceAuthorization;
     private final ResultMarkRepository marks;
-    private final PracticeRepository practices;
-    private final PracticeVersionRepository versions;
+    private final ReviewPracticeQueries practices;
     private final ResultSourceAuthorization sources;
     private final FreshnessRead freshness;
 
@@ -56,37 +53,19 @@ public class ResultVisibilityPolicy {
                 .toList();
         if (owned.isEmpty()) return Set.of();
         var pinned = pinnedVersions(workspaceId, owned);
-        var current =
-                versions
-                        .findAt(
-                                workspaceId,
-                                owned.stream()
-                                        .map(ResultFacts::practiceId)
-                                        .distinct()
-                                        .toList(),
-                                at)
-                        .stream()
-                        .collect(Collectors.toMap(
-                                v -> Objects.requireNonNull(v.getPractice().getId()), Function.identity()));
+        var current = practices.reviewDigestsAt(
+                workspaceId, owned.stream().map(ResultFacts::practiceId).collect(Collectors.toSet()), at);
         var incorrect = incorrectAt(workspaceId, owned, at);
         return sources.permitsHumanStanding(
                 workspaceId,
                 owned.stream()
                         .filter(r -> !incorrect.contains(r.id()) && current.containsKey(r.practiceId()))
                         .filter(r -> {
-                            var version = r.practiceVersionId() == null ? null : pinned.get(r.practiceVersionId());
-                            if (r.migratedHistory()) {
-                                return r.practiceVersionId() == null
-                                        || (version != null
-                                                && Objects.equals(
-                                                        version.getPractice().getId(), r.practiceId()));
-                            }
-                            var currentVersion = current.get(r.practiceId());
-                            return currentVersion != null
-                                    && verifiable(r, version)
-                                    && Objects.requireNonNull(version)
-                                            .getReviewDigest()
-                                            .equals(currentVersion.getReviewDigest());
+                            var version = pin(r, pinned);
+                            if (r.migratedHistory()) return r.practiceVersionId() == null || version != null;
+                            return version != null
+                                    && r.carriesCapturedProof()
+                                    && version.reviewDigest().equals(current.get(r.practiceId()));
                         })
                         .toList());
     }
@@ -132,10 +111,9 @@ public class ResultVisibilityPolicy {
         List<ResultFacts> owned = results.stream()
                 .filter(result -> result.workspaceId() == workspaceId)
                 .toList();
-        Map<Long, PracticeVersion> pinned = pinnedVersions(workspaceId, owned);
+        Map<Long, PracticeVersionFacts> pinned = pinnedVersions(workspaceId, owned);
         List<ResultFacts> verifiable = owned.stream()
-                .filter(result -> result.migratedHistory()
-                        || (result.practiceVersionId() != null && pinned.containsKey(result.practiceVersionId())))
+                .filter(result -> result.migratedHistory() || pin(result, pinned) != null)
                 .toList();
         return evidenceAuthorization.permitsAll(workspaceId, withoutIncorrect(workspaceId, verifiable), purpose);
     }
@@ -151,18 +129,24 @@ public class ResultVisibilityPolicy {
 
     /** The result's freshness: its sources' freshness, unless the result or its practice says more. */
     public static Freshness freshness(
-            ResultFacts result, @Nullable PracticeVersion pinned, PracticeVersion current, Freshness source) {
+            ResultFacts result, @Nullable PracticeVersionFacts pinned, PracticeVersionFacts current, Freshness source) {
         if (result.migratedHistory()) return Freshness.recordMissing();
         if (result.endedAt() != null) return Freshness.stale(source.capturedAt());
-        if (!verifiable(result, pinned)) return Freshness.recordMissing();
-        Objects.requireNonNull(pinned);
-        return pinned.getReviewDigest().equals(current.getReviewDigest())
-                ? source
-                : Freshness.stale(source.capturedAt());
+        if (pinned == null || !matches(result, pinned) || !result.carriesCapturedProof())
+            return Freshness.recordMissing();
+        return pinned.reviewDigest().equals(current.reviewDigest()) ? source : Freshness.stale(source.capturedAt());
     }
 
-    private static boolean verifiable(ResultFacts result, @Nullable PracticeVersion pinned) {
-        return pinned != null && result.carriesCapturedProof();
+    private static boolean matches(ResultFacts result, PracticeVersionFacts version) {
+        return version.workspaceId() == result.workspaceId()
+                && version.practiceId() == result.practiceId()
+                && Objects.equals(result.practiceVersionId(), version.id());
+    }
+
+    private static @Nullable PracticeVersionFacts pin(ResultFacts result, Map<Long, PracticeVersionFacts> versions) {
+        var id = result.practiceVersionId();
+        var version = id == null ? null : versions.get(id);
+        return version != null && matches(result, version) ? version : null;
     }
 
     public Set<UUID> permitsAt(long workspaceId, Collection<ResultFacts> rows, SourceUsePurpose purpose, Instant at) {
@@ -172,37 +156,19 @@ public class ResultVisibilityPolicy {
                         && (r.endedAt() == null || r.endedAt().isAfter(at)))
                 .toList();
         var pinned = pinnedVersions(workspaceId, owned);
-        var current =
-                versions
-                        .findAt(
-                                workspaceId,
-                                owned.stream()
-                                        .map(ResultFacts::practiceId)
-                                        .distinct()
-                                        .toList(),
-                                at)
-                        .stream()
-                        .collect(Collectors.toMap(
-                                v -> Objects.requireNonNull(v.getPractice().getId()), Function.identity()));
-        var incorrect =
-                marks
-                        .findByWorkspaceIdAndResultIdIn(
-                                workspaceId, owned.stream().map(ResultFacts::id).toList())
-                        .stream()
-                        .filter(m -> m.getKind() == ResultMarkKind.INCORRECT
-                                && !m.getCreatedAt().isAfter(at)
-                                && (m.getRemovedAt() == null || m.getRemovedAt().isAfter(at)))
-                        .map(m -> m.getResultId())
-                        .collect(Collectors.toSet());
+        var current = practices.reviewDigestsAt(
+                workspaceId, owned.stream().map(ResultFacts::practiceId).collect(Collectors.toSet()), at);
+        var incorrect = incorrectAt(workspaceId, owned, at);
         return evidenceAuthorization.permitsAll(
                 workspaceId,
                 owned.stream()
-                        .filter(r -> !incorrect.contains(r.id())
-                                && current.containsKey(r.practiceId())
-                                && verifiable(r, pinned.get(r.practiceVersionId()))
-                                && Objects.requireNonNull(pinned.get(r.practiceVersionId()))
-                                        .getReviewDigest()
-                                        .equals(current.get(r.practiceId()).getReviewDigest()))
+                        .filter(r -> {
+                            var version = pin(r, pinned);
+                            return !incorrect.contains(r.id())
+                                    && version != null
+                                    && r.carriesCapturedProof()
+                                    && version.reviewDigest().equals(current.get(r.practiceId()));
+                        })
                         .toList(),
                 purpose);
     }
@@ -214,26 +180,18 @@ public class ResultVisibilityPolicy {
         if (owned.isEmpty()) {
             return List.of();
         }
-        Map<Long, PracticeVersion> pinned = pinnedVersions(workspaceId, owned);
-        Map<Long, Practice> current = practices
-                .findByWorkspaceIdAndIdIn(
-                        workspaceId,
-                        owned.stream().map(ResultFacts::practiceId).distinct().toList())
-                .stream()
-                .collect(Collectors.toMap(practice -> Objects.requireNonNull(practice.getId()), Function.identity()));
+        Map<Long, PracticeVersionFacts> pinned = pinnedVersions(workspaceId, owned);
+        var current = practices.inUseById(
+                workspaceId, owned.stream().map(ResultFacts::practiceId).collect(Collectors.toSet()));
         var sourceStates = freshness.currentness(
                 workspaceId, owned.stream().map(ResultFreshness.Claim::of).toList());
         List<ResultFacts> eligible = owned.stream()
                 .filter(result -> {
-                    Practice practice = current.get(result.practiceId());
+                    PracticeFacts practice = current.get(result.practiceId());
                     // The sources are checked first, so the policy checks only the result and its practice.
                     return practice != null
                             && sourceStates.get(result.id()) == Currentness.CURRENT
-                            && freshness(
-                                                    result,
-                                                    pinned.get(result.practiceVersionId()),
-                                                    practice.getCurrentVersion(),
-                                                    Freshness.current(null))
+                            && freshness(result, pin(result, pinned), practice.current(), Freshness.current(null))
                                             .currentness()
                                     == Currentness.CURRENT;
                 })
@@ -241,13 +199,12 @@ public class ResultVisibilityPolicy {
         return withoutIncorrect(workspaceId, eligible);
     }
 
-    private Map<Long, PracticeVersion> pinnedVersions(long workspaceId, Collection<ResultFacts> results) {
+    private Map<Long, PracticeVersionFacts> pinnedVersions(long workspaceId, Collection<ResultFacts> results) {
         Set<Long> ids = results.stream()
                 .map(ResultFacts::practiceVersionId)
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
-        return versions.findByWorkspaceIdAndIdIn(workspaceId, ids).stream()
-                .collect(Collectors.toMap(version -> Objects.requireNonNull(version.getId()), Function.identity()));
+        return practices.versions(workspaceId, ids);
     }
 
     private List<ResultFacts> withoutIncorrect(long workspaceId, List<ResultFacts> results) {

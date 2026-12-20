@@ -3,8 +3,7 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.PracticeItemOptions;
-import de.tum.cit.aet.hephaestus.practices.PracticeRepository;
-import de.tum.cit.aet.hephaestus.practices.model.Practice;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.MemberReviewReadinessDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewReadinessBlocker;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
@@ -44,14 +43,14 @@ public class MemberReviewReadinessService {
     private final PracticeReviewCoverageService coverage;
     private final MembershipReviewSelection selection;
     private final MemberAiReadiness ai;
-    private final PracticeRepository practices;
+    private final ReviewPracticeQueries practices;
     private final PracticeItemOptions items;
 
     public MemberReviewReadinessDTO readiness(long workspaceId, long accountId) {
         var workspace = workspaces.findById(workspaceId).orElseThrow();
         var reviewing = reviewingPractices(workspaceId);
         var events = reviewing.stream()
-                .flatMap(practice -> practice.definition().reviewOn().events().stream())
+                .flatMap(practice -> practice.reviewOn().events().stream())
                 .map(ItemEventName::value)
                 .distinct()
                 .sorted()
@@ -89,19 +88,16 @@ public class MemberReviewReadinessService {
      * offered by their item kind, and with an About role. A practice of an item kind that no integration registers
      * reviews nothing.
      */
-    private List<ReviewingPractice> reviewingPractices(long workspaceId) {
+    private List<PracticeDefinition> reviewingPractices(long workspaceId) {
         Map<ItemKind, ItemDescriptor> descriptors =
                 items.all().stream().collect(Collectors.toMap(ItemDescriptor::kind, Function.identity()));
-        return practices.findByWorkspaceId(workspaceId).stream()
+        return practices.inUse(workspaceId).stream()
                 .flatMap(practice -> {
-                    var descriptor = descriptors.get(practice.getKind());
+                    var descriptor = descriptors.get(practice.kind());
                     if (descriptor == null) return Stream.empty();
                     return gate.selectable(practice, descriptor).stream()
-                            .filter(definition -> definition.about() != null)
-                            .map(definition -> new ReviewingPractice(practice, definition));
+                            .filter(definition -> definition.about() != null);
                 })
                 .toList();
     }
-
-    private record ReviewingPractice(Practice practice, PracticeDefinition definition) {}
 }

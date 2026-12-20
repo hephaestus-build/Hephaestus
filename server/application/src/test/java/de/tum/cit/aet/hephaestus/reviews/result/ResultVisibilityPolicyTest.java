@@ -6,10 +6,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
-import de.tum.cit.aet.hephaestus.practices.PracticeRepository;
-import de.tum.cit.aet.hephaestus.practices.PracticeVersionRepository;
-import de.tum.cit.aet.hephaestus.practices.model.Practice;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeFacts;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeVersionFacts;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultMark;
@@ -20,7 +19,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ResultEndReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.UnverifiableReason;
-import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import java.time.Instant;
 import java.util.Collection;
@@ -34,27 +32,25 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentMatchers;
-import org.springframework.test.util.ReflectionTestUtils;
 import tools.jackson.databind.json.JsonMapper;
 
 @Tag("unit")
 class ResultVisibilityPolicyTest {
     private final EvidenceAuthorization authorization = mock(EvidenceAuthorization.class);
     private final ResultMarkRepository marks = mock(ResultMarkRepository.class);
-    private final PracticeRepository practices = mock(PracticeRepository.class);
-    private final PracticeVersionRepository versions = mock(PracticeVersionRepository.class);
+    private final ReviewPracticeQueries practices = mock(ReviewPracticeQueries.class);
     private final ResultSourceAuthorization sources = mock(ResultSourceAuthorization.class);
     private final KnownFreshness freshness = new KnownFreshness();
     private final ResultVisibilityPolicy policy =
-            new ResultVisibilityPolicy(authorization, marks, practices, versions, sources, freshness);
-    private final Practice practice = ReviewTestData.practice(1, 1, "test-practice");
+            new ResultVisibilityPolicy(authorization, marks, practices, sources, freshness);
+    private final PracticeFacts practice = ReviewTestData.practice(1, 1, "test-practice");
 
     @BeforeEach
     void catalog() {
-        when(practices.findByWorkspaceIdAndIdIn(ArgumentMatchers.eq(1L), ArgumentMatchers.anyCollection()))
-                .thenReturn(List.of(practice));
-        when(versions.findByWorkspaceIdAndIdIn(ArgumentMatchers.eq(1L), ArgumentMatchers.any()))
-                .thenReturn(List.of(practice.getCurrentVersion()));
+        when(practices.inUseById(ArgumentMatchers.eq(1L), ArgumentMatchers.anySet()))
+                .thenReturn(Map.of(practice.id(), practice));
+        when(practices.versions(ArgumentMatchers.eq(1L), ArgumentMatchers.anySet()))
+                .thenReturn(Map.of(practice.current().id(), practice.current()));
         when(marks.findByWorkspaceIdAndResultIdInAndRemovedAtIsNull(ArgumentMatchers.eq(1L), ArgumentMatchers.any()))
                 .thenReturn(List.of());
     }
@@ -94,18 +90,15 @@ class ResultVisibilityPolicyTest {
         r = resultBuilder(r).evidenceVersion((short) 0).build();
         assertThat(ResultVisibilityPolicy.freshness(
                         r.facts(),
-                        practice.getCurrentVersion(),
-                        practice.getCurrentVersion(),
+                        practice.current(),
+                        practice.current(),
                         Freshness.current(Instant.parse("2026-11-01T10:00:00Z"))))
                 .isEqualTo(new Freshness(Currentness.UNVERIFIABLE, UnverifiableReason.RECORD_MISSING, null));
         assertThat(policy.permitsAll(1L, facts(List.of(r)), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
                 .isEmpty();
         r.end(ResultEndReason.REPLACED, r.getRecordedAt().plusSeconds(1));
         assertThat(ResultVisibilityPolicy.freshness(
-                                r.facts(),
-                                practice.getCurrentVersion(),
-                                practice.getCurrentVersion(),
-                                Freshness.current(null))
+                                r.facts(), practice.current(), practice.current(), Freshness.current(null))
                         .currentness())
                 .isEqualTo(Currentness.UNVERIFIABLE);
     }
@@ -116,25 +109,38 @@ class ResultVisibilityPolicyTest {
         var capturedAt = Instant.parse("2026-11-03T14:05:00Z");
         var unreadable = new Freshness(Currentness.UNVERIFIABLE, UnverifiableReason.WORK_UNREADABLE, capturedAt);
 
-        assertThat(ResultVisibilityPolicy.freshness(
-                        r.facts(), practice.getCurrentVersion(), practice.getCurrentVersion(), unreadable))
+        assertThat(ResultVisibilityPolicy.freshness(r.facts(), practice.current(), practice.current(), unreadable))
                 .isEqualTo(unreadable);
         r.end(ResultEndReason.REPLACED, r.getRecordedAt().plusSeconds(1));
-        assertThat(ResultVisibilityPolicy.freshness(
-                        r.facts(), practice.getCurrentVersion(), practice.getCurrentVersion(), unreadable))
+        assertThat(ResultVisibilityPolicy.freshness(r.facts(), practice.current(), practice.current(), unreadable))
                 .isEqualTo(Freshness.stale(capturedAt));
     }
 
     @Test
     void aChangedStandardMakesProofStale() {
         var r = result();
-        var old = TestEntities.version(
-                practice, 1, new JsonMapper().valueToTree(DefinitionTestFixtures.definition()), null);
-        ReflectionTestUtils.setField(old, "reviewDigest", "v6:" + "b".repeat(64));
-        assertThat(ResultVisibilityPolicy.freshness(
-                                r.facts(), old, practice.getCurrentVersion(), Freshness.current(null))
+        var current = practice.current();
+        var old = new PracticeVersionFacts(
+                1,
+                current.id(),
+                practice.id(),
+                practice.slug(),
+                1,
+                current.name(),
+                "v6:" + "b".repeat(64),
+                current.definition());
+        assertThat(ResultVisibilityPolicy.freshness(r.facts(), old, practice.current(), Freshness.current(null))
                         .currentness())
                 .isEqualTo(Currentness.STALE);
+    }
+
+    @Test
+    void shouldRejectProofWhenThePinBelongsToAnotherPractice() {
+        var pin = practice.current();
+        var wrongOwner = new PracticeVersionFacts(
+                1, pin.id(), 2, "other", pin.number(), pin.name(), pin.reviewDigest(), pin.definition());
+        assertThat(ResultVisibilityPolicy.freshness(result().facts(), wrongOwner, pin, Freshness.current(null)))
+                .isEqualTo(Freshness.recordMissing());
     }
 
     @Test
@@ -187,7 +193,7 @@ class ResultVisibilityPolicyTest {
                 .workspaceId(1)
                 .reviewId(UUID.randomUUID())
                 .practiceId(1)
-                .practiceVersionId(practice.getCurrentVersion().getId())
+                .practiceVersionId(practice.current().id())
                 .itemId(1)
                 .outcome(ResultOutcome.MET)
                 .summary("The captured work meets this practice.")
@@ -221,12 +227,10 @@ class ResultVisibilityPolicyTest {
         var r = result();
         var edge = r.getRecordedAt().plusSeconds(1);
         r.end(ResultEndReason.REPLACED, edge.plusSeconds(1));
-        var oldVersion = practice.getCurrentVersion();
-        when(versions.findAt(1L, List.of(1L), edge)).thenReturn(List.of(oldVersion));
-        var changed = TestEntities.version(
-                practice, 2, new JsonMapper().valueToTree(DefinitionTestFixtures.definition()), null);
-        ReflectionTestUtils.setField(changed, "reviewDigest", "v6:" + "b".repeat(64));
-        practice.setCurrentVersion(changed);
+        when(practices.reviewDigestsAt(1L, Set.of(1L), edge))
+                .thenReturn(Map.of(1L, practice.current().reviewDigest()));
+        when(practices.reviewDigestsAt(1L, Set.of(1L), edge.plusSeconds(1)))
+                .thenReturn(Map.of(1L, "v6:" + "b".repeat(64)));
         when(authorization.permitsAll(1L, facts(List.of(r)), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
                 .thenReturn(Set.of(r.getId()));
         assertThat(policy.permitsAt(1L, facts(List.of(r)), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY, edge))

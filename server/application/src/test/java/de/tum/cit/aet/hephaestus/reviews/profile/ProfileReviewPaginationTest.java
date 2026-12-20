@@ -165,7 +165,7 @@ class ProfileReviewPaginationTest extends BaseUnitTest {
                                 r.id(),
                                 r.reviewId(),
                                 v.item(),
-                                v.practice().getSlug(),
+                                v.practice().slug(),
                                 "Practice",
                                 r.outcome(),
                                 null,

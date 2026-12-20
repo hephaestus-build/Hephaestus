@@ -95,8 +95,8 @@ public class PracticeProfileReviewService {
                                 && v.item().kind().equals("scm.pull_request_review")
                                 && Long.toString(itemId).equals(v.item().parentId())))
                 .filter(v -> groupSlug == null
-                        || (v.practice().getGroup() != null
-                                && v.practice().getGroup().getSlug().equals(groupSlug)))
+                        || (v.practice().group() != null
+                                && v.practice().group().slug().equals(groupSlug)))
                 .forEach(v -> byReview.computeIfAbsent(v.result().reviewId(), id -> new ArrayList<>())
                         .add(v));
         var ordered = byReview.values().stream()

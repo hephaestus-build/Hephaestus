@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.reviews.profile;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.practices.PracticeGroupRepository;
-import de.tum.cit.aet.hephaestus.practices.model.Practice;
-import de.tum.cit.aet.hephaestus.practices.model.PracticeGroup;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeFacts;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeGroupFacts;
 import de.tum.cit.aet.hephaestus.reviews.profile.dto.ProfileChangeDTO;
 import de.tum.cit.aet.hephaestus.reviews.result.PracticeGroupStandingService;
 import de.tum.cit.aet.hephaestus.reviews.result.PracticeStandingService;
@@ -52,7 +52,7 @@ public class ProfileChangeQuery {
     private final PracticeStandingService practiceStandingService;
     private final PracticeTrendService practiceTrendService;
     private final PracticeGroupStandingService practiceGroupStandingService;
-    private final PracticeGroupRepository groups;
+    private final ReviewPracticeQueries groups;
     private final ResultVisibilityPolicy visibility;
     private final ProductReferenceQuery references;
     private final ProfileFeedbackFacts feedbackFacts;
@@ -89,10 +89,10 @@ public class ProfileChangeQuery {
                 workspaceId, List.of(window.since(), window.until()), history);
         var before = snapshots.getFirst();
         var after = snapshots.getLast();
-        var shown = groups.findByWorkspaceIdAndShownToPeopleTrueOrderByPositionAscNameAsc(workspaceId);
+        var shown = groups.shownGroups(workspaceId);
         Map<String, List<Work>> windowWork = new LinkedHashMap<>();
         projected.stream()
-                .collect(Collectors.groupingBy(v -> v.practice().getSlug()))
+                .collect(Collectors.groupingBy(v -> v.practice().slug()))
                 .forEach((slug, v) ->
                         windowWork.put(slug, Work.newestFirst(v.stream().map(Work::of))));
         var first = ledger.firstOpportunities(workspaceId, accountId).stream()
@@ -259,16 +259,16 @@ public class ProfileChangeQuery {
             UUID feedbackId,
             @Nullable ProfileChangeResolvedBy resolvedBy,
             @Nullable Integer cleanNeeded,
-            Practice practice,
+            PracticeFacts practice,
             List<ItemRefDTO> work) {
-        PracticeGroup group = practice.getGroup();
+        PracticeGroupFacts group = practice.group();
         return new ProfileChangeDTO(
                 type,
                 at,
-                practice.getSlug(),
-                Objects.requireNonNull(practice.getCurrentVersion().getName()),
-                group == null ? null : group.getSlug(),
-                group == null ? null : group.getName(),
+                practice.slug(),
+                Objects.requireNonNull(practice.current().name()),
+                group == null ? null : group.slug(),
+                group == null ? null : group.name(),
                 null,
                 null,
                 null,

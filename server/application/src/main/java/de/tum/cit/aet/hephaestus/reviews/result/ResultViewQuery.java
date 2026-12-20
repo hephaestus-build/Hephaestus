@@ -1,10 +1,8 @@
 package de.tum.cit.aet.hephaestus.reviews.result;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.practices.PracticeRepository;
-import de.tum.cit.aet.hephaestus.practices.PracticeVersionRepository;
-import de.tum.cit.aet.hephaestus.practices.model.Practice;
-import de.tum.cit.aet.hephaestus.practices.model.PracticeVersion;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeVersionFacts;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductReferenceQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewPracticeRepository;
@@ -18,6 +16,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -30,8 +29,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 public class ResultViewQuery {
 
-    private final PracticeRepository practices;
-    private final PracticeVersionRepository versions;
+    private final ReviewPracticeQueries practices;
     private final ReviewRepository reviews;
     private final ReviewPracticeRepository reviewPractices;
     private final ProductReferenceQuery references;
@@ -77,27 +75,20 @@ public class ResultViewQuery {
         if (results.stream().anyMatch(result -> result.workspaceId() != workspaceId)) {
             throw new IllegalArgumentException("Results do not belong to the workspace");
         }
-        Map<Long, Practice> practiceById = practices
-                .findByWorkspaceIdAndIdIn(
-                        workspaceId,
-                        results.stream().map(ResultFacts::practiceId).distinct().toList())
-                .stream()
-                .collect(Collectors.toMap(practice -> Objects.requireNonNull(practice.getId()), Function.identity()));
+        var practiceById = practices.inUseById(
+                workspaceId, results.stream().map(ResultFacts::practiceId).collect(Collectors.toSet()));
         // A practice arrives with its current version; only a result pinned to an older one needs a read.
-        Map<Long, PracticeVersion> versionById = new HashMap<>();
+        Map<Long, PracticeVersionFacts> versionById = new HashMap<>();
         practiceById.values().forEach(practice -> {
-            var current = practice.getCurrentVersion();
-            versionById.put(Objects.requireNonNull(current.getId()), current);
+            var current = practice.current();
+            versionById.put(current.id(), current);
         });
-        var pinnedElsewhere = results.stream()
+        Set<Long> pinnedElsewhere = results.stream()
                 .map(ResultFacts::practiceVersionId)
                 .filter(Objects::nonNull)
                 .filter(id -> !versionById.containsKey(id))
-                .distinct()
-                .toList();
-        if (!pinnedElsewhere.isEmpty())
-            versions.findByWorkspaceIdAndIdIn(workspaceId, pinnedElsewhere)
-                    .forEach(version -> versionById.put(Objects.requireNonNull(version.getId()), version));
+                .collect(Collectors.toSet());
+        if (!pinnedElsewhere.isEmpty()) versionById.putAll(practices.versions(workspaceId, pinnedElsewhere));
         var reviewById = reviews
                 .findByWorkspaceIdAndIdIn(
                         workspaceId,
@@ -122,7 +113,7 @@ public class ResultViewQuery {
                 .map(result -> new ResultView(
                         result,
                         Objects.requireNonNull(practiceById.get(result.practiceId())),
-                        versionById.get(result.practiceVersionId()),
+                        result.practiceVersionId() == null ? null : versionById.get(result.practiceVersionId()),
                         Objects.requireNonNull(reviewById.get(result.reviewId())),
                         Objects.requireNonNull(itemById.get(result.itemId())).reference(),
                         sourceStates,

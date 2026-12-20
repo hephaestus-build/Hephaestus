@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
-import de.tum.cit.aet.hephaestus.practices.model.Practice;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeFacts;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries.ReviewWorkspace;
@@ -8,7 +8,8 @@ import java.util.List;
 import org.jspecify.annotations.Nullable;
 
 public sealed interface GateDecision permits GateDecision.Run, GateDecision.Skip {
-    record Run(ReviewWorkspace workspace, List<Practice> matchedPractices, long rolloutRevision, ReviewOrigin origin)
+    record Run(
+            ReviewWorkspace workspace, List<PracticeFacts> matchedPractices, long rolloutRevision, ReviewOrigin origin)
             implements GateDecision {
         public Run {
             matchedPractices = List.copyOf(matchedPractices);
