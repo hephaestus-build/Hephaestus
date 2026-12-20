@@ -53,7 +53,7 @@ export function TeamThreadList({ state, selectedReviewId, threadLink }: TeamThre
 					<EmptyState
 						icon={<MessagesSquareIcon />}
 						title="No reviews yet"
-						headingLevel={3}
+						headingLevel={2}
 						description="A review of your team’s work shows here when it is done, with its discussion."
 					/>
 				);

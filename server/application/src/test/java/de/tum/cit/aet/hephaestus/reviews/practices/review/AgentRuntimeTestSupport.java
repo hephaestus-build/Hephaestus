@@ -1,6 +1,9 @@
 package de.tum.cit.aet.hephaestus.reviews.practices.review;
 
+import static org.awaitility.Awaitility.await;
+
 import de.tum.cit.aet.hephaestus.agentruns.catalog.LlmApiProtocol;
+import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxDispatcher;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRun;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRunKind;
 import de.tum.cit.aet.hephaestus.agentruns.integration.core.spi.UsagePricingState;
@@ -24,6 +27,8 @@ import de.tum.cit.aet.hephaestus.aimodels.agent.usage.LlmPriceSnapshot;
 import de.tum.cit.aet.hephaestus.mentor.agent.composer.CompositionClosing;
 import de.tum.cit.aet.hephaestus.mentor.agent.composer.ReviewComposeSandboxKind;
 import de.tum.cit.aet.hephaestus.reviews.agent.composer.CompositionStop;
+import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobCompletionService;
+import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
@@ -31,6 +36,8 @@ import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextHolder;
 import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
 import java.io.IOException;
 import java.math.BigDecimal;
+import java.time.Duration;
+import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
@@ -39,6 +46,7 @@ import mockwebserver3.Dispatcher;
 import mockwebserver3.MockResponse;
 import mockwebserver3.MockWebServer;
 import mockwebserver3.RecordedRequest;
+import org.awaitility.core.ConditionTimeoutException;
 import org.springframework.beans.factory.DisposableBean;
 import org.springframework.beans.factory.InitializingBean;
 import org.springframework.boot.test.context.TestComponent;
@@ -56,7 +64,7 @@ import tools.jackson.databind.ObjectMapper;
  */
 @TestComponent
 @RequiredArgsConstructor
-class AgentRuntimeTestSupport implements InitializingBean, DisposableBean {
+public class AgentRuntimeTestSupport implements InitializingBean, DisposableBean {
 
     /** The review model's context window and output bound, which a scan's budget reserves per call. */
     static final int CONTEXT_WINDOW = 128_000;
@@ -78,7 +86,7 @@ class AgentRuntimeTestSupport implements InitializingBean, DisposableBean {
             new BigDecimal("0.10"));
 
     @TestConfiguration(proxyBeanMethods = false)
-    static class Sandbox {
+    public static class Sandbox {
         @Bean
         @Primary
         ReviewSandboxStub reviewSandboxStub(ObjectMapper mapper) {
@@ -97,6 +105,9 @@ class AgentRuntimeTestSupport implements InitializingBean, DisposableBean {
     private final CompositionClosing compositionClosing;
     private final TransactionTemplate transactions;
     private final JdbcTemplate jdbc;
+    private final ReviewSandboxStub sandbox;
+    private final SandboxDispatcher dispatcher;
+    private final ReviewJobCompletionService completion;
 
     @Override
     public void afterPropertiesSet() throws IOException {
@@ -136,7 +147,7 @@ class AgentRuntimeTestSupport implements InitializingBean, DisposableBean {
      * Binds a priced review model on the stub provider to practice reviews in {@code workspace}, as its admin does. The
      * admin's workspace context stays set for the caller; the test clears it after each test.
      */
-    void bindReviewModel(Workspace workspace) {
+    public void bindReviewModel(Workspace workspace) {
         InstanceLlmSettings settings = instanceLlmSettings.findById((short) 1).orElseGet(() -> {
             InstanceLlmSettings created = new InstanceLlmSettings();
             created.setId((short) 1);
@@ -213,5 +224,51 @@ class AgentRuntimeTestSupport implements InitializingBean, DisposableBean {
                 compositionClosing.withholdOpen(composing.job(), composing.identity(), CompositionStop.NO_DECISION);
             transactions.executeWithoutResult(status -> composeKind.end(run, SandboxRunKind.Outcome.COMPLETED));
         }
+    }
+
+    /**
+     * Runs the review of a team's version to its end, with a model that meets its practice and cites these lines of the
+     * version, in this order.
+     */
+    public void settleCiting(UUID reviewId, List<String> quotes) {
+        sandbox.citeTeamLines(quotes);
+        settle(reviewId);
+    }
+
+    /**
+     * The dispatch starts the review's sandbox, the sandbox measures and ends its run, and the server's completion
+     * settles each practice of the review: each pass here does what a scheduler does outside the test profile.
+     */
+    public void settle(UUID reviewId) {
+        try {
+            await().atMost(Duration.ofMinutes(2))
+                    .pollInterval(Duration.ofMillis(250))
+                    .until(() -> {
+                        dispatcher.dispatch();
+                        sandbox.drive();
+                        composeQueued(reviewId);
+                        ScheduledLocks.free(jdbc, ReviewJobCompletionService.class, "tick");
+                        completion.tick();
+                        // A practice withheld at its start is final before the review that held it ends.
+                        return !jdbc.queryForList(
+                                        "SELECT p.status FROM review_practice p JOIN review r ON r.id = p.review_id"
+                                                + " WHERE p.review_id = ? AND p.status IN ('DONE', 'WITHHELD', 'FAILED')"
+                                                + " AND r.status NOT IN ('QUEUED', 'RUNNING')",
+                                        String.class,
+                                        reviewId)
+                                .isEmpty();
+                    });
+        } catch (ConditionTimeoutException timeout) {
+            throw new AssertionError("The review did not settle: " + state(reviewId) + " " + sandbox.calls, timeout);
+        }
+    }
+
+    private String state(UUID reviewId) {
+        return jdbc.queryForList("""
+                        SELECT j.status, j.processing_status, j.exit_code, j.error_message, r.state, r.stop_reason,
+                            v.status AS review_status, v.stop_reason AS review_stop_reason
+                        FROM review_job j JOIN agent_run r ON r.id = j.run_id JOIN review v ON v.id = j.review_id
+                        WHERE j.review_id = ?
+                        """, reviewId).toString();
     }
 }

@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.mentor.agent.context;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -11,43 +10,25 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.AccountSummaryQuery;
-import de.tum.cit.aet.hephaestus.agentruns.context.JobFolderIndexBuilder;
 import de.tum.cit.aet.hephaestus.mentor.agent.context.providers.conversation.PracticeCatalogContentSource;
 import de.tum.cit.aet.hephaestus.mentor.agent.context.providers.conversation.WorkspaceContentSource;
 import de.tum.cit.aet.hephaestus.practices.spi.ConversationPracticeQuery;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.work.agent.context.CaptureConsentRefusedException;
-import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
-import de.tum.cit.aet.hephaestus.work.evidence.SourceAbsenceReason;
-import de.tum.cit.aet.hephaestus.work.evidence.SourceCaptureState;
-import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
-import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
-import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureContribution;
-import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureRequest;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.ContentSource;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.ConversationContextRequest;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.ConversationContextRequest.Access;
 import de.tum.cit.aet.hephaestus.work.integration.core.spi.ConversationWorkQuery;
-import de.tum.cit.aet.hephaestus.work.integration.core.spi.ItemCaptureCode;
-import de.tum.cit.aet.hephaestus.work.integration.core.spi.ItemCaptureException;
-import de.tum.cit.aet.hephaestus.work.integration.core.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.work.integration.core.spi.ItemRef;
-import de.tum.cit.aet.hephaestus.work.integration.core.spi.ItemSnapshot;
-import de.tum.cit.aet.hephaestus.work.integration.core.spi.ItemSource;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import java.nio.charset.StandardCharsets;
-import java.time.Clock;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
-import org.junit.jupiter.params.provider.ValueSource;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 class WorkspaceContextBuilderTest extends BaseUnitTest {
@@ -60,11 +41,7 @@ class WorkspaceContextBuilderTest extends BaseUnitTest {
             1, 2, UUID.randomUUID(), null, Access.FULL, ConversationContextRequest.Sources.NONE);
 
     private WorkspaceContextBuilder builder(ContentSource... sources) {
-        return new WorkspaceContextBuilder(
-                List.of(sources),
-                List.of(),
-                mock(ClasspathSourceCatalogRegistry.class),
-                mock(JobFolderIndexBuilder.class));
+        return new WorkspaceContextBuilder(List.of(sources));
     }
 
     private ContentSource source(String path, byte[] bytes) {
@@ -138,6 +115,31 @@ class WorkspaceContextBuilderTest extends BaseUnitTest {
                 .get()
                 .extracting(node -> node.path("title").asString())
                 .isEqualTo("ok⟦U+202E⟧done");
+    }
+
+    @Test
+    void shouldMarkHiddenCharactersAtEveryDepthOfAResource() {
+        var json = new JsonMapper();
+        var raw = """
+                {"items": [{"title": "a%1$s", "count": 2}, "b%1$s", ["c%1$s", null]], "author": {"name": "d%1$s"}}
+                """;
+        var held = json.readTree(raw.formatted(ch(0x202E)));
+        var before = held.deepCopy();
+
+        assertThat(resource(held)).isEqualTo(json.readTree(raw.formatted("⟦U+202E⟧")));
+        assertThat(held).as("the source keeps its own copy").isEqualTo(before);
+        assertThat(resource(json.valueToTree("e" + ch(0x202E)))).isEqualTo(json.valueToTree("e⟦U+202E⟧"));
+        assertThat(resource(json.valueToTree("plain"))).isEqualTo(json.valueToTree("plain"));
+        assertThat(resource(json.valueToTree(17))).isEqualTo(json.valueToTree(17));
+    }
+
+    private JsonNode resource(JsonNode held) {
+        var reader = mock(ContentSource.class);
+        var path = "inputs/context/merge_readiness/17.json";
+        when(reader.read(1, 2, path, ConversationContextRequest.Sources.NONE)).thenReturn(Optional.of(held));
+        return builder(reader)
+                .read(1, 2, path, Access.FULL, ConversationContextRequest.Sources.NONE)
+                .orElseThrow();
     }
 
     @Test
@@ -223,226 +225,6 @@ class WorkspaceContextBuilderTest extends BaseUnitTest {
             }
         };
         assertThatThrownBy(() -> builder(required).build(request)).isSameAs(failure);
-    }
-
-    @ParameterizedTest
-    @ValueSource(ints = {0, 2})
-    void shouldRejectItemsWithoutExactlyOneCaptureOwner(int owners) {
-        var snapshot = mock(ItemSnapshot.class);
-        var item = new ItemRef(1, 2, new ItemKind("docs.document"), 20L, null, null);
-        when(snapshot.item()).thenReturn(item);
-        var first = mock(ItemSource.class);
-        var second = mock(ItemSource.class);
-        when(first.supports(item)).thenReturn(owners == 2);
-        when(second.supports(item)).thenReturn(owners == 2);
-        var registry = new ClasspathSourceCatalogRegistry(new JsonMapper(), Clock.systemUTC());
-        var contexts = new WorkspaceContextBuilder(
-                List.of(),
-                List.of(first, second),
-                registry,
-                new JobFolderIndexBuilder(registry, new JsonMapper(), Clock.systemUTC()));
-        var capture = new CaptureRequest(
-                UUID.randomUUID(),
-                UUID.randomUUID(),
-                0,
-                Set.of(new SourceKind("docs.document.core")),
-                registry.current().version().value(),
-                3);
-        assertThatThrownBy(() -> contexts.prepare(snapshot, capture))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessage("The item must have exactly one installed capture source");
-    }
-
-    @ParameterizedTest
-    @ValueSource(booleans = {true, false})
-    void shouldCaptureOnlySourcesPermittedForAutomatedReview(boolean permitted) {
-        var mapper = new JsonMapper();
-        var registry = mock(ClasspathSourceCatalogRegistry.class);
-        var catalog = new ClasspathSourceCatalogRegistry(mapper, Clock.systemUTC());
-        var kind = new SourceKind("docs.document.core");
-        when(registry.current()).thenReturn(catalog.current());
-        when(registry.catalogDigest()).thenReturn(catalog.catalogDigest());
-        when(registry.requireSource(kind)).thenReturn(catalog.requireSource(kind));
-        when(registry.isSourceUsePermitted(kind, SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW))
-                .thenReturn(permitted);
-        var snapshot = mock(ItemSnapshot.class);
-        var item = new ItemRef(1, 2, new ItemKind("docs.document"), 20L, null, null);
-        when(snapshot.item()).thenReturn(item);
-        var owner = mock(ItemSource.class);
-        when(owner.supports(item)).thenReturn(true);
-        var capture = new CaptureRequest(
-                UUID.randomUUID(),
-                UUID.randomUUID(),
-                2,
-                Set.of(kind),
-                catalog.current().version().value(),
-                3,
-                Set.of("frozen/context.md"));
-        if (permitted) when(owner.capture(snapshot, capture)).thenReturn(CaptureContribution.empty());
-        var contexts = new WorkspaceContextBuilder(
-                List.of(), List.of(owner), registry, new JobFolderIndexBuilder(registry, mapper, Clock.systemUTC()));
-        try (var prepared = contexts.prepare(snapshot, capture)) {
-            var state = Objects.requireNonNull(prepared.manifest())
-                    .sources()
-                    .getFirst()
-                    .state();
-            if (permitted) assertThat(state).isInstanceOf(SourceCaptureState.Available.class);
-            else {
-                assertThat(state)
-                        .isEqualTo(new SourceCaptureState.Unavailable(SourceAbsenceReason.GOVERNANCE_NOT_EFFECTIVE));
-                verify(owner, never()).capture(any(), any());
-            }
-        }
-    }
-
-    /** What {@code prepare} throws when the item's source fails the capture of its one requested source. */
-    private Throwable prepareFailing(RuntimeException failure) {
-        var mapper = new JsonMapper();
-        var registry = mock(ClasspathSourceCatalogRegistry.class);
-        var catalog = new ClasspathSourceCatalogRegistry(mapper, Clock.systemUTC());
-        var kind = new SourceKind("docs.document.core");
-        when(registry.current()).thenReturn(catalog.current());
-        when(registry.requireSource(kind)).thenReturn(catalog.requireSource(kind));
-        when(registry.isSourceUsePermitted(kind, SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW))
-                .thenReturn(true);
-        var snapshot = mock(ItemSnapshot.class);
-        var item = new ItemRef(1, 2, new ItemKind("docs.document"), 20L, null, null);
-        when(snapshot.item()).thenReturn(item);
-        var owner = mock(ItemSource.class);
-        when(owner.supports(item)).thenReturn(true);
-        when(owner.capture(any(), any())).thenThrow(failure);
-        var capture = new CaptureRequest(
-                UUID.randomUUID(),
-                UUID.randomUUID(),
-                2,
-                Set.of(kind),
-                catalog.current().version().value(),
-                3);
-        var contexts = new WorkspaceContextBuilder(
-                List.of(), List.of(owner), registry, new JobFolderIndexBuilder(registry, mapper, Clock.systemUTC()));
-        return catchThrowable(() -> contexts.prepare(snapshot, capture));
-    }
-
-    /** Capture reads one source at a time, so a person's refusal names the source it stopped. */
-    @Test
-    void shouldNameTheSourceThatAPersonsConsentRefused() {
-        var refusal = new ItemCaptureException(ItemCaptureCode.CONSENT_WITHHELD, "A contributor has withheld consent");
-
-        assertThat(prepareFailing(new IllegalStateException("wrapped", refusal)))
-                .isInstanceOfSatisfying(CaptureConsentRefusedException.class, refused -> {
-                    assertThat(refused.source()).isEqualTo(new SourceKind("docs.document.core"));
-                    assertThat(refused.code()).isEqualTo(ItemCaptureCode.CONSENT_WITHHELD);
-                });
-    }
-
-    @Test
-    void shouldLeaveAnyOtherCaptureFailureAsTheSourceThrewIt() {
-        var failure = new ItemCaptureException(ItemCaptureCode.CAPTURE_FAILED, "The capture failed");
-
-        assertThat(prepareFailing(failure)).isSameAs(failure);
-    }
-
-    @ParameterizedTest
-    @ValueSource(booleans = {true, false})
-    void shouldRejectAContractThatDoesNotMatchTheItem(boolean wrongVersion) {
-        var mapper = new JsonMapper();
-        var registry = new ClasspathSourceCatalogRegistry(mapper, Clock.systemUTC());
-        var snapshot = mock(ItemSnapshot.class);
-        var item = new ItemRef(1, 2, new ItemKind("docs.document"), 20L, null, null);
-        when(snapshot.item()).thenReturn(item);
-        var owner = mock(ItemSource.class);
-        when(owner.supports(item)).thenReturn(true);
-        var capture = new CaptureRequest(
-                UUID.randomUUID(),
-                UUID.randomUUID(),
-                0,
-                Set.of(new SourceKind(wrongVersion ? "docs.document.core" : "scm.pull-request.core")),
-                wrongVersion ? "999.0.0" : registry.current().version().value(),
-                3);
-        var contexts = new WorkspaceContextBuilder(
-                List.of(), List.of(owner), registry, new JobFolderIndexBuilder(registry, mapper, Clock.systemUTC()));
-        assertThatThrownBy(() -> contexts.prepare(snapshot, capture))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("The requested source contract does not match the item");
-        verify(owner, never()).capture(any(), any());
-    }
-
-    @ParameterizedTest
-    @ValueSource(booleans = {true, false})
-    void shouldReleaseCapturedInputsAndPreserveTheOriginalFailureWhenIndexingFails(boolean cleanupFails) {
-        var registry = new ClasspathSourceCatalogRegistry(new JsonMapper(), Clock.systemUTC());
-        var snapshot = mock(ItemSnapshot.class);
-        var item = new ItemRef(1, 2, new ItemKind("docs.document"), 20L, null, null);
-        when(snapshot.item()).thenReturn(item);
-        var owner = mock(ItemSource.class);
-        when(owner.supports(item)).thenReturn(true);
-        var capture = new CaptureRequest(
-                UUID.randomUUID(),
-                UUID.randomUUID(),
-                0,
-                Set.of(new SourceKind("docs.document.core")),
-                registry.current().version().value(),
-                3);
-        var released = new AtomicBoolean();
-        var cleanupFailure = new IllegalStateException("cleanup failed");
-        var contribution = new CaptureContribution(
-                Map.of(),
-                Map.of(),
-                Map.of(),
-                Map.of(),
-                Map.of(),
-                Map.of(),
-                Map.of(),
-                Map.of(),
-                () -> {
-                    released.set(true);
-                    if (cleanupFails) throw cleanupFailure;
-                },
-                Map.of(),
-                List.of(),
-                List.of(),
-                List.of());
-        when(owner.capture(snapshot, capture)).thenReturn(contribution);
-        var manifests = mock(JobFolderIndexBuilder.class);
-        var failure = new IllegalArgumentException("index rejected");
-        when(manifests.build(any(), any())).thenThrow(failure);
-        var contexts = new WorkspaceContextBuilder(List.of(), List.of(owner), registry, manifests);
-        assertThatThrownBy(() -> contexts.prepare(snapshot, capture)).isSameAs(failure);
-        assertThat(released).isTrue();
-        assertThat(failure.getSuppressed())
-                .containsExactly(cleanupFails ? new Throwable[] {cleanupFailure} : new Throwable[0]);
-    }
-
-    @Test
-    void shouldValidateTheEntirePlanBeforeCapturingAnySource() {
-        var mapper = new JsonMapper();
-        var registry = new ClasspathSourceCatalogRegistry(mapper, Clock.systemUTC());
-        var snapshot = mock(ItemSnapshot.class);
-        var item = new ItemRef(1, 2, new ItemKind("scm.pull_request"), 20L, null, null);
-        when(snapshot.item()).thenReturn(item);
-        var owner = mock(ItemSource.class);
-        when(owner.supports(item)).thenReturn(true);
-        var capture = new CaptureRequest(
-                UUID.randomUUID(),
-                UUID.randomUUID(),
-                0,
-                Set.of(new SourceKind("scm.pull-request.core"), new SourceKind("zz.uninstalled.source")),
-                "3.1.0",
-                3);
-        var contexts = new WorkspaceContextBuilder(
-                List.of(), List.of(owner), registry, new JobFolderIndexBuilder(registry, mapper, Clock.systemUTC()));
-        assertThatThrownBy(() -> contexts.prepare(snapshot, capture)).isInstanceOf(IllegalArgumentException.class);
-        verify(owner, never()).capture(any(), any());
-    }
-
-    @Test
-    void shouldRejectASelectedSourceOutsideThePermittedPlan() {
-        var core = new SourceKind("scm.pull-request.core");
-        var diff = new SourceKind("scm.pull-request.diff");
-        assertThatThrownBy(() -> new CaptureRequest(
-                        UUID.randomUUID(), UUID.randomUUID(), 0, Set.of(diff), "3.1.0", 3, null, Set.of(core)))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("Selected capture sources are outside the permitted plan");
     }
 
     @Test

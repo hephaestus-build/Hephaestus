@@ -297,8 +297,24 @@ exit "$INSPECT_EXIT"
 			{ mode: 0o755 },
 		);
 		const calls = path.join(directory, "calls");
+		const pin = parseJson(await readFile("security/advisory-database.json", "utf8"));
+		assert.ok(isRecord(pin));
+		assert.ok(typeof pin.grype === "string");
+		assert.match(pin.grype, /_\d{10}\.tar\.zst\?/u);
+		await mkdir(path.join(directory, "security"));
+		/** Writes the committed pin with a Grype archive that is this many days old. */
+		const grypeAge = async (days: number) =>
+			writeFile(
+				path.join(directory, "security", "advisory-database.json"),
+				JSON.stringify(pin).replace(
+					/_\d{10}\.tar/u,
+					`_${Math.floor(Date.now() / 1000 - days * 86_400)}.tar`,
+				),
+			);
+		await grypeAge(1);
 		const check = (answer: string, exit = "0"): SpawnSyncReturns<string> =>
 			spawnSync("bash", ["-c", script], {
+				cwd: directory,
 				encoding: "utf8",
 				env: {
 					...process.env,
@@ -309,8 +325,6 @@ exit "$INSPECT_EXIT"
 				},
 			});
 		assert.equal(check(manifest(13.9)).status, 0);
-		const pin = parseJson(await readFile("security/advisory-database.json", "utf8"));
-		assert.ok(isRecord(pin));
 		assert.equal(
 			await readFile(calls, "utf8"),
 			`buildx imagetools inspect ${String(pin.repository)}@${String(pin.digest)} --raw`,
@@ -320,5 +334,14 @@ exit "$INSPECT_EXIT"
 		assert.match(old.stdout, /::error .*14 days old.*Renovate/u);
 		assert.notEqual(check("{}").status, 0);
 		assert.notEqual(check(manifest(1), "1").status, 0);
+		await grypeAge(13.9);
+		assert.equal(check(manifest(1)).status, 0);
+		await grypeAge(14.1);
+		assert.match(check(manifest(1)).stdout, /::error .*14 days old/u);
+		await writeFile(
+			path.join(directory, "security", "advisory-database.json"),
+			JSON.stringify({ ...pin, grype: "https://grype.anchore.io/databases/v6/latest.json" }),
+		);
+		assert.notEqual(check(manifest(1)).status, 0);
 	},
 );

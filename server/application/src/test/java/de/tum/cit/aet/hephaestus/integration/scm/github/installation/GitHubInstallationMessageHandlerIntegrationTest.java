@@ -137,7 +137,7 @@ class GitHubInstallationMessageHandlerIntegrationTest extends BaseIntegrationTes
     void shouldReactivateSuspendedWorkspaceWhenProviderConfirmsActivation() throws IOException {
         GitHubInstallationEventDTO event = loadPayload("installation.unsuspend");
         Workspace workspace = createWorkspaceFor(event);
-        workspace.suspend();
+        workspace.suspendByProvider();
         workspaceRepository.saveAndFlush(workspace);
         when(appTokens.isInstallationSuspended(installationId(event))).thenReturn(false);
 
@@ -147,10 +147,28 @@ class GitHubInstallationMessageHandlerIntegrationTest extends BaseIntegrationTes
     }
 
     @Test
+    void shouldKeepAnAdminsPauseWhenGitHubEndsItsOwnPause() throws IOException {
+        var event = loadPayload("installation.unsuspend");
+        Workspace workspace = createWorkspaceFor(event);
+        workspace.suspendByProvider();
+        workspace.suspend();
+        workspaceRepository.saveAndFlush(workspace);
+
+        handler.handleEvent(event);
+
+        Workspace paused = persistedWorkspace(event);
+        assertThat(paused.getStatus()).isEqualTo(Workspace.WorkspaceStatus.SUSPENDED);
+        assertThat(paused.getPausedByAdminAt()).isNotNull();
+        assertThat(paused.getPausedByProviderAt()).isNull();
+        assertThat(paused.resume()).isTrue();
+        assertThat(paused.getStatus()).isEqualTo(Workspace.WorkspaceStatus.ACTIVE);
+    }
+
+    @Test
     void shouldActivateWorkspaceWhenSuspendEventIsStale() throws IOException {
         GitHubInstallationEventDTO event = loadPayload("installation.suspend");
         Workspace workspace = createWorkspaceFor(event);
-        workspace.suspend();
+        workspace.suspendByProvider();
         workspaceRepository.saveAndFlush(workspace);
         when(appTokens.isInstallationSuspended(installationId(event))).thenReturn(false);
 
@@ -201,6 +219,23 @@ class GitHubInstallationMessageHandlerIntegrationTest extends BaseIntegrationTes
                 .contains("Failed to verify installation status via API, skipping status update:"
                         + " installationId=78181208, error=IllegalStateException")
                 .doesNotContain("fixture provider unavailable");
+    }
+
+    @Test
+    void shouldKeepTheProviderPauseWhenTheCreatedEventCannotVerifyStatus(CapturedOutput output) throws IOException {
+        var event = loadPayload("installation.created");
+        var workspace = createWorkspaceFor(event);
+        workspace.suspendByProvider();
+        workspaceRepository.saveAndFlush(workspace);
+        when(appTokens.isInstallationSuspended(installationId(event)))
+                .thenThrow(new IllegalStateException("fixture provider unavailable"));
+
+        handler.handleEvent(event);
+
+        var paused = persistedWorkspace(event);
+        assertThat(paused.getStatus()).isEqualTo(Workspace.WorkspaceStatus.SUSPENDED);
+        assertThat(paused.getPausedByProviderAt()).isNotNull();
+        assertThat(output).contains("skipping status update").doesNotContain("fixture provider unavailable");
     }
 
     @Test

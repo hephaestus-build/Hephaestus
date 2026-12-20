@@ -4,10 +4,7 @@ import static de.tum.cit.aet.hephaestus.reviews.agent.context.EvidenceFolders.de
 import static de.tum.cit.aet.hephaestus.reviews.agent.context.EvidenceFolders.directory;
 import static de.tum.cit.aet.hephaestus.reviews.agent.context.EvidenceFolders.safePath;
 
-import de.tum.cit.aet.hephaestus.agentruns.adapter.EvidenceFolderLease;
 import de.tum.cit.aet.hephaestus.agentruns.context.AttemptFolderBusyException;
-import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxGatewaySessions;
-import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxResultListener;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.WorkspaceBudgetExceededException;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.ProvenanceDigest;
 import de.tum.cit.aet.hephaestus.reviews.agent.adapter.EvidenceCaptures;
@@ -17,6 +14,8 @@ import de.tum.cit.aet.hephaestus.reviews.agent.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.reviews.agent.handler.spi.PreparedJobInputs;
 import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobRepository;
+import de.tum.cit.aet.hephaestus.reviews.agent.job.SandboxGatewaySessions;
+import de.tum.cit.aet.hephaestus.reviews.agent.job.SandboxResultListener;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.work.agent.context.PreparedEvidence;
 import de.tum.cit.aet.hephaestus.work.evidence.AutomatedReviewReadinessReport;
@@ -65,6 +64,7 @@ import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataAccessException;
+import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.TransactionException;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -72,6 +72,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 @Component
+@NamedInterface(name = "evidence", propagate = false)
 public class JobEvidenceFiles implements SandboxResultListener {
     private static final Logger log = LoggerFactory.getLogger(JobEvidenceFiles.class);
 

@@ -52,7 +52,8 @@ export const Default = meta.story({
 			within(response)
 				.getAllByRole("button")
 				.map((button) => button.textContent),
-		).toStrictEqual(["Addressed", "Disagree", "Not applicable", "Clear response"]);
+		).toStrictEqual(["Addressed", "Disagree", "Not applicable"]);
+		await expect(canvas.getByRole("button", { name: "Clear response" })).toBeVisible();
 		await expect(canvas.getByText("Helpful")).toBeVisible();
 		await expect(canvas.queryByRole("textbox")).toBeNull();
 	},
@@ -186,9 +187,11 @@ export const ResponsePending = meta.story({
 			"aria-pressed",
 			"true",
 		);
+		// The answers keep focus while the write runs, so the group ignores presses instead.
 		for (const button of within(response).getAllByRole("button")) {
-			await expectGenuinelyDisabled(button);
+			await expect(button).toHaveAttribute("aria-disabled", "true");
 		}
+		await expectGenuinelyDisabled(canvas.getByRole("button", { name: "Clear response" }));
 	},
 });
 
@@ -235,10 +238,11 @@ export const Reflow = meta.story({
 		const response = within(
 			canvas.getByRole("group", { name: "Your response to the feedback on the work" }),
 		);
-		await expectReachableControls(
-			["Addressed", "Disagree", "Not applicable", "Clear response"].map((name) =>
+		await expectReachableControls([
+			...["Addressed", "Disagree", "Not applicable"].map((name) =>
 				response.getByRole("button", { name }),
 			),
-		);
+			canvas.getByRole("button", { name: "Clear response" }),
+		]);
 	},
 });

@@ -47,6 +47,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.web.ErrorResponseException;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /** Real signed browser/client tokens, native assurance and the actual disclosure/consent database. */
@@ -129,8 +130,8 @@ class ResearchDisclosureControllerIntegrationTest extends RealAuthIntegrationTes
             data.result(forPractice(member), ResultOutcome.NOT_MET, recorded);
         }
         // This is domain fixture setup, not an HTTP allowed-path assurance stand-in.
-        existingDataset =
-                service.release(workspaceId(), day, day, useUntil(), adminId()).datasetId();
+        var released = service.release(workspaceId(), day, day, useUntil(), adminId());
+        existingDataset = released.datasetId();
         participantKey = subjects.findForDisclosure(workspaceId(), existingDataset).stream()
                 .filter(subject ->
                         Objects.equals(subject.getAccountId(), course.account().getId()))
@@ -204,6 +205,80 @@ class ResearchDisclosureControllerIntegrationTest extends RealAuthIntegrationTes
         assertThatThrownBy(() -> service.release(workspaceId(), otherDay, otherDay, useUntil(), adminId()))
                 .isInstanceOf(ResearchTooFewParticipantsException.class);
         assertThat(releasedIn(workspaceId())).isEqualTo(before);
+    }
+
+    /**
+     * ADR 0125 decision 14: the file carries no totals for the whole dataset. The file and the audit entry name the
+     * configured minimum. The dataset here has one participant more, so that its size cannot pass for the minimum.
+     */
+    @Test
+    void shouldKeepDatasetTotalsOutOfTheFileAndTheAudit() {
+        Account oneMore = data.member(workspaceId());
+        grant(oneMore, true);
+        data.result(
+                forPractice(oneMore),
+                ResultOutcome.NOT_MET,
+                day.atStartOfDay(ZoneOffset.UTC).toInstant().plusSeconds(60));
+
+        var released = service.release(workspaceId(), day, day, useUntil(), adminId());
+
+        var file = mapper.readTree(released.content());
+        assertThat(file.path("participants").size()).isEqualTo(FLOOR + 1);
+        assertThat(file.has("counts")).isFalse();
+        assertThat(file.path("schemaVersion").asInt()).isEqualTo(2);
+        assertThat(file.path("minimumParticipants").asInt()).isEqualTo(FLOOR);
+        var details = mapper.readTree(jdbc.queryForObject(
+                """
+                SELECT details FROM auth_event WHERE workspace_id=? AND event_type='RESEARCH_DATASET_RELEASED'
+                 AND CAST(details AS jsonb)->>'disclosureId'=?
+                """, String.class, workspaceId(), released.datasetId().toString()));
+        assertThat(details.propertyNames())
+                .containsExactlyInAnyOrder("disclosureId", "schemaVersion", "minimumParticipants");
+        assertThat(details.path("minimumParticipants").asInt()).isEqualTo(FLOOR);
+    }
+
+    /**
+     * ADR 0125 decision 14: the staff audit carries no figure of fewer than 5 people. Recording the removal of one
+     * participant must not write that the removal concerned one person.
+     */
+    @Test
+    void shouldAuditARemovalWithoutCountingThePeopleItConcerns() {
+        withdraw();
+        assertThat(service.removalManifest())
+                .anySatisfy(open -> assertThat(open.removals()).isNotEmpty());
+
+        assertThat(service.recordRemoved(existingDataset, List.of(participantKey), adminId()))
+                .isOne();
+
+        var details = researchAuditDetails(existingDataset);
+        assertThat(details).singleElement().satisfies(entry -> {
+            assertThat(entry.propertyNames()).containsExactlyInAnyOrder("disclosureId", "closure");
+            assertThat(entry.path("closure").isNull()).isTrue();
+        });
+    }
+
+    /**
+     * ADR 0125 decision 14: closing a dataset must not audit its exact number of participants, which two closures of
+     * overlapping windows could subtract.
+     */
+    @Test
+    void shouldAuditAClosureWithoutTheDatasetsExactParticipantTotal() {
+        service.close(existingDataset, ResearchDisclosure.Closure.DESTROYED, adminId());
+
+        var details = researchAuditDetails(existingDataset);
+        assertThat(details).singleElement().satisfies(entry -> {
+            assertThat(entry.propertyNames()).containsExactlyInAnyOrder("disclosureId", "closure");
+            assertThat(entry.path("closure").asString()).isEqualTo("DESTROYED");
+        });
+    }
+
+    private List<JsonNode> researchAuditDetails(UUID datasetId) {
+        return jdbc.queryForList("""
+                        SELECT details FROM auth_event WHERE workspace_id=? AND event_type='RESEARCH_REMOVAL_RECORDED'
+                         AND CAST(details AS jsonb)->>'disclosureId'=?
+                        """, String.class, workspaceId(), datasetId.toString()).stream()
+                .map(mapper::readTree)
+                .toList();
     }
 
     private long releasedIn(long workspaceId) {

@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.SlackReplyDeletion;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.StillMatchingErasure;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -554,19 +555,31 @@ public class PersonDataService implements AccountErasure {
                                     ScopedValue.where(PrivacyJournalShipping.ERASURE_REQUEST, id)
                                             .run(() -> replies.settledRemovals(id, store.store(), scope(r)));
                             }
+                            // A step that re-applies its redaction redacts only the rows that still name the person, on
+                            // its first pass too: a row that a sync gave another author by now is no longer theirs.
+                            boolean stillMatching = PersonDataStoreReceipt.reappliesOnRetry(store);
+                            boolean reapplying = previous != null && stillMatching;
                             long count = ScopedValue.where(PrivacyJournalShipping.ERASURE_REQUEST, id)
-                                    .call(() -> store.erase(erasing, scope(r)));
+                                    .call(() -> stillMatching
+                                            ? StillMatchingErasure.class
+                                                    .cast(store)
+                                                    .eraseStillMatching(erasing, scope(r))
+                                            : store.erase(erasing, scope(r)));
                             activeStore.set(null);
                             // The database clock, which every runtime shares.
                             Instant erasedAt = Objects.requireNonNull(
                                             jdbc.queryForObject("SELECT clock_timestamp()", Timestamp.class))
                                     .toInstant();
                             // A live step adds to its receipt. A step that a Resume left unerased rows adds to its
-                            // earlier count, which the Resume kept with the selection.
+                            // earlier count, which the Resume kept with the selection. A step that only re-applies its
+                            // redaction keeps its receipt: it erased those rows already (#6208).
                             long total = count + selection.erasedBefore() + (previous == null ? 0 : previous.count());
                             completed.put(
                                     store.store(),
-                                    new PersonDataStoreReceipt(total, erasedAt, r.getAdministratorAccountId()));
+                                    reapplying
+                                            ? Objects.requireNonNull(previous)
+                                            : new PersonDataStoreReceipt(
+                                                    total, erasedAt, r.getAdministratorAccountId()));
                             r.setCompletedJson(mapper.writeValueAsString(completed));
                             if (!selection.unerased().isEmpty()) {
                                 // With the receipt, so no later pass erases or counts these rows again.

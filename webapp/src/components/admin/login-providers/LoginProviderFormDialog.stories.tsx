@@ -158,15 +158,23 @@ export const EditOutline = meta.story({
 		await expect(screen.getByLabelText("Instance base URL")).toHaveValue(
 			"https://outline.acme.test",
 		);
+		await expect(screen.getByLabelText("Instance base URL")).toBeDisabled();
 		screen.getByText(editingOutline.redirectUri);
 	},
 });
 
 export const Edit = meta.story({
 	args: { editing },
-	play: async () => {
+	play: async ({ args }) => {
 		await expectSettledVisible(await screen.findByText("Edit login provider"));
 		await expect(screen.getByLabelText("Registration ID")).toBeDisabled();
+		await expect(screen.getByLabelText("Instance base URL")).toBeDisabled();
+		await userEvent.type(screen.getByLabelText("Display name"), " EU");
+		await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
+		await expect(args.onUpdate).toHaveBeenCalledWith(
+			editing.registrationId,
+			expect.objectContaining({ displayName: "ACME GitLab EU", baseUrl: undefined }),
+		);
 	},
 });
 

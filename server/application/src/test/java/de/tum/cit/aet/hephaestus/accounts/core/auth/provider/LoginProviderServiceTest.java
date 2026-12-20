@@ -437,23 +437,26 @@ class LoginProviderServiceTest extends BaseUnitTest {
         verify(repository, never()).saveAndFlush(any());
     }
 
-    @Test
-    void shouldRefuseToChangeTheIssuerOfAnOidcProvider() {
-        LoginProvider oidc = new LoginProvider();
-        oidc.setRegistrationId("school");
-        oidc.setType(LoginProvider.ProviderType.OIDC);
-        oidc.setBaseUrl("https://login.example.org/realms/school");
-        when(repository.findByRegistrationIdForUpdate("school")).thenReturn(Optional.of(oidc));
+    @ParameterizedTest
+    @EnumSource(LoginProvider.ProviderType.class)
+    void shouldKeepTheAddressOfASavedProvider(LoginProvider.ProviderType type) {
+        LoginProvider provider = new LoginProvider();
+        provider.setRegistrationId("school");
+        provider.setType(type);
+        provider.setBaseUrl("https://login.example.org");
+        provider.setDisplayName("School");
+        when(repository.findByRegistrationIdForUpdate("school")).thenReturn(Optional.of(provider));
 
         assertThatThrownBy(() -> adminService()
                         .update(
                                 "school",
                                 new LoginProviderService.Patch(
-                                        null, "https://login.example.org/realms/other", null, null, null, null, null)))
+                                        "Other", "https://other.example.org", null, null, null, null, null)))
                 .isInstanceOfSatisfying(
                         ResponseStatusException.class,
                         refused -> assertThat(refused.getStatusCode().value()).isEqualTo(422));
-        assertThat(oidc.getBaseUrl()).isEqualTo("https://login.example.org/realms/school");
+        assertThat(provider.getBaseUrl()).isEqualTo("https://login.example.org");
+        assertThat(provider.getDisplayName()).isEqualTo("School");
         verify(repository, never()).saveAndFlush(any());
     }
 
@@ -844,6 +847,20 @@ class LoginProviderServiceTest extends BaseUnitTest {
 
         adminService().update("gitlab", new LoginProviderService.Patch(null, null, null, "   ", null, null, null));
         assertThat(existing.clientSecret(SECRETS)).isEqualTo("sealed-secret"); // blank secret → unchanged
+    }
+
+    @Test
+    void shouldAcceptAnOlderFormThatSendsTheUnchangedGitLabAddress() {
+        LoginProvider existing = gitlabProvider("gitlab", "sealed-secret");
+        when(repository.findByRegistrationIdForUpdate("gitlab")).thenReturn(Optional.of(existing));
+        when(repository.saveAndFlush(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        adminService()
+                .update(
+                        "gitlab",
+                        new LoginProviderService.Patch("Renamed", existing.getBaseUrl(), null, null, null, null, null));
+
+        assertThat(existing.getDisplayName()).isEqualTo("Renamed");
     }
 
     @Test

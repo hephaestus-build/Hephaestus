@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.integration.core.connection;
 
 import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -23,6 +24,23 @@ public interface ConnectionAuditRepository extends JpaRepository<ConnectionAudit
             """)
     Optional<Instant> latestActivation(
             @Param("workspaceId") long workspaceId, @Param("connectionId") long connectionId);
+
+    /** A later activation cancels a pending purge, even if the new connection has since been disconnected. */
+    @Query("""
+            SELECT COUNT(a) > 0 FROM ConnectionAudit a
+            WHERE a.workspaceId = :workspaceId AND a.connection.id = :connectionId
+              AND a.eventType = :eventType AND a.correlationId = :correlationId AND a.toState = 'UNINSTALLED'
+              AND NOT EXISTS (
+                  SELECT 1 FROM ConnectionAudit newer
+                  WHERE newer.workspaceId = :workspaceId AND newer.id > a.id
+                    AND newer.toState = 'ACTIVE' AND newer.connection.kind IN :kinds)
+            """)
+    boolean canResumeSourceRemoval(
+            @Param("connectionId") long connectionId,
+            @Param("workspaceId") long workspaceId,
+            @Param("eventType") String eventType,
+            @Param("correlationId") String correlationId,
+            @Param("kinds") List<IntegrationKind> kinds);
 
     /** The caller holds the connection lifecycle lock, so a replay is skipped before erasure or state writes. */
     @Query("SELECT COUNT(a) > 0 FROM ConnectionAudit a WHERE a.connection.id = :connectionId "

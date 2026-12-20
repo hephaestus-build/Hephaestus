@@ -1,10 +1,12 @@
 package de.tum.cit.aet.hephaestus.aimodels.agent.proxy;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelTarget;
 import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.LlmCallPermitRepository;
 import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.LlmCallPoolProperties;
 import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.LlmCallPoolRepository;
@@ -40,8 +42,10 @@ public final class LlmCallPermitsTestFixtures {
     /** A model pool with room and no one waiting, for a claim whose test is about something else. */
     public static LlmCallPools idle() {
         var pools = mock(LlmCallPools.class);
-        when(pools.poolFor(any())).thenReturn(1L);
+        when(pools.poolFor(any(ModelTarget.class))).thenReturn(1L);
+        when(pools.poolFor(any(LlmModelResolver.ConnectionRef.class))).thenReturn(1L);
         when(pools.poolLabel(anyLong())).thenReturn("test-pool");
+        when(pools.measurementRoom(anyInt(), any())).thenCallRealMethod();
         when(pools.admissionSpacing()).thenReturn(PERMIT_AGING);
         return pools;
     }

@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackMonitoredChannel;
 import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.integration.slack.events.SlackChannelErasure;
 import de.tum.cit.aet.hephaestus.integration.slack.retention.SlackWorkspaceContentEraser;
+import de.tum.cit.aet.hephaestus.mentor.agent.conversation.turn.ConversationTurnCompletion;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
@@ -59,6 +60,9 @@ class ConversationBasisIntegrationTest extends AbstractWorkspaceIntegrationTest 
 
     @Autowired
     private ConversationTurnService turns;
+
+    @Autowired
+    private ConversationTurnCompletion completion;
 
     @Autowired
     private ConversationTurnRepository turnRepository;
@@ -524,6 +528,41 @@ class ConversationBasisIntegrationTest extends AbstractWorkspaceIntegrationTest 
 
         assertThat(redacted(stored)).containsOnly(true);
         assertThat(entryRepository.findById(stored).orElseThrow().getText()).doesNotContain(marker);
+        ConversationTurn ended = turnRepository.findById(running.getId()).orElseThrow();
+        assertThat(ended.getStatus()).isEqualTo(ConversationTurn.Status.FAILED);
+        assertThat(ended.getFailureCause()).isEqualTo(ConversationTurn.CONTEXT_CHANGED_CAUSE);
+    }
+
+    /** A failed attempt stores its summary. When the summary's source is gone, that is the cause, not the host's. */
+    @Test
+    void shouldKeepTheChangedContextAsTheCauseWhenTheHostReportsAnotherFailure() {
+        Answered earlier = answer(main, "Which base image?", "Pin " + marker + " by digest.");
+        ConversationTurnService.Submission asked = ask(main, "Why?");
+        ConversationTurn running = claim(asked);
+        String prompt = context(running).prompt();
+        assertThat(sources(running)).contains(earlier.answer());
+        ConversationEntry question =
+                entries.require(workspace.getId(), asked.question().getId());
+        redaction.redact(List.of(earlier.answer()));
+
+        completion.end(
+                running.getWorkspaceId(),
+                running.getId(),
+                running.getAttempt(),
+                Objects.requireNonNull(running.getRunId()),
+                new ConversationTurnCompletion.Ending(
+                        ConversationTurn.Status.FAILED,
+                        List.of(
+                                ConversationLedgerFixtures.compaction(
+                                        ConversationLedgerFixtures.piId(),
+                                        "Talked about " + marker + ".",
+                                        ConversationLedgerFixtures.piIdOf(question)),
+                                ConversationLedgerFixtures.user(ConversationLedgerFixtures.piId(), prompt)),
+                        "Hephaestus could not finish this reply.",
+                        ConversationTurn.SANDBOX_REPORTED_CAUSE + "ERROR: provider_unavailable",
+                        null,
+                        null));
+
         ConversationTurn ended = turnRepository.findById(running.getId()).orElseThrow();
         assertThat(ended.getStatus()).isEqualTo(ConversationTurn.Status.FAILED);
         assertThat(ended.getFailureCause()).isEqualTo(ConversationTurn.CONTEXT_CHANGED_CAUSE);

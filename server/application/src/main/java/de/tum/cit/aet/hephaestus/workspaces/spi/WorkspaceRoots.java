@@ -16,10 +16,7 @@ public interface WorkspaceRoots {
      */
     boolean suspend(long workspaceId);
 
-    /**
-     * @return whether the status changed
-     * @throws de.tum.cit.aet.hephaestus.workspaces.exception.WorkspaceLifecycleViolationException if the workspace is purged
-     */
+    /** Clears the provider pause. Returns whether the workspace became active. */
     boolean resume(long workspaceId);
 
     void selectRepositories(long workspaceId, RepositorySelection selection);

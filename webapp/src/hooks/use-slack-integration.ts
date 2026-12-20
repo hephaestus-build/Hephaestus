@@ -5,7 +5,6 @@ import { toast } from "@/lib/toast";
 import {
 	getIntegrationCatalogOptions,
 	getSlackScopesOptions,
-	getWorkspaceOptions,
 	initiateMutation,
 	listSlackChannelCandidatesOptions,
 	listSlackChannelConsentEventsQueryKey,
@@ -33,36 +32,22 @@ export function useSlackIntegration(workspaceSlug: string) {
 	const queryClient = useQueryClient();
 	const livePushUnavailable = useLivePushUnavailable();
 
-	const workspaceQueryOptions = getWorkspaceOptions({ path: { workspaceSlug } });
-	const workspaceQuery = useQuery(workspaceQueryOptions);
-	useQueryReadRefusal(workspaceQueryOptions.queryKey, workspaceQuery.isError, workspaceQuery.error);
-	// A failed refresh that can be retried keeps the workspace and connection each key last read, and
-	// what is open on them, beside the failure. A refusal withdraws them at once, before its entry is
-	// evicted, so nothing the connection owns stays actionable.
-	const workspaceRetained =
-		workspaceQuery.isRefetchError && queryErrorIsRetryable(workspaceQuery.error);
-	const workspaceData =
-		!workspaceQuery.isError || workspaceRetained ? workspaceQuery.data : undefined;
-	const hasSlackCredentials = workspaceData?.hasSlackToken === true;
-
 	const catalogQueryOptions = getIntegrationCatalogOptions({ path: { workspaceSlug } });
 	const catalogQuery = useQuery(catalogQueryOptions);
 	useQueryReadRefusal(catalogQueryOptions.queryKey, catalogQuery.isError, catalogQuery.error);
-	const catalogRetained = catalogQuery.isRefetchError && queryErrorIsRetryable(catalogQuery.error);
-	const catalog = !catalogQuery.isError || catalogRetained ? catalogQuery.data : undefined;
-	// The connection stands only while both reads that own it do.
-	const entry = workspaceData === undefined ? undefined : catalog?.find((e) => e.kind === "SLACK");
+	// A failed refresh that can be retried keeps the connection this key last read, and what is open on
+	// it, beside the failure. A refusal withdraws it at once, before its entry is evicted, so nothing
+	// the connection owns stays actionable.
+	const connectionRetained =
+		catalogQuery.isRefetchError && queryErrorIsRetryable(catalogQuery.error);
+	const catalog = !catalogQuery.isError || connectionRetained ? catalogQuery.data : undefined;
+	const entry = catalog?.find((e) => e.kind === "SLACK");
 	const hasConnection = entry?.connected === true;
-	const isConnectionActive = entry?.connectionState === "ACTIVE" && hasSlackCredentials;
+	const isConnectionActive = entry?.connectionState === "ACTIVE" && entry.credentialsStored;
 	const connectionId = hasConnection ? entry.connectionId : undefined;
 
-	const isLoading = workspaceQuery.isLoading || catalogQuery.isLoading;
-	const loadError = workspaceQuery.error ?? catalogQuery.error;
-	const connectionRetained =
-		loadError != null &&
-		(!workspaceQuery.isError || workspaceRetained) &&
-		(!catalogQuery.isError || catalogRetained);
-	const loadFailure = combineReadFailures([workspaceQuery, catalogQuery]);
+	const { isLoading, error: loadError } = catalogQuery;
+	const loadFailure = combineReadFailures([catalogQuery]);
 
 	const sync = useConnectionSync({
 		workspaceSlug,
@@ -71,7 +56,7 @@ export function useSlackIntegration(workspaceSlug: string) {
 		credentialsUnreadableSince: entry?.credentialsUnreadableSince,
 		isConnectionLoading: isLoading,
 		connectionError: loadError,
-		connectionReads: [workspaceQuery, catalogQuery],
+		connectionReads: [catalogQuery],
 		resourceNoun: "channel",
 		resourceNounPlural: "channels",
 		// Slack sends no message counts: in a quiet channel, a falling count would tell who opted out.
@@ -87,7 +72,7 @@ export function useSlackIntegration(workspaceSlug: string) {
 	const slackChannelsQueryOptions = listSlackChannelsOptions({ path: { workspaceSlug } });
 	const slackChannelsQuery = useQuery({
 		...slackChannelsQueryOptions,
-		enabled: hasSlackCredentials,
+		enabled: isConnectionActive,
 		refetchInterval: (query) => {
 			const hasActivating = (query.state.data ?? []).some((c) => c.consentState === "ACTIVATING");
 			return hasActivating ? 5000 : syncPollInterval(sync.hasActiveJob, livePushUnavailable);
@@ -113,7 +98,7 @@ export function useSlackIntegration(workspaceSlug: string) {
 
 	const candidatesQuery = useQuery({
 		...slackChannelCandidatesQueryOptions,
-		enabled: hasSlackCredentials,
+		enabled: isConnectionActive,
 	});
 	useQueryReadRefusal(
 		slackChannelCandidatesQueryOptions.queryKey,
@@ -184,7 +169,6 @@ export function useSlackIntegration(workspaceSlug: string) {
 		...updateConnectionStatusMutation(),
 		onSuccess: () => {
 			toast.success("Slack disconnected");
-			void queryClient.invalidateQueries({ queryKey: workspaceQueryOptions.queryKey });
 			void queryClient.invalidateQueries({ queryKey: catalogQueryOptions.queryKey });
 			invalidateSlackChannels();
 		},
@@ -192,7 +176,6 @@ export function useSlackIntegration(workspaceSlug: string) {
 			toast.error("We could not disconnect Slack", { description: problemDetailOf(e) });
 		},
 	});
-	const slackConnectionId = workspaceData?.slackConnectionId;
 
 	// Connecting and reconnecting are one OAuth start: the server refreshes this workspace's active
 	// connection when Slack returns the team it already holds.
@@ -246,11 +229,11 @@ export function useSlackIntegration(workspaceSlug: string) {
 	};
 
 	const disconnectSlack =
-		slackConnectionId == null
+		connectionId == null
 			? undefined
 			: async () => {
 					await disconnect.mutateAsync({
-						path: { workspaceSlug, id: slackConnectionId },
+						path: { workspaceSlug, id: connectionId },
 						body: { state: "UNINSTALLED" },
 					});
 				};

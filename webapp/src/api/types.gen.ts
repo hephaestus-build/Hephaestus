@@ -2590,6 +2590,7 @@ export type FeedbackItem = {
 	draftTitle?: string;
 	draftingSince?: Date;
 	filedAfter?: Date;
+	heldBySilentMode: boolean;
 	id: string;
 	issueClosedAs?: string;
 	issueNumber?: number;
@@ -3592,6 +3593,10 @@ export type IntegrationAttentionChangedEventProblem =
  */
 export type IntegrationCatalogEntry = {
 	/**
+	 * Whether the connection that this entry names is an installation of the GitHub App, which GitHub manages
+	 */
+	appInstallation: boolean;
+	/**
 	 * A problem with the connection that an admin should act on; absent while there is none
 	 */
 	attentionProblem?: IntegrationAttentionChangedEventProblem;
@@ -3611,6 +3616,10 @@ export type IntegrationCatalogEntry = {
 	 * Connection state, if connected
 	 */
 	connectionState?: IntegrationState;
+	/**
+	 * Whether a credential is stored for the connection that this entry names. An installation of the GitHub App has none
+	 */
+	credentialsStored: boolean;
 	/**
 	 * When the stored credential was first found unreadable with the server's keys; absent while it reads
 	 */
@@ -4511,6 +4520,10 @@ export type MyProductFeedback = {
 	 * while the report drafts or is held for a public issue: the end of the time to keep it private
 	 */
 	filedAfter?: Date;
+	/**
+	 * the report is ready for GitHub, and it files once an admin turns Silent Mode off
+	 */
+	heldBySilentMode: boolean;
 	id: string;
 	/**
 	 * <code>completed</code>, <code>not_planned</code> or <code>duplicate</code> once the issue is closed
@@ -7426,6 +7439,9 @@ export type ReviewFeedback = {
 	withdrawn: boolean;
 };
 
+/**
+ * The feedback of one review or result, per state. The mentor counts it (<code>ReviewFeedbackCounts</code>).
+ */
 export type ReviewFeedbackCounts = {
 	delivered: number;
 	failed: number;
@@ -10057,7 +10073,7 @@ export type UpdateLlmModelSharingRequest = {
 
 export type UpdateLoginProviderRequest = {
 	/**
-	 * Omit to keep it. The issuer of an OpenID Connect provider cannot change.
+	 * Omit this field. The address of a saved login provider cannot change.
 	 */
 	baseUrl?: string;
 	clientId?: string;
@@ -10778,7 +10794,7 @@ export type WorkItemList = {
 export type WorkItemType = "PULL_REQUEST" | "ISSUE";
 
 /**
- * Complete workspace information including configuration and settings
+ * A workspace as each of its members sees it. Its integrations catalog describes how its connections are set up
  */
 export type Workspace = {
 	/**
@@ -10794,29 +10810,9 @@ export type Workspace = {
 	 */
 	displayName: string;
 	/**
-	 * Whether a GitLab webhook has been auto-registered for this workspace
-	 */
-	gitlabWebhookRegistered: boolean;
-	/**
-	 * Whether a Personal Access Token is configured
-	 */
-	hasPersonalAccessToken: boolean;
-	/**
-	 * Whether Slack token is configured
-	 */
-	hasSlackToken: boolean;
-	/**
 	 * Unique identifier of the workspace
 	 */
 	id: number;
-	/**
-	 * GitHub App installation ID, if linked
-	 */
-	installationId?: number;
-	/**
-	 * Timestamp when the GitHub App installation was linked
-	 */
-	installationLinkedAt?: Date;
 	/**
 	 * Integration kind backing this workspace (GITHUB or GITLAB)
 	 */
@@ -10845,10 +10841,6 @@ export type Workspace = {
 	 * Server URL of the workspace's SCM connection (null if none bound)
 	 */
 	serverUrl?: string;
-	/**
-	 * ID of the active Slack connection, if any — addresses PATCH /connections/{id}/status
-	 */
-	slackConnectionId?: number;
 	/**
 	 * Current lifecycle status of the workspace
 	 */

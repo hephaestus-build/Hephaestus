@@ -446,11 +446,7 @@ const workspaceDetail: Wire<Workspace> = {
 	accountLogin: "orbit-labs",
 	createdAt: daysAgo(120),
 	displayName: "Orbit Labs",
-	gitlabWebhookRegistered: false,
-	hasPersonalAccessToken: false,
-	hasSlackToken: false,
 	id: 1,
-	installationId: 4242,
 	practiceReviewEventEnabled: true,
 	practiceReviewRequestEnabled: true,
 	teamMentorEnabled: false,
@@ -466,14 +462,30 @@ const workspaceDetail: Wire<Workspace> = {
 const integrations: IntegrationCatalogEntry[] = [
 	{
 		connectable: true,
+		appInstallation: true,
+		credentialsStored: false,
 		connected: true,
 		connectionId: 1,
 		connectionState: "ACTIVE",
 		displayName: "GitHub",
 		kind: "GITHUB",
 	},
-	{ connectable: true, connected: false, displayName: "Slack", kind: "SLACK" },
-	{ connectable: true, connected: false, displayName: "Outline", kind: "OUTLINE" },
+	{
+		connectable: true,
+		appInstallation: false,
+		credentialsStored: false,
+		connected: false,
+		displayName: "Slack",
+		kind: "SLACK",
+	},
+	{
+		connectable: true,
+		appInstallation: false,
+		credentialsStored: false,
+		connected: false,
+		displayName: "Outline",
+		kind: "OUTLINE",
+	},
 ];
 
 const githubSync: Wire<ConnectionSyncStatus> = {

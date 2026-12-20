@@ -6,8 +6,9 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
+import de.tum.cit.aet.hephaestus.agentruns.proxy.ProxyAttempt;
+import de.tum.cit.aet.hephaestus.agentruns.run.call.CallTranscript;
 import de.tum.cit.aet.hephaestus.core.exception.GlobalControllerAdvice;
-import de.tum.cit.aet.hephaestus.mentor.agent.composer.ComposerTranscript;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
@@ -16,7 +17,7 @@ import tools.jackson.databind.ObjectMapper;
 
 /**
  * An attempt that was replaced after the gateway authenticated its call gets the same answer as one the filter refuses:
- * {@code 409} with {@link JobTokenAuthenticationFilter#ATTEMPT_ENDED} in the body that the runner reads.
+ * {@code 409} with {@link ProxyAttempt#ATTEMPT_ENDED} in the body that the runner reads.
  */
 class AttemptEndedRefusalTest extends BaseUnitTest {
 
@@ -25,7 +26,7 @@ class AttemptEndedRefusalTest extends BaseUnitTest {
         var proxy = mock(LlmProxyService.class);
         when(proxy.proxy(any(), any(), any(), any(), any())).thenThrow(ProxyRoutingService.attemptEnded());
         var gateway = MockMvcBuilders.standaloneSetup(new LlmProxyController(
-                        proxy, mock(ComposerTranscript.class), mock(ProxyAccounting.class), new ObjectMapper()))
+                        proxy, mock(CallTranscript.class), mock(ProxyAccounting.class), new ObjectMapper()))
                 .setControllerAdvice(new GlobalControllerAdvice())
                 .build();
 
@@ -36,6 +37,6 @@ class AttemptEndedRefusalTest extends BaseUnitTest {
                 .getResponse();
 
         assertThat(response.getStatus()).isEqualTo(409);
-        assertThat(response.getContentAsString()).contains(JobTokenAuthenticationFilter.ATTEMPT_ENDED);
+        assertThat(response.getContentAsString()).contains(ProxyAttempt.ATTEMPT_ENDED);
     }
 }

@@ -6,6 +6,7 @@ import { debtBase } from "./lib/debt-ratchet.ts";
 import { environmentWithoutGitRepository } from "./lib/git-environment.ts";
 import { CAPTURE_LIMIT_BYTES } from "./lib/process.ts";
 import { snapshot as sourceSnapshot } from "./vertical-trees.ts";
+import { root as basePackage } from "./verticals/paths.ts";
 import { destination, main, mappedOwner, packageName } from "./verticals/plan.ts";
 import {
 	acceptsNewReasons,
@@ -19,6 +20,9 @@ import {
 } from "./verticals/store.ts";
 
 export { BASELINE_DIRECTORY, DEBT_MARKER, isDebt } from "./verticals/store.ts";
+
+const OPEN = "open-modules.txt";
+const INTERNAL_USES = "moved-internal-uses.txt";
 
 interface Entry {
 	readonly count: number;
@@ -167,6 +171,39 @@ export function projectedBaselines(cwd: string, revision: string) {
 	return projectStores(files, moved, (file) => readFileSync(path.join(cwd, file), "utf8"));
 }
 
+/**
+ * The entries that may change lists because this change closes their module, which enforces its interfaces from then on.
+ * The module's name can move from `open-modules.txt` to `moved-cycle-modules.txt`, and a listed use of its types from
+ * `moved-internal-uses.txt` to `hidden-types.txt`. Each entry leaves the one list as it enters the other, so the two
+ * lists together never grow.
+ */
+function exchangeable(
+	name: string,
+	before: (name: string) => string,
+	now: (name: string) => string,
+): string[] {
+	const source = { "moved-cycle-modules.txt": OPEN, "hidden-types.txt": INTERNAL_USES }[name];
+	if (source === undefined) {
+		return [];
+	}
+	const gone = (list: string) => {
+		const left = entries(list, now(list));
+		return [...entries(list, before(list))].filter(([key]) => !left.has(key));
+	};
+	const closed = gone(OPEN).map(([module]) => module);
+	if (source === OPEN) {
+		return closed;
+	}
+	return gone(source)
+		.filter(([use]) => closed.some((module) => use.includes(` -> ${basePackage}.${module}.`)))
+		.map(([use, { count }]) => `${use} x${String(count)}`);
+}
+
+function extended(name: string, base: string, additions: readonly string[]): string {
+	const listed = entries(name, base);
+	return [base, ...additions.filter((line) => !listed.has(storeEntry(line)?.key ?? ""))].join("\n");
+}
+
 export function measure(cwd: string, revision: string | undefined): DebtCount[] {
 	const projected = revision === undefined ? undefined : projectedBaselines(cwd, revision);
 	const listed =
@@ -177,23 +214,28 @@ export function measure(cwd: string, revision: string | undefined): DebtCount[] 
 						.split("\n")
 						.filter((name) => name !== ""),
 				);
+	const before = (name: string) =>
+		revision !== undefined && listed.has(name)
+			? git(["show", `${revision}:${BASELINE_DIRECTORY}/${name}`], cwd)
+			: undefined;
+	const now = (name: string) => {
+		const file = path.join(cwd, BASELINE_DIRECTORY, name);
+		return existsSync(file) ? readFileSync(file, "utf8") : "";
+	};
+	const earlier = (name: string) =>
+		projected?.get(`${BASELINE_DIRECTORY}/${name}`) ?? before(name) ?? "";
+	const afterClosing = (name: string, list: string | undefined) =>
+		list === undefined || revision === undefined
+			? list
+			: extended(name, list, exchangeable(name, earlier, now));
 	return readdirSync(path.join(cwd, BASELINE_DIRECTORY))
 		.filter((name) => name.endsWith(".txt"))
 		.toSorted()
 		.flatMap((name) => {
-			const source = readFileSync(path.join(cwd, BASELINE_DIRECTORY, name), "utf8");
-			let base: string | undefined;
-			if (revision === undefined) {
-				base = source;
-			} else if (listed.has(name)) {
-				base = git(["show", `${revision}:${BASELINE_DIRECTORY}/${name}`], cwd);
-			}
-			const counts = baselineCount(
-				name,
-				source,
-				base,
-				projected?.get(`${BASELINE_DIRECTORY}/${name}`),
-			);
+			const source = now(name);
+			const base = afterClosing(name, revision === undefined ? source : before(name));
+			const moved = afterClosing(name, projected?.get(`${BASELINE_DIRECTORY}/${name}`));
+			const counts = baselineCount(name, source, base, moved);
 			const count = counts[0];
 			if (
 				base !== undefined &&
@@ -201,11 +243,11 @@ export function measure(cwd: string, revision: string | undefined): DebtCount[] 
 				count !== undefined &&
 				count.problems.length === 0
 			) {
-				const before = baselineCount(name, base, base)[0]?.total ?? 0;
+				const allowed = baselineCount(name, base, base)[0]?.total ?? 0;
 				// A package move exposes keys that were inside one module. Each still needs a reason.
 				const exposed = name === "split-foreign-keys.txt" && (projected?.size ?? 0) > 0;
-				if (count.total > before && !exposed && !acceptsNewReasons(name, before)) {
-					throw new Error(`${name} grew from ${String(before)} to ${String(count.total)}`);
+				if (count.total > allowed && !exposed && !acceptsNewReasons(name, allowed)) {
+					throw new Error(`${name} grew from ${String(allowed)} to ${String(count.total)}`);
 				}
 			}
 			return counts;

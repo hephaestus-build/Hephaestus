@@ -17,9 +17,8 @@ import de.tum.cit.aet.hephaestus.agentruns.catalog.LlmApiProtocol;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.AgentConcurrentWriteAdvice;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.AgentGatewayErrorFixtures;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.AgentRunController;
-import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxGatewayConfiguration;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxGatewayConnector;
-import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxGatewaySessions;
+import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxGatewayTestConfiguration;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRun;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRunArgumentResolver;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRunKind;
@@ -28,6 +27,7 @@ import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunLease;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelAdmission;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxKind;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxes;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.SandboxOwnerFixtures;
@@ -35,6 +35,7 @@ import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.SourceCarrierSandboxes;
 import de.tum.cit.aet.hephaestus.aimodels.agent.config.ConfigSnapshot;
 import de.tum.cit.aet.hephaestus.aimodels.agent.config.FrozenModel;
 import de.tum.cit.aet.hephaestus.aimodels.agent.proxy.ProxyAccounting;
+import de.tum.cit.aet.hephaestus.aimodels.agent.proxy.SandboxModelProxy;
 import de.tum.cit.aet.hephaestus.core.exception.GlobalControllerAdvice;
 import de.tum.cit.aet.hephaestus.core.lock.ClusterLock;
 import de.tum.cit.aet.hephaestus.core.runtime.RuntimeRole;
@@ -51,6 +52,7 @@ import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobClaimService;
 import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewRunKind;
 import de.tum.cit.aet.hephaestus.reviews.agent.job.RuntimeJobTestData;
+import de.tum.cit.aet.hephaestus.reviews.agent.job.SandboxGatewaySessions;
 import de.tum.cit.aet.hephaestus.reviews.agent.job.SandboxReviewClaims;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -137,6 +139,9 @@ class ReviewCompositionGatewayReplicasIntegrationTest extends BaseIntegrationTes
 
     @Autowired
     private ObjectMapper mapper;
+
+    @Autowired
+    private RunModelAdmission runModels;
 
     private ReviewJob job;
     private AgentRunFence fence;
@@ -339,11 +344,7 @@ class ReviewCompositionGatewayReplicasIntegrationTest extends BaseIntegrationTes
         var claims = mock(ReviewJobClaimService.class);
         when(claims.claimLeased(fence))
                 .thenReturn(Optional.of(new ReviewJobClaimService.ClaimResult(
-                        job,
-                        fence,
-                        ConfigSnapshot.fromJson(job.getConfigSnapshot(), mapper),
-                        "test.item",
-                        CompositionStop.BUDGET)));
+                        job, fence, runModels.read(job.getConfigSnapshot()), "test.item", CompositionStop.BUDGET)));
         var admission = mock(ResultAdmissionService.class);
         when(admission.composing(fence))
                 .thenAnswer(call -> new ResultAdmissionService.Composing(
@@ -406,7 +407,7 @@ class ReviewCompositionGatewayReplicasIntegrationTest extends BaseIntegrationTes
             factory.registerSingleton("sandboxGatewaySessions", sessions);
             factory.registerSingleton("agentSandboxes", owner);
             factory.registerSingleton("agentRuns", runs);
-            factory.registerSingleton("reviewJobRepository", jobs);
+            factory.registerSingleton("attemptCallOwners", SandboxModelProxy.owners(beans));
             factory.registerSingleton("tracer", beans.getBean(Tracer.class));
             factory.registerSingleton("agentRunAuthority", beans.getBean(AgentRunAuthority.class));
             factory.registerSingleton(
@@ -449,7 +450,7 @@ class ReviewCompositionGatewayReplicasIntegrationTest extends BaseIntegrationTes
         SecurityAutoConfiguration.class, ServletWebSecurityAutoConfiguration.class,
                 SecurityFilterAutoConfiguration.class
     })
-    @Import(SandboxGatewayConfiguration.class)
+    @Import(SandboxGatewayTestConfiguration.class)
     static class GatewayApplication implements WebMvcConfigurer {
         private final AgentRuns runs;
         private final AgentRunAuthority authority;

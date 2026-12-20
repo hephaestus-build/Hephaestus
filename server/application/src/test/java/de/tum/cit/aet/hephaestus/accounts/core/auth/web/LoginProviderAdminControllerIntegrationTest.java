@@ -124,19 +124,9 @@ class LoginProviderAdminControllerIntegrationTest extends AbstractWorkspaceInteg
                 .exists();
     }
 
-    /**
-     * Moving a provider onto another's base URL violates {@code uq_login_provider_type_base_url}. The
-     * change is flushed at commit, long after the handler has recorded a SUCCESS in its own
-     * {@code REQUIRES_NEW} transaction — so without an explicit flush the trail keeps a row describing
-     * a change that never happened.
-     */
     @Test
     @WithAdminUser
     void aRefusedUpdateLeavesNoSuccessOnTheTrail() {
-        createGitLabProvider("gitlab-taken", "https://gitlab.taken.test")
-                .expectStatus()
-                .isCreated()
-                .expectBody(Void.class);
         createGitLabProvider("gitlab-mover", "https://gitlab.mover.test")
                 .expectStatus()
                 .isCreated()
@@ -147,10 +137,10 @@ class LoginProviderAdminControllerIntegrationTest extends AbstractWorkspaceInteg
                 .uri("/admin/login-providers/gitlab-mover")
                 .headers(TestAuthUtils.withCurrentUser())
                 .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(Map.of("baseUrl", "https://gitlab.taken.test"))
+                .bodyValue(Map.of("baseUrl", "https://gitlab.new.test"))
                 .exchange()
                 .expectStatus()
-                .is4xxClientError()
+                .isEqualTo(422)
                 .expectBody(Void.class);
 
         webTestClient

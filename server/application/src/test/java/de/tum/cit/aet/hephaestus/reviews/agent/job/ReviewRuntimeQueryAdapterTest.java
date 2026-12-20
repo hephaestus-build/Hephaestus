@@ -5,6 +5,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunHold;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUsage;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewTimingFact;
@@ -30,7 +31,7 @@ class ReviewRuntimeQueryAdapterTest extends BaseUnitTest {
     private final ReviewRuntimeRepository runtime = mock(ReviewRuntimeRepository.class);
     private final ReviewTimingFactsQuery facts = mock(ReviewTimingFactsQuery.class);
     private final ReviewRuntimeQueryAdapter adapter =
-            new ReviewRuntimeQueryAdapter(mock(ReviewJobRepository.class), runtime, facts);
+            new ReviewRuntimeQueryAdapter(mock(ReviewJobRepository.class), runtime, mock(RunModelUsage.class), facts);
 
     @Test
     void shouldExcludeUnknownIntervalsWhenPublicCompletionPredatesTheRunningContinuation() {

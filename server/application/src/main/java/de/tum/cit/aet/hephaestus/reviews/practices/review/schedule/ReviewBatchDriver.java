@@ -1,10 +1,11 @@
 package de.tum.cit.aet.hephaestus.reviews.practices.review.schedule;
 
+import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelRoutes;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUse;
 import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.integration.core.framework.ScanScopes;
 import de.tum.cit.aet.hephaestus.reviews.practices.review.ReviewRepository;
-import de.tum.cit.aet.hephaestus.reviews.practices.spi.PracticeReviewReadiness;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewBatchOrigin;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewBatchPauseReason;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewBatchStatus;
@@ -33,7 +34,7 @@ public class ReviewBatchDriver {
     private final ReviewBatchSubmitter submitter;
     private final WorkspaceQueries workspaces;
     private final ReviewBudget budget;
-    private final PracticeReviewReadiness readiness;
+    private final RunModelRoutes models;
     private final ReviewBatchProperties properties;
     private final Clock clock;
     private final ReviewRepository reviews;
@@ -92,7 +93,7 @@ public class ReviewBatchDriver {
         }
         ReviewBatchPauseReason reason = workspace == null || !workspace.active()
                 ? ReviewBatchPauseReason.WORKSPACE_UNAVAILABLE
-                : !readiness.hasRunnableAgent(batch.getWorkspaceId())
+                : !models.hasReadyModel(batch.getWorkspaceId(), RunModelUse.PRACTICE_REVIEW)
                         ? ReviewBatchPauseReason.REVIEW_MODEL_UNBOUND
                         : remaining.exhausted()
                                         || !budget.canRequest(

@@ -635,9 +635,7 @@ export function WorkspaceMembersTable({
 							</SelectItem>
 							{sortedTeams.map((team) => (
 								<SelectItem key={team.id} value={team.id.toString()}>
-									<div className="flex items-center space-x-2">
-										<span>{team.name}</span>
-									</div>
+									{team.name}
 								</SelectItem>
 							))}
 						</SelectContent>

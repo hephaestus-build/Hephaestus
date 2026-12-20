@@ -11,6 +11,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
+import org.springframework.modulith.NamedInterface;
 
 /**
  * Derived from each item's newest live review after the feedback was prepared.
@@ -21,6 +22,7 @@ import org.jspecify.annotations.Nullable;
  * @param resolvedAt the resolving review's time, or null while unresolved
  * @param problemWork problems since the last clean opportunity, newest first; empty during a clean run
  */
+@NamedInterface(name = "result", propagate = false)
 public record WorkResolution(List<Work> cleanWork, @Nullable Instant resolvedAt, List<Work> problemWork) {
 
     public static final int CLEAN_NEEDED = 3;
@@ -31,6 +33,7 @@ public record WorkResolution(List<Work> cleanWork, @Nullable Instant resolvedAt,
      * One practice's opportunities since a horizon, bundled once and read by every piece of feedback about
      * the practice, so a page with several cards on one practice bundles its work once rather than per card.
      */
+    @NamedInterface(name = "result", propagate = false)
     public static final class Opportunities {
 
         private final List<EvidenceOpportunity> oldestFirst;
@@ -76,6 +79,7 @@ public record WorkResolution(List<Work> cleanWork, @Nullable Instant resolvedAt,
     }
 
     /** @param resultId the selected row that decided this work, the observation a reader opens for it */
+    @NamedInterface(name = "result", propagate = false)
     public record Work(ItemKind kind, long itemId, UUID reviewId, UUID resultId, Instant at) {
         public static Work of(ResultView view) {
             return new Work(

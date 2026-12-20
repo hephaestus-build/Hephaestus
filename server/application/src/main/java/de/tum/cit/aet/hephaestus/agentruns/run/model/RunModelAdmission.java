@@ -22,6 +22,9 @@ public interface RunModelAdmission {
     /** The facts of a model frozen earlier. A frozen model of another schema version is refused. */
     FrozenRunModel read(JsonNode frozen);
 
+    /** The schema version that {@link #read} accepts, for a query that selects frozen models. */
+    int schemaVersion();
+
     /** A copy of {@code frozen} that holds the number of sessions a review runs at once in its call pool. */
     JsonNode withSessionLimit(JsonNode frozen, int sessionLimit);
 

@@ -70,6 +70,7 @@ A session advisory lock would pin a pooled connection for that time and end with
 ## Retries and dead letters
 
 Database and provider transport failures retry with bounded exponential delay (`poison.base-delay` 2 s to `poison.max-delay` 5 min).
+A provider's rate limit, a read that the provider does not answer in time, and an open circuit breaker count as such failures too.
 They do not count against the unknown-failure budget.
 The inbox uses `SKIP LOCKED` for workspace and event-row fences and distinguishes a busy event row from a deleted row.
 A renewal or a workspace operation can briefly hold a required row. Person erasure can also hold the copy fence. The handler rolls back and the inbox retries it in the same order without using the failure budget.

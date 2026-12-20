@@ -92,14 +92,14 @@ The prefix identifies the scope in imports and in the Storybook sidebar.
 - **Components** (`src/components/**`): presentational, with no exception for a "cohesive section".
   They take their data as props and never import the query layer.
 
+`scripts/check-webapp-areas.ts` limits imports between the areas in `scripts/webapp-areas.json`.
+
 `scripts/check-presentational-components.ts` enforces two rules in `vp run check`:
 
 - **A component may not import the generated query layer or call a TanStack query hook.**
   `@/api/types.gen` is pure types and stays allowed. Put `useQuery` in the route and pass plain props down.
 - **A story file may not install MSW handlers.** Autodocs mounts every story of a file into one page on one global worker.
   Thus, one error story silently breaks its siblings' Docs page while every isolated story still passes.
-
-Its allowlist is **shrink-only**: an entry that scans clean fails the build. Fix the file instead.
 
 **A story renders with no network at all.** It proves what the component renders from its props.
 A wire contract, such as which search params a filter produces, belongs in a route test.
@@ -231,7 +231,8 @@ A merge group judges each pull request that it merges against the entry before i
 Thus, the growth of the entries ahead never counts against yours.
 
 For intended growth, run `BUNDLE_BUDGET=update BUNDLE_ACCEPTED_REASON="<why>" vp run verification:webapp-build` and commit its changes in `tools/bundle-budget/accepted-growth/`.
-It records each grown load with the pull request that accepts it and the reason, and counts only in that change.
+For each grown load it records the added bytes, the pull request that accepts them and the reason.
+The record counts only in that change.
 
 The route's `workspaceSlug` is the only source for workspace-scoped data. There is no store.
 

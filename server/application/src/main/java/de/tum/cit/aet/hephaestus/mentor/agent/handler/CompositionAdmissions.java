@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.mentor.agent.handler;
 import static de.tum.cit.aet.hephaestus.reviews.agent.handler.ResultAdmissionService.citationAttempt;
 import static de.tum.cit.aet.hephaestus.reviews.agent.handler.ResultAdmissionService.isAdmitted;
 
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRun;
+import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFacts;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
@@ -108,7 +108,7 @@ public class CompositionAdmissions {
             Map<FeedbackDestination, List<UUID>> nothingNew) {}
 
     public CompositionAdmission compositionAdmission(ReviewJob job) {
-        var run = runs.find(job.run()).orElseThrow(StaleAttemptException::new);
+        var run = runs.facts(job.run()).orElseThrow(StaleAttemptException::new);
         return answer(job, () -> {}, firstAdmission(run));
     }
 
@@ -257,8 +257,8 @@ public class CompositionAdmissions {
                     var owned = admission.ownedJob(identity);
                     if (!isAdmitted(owned) || assignments.review(owned).kind() != ReviewKind.ITEM)
                         throw new AdmissionConflictException();
-                    var cutoff = runs.find(owned.run())
-                            .filter(run -> run.getKind() == AgentRunKind.REVIEW_COMPOSE)
+                    var cutoff = runs.facts(owned.run())
+                            .filter(run -> run.kind() == AgentRunKind.REVIEW_COMPOSE)
                             .map(CompositionAdmissions::firstAdmission)
                             .orElse(null);
                     return composition.readForPreparation(
@@ -378,9 +378,9 @@ public class CompositionAdmissions {
         return admitted.isEmpty() ? PrivateFeedbackProgress.NONE : composition.privateProgress(job, admitted);
     }
 
-    static Instant firstAdmission(AgentRun run) {
+    static Instant firstAdmission(AgentRunFacts run) {
         // A plan's first admission is the composition run's first claim. A lost lease carries that time forward.
-        return Objects.requireNonNullElse(run.getStartedAt(), run.getCreatedAt());
+        return Objects.requireNonNullElse(run.startedAt(), run.createdAt());
     }
 
     public void restartCompositionPlan(AdmissionIdentity identity) {

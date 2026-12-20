@@ -3,6 +3,8 @@ package de.tum.cit.aet.hephaestus.accounts.core.auth.dev;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.hasItem;
 
+import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.jwt.IssuedJwt;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.jwt.IssuedJwtRepository;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
@@ -35,6 +37,9 @@ class DevLoginIntegrationTest extends RealAuthIntegrationTest {
 
     @Autowired
     private IssuedJwtRepository issuedJwtRepository;
+
+    @Autowired
+    private AccountRepository accounts;
 
     @Autowired
     private PlatformTransactionManager transactionManager;
@@ -98,6 +103,20 @@ class DevLoginIntegrationTest extends RealAuthIntegrationTest {
         long first = accountIdFrom(devLogin("{\"username\":\"sam\",\"admin\":false}"));
         long second = accountIdFrom(devLogin("{\"username\":\"sam\",\"admin\":false}"));
         assertThat(second).isEqualTo(first);
+    }
+
+    @Test
+    void shouldKeepTheDevAccountWhenOtherAccountsHaveItsAddress() {
+        long dev = accountIdFrom(devLogin("{\"username\":\"twin\",\"admin\":false}"));
+        var unverified = new Account("Same address");
+        unverified.setPrimaryEmail("twin@dev.invalid");
+        var verified = new Account("Same verified address");
+        verified.setPrimaryEmail("twin@dev.invalid");
+        verified.setPrimaryEmailVerifiedAt(Instant.EPOCH);
+        accounts.saveAllAndFlush(List.of(unverified, verified));
+
+        assertThat(accountIdFrom(devLogin("{\"username\":\"twin\",\"admin\":false}")))
+                .isEqualTo(dev);
     }
 
     /** Signing in again is how a revoked browser session is replaced, so the revoked cookie must not refuse it. */

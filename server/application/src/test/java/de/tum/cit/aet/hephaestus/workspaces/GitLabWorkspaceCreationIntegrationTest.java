@@ -622,17 +622,17 @@ class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegratio
         assertThat(workspace.providerType()).isEqualTo(IdentityProviderType.GITLAB);
         assertThat(workspace.serverUrl()).isEqualTo(DEFAULT_INSTANCE);
         assertThat(workspace.status()).isEqualTo(Workspace.WorkspaceStatus.ACTIVE);
-        assertThat(workspace.hasPersonalAccessToken()).isTrue();
 
         Workspace persisted = workspaceRepository.findById(workspace.id()).orElseThrow();
         assertThat(persisted.getAccountLogin()).isEqualTo("my-group/my-project");
-        assertThat(connectionRepository
-                        .findActive(workspace.id(), IntegrationKind.GITLAB)
-                        .orElseThrow()
-                        .getConfig())
+        Connection source = connectionRepository
+                .findActive(workspace.id(), IntegrationKind.GITLAB)
+                .orElseThrow();
+        assertThat(source.getConfig())
                 .isInstanceOfSatisfying(
                         ConnectionConfig.GitLabConfig.class,
                         config -> assertThat(config.gitlabGroupId()).isEqualTo(42L));
+        assertThat(credentialReader.credentialsOf(source)).contains(new BearerToken("glpat-test-token-12345", null));
         // A request that names no selection follows every project of the group.
         assertThat(persisted.getRepositorySelection()).isEqualTo(RepositorySelection.ALL);
         User instanceActor = userRepository
@@ -850,7 +850,6 @@ class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegratio
 
         assertThat(responseBody).isNotNull();
         assertThat(responseBody).doesNotContain(secretToken);
-        assertThat(responseBody).contains("\"hasPersonalAccessToken\":true");
     }
 
     @Test
@@ -902,20 +901,18 @@ class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegratio
     @WithAdminUser
     void gitLabWorkspaceLifecycleSuspendAndPurgeWorkCorrectly() {
         User owner = persistUser("lifecycle-owner");
-        Workspace workspace = patWorkspaceService
-                .createWorkspace(
-                        new CreateWorkspaceRequestDTO(
-                                "gitlab-lifecycle",
-                                "Lifecycle Test",
-                                "lifecycle-group",
-                                AccountType.ORG,
-                                IntegrationKind.GITLAB,
-                                "glpat-lifecycle-token",
-                                null,
-                                null,
-                                null),
-                        persistedId(owner.getId()))
-                .row();
+        Workspace workspace = createPatWorkspace(
+                new CreateWorkspaceRequestDTO(
+                        "gitlab-lifecycle",
+                        "Lifecycle Test",
+                        "lifecycle-group",
+                        AccountType.ORG,
+                        IntegrationKind.GITLAB,
+                        "glpat-lifecycle-token",
+                        null,
+                        null,
+                        null),
+                owner);
         ensureOwnerMembership(workspace);
 
         // Verify it's ACTIVE

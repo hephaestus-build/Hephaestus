@@ -7,16 +7,13 @@ import de.tum.cit.aet.hephaestus.practices.model.Practice;
 import de.tum.cit.aet.hephaestus.reviews.practices.review.ReviewSandboxStub.Judgement;
 import de.tum.cit.aet.hephaestus.reviews.practices.review.dto.ReviewSetupRefDTO;
 import de.tum.cit.aet.hephaestus.reviews.practices.review.dto.ReviewSummaryDTO;
-import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewedItem;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.SetupReviewRequest;
 import java.math.BigDecimal;
-import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -48,7 +45,7 @@ class SetupReviewHistoryIntegrationTest extends ScanEndToEndFixtures {
                 path.equals("src/Util.java") ? Judgement.notMet("Name what the helper is for") : Judgement.met());
 
         // Each review is read right after it closes: a later review's results make the earlier ones stale.
-        var reviewed = review(request(upstream, setup, ReviewOrigin.REQUEST, UUID.randomUUID()));
+        var reviewed = review(request(upstream, setup));
         assertThat(awaitClosed(reviewed)).as("%s", sandbox.calls).containsEntry("status", "COMPLETE");
         var reviewedItems = normalised(items(reviewed));
         var reviewedProblems = normalised(problems(reviewed));
@@ -68,23 +65,19 @@ class SetupReviewHistoryIntegrationTest extends ScanEndToEndFixtures {
     }
 
     @Test
-    void shouldListAScheduledAndARequestedReviewOfOneSetupNewestFirst() throws Exception {
+    void shouldListOnlyTheReviewsOfOneSetupNewestFirst() throws Exception {
         var upstream = upstream(Map.of("src/Main.java", "class Main {}\n"));
         var practice = filePractice(upstream);
         UUID setup = setup(upstream.workspace(), REPOSITORY, "OPERATIONAL", BUDGET, practice);
         UUID otherSetup = setup(upstream.workspace(), REPOSITORY, "OPERATIONAL", BUDGET, practice);
         sandbox.judgeFiles((slug, path) -> Judgement.met());
 
-        var scheduled = review(request(
-                upstream,
-                setup,
-                ReviewOrigin.SCHEDULE,
-                SetupReviewRequest.scheduleKey(setup, Instant.parse("2026-12-07T06:00:00Z"))));
-        assertThat(awaitClosed(scheduled)).as("%s", sandbox.calls).containsEntry("status", "COMPLETE");
-        var requested = review(request(upstream, setup, ReviewOrigin.REQUEST, UUID.randomUUID()));
-        assertThat(awaitClosed(requested)).as("%s", sandbox.calls).containsEntry("status", "COMPLETE");
+        var earlier = review(request(upstream, setup));
+        assertThat(awaitClosed(earlier)).as("%s", sandbox.calls).containsEntry("status", "COMPLETE");
+        var later = review(request(upstream, setup));
+        assertThat(awaitClosed(later)).as("%s", sandbox.calls).containsEntry("status", "COMPLETE");
         // Newer reviews of the same repository that the setup's history must not list.
-        var other = review(request(upstream, otherSetup, ReviewOrigin.REQUEST, UUID.randomUUID()));
+        var other = review(request(upstream, otherSetup));
         assertThat(awaitClosed(other)).as("%s", sandbox.calls).containsEntry("status", "COMPLETE");
         var today = scan(upstream, true, BUDGET, practice);
         assertThat(awaitClosed(today)).as("%s", sandbox.calls).containsEntry("status", "COMPLETE");
@@ -99,16 +92,12 @@ class SetupReviewHistoryIntegrationTest extends ScanEndToEndFixtures {
                 .getContent();
 
         assertThat(history)
-                .extracting(ReviewSummaryDTO::id, ReviewSummaryDTO::origin, ReviewSummaryDTO::itemVersion)
-                .containsExactly(
-                        tuple(requested.id(), ReviewOrigin.REQUEST, upstream.commit()),
-                        tuple(scheduled.id(), ReviewOrigin.SCHEDULE, upstream.commit()));
+                .extracting(ReviewSummaryDTO::id, ReviewSummaryDTO::itemVersion)
+                .containsExactly(tuple(later.id(), upstream.commit()), tuple(earlier.id(), upstream.commit()));
         assertThat(history)
                 .extracting(ReviewSummaryDTO::setup)
                 .containsOnly(new ReviewSetupRefDTO(setup, "Repository check"));
-        assertThat(requestedBy(scheduled)).isNull();
-        assertThat(requestedBy(requested)).isEqualTo(accountId(upstream.admin()));
-        assertThat(baseline(requested)).isEqualTo(scheduled.id());
+        assertThat(baseline(later)).isEqualTo(earlier.id());
     }
 
     @Test
@@ -121,11 +110,11 @@ class SetupReviewHistoryIntegrationTest extends ScanEndToEndFixtures {
 
         var today = scan(upstream, false, BUDGET, practice);
         assertThat(awaitClosed(today)).as("%s", sandbox.calls).containsEntry("status", "COMPLETE");
-        var other = review(request(upstream, otherSetup, ReviewOrigin.REQUEST, UUID.randomUUID()));
+        var other = review(request(upstream, otherSetup));
         assertThat(awaitClosed(other)).as("%s", sandbox.calls).containsEntry("status", "COMPLETE");
-        var first = review(request(upstream, setup, ReviewOrigin.REQUEST, UUID.randomUUID()));
+        var first = review(request(upstream, setup));
         assertThat(awaitClosed(first)).as("%s", sandbox.calls).containsEntry("status", "COMPLETE");
-        var second = review(request(upstream, setup, ReviewOrigin.REQUEST, UUID.randomUUID()));
+        var second = review(request(upstream, setup));
         assertThat(awaitClosed(second)).as("%s", sandbox.calls).containsEntry("status", "COMPLETE");
 
         assertThat(baseline(other)).as("an earlier scan without a setup").isNull();
@@ -144,7 +133,7 @@ class SetupReviewHistoryIntegrationTest extends ScanEndToEndFixtures {
 
         var earlier = scan(upstream, false, BUDGET, practice);
         assertThat(awaitClosed(earlier)).as("%s", sandbox.calls).containsEntry("status", "COMPLETE");
-        var reviewed = review(request(upstream, setup, ReviewOrigin.REQUEST, UUID.randomUUID()));
+        var reviewed = review(request(upstream, setup));
         assertThat(awaitClosed(reviewed)).as("%s", sandbox.calls).containsEntry("status", "COMPLETE");
         var later = scan(upstream, false, BUDGET, practice);
         assertThat(awaitClosed(later)).as("%s", sandbox.calls).containsEntry("status", "COMPLETE");
@@ -160,7 +149,7 @@ class SetupReviewHistoryIntegrationTest extends ScanEndToEndFixtures {
         var upstream = upstream(Map.of("src/Main.java", "class Main {}\n"));
         UUID setup = setup(upstream.workspace(), REPOSITORY, "OPERATIONAL", BUDGET, filePractice(upstream));
         sandbox.judgeFiles((slug, path) -> Judgement.met());
-        var reviewed = review(request(upstream, setup, ReviewOrigin.REQUEST, UUID.randomUUID()));
+        var reviewed = review(request(upstream, setup));
         assertThat(awaitClosed(reviewed)).as("%s", sandbox.calls).containsEntry("status", "COMPLETE");
 
         jdbc.update("UPDATE review_setup SET removed_at = now(), enabled = false WHERE id = ?", setup);
@@ -174,7 +163,7 @@ class SetupReviewHistoryIntegrationTest extends ScanEndToEndFixtures {
         var upstream = upstream(Map.of("src/Main.java", "class Main {}\n"));
         UUID setup = setup(upstream.workspace(), REPOSITORY, "OPERATIONAL", BUDGET, filePractice(upstream));
         sandbox.judgeFiles((slug, path) -> Judgement.met());
-        var reviewed = review(request(upstream, setup, ReviewOrigin.REQUEST, UUID.randomUUID()));
+        var reviewed = review(request(upstream, setup));
         assertThat(awaitClosed(reviewed)).as("%s", sandbox.calls).containsEntry("status", "COMPLETE");
 
         jdbc.update("DELETE FROM review_setup_practice WHERE setup_id = ?", setup);
@@ -199,19 +188,13 @@ class SetupReviewHistoryIntegrationTest extends ScanEndToEndFixtures {
         return practice(upstream.workspace(), "clear-files", List.of("src/**"), List.of());
     }
 
-    private SetupReviewRequest request(Upstream upstream, UUID setup, ReviewOrigin origin, UUID key) {
+    private SetupReviewRequest request(Upstream upstream, UUID setup) {
         return new SetupReviewRequest(
                 upstream.workspace().getId(),
                 setup,
                 new ReviewedItem.RepositoryCommit(upstream.repository().itemId(), null, null),
-                origin,
-                key,
-                origin == ReviewOrigin.REQUEST ? accountId(upstream.admin()) : null);
-    }
-
-    private @Nullable Object requestedBy(Scan scan) {
-        return jdbc.queryForMap("SELECT requested_by_id FROM review WHERE id = ?", scan.id())
-                .get("requested_by_id");
+                UUID.randomUUID(),
+                accountId(upstream.admin()));
     }
 
     /** Report rows as JSON, with each review's own record ids and times replaced. */

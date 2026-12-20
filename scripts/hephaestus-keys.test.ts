@@ -32,7 +32,8 @@ const GENERATED = [
 ];
 const byName = (a: string, b: string) => a.localeCompare(b);
 // The script needs jq, as the one-host installer does; CI's runners have it.
-const skip = spawnSync("jq", ["--version"]).status === 0 ? false : "needs jq";
+const needsJq = spawnSync("jq", ["--version"]).status === 0 ? false : "needs jq";
+const skip = process.platform === "win32" ? "the script supports Linux and macOS hosts" : needsJq;
 
 /**
  * A kubectl that keeps one Secret and the PostgreSQL volume in a JSON file, for the commands that
@@ -92,19 +93,17 @@ if (has("pvc")) {
 /**
  * Programs that the script starts, such as openssl and jq, and node, which runs the fake kubectl. A
  * timed-out run is killed, but a child that hangs outlives it, so the programs still running name
- * the one that hung. On Windows, `-W` adds the native programs, such as jq, that Git's `ps` leaves
- * out. On Linux, node names its main thread MainThread, and `ps` shows that name. Neither listing
- * prints arguments.
+ * the one that hung. On Linux, node names its main thread MainThread, and `ps` shows that name. The
+ * listing prints no arguments.
  */
 const SCRIPT_PROGRAMS =
-	/[\\/ ](?:openssl|jq|grep|tr|sh|bash|node|MainThread|env|mktemp|printenv)(?:\.exe)?\s*$/iu;
+	/[/ ](?:openssl|jq|grep|tr|sh|bash|node|MainThread|env|mktemp|printenv)\s*$/u;
 
 function stillRunning(): string {
-	const listing = spawnSync(
-		"ps",
-		process.platform === "win32" ? ["-W"] : ["-eo", "pid,ppid,etime,comm"],
-		{ encoding: "utf8", timeout: 5000 },
-	);
+	const listing = spawnSync("ps", ["-eo", "pid,ppid,etime,comm"], {
+		encoding: "utf8",
+		timeout: 5000,
+	});
 	if (listing.error !== undefined || listing.status !== 0) {
 		return `(ps failed: ${listing.error?.message ?? `ended with ${String(listing.status ?? listing.signal)}`})\n`;
 	}
@@ -144,7 +143,7 @@ function run({ cluster = {}, args = [], env = {}, tools = {} }: Run = {}) {
 		const started = performance.now();
 		const result = spawnSync("sh", [SCRIPT, ...args], {
 			encoding: "utf8",
-			// SIGKILL, as Windows ends a process: the script traps TERM, and sh runs a trap only after its current child ends.
+			// SIGKILL: the script traps TERM, and sh runs a trap only after its current child ends.
 			...bounded(30_000),
 			env: {
 				PATH: `${bin}${path.delimiter}${process.env.PATH ?? ""}`,
@@ -257,9 +256,11 @@ await test(
 		assert.notEqual(unreachable.status, 0);
 		assert.deepEqual(unreachable.secret, {});
 
-		const brokenOpenssl = run({ tools: { openssl: "#!/bin/sh\nexit 1\n" } });
-		assert.notEqual(brokenOpenssl.status, 0);
-		assert.deepEqual(brokenOpenssl.secret, {}, "no key with an empty value");
+		for (const openssl of ["#!/bin/sh\nexit 1\n", "#!/bin/sh\necho 3f9a\nexit 1\n"]) {
+			const broken = run({ tools: { openssl } });
+			assert.notEqual(broken.status, 0);
+			assert.deepEqual(broken.secret, {}, "no key with an empty or cut value");
+		}
 	},
 );
 
@@ -399,7 +400,7 @@ await test(
 		assert.match(result.secret.HEPHAESTUS_SECURITY_ENCRYPTION_KEY ?? "", /^[0-9a-f]{32}$/u);
 		assert.ok(!result.output.includes("password"));
 
-		// No login contains a CR. It sits mid-value, because Git Bash drops a trailing CRLF from $(...).
+		// No login contains a CR.
 		const carriage = run({
 			args: ["--external-database", "--new-keys"],
 			env: { ...login, DATABASE_APP_PASSWORD: "database\rpassword" },
@@ -449,10 +450,7 @@ await test(
 				args: ["--export-keys", file],
 			});
 			assert.equal(result.status, 0, result.output);
-			// Windows has no POSIX mode: Node reports 0666 for any writable file there.
-			if (process.platform !== "win32") {
-				assert.equal((statSync(file).mode % 0o1000).toString(8), "600");
-			}
+			assert.equal((statSync(file).mode % 0o1000).toString(8), "600");
 			const written = Object.fromEntries(
 				readFileSync(file, "utf8")
 					.split("\n")

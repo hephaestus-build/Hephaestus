@@ -68,8 +68,8 @@ export function debtBase(label: string, cwd: string): string {
 	}
 }
 
-/** The first PR establishes a baseline. Later PRs may only remove identities from it. */
-export function checkDebtRatchet(actual: readonly string[], file: string, cwd: string): void {
+/** A debt list as the debt base has it, or `undefined` where the base has no such file yet. */
+export function baseSource(file: string, cwd: string): string | undefined {
 	const options = {
 		cwd,
 		encoding: "utf8",
@@ -82,10 +82,13 @@ export function checkDebtRatchet(actual: readonly string[], file: string, cwd: s
 		["ls-tree", "--name-only", revision, "--", file],
 		options,
 	).trim();
-	const previous =
-		exists === ""
-			? undefined
-			: baselineIds(execFileSync("git", ["show", `${revision}:${file}`], options), file);
+	return exists === "" ? undefined : execFileSync("git", ["show", `${revision}:${file}`], options);
+}
+
+/** The first PR establishes a baseline. Later PRs may only remove identities from it. */
+export function checkDebtRatchet(actual: readonly string[], file: string, cwd: string): void {
+	const base = baseSource(file, cwd);
+	const previous = base === undefined ? undefined : baselineIds(base, file);
 	const baseline = baselineIds(readFileSync(`${cwd}/${file}`, "utf8"), file);
 	const problems = ratchetProblems(actual, baseline, previous);
 	if (problems.length > 0) {

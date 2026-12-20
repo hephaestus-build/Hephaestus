@@ -44,6 +44,8 @@ import javax.sql.DataSource;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.ApplicationContext;
@@ -1197,6 +1199,80 @@ class ConversationControllerIntegrationTest extends AbstractWorkspaceIntegration
                 .isEqualTo(List.of("USER", "ANSWER"))
                 .jsonPath("$.content[1].used.cited")
                 .isEqualTo(false);
+    }
+
+    @Test
+    void shouldDropTheSearchFromTheReceiptWhenItsResultIsErased() {
+        var source = submit(main(), "A message I will remove");
+        end(started(source), List.of());
+        ConversationTurn running = started(submit(main(), "What did you find?"));
+        end(
+                running,
+                List.of(
+                        new F().call("search", "search_conversation", "query", "remove"),
+                        ConversationLedgerFixtures.toolResult(
+                                ConversationLedgerFixtures.piId(),
+                                "search",
+                                "search_conversation",
+                                "{\"hits\":[{\"entryId\":\"" + source.question().getId() + "\"}]}",
+                                false),
+                        ConversationLedgerFixtures.answer(ConversationLedgerFixtures.piId(), "I checked.")));
+        get("/entries").jsonPath("$.content[-1:].used.read[*].kind").isEqualTo(List.of("CONVERSATION_SEARCH"));
+
+        write("DELETE", "/entries/" + source.question().getId(), null)
+                .expectStatus()
+                .isNoContent()
+                .expectBody(Void.class);
+
+        assertThat(entryRepository.findByWorkspaceIdAndTurnIdAndKindOrderBySeqAsc(
+                        running.getWorkspaceId(), running.getId(), ConversationEntry.Kind.TOOL_RESULT))
+                .singleElement()
+                .satisfies(result -> assertThat(result.isRedacted()).isTrue());
+        get("/entries")
+                .jsonPath("$.content[-1:].text")
+                .isEqualTo(List.of("I checked."))
+                .jsonPath("$.content[-1:].used.read[*].kind")
+                .isEqualTo(List.of())
+                .jsonPath("$.content[-1:].used.couldNotCheck[*].kind")
+                .isEqualTo(List.of());
+    }
+
+    /** The app hides a link without words, so the answer neither shows it nor counts as cited. */
+    @ParameterizedTest
+    @ValueSource(strings = {"", " \n\t", "\u00a0\u2007\ufeff"})
+    void shouldNotMarkAnAnswerCitedWhenItsLinkHasNoWords(String quotation) {
+        ConversationTurn running = started(submit(main(), "What did my review say?"));
+        end(
+                running,
+                List.of(
+                        ConversationLedgerFixtures.toolCall(
+                                ConversationLedgerFixtures.piId(),
+                                "link",
+                                "show_feedback",
+                                JsonNodeFactory.instance
+                                        .objectNode()
+                                        .put("feedbackId", UUID.randomUUID().toString())
+                                        .put("text", quotation)),
+                        new F().result("link", "show_feedback", false),
+                        ConversationLedgerFixtures.answer(ConversationLedgerFixtures.piId(), "I checked.")));
+
+        get("/entries")
+                .jsonPath("$.content[*].kind")
+                .isEqualTo(List.of("USER", "ANSWER"))
+                .jsonPath("$.content[1].text")
+                .isEqualTo("I checked.")
+                .jsonPath("$.content[1].used.cited")
+                .isEqualTo(false);
+    }
+
+    /** Ends a running turn as done with these entries. */
+    private void end(ConversationTurn running, List<JsonNode> appended) {
+        turns.end(
+                running.getWorkspaceId(),
+                running.getId(),
+                running.getAttempt(),
+                Objects.requireNonNull(running.getRunId()),
+                new ConversationTurnService.Ending(ConversationTurn.Status.DONE, appended, null, null));
     }
 
     /** One opening call and its result, as the host stores them. */

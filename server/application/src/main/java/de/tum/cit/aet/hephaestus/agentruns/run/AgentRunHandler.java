@@ -1,12 +1,14 @@
 package de.tum.cit.aet.hephaestus.agentruns.run;
 
 import java.time.Duration;
+import org.springframework.modulith.NamedInterface;
 
 /**
  * The domain side of one {@link AgentRunKind}. The reaper calls it in the transaction that takes a run back, before it
  * writes the run. The handler may also atomically cancel or continue the run. The domain moves with its run or neither
  * moves, and the domain reads the run as the lost holder left it.
  */
+@NamedInterface(name = "runs", propagate = false)
 public interface AgentRunHandler {
 
     AgentRunKind kind();
@@ -39,12 +41,16 @@ public interface AgentRunHandler {
      */
     LossOutcome lost(AgentRunFence fence);
 
+    @NamedInterface(name = "runs", propagate = false)
     sealed interface LossOutcome permits Requeue, End, Continued {}
 
+    @NamedInterface(name = "runs", propagate = false)
     record Requeue() implements LossOutcome {}
 
+    @NamedInterface(name = "runs", propagate = false)
     record End() implements LossOutcome {}
 
+    @NamedInterface(name = "runs", propagate = false)
     record Continued(AgentRunRef next) implements LossOutcome {}
 
     /**

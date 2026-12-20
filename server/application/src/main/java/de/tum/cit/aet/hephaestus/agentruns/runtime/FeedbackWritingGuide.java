@@ -1,11 +1,13 @@
 package de.tum.cit.aet.hephaestus.agentruns.runtime;
 
 import java.nio.charset.StandardCharsets;
+import org.springframework.modulith.NamedInterface;
 
 /**
  * The product voice shared by the feedback composers and Hephaestus. The build copies its owning docs page into the jar, so
  * the prompts read the same section that contributors edit.
  */
+@NamedInterface(name = "sandbox", propagate = false)
 public final class FeedbackWritingGuide {
     private static final String TEXT = load();
 

@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.mentor.agent.conversation.host;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRoute;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRun;
 import de.tum.cit.aet.hephaestus.agentruns.run.ReadsContext;
-import de.tum.cit.aet.hephaestus.aimodels.agent.usage.LlmUsageRecorder;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUsage;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnAgentRuntime;
 import de.tum.cit.aet.hephaestus.mentor.agent.conversation.turn.ConversationTurnCompletion;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryService;
@@ -50,13 +50,13 @@ public class ConversationTurnController {
 
     private final ConversationTurnCompletion completion;
     private final ConversationTurns turns;
-    private final LlmUsageRecorder usage;
+    private final RunModelUsage usage;
 
     public ConversationTurnController(
             ConversationTurnContexts contexts,
             ConversationTurnCompletion completion,
             ConversationTurns turns,
-            LlmUsageRecorder usage) {
+            RunModelUsage usage) {
         this.contexts = contexts;
         this.completion = completion;
         this.turns = turns;

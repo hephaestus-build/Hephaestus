@@ -8,8 +8,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
-import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.LlmModelResolver;
-import de.tum.cit.aet.hephaestus.aimodels.agent.usage.LlmAdmissionService;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelAdmission;
 import de.tum.cit.aet.hephaestus.reviews.agent.adapter.ReviewJobService;
 import de.tum.cit.aet.hephaestus.reviews.agent.handler.RuntimeReviewTestData;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewAssignmentId;
@@ -20,7 +19,6 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
-import tools.jackson.databind.json.JsonMapper;
 
 class ReviewJobServiceTest extends BaseUnitTest {
     @Test
@@ -29,7 +27,7 @@ class ReviewJobServiceTest extends BaseUnitTest {
         var assignments = mock(ReviewJobAssignments.class);
         var store = mock(ReviewAssignmentStore.class);
         var policy = mock(ReviewMemberAiPolicy.class);
-        var models = mock(LlmModelResolver.class);
+        var models = mock(RunModelAdmission.class);
         var assigned = RuntimeReviewTestData.assignment(5L, null);
         var review = RuntimeReviewTestData.review(ReviewKind.ITEM, assigned);
         var job = RuntimeReviewTestData.job();
@@ -42,8 +40,6 @@ class ReviewJobServiceTest extends BaseUnitTest {
                 store,
                 policy,
                 models,
-                new JsonMapper(),
-                mock(LlmAdmissionService.class),
                 mock(ReviewMethodVerifier.class),
                 mock(AgentRuns.class));
         assertThat(service.enqueue(review, 2, List.of(assigned.id()))).isEqualTo(job.getId());
@@ -63,9 +59,7 @@ class ReviewJobServiceTest extends BaseUnitTest {
                 mock(ReviewJobAssignments.class),
                 mock(ReviewAssignmentStore.class),
                 mock(ReviewMemberAiPolicy.class),
-                mock(LlmModelResolver.class),
-                new JsonMapper(),
-                mock(LlmAdmissionService.class),
+                mock(RunModelAdmission.class),
                 mock(ReviewMethodVerifier.class),
                 mock(AgentRuns.class));
         var other = new ReviewAssignmentId(review.id(), 31, 7);
@@ -82,9 +76,7 @@ class ReviewJobServiceTest extends BaseUnitTest {
                 mock(ReviewJobAssignments.class),
                 mock(ReviewAssignmentStore.class),
                 mock(ReviewMemberAiPolicy.class),
-                mock(LlmModelResolver.class),
-                new JsonMapper(),
-                mock(LlmAdmissionService.class),
+                mock(RunModelAdmission.class),
                 mock(ReviewMethodVerifier.class),
                 mock(AgentRuns.class));
         var review = RuntimeReviewTestData.review(ReviewKind.ITEM, RuntimeReviewTestData.assignment(null, null));

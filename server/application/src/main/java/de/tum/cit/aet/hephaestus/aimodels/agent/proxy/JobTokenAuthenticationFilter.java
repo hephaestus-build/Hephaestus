@@ -4,14 +4,14 @@ import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptTokenVerifier;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRun;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRunArgumentResolver;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRunKind;
+import de.tum.cit.aet.hephaestus.agentruns.practices.spi.ReviewAttemptNumber;
 import de.tum.cit.aet.hephaestus.agentruns.proxy.ProxyAttempt;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunRef;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
+import de.tum.cit.aet.hephaestus.agentruns.run.call.GatewayAttempts;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxes;
 import de.tum.cit.aet.hephaestus.observability.StructuredLogKeys;
-import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobRepository;
-import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewRunKind;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -31,12 +31,6 @@ import org.springframework.security.web.authentication.AuthenticationFilter;
 import org.springframework.security.web.util.matcher.IpAddressMatcher;
 
 public final class JobTokenAuthenticationFilter extends AuthenticationFilter {
-    /**
-     * The body of the {@code 409} for an attempt that no longer runs. No provider sends it, so a runner that reads it
-     * knows its attempt ended rather than that a provider refused a call; {@code pi-model-failure.ts} holds the same.
-     */
-    public static final String ATTEMPT_ENDED = "This attempt no longer holds its lease.";
-
     private static final String RUNTIME_PATH = "/internal/llm/runtime/";
     private static final String TURN_PATH = "/internal/llm/turn/";
 
@@ -52,14 +46,14 @@ public final class JobTokenAuthenticationFilter extends AuthenticationFilter {
             new IpAddressMatcher("fc00::/7"));
 
     JobTokenAuthenticationFilter(
-            ReviewJobRepository jobs,
+            GatewayAttempts reviews,
             AgentRuns runs,
             AttemptTokenVerifier verifier,
             @Nullable AgentSandboxes sandboxes,
             Map<AgentRunKind, SandboxRunKind> kinds,
             ProxyAccounting accounting) {
         super(
-                new ProviderManager(new JobTokenAuthenticationProvider(jobs, runs, verifier, sandboxes, kinds)),
+                new ProviderManager(new JobTokenAuthenticationProvider(reviews, runs, verifier, sandboxes, kinds)),
                 JobTokenAuthenticationFilter::convert);
         setSuccessHandler((request, response, authentication) -> {
             var identity = ((JobTokenAuthentication) authentication).getPrincipal();
@@ -72,10 +66,12 @@ public final class JobTokenAuthenticationFilter extends AuthenticationFilter {
                     MDC.put(StructuredLogKeys.RUN_ID, caller.runId().toString());
                     MDC.put(StructuredLogKeys.RUN_EPOCH, Integer.toString(caller.epoch()));
                     if (caller.caller() == ProxyAttempt.Caller.REVIEW)
-                        MDC.put(StructuredLogKeys.JOB_ATTEMPT, Integer.toString(ReviewRunKind.attempt(caller.epoch())));
-                    runs.find(new AgentRunRef(caller.runId(), caller.workspaceId()))
+                        MDC.put(
+                                StructuredLogKeys.JOB_ATTEMPT,
+                                Integer.toString(ReviewAttemptNumber.ofEpoch(caller.epoch())));
+                    runs.facts(new AgentRunRef(caller.runId(), caller.workspaceId()))
                             .ifPresent(run -> {
-                                String subject = run.getConcurrencyKey();
+                                String subject = run.concurrencyKey();
                                 MDC.put(StructuredLogKeys.SUBJECT_KEY, subject);
                                 if (subject.startsWith("review:"))
                                     MDC.put(StructuredLogKeys.REVIEW_ID, subject.substring(7));
@@ -90,7 +86,7 @@ public final class JobTokenAuthenticationFilter extends AuthenticationFilter {
                 accounting.gatewayRefused(SandboxGatewayRefusal.ATTEMPT_ENDED);
                 response.setStatus(HttpServletResponse.SC_CONFLICT);
                 response.setContentType(MediaType.TEXT_PLAIN_VALUE);
-                response.getWriter().write(ATTEMPT_ENDED);
+                response.getWriter().write(ProxyAttempt.ATTEMPT_ENDED);
             } else {
                 accounting.gatewayRefused(
                         failure instanceof JobTokenAuthenticationProvider.ForeignSandboxAddress

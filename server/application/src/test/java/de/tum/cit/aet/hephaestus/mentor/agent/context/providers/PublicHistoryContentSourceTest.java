@@ -14,10 +14,10 @@ import de.tum.cit.aet.hephaestus.integration.core.framework.RegisteredItemLabels
 import de.tum.cit.aet.hephaestus.mentor.agent.context.PublicFeedbackSnapshot;
 import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackHistoryEntry;
 import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackHistoryQuery;
-import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.agent.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.reviews.agent.handler.RuntimeReviewTestData;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.Currentness;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewAssignmentSnapshot;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.integration.core.spi.ItemLabel;

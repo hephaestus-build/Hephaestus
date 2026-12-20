@@ -1,16 +1,16 @@
 package de.tum.cit.aet.hephaestus.mentor.runtime;
 
+import de.tum.cit.aet.hephaestus.agentruns.run.personal.PersonalAdmission;
+import de.tum.cit.aet.hephaestus.agentruns.run.personal.PersonalModelAdmission;
+import de.tum.cit.aet.hephaestus.agentruns.run.personal.PersonalReadiness;
+import de.tum.cit.aet.hephaestus.agentruns.run.personal.PersonalResultAuthority;
+import de.tum.cit.aet.hephaestus.agentruns.run.personal.PersonalRoute;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.mentor.context.ContextPacket;
 import de.tum.cit.aet.hephaestus.mentor.spi.BasisRef;
 import de.tum.cit.aet.hephaestus.mentor.spi.FrozenRoute;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorAuthorization;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorEvidenceBasis;
-import de.tum.cit.aet.hephaestus.mentor.spi.PersonalAdmission;
-import de.tum.cit.aet.hephaestus.mentor.spi.PersonalModelAdmission;
-import de.tum.cit.aet.hephaestus.mentor.spi.PersonalReadiness;
-import de.tum.cit.aet.hephaestus.mentor.spi.PersonalResultAuthority;
-import de.tum.cit.aet.hephaestus.mentor.spi.PersonalRoute;
 import de.tum.cit.aet.hephaestus.mentor.spi.RouteAdmission;
 import de.tum.cit.aet.hephaestus.mentor.spi.Transport;
 import java.util.List;

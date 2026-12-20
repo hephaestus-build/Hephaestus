@@ -416,7 +416,7 @@ abstract class ScanEndToEndFixtures extends AbstractWorkspaceIntegrationTest {
         return id;
     }
 
-    /** Starts a review through {@link SetupReviewRequests}, as the setup's request route and scheduler will. */
+    /** Starts a review through {@link SetupReviewRequests}, as a request through the setup does. */
     protected Scan review(SetupReviewRequest request) {
         return new Scan(request.workspaceId(), setupReviews.request(request));
     }
@@ -430,8 +430,9 @@ abstract class ScanEndToEndFixtures extends AbstractWorkspaceIntegrationTest {
         runtime.reportPromptTokens(1_000);
         long calls = budget.callCap(1);
         long input = Math.min(AgentRuntimeTestSupport.CONTEXT_WINDOW, gateway.maxRequestBytes());
-        return ScanBudget.cost(
-                        AgentRuntimeTestSupport.PRICE, calls * input, calls * AgentRuntimeTestSupport.MAX_OUTPUT_TOKENS)
+        return AgentRuntimeTestSupport.PRICE
+                .reservation(calls * input, calls * AgentRuntimeTestSupport.MAX_OUTPUT_TOKENS)
+                .orElseThrow()
                 .add(BigDecimal.valueOf(calls).movePointLeft(6))
                 .setScale(4, RoundingMode.UP);
     }

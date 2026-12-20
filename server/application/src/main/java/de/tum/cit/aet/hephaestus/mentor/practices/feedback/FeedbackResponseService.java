@@ -3,14 +3,15 @@ package de.tum.cit.aet.hephaestus.mentor.practices.feedback;
 import de.tum.cit.aet.hephaestus.core.TransactionCallbacks;
 import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataWriteFence;
-import de.tum.cit.aet.hephaestus.mentor.practices.feedback.dto.FeedbackResponseDTO;
 import de.tum.cit.aet.hephaestus.mentor.practices.feedback.dto.FeedbackResponseRequestDTO;
 import de.tum.cit.aet.hephaestus.mentor.practices.feedback.response.FeedbackResponse;
 import de.tum.cit.aet.hephaestus.mentor.practices.feedback.response.FeedbackResponseRepository;
-import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackResolution;
-import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackUsefulness;
+import de.tum.cit.aet.hephaestus.mentor.practices.feedback.response.FeedbackResponses;
+import de.tum.cit.aet.hephaestus.reviews.practices.feedback.dto.FeedbackResponseDTO;
 import de.tum.cit.aet.hephaestus.reviews.practices.metrics.PracticeTrustMeters;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.CurrentDeveloperLookup;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.FeedbackResolution;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.FeedbackUsefulness;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import java.util.Objects;
 import java.util.UUID;
@@ -62,7 +63,7 @@ public class FeedbackResponseService {
                         && row.getUsefulness() == usefulness
                         && Objects.equals(row.getComment(), comment))
                 .isPresent()) {
-            return FeedbackResponseDTO.from(current.get());
+            return FeedbackResponses.dto(current.get());
         }
         // A new comment or usefulness on the same resolution is no new answer.
         if (resolution != null && current.map(FeedbackResponse::getResolution).orElse(null) != resolution) {
@@ -79,7 +80,7 @@ public class FeedbackResponseService {
         if (current.filter(
                         row -> row.getResolution() == null && row.getUsefulness() == null && row.getComment() == null)
                 .isPresent()) {
-            return FeedbackResponseDTO.from(current.get());
+            return FeedbackResponses.dto(current.get());
         }
         return append(workspace.id(), feedbackId, null, null, null);
     }
@@ -89,7 +90,7 @@ public class FeedbackResponseService {
         requireShown(workspace.id(), feedbackId, currentDeveloperLookup.currentDeveloperIdElseThrow(), false);
         return responses
                 .findCurrent(workspace.id(), feedbackId)
-                .map(FeedbackResponseDTO::from)
+                .map(FeedbackResponses::dto)
                 .orElseGet(FeedbackResponseDTO::empty);
     }
 
@@ -107,7 +108,7 @@ public class FeedbackResponseService {
                 resolution == null ? null : resolution.name(),
                 usefulness == null ? null : usefulness.name(),
                 comment);
-        return FeedbackResponseDTO.from(
+        return FeedbackResponses.dto(
                 responses.findByIdAndWorkspaceId(id, workspaceId).orElseThrow());
     }
 

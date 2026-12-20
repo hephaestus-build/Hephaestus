@@ -36,12 +36,14 @@ import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabProperties;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabUserLookup;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.issuecomment.GitLabIssueCommentProcessor;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.pullrequestreview.GitLabReviewReconciler;
+import de.tum.cit.aet.hephaestus.integration.scm.gitlab.pullrequestreview.RefusedReviewRetry;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.pullrequestreviewthread.GitLabPullRequestReviewThreadProcessor;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.workspace.GitLabAdmissionTestFixtures;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.observability.LogCapture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.GraphQlResponses;
+import java.sql.SQLException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayDeque;
@@ -54,6 +56,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.graphql.client.ClientGraphQlResponse;
 import org.springframework.graphql.client.GraphQlClient;
 import org.springframework.graphql.client.HttpGraphQlClient;
@@ -136,6 +139,9 @@ class GitLabDiscussionSyncServiceTest extends BaseUnitTest {
         reviewer.setLogin("erika.maria.sample");
         lenient()
                 .when(issueCommentProcessor.findOrCreateUser(any(), eq(PROVIDER_ID)))
+                .thenReturn(reviewer);
+        lenient()
+                .when(issueCommentProcessor.findOrCreateAuthor(any(), eq(PROVIDER_ID)))
                 .thenReturn(reviewer);
     }
 
@@ -322,6 +328,33 @@ class GitLabDiscussionSyncServiceTest extends BaseUnitTest {
     }
 
     /**
+     * The second attempt can fail too. Every other discussion is stored and the row records the missing notes, then the
+     * failure reaches the pass, which must not complete.
+     */
+    @Test
+    void shouldFinishTheReadAndFailWhenTheSecondAttemptOfADiscussionFails() {
+        var pages = pageDrivenService();
+        var repository = repository();
+        scriptedResponses.add(discussionPage(List.of(diffDiscussion("a1", "601")), true));
+        scriptedResponses.add(discussionPage(List.of(diffDiscussion("a2", "602")), false));
+        when(threadProcessor.findOrCreateThread(any(), any(), any(), any())).thenReturn(new PullRequestReviewThread());
+        when(reviewCommentProcessor.findOrCreateComment(any(), any())).thenReturn(new PullRequestReviewComment());
+        when(reviewReconciler.findOrCreateCommentedReview(any(), any(), any(), any(), any(), any()))
+                .thenThrow(new DataIntegrityViolationException(
+                        "insert", new SQLException("ERROR: A GitLab review requires a resolved author", "23514")))
+                .thenThrow(new IllegalStateException("ordinary failure"))
+                .thenReturn(null);
+
+        assertThatThrownBy(() -> pages.syncDiscussionsForMergeRequest(SCOPE_ID, repository, 3, pr))
+                .isInstanceOf(RefusedReviewRetry.Failed.class);
+
+        assertThat(scriptedResponses).isEmpty();
+        verify(reviewCommentProcessor).findOrCreateComment(any(), any());
+        verify(pullRequests).recordMergeRequestDiscussion(SCOPE_ID, pr.getId(), true, UnstoredNotes.REFUSED, null);
+        verify(threadProcessor).applyDiscussionRead(any(), anyInt(), any(), any(), any(), any());
+    }
+
+    /**
      * An erased person's new notes are stored nowhere, and neither is the thread of a discussion with no other note. The
      * writer withholds the general note. The read still counts them as read (#6188).
      */
@@ -345,6 +378,7 @@ class GitLabDiscussionSyncServiceTest extends BaseUnitTest {
         verify(reviewCommentProcessor, never()).findOrCreateComment(any(), any());
         verifyNoInteractions(reviewReconciler);
         verify(issueCommentProcessor, never()).findOrCreateUser(any(), any());
+        verify(issueCommentProcessor, never()).findOrCreateAuthor(any(), any());
         verify(pullRequests).recordMergeRequestDiscussion(SCOPE_ID, pr.getId(), true, UnstoredNotes.NONE, null);
     }
 

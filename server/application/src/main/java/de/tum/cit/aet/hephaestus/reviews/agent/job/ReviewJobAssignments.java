@@ -18,11 +18,13 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Component;
 
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
+@NamedInterface(name = "jobs", propagate = false)
 public class ReviewJobAssignments {
     private final ReviewSnapshotQuery reviews;
     private final ReviewAssignmentQuery assignments;

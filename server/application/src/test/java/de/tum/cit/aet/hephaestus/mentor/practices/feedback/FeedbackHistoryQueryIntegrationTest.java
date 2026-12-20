@@ -32,7 +32,6 @@ import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackCompositionTrace;
 import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackHistoryEntry;
 import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackRepair;
-import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.mentor.practices.spi.PrivateFeedbackHistory;
 import de.tum.cit.aet.hephaestus.reviews.practices.feedback.dto.OwnFeedbackRefDTO;
@@ -42,6 +41,7 @@ import de.tum.cit.aet.hephaestus.reviews.practices.result.ResultPresentation;
 import de.tum.cit.aet.hephaestus.reviews.practices.result.ResultSourceAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.practices.review.TeamReviewRows;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.Currentness;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ResultEndReason;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ResultHistoryEntry;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ResultHistoryQuery;
@@ -1306,8 +1306,8 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
         assertThat(copies.findById(FeedbackIds.copy(row.getId(), FeedbackCopyKind.CHAT_TURN, 0))
                         .orElseThrow()
                         .getBody())
-                .as("the receipt still holds the words; the history reads them from the answer")
-                .isEqualTo("Try a focused test.");
+                .as("the receipt keeps no words; the history reads them from the answer")
+                .isNull();
         assertThat(ownHistory(row).body()).isEqualTo("Try a focused test.");
 
         new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
@@ -1373,7 +1373,7 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
         var proof = result();
         bind(row, proof);
         authorize(proof);
-        answers().unbound(row, "Try a focused test.", AT.minusSeconds(5));
+        answers().unbound(row, null, AT.minusSeconds(5));
 
         assertThat(ownHistory(row).body())
                 .as("a receipt with a write fence reads its words from the answer only")

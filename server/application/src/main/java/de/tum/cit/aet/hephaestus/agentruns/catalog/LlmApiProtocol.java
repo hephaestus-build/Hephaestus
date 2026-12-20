@@ -5,8 +5,10 @@ import de.tum.cit.aet.hephaestus.agentruns.practices.spi.ModelKind;
 import java.util.Arrays;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
+import org.springframework.modulith.NamedInterface;
 
 /** Protocol names identify wire shapes, not vendors; {@link #wire()} is the persisted and API form. */
+@NamedInterface(name = "catalog", propagate = false)
 public enum LlmApiProtocol {
     ANTHROPIC_MESSAGES("anthropic-messages", ModelKind.CHAT, "/v1/messages"),
     OPENAI_COMPLETIONS("openai-completions", ModelKind.CHAT, "/chat/completions"),

@@ -5,7 +5,6 @@ import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.agentruns.task.TaskEnvelope;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.integration.core.framework.ItemDescriptorRegistry;
-import de.tum.cit.aet.hephaestus.mentor.agent.context.WorkspaceContextBuilder;
 import de.tum.cit.aet.hephaestus.practices.PracticeReadSource;
 import de.tum.cit.aet.hephaestus.practices.UncapturableReads;
 import de.tum.cit.aet.hephaestus.practices.UnofferedItemCapabilities;
@@ -13,6 +12,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.PracticeLevel;
 import de.tum.cit.aet.hephaestus.practices.spi.ReadNeed;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewedByKind;
 import de.tum.cit.aet.hephaestus.reviews.agent.context.AppliesWhenEvaluator;
+import de.tum.cit.aet.hephaestus.reviews.agent.context.ItemEvidenceCapture;
 import de.tum.cit.aet.hephaestus.reviews.agent.context.JobEvidenceFiles;
 import de.tum.cit.aet.hephaestus.reviews.agent.handler.spi.PreparedJobInputs;
 import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJob;
@@ -71,7 +71,7 @@ import tools.jackson.databind.node.ObjectNode;
 public class DefaultReviewExecutionHandler {
     private final ReviewJobAssignments assignments;
     private final List<ItemSource> sources;
-    private final WorkspaceContextBuilder context;
+    private final ItemEvidenceCapture evidenceCapture;
     private final JobEvidenceFiles files;
     private final ReviewAssignmentStore capture;
     private final ItemDescriptorRegistry items;
@@ -162,7 +162,7 @@ public class DefaultReviewExecutionHandler {
         files.beginPersonCapture(job);
         PreparedEvidence evidence;
         try {
-            evidence = context.prepare(
+            evidence = evidenceCapture.prepare(
                     snapshot,
                     new CaptureRequest(
                             review.id(),

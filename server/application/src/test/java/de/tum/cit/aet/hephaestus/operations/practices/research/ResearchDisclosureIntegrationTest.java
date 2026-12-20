@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.operations.practices.research;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.accounts.core.auth.consent.ConsentService;
@@ -194,6 +195,7 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
                 at.minus(1, ChronoUnit.DAYS),
                 at.plus(1, ChronoUnit.DAYS),
                 useUntil,
+                20,
                 Map.<String, BundledStandards.Standard>of(),
                 new ResearchDataset.StandardSource(
                         ResearchDisclosureService.CATALOG_RESOURCE, "0.0.0-development", "DEVELOPMENT", null),
@@ -207,7 +209,7 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
                         at.plus(1, ChronoUnit.DAYS),
                         useUntil,
                         ResearchDisclosureService.sha256(bytes),
-                        assembled.dataset().counts()),
+                        assembled.receiptCounts()),
                 snapshot,
                 assembled.participantKeys(),
                 Objects.requireNonNull(course.account().getId()),
@@ -265,6 +267,23 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
         return id;
     }
 
+    private void respond(
+            long workspaceId,
+            UUID feedbackId,
+            @Nullable String resolution,
+            @Nullable String usefulness,
+            Instant answeredAt) {
+        jdbc.update(
+                "INSERT INTO feedback_response(id,workspace_id,feedback_id,resolution,usefulness,comment,created_at)"
+                        + " VALUES (?,?,?,?,?,'SENTINEL_RESPONSE_COMMENT',?)",
+                UUID.randomUUID(),
+                workspaceId,
+                feedbackId,
+                resolution,
+                usefulness,
+                Timestamp.from(answeredAt));
+    }
+
     @Test
     void shouldReleaseEveryConsentingRowOfOneWorkspaceIncludingLegacyHistoryAndNoText() {
         long participant = Objects.requireNonNull(course.account().getId());
@@ -275,12 +294,17 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
         legacy(migrated);
         Result current = data.result(course, ResultOutcome.NOT_MET, at);
         UUID piece = feedback(current, "SENTINEL_FEEDBACK_BODY https://sentinel.example");
+        // The developer marked the piece addressed, replaced that with a rating, then disagreed and kept the
+        // rating. The rows go in newest first, so only the read's order exports them as answered.
+        respond(workspace, piece, "DISAGREE", "UNHELPFUL", at.plusSeconds(20));
+        respond(workspace, piece, null, "UNHELPFUL", at.plusSeconds(10));
+        respond(workspace, piece, "ADDRESSED", null, at.plusSeconds(5));
+        // No code writes this reason now, but stored rows keep it.
+        UUID held = feedback(current, "SENTINEL_FEEDBACK_BODY held back");
         jdbc.update(
-                "INSERT INTO feedback_response(id,workspace_id,feedback_id,resolution,usefulness,comment)"
-                        + " VALUES (?,?,?,'DISAGREE','UNHELPFUL','SENTINEL_RESPONSE_COMMENT')",
-                UUID.randomUUID(),
+                "UPDATE feedback SET state='WITHHELD', stop_reason='REACTED_DISAGREE' WHERE workspace_id=? AND id=?",
                 workspace,
-                piece);
+                held);
         jdbc.update(
                 "INSERT INTO feedback_decision(id,workspace_id,feedback_id,action,actor_account_id,note)"
                         + " VALUES (?,?,?,'WITHDRAW',?,'SENTINEL_DECISION_NOTE')",
@@ -308,7 +332,8 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
         String json = new String(released.bytes(), StandardCharsets.UTF_8);
 
         for (String sentinel : SENTINELS) assertThat(json).doesNotContain(sentinel);
-        for (Object raw : List.of(current.getId(), migrated.getId(), piece, participant, outsider.getId(), workspace)) {
+        for (Object raw :
+                List.of(current.getId(), migrated.getId(), piece, held, participant, outsider.getId(), workspace)) {
             assertThat(json).as("raw identifier %s", raw).doesNotContain("\"" + raw + "\"");
         }
         assertThat(json).doesNotContain(course.workspace().getWorkspaceSlug());
@@ -345,15 +370,25 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
                     }
                 });
         assertThat(dataset.participants()).hasSize(1);
-        assertThat(dataset.feedback()).singleElement().satisfies(f -> {
-            assertThat(f.basis()).hasSize(1);
-            assertThat(f.decisions())
-                    .extracting(ResearchDataset.Decision::action)
-                    .containsExactly("WITHDRAW");
-            assertThat(f.responses())
-                    .singleElement()
-                    .satisfies(r -> assertThat(r.resolution()).isEqualTo("DISAGREE"));
-        });
+        assertThat(dataset.feedback()).hasSize(2);
+        assertThat(dataset.feedback())
+                .filteredOn(f -> f.state().equals("READY"))
+                .singleElement()
+                .satisfies(f -> {
+                    assertThat(f.basis()).hasSize(1);
+                    assertThat(f.decisions())
+                            .extracting(ResearchDataset.Decision::action)
+                            .containsExactly("WITHDRAW");
+                    assertThat(f.responses())
+                            .as("the same history without the Disagree, in the order the developer answered")
+                            .extracting(ResearchDataset.Response::resolution, ResearchDataset.Response::usefulness)
+                            .containsExactly(tuple("ADDRESSED", null), tuple(null, "UNHELPFUL"));
+                });
+        assertThat(dataset.feedback())
+                .filteredOn(f -> f.state().equals("WITHHELD"))
+                .singleElement()
+                .satisfies(f -> assertThat(f.stopReason()).isEqualTo("NOT_SENT_AGAIN"));
+        assertThat(json).doesNotContain("\"DISAGREE\"", "REACTED_DISAGREE");
 
         var header = disclosures.findById(released.disclosure().getId()).orElseThrow();
         assertThat(header.getContentSha256()).isEqualTo(ResearchDisclosureService.sha256(released.bytes()));
@@ -590,6 +625,77 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
         assertThat(unknown.usage()).doesNotContainKey(shared);
     }
 
+    /**
+     * Co-developer B has no row in the window and is no participant, so B gets no key and no removal can be owed for B.
+     * The label {@code ATTRIBUTION_UNKNOWN} relies on no grant of B, so it stays true when B withdraws.
+     */
+    @Test
+    void shouldKeepTheScopeLabelWhenACoDeveloperWhoIsNoParticipantWithdraws() {
+        long workspace = Objects.requireNonNull(course.workspace().getId());
+        long a = Objects.requireNonNull(course.account().getId());
+        var second = data.member(workspace);
+        long b = Objects.requireNonNull(second.getId());
+        decide(a, true, at.minus(10, ChronoUnit.DAYS));
+        decide(b, true, at.minus(10, ChronoUnit.DAYS));
+        Result own = data.result(course, ResultOutcome.NOT_MET, at);
+        Result earlier = data.result(
+                forPractice(second),
+                ResultOutcome.MET,
+                at.minus(30, ChronoUnit.DAYS),
+                at.minus(30, ChronoUnit.DAYS),
+                Objects.requireNonNull(own.getItemVersion()));
+        reuse(own, earlier);
+        // One listed assignment without a developer makes the review's attribution unknown.
+        Scenario unattributed = forPractice(course.account());
+        copyPracticeAssignment(
+                own,
+                unattributed.practice().getId(),
+                Objects.requireNonNull(
+                        unattributed.practice().getCurrentVersion().getId()));
+        jdbc.update(
+                "INSERT INTO review_item(workspace_id,review_id,practice_id,item_id,item_version,state,detail)"
+                        + " VALUES (?,?,?,?,?,'LISTED',CAST('{\"developerId\":null}' AS jsonb))",
+                workspace,
+                own.getReviewId(),
+                unattributed.practice().getId(),
+                course.item().getId(),
+                own.getItemVersion());
+        ResearchSnapshot snapshot = snapshot(workspace);
+        var row = subjectsOf(snapshot, own.getReviewId());
+        assertThat(row.developers()).containsExactlyInAnyOrder(a, b);
+        assertThat(ReviewSubjectScope.of(row, snapshot.grants().keySet()))
+                .isEqualTo(ReviewSubjectScope.ATTRIBUTION_UNKNOWN);
+
+        decide(b, false, Instant.now());
+
+        assertThat(ReviewSubjectScope.of(row, snapshot(workspace).grants().keySet()))
+                .isEqualTo(ReviewSubjectScope.ATTRIBUTION_UNKNOWN);
+        Released released = authorize(snapshot, Instant.now().plus(30, ChronoUnit.DAYS));
+        assertThat(released.keys()).containsOnlyKeys(a);
+    }
+
+    /**
+     * ADR 0125 decision 14 (#6211): one participant's only result and one left-out piece of feedback would be figures
+     * about one person. The file carries no totals for the whole dataset, only the consented rows.
+     */
+    @Test
+    void shouldReleaseNoTotalThatAFigureBelowFivePeopleCouldHide() {
+        long participant = Objects.requireNonNull(course.account().getId());
+        long workspace = Objects.requireNonNull(course.workspace().getId());
+        decide(participant, true, at.minus(10, ChronoUnit.DAYS));
+        Result current = data.result(course, ResultOutcome.NOT_MET, at);
+        Result outside =
+                data.result(forPractice(course.account()), ResultOutcome.NOT_MET, at.minus(5, ChronoUnit.DAYS));
+        feedback(current, "kept");
+        feedback(outside, "left out");
+
+        var released = release(workspace, Instant.now().plus(30, ChronoUnit.DAYS));
+
+        var file = mapper.readTree(released.bytes());
+        assertThat(file.has("counts")).isFalse();
+        assertThat(file.path("feedback").size()).isOne();
+    }
+
     /** ADR 0141 decision 2, at the authorisation cut: below the floor nothing is recorded. */
     @Test
     void shouldRecordNothingWhenTheParticipantsAreFewerThanTheFloor() {
@@ -641,6 +747,33 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
         assertThat(jdbc.queryForObject(
                         "SELECT count(*) FROM research_disclosure_subject WHERE workspace_id=?", Long.class, workspace))
                 .isZero();
+    }
+
+    /**
+     * Here a person's only row in the window is feedback with incomplete support, and no exported review names them,
+     * so they are not a participant and the release does not re-check their grant under its locks. No released figure
+     * may describe them.
+     */
+    @Test
+    void shouldNotCountAnExcludedRowOfAPersonWhoWithdrewAfterTheSnapshot() {
+        long participant = Objects.requireNonNull(course.account().getId());
+        long workspace = Objects.requireNonNull(course.workspace().getId());
+        decide(participant, true, at.minus(10, ChronoUnit.DAYS));
+        data.result(course, ResultOutcome.NOT_MET, at);
+        var excludedOnly = data.member(workspace);
+        long excludedOnlyId = Objects.requireNonNull(excludedOnly.getId());
+        decide(excludedOnlyId, true, at.minus(10, ChronoUnit.DAYS));
+        // The support lies outside the window, so the feedback in the window is excluded, not exported.
+        Result outside = data.result(forPractice(excludedOnly), ResultOutcome.NOT_MET, at.minus(5, ChronoUnit.DAYS));
+        feedback(outside, "excluded");
+        ResearchSnapshot snapshot = snapshot(workspace);
+
+        decide(excludedOnlyId, false, Instant.now());
+
+        var released = authorize(snapshot, Instant.now().plus(30, ChronoUnit.DAYS));
+        assertThat(released.keys()).containsOnlyKeys(participant);
+        assertThat(mapper.readTree(released.bytes()).has("counts")).isFalse();
+        assertThat(released.disclosure().getFeedbackExcludedCount()).isZero();
     }
 
     @Test

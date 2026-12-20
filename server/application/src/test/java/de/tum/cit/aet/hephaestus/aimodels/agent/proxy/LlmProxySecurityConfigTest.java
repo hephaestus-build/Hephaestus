@@ -16,9 +16,8 @@ import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptTokenInvalidException;
 import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptTokenVerifier;
 import de.tum.cit.aet.hephaestus.agentruns.attempt.SandboxJwt;
 import de.tum.cit.aet.hephaestus.agentruns.catalog.LlmApiProtocol;
+import de.tum.cit.aet.hephaestus.agentruns.gateway.GatewayLimits;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxGatewayConnector;
-import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxGatewayProperties;
-import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxGatewaySessions;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRunArgumentResolver;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRunKind;
 import de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics;
@@ -27,16 +26,18 @@ import de.tum.cit.aet.hephaestus.agentruns.run.AgentRun;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunRef;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
-import de.tum.cit.aet.hephaestus.agentruns.sandbox.SandboxWorkspaceManager.InputArchive;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxKind;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxes;
 import de.tum.cit.aet.hephaestus.aimodels.agent.config.ConfigSnapshot;
 import de.tum.cit.aet.hephaestus.aimodels.agent.config.FrozenModel;
 import de.tum.cit.aet.hephaestus.observability.StructuredLogKeys;
+import de.tum.cit.aet.hephaestus.reviews.agent.call.ReviewCallFixtures;
 import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewRunKind;
 import de.tum.cit.aet.hephaestus.reviews.agent.job.RuntimeJobTestData;
+import de.tum.cit.aet.hephaestus.reviews.agent.job.SandboxGatewaySessions;
+import de.tum.cit.aet.hephaestus.reviews.agent.job.SandboxWorkspaceManager.InputArchive;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.ReviewJobFixtures;
@@ -97,8 +98,7 @@ class LlmProxySecurityConfigTest extends BaseUnitTest {
     private static final int GATEWAY_PORT = 9081;
     private static final int APPLICATION_PORT = 9080;
     private static final String PEER_ADDRESS = "172.18.0.5";
-    private static final SandboxGatewayProperties GATEWAY =
-            new SandboxGatewayProperties(GATEWAY_PORT, 16, 1, 1000, 4096);
+    private static final GatewayLimits GATEWAY = new GatewayLimits(16, 1, 1000);
 
     @Mock
     private ReviewJobRepository jobRepository;
@@ -132,11 +132,11 @@ class LlmProxySecurityConfigTest extends BaseUnitTest {
         chains = chains(GATEWAY);
     }
 
-    private FilterChainProxy chains(SandboxGatewayProperties gateway) throws Exception {
+    private FilterChainProxy chains(GatewayLimits gateway) throws Exception {
         return chains(gateway, List.of(turnKind));
     }
 
-    private FilterChainProxy chains(SandboxGatewayProperties gateway, List<SandboxRunKind> kinds) throws Exception {
+    private FilterChainProxy chains(GatewayLimits gateway, List<SandboxRunKind> kinds) throws Exception {
         var context = new GenericApplicationContext();
         context.refresh();
         var config = new LlmProxySecurityConfig();
@@ -152,7 +152,7 @@ class LlmProxySecurityConfigTest extends BaseUnitTest {
                 config.agentGatewayFilterChain(
                         httpSecurity(context),
                         gateway,
-                        new SandboxGatewayConnector(GATEWAY_PORT, gateway.maxConnections()),
+                        new SandboxGatewayConnector(GATEWAY_PORT, 4096),
                         jwtVerifier,
                         owners.getBeanProvider(AgentSandboxes.class),
                         new SandboxGatewayBodyBudget(bodyBudgetBytes),
@@ -161,8 +161,8 @@ class LlmProxySecurityConfigTest extends BaseUnitTest {
                 config.llmProxyFilterChain(
                         httpSecurity(context),
                         gateway,
-                        new SandboxGatewayConnector(GATEWAY_PORT, gateway.maxConnections()),
-                        jobRepository,
+                        new SandboxGatewayConnector(GATEWAY_PORT, 4096),
+                        CallOwnerFixtures.owners(ReviewCallFixtures.attempts(jobRepository, agentRuns)),
                         agentRuns,
                         jwtVerifier,
                         owners.getBeanProvider(AgentSandboxes.class),
@@ -172,9 +172,7 @@ class LlmProxySecurityConfigTest extends BaseUnitTest {
                         accounting,
                         OBJECT_MAPPER),
                 config.hideNonGatewayCapabilities(
-                        httpSecurity(context),
-                        new SandboxGatewayConnector(GATEWAY_PORT, gateway.maxConnections()),
-                        accounting),
+                        httpSecurity(context), new SandboxGatewayConnector(GATEWAY_PORT, 4096), accounting),
                 config.blockLlmProxyOnOtherConnectors(httpSecurity(context))));
     }
 
@@ -630,7 +628,7 @@ class LlmProxySecurityConfigTest extends BaseUnitTest {
     /** A spent source costs nothing more: its token is not read, whether it is valid or not. */
     @Test
     void shouldRefuseASpentSourceBeforeItsCredentialIsRead() throws Exception {
-        chains = chains(new SandboxGatewayProperties(GATEWAY_PORT, 16, 1000, 1, 4096));
+        chains = chains(new GatewayLimits(16, 1000, 1));
         when(jwtVerifier.verify("forged")).thenThrow(new AttemptTokenInvalidException("forged", "kid"));
         when(jwtVerifier.verifySandbox("forged")).thenThrow(new AttemptTokenInvalidException("forged", "kid"));
 
@@ -643,7 +641,7 @@ class LlmProxySecurityConfigTest extends BaseUnitTest {
 
     @Test
     void shouldGiveEachSourceAddressItsOwnBudget() throws Exception {
-        chains = chains(new SandboxGatewayProperties(GATEWAY_PORT, 16, 1000, 1, 4096));
+        chains = chains(new GatewayLimits(16, 1000, 1));
         when(jwtVerifier.verify("forged")).thenThrow(new AttemptTokenInvalidException("forged", "kid"));
         when(jwtVerifier.verifySandbox("forged")).thenThrow(new AttemptTokenInvalidException("forged", "kid"));
 
@@ -820,7 +818,7 @@ class LlmProxySecurityConfigTest extends BaseUnitTest {
         if (response.getStatus() == 409) {
             assertThat(response.getContentAsString())
                     .as("an attempt that no longer runs learns only that")
-                    .isEqualTo(JobTokenAuthenticationFilter.ATTEMPT_ENDED);
+                    .isEqualTo(ProxyAttempt.ATTEMPT_ENDED);
         } else if (response.getStatus() != 429) {
             assertThat(response.getContentAsByteArray())
                     .as("a hidden route reveals nothing in its body")

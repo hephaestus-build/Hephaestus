@@ -4,9 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.agentruns.catalog.ReasoningEffort;
 import de.tum.cit.aet.hephaestus.agentruns.practice.PracticeAgentRequest;
-import de.tum.cit.aet.hephaestus.agentruns.runtime.AgentImageProperties;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.PiRuntimeFactory;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
+import de.tum.cit.aet.hephaestus.agentruns.sandbox.ReviewSandboxDefaults;
 import de.tum.cit.aet.hephaestus.reviews.agent.runtime.PiResultParser;
 import de.tum.cit.aet.hephaestus.reviews.practices.review.PracticeReviewProperties;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -34,7 +34,7 @@ class PracticePiAdapterTest extends BaseUnitTest {
         return new PracticePiAdapter(
                 new PiRuntimeFactory(mapper),
                 new PiResultParser(mapper, new SimpleMeterRegistry()),
-                new AgentImageProperties(IMAGE),
+                new ReviewSandboxDefaults(IMAGE, 1),
                 new PracticeReviewProperties(
                         false, 15, 5, samplingTemperature, 12, 16000, 342_000, Duration.ofMinutes(10)));
     }
@@ -105,7 +105,7 @@ class PracticePiAdapterTest extends BaseUnitTest {
                 null,
                 null,
                 "job-token-123",
-                PracticePiAdapter.MIN_TIMEOUT_SECONDS,
+                PiRuntimeFactory.MIN_TIMEOUT_SECONDS,
                 false,
                 1);
 

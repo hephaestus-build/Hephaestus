@@ -171,7 +171,6 @@ class ModulithVerificationTest {
         assertThat(layerViolations(
                         Map.of("mentor", List.of("core", "operations::spi"), "operations", List.of("mentor::spi"))))
                 .containsExactly("mentor -> operations::spi");
-        // The test that checks the real declarations passes over AI Models only while it is open.
         assertThat(layerViolations(Map.of("mentor", List.of("aimodels::spi"), "aimodels", List.of("mentor::spi"))))
                 .containsExactly("aimodels -> mentor::spi");
     }

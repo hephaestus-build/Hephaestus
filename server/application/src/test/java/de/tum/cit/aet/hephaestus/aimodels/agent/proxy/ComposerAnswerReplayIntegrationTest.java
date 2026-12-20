@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunBand;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunLease;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
+import de.tum.cit.aet.hephaestus.agentruns.run.call.CallTranscript;
 import de.tum.cit.aet.hephaestus.aimodels.agent.config.ConfigSnapshot;
 import de.tum.cit.aet.hephaestus.aimodels.agent.config.FrozenModel;
 import de.tum.cit.aet.hephaestus.mentor.agent.composer.ComposerConversations;
@@ -138,7 +139,7 @@ class ComposerAnswerReplayIntegrationTest extends BaseIntegrationTest {
                 JsonMapper.builder().build().writerWithDefaultPrettyPrinter().writeValueAsBytes(answer);
         transactions.executeWithoutResult(status ->
                 transcript.issued(lease.fence(), ComposerConversations.session(COMPLETIONS, "Compose the review.")));
-        var forward = (ComposerTranscript.Forward)
+        var forward = (CallTranscript.Forward)
                 transcript.check(workspace, lease.runId(), lease.epoch(), COMPLETIONS, request);
         transactions.executeWithoutResult(
                 status -> transcript.served(workspace, lease.runId(), lease.epoch(), COMPLETIONS, forward, served));

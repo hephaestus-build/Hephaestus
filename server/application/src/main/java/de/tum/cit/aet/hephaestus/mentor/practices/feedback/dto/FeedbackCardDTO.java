@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.mentor.practices.feedback.dto;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import de.tum.cit.aet.hephaestus.mentor.practices.feedback.command.CardCommandKind;
+import de.tum.cit.aet.hephaestus.reviews.practices.feedback.dto.OwnFeedbackCopyRefDTO;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.work.integration.core.api.ItemRefDTO;
 import io.swagger.v3.oas.annotations.media.DiscriminatorMapping;

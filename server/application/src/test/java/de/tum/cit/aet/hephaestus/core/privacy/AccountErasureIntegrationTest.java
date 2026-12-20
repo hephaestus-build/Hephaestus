@@ -16,13 +16,13 @@ import de.tum.cit.aet.hephaestus.accounts.core.auth.export.ExportGenerationWorke
 import de.tum.cit.aet.hephaestus.accounts.core.auth.jwt.IssuedJwt;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.jwt.IssuedJwtRepository;
 import de.tum.cit.aet.hephaestus.agentruns.catalog.LlmApiProtocol;
-import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxGatewaySessions;
 import de.tum.cit.aet.hephaestus.agentruns.integration.core.spi.UsagePricingState;
 import de.tum.cit.aet.hephaestus.agentruns.practices.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxes;
 import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.aimodels.agent.config.ConfigSnapshot;
 import de.tum.cit.aet.hephaestus.aimodels.agent.config.FrozenModel;
+import de.tum.cit.aet.hephaestus.aimodels.agent.usage.LlmPriceJson;
 import de.tum.cit.aet.hephaestus.aimodels.agent.usage.LlmPriceSnapshot;
 import de.tum.cit.aet.hephaestus.aimodels.agent.usage.LlmUsageRecorder;
 import de.tum.cit.aet.hephaestus.aimodels.agent.usage.UsageSourceType;
@@ -75,7 +75,6 @@ import de.tum.cit.aet.hephaestus.mentor.practices.feedback.FeedbackCopy;
 import de.tum.cit.aet.hephaestus.mentor.practices.feedback.FeedbackCopyRepository;
 import de.tum.cit.aet.hephaestus.mentor.practices.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackIds;
-import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.practices.ReviewOn;
@@ -88,9 +87,11 @@ import de.tum.cit.aet.hephaestus.reviews.agent.context.ReviewAttemptCustody;
 import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobLifecycleService;
 import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.reviews.agent.job.RuntimeJobTestData;
+import de.tum.cit.aet.hephaestus.reviews.agent.job.SandboxGatewaySessions;
 import de.tum.cit.aet.hephaestus.reviews.practices.model.ResultMark;
 import de.tum.cit.aet.hephaestus.reviews.practices.result.ResultMarkRepository;
 import de.tum.cit.aet.hephaestus.reviews.practices.result.ResultRepository;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
@@ -2123,8 +2124,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 ownedTurn.getId(),
                 ownedTurn.getAttempt(),
                 Objects.requireNonNull(ownedTurn.getRunId()),
-                ConversationTurnStarter.admission(model, Objects.requireNonNull(model.priceSnapshot()))
-                        .toJson()));
+                ConversationTurnStarter.admission(model).toJson()));
 
         // A pending email to each person: the outbox holds it until it is sent or erased.
         for (Account addressed : List.of(targetAccount, otherAccount)) {
@@ -2938,8 +2938,8 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                         null));
         ConversationTurn turn = claims.claimNext().orElseThrow();
         var llm = LlmCatalogTestFixtures.admittedConversationConfig();
-        var price = Objects.requireNonNull(llm.priceSnapshot());
-        var admitted = ConversationTurnStarter.admission(llm, price);
+        var price = LlmPriceJson.read(llm.price()).orElseThrow();
+        var admitted = ConversationTurnStarter.admission(llm);
 
         // The preview freezes the claimed turn before any call of it has a row.
         long providerId = Objects.requireNonNull(provider.getId());
@@ -3146,7 +3146,6 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 .kind(FeedbackCopyKind.CHAT_TURN)
                 .position(1)
                 .state(FeedbackCopyState.POSTED)
-                .body("Target guidance copied into another conversation")
                 .writeStartedAt(Instant.now())
                 .conversationEntryId(copied.getId())
                 .postedAt(Instant.now())
@@ -3340,7 +3339,6 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 .feedbackId(delivered.getId())
                 .kind(FeedbackCopyKind.CHAT_TURN)
                 .state(FeedbackCopyState.POSTED)
-                .body("Delivered guidance")
                 .writeStartedAt(Instant.now())
                 .conversationEntryId(message.getId())
                 .postedAt(Instant.now())

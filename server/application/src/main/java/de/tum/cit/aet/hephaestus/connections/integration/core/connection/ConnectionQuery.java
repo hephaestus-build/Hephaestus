@@ -18,8 +18,10 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
-public class ConnectionQuery implements ConnectionQueries, IdentityProviderLookup.WorkspaceSources {
+public class ConnectionQuery
+        implements ConnectionQueries, ConnectionQueries.SourceRemoval, IdentityProviderLookup.WorkspaceSources {
     private final ConnectionRepository connections;
+    private final ConnectionAuditRepository audit;
 
     @Override
     @WorkspaceAgnostic("Heals Outline webhook routes across workspaces; each registration binds its workspace")
@@ -42,6 +44,16 @@ public class ConnectionQuery implements ConnectionQueries, IdentityProviderLooku
     @Override
     public List<ConnectionView> findByWorkspaceId(long workspaceId) {
         return connections.findViewsByWorkspaceId(workspaceId);
+    }
+
+    @Override
+    public List<ConnectionSetup> findSetups(long workspaceId) {
+        return connections.findByWorkspaceId(workspaceId).stream()
+                .map(connection -> {
+                    boolean app = connection.getConfig() instanceof ConnectionConfig.GitHubAppConfig;
+                    return new ConnectionSetup(connection.getId(), app, !app && connection.hasCredentials());
+                })
+                .toList();
     }
 
     @Override
@@ -75,7 +87,26 @@ public class ConnectionQuery implements ConnectionQueries, IdentityProviderLooku
     }
 
     @Override
+    public boolean endsWorkspaceSource(IntegrationRef ref, String eventType, String correlationId) {
+        var connection = referenced(ref).orElse(null);
+        if (connection == null || connection.state() == IntegrationState.PENDING) return false;
+        boolean readsThroughAnother = connections
+                .findByWorkspaceIdAndStateAndKindIn(
+                        ref.workspaceId(), IntegrationState.ACTIVE, ActiveScmConnections.SCM_KINDS)
+                .stream()
+                .anyMatch(active -> active.getId() != connection.id());
+        if (readsThroughAnother) return false;
+        return connection.state() != IntegrationState.UNINSTALLED
+                || audit.canResumeSourceRemoval(
+                        connection.id(), ref.workspaceId(), eventType, correlationId, ActiveScmConnections.SCM_KINDS);
+    }
+
+    @Override
     public Optional<ConnectionView> findReferenced(IntegrationRef ref) {
+        return referenced(ref);
+    }
+
+    private Optional<ConnectionView> referenced(IntegrationRef ref) {
         return connections
                 .findReferencedViews(ref.workspaceId(), ref.kind(), ref.connectionId(), ref.instanceKey(), Limit.of(1))
                 .stream()

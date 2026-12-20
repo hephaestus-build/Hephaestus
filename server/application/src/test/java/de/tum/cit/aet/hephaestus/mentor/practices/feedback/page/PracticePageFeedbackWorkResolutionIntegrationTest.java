@@ -3,8 +3,8 @@ package de.tum.cit.aet.hephaestus.mentor.practices.feedback.page;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.mentor.practices.feedback.AbstractFeedbackIntegrationTest;
-import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.practices.model.Result;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.workspaces.practices.spi.FeedbackDestination;
 import java.sql.Timestamp;
 import java.time.Instant;

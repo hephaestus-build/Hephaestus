@@ -2,8 +2,10 @@ package de.tum.cit.aet.hephaestus.reviews.agent.job;
 
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewAssignmentId;
 import java.util.List;
+import org.springframework.modulith.NamedInterface;
 
 /** Retained job scope. Historical jobs can have no recorded assignments. */
+@NamedInterface(name = "jobs", propagate = false)
 public record ReviewJobInput(long itemId, List<ReviewAssignmentId> assignments) {
     public ReviewJobInput {
         if (itemId <= 0) throw new IllegalArgumentException("Item id must be positive");

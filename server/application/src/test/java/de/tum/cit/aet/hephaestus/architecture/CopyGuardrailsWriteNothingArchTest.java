@@ -16,7 +16,7 @@ class CopyGuardrailsWriteNothingArchTest extends HephaestusArchitectureTest {
     void shouldKeepTheCopyGuardrailsAwayFromEveryWritePath() {
         noClasses()
                 .that()
-                .resideInAPackage(BASE_PACKAGE + ".reviews.practices.guardrail..")
+                .resideInAPackage(BASE_PACKAGE + ".mentor.guardrail..")
                 .should()
                 .transitivelyDependOnClassesThat(
                         resideInAnyPackage(

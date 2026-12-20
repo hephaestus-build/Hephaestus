@@ -16,7 +16,6 @@ import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderTyp
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.CurrentAccountUsers;
-import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceQueryService;
 import de.tum.cit.aet.hephaestus.workspaces.dto.CreateWorkspaceRequestDTO;
@@ -32,7 +31,6 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
-import java.util.function.LongSupplier;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -58,7 +56,6 @@ public class PatWorkspaceService {
 
     private final WorkspaceCreation workspaceCreation;
     private final WorkspaceQueryService workspaceQueries;
-    private final MembershipService membershipService;
     private final CurrentAccountUsers currentAccountUsers;
     private final GitLabWorkspaceInstance gitLabWorkspaceInstance;
     private final List<SelectedRepositoryVerifier> repositoryVerifiers;
@@ -71,7 +68,6 @@ public class PatWorkspaceService {
     public PatWorkspaceService(
             WorkspaceCreation workspaceCreation,
             WorkspaceQueryService workspaceQueries,
-            MembershipService membershipService,
             CurrentAccountUsers currentAccountUsers,
             GitLabWorkspaceInstance gitLabWorkspaceInstance,
             List<SelectedRepositoryVerifier> repositoryVerifiers,
@@ -82,7 +78,6 @@ public class PatWorkspaceService {
             PlatformTransactionManager transactionManager) {
         this.workspaceCreation = workspaceCreation;
         this.workspaceQueries = workspaceQueries;
-        this.membershipService = membershipService;
         this.currentAccountUsers = currentAccountUsers;
         this.gitLabWorkspaceInstance = gitLabWorkspaceInstance;
         this.repositoryVerifiers = repositoryVerifiers;
@@ -102,23 +97,11 @@ public class PatWorkspaceService {
         Long groupId = verifiedGroupId(request);
         Created created = Objects.requireNonNull(transactionTemplate.execute(status -> {
             long owner = authenticatedOwner(request);
-            return createInTransaction(request, selected, groupId, () -> owner);
+            return createInTransaction(request, selected, groupId, owner);
         }));
         eventPublisher.publishEvent(
                 new WorkspaceCreatedEvent(created.id(), Objects.requireNonNull(request.kind(), "kind is required")));
         return created;
-    }
-
-    /**
-     * Creates a workspace with its PAT connection for a given owner, without the linked-owner check, and announces
-     * nothing. No production code calls it: integration tests use it to create a PAT workspace. The HTTP path uses
-     * {@link #createWorkspace(CreateWorkspaceRequestDTO)}, which takes the owner from the authenticated account.
-     */
-    public Created createWorkspace(CreateWorkspaceRequestDTO request, long ownerUserId) {
-        @Nullable List<RepositoryIdentity> selected = verifiedSelection(request);
-        Long groupId = verifiedGroupId(request);
-        return Objects.requireNonNull(transactionTemplate.execute(status -> createInTransaction(
-                request, selected, groupId, () -> membershipService.accountIdForUser(ownerUserId))));
     }
 
     /**
@@ -227,7 +210,7 @@ public class PatWorkspaceService {
             CreateWorkspaceRequestDTO request,
             @Nullable List<RepositoryIdentity> selected,
             @Nullable Long groupId,
-            LongSupplier ownerAccount) {
+            long ownerAccount) {
         String workspaceSlug = Objects.requireNonNull(request.workspaceSlug(), "workspaceSlug is required");
         String displayName = Objects.requireNonNull(request.displayName(), "displayName is required");
         String accountLogin = Objects.requireNonNull(request.accountLogin(), "accountLogin is required");

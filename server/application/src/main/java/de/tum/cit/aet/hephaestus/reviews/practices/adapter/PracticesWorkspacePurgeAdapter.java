@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.reviews.practices.adapter;
 
 import de.tum.cit.aet.hephaestus.core.redaction.TeamRedactionLock;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.mentor.practices.feedback.FeedbackCopyCleanupCustody;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.FeedbackErasure;
 import de.tum.cit.aet.hephaestus.work.integration.core.spi.SubmittedVersions;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspacePurgeContributor;
 import lombok.RequiredArgsConstructor;
@@ -13,7 +13,7 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class PracticesWorkspacePurgeAdapter implements WorkspacePurgeContributor {
     private final PracticesPrivacyRepository rows;
-    private final FeedbackCopyCleanupCustody custody;
+    private final FeedbackErasure erasure;
     private final SubmittedVersions submitted;
     private final TeamRedactionLock redaction;
 
@@ -34,7 +34,7 @@ public class PracticesWorkspacePurgeAdapter implements WorkspacePurgeContributor
         submitted.lockWorkspace(ws);
         rows.lockWorkspaceReviews(ws);
         rows.lockWorkspaceResults(ws);
-        custody.requireAcknowledged(ws, rows.workspaceFeedbackIds(ws));
+        erasure.requireAcknowledged(ws, rows.workspaceFeedbackIds(ws));
         rows.deleteWorkspaceAdvice(ws);
         if (rows.hasTeamGuidanceText(ws) || rows.hasTeamReview(ws)) {
             redaction.take(TeamRedactionLock.Taker.WORKSPACE_PURGE);

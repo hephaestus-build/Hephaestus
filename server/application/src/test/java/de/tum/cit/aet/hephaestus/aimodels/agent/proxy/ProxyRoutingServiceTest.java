@@ -17,13 +17,19 @@ import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptJwt;
 import de.tum.cit.aet.hephaestus.agentruns.catalog.LlmApiProtocol;
 import de.tum.cit.aet.hephaestus.agentruns.conversation.turn.ConversationTurnAdmission;
 import de.tum.cit.aet.hephaestus.agentruns.integration.core.spi.UsagePricingState;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRun;
+import de.tum.cit.aet.hephaestus.agentruns.proxy.ProxyAttempt;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunAuthority;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunBand;
+import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFacts;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
+import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunRef;
+import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunState;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.run.StaleRunException;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelAdmission;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelRoutes;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUsage;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.ConversationSandboxRevocations;
 import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.LlmModelResolver;
@@ -36,18 +42,22 @@ import de.tum.cit.aet.hephaestus.aimodels.agent.usage.UsageSourceType;
 import de.tum.cit.aet.hephaestus.core.authority.AuthorityBoundary;
 import de.tum.cit.aet.hephaestus.core.authority.AuthorityRefusal;
 import de.tum.cit.aet.hephaestus.core.authority.AuthorityRefusedException;
+import de.tum.cit.aet.hephaestus.mentor.agent.adapter.MentorCallFixtures;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationScopeFence;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurn;
+import de.tum.cit.aet.hephaestus.mentor.conversation.adapter.TurnCallFixtures;
 import de.tum.cit.aet.hephaestus.mentor.conversation.spi.ConversationTurnAccess;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorCallSources;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorDispatchFence;
 import de.tum.cit.aet.hephaestus.mentor.spi.ModelCatalog;
+import de.tum.cit.aet.hephaestus.reviews.agent.call.ReviewCallFixtures;
 import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewRunKind;
 import de.tum.cit.aet.hephaestus.reviews.agent.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewSnapshotQuery;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.TeamAiReviewCheck;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.ReviewJobFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
@@ -59,7 +69,6 @@ import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.mockito.Mockito;
 import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
@@ -78,22 +87,40 @@ class ProxyRoutingServiceTest extends BaseUnitTest {
     private final AgentRunAuthority authority = mock(AgentRunAuthority.class);
     private final MentorCallSources mentorCalls = mock(MentorCallSources.class);
     private final MentorDispatchFence mentorFence = mock(MentorDispatchFence.class);
-    private final ProxyRoutingService routing = new ProxyRoutingService(
-            jobs,
-            turns,
-            mock(ConversationScopeFence.class),
-            mapper,
-            reviews,
-            runs,
-            Mockito.mock(ProductFeedbackDraftCalls.class),
-            Mockito.mock(LlmModelResolver.class),
-            authority,
-            mock(ConversationSandboxRevocations.class),
-            mentorCalls,
-            mentorFence);
+    private final ProxyRoutingService routing = service(mock(ConversationScopeFence.class));
     private final ReviewJob job = new ReviewJob();
     private final Instant workDeadline = Instant.now().plusSeconds(30);
     private ProxyIdentity identity;
+
+    /** The routing over the real owners, which read this test's mocks. */
+    private ProxyRoutingService service(ConversationScopeFence scopes) {
+        return new ProxyRoutingService(
+                CallOwnerFixtures.owners(
+                        ReviewCallFixtures.calls(jobs, runs, reviews),
+                        TurnCallFixtures.calls(
+                                turns,
+                                scopes,
+                                mock(ConversationSandboxRevocations.class),
+                                runs,
+                                mock(RunModelRoutes.class)),
+                        MentorCallFixtures.calls(
+                                mentorCalls,
+                                mentorFence,
+                                mock(RunModelRoutes.class),
+                                mock(RunModelAdmission.class),
+                                mock(TeamAiReviewCheck.class),
+                                reviews,
+                                mock(RunModelUsage.class))),
+                mapper,
+                runs,
+                mock(ProductFeedbackDraftCalls.class),
+                mock(LlmModelResolver.class),
+                authority);
+    }
+
+    private static void send(ProxyRoutingService service, ProxyRouting call, Runnable handoff) {
+        Objects.requireNonNull(service.sendFence(call)).accept(handoff);
+    }
 
     @BeforeEach
     void setup() {
@@ -136,7 +163,7 @@ class ProxyRoutingServiceTest extends BaseUnitTest {
         assertThatThrownBy(() -> routing.resolve(identity))
                 .isInstanceOfSatisfying(ResponseStatusException.class, failure -> {
                     assertThat(failure.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
-                    assertThat(failure.getReason()).isEqualTo(JobTokenAuthenticationFilter.ATTEMPT_ENDED);
+                    assertThat(failure.getReason()).isEqualTo(ProxyAttempt.ATTEMPT_ENDED);
                 });
     }
 
@@ -182,9 +209,16 @@ class ProxyRoutingServiceTest extends BaseUnitTest {
     void shouldKeepAProactiveTurnInItsRunBandInsteadOfTheInteractiveReserve() {
         var jwt = turnJwt(3);
         leasedTurn(jwt, true);
-        var run = mock(AgentRun.class);
-        when(run.getBand()).thenReturn(AgentRunBand.BACKGROUND);
-        when(runs.find(new AgentRunRef(jwt.runId(), jwt.workspaceId()))).thenReturn(Optional.of(run));
+        var run = new AgentRunFacts(
+                AgentRunKind.TURN,
+                AgentRunBand.BACKGROUND,
+                "conversation:1",
+                AgentRunState.LEASED,
+                jwt.epoch(),
+                null,
+                Instant.EPOCH,
+                Instant.EPOCH);
+        when(runs.facts(new AgentRunRef(jwt.runId(), jwt.workspaceId()))).thenReturn(Optional.of(run));
         var route = routing.resolve(ProxyIdentity.of(jwt));
 
         assertThat(routing.band(route)).isEqualTo(AgentRunBand.BACKGROUND);
@@ -337,19 +371,7 @@ class ProxyRoutingServiceTest extends BaseUnitTest {
     @Test
     void shouldRefuseAsBusyWhenTheHistoryScopeWaitPassesTheLockBound() {
         var fence = mock(ConversationScopeFence.class);
-        var service = new ProxyRoutingService(
-                jobs,
-                turns,
-                fence,
-                mapper,
-                reviews,
-                runs,
-                Mockito.mock(ProductFeedbackDraftCalls.class),
-                Mockito.mock(LlmModelResolver.class),
-                authority,
-                mock(ConversationSandboxRevocations.class),
-                mentorCalls,
-                mentorFence);
+        var service = service(fence);
         when(turns.runningScope(anyLong(), any(), anyInt(), any()))
                 .thenReturn(Optional.of(new ConversationScopeFence.Scope(7L, 8L, 0L)));
         when(fence.admit(any(), any(), any())).thenThrow(new CannotAcquireLockException("lock timeout"));
@@ -365,7 +387,7 @@ class ProxyRoutingServiceTest extends BaseUnitTest {
                 null,
                 null);
 
-        assertThatThrownBy(() -> service.sendConversationRequest(turn, () -> {}))
+        assertThatThrownBy(() -> send(service, turn, () -> {}))
                 .isInstanceOfSatisfying(
                         ProxyRoutingService.ModelRequestRefused.class,
                         refused -> assertThat(refused.busy()).isTrue());
@@ -403,12 +425,12 @@ class ProxyRoutingServiceTest extends BaseUnitTest {
                 .thenReturn(MentorDispatchFence.Admission.ENDED)
                 .thenReturn(MentorDispatchFence.Admission.BUSY);
 
-        routing.sendMentorRequest(call, handoff);
-        assertThatThrownBy(() -> routing.sendMentorRequest(call, handoff))
+        send(routing, call, handoff);
+        assertThatThrownBy(() -> send(routing, call, handoff))
                 .isInstanceOfSatisfying(
                         ProxyRoutingService.ModelRequestRefused.class,
                         refused -> assertThat(refused.busy()).isFalse());
-        assertThatThrownBy(() -> routing.sendMentorRequest(call, handoff))
+        assertThatThrownBy(() -> send(routing, call, handoff))
                 .isInstanceOfSatisfying(
                         ProxyRoutingService.ModelRequestRefused.class,
                         refused -> assertThat(refused.busy()).isTrue());

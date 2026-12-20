@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.agent.job;
 
 import de.tum.cit.aet.hephaestus.agentruns.BoundedBatchPass;
-import de.tum.cit.aet.hephaestus.agentruns.job.AgentProperties;
 import de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
@@ -22,7 +21,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
 
-/** Retention removes bulky terminal payloads before unreferenced rows; {@link AgentProperties#payloadRetention} bounds payload lifetime. */
+/** Retention removes bulky terminal payloads before unreferenced rows; {@link ReviewRetentionProperties#payloadRetention} bounds payload lifetime. */
 @ConditionalOnServerRole
 @Component
 @ConditionalOnBooleanProperty(RuntimeRole.AGENT_ENABLED_PROPERTY)
@@ -37,7 +36,7 @@ public class ReviewJobRetentionService {
     private final HandoffExpiry handoffs;
     private final PracticeStagingStore staging;
     private final EvidenceFolderPersonDataCatalog evidenceCopies;
-    private final AgentProperties agentProperties;
+    private final ReviewRetentionProperties retention;
     private final Clock clock;
     private final BoundedBatchPass pass;
     private final TransactionTemplate transactionTemplate;
@@ -50,7 +49,7 @@ public class ReviewJobRetentionService {
             HandoffExpiry handoffs,
             PracticeStagingStore staging,
             EvidenceFolderPersonDataCatalog evidenceCopies,
-            AgentProperties agentProperties,
+            ReviewRetentionProperties retention,
             Clock clock,
             TransactionTemplate transactionTemplate,
             MeterRegistry meterRegistry,
@@ -61,7 +60,7 @@ public class ReviewJobRetentionService {
         this.handoffs = handoffs;
         this.staging = staging;
         this.evidenceCopies = evidenceCopies;
-        this.agentProperties = agentProperties;
+        this.retention = retention;
         this.clock = clock;
         this.pass = new BoundedBatchPass(clock);
         this.transactionTemplate = transactionTemplate;
@@ -111,7 +110,7 @@ public class ReviewJobRetentionService {
     }
 
     private void stripPayloads() {
-        Instant cutoff = clock.instant().minus(agentProperties.payloadRetention());
+        Instant cutoff = clock.instant().minus(retention.payloadRetention());
         BoundedBatchPass.Result result = pass.run(log, "strip", () -> {
             Integer updated = transactionTemplate.execute(
                     status -> jobRepository.stripTerminalPayloads(cutoff, pass.batchSize()));
@@ -141,7 +140,7 @@ public class ReviewJobRetentionService {
     }
 
     private void deleteOldRows() {
-        Instant cutoff = clock.instant().minus(agentProperties.rowRetention());
+        Instant cutoff = clock.instant().minus(retention.rowRetention());
         BoundedBatchPass.Result result = pass.run(log, "delete", () -> {
             // A job's runs end with it, so its deleted rows take their ended runs, including a handed-off one, along.
             Integer removed = transactionTemplate.execute(status -> {

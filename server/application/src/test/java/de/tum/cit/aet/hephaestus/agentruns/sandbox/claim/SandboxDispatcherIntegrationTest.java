@@ -100,7 +100,7 @@ class SandboxDispatcherIntegrationTest extends BaseIntegrationTest {
                 runs,
                 List.of(new Driven(AgentRunKind.REVIEW, AgentSandboxKind.REVIEW)),
                 Map.of(AgentSandboxKind.REVIEW, reviewSandboxes),
-                new ReviewAttemptCustody(runs),
+                new ReviewAttemptCustody(runs)::releaseEnded,
                 admission,
                 meters);
     }
@@ -316,7 +316,7 @@ class SandboxDispatcherIntegrationTest extends BaseIntegrationTest {
                 runs,
                 List.of(new Driven(AgentRunKind.TURN, AgentSandboxKind.CONVERSATION)),
                 Map.of(AgentSandboxKind.CONVERSATION, limit),
-                new ReviewAttemptCustody(runs),
+                new ReviewAttemptCustody(runs)::releaseEnded,
                 RunAdmission.ALL,
                 meters);
     }

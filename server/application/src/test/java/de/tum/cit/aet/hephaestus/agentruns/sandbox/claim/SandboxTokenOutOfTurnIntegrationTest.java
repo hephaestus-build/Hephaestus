@@ -10,9 +10,8 @@ import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptSigningKey;
 import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptTokenIssuer;
 import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptTokenVerifier;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.AgentRunController;
-import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxGatewayConfiguration;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxGatewayConnector;
-import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxGatewaySessions;
+import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxGatewayTestConfiguration;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRun;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRunArgumentResolver;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRunKind;
@@ -26,8 +25,9 @@ import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunRef;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunState;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunStopReason;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUsage;
 import de.tum.cit.aet.hephaestus.aimodels.agent.proxy.ProxyAccounting;
-import de.tum.cit.aet.hephaestus.aimodels.agent.usage.LlmUsageRecorder;
+import de.tum.cit.aet.hephaestus.aimodels.agent.proxy.SandboxModelProxy;
 import de.tum.cit.aet.hephaestus.core.exception.GlobalControllerAdvice;
 import de.tum.cit.aet.hephaestus.core.runtime.RuntimeRole;
 import de.tum.cit.aet.hephaestus.mentor.agent.composer.ComposerTranscript;
@@ -42,9 +42,9 @@ import de.tum.cit.aet.hephaestus.mentor.agent.conversation.sandbox.TurnContextLo
 import de.tum.cit.aet.hephaestus.mentor.agent.conversation.turn.ConversationTurnCompletion;
 import de.tum.cit.aet.hephaestus.mentor.agent.gateway.CompositionController;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnRepository;
-import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewSandboxController;
 import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewSandboxRuns;
+import de.tum.cit.aet.hephaestus.reviews.agent.job.SandboxGatewaySessions;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -121,9 +121,6 @@ class SandboxTokenOutOfTurnIntegrationTest extends BaseIntegrationTest {
     private TransactionTemplate transactions;
 
     @Autowired
-    private ReviewJobRepository jobs;
-
-    @Autowired
     private BucketResolver buckets;
 
     private final FakeSandboxClaims claims = new FakeSandboxClaims();
@@ -148,7 +145,7 @@ class SandboxTokenOutOfTurnIntegrationTest extends BaseIntegrationTest {
     private final ConversationTurnContexts turnContexts = mock(ConversationTurnContexts.class);
     private final ConversationTurnCompletion turnCompletion = mock(ConversationTurnCompletion.class);
     private final ConversationTurns turns = mock(ConversationTurns.class);
-    private final LlmUsageRecorder usage = mock(LlmUsageRecorder.class);
+    private final RunModelUsage usage = mock(RunModelUsage.class);
     private final TurnContextLoads contextLoads = mock(TurnContextLoads.class);
 
     @BeforeEach
@@ -199,7 +196,7 @@ class SandboxTokenOutOfTurnIntegrationTest extends BaseIntegrationTest {
                 }
             });
             factory.registerSingleton("agentSandboxes", sandboxes);
-            factory.registerSingleton("reviewJobRepository", jobs);
+            factory.registerSingleton("attemptCallOwners", SandboxModelProxy.owners(beans));
             factory.registerSingleton("agentRuns", runs);
             factory.registerSingleton("conversationTurnRepository", mock(ConversationTurnRepository.class));
             factory.registerSingleton(
@@ -539,6 +536,6 @@ class SandboxTokenOutOfTurnIntegrationTest extends BaseIntegrationTest {
         ServletWebSecurityAutoConfiguration.class,
         SecurityFilterAutoConfiguration.class
     })
-    @Import(SandboxGatewayConfiguration.class)
+    @Import(SandboxGatewayTestConfiguration.class)
     static class GatewayApplication {}
 }

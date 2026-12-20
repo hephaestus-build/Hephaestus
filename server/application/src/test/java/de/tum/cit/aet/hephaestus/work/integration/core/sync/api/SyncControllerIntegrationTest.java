@@ -419,6 +419,8 @@ class SyncControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(github.connected()).isTrue();
         assertThat(github.connectionId()).isEqualTo(connection.getId());
         assertThat(github.connectable()).isTrue();
+        assertThat(github.appInstallation()).isTrue();
+        assertThat(github.credentialsStored()).isFalse();
         // Outline is off unless the operator enables it, so this deployment cannot connect it.
         IntegrationCatalogEntryDTO outline = catalog.stream()
                 .filter(e -> e.kind() == IntegrationKind.OUTLINE)

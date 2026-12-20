@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.github.repository.GitHubReposit
 import de.tum.cit.aet.hephaestus.work.integration.core.spi.SyncResult;
 import java.time.Instant;
 import java.util.List;
+import java.util.Objects;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
@@ -117,7 +118,7 @@ class GitHubLiveIssueSyncIntegrationTest extends AbstractGitHubLiveSyncIntegrati
 
         assertThat(comments)
                 .anyMatch(c -> c.getNativeId().equals(createdIssue.commentId())
-                        || c.getBody()
+                        || Objects.requireNonNull(c.getBody())
                                 .contains(createdIssue
                                         .commentBody()
                                         .substring(

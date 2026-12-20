@@ -17,6 +17,8 @@ import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.core.io.ClassPathResource;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -79,6 +81,14 @@ class GitHubDeletionSweepDocumentDecodingTest extends BaseUnitTest {
 
         assertThat(connection.getTotalCount()).isEqualTo(connection.getNodes().size());
         assertThat(connection.getPageInfo().getHasNextPage()).isFalse();
+    }
+
+    /** Without the id, the sweep confirms no repository and never deletes anything. */
+    @ParameterizedTest
+    @ValueSource(strings = {"GetRepositoryIssueNumbers", "GetRepositoryPullRequestNumbers"})
+    void shouldAskWhichRepositoryAnswers(String documentName) {
+        assertThat(stripComments(readDocument(documentName)))
+                .containsPattern("repository\\(owner: \\$owner, name: \\$name\\) \\{\\s+databaseId\\s");
     }
 
     /**

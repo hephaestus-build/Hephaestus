@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.reviews.agent.job;
 
 import de.tum.cit.aet.hephaestus.agentruns.AgentCapacityProperties;
 import de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics;
+import de.tum.cit.aet.hephaestus.agentruns.practices.spi.ReviewAttemptNumber;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunBand;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunHandler;
@@ -34,6 +35,7 @@ import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -46,6 +48,7 @@ import tools.jackson.databind.ObjectMapper;
  */
 @Component
 @ConditionalOnServerRole
+@NamedInterface(name = "jobs", propagate = false)
 public class ReviewRunKind implements AgentRunHandler {
 
     /** How many attempts past the retry limit may withhold what an admitted review still has open. */
@@ -113,17 +116,14 @@ public class ReviewRunKind implements AgentRunHandler {
         };
     }
 
-    /**
-     * The claim epoch of a review attempt. A review numbers its attempts from 0, as its stored results and evidence
-     * do; its run numbers its claims from 1. This and {@link #attempt} are the one conversion between the two.
-     */
+    /** The claim epoch of a review attempt ({@link ReviewAttemptNumber}). */
     public static int epoch(int attempt) {
-        return attempt + 1;
+        return ReviewAttemptNumber.toEpoch(attempt);
     }
 
-    /** The review attempt that the claim numbered {@code epoch} runs. */
+    /** The review attempt that the claim numbered {@code epoch} runs ({@link ReviewAttemptNumber}). */
     public static int attempt(int epoch) {
-        return epoch - 1;
+        return ReviewAttemptNumber.ofEpoch(epoch);
     }
 
     /**
@@ -414,15 +414,6 @@ public class ReviewRunKind implements AgentRunHandler {
                     .log("A review's composition passed its deadline before it closed; another attempt continues it");
         });
         return new Continued(next);
-    }
-
-    /**
-     * Offers the workspace's jobs that its budget held at once, so a raised cap takes effect on the next claim rather
-     * than up to an hour later. A job released under a lowered cap is held again at its next claim.
-     */
-    @Transactional(propagation = Propagation.MANDATORY)
-    public void releaseBudgetHolds(long workspaceId) {
-        runs.releaseHolds(workspaceId, AgentRunHold.BUDGET);
     }
 
     private Counter compositionUnconfirmed(AgentRunStopReason reason) {

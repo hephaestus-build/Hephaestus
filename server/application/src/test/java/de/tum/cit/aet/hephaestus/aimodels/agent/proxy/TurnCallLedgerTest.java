@@ -9,6 +9,8 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.agentruns.conversation.turn.ConversationTurnAdmission;
 import de.tum.cit.aet.hephaestus.agentruns.integration.core.spi.UsagePricingState;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelRoutes;
+import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.ConversationSandboxRevocations;
 import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.aimodels.agent.proxy.drafting.ProductFeedbackDraftCalls;
 import de.tum.cit.aet.hephaestus.aimodels.agent.usage.LlmAdmissionService;
@@ -16,11 +18,10 @@ import de.tum.cit.aet.hephaestus.aimodels.agent.usage.LlmPriceJson;
 import de.tum.cit.aet.hephaestus.aimodels.agent.usage.LlmPriceSnapshot;
 import de.tum.cit.aet.hephaestus.aimodels.agent.usage.LlmUsageRecorder;
 import de.tum.cit.aet.hephaestus.aimodels.agent.usage.UsageSourceType;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationScopeFence;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurn;
+import de.tum.cit.aet.hephaestus.mentor.conversation.adapter.TurnCallFixtures;
 import de.tum.cit.aet.hephaestus.mentor.conversation.spi.ConversationTurnAccess;
-import de.tum.cit.aet.hephaestus.mentor.spi.MentorCallSources;
-import de.tum.cit.aet.hephaestus.reviews.agent.job.FrozenCharge;
-import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.math.BigDecimal;
@@ -69,13 +70,16 @@ class TurnCallLedgerTest extends BaseUnitTest {
                 mock(ProductFeedbackDraftCalls.class),
                 recorder,
                 mock(AgentRuns.class),
-                mock(ReviewJobRepository.class),
-                turns,
+                CallOwnerFixtures.owners(TurnCallFixtures.calls(
+                        turns,
+                        mock(ConversationScopeFence.class),
+                        mock(ConversationSandboxRevocations.class),
+                        mock(AgentRuns.class),
+                        mock(RunModelRoutes.class))),
                 mock(ProxyBudgetGate.class),
                 new ObjectMapper(),
                 new SimpleMeterRegistry(),
-                transactions,
-                mock(MentorCallSources.class));
+                transactions);
         when(recorder.open(any())).thenReturn(UUID.randomUUID());
     }
 

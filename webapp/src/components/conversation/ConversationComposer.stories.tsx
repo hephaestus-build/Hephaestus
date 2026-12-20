@@ -7,8 +7,8 @@ import { RemovableToken } from "@/components/common/RemovableToken";
 import { Button } from "@/components/ui/button";
 import { writeDraft } from "@/lib/composer-drafts";
 import { pageBridge } from "@/lib/page-tools/bridge";
+import { toolsOnPage } from "@/lib/page-tools/tools-on-page";
 import { expectSettledVisible } from "@/stories/overlay";
-import { queryOnPage } from "@/stories/page-tools";
 
 import { ComposerDescription } from "./composer-description";
 import { ConversationComposer, type ConversationComposerProps } from "./ConversationComposer";
@@ -272,7 +272,7 @@ export const LongTeamName = meta.story({
 export const FoundByPageTools = meta.story({
 	play: async ({ args, canvas }) => {
 		const { agent } = await pageBridge();
-		await expect(await queryOnPage(agent, { kind: "textarea" })).toMatchObject([
+		await expect(await toolsOnPage(agent).query({ kind: "textarea" })).toMatchObject([
 			{ component: "textarea", label: "Message Hephaestus" },
 		]);
 		const written = await agent.act({

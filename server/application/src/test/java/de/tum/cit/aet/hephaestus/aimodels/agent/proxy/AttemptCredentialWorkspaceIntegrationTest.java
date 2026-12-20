@@ -20,9 +20,8 @@ import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptTokenVerifier;
 import de.tum.cit.aet.hephaestus.agentruns.catalog.LlmApiProtocol;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.AgentConcurrentWriteAdvice;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.AgentGatewayErrorFixtures;
-import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxGatewayConfiguration;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxGatewayConnector;
-import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxGatewaySessions;
+import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxGatewayTestConfiguration;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRun;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRunArgumentResolver;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRunKind;
@@ -33,6 +32,7 @@ import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunBand;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunLease;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
+import de.tum.cit.aet.hephaestus.agentruns.run.call.CallTranscript;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxKind;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxes;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.SandboxOwnerFixtures;
@@ -47,7 +47,7 @@ import de.tum.cit.aet.hephaestus.reviews.agent.adapter.ReviewControllerAdvice;
 import de.tum.cit.aet.hephaestus.reviews.agent.handler.ResultCorrections;
 import de.tum.cit.aet.hephaestus.reviews.agent.job.AttemptCaptureFailures;
 import de.tum.cit.aet.hephaestus.reviews.agent.job.AttemptServerErrors;
-import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobRepository;
+import de.tum.cit.aet.hephaestus.reviews.agent.job.SandboxGatewaySessions;
 import de.tum.cit.aet.hephaestus.reviews.practices.review.AbstractResultAdmissionIntegrationTest;
 import de.tum.cit.aet.hephaestus.reviews.practices.review.ProductItemQuery;
 import de.tum.cit.aet.hephaestus.reviews.practices.review.ReviewAdmissionData;
@@ -199,7 +199,7 @@ class AttemptCredentialWorkspaceIntegrationTest extends AbstractResultAdmissionI
             factory.registerSingleton("sandboxGatewaySessions", new SandboxGatewaySessions());
             factory.registerSingleton("agentSandboxes", sandboxes);
             factory.registerSingleton("agentRuns", runs);
-            factory.registerSingleton("reviewJobRepository", beans.getBean(ReviewJobRepository.class));
+            factory.registerSingleton("attemptCallOwners", CallOwnerFixtures.owners(beans));
             factory.registerSingleton("tracer", beans.getBean(Tracer.class));
             factory.registerSingleton(
                     "attemptTokenVerifier",
@@ -318,7 +318,7 @@ class AttemptCredentialWorkspaceIntegrationTest extends AbstractResultAdmissionI
             transcript.issued(own.fence(), session);
             transcript.issued(foreign.fence(), session);
         });
-        var forward = (ComposerTranscript.Forward)
+        var forward = (CallTranscript.Forward)
                 transcript.check(other, foreign.runId(), foreign.epoch(), COMPLETIONS, request);
         transactions.executeWithoutResult(status ->
                 transcript.served(other, foreign.runId(), foreign.epoch(), COMPLETIONS, forward, bytes(foreignAnswer)));
@@ -538,6 +538,6 @@ class AttemptCredentialWorkspaceIntegrationTest extends AbstractResultAdmissionI
         ServletWebSecurityAutoConfiguration.class,
         SecurityFilterAutoConfiguration.class
     })
-    @Import(SandboxGatewayConfiguration.class)
+    @Import(SandboxGatewayTestConfiguration.class)
     static class GatewayApplication {}
 }

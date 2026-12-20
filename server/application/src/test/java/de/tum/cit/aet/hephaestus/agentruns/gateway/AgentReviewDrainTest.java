@@ -23,8 +23,7 @@ class AgentReviewDrainTest extends BaseUnitTest {
 
     private AgentReviewDrain drain(Duration timeout) {
         when(availability.getReadinessState()).thenReturn(ReadinessState.ACCEPTING_TRAFFIC);
-        return new AgentReviewDrain(
-                runs, new AgentProperties(true, timeout, Duration.ofDays(14), Duration.ofDays(90)), availability);
+        return new AgentReviewDrain(runs, new AgentProperties(true, timeout), availability);
     }
 
     @Test

@@ -464,11 +464,12 @@ A staff read replaces it with a reason that also has other causes:
 
 | Stored | Staff read | Where |
 | --- | --- | --- |
-| The feedback reasons in `StaffStopReasons` | `NOT_SENT_AGAIN` | Feedback lists, filters, counts and detail |
+| The feedback reasons in `FeedbackStopReason.READ_AS_NOT_SENT_AGAIN` | `NOT_SENT_AGAIN` | Feedback lists, filters, counts and detail |
 | `CONSENT_WITHHELD` of a practice | `ROLE_UNAVAILABLE` | Reviews, coverage, item traces, trials and scan reports |
 | `MEMBER_AI_DECLINED` of an event | `NO_ACTIVE_PRACTICE` | Item traces and review events |
 | `MEMBER_AI_DECLINED` of a job | The message of a missing model | Review detail |
 
+A research dataset uses the first two rows too ([ADR 0141](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0141-research-datasets-build-on-the-research-module.md#amendment-of-2026-12-19-a-dataset-shows-no-disagreement)).
 Detail that occurs only with some of these reasons is left out: the checks, the send and the provider error.
 Add a new private reason to the mapping in the change that adds the reason.
 
@@ -1486,7 +1487,7 @@ When the output limit cut that answer, the runner can ask once more with a lean 
 The call goes through the model gateway inside the server. Its ledger row bills the attempt (`MENTOR_ATTEMPT`) and names the sealed review.
 The workspace's budget and the person's AI choice apply to it, as they apply to the review's own calls.
 
-The call guard (`ScanCallGuard`) checks that the attempt answers a person's review in the call's workspace.
+The Mentor's owner of these calls (`MentorAttemptCalls`) checks that the attempt answers a person's review in the call's workspace.
 It refuses a call when the ledger already has twice the runner's calls for the attempt's lease epoch.
 For a person's review and for a team's review, that is four calls.
 

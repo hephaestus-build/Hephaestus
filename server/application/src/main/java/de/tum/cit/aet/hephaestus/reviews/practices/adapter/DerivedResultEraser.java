@@ -3,11 +3,10 @@ package de.tum.cit.aet.hephaestus.reviews.practices.adapter;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonFeedbackAnswerRedaction;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.mentor.practices.advice.AdviceRedaction;
-import de.tum.cit.aet.hephaestus.mentor.practices.feedback.FeedbackCopyCleanupCustody;
 import de.tum.cit.aet.hephaestus.reviews.practices.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.practices.review.report.ScanReportService;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.AdviceStaleCause;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.FeedbackErasure;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -31,11 +30,10 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 class DerivedResultEraser {
     private final PracticesPrivacyRepository rows;
-    private final FeedbackCopyCleanupCustody custody;
+    private final FeedbackErasure erasure;
     private final ScanReportService reports;
     private final ResultRepository results;
     private final ConversationContextLocks context;
-    private final AdviceRedaction advice;
     private final PersonFeedbackAnswerRedaction answers;
 
     /**
@@ -49,8 +47,8 @@ class DerivedResultEraser {
         reports.eraseResultReferences(ws, ids);
         results.lockInIdOrder(ws, selected);
         var feedback = rows.feedbackForResults(ws, selected);
-        custody.requireAcknowledged(ws, feedback);
-        advice.beforeResultsDeleted(ws, ids, cause);
+        erasure.requireAcknowledged(ws, feedback);
+        erasure.beforeResultsDeleted(ws, ids, cause);
         if (cause != AdviceStaleCause.RETENTION && !feedback.isEmpty()) redactChatAnswers(ws, feedback);
         int erased = rows.deleteFeedbackForResults(ws, selected);
         return erased + rows.deleteResults(ws, selected);

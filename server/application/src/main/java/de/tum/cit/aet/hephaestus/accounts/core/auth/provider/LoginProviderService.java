@@ -210,23 +210,20 @@ public class LoginProviderService implements SystemSecretOwner {
                         || (Boolean.TRUE.equals(patch.enabled()) && !isApproved(provider))))
             throw new ResponseStatusException(
                     HttpStatus.UNPROCESSABLE_CONTENT, "This app has a fixed address and scopes.");
+        // A provider address identifies the accounts that signed in through it. Older forms echo the saved address.
+        if (patch.baseUrl() != null
+                && !patch.baseUrl().isBlank()
+                && (provider.getType() == LoginProvider.ProviderType.OIDC
+                        || !provider.getBaseUrl().equals(patch.baseUrl().trim()))) {
+            throw new ResponseStatusException(
+                    HttpStatus.UNPROCESSABLE_CONTENT,
+                    "You cannot change the address of a saved login provider. Add a provider for the new address.");
+        }
         // Field NAMES only — this list goes into the audit trail, so it must stay free of values.
         List<String> changed = new ArrayList<>();
         if (patch.displayName() != null && !patch.displayName().isBlank()) {
             provider.setDisplayName(patch.displayName().trim());
             changed.add("displayName");
-        }
-        if (patch.baseUrl() != null
-                && !patch.baseUrl().isBlank()
-                && provider.getType() == LoginProvider.ProviderType.OIDC) {
-            // The issuer is the namespace of every identity it signed in. Another issuer is another provider.
-            throw new ResponseStatusException(
-                    HttpStatus.UNPROCESSABLE_CONTENT,
-                    "The issuer of an OpenID Connect provider cannot change. Add a provider for the new issuer.");
-        }
-        if (patch.baseUrl() != null && !patch.baseUrl().isBlank()) {
-            provider.setBaseUrl(resolveBaseUrl(provider.getType(), patch.baseUrl()));
-            changed.add("baseUrl");
         }
         if (patch.clientId() != null && !patch.clientId().isBlank()) {
             provider.setClientId(patch.clientId().trim());

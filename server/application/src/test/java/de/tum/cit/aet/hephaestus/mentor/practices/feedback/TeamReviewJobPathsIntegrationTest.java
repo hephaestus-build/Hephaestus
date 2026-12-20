@@ -20,7 +20,6 @@ import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackBasisInput;
 import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackCompositionTrace;
 import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackDraft;
 import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackIds;
-import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobInput;
 import de.tum.cit.aet.hephaestus.reviews.practices.model.ResultFacts;
@@ -28,6 +27,7 @@ import de.tum.cit.aet.hephaestus.reviews.practices.result.ResultVisibilityPolicy
 import de.tum.cit.aet.hephaestus.reviews.practices.review.TeamReviewRows;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.AdmittedResultSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.CurrentDeveloperLookup;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ResultCandidate;
 import de.tum.cit.aet.hephaestus.workspaces.practices.spi.FeedbackDestination;
 import java.sql.Timestamp;

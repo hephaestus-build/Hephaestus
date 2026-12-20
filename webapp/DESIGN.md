@@ -115,8 +115,11 @@ Three rules keep the layers apart:
 
   Check: `hephaestus/owned-interaction` counts the keyboard handlers, focus moves, ARIA state, interactive roles and attributes on UI SDK parts in each file of `src/`.
   `tools/owned-interaction-baseline.json` records the count that each file can keep.
-  The baseline equals the code and only shrinks. When you remove interaction code, lower the entry of the file.
-  `node scripts/owned-interaction-ledger.ts` prints the baseline per directory.
+  The baseline equals the code. When you remove interaction code, lower the entry of the file.
+
+  `gate:components` runs `node scripts/owned-interaction-ledger.ts --check`.
+  It fails when a count grows or a file is added, compared with the baseline where your branch left `main`.
+  Without `--check`, the script prints the baseline per directory.
 
 - **A color role that a component restates for dark mode is a missing token or variant.**
   Use the theme's `highlight-wash` and `success-wash` roles for tinted surfaces.
@@ -359,7 +362,7 @@ Choose by **region**, not by feel.
 | The thing that is loading | Show |
 |---|---|
 | A region whose shape you know at author time — list, table, card grid, form, page body, drawer body | A skeleton mirroring that shape, inside the region's real container |
-| A control the reader just activated — button, switch, row action, select | `pending` on `Button`, `Switch` or `SelectTrigger`. The label changes at once ("Saving…"): it confirms the press. The control shows its spinner only after a second. `hephaestus/no-spinner-in-button` refuses a spinner placed by hand. |
+| A control the reader just activated — button, switch, row action, select | `pending` on `Button`, `Switch` or `SelectTrigger`. The label changes at once ("Saving…"): it confirms the press. The control shows its spinner only after a second. A toggle in a `ToggleGroup` takes `pending` too but keeps its label: its pressed state confirms the press. `hephaestus/no-spinner-in-button` refuses a spinner placed by hand. |
 | Anything else under ~1s | Nothing. Gate it with `usePendingSpinner` (`@/lib/use-pending-spinner`), which wraps the owned [spinner state machine](src/lib/use-spin-delay.ts). Do not hand-roll the timer. Its state machine must be discrete, or the effect re-arms. |
 | A whole route transition | The router's `pendingComponent`. It already delays 1000ms with a 500ms floor |
 

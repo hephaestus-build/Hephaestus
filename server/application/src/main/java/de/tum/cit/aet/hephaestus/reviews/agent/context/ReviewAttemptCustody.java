@@ -14,6 +14,7 @@ import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -27,6 +28,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
  * <p>Each replica holds its local inputs. A new replica restores the attempt's published snapshot from PostgreSQL.
  */
 @Component
+@NamedInterface(name = "evidence", propagate = false)
 public class ReviewAttemptCustody {
 
     private static final Logger log = LoggerFactory.getLogger(ReviewAttemptCustody.class);
@@ -39,6 +41,7 @@ public class ReviewAttemptCustody {
     }
 
     /** The verified inputs of a review, under the digest of the basis row that they were read from. */
+    @NamedInterface(name = "evidence", propagate = false)
     public record Retained(String digest, Map<String, byte[]> files) {}
 
     /**
@@ -95,9 +98,9 @@ public class ReviewAttemptCustody {
      */
     public void releaseEnded() {
         for (AdmissionIdentity attempt : held.keySet()) {
-            boolean live = runs.find(new AgentRunRef(attempt.runId(), attempt.workspaceId()))
-                    .filter(run -> run.getState() == AgentRunState.LEASED)
-                    .filter(run -> run.getLeaseEpoch() == ReviewRunKind.epoch(attempt.attempt()))
+            boolean live = runs.facts(new AgentRunRef(attempt.runId(), attempt.workspaceId()))
+                    .filter(run -> run.state() == AgentRunState.LEASED)
+                    .filter(run -> run.leaseEpoch() == ReviewRunKind.epoch(attempt.attempt()))
                     .isPresent();
             if (!live) close(attempt);
         }

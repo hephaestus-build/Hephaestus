@@ -7,11 +7,11 @@ import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptTokenVerifier;
 import de.tum.cit.aet.hephaestus.agentruns.attempt.SandboxJwt;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRunArgumentResolver;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRunKind;
+import de.tum.cit.aet.hephaestus.agentruns.proxy.ProxyAttempt;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunRef;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
+import de.tum.cit.aet.hephaestus.agentruns.run.call.GatewayAttempts;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxes;
-import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobRepository;
 import java.io.Serial;
 import java.util.Map;
 import java.util.Set;
@@ -24,20 +24,23 @@ import org.springframework.security.oauth2.server.resource.authentication.Bearer
 /** Authenticates the model gateway's attempt and sandbox credentials. */
 // Credential checks must not initialize model configuration.
 final class JobTokenAuthenticationProvider implements AuthenticationProvider {
-    private final ReviewJobRepository jobs;
+    private final GatewayAttempts reviews;
     private final AgentRuns runs;
     private final AttemptTokenVerifier verifier;
     private final @Nullable AgentSandboxes sandboxes;
     private final Map<AgentRunKind, SandboxRunKind> kinds;
 
-    /** @param sandboxes null where this process owns no sandboxes, which refuses every sandbox token */
+    /**
+     * @param reviews reads the review attempt that an attempt token names
+     * @param sandboxes null where this process owns no sandboxes, which refuses every sandbox token
+     */
     JobTokenAuthenticationProvider(
-            ReviewJobRepository jobs,
+            GatewayAttempts reviews,
             AgentRuns runs,
             AttemptTokenVerifier verifier,
             @Nullable AgentSandboxes sandboxes,
             Map<AgentRunKind, SandboxRunKind> kinds) {
-        this.jobs = jobs;
+        this.reviews = reviews;
         this.runs = runs;
         this.verifier = verifier;
         this.sandboxes = sandboxes;
@@ -61,12 +64,12 @@ final class JobTokenAuthenticationProvider implements AuthenticationProvider {
 
     private Authentication review(AttemptJwt jwt, JobTokenAuthenticationFilter.RequestIdentity request) {
         if (request.turnId() != null) throw invalid();
-        var job = jobs.findCall(jwt.id(), jwt.workspaceId()).orElseThrow(JobTokenAuthenticationProvider::invalid);
+        var claim = reviews.claim(ProxyAttempt.of(jwt));
+        if (claim instanceof GatewayAttempts.Missing) throw invalid();
         if (request.runtimeJobId() != null
                 && !request.runtimeJobId().equals(jwt.id().toString())) throw invalid();
         // A valid credential of an attempt that ended or was requeued, so that it lost its lease: its runner stops.
-        if (!job.runId().equals(jwt.runId())
-                || !runs.isCurrent(new AgentRunRef(jwt.runId(), jwt.workspaceId()), jwt.epoch()))
+        if (claim instanceof GatewayAttempts.Ended)
             throw new AttemptLeaseConflict("This review attempt no longer holds its lease");
         return new JobTokenAuthentication(ProxyIdentity.of(jwt), jwt.scopes());
     }
@@ -109,7 +112,7 @@ final class JobTokenAuthenticationProvider implements AuthenticationProvider {
     }
 
     /**
-     * Answered {@code 409} with {@link JobTokenAuthenticationFilter#ATTEMPT_ENDED}: the credential is valid, but the
+     * Answered {@code 409} with {@link ProxyAttempt#ATTEMPT_ENDED}: the credential is valid, but the
      * attempt ended, or another server or a later attempt now owns the work.
      */
     static final class AttemptLeaseConflict extends BadCredentialsException {

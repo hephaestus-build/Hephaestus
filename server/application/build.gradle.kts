@@ -513,6 +513,8 @@ for ((taskName, tag) in testTiers.filterKeys { it != "test" }) {
         group = "verification"
         selectTestTier(tag)
         shouldRunAfter(tasks.test)
+        // This tier runs whole in one JVM, so it outgrows the limit of one integration shard.
+        if (tag == "database") timeout.set(Duration.ofMinutes(30))
         if (tag == "live") {
             // Real provider records carry real names, which only the report may count.
             systemProperty("hephaestus.test.personal-data-scan", "report")
