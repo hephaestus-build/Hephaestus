@@ -150,7 +150,8 @@ class AuthRateLimitFilterTest extends BaseUnitTest {
                         Map.entry("previewHostSubmission", "host-submission"),
                         Map.entry("submitHostVersion", "host-submission"),
                         Map.entry("getHostTeam", "host-review-read"),
-                        Map.entry("getHostReview", "host-review-read")));
+                        Map.entry("getHostReview", "host-review-read"),
+                        Map.entry("getHostSourceReview", "host-review-read")));
     }
 
     // Spring Security and the MCP transport register these routes outside the generated API.
