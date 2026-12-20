@@ -80,7 +80,9 @@ export const Default = meta.story({
 		await expect(ended).not.toHaveTextContent("No review requested");
 		await expect(canvas.queryByRole("link", { name: /^Version 2/u })).toBeNull();
 		await expect(finished).toHaveTextContent("Open the review");
-		await expect(canvas.getAllByRole("button", { name: /^Withdraw Journey map/u })).toHaveLength(4);
+		await expect(
+			canvas.getAllByRole("button", { name: /^Withdraw \u2068Journey map/u }),
+		).toHaveLength(4);
 	},
 });
 
@@ -140,7 +142,9 @@ export const ReviewsLoading = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByText("No review requested")).toBeNull();
-		await expect(canvas.getAllByRole("button", { name: /^Withdraw Journey map/u })).toHaveLength(2);
+		await expect(
+			canvas.getAllByRole("button", { name: /^Withdraw \u2068Journey map/u }),
+		).toHaveLength(2);
 	},
 });
 
@@ -156,7 +160,9 @@ export const ReviewsFailed = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("The reviews of these versions could not load")).toBeVisible();
 		await expect(canvas.queryByText("No review requested")).toBeNull();
-		await expect(canvas.getAllByRole("button", { name: /^Withdraw Journey map/u })).toHaveLength(2);
+		await expect(
+			canvas.getAllByRole("button", { name: /^Withdraw \u2068Journey map/u }),
+		).toHaveLength(2);
 	},
 });
 
@@ -219,7 +225,9 @@ export const LongTitle = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("button", { name: /^Withdraw Journey map/u })).toBeVisible();
+		await expect(
+			canvas.getByRole("button", { name: /^Withdraw \u2068Journey map/u }),
+		).toBeVisible();
 		await expectNoPageOverflow();
 	},
 });
