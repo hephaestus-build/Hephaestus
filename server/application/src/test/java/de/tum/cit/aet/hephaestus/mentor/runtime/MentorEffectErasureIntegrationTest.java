@@ -178,8 +178,8 @@ class MentorEffectErasureIntegrationTest extends BaseIntegrationTest {
             owners.ofJob(member);
             effects.retractQuestion(member, request);
         });
-        UUID kept = Objects.requireNonNull(owner.queryForObject(
-                "SELECT id FROM mentor_effect WHERE retracts_effect_id = ?", UUID.class, answer));
+        UUID kept = Objects.requireNonNull(
+                owner.queryForObject("SELECT id FROM mentor_effect WHERE retracts_effect_id = ?", UUID.class, answer));
         settle(kept, "REFUSED", null, "TOO_OLD");
 
         UUID erasing = retractOf(erasure.retractForErasure(member), answer);
