@@ -2,10 +2,6 @@ import { render, screen } from "@testing-library/react";
 import { expect, it } from "vitest";
 
 import {
-	UNKNOWN_MODEL_PURPOSE_DEF,
-	MODEL_PURPOSE_DEFS,
-} from "@/areas/ai-models/vocabulary/model-purpose-defs";
-import {
 	UNKNOWN_ACTIVITY_KIND_DEF,
 	ACTIVITY_KIND_DEFS,
 } from "@/areas/work/activity/activity-kind-defs";
@@ -27,9 +23,14 @@ it.each(["constructor", "toString", "__proto__"])(
 	},
 );
 
+/** A registry whose entries carry fields that `StatusDef` does not have. */
+const PURPOSE_DEFS = { REVIEW: { title: "Practice reviews", short: "Review" } };
+const UNKNOWN_PURPOSE_DEF = { title: "Unknown purpose", short: "Unknown" };
+
 it("retains the typed fields that rich registries need for an unknown value", () => {
-	const purpose = definitionFor(MODEL_PURPOSE_DEFS, "NEW_PURPOSE", UNKNOWN_MODEL_PURPOSE_DEF);
-	expect(purpose.title).toBe("Unknown model purpose");
+	const purpose = definitionFor(PURPOSE_DEFS, "NEW_PURPOSE", UNKNOWN_PURPOSE_DEF);
+	expect(purpose.title).toBe("Unknown purpose");
+	expect(definitionFor(PURPOSE_DEFS, "REVIEW", UNKNOWN_PURPOSE_DEF).short).toBe("Review");
 	const activity = definitionFor(ACTIVITY_KIND_DEFS, "NEW_ACTIVITY", UNKNOWN_ACTIVITY_KIND_DEF);
 	expect(activity.noun("GITHUB")).toStrictEqual({
 		one: "unknown activity",

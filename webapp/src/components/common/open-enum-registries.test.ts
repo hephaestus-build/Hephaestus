@@ -8,7 +8,6 @@ import {
 	FeedbackCopyKindSchema,
 	FeedbackDestinationSchema,
 	FeedbackResolutionSchema,
-	FeedbackStateSchema,
 	FeedbackUsefulnessSchema,
 	IntegrationKindSchema,
 	ConversationEntryKindSchema,
@@ -53,7 +52,6 @@ import { ASSESSED_NOTHING } from "@/areas/reviews/admin/practice-reviews/lineage
 import { REVIEW_COUNT } from "@/areas/reviews/admin/practice-reviews/review-outcomes";
 import { READY_FOR } from "@/areas/reviews/admin/practice-reviews/trace-verdict";
 import { PROVIDER_NAMES } from "@/areas/reviews/admin/practice-reviews/TraceStepFacts";
-import { DELIVERY_STATE_DEFS } from "@/areas/reviews/vocabulary/delivery-state-defs";
 import { WORKSPACE_STATUS_DEFS } from "@/areas/workspaces/admin/workspaces/AdminWorkspacesTable";
 import { PROVIDER_ICONS } from "@/components/icons/integration-provider-icons";
 import { CURRENTNESS_VALUES } from "@/components/practice-vocabulary/claim-currentness";
@@ -77,7 +75,7 @@ import {
  * The API types an open enum as a plain string, so the compiler no longer holds a registry to every
  * value. This test does: each registry, and each other map that must name every value, names exactly
  * the values that the spec lists as `examples`. A map that names only some values on purpose is not
- * here.
+ * here. A registry of one area holds the same check in its own test, beside it.
  */
 const REGISTRIES: [
 	name: string,
@@ -95,7 +93,6 @@ const REGISTRIES: [
 	["feedback copy kind", Object.keys(FEEDBACK_COPY_KIND_DEFS), FeedbackCopyKindSchema],
 	["feedback destination", Object.keys(FEEDBACK_DESTINATION_DEFS), FeedbackDestinationSchema],
 	["feedback resolution", Object.keys(FEEDBACK_RESOLUTION_DEFS), FeedbackResolutionSchema],
-	["feedback state", Object.keys(DELIVERY_STATE_DEFS), FeedbackStateSchema],
 	["feedback usefulness", Object.keys(FEEDBACK_USEFULNESS_DEFS), FeedbackUsefulnessSchema],
 	["integration kind", Object.keys(PROVIDER_ICONS), IntegrationKindSchema],
 	["release check failure", Object.keys(RELEASE_CHECK_FAILURE_LABELS), ReleaseCheckFailureSchema],

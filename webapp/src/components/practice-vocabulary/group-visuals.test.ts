@@ -1,7 +1,6 @@
-import { Folder, Rocket } from "lucide-react";
+import { Folder } from "lucide-react";
 import { describe, expect, it } from "vitest";
 
-import { iconLabel, pickedGroupIcon } from "@/areas/practices/vocabulary/group-icons";
 import { getGroupVisual, groupInk, PILL, UNASSIGNED_GROUP_VISUAL } from "./group-visuals";
 import { PracticeGroupIcon } from "./level-icons";
 
@@ -12,19 +11,10 @@ describe("groupVisuals", () => {
 		expect(visual.pill).toBe(PILL.fuchsia);
 	});
 
-	it("keeps the admin-set icon for the picker's preview", () => {
-		expect(pickedGroupIcon("Rocket")).toBe(Rocket);
-		expect(pickedGroupIcon("NotAnIcon")).toBe(Folder);
-	});
-
 	it("uses a neutral fallback for missing or unknown values", () => {
 		const visual = getGroupVisual("NotAnIcon", "chartreuse");
 		expect(visual.Icon).toBe(Folder);
 		expect(visual.pill).toBe(PILL.slate);
-	});
-
-	it("turns icon identifiers into human labels", () => {
-		expect(iconLabel("MessageSquareReply")).toBe("Message square reply");
 	});
 });
 
