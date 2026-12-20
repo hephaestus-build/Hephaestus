@@ -53,6 +53,9 @@ interface TeamReviewDriver {
     /** A member of another workspace. */
     long outsider();
 
+    /** The workspace admin who set the team up, who is not a member of it. */
+    long staff();
+
     int statusFor(long person, UUID review);
 
     /** The captured snapshot of the version, as the member downloads it. */
@@ -61,7 +64,4 @@ interface TeamReviewDriver {
     void withdraw(long member, UUID version);
 
     Served served(long person, UUID version);
-
-    /** The reviews that the staff result list names. */
-    List<UUID> staffList();
 }
