@@ -5,8 +5,9 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewFeedbackTabCount;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
-// Apart from ReviewFeedbackCountsAdapter: FeedbackReadService reads results through ReviewResultQueryService, which
-// takes ReviewFeedbackCounts, so one adapter for both ports would close a constructor cycle.
+// Apart from ReviewFeedbackCountsAdapter: FeedbackReadService reads results through FeedbackViews, whose
+// implementation takes ReviewFeedbackCounts through ReviewResultQueryService, so one adapter for both ports would
+// close a constructor cycle.
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor

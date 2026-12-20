@@ -9,10 +9,9 @@ import de.tum.cit.aet.hephaestus.delivery.spi.NoteThreadState;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCompositionTrace;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.PracticeRepository;
-import de.tum.cit.aet.hephaestus.reviews.model.Result;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultPresentation;
+import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
+import de.tum.cit.aet.hephaestus.reviews.result.FeedbackViews;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultSourceAuthorization;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultViewQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.FeedbackReviews;
 import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
@@ -44,8 +43,7 @@ import tools.jackson.databind.ObjectMapper;
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class FeedbackPublicHistory {
-    private final ResultViewQuery views;
-    private final ResultPresentation presentation;
+    private final FeedbackViews views;
     private final FeedbackReviews reviews;
     private final ObjectMapper mapper;
     private final ResultSourceAuthorization sourceAuthorization;
@@ -94,12 +92,11 @@ public class FeedbackPublicHistory {
      * keyed by its id. They are decided in one read; a refused result, or one whose practice is gone, is absent.
      */
     public Map<UUID, AuthorizedSupport> authorizeAll(
-            long workspaceId, Collection<Result> results, SourceUsePurpose purpose) {
-        var checks = sourceAuthorization.checkAll(
-                workspaceId, results.stream().map(Result::facts).toList(), purpose);
+            long workspaceId, Collection<ResultFacts> results, SourceUsePurpose purpose) {
+        var checks = sourceAuthorization.checkAll(workspaceId, results, purpose);
         var permitted = results.stream()
                 .filter(result -> {
-                    var check = checks.get(result.getId());
+                    var check = checks.get(result.id());
                     return check != null && check.permitted();
                 })
                 .toList();
@@ -108,19 +105,21 @@ public class FeedbackPublicHistory {
         practices
                 .findByWorkspaceIdAndIdIn(
                         workspaceId,
-                        permitted.stream().map(Result::getPracticeId).distinct().toList())
+                        permitted.stream()
+                                .map(ResultFacts::practiceId)
+                                .distinct()
+                                .toList())
                 .forEach(practice -> slugs.put(practice.getId(), practice.getSlug()));
         Map<UUID, AuthorizedSupport> authorized = new HashMap<>();
         for (var result : permitted) {
-            var slug = slugs.get(result.getPracticeId());
+            var slug = slugs.get(result.practiceId());
             if (slug != null)
                 authorized.put(
-                        result.getId(),
+                        result.id(),
                         new AuthorizedSupport(
-                                result.getId(),
+                                result.id(),
                                 slug,
-                                Objects.requireNonNull(checks.get(result.getId()))
-                                        .custody()));
+                                Objects.requireNonNull(checks.get(result.id())).custody()));
         }
         return authorized;
     }
@@ -131,7 +130,7 @@ public class FeedbackPublicHistory {
      * the history.
      */
     public record PublicSupport(
-            List<Result> results,
+            List<ResultFacts> results,
             List<AuthorizedSupport> authorized,
             Map<UUID, String> identities,
             Map<String, NoteThreadState> threadStates) {
@@ -176,12 +175,12 @@ public class FeedbackPublicHistory {
                 closedPractices(trace, confirmed, closed, byId),
                 support.results().stream()
                         .map(result -> new PublicBasis(
-                                result.getId(),
-                                Objects.requireNonNull(byId.get(result.getId())).practiceSlug(),
-                                result.getPracticeVersionId() == null
+                                result.id(),
+                                Objects.requireNonNull(byId.get(result.id())).practiceSlug(),
+                                result.practiceVersionId() == null
                                         ? null
-                                        : result.getPracticeVersionId().toString(),
-                                result.getOutcome()))
+                                        : result.practiceVersionId().toString(),
+                                result.outcome()))
                         .toList(),
                 confirmed.stream()
                         .map(copy -> new PublicCopy(
@@ -206,13 +205,9 @@ public class FeedbackPublicHistory {
     }
 
     /** Whether the claim a piece of feedback rests on still holds: its least current supporting result decides. */
-    public Currentness currentness(long workspaceId, List<Result> support) {
+    public Currentness currentness(long workspaceId, List<ResultFacts> support) {
         if (support.isEmpty()) return Currentness.UNVERIFIABLE;
-        var currentness = views
-                .views(workspaceId, support.stream().map(Result::facts).toList())
-                .stream()
-                .map(presentation::currentness)
-                .toList();
+        var currentness = views.currentness(workspaceId, support);
         return currentness.contains(Currentness.UNVERIFIABLE)
                 ? Currentness.UNVERIFIABLE
                 : currentness.contains(Currentness.STALE) ? Currentness.STALE : Currentness.CURRENT;

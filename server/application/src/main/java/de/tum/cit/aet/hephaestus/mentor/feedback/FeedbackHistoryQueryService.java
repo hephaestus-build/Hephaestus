@@ -14,8 +14,9 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.mentor.spi.PrivateFeedbackHistory;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.model.Result;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
+import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
+import de.tum.cit.aet.hephaestus.reviews.result.ResultFactsQuery;
+import de.tum.cit.aet.hephaestus.reviews.result.ResultRoute;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultHistoryEntry;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultHistoryQuery;
@@ -55,7 +56,7 @@ public class FeedbackHistoryQueryService implements FeedbackHistoryQuery {
     private final FeedbackCopyRepository copies;
     private final FeedbackResponseRepository responses;
     private final FeedbackVisibilityService visibility;
-    private final ResultRepository results;
+    private final ResultFactsQuery results;
     private final ResultHistoryQuery history;
     private final FeedbackConversationHistory conversationHistory;
     private final FeedbackPublicHistory publicHistoryReader;
@@ -127,13 +128,10 @@ public class FeedbackHistoryQueryService implements FeedbackHistoryQuery {
                     .map(route -> {
                         var about = Objects.requireNonNull(query).subquery(UUID.class);
                         var edge = about.from(FeedbackBasis.class);
-                        var result = about.from(Result.class);
+                        var supported = ResultRoute.matches(
+                                about, cb, workspaceId, edge.<UUID>get("resultId"), route.getValue());
                         about.select(edge.<UUID>get("feedbackId"))
-                                .where(
-                                        cb.equal(edge.get("workspaceId"), workspaceId),
-                                        cb.equal(result.get("workspaceId"), workspaceId),
-                                        cb.equal(result.get("id"), edge.get("resultId")),
-                                        result.get("practiceId").in(route.getValue()));
+                                .where(cb.equal(edge.get("workspaceId"), workspaceId), supported);
                         return cb.and(
                                 cb.equal(row.get("destination"), route.getKey()),
                                 row.get("id").in(about));
@@ -183,8 +181,8 @@ public class FeedbackHistoryQueryService implements FeedbackHistoryQuery {
             if (practice != null && conversation.contains(practice)) {
                 long replaceable = practice;
                 target = facts.support().stream()
-                        .filter(result -> result.getPracticeId() == replaceable)
-                        .map(result -> slugs.get(result.getId()))
+                        .filter(result -> result.practiceId() == replaceable)
+                        .map(result -> slugs.get(result.id()))
                         .filter(Objects::nonNull)
                         .findFirst()
                         .orElse(null);
@@ -198,10 +196,10 @@ public class FeedbackHistoryQueryService implements FeedbackHistoryQuery {
                             : facts.entry().withoutWords(),
                     facts.support().stream()
                             .map(result -> new PrivateFeedbackHistory.Basis(
-                                    result.getId(),
-                                    Objects.requireNonNull(slugs.get(result.getId())),
-                                    result.getPracticeVersionId(),
-                                    result.getOutcome()))
+                                    result.id(),
+                                    Objects.requireNonNull(slugs.get(result.id())),
+                                    result.practiceVersionId(),
+                                    result.outcome()))
                             .toList(),
                     publicHistoryReader.currentness(workspaceId, facts.support()),
                     facts.withdrawn(),
@@ -269,7 +267,7 @@ public class FeedbackHistoryQueryService implements FeedbackHistoryQuery {
     /** One history row as {@code purpose} may see it, with the support it was judged on. */
     private record Facts(
             FeedbackHistoryEntry entry,
-            List<Result> support,
+            List<ResultFacts> support,
             List<FeedbackPublicHistory.AuthorizedSupport> authorized,
             boolean withdrawn) {}
 
@@ -281,7 +279,7 @@ public class FeedbackHistoryQueryService implements FeedbackHistoryQuery {
     private final class Page {
         private final long viewerAccountId;
         private final Map<UUID, List<FeedbackBasisRepository.ReadRow>> edges = new HashMap<>();
-        private final Map<UUID, Result> supportById = new HashMap<>();
+        private final Map<UUID, ResultFacts> supportById = new HashMap<>();
         private final Map<UUID, FeedbackPublicHistory.AuthorizedSupport> publicSupport = new HashMap<>();
         private final Map<UUID, ResultHistoryEntry> privateSupport = new HashMap<>();
         private final Map<UUID, List<FeedbackCopy>> copiesOf = new HashMap<>();
@@ -316,8 +314,7 @@ public class FeedbackHistoryQueryService implements FeedbackHistoryQuery {
                     .distinct()
                     .toList();
             for (var chunk : chunks(supportIds))
-                results.findByWorkspaceIdAndIdIn(workspaceId, chunk)
-                        .forEach(result -> supportById.put(result.getId(), result));
+                results.facts(workspaceId, chunk).forEach(result -> supportById.put(result.id(), result));
             // The basis of a piece on the work is the support of its copies, so it names every problem a note cites.
             identities.putAll(publicHistoryReader.identities(
                     workspaceId,
@@ -333,8 +330,10 @@ public class FeedbackHistoryQueryService implements FeedbackHistoryQuery {
                     workspaceId,
                     rows.stream()
                             .filter(row -> row.getDestination() == FeedbackDestination.ON_WORK)
-                            .flatMap(row -> support(row.getId()).stream())
+                            .flatMap(row -> resultIds(row.getId()).stream())
                             .distinct()
+                            .map(supportById::get)
+                            .filter(Objects::nonNull)
                             .toList(),
                     purpose));
             var privateIds = rows.stream()
@@ -407,7 +406,7 @@ public class FeedbackHistoryQueryService implements FeedbackHistoryQuery {
                     .toList();
         }
 
-        private List<Result> support(UUID feedbackId) {
+        private List<ResultFacts> support(UUID feedbackId) {
             return resultIds(feedbackId).stream()
                     .map(supportById::get)
                     .filter(Objects::nonNull)
@@ -421,7 +420,7 @@ public class FeedbackHistoryQueryService implements FeedbackHistoryQuery {
             var support = support(row.getId());
             var authorized = row.getDestination() == FeedbackDestination.ON_WORK
                     ? support.stream()
-                            .map(result -> publicSupport.get(result.getId()))
+                            .map(result -> publicSupport.get(result.id()))
                             .filter(Objects::nonNull)
                             .toList()
                     : ids.stream()
