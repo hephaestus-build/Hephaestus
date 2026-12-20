@@ -552,6 +552,14 @@ Use the changelog filename's slug, without its timestamp.
 Link to the procedure from the migration fragment so the [1.0 upgrade guide](../admin/upgrade-to-1-0.mdx) lists it in order.
 The release checks that each labeled change set has its note.
 
+When you move a Slack direct message, preserve the entry UUID, workspace, author link, Slack origin and numeric revision.
+Keep the journal entry IDs. A revision starts at zero and increases with each edit.
+The [recovery manifest](../admin/erasure-recovery.mdx#write-the-manifest) names the first revision to keep in `beforeRevision`.
+Renumbering can hide old words from recovery or erase the replacement.
+
+Test recovery after migration with backups from both sides of an edit.
+Check the message, its copies, previous answers and ready exports before you reopen access.
+
 ### Stored transitions
 
 A change that adds stored states registers each state change that the server makes in `StoredTransitionQualificationTest.TRANSITIONS`.
