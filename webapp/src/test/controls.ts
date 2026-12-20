@@ -1,6 +1,17 @@
 import type { StoryContext } from "@storybook/react-vite";
 import { expect } from "storybook/test";
 
+/** Text fields use the destructive border at half opacity in the dark theme. */
+export async function expectInvalidFieldBorder(field: HTMLElement) {
+	const probe = field.ownerDocument.createElement("span");
+	probe.hidden = true;
+	probe.className = "border-destructive dark:border-destructive/50";
+	field.after(probe);
+	const expected = getComputedStyle(probe).borderTopColor;
+	probe.remove();
+	await expect(getComputedStyle(field).borderTopColor).toBe(expected);
+}
+
 /**
  * A closed select shows the *label* for its value, which UI SDK looks up in the `items` on the root.
  *
