@@ -7,15 +7,10 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.IdentityRepository;
-import de.tum.cit.aet.hephaestus.agentruns.catalog.LlmApiProtocol;
 import de.tum.cit.aet.hephaestus.agentruns.catalog.ReasoningEffort;
-import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
-import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.LlmModelResolver;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.ProviderOutage;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUsage;
 import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.ResolvedLlmModel;
-import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.WorkspaceLlmConnection;
-import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.WorkspaceLlmConnectionRepository;
-import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.WorkspaceLlmModel;
-import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.WorkspaceLlmModelRepository;
 import de.tum.cit.aet.hephaestus.aimodels.agent.config.RunModelRouteReader;
 import de.tum.cit.aet.hephaestus.aimodels.agent.proxy.MentorModelProxy;
 import de.tum.cit.aet.hephaestus.aimodels.agent.proxy.ProxyRefusal;
@@ -29,7 +24,7 @@ import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttempt.WorkClass;
 import de.tum.cit.aet.hephaestus.mentor.spi.FrozenRoute;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorAuthorization;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorSourceEvidence;
-import de.tum.cit.aet.hephaestus.mentor.spi.ModelCatalog;
+import de.tum.cit.aet.hephaestus.mentor.spi.ReviewModelCalls;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewRouteAdmission;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
 import de.tum.cit.aet.hephaestus.mentor.spi.RouteAdmission;
@@ -49,6 +44,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.TreeMap;
 import java.util.UUID;
+import java.util.concurrent.TimeUnit;
 import java.util.function.LongConsumer;
 import mockwebserver3.MockResponse;
 import mockwebserver3.MockWebServer;
@@ -147,10 +143,7 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
     private OnWorkFeedback onWork;
 
     @Autowired
-    private WorkspaceLlmConnectionRepository connections;
-
-    @Autowired
-    private WorkspaceLlmModelRepository models;
+    private RunModelUsage usage;
 
     /** The table owner, which row-level security does not limit. */
     private final JdbcTemplate owner = PostgreSQLTestContainer.ownerJdbc();
@@ -164,6 +157,9 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
     private MentorReviewRunner runner;
     private @Nullable ProxyRefusal policyRefusal;
     private LongConsumer callEnded;
+    private ReviewModelCalls calls;
+    private FrozenRoute route;
+    private ExhaustedClaims exhausted;
     private RunModelRouteReader routes;
     private RunModelRouteReader.Routed routed;
     private Runnable afterPrepare = () -> {};
@@ -172,31 +168,11 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
     void setUp() throws Exception {
         upstream.start();
         seeds = MentorReviewFixture.member(owner, workspaces, accounts, identities, providers);
-        var workspace = workspaces.findById(seeds.workspace()).orElseThrow();
-        var connection = new WorkspaceLlmConnection();
-        connection.setWorkspace(workspace);
-        connection.setSlug("mentor-" + UUID.randomUUID());
-        connection.setDisplayName("Scripted provider");
-        connection.setBaseUrl(upstream.url("/").toString());
-        connection.setApiProtocol(LlmApiProtocol.OPENAI_COMPLETIONS);
-        connection.setEnabled(true);
-        connection = connections.saveAndFlush(connection);
-        var model = new WorkspaceLlmModel();
-        model.setWorkspace(workspace);
-        model.setConnection(connection);
-        model.setSlug("mentor-" + UUID.randomUUID());
-        model.setDisplayName("Scripted model");
-        model.setUpstreamModelId("scripted-model");
-        model.setEnabled(true);
-        model = models.saveAndFlush(model);
-        long modelId = Objects.requireNonNull(model.getId());
-        long connectionId = Objects.requireNonNull(connection.getId());
-        owner.update(
-                "UPDATE workspace_llm_model SET pricing_mode = 'PRICED', per_1m_input_usd = 2, per_1m_output_usd = 8"
-                        + " WHERE id = ?",
-                modelId);
-        var route = FrozenRoute.workspace(seeds.workspace(), ModelCatalog.WORKSPACE, modelId, connectionId);
+        routed = MentorModelProxy.model(
+                context, owner, seeds.workspace(), upstream.url("/").toString());
+        route = MentorModelProxy.route(seeds.workspace(), routed);
 
+        exhausted = new ExhaustedClaims(usage, meters);
         attempts = transactional(new ReviewKindRules(
                 reviewRows,
                 placeRows,
@@ -216,17 +192,6 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
                 (workspaceId, reviewId) -> true,
                 mock(TeamSealCommit.class)));
         routes = mock(RunModelRouteReader.class);
-        routed = new RunModelRouteReader.Routed(
-                new LlmModelResolver.ConnectionRef(
-                        UsageFundingSource.WORKSPACE, connectionId, modelId, seeds.workspace()),
-                new ResolvedLlmModel(
-                        upstream.url("/").toString(),
-                        LlmApiProtocol.OPENAI_COMPLETIONS.wire(),
-                        "scripted-model",
-                        32_000,
-                        2_048,
-                        null,
-                        true));
         when(routes.read(any())).thenReturn(Optional.of(routed));
         when(workPlaces.prompt(any())).thenReturn(Optional.of(new WorkPlaceCompositions.Session.Open(PROMPT)));
         when(workPlaces.call(any(), any(), any(), any(), any()))
@@ -248,6 +213,7 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
                 routes,
                 () -> policyRefusal);
         callEnded = gateway.callEnded();
+        calls = gateway.calls();
         runner = new MentorReviewRunner(
                 attempts,
                 places,
@@ -549,12 +515,13 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
 
     /**
      * A provider that fails each claim's call is bounded by the claims: after the last lapsed lease, the control pass
-     * ends the request with its reason, and no later run claims or calls again.
+     * ends the request and names the provider, and no later run claims or calls again.
      */
-    @Test
-    void shouldEndTheRequestWhenTheProviderFailsEveryClaim() {
+    @ParameterizedTest
+    @ValueSource(ints = {503, 429, 408})
+    void shouldNameTheProviderWhenItFailsTheLastClaimToo(int status) {
         for (int claim = 1; claim <= MentorAttempt.MAX_CLAIMS; claim++) {
-            upstream.enqueue(overloaded());
+            upstream.enqueue(failure(status));
             assertThat(runner.run(seeds.account())).isZero();
             var leased = attempt();
             assertThat(leased).containsEntry("state", "LEASED");
@@ -563,25 +530,151 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
         }
         upstream.enqueue(answer());
 
-        Integer ended = steps().execute(status -> attempts.control(seeds.account(), MentorRequest.Kind.REVIEW, 20));
-        assertThat(ended).isOne();
+        assertThat(control()).isOne();
         assertThat(runner.run(seeds.account())).isZero();
 
         assertThat(upstream.getRequestCount()).isEqualTo(MentorAttempt.MAX_CLAIMS);
         var attempt = attempt();
-        assertThat(attempt).containsEntry("state", "ENDED").containsEntry("end_reason", "ATTEMPTS_EXHAUSTED");
+        assertThat(attempt).containsEntry("state", "ENDED").containsEntry("end_reason", "PROVIDER_UNAVAILABLE");
         assertThat(number(attempt, "claims")).isEqualTo(MentorAttempt.MAX_CLAIMS);
         assertThat(request())
                 .containsEntry("state", "FAILED")
-                .containsEntry("end_reason", "ATTEMPTS_EXHAUSTED")
+                .containsEntry("end_reason", "PROVIDER_UNAVAILABLE")
                 .containsEntry("work_outcome", "NOT_RUN");
         assertThat(calls(id(attempt))).hasSize(MentorAttempt.MAX_CLAIMS);
         assertThat(refusals()).containsExactly(Map.entry("passing", (double) MentorAttempt.MAX_CLAIMS));
+        assertThat(providerEndings()).isOne();
+    }
+
+    /** A wait for capacity can leave only seconds for the call. Our deadline alone says nothing about the provider. */
+    @Test
+    void shouldNotNameTheProviderWhenOurOwnDeadlineEndsTheLastCall() {
+        spendEveryClaimButTheLast();
+        upstream.enqueue(answer().newBuilder().headersDelay(1, TimeUnit.MINUTES).build());
+        var last = lastClaim();
+
+        assertThat(ask(last, Instant.now().plusSeconds(2))).isInstanceOf(ReviewModelCalls.Answer.Refused.class);
+        lapse(attempt());
+
+        assertThat(control()).isOne();
+        assertThat(upstream.getRequestCount()).isOne();
+        assertThat(request()).containsEntry("state", "FAILED").containsEntry("end_reason", "ATTEMPTS_EXHAUSTED");
+        assertThat(providerEndings()).isZero();
+    }
+
+    /**
+     * The provider failed one call of the last claim and answered the next one, and then the claim was lost. The provider
+     * did not cause that, so the ending does not name it.
+     */
+    @Test
+    void shouldNotNameTheProviderWhenItAnsweredTheLastCallOfTheLastClaim() {
+        spendEveryClaimButTheLast();
+        upstream.enqueue(failure(503));
+        upstream.enqueue(answer());
+        var last = lastClaim();
+
+        assertThat(ask(last, last.leasedUntil())).isInstanceOf(ReviewModelCalls.Answer.Refused.class);
+        assertThat(usage.latestMentorAttemptOutage(seeds.workspace(), last.attemptId(), MentorAttempt.MAX_CLAIMS))
+                .as("the failed call alone")
+                .isEqualTo(ProviderOutage.UNREACHABLE);
+        assertThat(ask(last, last.leasedUntil())).isInstanceOf(ReviewModelCalls.Answer.Called.class);
+        lapse(attempt());
+
+        assertThat(control()).isOne();
+        assertThat(attempt()).containsEntry("state", "ENDED").containsEntry("end_reason", "ATTEMPTS_EXHAUSTED");
+        assertThat(request()).containsEntry("state", "FAILED").containsEntry("end_reason", "ATTEMPTS_EXHAUSTED");
+        assertThat(providerEndings()).isZero();
+    }
+
+    /** The provider failed the claim before the last one, and the last one made no call: its server was lost. */
+    @Test
+    void shouldNotNameTheProviderWhenTheLastClaimMadeNoCall() {
+        upstream.enqueue(failure(503));
+        assertThat(runner.run(seeds.account())).isZero();
+        lapse(attempt());
+        claim();
+        lapse(attempt());
+        claim();
+        lapse(attempt());
+
+        assertThat(control()).isOne();
+        assertThat(upstream.getRequestCount()).isOne();
+        assertThat(request()).containsEntry("state", "FAILED").containsEntry("end_reason", "ATTEMPTS_EXHAUSTED");
+        assertThat(providerEndings()).isZero();
+    }
+
+    /** An empty answer with status 200 is an answer: the provider was there, so no ending says that it was not. */
+    @Test
+    void shouldNotNameTheProviderForAnEmptyAnswer() {
+        spendEveryClaimButTheLast();
+        upstream.enqueue(new MockResponse.Builder()
+                .addHeader("Content-Type", "application/json")
+                .build());
+        var last = lastClaim();
+
+        assertThat(ask(last, last.leasedUntil())).isNotInstanceOf(ReviewModelCalls.Answer.Called.class);
+        assertThat(calls(last.attemptId())).hasSize(1);
+        lapse(attempt());
+
+        assertThat(control()).isOne();
+        assertThat(request()).containsEntry("state", "FAILED").containsEntry("end_reason", "ATTEMPTS_EXHAUSTED");
+        assertThat(providerEndings()).isZero();
+    }
+
+    private void spendEveryClaimButTheLast() {
+        for (int claim = 1; claim < MentorAttempt.MAX_CLAIMS; claim++) {
+            claim();
+            lapse(attempt());
+        }
+    }
+
+    private AttemptLease claim() {
+        return attempts.claim(
+                        seeds.account(), MentorRequest.Kind.REVIEW, WorkClass.BACKGROUND, 1, MentorReviewRunner.LEASE)
+                .getFirst();
+    }
+
+    /** The attempt's last claim, prepared for its calls. */
+    private AttemptLease lastClaim() {
+        var lease = claim();
+        assertThat(lease.leaseEpoch()).isEqualTo(MentorAttempt.MAX_CLAIMS);
+        assertThat(attempts.prepare(lease)).isInstanceOf(PrepareResult.Prepared.class);
+        return lease;
+    }
+
+    /** One call of the lease through the real gateway, which must end by {@code deadline}. */
+    private ReviewModelCalls.Answer ask(AttemptLease lease, Instant deadline) {
+        return calls.ask(new ReviewModelCalls.Call(
+                lease.attemptId(),
+                lease.leaseEpoch(),
+                deadline,
+                new ReviewScope.Personal(seeds.account()),
+                route,
+                new SealedReviewRef(seeds.workspace(), review.review(), review.job(), "digest"),
+                PROMPT,
+                false));
+    }
+
+    private int control() {
+        return Objects.requireNonNull(
+                steps().execute(status -> attempts.control(seeds.account(), MentorRequest.Kind.REVIEW, 20)));
+    }
+
+    /** The requests of a person that ended because the provider was unavailable. */
+    private double providerEndings() {
+        return meters.get(MentorMetrics.PROVIDER_UNAVAILABLE)
+                .tag("owner", "person")
+                .counter()
+                .count();
     }
 
     private static MockResponse overloaded() {
+        return failure(503);
+    }
+
+    private static MockResponse failure(int status) {
         return new MockResponse.Builder()
-                .code(503)
+                .code(status)
                 .addHeader("Content-Type", "application/json")
                 .body("{\"error\":{\"message\":\"overloaded\"}}")
                 .build();
@@ -624,7 +717,8 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
                 mock(MentorAuthorization.class),
                 mock(MentorSourceEvidence.class),
                 List.of(rules),
-                signals) {
+                signals,
+                exhausted) {
             @Override
             public List<AttemptLease> claim(
                     long account, MentorRequest.Kind kind, WorkClass workClass, int limit, Duration lease) {

@@ -253,6 +253,9 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
     private MentorReviewSignals signals;
 
     @Autowired
+    private ExhaustedClaims exhausted;
+
+    @Autowired
     private MentorReviewRepository reviewRows;
 
     @Autowired
@@ -339,7 +342,8 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
                 mock(MentorAuthorization.class),
                 mock(MentorSourceEvidence.class),
                 List.of(rules),
-                signals);
+                signals,
+                exhausted);
         // The runner holds no transaction: each step of the attempt store runs in its own, as the server's bean does.
         var proxy = new ProxyFactory(store);
         proxy.setProxyTargetClass(true);

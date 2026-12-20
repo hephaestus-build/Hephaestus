@@ -92,6 +92,9 @@ class MentorEffectIntentsIntegrationTest extends BaseIntegrationTest {
     private MentorReviewSignals signals;
 
     @Autowired
+    private ExhaustedClaims exhausted;
+
+    @Autowired
     private MentorSourceEvidence sourceEvidence;
 
     @Autowired
@@ -200,7 +203,7 @@ class MentorEffectIntentsIntegrationTest extends BaseIntegrationTest {
         intake = new MentorIntake(
                 rows, fence, owners, authorization, effects, mock(MentorTeamAttempts.class), Clock.systemUTC());
         attempts = new MentorAttempts(
-                attemptRows, copies, fence, owners, authorization, sourceEvidence, List.of(rules), signals);
+                attemptRows, copies, fence, owners, authorization, sourceEvidence, List.of(rules), signals, exhausted);
     }
 
     @Test

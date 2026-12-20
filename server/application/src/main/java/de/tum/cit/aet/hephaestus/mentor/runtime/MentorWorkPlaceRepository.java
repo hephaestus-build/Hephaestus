@@ -357,7 +357,8 @@ interface MentorWorkPlaceRepository extends Repository<MentorRequest, UUID> {
             SELECT r.id AS request, r.version AS version,
                 CASE WHEN r.deadline <= CAST(:now AS timestamptz) THEN 'DEADLINE_PASSED'
                     WHEN a.deadline <= CAST(:now AS timestamptz) THEN 'TIMED_OUT'
-                    ELSE 'ATTEMPTS_EXHAUSTED' END AS reason
+                    ELSE 'ATTEMPTS_EXHAUSTED' END AS reason,
+                a.id AS attempt, a.lease_epoch AS epoch, r.workspace_id AS workspace
             FROM mentor_request r
             LEFT JOIN mentor_attempt a ON a.work_place_id = r.work_place_id AND a.request_id = r.id
                 AND a.request_version = r.version AND a.owner_kind = 'WORK_PLACE' AND a.state <> 'ENDED'

@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.aimodels.agent.usage;
 
 import de.tum.cit.aet.hephaestus.agentruns.run.model.AttemptWork;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.ProviderOutage;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.ReviewCallUsage;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.ReviewSpend;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUsage;
@@ -12,6 +13,7 @@ import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
+import org.springframework.web.reactive.function.client.WebClientRequestException;
 
 /**
  * {@link RunModelUsage} from the ledger. Reads join the caller's transaction; {@code latestFailure} and the
@@ -27,6 +29,21 @@ class RunModelUsageAdapter implements RunModelUsage {
     @Override
     public @Nullable ModelCallFailure latestFailure(long workspaceId, UUID runId, int epoch) {
         return recorder.latestFailure(workspaceId, runId, epoch);
+    }
+
+    @Override
+    public @Nullable ProviderOutage latestMentorAttemptOutage(long workspaceId, UUID attemptId, int attempt) {
+        // A failure that a later call made good does not count, so only the last call is read.
+        return events.findFirstByWorkspaceIdAndSourceTypeAndSourceIdAndSourceAttemptOrderByStartedAtDescIdDesc(
+                        workspaceId, UsageSourceType.MENTOR_ATTEMPT, attemptId, attempt)
+                .map(LlmUsageEvent::getCallFailure)
+                // A local deadline, interruption or capacity pause can also leave a call without a status.
+                // The proxy records a failed upstream connection by the exception's simple name.
+                .filter(failure -> failure.kind().equals(ModelCallFailure.UPSTREAM_STATUS)
+                        || failure.kind().equals(ModelCallFailure.UPSTREAM_STALLED)
+                        || failure.kind().equals(WebClientRequestException.class.getSimpleName()))
+                .map(ProviderOutage::of)
+                .orElse(null);
     }
 
     @Override

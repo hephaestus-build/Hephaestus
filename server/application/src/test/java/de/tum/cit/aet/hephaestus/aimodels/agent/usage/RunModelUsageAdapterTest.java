@@ -9,7 +9,9 @@ import de.tum.cit.aet.hephaestus.agentruns.run.model.ProviderOutage;
 import de.tum.cit.aet.hephaestus.agentruns.usage.ModelCallFailure;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.math.BigDecimal;
+import java.util.Optional;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
@@ -63,6 +65,51 @@ class RunModelUsageAdapterTest extends BaseUnitTest {
                 .thenReturn(new ModelCallFailure(ModelCallFailure.UPSTREAM_STATUS, 401));
 
         assertThat(usage.latestOutage(7L, runId, 2)).isNull();
+    }
+
+    /** A mentor attempt has no run: its claim's calls are found by the attempt and the number of the claim. */
+    @Test
+    void shouldTellAnOutageFromTheLastCallOfAMentorAttemptsClaim() {
+        UUID attemptId = UUID.randomUUID();
+        lastCall(attemptId, 4, new ModelCallFailure(ModelCallFailure.UPSTREAM_STATUS, 429));
+        lastCall(attemptId, 3, new ModelCallFailure(ModelCallFailure.UPSTREAM_STATUS, 401));
+        lastCall(attemptId, 2, null);
+
+        assertThat(usage.latestMentorAttemptOutage(7L, attemptId, 4)).isEqualTo(ProviderOutage.RATE_LIMITED);
+        assertThat(usage.latestMentorAttemptOutage(7L, attemptId, 3)).isNull();
+        assertThat(usage.latestMentorAttemptOutage(7L, attemptId, 2)).isNull();
+        assertThat(usage.latestMentorAttemptOutage(7L, attemptId, 1)).isNull();
+    }
+
+    /** Our own capacity lease can end a call, and the ledger then says "paused": no one may blame the provider for it. */
+    @Test
+    void shouldNotNameTheProviderWhenAMentorAttemptsLastCallWasPaused() {
+        UUID attemptId = UUID.randomUUID();
+        lastCall(attemptId, 1, new ModelCallFailure(ModelCallFailure.UPSTREAM_PAUSED, null));
+
+        assertThat(usage.latestMentorAttemptOutage(7L, attemptId, 1)).isNull();
+    }
+
+    @Test
+    void shouldRequireEvidenceOfAnUpstreamFailureWhenThereIsNoStatus() {
+        UUID attemptId = UUID.randomUUID();
+        lastCall(attemptId, 1, new ModelCallFailure("ReactiveException", null));
+        lastCall(attemptId, 2, new ModelCallFailure("InterruptedException", null));
+        lastCall(attemptId, 3, new ModelCallFailure("WebClientRequestException", null));
+        lastCall(attemptId, 4, new ModelCallFailure(ModelCallFailure.UPSTREAM_STALLED, null));
+
+        assertThat(usage.latestMentorAttemptOutage(7L, attemptId, 1)).isNull();
+        assertThat(usage.latestMentorAttemptOutage(7L, attemptId, 2)).isNull();
+        assertThat(usage.latestMentorAttemptOutage(7L, attemptId, 3)).isEqualTo(ProviderOutage.UNREACHABLE);
+        assertThat(usage.latestMentorAttemptOutage(7L, attemptId, 4)).isEqualTo(ProviderOutage.UNREACHABLE);
+    }
+
+    private void lastCall(UUID attemptId, int attempt, @Nullable ModelCallFailure failure) {
+        var call = mock(LlmUsageEvent.class);
+        when(call.getCallFailure()).thenReturn(failure);
+        when(events.findFirstByWorkspaceIdAndSourceTypeAndSourceIdAndSourceAttemptOrderByStartedAtDescIdDesc(
+                        7L, UsageSourceType.MENTOR_ATTEMPT, attemptId, attempt))
+                .thenReturn(Optional.of(call));
     }
 
     @Test

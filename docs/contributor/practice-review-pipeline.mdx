@@ -1506,7 +1506,15 @@ The runner puts each refusal into one of two groups:
   A budget that only the workspace's open calls hold is passing too (`BUDGET_HELD`): their bounds free up when they end.
   The lease lapses, and a later claim calls again.
   A team's second call is different: if its first call gave an accepted reply, the team mentor posts that reply.
-  After the last claim lapses, the control pass ends the request `FAILED` with `ATTEMPTS_EXHAUSTED`.
+  After the last claim lapses, the control pass ends the request `FAILED`.
+  It reads the last call of that claim from the ledger (`RunModelUsage.latestMentorAttemptOutage`).
+  The request ends with `PROVIDER_UNAVAILABLE` for HTTP 408, 429 or 5xx, a failed connection or a stalled response.
+  A local deadline can end a call after a long wait for capacity.
+  That deadline, an interruption and a capacity pause give no evidence of a provider outage.
+  In those cases the request ends with `ATTEMPTS_EXHAUSTED`.
+  The same applies to an empty answer and a claim without a call.
+  A paused connection opens no ledger row.
+  A claim that met only the pause counts as a claim without a call.
 
 An answer that the provider stopped at the call's output limit is no reply, even with a tool call in it (`Answer.Cut`).
 A reasoning model can spend the whole limit on its reasoning, so the same call would be cut again.
@@ -1528,6 +1536,7 @@ The route freezes a person's model limits. For a route that the workspace pays f
 `ReviewCallRefusals` ends, counts and logs the refusal for all three.
 Its `limits_changed` value is the end reason `LIMIT_REACHED`.
 `HephaestusMentorReviewCallsRefused` reads it ([Alert rules](/admin/alert-rules)).
+`mentor_request_provider_unavailable_total` counts each request that ends with `PROVIDER_UNAVAILABLE`, and `HephaestusMentorProviderUnavailable` reads it.
 The `mentor.review.call_refused` log record names the gateway's reason and the end reason that the attempt stored ([Log records](/admin/log-records)).
 
 When the work place refuses the mentor's answer, the request ends with the work outcome `CHECK_REFUSED`.

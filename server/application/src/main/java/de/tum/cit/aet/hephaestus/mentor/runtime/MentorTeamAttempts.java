@@ -254,11 +254,14 @@ public class MentorTeamAttempts {
             if (attempts.lockLiveOrSkip(workspace, id, request).isEmpty()) continue;
             var overdue = attempts.overdueHeld(workspace, id, request, MentorAttempt.MAX_CLAIMS);
             if (overdue.isEmpty()) continue;
-            var reason = MentorRequest.EndReason.valueOf(overdue.get().getReason());
+            var rule = overdue.get();
+            var reason = endings.reason(
+                    MentorRequest.EndReason.valueOf(rule.getReason()), workspace, rule.getAttempt(), rule.getEpoch());
             var end = switch (reason) {
                 case DEADLINE_PASSED -> MentorAttempt.EndReason.REQUEST_EXPIRED;
                 case TIMED_OUT -> MentorAttempt.EndReason.TIMED_OUT;
                 case ATTEMPTS_EXHAUSTED -> MentorAttempt.EndReason.ATTEMPTS_EXHAUSTED;
+                case PROVIDER_UNAVAILABLE -> MentorAttempt.EndReason.PROVIDER_UNAVAILABLE;
                 default -> throw new IllegalStateException("The control pass never ends a request as " + reason);
             };
             int live = attempts.liveAttempts(workspace, id, request);
@@ -266,7 +269,9 @@ public class MentorTeamAttempts {
             var state = reason == MentorRequest.EndReason.DEADLINE_PASSED
                     ? MentorRequest.State.EXPIRED
                     : MentorRequest.State.FAILED;
-            settled += attempts.settle(workspace, id, request, state.name(), reason.name());
+            int ended = attempts.settle(workspace, id, request, state.name(), reason.name());
+            settled += ended;
+            if (ended == 1) endings.ended(team, reason);
             if (kind == MentorRequest.Kind.REVIEW) {
                 endings.withheldWithoutWaiting(team, review, request, reason);
                 // The post took the thread, the last lock: the team's next ending runs in its own transaction.

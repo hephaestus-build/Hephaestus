@@ -33,6 +33,9 @@ public final class MentorCounts {
                 case TEAM_CHOICE_DROPPED -> Counter.builder(MentorMetrics.TEAM_CHOICE_DROPPED);
                 case TEAM_CHOICE_DECLINED -> Counter.builder(MentorMetrics.TEAM_CHOICE_DECLINED);
                 case REVIEW_CALL_REFUSED -> Counter.builder(MentorMetrics.REVIEW_CALL_REFUSED);
+                case PROVIDER_UNAVAILABLE ->
+                    Counter.builder(MentorMetrics.PROVIDER_UNAVAILABLE)
+                            .description("Mentor requests that failed because the AI provider was unavailable");
             };
             String label = count.label();
             String value = count.value();

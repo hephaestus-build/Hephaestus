@@ -262,6 +262,10 @@ public interface LlmUsageEventRepository extends JpaRepository<LlmUsageEvent, UU
     Optional<ModelCallFailure> latestFailure(
             @Param("workspaceId") long workspaceId, @Param("runId") UUID runId, @Param("epoch") int epoch);
 
+    /** The last call that one attempt of a source opened. */
+    Optional<LlmUsageEvent> findFirstByWorkspaceIdAndSourceTypeAndSourceIdAndSourceAttemptOrderByStartedAtDescIdDesc(
+            long workspaceId, UsageSourceType sourceType, UUID sourceId, int sourceAttempt);
+
     /**
      * Ends one call with its measurement and nothing else; see {@link LlmUsageRecorder#complete}. A {@code null} cost
      * leaves the call unpriced. An unverifiable call is one call without reported usage.

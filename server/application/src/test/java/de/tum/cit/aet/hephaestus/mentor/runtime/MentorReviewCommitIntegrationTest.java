@@ -115,6 +115,9 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
     private MentorReviewSignals signals;
 
     @Autowired
+    private ExhaustedClaims exhausted;
+
+    @Autowired
     private MeterRegistry registry;
 
     @Autowired
@@ -191,7 +194,16 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
         teamAiPermits = true;
         reviews = runtime(rules(onWork));
         places = new MentorWorkPlaceAttempts(
-                placeRows, workspaceLocks, copies, owners, reviewKeys, authority, rules(onWork), onWork, clock);
+                placeRows,
+                workspaceLocks,
+                copies,
+                owners,
+                reviewKeys,
+                authority,
+                rules(onWork),
+                onWork,
+                clock,
+                exhausted);
         dispatch = new MentorReviewDispatch(
                 callSourceRows,
                 reviews,
@@ -238,7 +250,8 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
                 mock(MentorAuthorization.class),
                 mock(MentorSourceEvidence.class),
                 List.of(rules),
-                signals);
+                signals,
+                exhausted);
     }
 
     /**
@@ -1395,7 +1408,16 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
         // Less than the reference's lifetime, which the seal's own time starts.
         var ahead = Clock.offset(clock, Duration.ofMinutes(10));
         var aheadPlaces = new MentorWorkPlaceAttempts(
-                placeRows, workspaceLocks, copies, owners, reviewKeys, authority, rules(onWork), onWork, ahead);
+                placeRows,
+                workspaceLocks,
+                copies,
+                owners,
+                reviewKeys,
+                authority,
+                rules(onWork),
+                onWork,
+                ahead,
+                exhausted);
         var sealed = seeds.running("WORK_PLACE");
         seeds.receipt(sealed.job(), List.of());
         seeds.handoff(sealed.job());

@@ -58,6 +58,7 @@ public class MentorWorkPlaceAttempts {
     private final ReviewKindRules rules;
     private final OnWorkFeedback onWork;
     private final Clock clock;
+    private final ExhaustedClaims exhausted;
 
     /** The work places after {@code after}, by workspace and then item, with intake or live work. IDs only. */
     public List<ReviewScope.WorkPlace> places(ReviewScope.@Nullable WorkPlace after, int limit) {
@@ -172,11 +173,14 @@ public class MentorWorkPlaceAttempts {
             if (rows.lockLiveOrSkip(workspace, item, request, version).isEmpty()) continue;
             var overdue = rows.overdueHeld(workspace, item, request, version, MentorAttempt.MAX_CLAIMS, now);
             if (overdue.isEmpty()) continue;
-            var reason = MentorRequest.EndReason.valueOf(overdue.get().getReason());
+            var rule = overdue.get();
+            var reason = exhausted.reason(
+                    MentorRequest.EndReason.valueOf(rule.getReason()), workspace, rule.getAttempt(), rule.getEpoch());
             var end = switch (reason) {
                 case DEADLINE_PASSED -> MentorAttempt.EndReason.REQUEST_EXPIRED;
                 case TIMED_OUT -> MentorAttempt.EndReason.TIMED_OUT;
                 case ATTEMPTS_EXHAUSTED -> MentorAttempt.EndReason.ATTEMPTS_EXHAUSTED;
+                case PROVIDER_UNAVAILABLE -> MentorAttempt.EndReason.PROVIDER_UNAVAILABLE;
                 default -> throw new IllegalStateException("The control pass never ends a request as " + reason);
             };
             int live = rows.liveAttempts(workspace, item, request);
@@ -184,7 +188,9 @@ public class MentorWorkPlaceAttempts {
             var state = reason == MentorRequest.EndReason.DEADLINE_PASSED
                     ? MentorRequest.State.EXPIRED
                     : MentorRequest.State.FAILED;
-            settled += rows.settle(workspace, item, request, state.name(), reason.name(), null, now);
+            int ended = rows.settle(workspace, item, request, state.name(), reason.name(), null, now);
+            settled += ended;
+            if (ended == 1) exhausted.ended(place, reason);
         }
         return settled;
     }

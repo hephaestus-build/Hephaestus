@@ -3731,6 +3731,32 @@ tests:
               summary: The model gateway refused at least five of the mentor's review calls for one reason in 15 minutes
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
 
+  - name: one mentor request that ended because the provider was unavailable fires for its owner, and clears after 15 minutes
+    interval: 1m
+    input_series:
+      - series: 'mentor_request_provider_unavailable_total{job="hephaestus",instance="server:9090",owner="person"}'
+        values: "0x40"
+      - series: 'mentor_request_provider_unavailable_total{job="hephaestus",instance="server:9090",owner="team"}'
+        values: "0x5 1x34"
+      - series: 'mentor_review_call_refused_total{job="hephaestus",instance="server:9090",refusal="passing"}'
+        values: "0+5x40"
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: HephaestusMentorProviderUnavailable
+        exp_alerts: []
+      - eval_time: 10m
+        alertname: HephaestusMentorProviderUnavailable
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              owner: team
+            exp_annotations:
+              summary: The AI provider was unavailable for the last try of at least one mentor request in 15 minutes
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      - eval_time: 30m
+        alertname: HephaestusMentorProviderUnavailable
+        exp_alerts: []
+
   - name: an answer post refused for missing answer text fires
     interval: 1m
     input_series:
