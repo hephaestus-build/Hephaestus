@@ -2,4 +2,4 @@
 "hephaestus": patch
 ---
 
-A workspace purge no longer fails with a database deadlock when Hephaestus saves an answer at the same time.
+A workspace purge no longer deadlocks with a personal review. When another operation updates the workspace, Hephaestus waits for it to finish before it saves the review result.

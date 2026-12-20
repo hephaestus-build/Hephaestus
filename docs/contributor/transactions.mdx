@@ -132,8 +132,9 @@ This is the [transactional outbox](https://microservices.io/patterns/data/transa
   That transaction locks the item first, when it creates a copy, then takes the fence, then locks the feedback rows.
   The fence is the developer's identity advisory locks and account row (`PersonDataWriteFence`).
   Sort advisory lock keys before you take them.
-  The commit of a person's mentor attempt shares the person-data copy fence, then tries to share the workspace row without waiting.
-  A purge holds that row while it deletes the request and updates the member's account, so a busy row rolls the commit back for a retry.
+  The commit of a person's mentor attempt shares the person-data copy fence, then waits to share the workspace row.
+  A purge holds that row while it deletes the request and updates the member's account.
+  If the workspace is no longer active, the commit returns `Lost` without locking the account.
   The commit then takes the account's write fence, the owner row, the review for a review request, the request and the attempt in separate statements.
   The attempt row holds the asker observation of its lease epoch, so the commit's basis check reads it without another lock.
   Then the commit takes the authority rows and, last, the basis check.
@@ -186,6 +187,7 @@ This is the [transactional outbox](https://microservices.io/patterns/data/transa
   A workspace purge deletes the memberships last, and each deletion updates the account row of its member.
   The purge holds the workspace row first, so it meets such a step there and not at the administrator's account.
   A team join, a submission, a withdrawal and a team mentor run also lock the workspace first.
+  A personal mentor attempt locks the workspace before the account at prepare, review dispatch, lease renewal and commit.
   The claim of an unclaimed account does too.
   The personal space step is the one exception, because the erasure suspended that workspace first.
   `ProviderSyncLocks` states this order in one place.

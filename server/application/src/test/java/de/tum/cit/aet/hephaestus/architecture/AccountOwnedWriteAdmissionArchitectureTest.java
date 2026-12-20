@@ -192,14 +192,13 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
     }
 
     /**
-     * Only each repository's own writers call it, with the owner bound: a provider
-     * event and a member's team question through {@link MentorIntake}, a sealed review's event through {@link MentorReviewSealedIntake}, its request
-     * through {@link MentorReviewIntakePass}, the attempt leases, their prepare, commit and control through
-     * {@link MentorAttempts}, each after the account's write fence; what an attempt read through the basis recorder,
-     * inside a read that holds them; a project team's leases and control through {@link MentorTeamAttempts}, after
-     * its workspace and with the team bound in place of an account; a team's ordering row through those two team
-     * paths; a work place's requests, leases and control through {@code MentorWorkPlaceAttempts}, with the work place
-     * bound; and effect intents through {@code MentorEffects}, which also stores the answer in its place at commit.
+     * Each repository has its own writers with the owner bound. {@link MentorIntake} takes provider events and
+     * team questions. {@link MentorReviewSealedIntake} records a sealed review's event and {@link MentorReviewIntakePass}
+     * opens its request. {@link MentorAttempts} controls personal attempts and their leases. Prepare, renewal and
+     * commit share the workspace before the account's write fence. The basis recorder runs inside the fenced read.
+     * {@link MentorTeamAttempts} binds the team after taking the workspace. It and team intake write the team's
+     * ordering row. {@code MentorWorkPlaceAttempts} binds the work place for its requests, leases and control.
+     * {@code MentorEffects} writes effect intents and stores the answer in its place at commit.
      */
     @Test
     void shouldKeepMentorWritesBehindTheFencedIntakes() throws IOException {

@@ -17,6 +17,8 @@ import de.tum.cit.aet.hephaestus.mentor.adapter.MentorWorkspaceCleanup;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttempt.WorkClass;
 import de.tum.cit.aet.hephaestus.mentor.slack.retention.SlackWorkspaceContentEraser;
 import de.tum.cit.aet.hephaestus.mentor.spi.BasisRef;
+import de.tum.cit.aet.hephaestus.mentor.spi.FrozenRoute;
+import de.tum.cit.aet.hephaestus.mentor.spi.ModelCatalog;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
@@ -35,6 +37,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Supplier;
 import java.util.stream.Stream;
 import org.awaitility.Awaitility;
 import org.jspecify.annotations.Nullable;
@@ -44,7 +47,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -375,17 +377,70 @@ class MentorEraserLockOrderIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * Case 11: the purge has deleted the request and waits to delete the membership. Before the workspace hold, the
-     * commit shared the account and waited for the purge's request or review. Releasing the membership let its
-     * deletion wait for the account in turn (40P01). Now the commit reports a busy workspace before it locks
-     * the account.
+     * Case 11: the purge holds the request and waits to delete the membership. Before the workspace hold, the
+     * attempt shared the account and waited for the purge's request or review. Releasing the membership let its
+     * deletion wait for the account in turn (40P01). Now the purge finishes and the attempt loses its lease.
      */
     @ParameterizedTest
     @EnumSource(
             value = WorkClass.class,
             names = {"INTERACTIVE", "BACKGROUND"})
-    void shouldRetryAnAnswerWhenAPurgeHoldsItsRequest(WorkClass workClass) throws Exception {
-        Outcome answer;
+    void shouldLoseTheCommitWhenAPurgeHoldsItsRequest(WorkClass workClass) throws Exception {
+        var lease = claim(workClass);
+        Outcome outcome = workClass == WorkClass.INTERACTIVE
+                ? new Outcome.Answered(new BasisRef(UUID.randomUUID()), "Use a guard clause.")
+                : new Outcome.Reviewed(ReviewDecision.silent(ReviewOutcome.NOT_ENABLED));
+        assertThat(duringPurge(lease, () -> attempts.commit(lease, outcome))).isEqualTo(new CommitResult.Lost());
+    }
+
+    @Test
+    void shouldLosePrepareWhenAPurgeHoldsTheReviewRequest() throws Exception {
+        var lease = claim(WorkClass.BACKGROUND);
+        assertThat(duringPurge(lease, () -> attempts.prepare(lease))).isEqualTo(new PrepareResult.Lost());
+    }
+
+    @Test
+    void shouldRefuseRenewalWhenAPurgeHoldsTheQuestion() throws Exception {
+        var lease = claim(WorkClass.INTERACTIVE);
+        assertThat(duringPurge(lease, () -> attempts.renew(lease, Duration.ofMinutes(2))))
+                .isFalse();
+    }
+
+    @Test
+    void shouldRefuseDispatchWhenAPurgeHoldsTheReviewRequest() throws Exception {
+        var lease = claim(WorkClass.BACKGROUND);
+        var route = FrozenRoute.workspace(workspace, ModelCatalog.WORKSPACE, 11L, 12L);
+        boolean current = duringPurge(
+                lease,
+                () -> Objects.requireNonNull(transactions.execute(
+                        status -> attempts.currentReview(person, lease.attemptId(), lease.leaseEpoch(), route))));
+        assertThat(current).isFalse();
+    }
+
+    /** Case 12: a routine writer delays the result. A suspension stops it. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldSaveTheReviewAfterAWorkspaceWriteUnlessItSuspendsTheWorkspace(boolean suspend) throws Exception {
+        var lease = claim(WorkClass.BACKGROUND);
+        var outcome = new Outcome.Reviewed(ReviewDecision.silent(ReviewOutcome.NOT_ENABLED));
+        var commit = Objects.requireNonNull(transactions.execute(status -> {
+            int holder = Objects.requireNonNull(jdbc.queryForObject(
+                    "SELECT pg_backend_pid() FROM workspace WHERE id = ? FOR UPDATE", Integer.class, workspace));
+            var waiting = CompletableFuture.supplyAsync(() -> attempts.commit(lease, outcome));
+            Awaitility.await().atMost(Duration.ofSeconds(8)).until(() -> blocksAnother(holder));
+            if (suspend) jdbc.update("UPDATE workspace SET status = 'SUSPENDED' WHERE id = ?", workspace);
+            return waiting;
+        }));
+
+        assertThat(commit.get(30, TimeUnit.SECONDS))
+                .isEqualTo(
+                        suspend
+                                ? new CommitResult.Lost()
+                                : new CommitResult.Settled(
+                                        MentorAttempt.EndReason.ANSWERED, MentorRequest.State.ANSWERED));
+    }
+
+    private AttemptLease claim(WorkClass workClass) {
         if (workClass == WorkClass.INTERACTIVE) {
             UUID request = messageRequest(source(UUID.randomUUID(), person, "APP"));
             transactions.executeWithoutResult(status -> {
@@ -394,48 +449,36 @@ class MentorEraserLockOrderIntegrationTest extends BaseIntegrationTest {
                 assertThat(sources.queueAttempt(UUID.randomUUID(), person, request, 600))
                         .isOne();
             });
-            answer = new Outcome.Answered(new BasisRef(UUID.randomUUID()), "Use a guard clause.");
         } else {
             fixture.event(fixture.sealed("MENTOR"), "now()");
             assertThat(intake.admit(person, 1)).isOne();
-            answer = new Outcome.Reviewed(ReviewDecision.silent(ReviewOutcome.NOT_ENABLED));
         }
-        var lease = attempts.claim(person, workClass, 1, Duration.ofMinutes(2)).getFirst();
+        return attempts.claim(person, workClass, 1, Duration.ofMinutes(2)).getFirst();
+    }
 
+    private <T> T duringPurge(AttemptLease lease, Supplier<T> action) throws Exception {
         try (var workers = Executors.newVirtualThreadPerTaskExecutor()) {
-            var start = new CountDownLatch(1);
-            var commit = workers.submit(() -> {
-                assertThat(start.await(6, TimeUnit.SECONDS)).isTrue();
-                return attempts.commit(lease, answer);
-            });
-            var purge = Objects.requireNonNull(transactions.execute(status -> {
+            var both = Objects.requireNonNull(transactions.execute(status -> {
                 int holder = Objects.requireNonNull(jdbc.queryForObject(
                         "SELECT pg_backend_pid() FROM membership WHERE workspace_id = ? AND account_id = ? FOR UPDATE",
                         Integer.class,
                         workspace,
                         person));
-                var deleting = workers.submit(this::purge);
-                Awaitility.await().atMost(Duration.ofSeconds(4)).until(() -> blocksAnother(holder));
+                var purge = CompletableFuture.runAsync(this::purge, workers);
+                Awaitility.await().atMost(Duration.ofSeconds(8)).until(() -> blocksAnother(holder));
                 assertThat(owner.queryForList(
                                 "SELECT id FROM mentor_request WHERE id = ? FOR UPDATE SKIP LOCKED", lease.requestId()))
-                        .as("the purge holds the request before the answer commits")
+                        .as("the purge holds the request before the attempt proceeds")
                         .isEmpty();
-                start.countDown();
-                Awaitility.await()
-                        .atMost(Duration.ofSeconds(3))
-                        .until(() -> commit.isDone() || blocksBehindAnother(holder));
-                return deleting;
+                var waiting = CompletableFuture.supplyAsync(action, workers);
+                Awaitility.await().atMost(Duration.ofSeconds(8)).until(() -> blocksBehindAnother(holder));
+                return purge.thenCombine(waiting, (ignored, result) -> result);
             }));
-
-            purge.get(5, TimeUnit.SECONDS);
-            assertThatThrownBy(() -> commit.get(5, TimeUnit.SECONDS))
-                    .cause()
-                    .isInstanceOf(CannotAcquireLockException.class)
-                    .hasNoCause();
+            T result = both.get(30, TimeUnit.SECONDS);
+            assertGone("mentor_request", lease.requestId());
+            assertGone("mentor_attempt", lease.attemptId());
+            return result;
         }
-        assertGone("mentor_request", lease.requestId());
-        assertGone("mentor_attempt", lease.attemptId());
-        assertThat(attempts.commit(lease, answer)).isEqualTo(new CommitResult.Lost());
     }
 
     private record Row(String table, UUID id) {}
