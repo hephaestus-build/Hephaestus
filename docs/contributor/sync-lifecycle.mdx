@@ -568,12 +568,26 @@ A practice that must review every push also selects **Opened**, **Ready** or **S
   A GitLab core write updates only the row of its own native ID (`sameItemOnly` in `upsertCore`).
   Issue and merge request webhooks and syncs compare the stored native ID first, under the row lock.
   Thus an older, an equal or a newer read of the new item changes nothing, and no follow-up read runs.
-  `GitLabItemIdentity` logs each refusal once and counts it in `scm.item.identity.refusals{provider,path}`.
+  `GitLabItemIdentity` logs each native ID mismatch once and counts it in `scm.item.identity.refusals{provider,path}`.
   The new item stays unstored.
+  A note webhook must name the admitted project and the same parent in the note and the embedded work.
+  For a merge request, the target project owns the number.
+  The handler locks the row for that project, type and number.
+  It skips the note if the provider or native ID differs or the row is marked as deleted.
+  This check also applies to diff notes, internal notes, review decisions and review commands.
+  Only a public comment can create a stub before the parent webhook arrives.
+  A review command requires the stored comment and the workspace item for that merge request.
+  If a stored note has no parent, the handler logs `missingParent`.
+  If it belongs to a different parent, the handler logs `belongsToAnotherParent`.
+  In both cases the note stays unchanged.
   GitHub writes do not use the guard.
   GitHub does not reuse a number, and it moves an issue row to a pull request under another native ID.
   These parts stay open under #6210:
-  - Note, diff note and command webhooks find their parent by number.
+  - A delayed note for the original item still matches if the sweep missed its deletion.
+    A refusal does not record that GitLab gave the number to another item.
+    After a purge, a delayed note can create a stub for the original item.
+  - The GraphQL reads of issue notes and merge request discussions select work by number.
+    The pages do not include the native ID of the parent to check before a write.
   - The push link from a commit to a merge request, and the overflow reads of a sync.
   - The closing issue and discussion reads of an accepted hook that a new item races.
   - Named pipeline hooks, and a row of its own for the new item.
