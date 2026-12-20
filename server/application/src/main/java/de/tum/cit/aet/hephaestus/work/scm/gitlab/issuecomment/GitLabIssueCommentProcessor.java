@@ -89,7 +89,7 @@ public class GitLabIssueCommentProcessor extends BaseGitLabProcessor {
      * introduce a parent before its own webhook arrives. A note never restores a deleted parent.
      */
     @Nullable
-    Issue resolveParent(GitLabNoteEventDTO event, ProcessingContext context) {
+    public Issue resolveParent(GitLabNoteEventDTO event, ProcessingContext context) {
         Repository repository = context.repository();
         Long providerId = context.providerId();
         if (repository == null
@@ -162,7 +162,7 @@ public class GitLabIssueCommentProcessor extends BaseGitLabProcessor {
     }
 
     /** Keep only the fact that the discussion contains a note that feedback readers might not see. */
-    void recordInternalNote(Issue parent, ProcessingContext context) {
+    public void recordInternalNote(Issue parent, ProcessingContext context) {
         issueRepository.recordUnstoredNote(
                 Objects.requireNonNull(context.scopeId()),
                 Objects.requireNonNull(parent.getId()),
@@ -333,7 +333,7 @@ public class GitLabIssueCommentProcessor extends BaseGitLabProcessor {
     }
 
     @Nullable
-    IssueComment processNote(GitLabNoteEventDTO event, Issue parent, ProcessingContext context) {
+    public IssueComment processNote(GitLabNoteEventDTO event, Issue parent, ProcessingContext context) {
         var attrs = Objects.requireNonNull(event.objectAttributes());
         long providerId = Objects.requireNonNull(context.providerId());
         if (skipsNoteOfErasedAuthor(attrs.authorId(), providerId)) {

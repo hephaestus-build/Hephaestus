@@ -325,11 +325,7 @@ const jobs = new Map([
 	[`${main}reviews/Stays.java`, `package ${root}.reviews;\n\nclass Stays {}\n`] as const,
 ]);
 
-for (const name of [
-	"hidden-types.txt",
-	"moved-repository-uses.txt",
-	"moved-entity-uses.txt",
-]) {
+for (const name of ["hidden-types.txt", "moved-repository-uses.txt", "moved-entity-uses.txt"]) {
 	void test(`a moved use enters ${name}, and a new use in the same commit is refused`, (t) => {
 		const { gate, list, write } = moveGate(t, jobs, { [name]: "" });
 		const why = "# Agent Runs has no interface with it yet.";
