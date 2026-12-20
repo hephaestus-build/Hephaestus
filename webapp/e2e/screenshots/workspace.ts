@@ -228,6 +228,7 @@ const reviewedPractices: Wire<ReviewedPractice>[] = groups.flatMap((group) =>
 
 const overview: Wire<PracticeProfileOverview> = {
 	activeReview: null,
+	finishedWithoutObservations: null,
 	reviewReadiness: {
 		blocker: null,
 		events: ["scm.pull_request.opened", "scm.pull_request.ready"],

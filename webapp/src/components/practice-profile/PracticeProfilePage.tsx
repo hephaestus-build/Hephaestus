@@ -210,7 +210,7 @@ export function PracticeProfilePage({
 			{back}
 			<PracticeProfilePageHeader
 				latestReview={latestReview}
-				activeReview={firstRun?.activeReview}
+				attempt={firstRun?.activeReview ?? firstRun?.finishedWithoutObservations}
 				counts={countPracticeStandings(practices)}
 				practiceCount={practices.length}
 				groupCount={groups.length}

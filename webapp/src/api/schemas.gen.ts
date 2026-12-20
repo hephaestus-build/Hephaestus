@@ -11133,6 +11133,20 @@ export const PracticeProfileOverviewSchema = {
 				$ref: "#/components/schemas/ProfileChange",
 			},
 		},
+		finishedWithoutObservations: {
+			anyOf: [
+				{
+					$ref: "#/components/schemas/ProfileReviewRef",
+					description:
+						"The latest review attempt in the profile history that ended without an observation about the reader. Excludes policy decisions and reused results. A review in progress or a later observation takes precedence. The time is when the review was ordered.",
+				},
+				{
+					type: "null",
+				},
+			],
+			description:
+				"The latest review attempt in the profile history that ended without an observation about the reader. Excludes policy decisions and reused results. A review in progress or a later observation takes precedence. The time is when the review was ordered.",
+		},
 		latestReview: {
 			anyOf: [
 				{
@@ -11170,6 +11184,7 @@ export const PracticeProfileOverviewSchema = {
 	required: [
 		"activeReview",
 		"changes",
+		"finishedWithoutObservations",
 		"latestReview",
 		"reviewReadiness",
 		"reviewedItems",

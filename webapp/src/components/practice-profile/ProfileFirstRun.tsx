@@ -32,6 +32,8 @@ export interface ProfileFirstRunProps {
 	readiness: MemberReviewReadiness;
 	/** A review of the reader's work that is waiting or running and has recorded nothing yet. */
 	activeReview?: ProfileReviewRef;
+	/** The latest finished attempt, only when it recorded no observation about the reader. */
+	finishedWithoutObservations?: ProfileReviewRef;
 	/** Whether any review has recorded something about the reader's work. */
 	reviewed: boolean;
 	/** The way to the reader's AI choice; absent where they cannot change it, such as in a user view. */
@@ -148,7 +150,14 @@ function firstReviewSentences(review: ProfileReviewRef): string {
 	return progress === undefined ? status : `${status} ${progress}.`;
 }
 
-const NO_REVIEW_TITLE = "No review recorded for your work yet";
+function waitingTitle(attempt?: ProfileReviewRef): string {
+	if (attempt === undefined) {
+		return "No review recorded for your work yet";
+	}
+	return attempt.status === "FAILED" || attempt.status === "CANCELLED"
+		? "Your review stopped before the first observation"
+		: "Your review ended without an observation about your work";
+}
 
 /**
  * What the first-run state says, apart from where it shows: on the Practice profile's empty feedback
@@ -178,6 +187,7 @@ export function firstRunContent(
 		workspaceName,
 		readiness,
 		activeReview,
+		finishedWithoutObservations,
 		reviewed,
 		aiChoiceLink,
 		requestReviewLink,
@@ -235,7 +245,7 @@ export function firstRunContent(
 		return {
 			stage: "waiting",
 			icon: <MessageSquareTextIcon />,
-			title: NO_REVIEW_TITLE,
+			title: waitingTitle(finishedWithoutObservations),
 			description: `Hephaestus reviews your work against the practices that ${workspaceName} chose.`,
 			action: (
 				<InlineLink

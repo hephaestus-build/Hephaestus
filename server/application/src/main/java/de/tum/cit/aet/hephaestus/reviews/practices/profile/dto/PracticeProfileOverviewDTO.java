@@ -30,7 +30,15 @@ public record PracticeProfileOverviewDTO(
                         + " and that has recorded no result about the reader yet; at is when it was ordered. Null"
                         + " when there is none, or when the reader may not see the work")
         @Nullable
-        ProfileReviewRefDTO activeReview) {
+        ProfileReviewRefDTO activeReview,
+
+        @Schema(
+                description =
+                        "The latest review attempt in the profile history that ended without an observation about the reader."
+                                + " Excludes policy decisions and reused results. A review in progress or a later observation takes precedence."
+                                + " The time is when the review was ordered.")
+        @Nullable
+        ProfileReviewRefDTO finishedWithoutObservations) {
     public PracticeProfileOverviewDTO {
         changes = List.copyOf(changes);
         reviewedItems = List.copyOf(reviewedItems);

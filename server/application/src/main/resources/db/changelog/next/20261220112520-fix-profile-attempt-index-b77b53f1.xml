@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1797748504945-1" author="hephaestus" runInTransaction="false">
+        <comment>The Practice profile reads the latest finished attempt in one workspace, in review order and within the history window.</comment>
+        <sql>DROP INDEX CONCURRENTLY IF EXISTS idx_review_profile_attempt; CREATE INDEX CONCURRENTLY idx_review_profile_attempt ON public.review (workspace_id, ordered_at DESC, id DESC) WHERE kind='ITEM' AND origin&lt;&gt;'TRIAL' AND completed_at IS NOT NULL</sql>
+        <rollback>
+            <sql>DROP INDEX CONCURRENTLY IF EXISTS idx_review_profile_attempt</sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

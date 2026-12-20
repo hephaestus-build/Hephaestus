@@ -298,13 +298,13 @@ class TeamReviewResultReadersIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldShowNoTeamReviewAsTheActiveReview() {
         Review active = data.activeReview(scm, developer, ReviewStatus.QUEUED, Instant.now(), developer);
-        assertThat(profile.activeReview(ws, developer))
-                .map(ProfileOverviewRepository.ActiveReview::getReviewId)
+        assertThat(profile.withoutObservations(ws, developer, Instant.EPOCH))
+                .map(ProfileOverviewRepository.ReviewAttempt::getReviewId)
                 .contains(active.getId());
 
         rows.readBy(active.getId(), team);
 
-        assertThat(profile.activeReview(ws, developer)).isEmpty();
+        assertThat(profile.withoutObservations(ws, developer, Instant.EPOCH)).isEmpty();
     }
 
     /**

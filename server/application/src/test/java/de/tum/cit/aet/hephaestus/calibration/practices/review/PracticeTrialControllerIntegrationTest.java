@@ -182,10 +182,10 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
         long developer = Objects.requireNonNull(scenario.account().getId());
         var trial = admissions.pending(
                 scenario, Instant.now(), developer, "item-version-" + UUID.randomUUID(), ReviewOrigin.TRIAL);
-        assertThat(profiles.activeReview(scenario.workspace().getId(), developer))
+        assertThat(profiles.withoutObservations(scenario.workspace().getId(), developer, Instant.EPOCH))
                 .isEmpty();
         var request = admissions.pending(scenario, Instant.now(), developer);
-        assertThat(profiles.activeReview(scenario.workspace().getId(), developer))
+        assertThat(profiles.withoutObservations(scenario.workspace().getId(), developer, Instant.EPOCH))
                 .hasValueSatisfying(active -> assertThat(active.getReviewId())
                         .isEqualTo(request.review().getId())
                         .isNotEqualTo(trial.review().getId()));

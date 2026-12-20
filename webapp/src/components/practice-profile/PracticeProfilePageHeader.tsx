@@ -31,11 +31,8 @@ export interface PracticeProfilePageHeaderProps {
 	 * opens the reviews of their work. Absent until a review records an observation.
 	 */
 	latestReview?: ProfileReviewRef;
-	/**
-	 * A review of the reader's work that is waiting or running and has recorded nothing yet. The chip
-	 * names it while no review has recorded anything.
-	 */
-	activeReview?: ProfileReviewRef;
+	/** A review of the reader's work with no observations to open. */
+	attempt?: ProfileReviewRef;
 	/** How many practices sit at each standing; the ring and the legend are drawn from these. */
 	counts: StandingCounts;
 	/**
@@ -94,7 +91,7 @@ const STANDING_INFO = (
 
 export function PracticeProfilePageHeader({
 	latestReview,
-	activeReview,
+	attempt,
 	counts,
 	practiceCount,
 	groupCount,
@@ -109,7 +106,12 @@ export function PracticeProfilePageHeader({
 						{loading ? (
 							<Skeleton className="h-5 w-64 rounded-full" />
 						) : (
-							<LatestReviewChip review={latestReview} activeReview={activeReview} />
+							<div className="flex flex-wrap items-center gap-2">
+								{attempt !== undefined && <LatestReviewChip attempt={attempt} />}
+								{(latestReview !== undefined || attempt === undefined) && (
+									<LatestReviewChip review={latestReview} />
+								)}
+							</div>
 						)}
 					</div>
 				</div>
@@ -153,8 +155,8 @@ const { RUNNING } = OWN_REVIEW_STATUS_DEFS;
 interface LatestReviewChipProps {
 	/** The newest review of the reader's work; absent until one has run. */
 	review?: ProfileReviewRef;
-	/** A first review still under way, which has no result to open yet. */
-	activeReview?: ProfileReviewRef;
+	/** An attempt without an observation to open. */
+	attempt?: ProfileReviewRef;
 }
 
 /**
@@ -162,16 +164,16 @@ interface LatestReviewChipProps {
  * linked here: a link inside the chip would be a control inside a control. A review still going
  * says so in words; its icon stands still, as every status icon does.
  */
-function LatestReviewChip({ review, activeReview }: LatestReviewChipProps) {
+function LatestReviewChip({ review, attempt }: LatestReviewChipProps) {
 	const today = new Date(useNow());
-	if (review === undefined && activeReview !== undefined) {
+	if (attempt !== undefined) {
 		// Not a link: the reviews of the reader's work list a review once it records something.
 		const def = shownReviewStatusDef(
 			OWN_REVIEW_STATUS_DEFS,
-			activeReview.status ?? "RUNNING",
-			activeReview.progress,
+			attempt.status ?? "RUNNING",
+			attempt.progress,
 		);
-		const progress = reviewProgressWords(activeReview.progress);
+		const progress = reviewProgressWords(attempt.progress);
 		return (
 			<Badge variant="muted" className="max-w-full">
 				<def.icon className={statusToneClass(def.badgeVariant)} aria-hidden />
@@ -184,7 +186,7 @@ function LatestReviewChip({ review, activeReview }: LatestReviewChipProps) {
 				)}
 				<ClauseDot />
 				<span className="min-w-0 truncate font-normal text-muted-foreground">
-					on {activeReview.item.label}
+					on {attempt.item.label}
 				</span>
 			</Badge>
 		);

@@ -5225,6 +5225,7 @@ export const zProfileReviewRef = z.object({
 export const zPracticeProfileOverview = z.object({
 	activeReview: zProfileReviewRef.nullable(),
 	changes: z.array(zProfileChange),
+	finishedWithoutObservations: zProfileReviewRef.nullable(),
 	latestReview: zProfileReviewRef.nullable(),
 	reviewReadiness: zMemberReviewReadiness.nullable(),
 	reviewedItems: z.array(zItemRef),

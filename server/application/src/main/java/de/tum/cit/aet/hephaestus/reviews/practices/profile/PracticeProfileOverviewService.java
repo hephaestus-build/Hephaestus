@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import java.time.Clock;
+import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -56,10 +57,11 @@ public class PracticeProfileOverviewService {
         if (account.isEmpty()) {
             var empty = OverviewWindow.sincePreviousRun(null, now);
             return new PracticeProfileOverviewDTO(
-                    new OverviewWindowDTO(empty.since(), empty.until()), null, List.of(), List.of(), null, null);
+                    new OverviewWindowDTO(empty.since(), empty.until()), null, List.of(), List.of(), null, null, null);
         }
         // One read of the look-back serves the page and its changes, which reach no further back.
-        var history = standings.history(ws.id(), account.get(), now.minus(OverviewWindow.LOOKBACK));
+        var historyStart = now.minus(OverviewWindow.LOOKBACK);
+        var history = standings.history(ws.id(), account.get(), historyStart);
         var projected = history.permittedViews();
         var newest = new LinkedHashMap<UUID, ResultView>();
         projected.forEach(v -> newest.putIfAbsent(v.result().reviewId(), v));
@@ -73,13 +75,20 @@ public class PracticeProfileOverviewService {
                 .map(ResultView::item)
                 .distinct()
                 .toList();
+        var since = latest != null && latest.result().recordedAt().isAfter(historyStart)
+                ? latest.result().recordedAt()
+                : historyStart;
+        var attempt = withoutObservations(ws.id(), account.get(), since);
+        boolean finished =
+                attempt != null && attempt.status() != null && attempt.status().isTerminal();
         return new PracticeProfileOverviewDTO(
                 new OverviewWindowDTO(window.since(), window.until()),
                 latest == null ? null : latestRef(ws.id(), latest),
                 changes,
                 reviewed,
                 readiness.readiness(ws.id(), account.get()),
-                activeReview(ws.id(), account.get()));
+                finished ? null : attempt,
+                finished ? attempt : null);
     }
 
     private ProfileReviewRefDTO latestRef(long ws, ResultView latest) {
@@ -93,19 +102,22 @@ public class PracticeProfileOverviewService {
                 progress.progress(ws, Map.of(review.getId(), status)).get(review.getId()));
     }
 
-    // Behind the source fence a result passes: a review in flight has no result, so its work item alone is checked.
-    private @Nullable ProfileReviewRefDTO activeReview(long ws, long account) {
-        var active = overview.activeReview(ws, account).orElse(null);
-        if (active == null || !sources.permitsItem(ws, active.getItemId(), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
-            return null;
-        var item = references.items(ws, List.of(active.getItemId())).get(active.getItemId());
+    // Without a result the work itself must pass the source check.
+    private @Nullable ProfileReviewRefDTO withoutObservations(long ws, long account, Instant since) {
+        var attempt = overview.withoutObservations(ws, account, since).orElse(null);
+        if (attempt == null) return null;
+        var status = ReviewStatus.valueOf(attempt.getStatus());
+        if (!sources.permitsItem(ws, attempt.getItemId(), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY)) return null;
+        var item = references.items(ws, List.of(attempt.getItemId())).get(attempt.getItemId());
         if (item == null) return null;
-        var status = ReviewStatus.valueOf(active.getStatus());
+        var id = attempt.getReviewId();
         return new ProfileReviewRefDTO(
-                active.getReviewId(),
-                active.getOrderedAt(),
+                id,
+                attempt.getOrderedAt(),
                 item,
                 status,
-                progress.progress(ws, Map.of(active.getReviewId(), status)).get(active.getReviewId()));
+                status.isTerminal()
+                        ? null
+                        : progress.progress(ws, Map.of(id, status)).get(id));
     }
 }

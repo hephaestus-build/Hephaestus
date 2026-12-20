@@ -5702,6 +5702,10 @@ export type PracticeProfileOverview = {
 	 */
 	activeReview: ProfileReviewRef | null;
 	changes: Array<ProfileChange>;
+	/**
+	 * The latest review attempt in the profile history that ended without an observation about the reader. Excludes policy decisions and reused results. A review in progress or a later observation takes precedence. The time is when the review was ordered.
+	 */
+	finishedWithoutObservations: ProfileReviewRef | null;
 	latestReview: ProfileReviewRef | null;
 	/**
 	 * Whether and how this workspace reviews the reader's work; null when the request names no account, so no member's readiness can be stated

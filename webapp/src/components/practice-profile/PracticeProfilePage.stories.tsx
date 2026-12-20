@@ -232,6 +232,25 @@ export const ColdStart = meta.story({
 	},
 });
 
+export const FirstReviewStopped = meta.story({
+	args: {
+		latestReview: undefined,
+		practices: [],
+		feedbackCards: [],
+		firstRun: {
+			workspaceName: "Project team",
+			readiness: { blocker: null, events: ["scm.pull_request.opened"] },
+			finishedWithoutObservations: { ...LATEST_REVIEW, status: "FAILED" },
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Review failed")).toBeVisible();
+		await expect(
+			canvas.getByText("Your review stopped before the first observation"),
+		).toBeVisible();
+	},
+});
+
 /**
  * Day one with the server's word: the empty feedback list says what starts a review, and the
  * legend waits closed under the introduction.

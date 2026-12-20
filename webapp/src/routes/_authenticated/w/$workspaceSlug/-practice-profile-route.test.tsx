@@ -2464,6 +2464,72 @@ async function reviewStep(count: string) {
 describe("Get started's first review", () => {
 	beforeEach(() => localStorage.removeItem(GET_STARTED_RECORD));
 
+	it("keeps the blocker in the profile and Get started after a stopped review", async () => {
+		server.use(
+			http.get("*/workspaces/:workspaceSlug/practice-profile/overview", () =>
+				HttpResponse.json({
+					...OVERVIEW_FIXTURE,
+					reviewReadiness: { ...READY_REVIEW_READINESS, blocker: "ON_REQUEST_ONLY" },
+					latestReview: { ...OVERVIEW_FIXTURE.latestReview, status: "FAILED" },
+					finishedWithoutObservations: {
+						...OVERVIEW_FIXTURE.latestReview,
+						reviewId: "7a1e2a3b-0000-4000-8000-000000000102",
+						status: "CANCELLED",
+					},
+				}),
+			),
+		);
+		await renderProfile();
+		await screen.findByText("Reviews here start only on request", undefined, ROUTE_RENDER_WAIT);
+		const card = await openGetStarted("0 of 1");
+		const text = within(card).getByRole("list", { name: "Set up" }).textContent;
+		expect(text).toContain("Reviews here start only on request");
+		expect(text).not.toContain("stopped before the first observation");
+		expect(text).not.toContain("did not finish");
+	});
+
+	it("shows a review in progress beside the link to the latest observation", async () => {
+		server.use(
+			http.get("*/workspaces/:workspaceSlug/practice-profile/overview", () =>
+				HttpResponse.json({
+					...OVERVIEW_FIXTURE,
+					activeReview: {
+						...OVERVIEW_FIXTURE.latestReview,
+						reviewId: "7a1e2a3b-0000-4000-8000-000000000102",
+						status: "RUNNING",
+					},
+				}),
+			),
+		);
+		await renderProfile();
+		await openReviewsChip();
+		screen.getByText("Review running");
+		expect(screen.queryByRole("link", { name: /Review running/u })).toBeNull();
+	});
+
+	it("keeps a failed first attempt visible without counting an observation", async () => {
+		server.use(
+			http.get("*/workspaces/:workspaceSlug/practice-profile/overview", () =>
+				HttpResponse.json({
+					...OVERVIEW_FIXTURE,
+					reviewReadiness: READY_REVIEW_READINESS,
+					latestReview: null,
+					activeReview: null,
+					finishedWithoutObservations: { ...OVERVIEW_FIXTURE.latestReview, status: "FAILED" },
+				}),
+			),
+		);
+		await renderProfile();
+		await screen.findByText("Review failed", undefined, ROUTE_RENDER_WAIT);
+		screen.getByText("Your review stopped before the first observation");
+		expect(screen.queryByText("No review recorded yet")).toBeNull();
+		expect(screen.queryByRole("link", { name: /Review failed/u })).toBeNull();
+		const { text } = await reviewStep("0 of 1");
+		expect(text).toContain("To do");
+		expect(text).toContain("Your review stopped before the first observation");
+		expect(text).not.toContain("has reviewed your work");
+	});
+
 	it.each([
 		{ status: "FAILED", label: "To do", says: /Your latest review did not finish/u },
 		{ status: "CANCELLED", label: "To do", says: /Your latest review did not finish/u },

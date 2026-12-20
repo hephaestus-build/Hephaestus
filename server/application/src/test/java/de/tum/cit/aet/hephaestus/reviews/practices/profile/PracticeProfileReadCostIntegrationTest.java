@@ -41,6 +41,8 @@ import de.tum.cit.aet.hephaestus.reviews.practices.spi.PracticeStanding;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ResultSort;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.QueryPlans;
 import de.tum.cit.aet.hephaestus.testconfig.SqlReadMeasurement;
 import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
@@ -96,6 +98,12 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     PracticeProfileOverviewService overview;
+
+    @Autowired
+    ProfileOverviewRepository attempts;
+
+    @Autowired
+    QueryPlans plans;
 
     @Autowired
     PracticeStandingService standings;
@@ -392,6 +400,30 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
 
         assertThat(cards).isNotEmpty();
         assertThat(fingerprintReads()).isLessThanOrEqualTo(cards.size());
+    }
+
+    @Test
+    void shouldBoundTheFinishedAttemptIndexReadByWorkspaceAndReviewOrder() {
+        var ws = scenario.workspace().getId();
+        long reader = Objects.requireNonNull(scenario.account().getId());
+        var since = Instant.now().minus(OverviewWindow.LOOKBACK);
+        // Give the planner enough history to distinguish the time range from the other workspace indexes.
+        var owner = PostgreSQLTestContainer.ownerJdbc();
+        owner.update("""
+            INSERT INTO review(id,workspace_id,item_id,origin,status,ordered_at,completed_at,version_kind,audience)
+            SELECT gen_random_uuid(),?,?,'REQUEST','COMPLETE',now() - n * interval '1 day',
+                   now() - n * interval '1 day','ITEM_REVISION','PERSONAL'
+            FROM generate_series(1,2000) n
+            """, ws, scenario.item().getId());
+        owner.execute("ANALYZE review");
+
+        var read = reads.measure(() -> attempts.withoutObservations(ws, reader, since));
+
+        assertThat(read.value()).isEmpty();
+        assertThat(plans.indexScans(read.sql())).anySatisfy(scan -> {
+            assertThat(scan.index()).isEqualTo("idx_review_profile_attempt");
+            assertThat(scan.condition()).contains("workspace_id", "ordered_at >");
+        });
     }
 
     @Test
