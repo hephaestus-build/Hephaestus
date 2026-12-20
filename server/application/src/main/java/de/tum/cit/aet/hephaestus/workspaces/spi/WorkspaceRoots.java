@@ -6,10 +6,13 @@ import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import org.jspecify.annotations.Nullable;
 
 /**
- * The tenant root as the source providers bind and shape it. Every command locks the workspace row, changes it inside
- * the workspace module and joins the caller's transaction. {@link WorkspaceLookup} and {@link WorkspaceLocks} find it.
+ * The tenant root as providers bind and shape it. Each command joins the caller's transaction and locks the
+ * workspace row. Only the workspace module changes the row.
  */
 public interface WorkspaceRoots {
+    /** Locks the workspace for a new connection attempt. A suspension permits repair, a purge ends all attempts. */
+    Workspace beginConnection(long workspaceId);
+
     /**
      * @return whether the status changed
      * @throws de.tum.cit.aet.hephaestus.workspaces.exception.WorkspaceLifecycleViolationException if the workspace is purged

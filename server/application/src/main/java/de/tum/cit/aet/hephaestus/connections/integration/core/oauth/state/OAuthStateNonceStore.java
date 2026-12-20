@@ -7,8 +7,8 @@ import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationState;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspacePurgeContributor;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRoots;
 import java.time.Instant;
 import java.util.Comparator;
 import java.util.Set;
@@ -36,13 +36,13 @@ public class OAuthStateNonceStore implements WorkspacePurgeContributor {
     private final OAuthStateNonceRepository repository;
 
     private final ConnectionRepository connections;
-    private final WorkspaceLocks workspaceLocks;
+    private final WorkspaceRoots workspaces;
 
     public OAuthStateNonceStore(
-            OAuthStateNonceRepository repository, ConnectionRepository connections, WorkspaceLocks workspaceLocks) {
+            OAuthStateNonceRepository repository, ConnectionRepository connections, WorkspaceRoots workspaces) {
         this.repository = repository;
         this.connections = connections;
-        this.workspaceLocks = workspaceLocks;
+        this.workspaces = workspaces;
     }
 
     /**
@@ -82,10 +82,7 @@ public class OAuthStateNonceStore implements WorkspacePurgeContributor {
             throw new IllegalStateException("OAuth state nonce collision");
         }
         // Serialize initiation before choosing or creating the workspace's null-instance attempt.
-        Workspace workspace = workspaceLocks.lock(workspaceId).orElseThrow();
-        if (workspace.getStatus() == Workspace.WorkspaceStatus.PURGED) {
-            throw new IllegalStateException("Cannot start a connection for a removed workspace.");
-        }
+        Workspace workspace = workspaces.beginConnection(workspaceId);
         var candidates = connections.findByWorkspaceId(workspaceId).stream()
                 .filter(connection -> connection.getKind() == kind)
                 .sorted(Comparator.comparing(Connection::getCreatedAt).reversed())
