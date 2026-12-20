@@ -1,6 +1,5 @@
 # debt: shrink-only
 # legacy-foreign-keys: main's module-boundary violations before ADR 0138. Remove a line when you fix it.
-sfk_agent_action_workspace: agent_action (delivery) -> workspace (workspaces)
 sfk_auth_event_viewed_user_id: auth_event (accounts) -> user (work)
 sfk_auth_event_workspace_id: auth_event (accounts) -> workspace (workspaces)
 sfk_config_audit_event_workspace_id: config_audit_event (accounts) -> workspace (workspaces)

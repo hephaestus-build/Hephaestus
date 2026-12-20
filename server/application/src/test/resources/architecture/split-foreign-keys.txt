@@ -3,8 +3,5 @@
 # A reason names the cause. Remove the entry when the key goes away or the cycle closes.
 # A new key needs its own reason. The gate refuses an empty reason and a reason that another entry already gives.
 # New keys are accepted only while this list has more than 10 entries, its length before the ten-owner move.
-sfk_agent_action_subject_account: agent_action (delivery) -> account (accounts) | agent_action referenced account within core before the Accounts move.
 sfk_llm_usage_event_review: llm_usage_event (aimodels) -> review (reviews) | AI Models stores the review that a call was made for. The target map has no edge to Reviews.
-sfk_provider_event_workspace: provider_event (connections) -> workspace (workspaces) | connections and workspaces declare each other. Remove the line when this cycle closes.
-sfk_resource_reader_provider: resource_reader (workspaces) -> identity_provider (accounts) | Workspaces owns the readers of a monitored repository and stores the provider of each reader. The target map has no edge to Connections.
 sfk_review_setup_practice_practice: review_setup_practice (workspaces) -> practice (practices) | Workspaces owns the setup of a review and stores the chosen practices. The target map has no edge to Practices.
