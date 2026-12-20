@@ -481,6 +481,16 @@ public class PersonDataService implements AccountErasure {
                             activeStore.set(store.store());
                             rows.holdWorkspaceRows(Objects.requireNonNull(frozen.get(store.store())), admitted.scope());
                             activeStore.set(null);
+                        } else {
+                            // A store that holds its own workspaces meets a purge there. Every other store meets it at
+                            // the administrator's. Never both: two passes would not keep the id order. Nothing to hold
+                            // without an administrator: a purge does not update the account of the person being erased.
+                            jdbc.query(
+                                            "SELECT administrator_account_id FROM person_data_request WHERE id=? AND"
+                                                    + " state='ERASING' AND administrator_account_id IS NOT NULL",
+                                            (rs, row) -> rs.getLong(1),
+                                            id)
+                                    .forEach(hold::holdWorkspacesOfAdministrator);
                         }
                         PersonDataRequest r = lockAdmittedErasure(id);
                         if (r == null) return false;
@@ -621,7 +631,7 @@ public class PersonDataService implements AccountErasure {
                         .addKeyValue("person_data.request.id", id);
                 if (store == null)
                     deferred.log("Person data erasure left for a later pass: another transaction holds a row that the"
-                            + " pass itself needs, such as the request or its accounts");
+                            + " pass itself needs: the request, its accounts or a workspace of the administrator");
                 else
                     deferred.addKeyValue("person_data.store", store)
                             .log("Person data erasure left for a later pass: another transaction holds a lock that the"
