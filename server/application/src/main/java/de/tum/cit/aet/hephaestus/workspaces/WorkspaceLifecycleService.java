@@ -22,6 +22,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.BooleanSupplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -286,14 +287,14 @@ public class WorkspaceLifecycleService {
                 .toList();
     }
 
-    /** The owner's workspace removal: {@link #removeAtProvidersBeforePurge(long, Runnable)}, then the purge. */
+    /** The owner's workspace removal: {@link #removeAtProvidersBeforePurge(long, BooleanSupplier)}, then the purge. */
     public Workspace purgeWorkspace(WorkspaceContext workspaceContext) {
         String slug = requireSlug(workspaceContext);
         long workspaceId = Objects.requireNonNull(transactions.execute(status -> workspaceRepository
                 .findByWorkspaceSlug(slug)
                 .orElseThrow(() -> new EntityNotFoundException("Workspace", slug))
                 .getId()));
-        removeAtProvidersBeforePurge(workspaceId, () -> {});
+        removeAtProvidersBeforePurge(workspaceId, () -> true);
         return Objects.requireNonNull(transactions.execute(status -> purgeWorkspaceInTransaction(slug)));
     }
 
@@ -305,9 +306,10 @@ public class WorkspaceLifecycleService {
      * It does nothing for a purged workspace.
      *
      * @param afterGuards runs once the purge guards admit the removal and before the provider removals, such as the
-     *     erasure that a provider's own uninstall records; a refusing guard leaves it unrun
+     *     erasure that a provider's own uninstall records, and answers whether the removal goes on; a refusing guard
+     *     leaves it unrun
      */
-    public void removeAtProvidersBeforePurge(long workspaceId, Runnable afterGuards) {
+    public void removeAtProvidersBeforePurge(long workspaceId, BooleanSupplier afterGuards) {
         boolean pending = Boolean.TRUE.equals(transactions.execute(status -> workspaceRepository
                 .findById(workspaceId)
                 .filter(workspace -> workspace.getStatus() != WorkspaceStatus.PURGED)
@@ -316,8 +318,7 @@ public class WorkspaceLifecycleService {
                     return true;
                 })
                 .orElse(false)));
-        if (!pending) return;
-        afterGuards.run();
+        if (!pending || !afterGuards.getAsBoolean()) return;
         providerRemovals.forEach(removal -> removal.removeBeforePurge(workspaceId));
     }
 
