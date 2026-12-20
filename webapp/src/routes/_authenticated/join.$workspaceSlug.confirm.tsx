@@ -24,6 +24,7 @@ import {
 import { pageTitle } from "@/lib/page-title";
 import { problemDetailOf, problemStatusOf } from "@/lib/problem-detail";
 import { currentUserQueryOptions } from "@/runtime/auth/guard";
+import { invalidateWorkspaceReads } from "@/runtime/tanstack-query/invalidate-workspace-reads";
 
 import {
 	forgetJoinToken,
@@ -62,6 +63,12 @@ const readJoined = (
 		? held.joined
 		: undefined;
 };
+
+/**
+ * The read that a join changes and that can still be fresh: the Teams page lists the person's team projects. A team
+ * page that answered not found before the join holds an error, which the query reads again when the page opens.
+ */
+const READS_A_JOIN_CHANGES: ReadonlySet<string> = new Set(["listMyTeamProjects"]);
 
 /** A malformed token and a link that leads nowhere get the same answer. */
 const refuses = (error: unknown) => {
@@ -219,7 +226,10 @@ function TeamProjectJoinFlow({
 		},
 		onSuccess: async (answer) => {
 			rememberJoin(workspaceSlug, arrival, accountId, answer);
-			await readWorkspacesAfterJoin(queryClient);
+			await Promise.all([
+				readWorkspacesAfterJoin(queryClient),
+				invalidateWorkspaceReads(queryClient, answer.workspace.slug, READS_A_JOIN_CHANGES),
+			]);
 		},
 		onError: (error) => {
 			forgetOnRefusal(error);
