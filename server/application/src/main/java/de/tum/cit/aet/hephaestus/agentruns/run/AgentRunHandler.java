@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.agentruns.run;
 
 import java.time.Duration;
+import java.util.OptionalLong;
 import org.springframework.modulith.NamedInterface;
 
 /**
@@ -26,6 +27,26 @@ public interface AgentRunHandler {
      * else, because every writer of a domain row and its run takes the domain row first.
      */
     void lock(AgentRunRef run);
+
+    /**
+     * The account whose generation an account-stamped run carries ({@link RunScope.Account}). The run does not store
+     * the account, so a recheck asks its owner. Empty for a workspace run.
+     */
+    default OptionalLong account(AgentRunRef run) {
+        return OptionalLong.empty();
+    }
+
+    /**
+     * Throws when the caller's transaction does not hold the owner lock of a server run: the lock that {@link #lock}
+     * takes. Agent Runs calls it before it ends, cancels or limits a server run for someone, so a writer that skipped
+     * the owner lock is refused, and Agent Runs never takes an owner lock while it holds a run lock. A kind without
+     * server runs keeps the default, which refuses every call.
+     *
+     * @throws IllegalStateException when this transaction does not hold the owner lock
+     */
+    default void requireLocked(AgentRunRef run) {
+        throw new IllegalStateException("No owner lock for server run " + run.id());
+    }
 
     /**
      * Cancels both the domain work and its run when a domain stop applies even to a current lease. The reaper calls

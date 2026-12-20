@@ -18,6 +18,7 @@ import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import jakarta.validation.Validator;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -84,7 +85,8 @@ class TurnSubjectCapacityIntegrationTest extends BaseIntegrationTest {
                         capacity.modelOutageWindow()),
                 new SimpleMeterRegistry(),
                 beans.getBean(AuthorityGenerations.class),
-                beans.getBean(AgentRunTiming.class));
+                beans.getBean(AgentRunTiming.class),
+                List.of());
     }
 
     @ParameterizedTest

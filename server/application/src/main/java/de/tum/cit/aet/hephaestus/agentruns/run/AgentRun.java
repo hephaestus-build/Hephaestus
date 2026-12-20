@@ -179,6 +179,41 @@ public class AgentRun {
         this.startWithinSeconds = startWithin == null ? null : Math.toIntExact(startWithin.toSeconds());
     }
 
+    /**
+     * A run that the server holds ({@link AgentRuns#enqueueServer}). It has a fixed deadline across its claims. Only a
+     * personal answer has no workspace.
+     */
+    AgentRun(
+            UUID id,
+            long workspaceId,
+            AgentRunKind kind,
+            AgentRunBand band,
+            String concurrencyKey,
+            AuthorizationStamp authorizationStamp,
+            Instant now,
+            Instant deadline) {
+        if (kind != AgentRunKind.ANSWER && kind != AgentRunKind.FEEDBACK)
+            throw new IllegalArgumentException("The server cannot run " + kind);
+        if (workspaceId < 0 || (workspaceId == AgentRunRef.INSTANCE_SCOPE && kind != AgentRunKind.ANSWER))
+            throw new IllegalArgumentException("Only a personal answer runs without a workspace");
+        if ((workspaceId == AgentRunRef.INSTANCE_SCOPE) != (authorizationStamp.account() != null))
+            throw new IllegalArgumentException("A run without a workspace carries the account generation");
+        if (concurrencyKey.isBlank() || concurrencyKey.length() > 96)
+            throw new IllegalArgumentException("A run names its subject in at most 96 characters");
+        if (!deadline.isAfter(now)) throw new IllegalArgumentException("A server run's deadline is still ahead");
+        this.id = id;
+        this.workspaceId = workspaceId == AgentRunRef.INSTANCE_SCOPE ? null : workspaceId;
+        this.holder = AgentRunHolder.SERVER;
+        this.kind = kind;
+        this.band = band;
+        this.concurrencyKey = concurrencyKey;
+        this.authorizationStamp = authorizationStamp;
+        this.state = AgentRunState.QUEUED;
+        this.availableAt = now;
+        this.deadline = deadline;
+        this.createdAt = now;
+    }
+
     public long getWorkspaceId() {
         return workspaceId == null ? AgentRunRef.INSTANCE_SCOPE : workspaceId;
     }

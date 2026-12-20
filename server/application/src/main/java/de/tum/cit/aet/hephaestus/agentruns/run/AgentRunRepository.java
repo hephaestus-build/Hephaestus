@@ -5,6 +5,7 @@ import static de.tum.cit.aet.hephaestus.agentruns.run.AgentRunOrder.EFFECTIVE_BA
 import static de.tum.cit.aet.hephaestus.agentruns.run.AgentRunOrder.EVENT_FRESHNESS;
 import static de.tum.cit.aet.hephaestus.agentruns.run.AgentRunOrder.REVIEW_SOURCE;
 
+import de.tum.cit.aet.hephaestus.accounts.authority.AuthorizationStamp;
 import de.tum.cit.aet.hephaestus.platform.evaluation.EvaluationWork;
 import de.tum.cit.aet.hephaestus.platform.persistence.MaintenanceBarrier;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
@@ -165,6 +166,11 @@ interface AgentRunRepository extends JpaRepository<AgentRun, UUID> {
     /** The lease a claim or a renewal gives: a person waits on a turn, so it is taken back sooner. */
     String LEASE_SECONDS = "CASE WHEN r.kind IN ('TURN','DIGEST') THEN :turnTtlSeconds ELSE :ttlSeconds END";
 
+    String LEASE_INTERVAL = "make_interval(secs => " + LEASE_SECONDS + ")";
+
+    /** A server run's lease ends at its deadline at the latest; the reaper then ends the run. */
+    String SERVER_LEASE_CAP = "CASE WHEN r.holder = 'SERVER' THEN LEAST(";
+
     /** A queued run that the claim would offer, as the dispatch of sandboxes reads it. */
     interface DueRow {
         UUID getId();
@@ -215,20 +221,40 @@ interface AgentRunRepository extends JpaRepository<AgentRun, UUID> {
             @Param("subjectKeys") Collection<String> subjectKeys,
             @Param("time") AgentRunTiming.Reading time);
 
-    // The start limit can pass while the claim orders its candidates and locks the picked row.
-    String LEASE = """
+    /** The write of a claim; the start limits that it repeats follow it. */
+    String LEASE_WRITE = """
             , lease_time AS MATERIALIZED (SELECT id, clock_timestamp() AS leased_at FROM picked)
             UPDATE agent_run r SET state = 'LEASED', lease_epoch = r.lease_epoch + 1, hold_reason = NULL, deferred_until = NULL,
-                   leased_until = lease_time.leased_at + make_interval(secs =>""" + LEASE_SECONDS + """
-            ),
+                   leased_until =\s""" + SERVER_LEASE_CAP + "lease_time.leased_at + " + LEASE_INTERVAL
+            + ", r.deadline) ELSE lease_time.leased_at + " + LEASE_INTERVAL + """
+             END,
                    started_at = COALESCE(r.started_at, lease_time.leased_at)
               FROM lease_time WHERE r.id = lease_time.id
-            """ + WITHIN_START_LIMITS + """
+            """;
+
+    String LEASE_RETURNING = """
             RETURNING r.id AS id, COALESCE(r.workspace_id, 0) AS "workspaceId", r.kind AS kind, r.band AS band,
                       r.concurrency_key AS "concurrencyKey", r.attempt AS attempt, r.lease_epoch AS "leaseEpoch",
                       lease_time.leased_at AS "leasedAt", r.leased_until AS "leasedUntil", r.deadline AS deadline,
                       EXTRACT(EPOCH FROM lease_time.leased_at - r.available_at)::double precision AS "waitedSeconds"
             """;
+
+    // The start limit can pass while the claim orders its candidates and locks the picked row.
+    String LEASE = LEASE_WRITE + WITHIN_START_LIMITS + LEASE_RETURNING;
+
+    /**
+     * The start limits of a server run. It answers or gives feedback, never a turn or a digest, so it has no digest
+     * window, no conversation clock and no turn stimuli: its deadline and its start window, if it has one, against the
+     * database clock.
+     */
+    String SERVER_WITHIN_START_LIMITS = """
+              AND (r.deadline IS NULL OR r.deadline > clock_timestamp())
+              AND (r.start_within_seconds IS NULL
+                   OR r.available_at + make_interval(secs => r.start_within_seconds) > clock_timestamp())
+            """;
+
+    // The start limit can pass while the claim waits for the run's row lock.
+    String SERVER_LEASE = LEASE_WRITE + SERVER_WITHIN_START_LIMITS + LEASE_RETURNING;
 
     @WorkspaceAgnostic("The claim offers the queued runs of every workspace, in fair-share order")
     @Query(
@@ -258,6 +284,48 @@ interface AgentRunRepository extends JpaRepository<AgentRun, UUID> {
             @Param("ttlSeconds") long ttlSeconds,
             @Param("turnTtlSeconds") long turnTtlSeconds,
             @Param("time") AgentRunTiming.Reading time);
+
+    /**
+     * Exactly this server run, when its owner's order reached it: queued, due, not deferred, within its limits and
+     * outside a migration, and no run of its subject is leased. Its owner holds the owner lock and orders the subject.
+     * The caller checked the run's authority before ({@link AgentRuns#claimServer}).
+     */
+    @Query(
+            value = """
+            WITH picked AS (SELECT r.id FROM agent_run r
+                WHERE r.id = :runId AND r.workspace_id IS NOT DISTINCT FROM NULLIF(:workspaceId, 0) AND r.holder = 'SERVER'
+                  AND r.state = 'QUEUED' AND r.available_at <= clock_timestamp()
+                  AND NOT EXISTS (SELECT 1 FROM agent_run s
+                                  WHERE s.workspace_id IS NOT DISTINCT FROM r.workspace_id
+                                    AND s.concurrency_key = r.concurrency_key AND s.state = 'LEASED')
+            """ + SERVER_WITHIN_START_LIMITS + NOT_DEFERRED + "  AND " + MaintenanceBarrier.LIFTED + "\n"
+                    + PICK_ONE
+                    + ")" + SERVER_LEASE,
+            nativeQuery = true)
+    Optional<LeaseRow> claimServer(
+            @Param("runId") UUID runId,
+            @Param("workspaceId") long workspaceId,
+            @Param("ttlSeconds") long ttlSeconds,
+            @Param("turnTtlSeconds") long turnTtlSeconds);
+
+    /** The kind and authorization stamp of a server run, read without loading the run. */
+    interface ServerStamp {
+        AgentRunKind getKind();
+
+        AuthorizationStamp getStamp();
+    }
+
+    @Query("SELECT r.kind AS kind, r.authorizationStamp AS stamp FROM AgentRun r WHERE r.id = :id"
+            + " AND (r.workspaceId = :workspaceId OR (r.workspaceId IS NULL AND :workspaceId = 0))"
+            + " AND r.holder = de.tum.cit.aet.hephaestus.agentruns.run.AgentRunHolder.SERVER")
+    Optional<ServerStamp> findServerStamp(@Param("id") UUID id, @Param("workspaceId") long workspaceId);
+
+    /** The kind of a server run; empty for a sandbox run. */
+    @Query(value = """
+            SELECT kind FROM agent_run
+             WHERE id = :runId AND workspace_id IS NOT DISTINCT FROM NULLIF(:workspaceId, 0) AND holder = 'SERVER'
+            """, nativeQuery = true)
+    Optional<String> findServerKind(@Param("runId") UUID runId, @Param("workspaceId") long workspaceId);
 
     String KIND_CLAIM_LOCK = "hashtextextended('agent-run-claim:' || :kind, 0)";
 
@@ -319,13 +387,16 @@ interface AgentRunRepository extends JpaRepository<AgentRun, UUID> {
             """, nativeQuery = true)
     List<OpenRow> open(@Param("time") AgentRunTiming.Reading time);
 
-    @Query(value = """
-            UPDATE agent_run r SET leased_until = clock_timestamp() + make_interval(secs =>""" + LEASE_SECONDS + """
-            )
+    @Query(
+            value = """
+            UPDATE agent_run r SET leased_until =\s""" + SERVER_LEASE_CAP + "clock_timestamp() + " + LEASE_INTERVAL
+                    + ", r.deadline) ELSE clock_timestamp() + " + LEASE_INTERVAL + """
+             END
              WHERE id = :runId AND workspace_id IS NOT DISTINCT FROM NULLIF(:workspaceId, 0) AND lease_epoch = :epoch AND state = 'LEASED'
                AND leased_until > clock_timestamp() AND NOT\s""" + PAST_DEADLINE + """
             RETURNING leased_until
-            """, nativeQuery = true)
+            """,
+            nativeQuery = true)
     Optional<Instant> renew(
             @Param("runId") UUID runId,
             @Param("workspaceId") long workspaceId,
@@ -334,10 +405,15 @@ interface AgentRunRepository extends JpaRepository<AgentRun, UUID> {
             @Param("turnTtlSeconds") long turnTtlSeconds,
             @Param("time") AgentRunTiming.Reading time);
 
-    /** Moves an open run's deadline to {@code by} unless it is earlier already ({@link AgentRuns#endBy}). */
+    /**
+     * Moves an open run's deadline to {@code by} unless it is earlier already ({@link AgentRuns#endBy}). A leased
+     * server run's lease ends there too.
+     */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(value = """
-            UPDATE agent_run SET deadline = LEAST(COALESCE(deadline, :by), :by)
+            UPDATE agent_run SET deadline = LEAST(COALESCE(deadline, :by), :by),
+                   leased_until = CASE WHEN holder = 'SERVER' AND state = 'LEASED' THEN LEAST(leased_until, :by)
+                                       ELSE leased_until END
              WHERE id = :runId AND workspace_id IS NOT DISTINCT FROM NULLIF(:workspaceId, 0) AND state <> 'ENDED'
             """, nativeQuery = true)
     int endBy(@Param("runId") UUID runId, @Param("workspaceId") long workspaceId, @Param("by") Instant by);
@@ -369,7 +445,7 @@ interface AgentRunRepository extends JpaRepository<AgentRun, UUID> {
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(value = """
             UPDATE agent_run SET state = 'QUEUED', leased_until = NULL,
-                   deadline = CASE WHEN kind IN ('REVIEW_COMPOSE', 'DRAFT_REPORT') THEN deadline ELSE NULL END, attempt = attempt + :spent,
+                   deadline = CASE WHEN kind IN ('REVIEW_COMPOSE', 'DRAFT_REPORT') OR holder = 'SERVER' THEN deadline ELSE NULL END, attempt = attempt + :spent,
                    available_at = clock_timestamp() + make_interval(secs => :delaySeconds), hold_reason = :hold
              WHERE id = :runId AND workspace_id IS NOT DISTINCT FROM NULLIF(:workspaceId, 0) AND lease_epoch = :epoch AND state = 'LEASED'
             """, nativeQuery = true)
@@ -396,7 +472,7 @@ interface AgentRunRepository extends JpaRepository<AgentRun, UUID> {
      */
     @Query(value = """
             UPDATE agent_run SET state = 'QUEUED', leased_until = NULL,
-                   deadline = CASE WHEN kind IN ('REVIEW_COMPOSE', 'DRAFT_REPORT') THEN deadline ELSE NULL END,
+                   deadline = CASE WHEN kind IN ('REVIEW_COMPOSE', 'DRAFT_REPORT') OR holder = 'SERVER' THEN deadline ELSE NULL END,
                    deferred_until = clock_timestamp() + make_interval(secs => :waitSeconds), hold_reason = :hold
              WHERE id = :runId AND workspace_id IS NOT DISTINCT FROM NULLIF(:workspaceId, 0) AND lease_epoch = :epoch AND state = 'LEASED'
             RETURNING kind AS kind, concurrency_key AS "concurrencyKey",
@@ -447,7 +523,7 @@ interface AgentRunRepository extends JpaRepository<AgentRun, UUID> {
     @Query(value = """
             UPDATE agent_run SET state = 'ENDED', leased_until = NULL, hold_reason = NULL, deferred_until = NULL, stop_reason = 'CANCELLED',
                    ended_at = clock_timestamp()
-             WHERE id IN (:runIds) AND state <> 'ENDED'
+             WHERE id IN (:runIds) AND state <> 'ENDED' AND holder = 'SANDBOX'
             """, nativeQuery = true)
     int cancelAll(@Param("runIds") Collection<UUID> runIds);
 
@@ -572,7 +648,7 @@ interface AgentRunRepository extends JpaRepository<AgentRun, UUID> {
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(value = """
             UPDATE agent_run r SET state = 'QUEUED', leased_until = NULL,
-                   deadline = CASE WHEN kind = 'DRAFT_REPORT' THEN deadline END, attempt = attempt + 1,
+                   deadline = CASE WHEN kind = 'DRAFT_REPORT' OR holder = 'SERVER' THEN deadline END, attempt = attempt + 1,
                    available_at = clock_timestamp() + make_interval(secs => :delaySeconds)
              WHERE id = :runId AND workspace_id IS NOT DISTINCT FROM NULLIF(:workspaceId, 0) AND lease_epoch = :epoch AND state = 'LEASED'
                AND leased_until < clock_timestamp() AND NOT\s""" + PAST_DEADLINE, nativeQuery = true)
@@ -633,11 +709,11 @@ interface AgentRunRepository extends JpaRepository<AgentRun, UUID> {
             """, nativeQuery = true)
     int settleOpenCallsOfRun(@Param("runId") UUID runId, @Param("workspaceId") long workspaceId);
 
-    /** {@link #settleOpenCallsOfRun} for runs that a fleet-wide verdict ends in every workspace. */
+    /** {@link #settleOpenCallsOfRun} for sandbox runs that a fleet-wide verdict ends in every workspace. */
     @WorkspaceAgnostic("A fleet-wide verdict ends the runs it selected in every workspace")
     @Modifying(flushAutomatically = true)
     @Query(value = SETTLE + """
-             WHERE run_id IN (:runIds) AND call_state = 'OPEN'
+             WHERE run_id IN (SELECT id FROM agent_run WHERE id IN (:runIds) AND holder = 'SANDBOX') AND call_state = 'OPEN'
             """, nativeQuery = true)
     int settleOpenCallsOfRuns(@Param("runIds") Collection<UUID> runIds);
 
@@ -684,7 +760,8 @@ interface AgentRunRepository extends JpaRepository<AgentRun, UUID> {
     int deleteAllInWorkspace(@Param("workspaceId") long workspaceId, @Param("ids") Collection<UUID> ids);
 
     @Modifying(flushAutomatically = true)
-    @Query("DELETE FROM AgentRun r WHERE r.workspaceId = :workspaceId")
+    @Query("DELETE FROM AgentRun r WHERE r.workspaceId = :workspaceId"
+            + " AND r.holder = de.tum.cit.aet.hephaestus.agentruns.run.AgentRunHolder.SANDBOX")
     int deleteAllByWorkspaceId(@Param("workspaceId") long workspaceId);
 
     @WorkspaceAgnostic("Reads the database clock")
