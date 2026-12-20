@@ -35,7 +35,8 @@ public interface AuthorityGenerations {
     /** The refusal for work that carries {@code stamp} at {@code boundary}; empty while its authority holds. */
     default Optional<AuthorityRefusal> check(AuthorizationStamp stamp, long workspaceId, AuthorityBoundary boundary) {
         OptionalLong current = workspace(workspaceId);
-        if (current.isPresent() && current.getAsLong() == stamp.workspace()) return Optional.empty();
+        Long requested = stamp.workspace();
+        if (current.isPresent() && requested != null && current.getAsLong() == requested) return Optional.empty();
         return Optional.of(new AuthorityRefusal(boundary, AuthorityRefusal.Reason.WORKSPACE_AUTHORITY_NARROWED));
     }
 }

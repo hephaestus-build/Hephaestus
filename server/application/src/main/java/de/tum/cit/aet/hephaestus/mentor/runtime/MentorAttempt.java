@@ -33,6 +33,7 @@ import org.jspecify.annotations.Nullable;
 @Table(
         name = "mentor_attempt",
         uniqueConstraints = {
+            @UniqueConstraint(name = "uk_mentor_attempt_run", columnNames = "run_id"),
             @UniqueConstraint(
                     name = "uk_mentor_attempt_version",
                     columnNames = {"account_id", "request_id", "request_version"}),
@@ -114,8 +115,13 @@ public class MentorAttempt {
     @Column(length = 32)
     private @Nullable EndReason endReason;
 
+    /** Attempts with their own lease have no run. */
+    private @Nullable UUID runId;
+
+    @ColumnDefault("0")
     private int claims;
 
+    @ColumnDefault("0")
     private long leaseEpoch;
 
     private @Nullable UUID leaseToken;

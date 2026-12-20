@@ -141,10 +141,11 @@ interface AgentRunRepository extends JpaRepository<AgentRun, UUID> {
             """;
 
     /**
-     * No run is offered while a database migration runs ({@link MaintenanceBarrier}): no sandbox starts for it, and no
-     * waiting {@code next} wakes for it. The run gauges still count it as due.
+     * Dispatch, wakeups and both claims offer the same sandbox work. The maintenance barrier stops all four during
+     * a migration. The run gauges still count due runs of both holders.
      */
-    String BARRIER_LIFTED = "  AND " + MaintenanceBarrier.LIFTED + "\n";
+    String SANDBOX_OFFER =
+            CLAIMABLE + NOT_DEFERRED + "  AND r.holder = 'SANDBOX' AND " + MaintenanceBarrier.LIFTED + "\n";
 
     /** A new measurement attempt competes from the time it becomes ready again. The subject's order still uses creation. */
     String ORDER_AGE = """
@@ -180,16 +181,14 @@ interface AgentRunRepository extends JpaRepository<AgentRun, UUID> {
      * starts their sandboxes, and each sandbox claims its own run.
      */
     @WorkspaceAgnostic("The dispatch reads the due runs of every workspace, in the claim's fair-share order")
-    @Query(
-            value = TURN_STIMULI + """
+    @Query(value = TURN_STIMULI + """
             SELECT r.id AS id, COALESCE(r.workspace_id, 0) AS "workspaceId", r.kind AS kind,
                    r.concurrency_key AS "concurrencyKey"
-            """ + CLAIMABLE + NOT_DEFERRED + BARRIER_LIFTED + """
+            """ + SANDBOX_OFFER + """
                 AND r.kind IN (:kinds)
             """ + ORDER + """
             LIMIT :limit OFFSET :offset
-            """,
-            nativeQuery = true)
+            """, nativeQuery = true)
     List<DueRow> findDue(
             @Param("kinds") Collection<String> kinds,
             @Param("offset") int offset,
@@ -206,7 +205,7 @@ interface AgentRunRepository extends JpaRepository<AgentRun, UUID> {
     @Query(value = TURN_STIMULI + """
             SELECT r.id AS id, COALESCE(r.workspace_id, 0) AS "workspaceId", r.kind AS kind,
                    r.concurrency_key AS "concurrencyKey"
-            """ + CLAIMABLE + NOT_DEFERRED + BARRIER_LIFTED + """
+            """ + SANDBOX_OFFER + """
                 AND r.kind IN (:kinds) AND r.concurrency_key IN (:subjectKeys)
                 AND (r.workspace_id IN (:workspaceIds) OR (r.workspace_id IS NULL AND 0 IN (:workspaceIds)))
             """, nativeQuery = true)
@@ -233,12 +232,10 @@ interface AgentRunRepository extends JpaRepository<AgentRun, UUID> {
 
     @WorkspaceAgnostic("The claim offers the queued runs of every workspace, in fair-share order")
     @Query(
-            value = TURN_STIMULI + ", picked AS (SELECT r.id " + CLAIMABLE + NOT_DEFERRED + BARRIER_LIFTED + """
+            value = TURN_STIMULI + ", picked AS (SELECT r.id " + SANDBOX_OFFER + """
                 AND r.kind IN (:kinds)
                 AND (:#{#excluded.isEmpty()} OR r.id NOT IN (:excluded))
-            """
-                    + CLAIM_ORDER + ")"
-                    + LEASE,
+            """ + CLAIM_ORDER + ")" + LEASE,
             nativeQuery = true)
     Optional<LeaseRow> claim(
             @Param("kinds") Collection<String> kinds,
@@ -250,11 +247,9 @@ interface AgentRunRepository extends JpaRepository<AgentRun, UUID> {
 
     /** Only the first run of this subject can be eligible, so there is no fleet order to apply. */
     @Query(
-            value = TURN_STIMULI + ", picked AS (SELECT r.id " + CLAIMABLE + NOT_DEFERRED + BARRIER_LIFTED + """
+            value = TURN_STIMULI + ", picked AS (SELECT r.id " + SANDBOX_OFFER + """
                 AND r.workspace_id IS NOT DISTINCT FROM NULLIF(:workspaceId, 0) AND r.concurrency_key = :concurrencyKey AND r.kind IN (:kinds)
-            """
-                    + PICK_ONE + ")"
-                    + LEASE,
+            """ + PICK_ONE + ")" + LEASE,
             nativeQuery = true)
     Optional<LeaseRow> claimSubject(
             @Param("workspaceId") long workspaceId,

@@ -615,8 +615,63 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat((BigDecimal) row(expired).get("cost_usd")).isEqualByComparingTo("2.80");
     }
 
+    @ParameterizedTest
+    @EnumSource(
+            value = UsageSourceType.class,
+            names = {"PERSONAL_CONVERSATION", "MENTOR_ATTEMPT"})
+    void shouldRequireTheMatchingPositiveEpochAndOpenBoundsWhenAMentorCallNamesARun(UsageSourceType source) {
+        boolean personal = source == UsageSourceType.PERSONAL_CONVERSATION;
+        Long workspaceId = personal
+                ? null
+                : createWorkspace("mentor-calls", "Mentor", "mentor-org", AccountType.ORG, persistUser("mentor-owner"))
+                        .getId();
+        Long payer = personal ? persistAccount("Asker").getId() : null;
+        UUID run = UUID.randomUUID();
+        UUID call = UUID.randomUUID();
+        jdbc.update(
+                """
+                INSERT INTO agent_run(id, workspace_id, holder, kind, band, concurrency_key, deadline,
+                    state, started_at, lease_epoch, leased_until, authorization_stamp)
+                VALUES (?, ?, 'SERVER', 'ANSWER', 'INTERACTIVE', ?, now() + interval '1 hour',
+                    'LEASED', now(), 3, now() + interval '1 minute', CAST(? AS jsonb))
+                """,
+                run,
+                workspaceId,
+                "place:" + UUID.randomUUID(),
+                personal ? "{\"account\":1}" : "{\"workspace\":1}");
+        jdbc.update(
+                """
+                INSERT INTO llm_usage_event(id, workspace_id, job_type, source_type, source_id, source_attempt,
+                    run_id, lease_epoch, model_kind, funding_source, payer_account_id, call_state, cost_bound_usd,
+                    settle_after, occurred_at, started_at)
+                VALUES (?, ?, ?, ?, gen_random_uuid(), 3, ?, 3, 'CHAT', ?, ?, 'OPEN', 1, now() + interval '1 minute',
+                    now(), now())
+                """, call, workspaceId, source.name(), source.name(), run, personal ? "INSTANCE" : "WORKSPACE", payer);
+        assertThat(row(call)).containsEntry("run_id", run).containsEntry("call_state", "OPEN");
+
+        assertThatThrownBy(() -> jdbc.update("UPDATE llm_usage_event SET source_attempt = 2 WHERE id = ?", call))
+                .hasMessageContaining("ck_llm_usage_event_scope");
+        assertThatThrownBy(() -> jdbc.update(
+                        "UPDATE llm_usage_event SET source_attempt = 0, lease_epoch = 0 WHERE id = ?", call))
+                .hasMessageContaining("ck_llm_usage_event_scope");
+        assertThatThrownBy(() -> jdbc.update("UPDATE llm_usage_event SET cost_bound_usd = NULL WHERE id = ?", call))
+                .hasMessageContaining("ck_mentor_open_bounds");
+        assertThatThrownBy(() -> jdbc.update("UPDATE llm_usage_event SET settle_after = NULL WHERE id = ?", call))
+                .hasMessageContaining("ck_mentor_open_bounds");
+        if (personal) {
+            assertThatThrownBy(
+                            () -> jdbc.update("UPDATE llm_usage_event SET payer_account_id = NULL WHERE id = ?", call))
+                    .hasMessageContaining("ck_mentor_open_bounds");
+        }
+        jdbc.update("UPDATE llm_usage_event SET call_state = 'ENDED' WHERE id = ?", call);
+        assertThatThrownBy(() -> jdbc.update("UPDATE llm_usage_event SET lease_epoch = NULL WHERE id = ?", call))
+                .hasMessageContaining("ck_llm_usage_event_scope");
+        jdbc.update("DELETE FROM agent_run WHERE id = ?", run);
+        assertThat(row(call)).containsEntry("run_id", null).containsEntry("call_state", "ENDED");
+    }
+
     /**
-     * A mentor attempt's call has no run whose end settles it. A replica that stopped during the call leaves the row
+     * A legacy Mentor call has no run whose end settles it. A replica that stopped during the call leaves the row
      * open, and recovery settles it unverifiable at its bound once its deadline passed.
      */
     @Test

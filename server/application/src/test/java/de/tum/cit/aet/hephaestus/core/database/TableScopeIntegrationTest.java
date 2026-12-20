@@ -98,6 +98,7 @@ class TableScopeIntegrationTest extends BaseIntegrationTest {
             "mentor_request:event_id",
             "mentor_request:workspace_id,review_id",
             "mentor_effect:action_id",
+            "mentor_attempt:run_id",
             "mentor_attempt:team_id,request_id,request_version",
             "mentor_attempt:work_place_id,request_id,request_version",
             // Instance operations share a queue, a claim name, a rate limit or a provider delivery.

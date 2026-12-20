@@ -268,6 +268,7 @@ erDiagram
         INTEGER route_max_output_tokens
         BIGINT work_place_id FK
         VARCHAR(16) route_model_catalog
+        UUID run_id FK,UK
     }
 
     MentorAttemptBasi {
@@ -666,6 +667,7 @@ erDiagram
     %% One-to-One relationships
     ConversationEntry ||--|| Conversation : references
     AgentRun ||--|| ConversationTurn : has
+    AgentRun ||--|| MentorAttempt : has
     MentorAttempt ||--|| MentorAttemptBasi : account_id
     MentorAttempt ||--|| MentorAttemptBasi : team_id
     Account ||--|| MentorContactSetting : has

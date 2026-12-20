@@ -127,7 +127,7 @@ public class MentorPersonDataCatalog implements PersonDataCatalog {
                                 + "route_model_id,lease_epoch,leased_until,basis_id,route_workspace_id,"
                                 + "route_connection_id,observed_epoch,observed_at,observed_reader_epoch,route_tier,"
                                 + "route_price_id,route_context_window_tokens,route_max_output_tokens,work_place_id,"
-                                + "route_model_catalog",
+                                + "route_model_catalog,run_id",
                         "id",
                         393),
                 new MentorStore(

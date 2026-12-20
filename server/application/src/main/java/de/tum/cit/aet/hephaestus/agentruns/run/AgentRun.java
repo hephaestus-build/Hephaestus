@@ -58,6 +58,11 @@ public class AgentRun {
     private @Nullable Long workspaceId;
 
     @Enumerated(EnumType.STRING)
+    @ColumnDefault("'SANDBOX'")
+    @Column(name = "holder", nullable = false, updatable = false, length = 16)
+    private AgentRunHolder holder;
+
+    @Enumerated(EnumType.STRING)
     @Column(name = "kind", nullable = false, updatable = false, length = 24)
     private AgentRunKind kind;
 
@@ -152,12 +157,15 @@ public class AgentRun {
             @Nullable Duration startWithin,
             Duration delay,
             @Nullable Duration executionWindow) {
+        if (kind == AgentRunKind.ANSWER || kind == AgentRunKind.FEEDBACK)
+            throw new IllegalArgumentException("A sandbox cannot run " + kind);
         if (workspaceId < 0 || (workspaceId == AgentRunRef.INSTANCE_SCOPE) != (kind == AgentRunKind.DRAFT_REPORT))
             throw new IllegalArgumentException("Only report drafts run at instance scope");
         if (concurrencyKey.isBlank() || concurrencyKey.length() > 96)
             throw new IllegalArgumentException("A run names its subject in at most 96 characters");
         this.id = id;
         this.workspaceId = workspaceId == AgentRunRef.INSTANCE_SCOPE ? null : workspaceId;
+        this.holder = AgentRunHolder.SANDBOX;
         this.kind = kind;
         this.band = band;
         this.concurrencyKey = concurrencyKey;
