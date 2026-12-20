@@ -1055,12 +1055,32 @@ A segment ends at a comma and before "and", "so", "but", "then", "yet" or "while
 Emphasis, inline code and a hyphen do not hide a marker. Only `no-op` and `all-in-…` compounds are no markers.
 
 The Met rule leaves a Met about only the cited elements, a Not met and any result on a whole capture unchanged.
+
+A problem is a defect that the review read and confirmed.
+A part of the work that the review did not check is a limit of the review, not a defect.
+Thus, admission withholds a result as `problem_unconfirmed` when the summary of one of its problems states such a part.
+Examples are "the limit is unverified for 38 of 40 connectors" and "I did not read the other transports".
+What the review did not read goes in the open questions of the result.
+Only the summary counts, because it is what the problem claims.
+The explanation of a confirmed defect can name what the review did not read.
+
+A word such as "unverified" or "not checked" can also describe code.
+Thus, such a word is a marker only next to how much of the work it covers, such as "for 38 of 40 connectors".
+It is also a marker next to a claim that it qualifies, such as "the claim is unverified".
+It is no marker when it names an actor other than the review, such as "not verified by the handler".
+`UnconfirmedProblems` holds the markers, and `pi-session-reads.ts` holds the same markers.
+`unconfirmed-problem-vectors.json` holds the test cases of both.
+
+The runner refuses such a problem at `upsert_problem` and at `submit_result`.
+The session then reads the part and confirms a defect, or it retracts the problem.
+A review that must record its result and confirmed no other problem submits `NOT_REACHED`.
+The practice then ends without a result, with the reason `BUDGET`.
 A refusal from the verifier or from the absence search comes first, and staging records the first refusal.
 
 Before the runner keeps a practice's first result, it sends the result to `POST /internal/llm/check-result`.
 That check runs the same admission and stores nothing.
 It returns each refusal that a correction can answer, including one from the candidate parser.
-These are `citation_element_unresolved`, `quote_unverified`, `duty_quote_unverified`, `basis_citation_out_of_range`, `absence_not_searched`, `absence_hits_unexplained`, `absence_unbounded` and `met_on_incomplete_capture`.
+These are `citation_element_unresolved`, `quote_unverified`, `duty_quote_unverified`, `basis_citation_out_of_range`, `absence_not_searched`, `absence_hits_unexplained`, `absence_unbounded`, `met_on_incomplete_capture` and `problem_unconfirmed`.
 A team citation refusal names the elements that the cited range crosses, at most three, with their lines.
 
 When a check gets no answer, the runner sends it once more.

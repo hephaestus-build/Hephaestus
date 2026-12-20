@@ -1,0 +1,107 @@
+[
+	{
+		"name": "lab call limit: a claim unverified for most connectors",
+		"summary": "The universal time-limit claim in docs and description is unverified for 38 of 40 connectors",
+		"unconfirmed": true
+	},
+	{
+		"name": "lab call limit: a range not settled for some transports",
+		"summary": "Guide's 45–120 second limit range is not settled for 9 of 40 transports",
+		"unconfirmed": true
+	},
+	{
+		"name": "the review did not read a part",
+		"summary": "I did not read the other transports, so their limits may exceed 120 seconds",
+		"unconfirmed": true
+	},
+	{
+		"name": "a typographic apostrophe",
+		"summary": "We couldn’t confirm that the cache is cleared on sign-out",
+		"unconfirmed": true
+	},
+	{
+		"name": "a passive limit with how much it covers",
+		"summary": "Timeout handling could not be verified for 3 of 7 clients",
+		"unconfirmed": true
+	},
+	{
+		"name": "the remaining parts",
+		"summary": "The retry limit is not checked for the remaining connectors",
+		"unconfirmed": true
+	},
+	{
+		"name": "a guarantee the review left open",
+		"summary": "The guide's guarantee is still unverified",
+		"unconfirmed": true
+	},
+	{
+		"name": "not verified by this review",
+		"summary": "The limit claim is not verified by this review for vantree",
+		"unconfirmed": true
+	},
+	{
+		"name": "the clause after a confirmed defect",
+		"summary": "Vantree waits per page; the limit is unverified for 12 of 40 connectors",
+		"unconfirmed": true
+	},
+	{
+		"name": "code that never verifies",
+		"summary": "The webhook handler never verifies the signature",
+		"unconfirmed": false
+	},
+	{
+		"name": "code named as the actor",
+		"summary": "The signature is not verified by the webhook handler",
+		"unconfirmed": false
+	},
+	{
+		"name": "a missing check in code",
+		"summary": "Input length is not checked before the copy",
+		"unconfirmed": false
+	},
+	{
+		"name": "an unchecked return value",
+		"summary": "The return value of write() is unchecked",
+		"unconfirmed": false
+	},
+	{
+		"name": "what a reader of the output cannot tell",
+		"summary": "An operator cannot tell which lines were dropped",
+		"unconfirmed": false
+	},
+	{
+		"name": "a remote state the code cannot know",
+		"summary": "After a timeout it is unknown whether the upload landed",
+		"unconfirmed": false
+	},
+	{
+		"name": "a doc claim contradicted by code",
+		"summary": "Expired tokens are not checked, but the docs claim they are rejected",
+		"unconfirmed": false
+	},
+	{
+		"name": "a claim that no test covers",
+		"summary": "The docs' claim is not verified by any test",
+		"unconfirmed": false
+	},
+	{
+		"name": "a missing rationale",
+		"summary": "A reader of the record cannot tell why hooks were introduced",
+		"unconfirmed": false
+	},
+	{
+		"name": "an argument that does not settle a race",
+		"summary": "The description's one-host claim does not settle the race",
+		"unconfirmed": false
+	},
+	{
+		"name": "a boundary off by one",
+		"summary": "Docs say 413 above 2,000 rows, but exactly 2,000 data rows import with 201",
+		"unconfirmed": false
+	},
+	{
+		"name": "a lab defect: a count of transports",
+		"summary": "Doc's per-pull time limit is not enforced in vantree, ivystoke, rushmeadow and cinderholt",
+		"unconfirmed": false
+	}
+]

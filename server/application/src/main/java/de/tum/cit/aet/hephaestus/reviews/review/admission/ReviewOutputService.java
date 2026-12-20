@@ -71,7 +71,8 @@ public class ReviewOutputService {
             CandidateRefusal.ABSENCE_NOT_SEARCHED,
             CandidateRefusal.ABSENCE_HITS_UNEXPLAINED,
             CandidateRefusal.ABSENCE_UNBOUNDED,
-            CandidateRefusal.MET_ON_INCOMPLETE_CAPTURE);
+            CandidateRefusal.MET_ON_INCOMPLETE_CAPTURE,
+            CandidateRefusal.PROBLEM_UNCONFIRMED);
 
     private final CandidateEvidenceVerifier verifier;
     private final ResultStore results;
@@ -177,7 +178,8 @@ public class ReviewOutputService {
      * The refusals that staging would make of the one submitted result and that one correction can answer
      * ({@link #CORRECTABLE}): a citation that names no one element or does not hold its quote, a duty that does not
      * quote the criteria, a basis that points past its citations, an absence that no search names or whose matches the
-     * result does not explain, and a Met that claims more than an incomplete capture shows. It reads as staging reads
+     * result does not explain, a Met that claims more than an incomplete capture shows, and a problem that states a part
+     * the review did not check. It reads as staging reads
      * and writes nothing. A refusal that no correction answers is left for staging to record.
      */
     public List<Refused> check(
@@ -306,6 +308,8 @@ public class ReviewOutputService {
         }
         var incomplete = incompleteCapture(candidate, captured);
         if (incomplete != null) refusals.add(new Refused(CandidateRefusal.MET_ON_INCOMPLETE_CAPTURE, incomplete));
+        var unconfirmed = unconfirmedProblem(candidate);
+        if (unconfirmed != null) refusals.add(new Refused(CandidateRefusal.PROBLEM_UNCONFIRMED, unconfirmed));
         return new Assessed(refusals.isEmpty() ? verified : null, List.copyOf(refusals), gap);
     }
 
@@ -340,6 +344,21 @@ public class ReviewOutputService {
                 + "\", which speaks for all of what it judges or says something is absent, but its capture is"
                 + " incomplete: " + String.join("; ", gaps)
                 + ". Claim only what the cited elements show, or answer Could not determine";
+    }
+
+    /**
+     * Why a problem is no confirmed defect, or null. A problem whose summary states a part of the work that the review
+     * did not check ({@link UnconfirmedProblems}) turns a limit of the review into a claim about the work. What the
+     * review did not read belongs in the result's open questions; the review reads the part and confirms a defect, or
+     * retracts the problem.
+     */
+    static @Nullable String unconfirmedProblem(Candidate candidate) {
+        var unconfirmed = UnconfirmedProblems.first(candidate);
+        if (unconfirmed == null) return null;
+        return "Problem " + (unconfirmed.problem() + 1) + " says \"" + unconfirmed.clause()
+                + "\", which states a part of the work that the review did not check, not a defect that it confirmed."
+                + " Read that part and confirm a defect, or retract the problem and name what the review did not read"
+                + " in the result's open questions";
     }
 
     public AdmissionReceipt seal(

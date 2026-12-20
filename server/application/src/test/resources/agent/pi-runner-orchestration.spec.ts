@@ -984,6 +984,30 @@ if (scenario !== undefined && scenario !== "") {
 										text: "Evidence remains unresolved; no result was submitted.",
 									});
 								}
+							} else if (scenario.startsWith("scope-native-problem-unchecked")) {
+								// After the request to record, the model states as a problem a part that it did not read.
+								const unchecked = {
+									...original,
+									summary: "The documented time limit is unverified for 38 of 40 connectors",
+								};
+								if (sessionNumber === 2) {
+									content.push(submitCall("healthy-sibling", candidate));
+								} else if (requests === 2) {
+									content.push(
+										scenario.endsWith("-submit")
+											? submitCall("unchecked", { ...candidate, problems: [unchecked] })
+											: modelToolCall("upsert_problem", "unchecked", {
+													...unchecked,
+													key: "unchecked-gap",
+												}),
+									);
+								} else if (requests === 3) {
+									content.push(submitCall("ended", { outcome: "NOT_REACHED" }));
+								} else if (requests > 3) {
+									content.push(
+										submitCall("recorded", { ...result, problemKeys: ["unchecked-gap"] }),
+									);
+								}
 							} else if (scenario.startsWith("scope-native-problem-not-reached")) {
 								// After the request to record, the model ends without a result although it drafted a problem.
 								const batch = scenario.endsWith("-batch");
@@ -2701,6 +2725,8 @@ if (scenario !== undefined && scenario !== "") {
 		"scope-native-no-result",
 		"scope-native-problem-not-reached",
 		"scope-native-problem-not-reached-batch",
+		"scope-native-problem-unchecked",
+		"scope-native-problem-unchecked-submit",
 		"scope-native-unread-change",
 		"scope-native-schema-cap",
 		"scope-native-evidence-correction",
@@ -2808,6 +2834,10 @@ if (scenario !== undefined && scenario !== "") {
 					"native review that drafted a problem cannot end without a result, and records the problem",
 				"scope-native-problem-not-reached-batch":
 					"native review that drafts a problem and ends without a result in one response still records the problem",
+				"scope-native-problem-unchecked":
+					"native review at its limit cannot draft a part it did not check as a problem, and ends without a result",
+				"scope-native-problem-unchecked-submit":
+					"native review at its limit cannot submit a part it did not check as a problem, and ends without a result",
 				"scope-native-unread-change":
 					"native review refused for an unread change reads it, and the same result sent again is checked anew and recorded",
 				"scope-native-search-repair":
@@ -3680,6 +3710,31 @@ export default definePracticeScript({
 								["first-gap"],
 							);
 							reached({ "test-practice": "EVALUATED", "second-practice": "EVALUATED" });
+							break;
+						}
+						case "scope-native-problem-unchecked":
+						case "scope-native-problem-unchecked-submit": {
+							assert.equal(child.status, 0, child.stderr);
+							const replies = events
+								.filter((event) => event.startsWith("native-problem-reply:1:"))
+								.map((event) =>
+									recordOf(JSON.parse(event.slice("native-problem-reply:1:".length))),
+								);
+							const unchecked = replies.find((reply) => reply.id === "unchecked");
+							assert.equal(unchecked?.isError, true, JSON.stringify(replies));
+							assert.match(
+								JSON.stringify(unchecked),
+								/unverified for 38 of 40 connectors\\": that is a part of the work this review did not check, not a defect it confirmed/u,
+							);
+							assert.match(
+								JSON.stringify(unchecked),
+								/evidence\.openQuestions, never in a problem/u,
+							);
+							assert.equal(replies.find((reply) => reply.id === "ended")?.isError, false);
+							assert.match(child.stderr, /practice\.not_reached .*reason=budget/u);
+							const candidates = candidatesIn(nodePath.join(cwd, "out/result.json"));
+							assert.equal(candidates.has("test-practice"), false);
+							reached({ "test-practice": "NOT_REACHED", "second-practice": "EVALUATED" });
 							break;
 						}
 						case "scope-native-unread-change": {

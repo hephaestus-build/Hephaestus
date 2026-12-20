@@ -2384,6 +2384,34 @@ class ReviewOutputServiceTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldWithholdAProblemWhenItsSummaryStatesAPartThatTheReviewDidNotCheck() {
+        captureOf(DOCUMENT, List.of("HIDDEN"));
+        var notMet = mapper.readTree("""
+            {"outcome":"NOT_MET","summary":"The guide's time limit does not hold",
+             "explanation":"The guide says every pull ends within its limit.","citations":[],
+             "problems":[{"severity":"MAJOR",
+               "summary":"The universal time-limit claim is unverified for 38 of 40 connectors",
+               "explanation":"The remaining 38 transports were not read.",
+               "citations":[{"sourceKind":"docs.document.core","sourcePath":"context/body.txt","path":"document/body",
+                 "startLine":1,"endLine":1,"quote":"Clear names"}],
+               "basis":{"type":"introduced","head":0,"explanation":"The claim is in the submitted version."}}],
+             "evidence":{},
+             "coverage":{"source":"host","reads":1,"truncatedReads":0,"failedReads":0,"receipts":[],"complete":true}}
+            """);
+        var request = submitted(notMet);
+
+        assertThat(service.check(job, request))
+                .extracting(ReviewOutputService.Refused::reason)
+                .containsExactly(CandidateRefusal.PROBLEM_UNCONFIRMED);
+        verifyNoInteractions(membership, results);
+        prepare(job, request).record(job);
+
+        assertWithheldAs(
+                CandidateRefusal.PROBLEM_UNCONFIRMED,
+                "Problem 1 says \"The universal time-limit claim is unverified for 38 of 40 connectors\"");
+    }
+
+    @Test
     void shouldReturnOnlyTheRefusalsThatACorrectionCanAnswerAndWriteNothing() {
         teamPractice();
         captureOf(TEAM_ELEMENTS, DESIGN_LIMITS);

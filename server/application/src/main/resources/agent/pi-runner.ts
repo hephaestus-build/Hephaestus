@@ -173,6 +173,7 @@ import {
 	type SessionReads,
 	insideRoot,
 	scanAbsenceQuestion,
+	uncheckedPart,
 	unreadCheckoutClaim,
 } from "./pi-session-reads.ts";
 import { openRunSession } from "./pi-session.ts";
@@ -398,6 +399,24 @@ class UnreadEvidenceError extends RefusalError {
 	}
 }
 
+/**
+ * A problem is a defect that the review read and confirmed. A summary that states a part the review did not check
+ * turns a limit of the review into a claim about the work, so the problem is refused before admission withholds it.
+ */
+function validateConfirmedProblems(problems: readonly Problem[]): void {
+	for (const problem of problems) {
+		const clause = uncheckedPart(problem.summary);
+		if (clause !== undefined) {
+			throw new Error(
+				`the problem "${problem.summary}" says "${clause}": that is a part of the work this review did not check, not a defect it confirmed. ${CONFIRM_THE_PROBLEM}`,
+			);
+		}
+	}
+}
+
+/** What a session does with a problem that states a part it did not check. */
+const CONFIRM_THE_PROBLEM = `Read that part and confirm a defect, then send the problem again with what you read; or retract the problem. What the review did not read goes in the result's evidence.openQuestions, never in a problem. If the words describe what the code does, say so, for example "the handler never verifies the signature". When this review must record its result and confirmed no other problem, submit ${NO_RESULT}.`;
+
 /** What each admission refusal that a correction can answer asks of the corrected result. */
 const CORRECTION_ASKS: Readonly<Record<string, string>> = {
 	met_on_incomplete_capture:
@@ -411,6 +430,7 @@ const CORRECTION_ASKS: Readonly<Record<string, string>> = {
 	absence_not_searched:
 		"Run a search over the whole checkout for what the result says is absent, then submit the result again with that search; or submit it without the absence claim.",
 	absence_hits_unexplained: "Say in the result what the matches of the search are.",
+	problem_unconfirmed: CONFIRM_THE_PROBLEM,
 	absence_unbounded:
 		'The capture did not read the content that the refusal names. Keep the claim only for the text that was read: name that content as the limit in evidence.search.boundary of a search that consulted the source and in the summary or the problem\'s explanation, for example "among the text on the board (images were not read)". Or submit COULD_NOT_DETERMINE, with an open question that names that content as a limit of this review.',
 };
@@ -1391,6 +1411,7 @@ async function runReview(): Promise<void> {
 	}
 
 	function validateProblemClaims(problems: readonly Problem[], slug: string): void {
+		validateConfirmedProblems(problems);
 		const submission = { problems };
 		validateDomainBasis(submission, assignedInputs.get(slug));
 		const criteria = criteriaFileOf(slug);

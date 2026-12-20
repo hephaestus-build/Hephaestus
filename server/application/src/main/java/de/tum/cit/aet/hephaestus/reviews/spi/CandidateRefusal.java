@@ -30,7 +30,8 @@ public enum CandidateRefusal {
     UNDECLARED_SOURCE_CITED("undeclared_source_cited"),
     UNFINISHED_RUN_CITED("unfinished_run_cited"),
     CITATION_ELEMENT_UNRESOLVED("citation_element_unresolved"),
-    MET_ON_INCOMPLETE_CAPTURE("met_on_incomplete_capture");
+    MET_ON_INCOMPLETE_CAPTURE("met_on_incomplete_capture"),
+    PROBLEM_UNCONFIRMED("problem_unconfirmed");
 
     private static final Set<String> WIRE_VALUES =
             Arrays.stream(values()).map(CandidateRefusal::wireValue).collect(Collectors.toUnmodifiableSet());

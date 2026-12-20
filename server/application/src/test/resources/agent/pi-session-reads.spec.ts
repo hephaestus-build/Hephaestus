@@ -21,6 +21,7 @@ import {
 	claimsAbsence,
 	claimWithHits,
 	scanAbsenceQuestion,
+	uncheckedPart,
 	unreadCheckoutClaim,
 	unsearchedClaim,
 } from "../../../main/resources/agent/pi-session-reads.ts";
@@ -1568,5 +1569,23 @@ void test("a scan is not asked about a next step, which claims nothing", () => {
 	assert.match(
 		scanAbsenceQuestion({ ...submission, problems: [{ ...problem, explanation: nextStep }] }) ?? "",
 		/"Never store a secret in the repository\."/u,
+	);
+});
+
+const unconfirmedVectors = z
+	.array(z.strictObject({ name: z.string(), summary: z.string(), unconfirmed: z.boolean() }))
+	.parse(
+		JSON.parse(readFileSync(new URL("unconfirmed-problem-vectors.json", import.meta.url), "utf8")),
+	);
+for (const { name, summary, unconfirmed } of unconfirmedVectors) {
+	void test(`a problem summary and the part it did not check: ${name}`, () => {
+		assert.equal(uncheckedPart(summary) !== undefined, unconfirmed, summary);
+	});
+}
+
+void test("a problem summary quotes only the clause that states the unchecked part", () => {
+	assert.equal(
+		uncheckedPart("Vantree waits per page; the limit is unverified for 12 of 40 connectors"),
+		"the limit is unverified for 12 of 40 connectors",
 	);
 });
