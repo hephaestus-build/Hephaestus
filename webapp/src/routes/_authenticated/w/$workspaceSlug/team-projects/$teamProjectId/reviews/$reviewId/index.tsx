@@ -22,6 +22,7 @@ import {
 	type ProjectReviewState,
 	REVIEW_HEADING_ID,
 } from "@/components/team-place/ProjectReviewPage";
+import { capturedElementKey } from "@/components/team-place/team-place-entries";
 import { TeamDecisionList } from "@/components/team-place/TeamDecisionList";
 import { WithdrawTeamVersion } from "@/components/team-place/WithdrawTeamVersion";
 import { pageHead } from "@/lib/page-title";
@@ -282,6 +283,15 @@ function ProjectReviewRoute() {
 				hasDraft: (problemId) => record.draftOf(problemId) !== undefined,
 				openForm,
 			})}
+			anchorLink={(anchor) => (
+				<Link
+					to="/w/$workspaceSlug/team-projects/$teamProjectId/versions/$versionId"
+					params={{ workspaceSlug, teamProjectId, versionId: anchor.versionId }}
+					search={{ element: capturedElementKey(anchor) }}
+					// The version page scrolls to the cited place.
+					resetScroll={false}
+				/>
+			)}
 			withdraw={
 				<WithdrawReviewedVersion key={reviewId} review={detail.data} withdrawal={withdrawal} />
 			}
@@ -294,6 +304,12 @@ function ProjectReviewRoute() {
 				/>
 			}
 			memberMessageAction={(message) => <OwnQuestionAction message={message} takeBack={takeBack} />}
+			versionsLink={
+				<Link
+					to="/w/$workspaceSlug/team-projects/$teamProjectId"
+					params={{ workspaceSlug, teamProjectId }}
+				/>
+			}
 			reviews={teamReviewListState(history)}
 			reviewLink={(review) => (
 				<Link

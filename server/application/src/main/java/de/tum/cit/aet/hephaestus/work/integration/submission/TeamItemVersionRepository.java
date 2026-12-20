@@ -331,6 +331,58 @@ public interface TeamItemVersionRepository extends Repository<TeamItemVersion, U
             @Param("versionId") UUID versionId,
             @Param("limit") int limit);
 
+    /** The team's version as {@link #findOfTeamBefore} lists it; empty where the team has none with this id. */
+    @NativeQuery("SELECT v.id, v.item_id, v.sequence_number,"
+            + " CASE WHEN a.available THEN NULLIF(v.title, '') END AS title, v.submitted_at, a.available"
+            + " FROM team_item_version v"
+            + " JOIN team_item i ON i.id = v.item_id AND i.workspace_id = v.workspace_id"
+            + " CROSS JOIN LATERAL (SELECT v.state = 'AVAILABLE' AND v.expires_at > clock_timestamp()"
+            + " AND i.removed_at IS NULL AS available) a"
+            + " WHERE v.workspace_id = :workspaceId AND i.team_id = :teamId AND v.id = :versionId")
+    Optional<TeamVersionDTO> findOfTeam(
+            @Param("workspaceId") long workspaceId, @Param("teamId") UUID teamId, @Param("versionId") UUID versionId);
+
+    /** The snapshots of the version with their captured content, while it is available as {@link #findOfTeam} reads it. */
+    @NativeQuery("SELECT s.id AS \"snapshotId\", s.content AS \"content\","
+            + " CAST(s.limitations AS text) AS \"limitations\""
+            + " FROM team_item_version v"
+            + " JOIN team_item i ON i.id = v.item_id AND i.workspace_id = v.workspace_id"
+            + " JOIN team_snapshot s ON s.version_id = v.id AND s.workspace_id = v.workspace_id"
+            + " WHERE v.workspace_id = :workspaceId AND v.id = :versionId AND i.removed_at IS NULL"
+            + " AND v.state = 'AVAILABLE' AND v.expires_at > clock_timestamp()"
+            + " ORDER BY s.role, s.snapshot_key")
+    List<SnapshotContent> findAvailableContent(
+            @Param("workspaceId") long workspaceId, @Param("versionId") UUID versionId);
+
+    interface SnapshotContent {
+        UUID getSnapshotId();
+
+        byte[] getContent();
+
+        /** What the capture left out, stored as {@code [{"code": …, "count": …}]}. */
+        String getLimitations();
+    }
+
+    /** The elements of the version's snapshots, in line order, while it is available as {@link #findOfTeam} reads it. */
+    @NativeQuery("SELECT e.snapshot_id, e.element_id, e.kind, e.label, e.parent_element_id, e.text"
+            + " FROM team_item_version v"
+            + " JOIN team_item i ON i.id = v.item_id AND i.workspace_id = v.workspace_id"
+            + " JOIN team_snapshot s ON s.version_id = v.id AND s.workspace_id = v.workspace_id"
+            + " JOIN team_element e ON e.snapshot_id = s.id AND e.workspace_id = s.workspace_id"
+            + " WHERE v.workspace_id = :workspaceId AND v.id = :versionId AND i.removed_at IS NULL"
+            + " AND v.state = 'AVAILABLE' AND v.expires_at > clock_timestamp()"
+            + " ORDER BY e.snapshot_id, e.first_line")
+    List<SnapshotElement> findAvailableElementsWithText(
+            @Param("workspaceId") long workspaceId, @Param("versionId") UUID versionId);
+
+    record SnapshotElement(
+            UUID snapshotId,
+            String elementId,
+            String kind,
+            String label,
+            @Nullable String parentElementId,
+            String text) {}
+
     /** The number of each version of the workspace among {@code versionIds} in its item, in any state. */
     @Query(
             value = "SELECT id AS \"versionId\", item_id AS \"itemId\", sequence_number AS \"number\""

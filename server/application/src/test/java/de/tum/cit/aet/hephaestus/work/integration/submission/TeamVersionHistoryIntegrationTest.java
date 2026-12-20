@@ -115,12 +115,12 @@ class TeamVersionHistoryIntegrationTest extends BaseIntegrationTest {
                 .containsExactlyInAnyOrder("versionId", "itemId", "number", "title", "submittedAt", "available");
     }
 
-    /** An ended version keeps its row. The rows differ in nothing that tells how each one ended. */
+    /** An ended or withheld version keeps its row. The rows differ in nothing that tells the reason. */
     @ParameterizedTest
-    @ValueSource(strings = {"withdrawn", "expired", "past its expiry date", "item removed"})
+    @ValueSource(strings = {"withdrawn", "expired", "past its expiry date", "item removed", "submitter restricted"})
     void shouldKeepAnEndedVersionInTheListWithoutItsTitleOrTheReason(String end) {
         UUID version = version(course, board, 1, MORNING, "Cup return");
-        UUID kept = version(course, item(course, team), 1, MORNING.minusSeconds(60), "Poster");
+        UUID kept = version(course, item(course, team), 1, MORNING.minusSeconds(60), "Poster", classmate);
         switch (end) {
             case "withdrawn" -> end(version, "WITHDRAWN");
             case "expired" -> end(version, "EXPIRED");
@@ -129,10 +129,11 @@ class TeamVersionHistoryIntegrationTest extends BaseIntegrationTest {
                 jdbc.update(
                         "UPDATE team_item_version SET expires_at = now() - interval '1 minute' WHERE id = ?", version);
             case "item removed" -> jdbc.update("UPDATE team_item SET removed_at = now() WHERE id = ?", board);
+            case "submitter restricted" -> jdbc.update("UPDATE account SET status = 'DELETING' WHERE id = ?", student);
             default -> throw new IllegalArgumentException(end);
         }
 
-        var page = page(student, "");
+        var page = page(classmate, "");
 
         assertThat(ids(page)).containsExactly(version, kept);
         var ended = page.path("content").get(0);
@@ -181,6 +182,24 @@ class TeamVersionHistoryIntegrationTest extends BaseIntegrationTest {
     @ValueSource(strings = {"?size=0", "?size=101", "?cursor=not-a-cursor"})
     void shouldRefuseAPageThatIsNoPage(String query) {
         list(course, student, team, query).expectStatus().isBadRequest().expectBody(Void.class);
+    }
+
+    /** A restriction covers the work, not one submission, so it also withholds a version that another member sent. */
+    @Test
+    void shouldWithholdEveryVersionOfTheWorkOfARestrictedSubmitter() {
+        version(course, board, 1, MORNING, "Cup return", student);
+        version(course, board, 2, MORNING.plusSeconds(60), "Cup return", classmate);
+        version(course, item(course, team), 1, MORNING.minusSeconds(60), "Poster", classmate);
+
+        jdbc.update("UPDATE account SET status = 'DELETING' WHERE id = ?", student);
+
+        assertThat(page(classmate, "")
+                        .path("content")
+                        .valueStream()
+                        .map(row -> row.path("available").asBoolean())
+                        .toList())
+                .containsExactly(false, false, true);
+        assertThat(page(classmate, "").toString()).doesNotContain("Cup return");
     }
 
     /** Each of these reads the same, so a guessed id tells nothing. */
@@ -363,6 +382,11 @@ class TeamVersionHistoryIntegrationTest extends BaseIntegrationTest {
     }
 
     private UUID version(Workspace workspace, long item, int number, Instant submittedAt, @Nullable String title) {
+        return version(workspace, item, number, submittedAt, title, student);
+    }
+
+    private UUID version(
+            Workspace workspace, long item, int number, Instant submittedAt, @Nullable String title, long submitter) {
         UUID id = UUID.randomUUID();
         jdbc.update(
                 "INSERT INTO team_item_version(id, workspace_id, item_id, sequence_number, submitted_by, submitted_at,"
@@ -372,7 +396,7 @@ class TeamVersionHistoryIntegrationTest extends BaseIntegrationTest {
                 id(workspace),
                 item,
                 number,
-                student,
+                submitter,
                 Timestamp.from(submittedAt),
                 title);
         return id;

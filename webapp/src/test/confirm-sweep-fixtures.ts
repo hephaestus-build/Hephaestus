@@ -20,6 +20,8 @@ import type {
 	TeamInfo,
 	TeamProjectJoinLink,
 	TeamProjectJoinPreview,
+	TeamVersion,
+	TeamVersionContent,
 	FeedbackModeRollup,
 	GitHubInstallationRequest,
 	IntegrationCatalogEntry,
@@ -148,6 +150,7 @@ export function seedJoinLink(): void {
 
 export const TEAM_PROJECT_ID = "7a000000-0000-4000-8000-000000000001";
 export const TEAM_REVIEW_ID = "9e000000-0000-4000-8000-000000000001";
+export const TEAM_VERSION_ID = "3b000000-0000-4000-8000-000000000001";
 const TEAM_PROBLEM_ID = "0c000000-0000-4000-8000-000000000001";
 
 const CREATED = "2026-07-01T00:00:00Z";
@@ -536,6 +539,15 @@ const teamDecision = {
 	},
 	state: "ACTED_ON",
 } satisfies Wire<TeamDecision>;
+
+const teamVersion = {
+	available: true,
+	itemId: 501,
+	number: 1,
+	submittedAt: "2026-01-01T00:00:00Z",
+	title: "Journey map",
+	versionId: TEAM_VERSION_ID,
+} satisfies Wire<TeamVersion>;
 
 const teamReviewCoverage = {
 	reviewId: teamReview.id,
@@ -1028,6 +1040,17 @@ export function workspaceHandlers() {
 		),
 		http.get(`*/workspaces/${WORKSPACE}/team-projects/${TEAM_PROJECT_ID}/decisions`, () =>
 			HttpResponse.json([teamDecision]),
+		),
+		http.get(`*/workspaces/${WORKSPACE}/team-projects/${TEAM_PROJECT_ID}/versions`, () =>
+			HttpResponse.json({ content: [teamVersion] }),
+		),
+		http.get(
+			`*/workspaces/${WORKSPACE}/team-projects/${TEAM_PROJECT_ID}/versions/${TEAM_VERSION_ID}`,
+			() =>
+				HttpResponse.json({
+					version: teamVersion,
+					snapshots: [],
+				} satisfies Wire<TeamVersionContent>),
 		),
 		http.get(`*/workspaces/${WORKSPACE}/team-projects/${TEAM_PROJECT_ID}`, () =>
 			HttpResponse.json({ id: TEAM_PROJECT_ID, name: "Wayfinding", members: [] }),

@@ -19,12 +19,14 @@ export interface TeamProjectPageProps {
 	state: PanelState<{ team: TeamProjectPageView }>;
 	/** Opens the team's reviews, such as a router `Link`. */
 	reviewsLink: ReactElement;
+	/** The team's submitted work; see `SubmittedVersions`. */
+	versions: ReactNode;
 	/** The way out of the team; see `LeaveTeamProject`. */
 	leave: ReactNode;
 }
 
-/** The page of one team project, for its current members: who is in it, its reviews, and the way out. */
-export function TeamProjectPage({ state, reviewsLink, leave }: TeamProjectPageProps) {
+/** The page of one team project, for its current members: who is in it, what it submitted, its reviews, and the way out. */
+export function TeamProjectPage({ state, reviewsLink, versions, leave }: TeamProjectPageProps) {
 	const ready = state.status === "ready";
 	return (
 		<PageLayout>
@@ -52,6 +54,7 @@ export function TeamProjectPage({ state, reviewsLink, leave }: TeamProjectPagePr
 			{ready && (
 				<>
 					<TeamMembers members={state.team.members} />
+					{versions}
 					{leave}
 				</>
 			)}

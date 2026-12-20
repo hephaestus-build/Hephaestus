@@ -456,6 +456,7 @@ SyncResourceStateDTO.upstreamCount
 TeamInfoDTO.id  # identifier
 TeamInfoDTO.parentId  # identifier
 TeamInfoDTO.repoPermissionCount  # repositories
+TeamLeftOutDTO.count  # parts of a captured version that the capture left out, such as images
 TeamProjectMemberDTO.accountId  # identifier
 TeamRefDTO.id  # identifier
 TeamReviewSetupDTO.practiceIds  # identifiers

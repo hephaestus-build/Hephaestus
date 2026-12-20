@@ -124,6 +124,7 @@ import type {
 	GetTeamProjectJoinLinkResponse,
 	GetTeamProjectWorkEndResponse,
 	GetTeamReviewResponse,
+	GetTeamVersionResponse,
 	GetTeamWorkRetentionResponse,
 	GetWorkspaceResponse,
 	GrantSlackPersonalContextResponse,
@@ -4661,6 +4662,18 @@ export const listTeamVersionsResponseTransformer = async (
 	data: any,
 ): Promise<ListTeamVersionsResponse> => {
 	data = cursorPageDtoTeamVersionSchemaResponseTransformer(data);
+	return data;
+};
+
+const teamVersionContentSchemaResponseTransformer = (data: any) => {
+	data.version = teamVersionSchemaResponseTransformer(data.version);
+	return data;
+};
+
+export const getTeamVersionResponseTransformer = async (
+	data: any,
+): Promise<GetTeamVersionResponse> => {
+	data = teamVersionContentSchemaResponseTransformer(data);
 	return data;
 };
 

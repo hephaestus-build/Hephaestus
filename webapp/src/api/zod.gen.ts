@@ -6739,6 +6739,22 @@ export const zTeamDecision = z.object({
 	state: zTeamDecisionState,
 });
 
+export const zTeamElement = z.object({
+	elementId: z.string(),
+	kind: z.string(),
+	label: z.string(),
+	parentElementId: z.string().optional(),
+	text: z.string(),
+});
+
+export const zTeamLeftOut = z.object({
+	code: z.string(),
+	count: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+});
+
 export const zTeamMentorMessageStatus = z.enum(["COMPOSED", "NOT_COMPOSED", "STALE"]);
 
 export const zTeamMessageKind = z.enum(["MEMBER", "REVIEW_FEEDBACK", "ANSWER"]);
@@ -7005,6 +7021,13 @@ export const zTeamDiscussion = z.object({
 	threadId: z.uuid().optional(),
 });
 
+export const zTeamSnapshot = z.object({
+	document: z.string(),
+	elements: z.array(zTeamElement),
+	leftOut: z.array(zTeamLeftOut),
+	snapshotId: z.uuid(),
+});
+
 /**
  * Lightweight summary of a team without member/repository details
  */
@@ -7040,6 +7063,14 @@ export const zTeamVersion = z.object({
 export const zCursorPageDtoTeamVersion = z.object({
 	content: z.array(zTeamVersion),
 	nextCursor: z.string().optional(),
+});
+
+/**
+ * One submitted version as it was captured, for the team's members. A version that cannot be read has no snapshot.
+ */
+export const zTeamVersionContent = z.object({
+	snapshots: z.array(zTeamSnapshot),
+	version: zTeamVersion,
 });
 
 /**

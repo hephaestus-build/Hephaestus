@@ -242,15 +242,11 @@ final class HttpTeamReviewDriver implements TeamReviewDriver {
 
     @Override
     public String capturedSnapshot(long member, UUID version) {
-        return Objects.requireNonNull(http.get()
-                .uri(workspace + "/team-projects/{team}/versions/{version}", Objects.requireNonNull(team), version)
-                .headers(h -> h.setBearerAuth(session(member)))
-                .exchange()
-                .expectStatus()
-                .isOk()
-                .expectBody(String.class)
-                .returnResult()
-                .getResponseBody());
+        return read(session(member), "/team-projects/" + Objects.requireNonNull(team) + "/versions/" + version)
+                .path("snapshots")
+                .path(0)
+                .path("document")
+                .asString();
     }
 
     @Override

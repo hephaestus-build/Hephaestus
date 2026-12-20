@@ -144,7 +144,9 @@ const meta = preview.meta({
 	args: {
 		state: READY,
 		reviews: { status: "ready", threads: [LATER_REVIEW_THREAD, REVIEW_THREAD] },
+		anchorLink: ({ elementId }) => <a href={`#${elementId}`} />,
 		reviewLink: (thread) => <a href={`#${thread.reviewId}`} />,
+		versionsLink: <a href="#versions" />,
 	},
 });
 

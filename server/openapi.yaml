@@ -21351,6 +21351,62 @@ paths:
       summary: Withdraw a version of your team's work
       tags:
       - Team work
+    get:
+      description: "The submitted document and its elements. A version that is no\
+        \ longer available has neither, and no title."
+      operationId: getTeamVersion
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: teamProjectId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: path
+        name: versionId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TeamVersionContent"
+          description: The version
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "You cannot read this version: its workspace is not active,\
+            \ the team mentor is off, your account is not active, you are not a current\
+            \ member of the team project, or the team project has no such version"
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Read a version of your team's work as it was captured
+      tags:
+      - Team work
   /workspaces/{workspaceSlug}/teams:
     get:
       description: Returns all teams in the workspace organization
@@ -38781,6 +38837,25 @@ components:
           description: The review's thread; absent while the review has no discussion
       required:
       - entries
+    TeamElement:
+      type: object
+      properties:
+        elementId:
+          type: string
+          description: Unique in its snapshot. It names nothing in another version.
+        kind:
+          type: string
+        label:
+          type: string
+        parentElementId:
+          type: string
+        text:
+          type: string
+      required:
+      - elementId
+      - kind
+      - label
+      - text
     TeamEntry:
       type: object
       description: |-
@@ -38878,6 +38953,19 @@ components:
       - repoPermissionCount
       - repositories
       - slug
+    TeamLeftOut:
+      type: object
+      properties:
+        code:
+          type: string
+          description: "The kind of content, such as IMAGE or HIDDEN. Later versions\
+            \ can name more."
+        count:
+          type: integer
+          format: int32
+      required:
+      - code
+      - count
     TeamMemberPart:
       type: object
       description: |-
@@ -39288,6 +39376,32 @@ components:
       - STILL_UNCERTAIN
       - TRADE_OFF
       - FULLY_EVIDENCED
+    TeamSnapshot:
+      type: object
+      properties:
+        document:
+          type: string
+          description: "The submitted document, exactly as it was captured"
+        elements:
+          type: array
+          description: "What a review can cite in the document, in the order in which\
+            \ a review reads it"
+          items:
+            $ref: "#/components/schemas/TeamElement"
+        leftOut:
+          type: array
+          description: What the capture left out. Empty when the document holds the
+            whole selection.
+          items:
+            $ref: "#/components/schemas/TeamLeftOut"
+        snapshotId:
+          type: string
+          format: uuid
+      required:
+      - document
+      - elements
+      - leftOut
+      - snapshotId
     TeamSummary:
       type: object
       description: Lightweight summary of a team without member/repository details
@@ -39355,6 +39469,20 @@ components:
       - number
       - submittedAt
       - versionId
+    TeamVersionContent:
+      type: object
+      description: "One submitted version as it was captured, for the team's members.\
+        \ A version that cannot be read has no snapshot."
+      properties:
+        snapshots:
+          type: array
+          items:
+            $ref: "#/components/schemas/TeamSnapshot"
+        version:
+          $ref: "#/components/schemas/TeamVersion"
+      required:
+      - snapshots
+      - version
     TeamWorkRetention:
       type: object
       description: How long a workspace keeps its project teams' submitted work.

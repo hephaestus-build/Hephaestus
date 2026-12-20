@@ -69,23 +69,34 @@ export function useTeamMentorGate(workspaceSlug: string) {
 
 type TeamReviewHistory = PanelState<{ reviews: ReviewSummary[] }>;
 
-export function useTeamReviewHistory(
+/** Every review of the team, page by page. `always` reads them again when the page opens, whatever the cache holds. */
+export function useEveryTeamReview(
 	workspaceSlug: string,
 	teamProjectId: string,
 	enabled: boolean,
-): TeamReviewHistory {
+	always = false,
+) {
 	const path = { workspaceSlug, teamProjectId };
 	const history = useInfiniteQuery({
 		...listTeamReviewsInfiniteOptions({ path, query: { size: TEAM_REVIEW_PAGE_SIZE } }),
 		enabled,
 		initialPageParam: { path, query: { cursor: undefined } },
 		getNextPageParam: nextCursorOf,
+		...(always && { staleTime: 0 }),
 	});
 	const { hasNextPage, isFetching, isError, fetchNextPage } = history;
 	useEveryPage({ hasNextPage: enabled && hasNextPage, isFetching, isError, fetchNextPage });
+	return history;
+}
 
+export function useTeamReviewHistory(
+	workspaceSlug: string,
+	teamProjectId: string,
+	enabled: boolean,
+): TeamReviewHistory {
+	const history = useEveryTeamReview(workspaceSlug, teamProjectId, enabled);
 	return panelState(history, (data): TeamReviewHistory =>
-		hasNextPage
+		history.hasNextPage
 			? { status: "loading" }
 			: { status: "ready", reviews: loadedPages(data).flatMap((page) => page.content) },
 	);

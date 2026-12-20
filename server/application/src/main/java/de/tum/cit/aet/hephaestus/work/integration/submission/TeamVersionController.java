@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.core.RecentSignInExempt;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.core.security.SecurityUtils;
 import de.tum.cit.aet.hephaestus.core.web.CursorPageDTO;
+import de.tum.cit.aet.hephaestus.work.integration.submission.dto.TeamVersionContentDTO;
 import de.tum.cit.aet.hephaestus.work.integration.submission.dto.TeamVersionDTO;
 import de.tum.cit.aet.hephaestus.workspaces.context.TeamOnly;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
@@ -68,6 +69,31 @@ public class TeamVersionController {
                 SecurityUtils.getCurrentAccountId().orElseThrow(),
                 cursor,
                 size);
+    }
+
+    @GetMapping("/team-projects/{teamProjectId}/versions/{versionId}")
+    @Operation(
+            operationId = "getTeamVersion",
+            summary = "Read a version of your team's work as it was captured",
+            description = "The submitted document and its elements. A version that is no longer available has neither,"
+                    + " and no title.")
+    @ApiResponse(responseCode = "200", description = "The version")
+    @ApiResponse(
+            responseCode = "404",
+            description = "You cannot read this version: its workspace is not active, the team mentor is off, your"
+                    + " account is not active, you are not a current member of the team project, or the team project"
+                    + " has no such version",
+            content =
+                    @Content(
+                            mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
+                            schema = @Schema(implementation = ProblemDetail.class)))
+    public TeamVersionContentDTO getTeamVersion(
+            WorkspaceContext workspace, @PathVariable UUID teamProjectId, @PathVariable UUID versionId) {
+        return history.read(
+                workspace.id(),
+                teamProjectId,
+                versionId,
+                SecurityUtils.getCurrentAccountId().orElseThrow());
     }
 
     @DeleteMapping("/team-projects/{teamProjectId}/versions/{versionId}")

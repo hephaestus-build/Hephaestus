@@ -441,6 +441,13 @@ describe("the project review page", () => {
 		).toBe(COVERAGE_PAGE);
 	});
 
+	it("links to the team's page, where every submitted version is listed", async () => {
+		renderRouteAtWithRouter(`${PAGE}/${SECOND}`);
+
+		const link = await screen.findByRole("link", { name: "Submitted versions" }, ROUTE_RENDER_WAIT);
+		expect(link.getAttribute("href")).toBe(`/w/acme/team-projects/${TEAM}`);
+	});
+
 	it("distinguishes a withheld observation from one with no summary", async () => {
 		server.use(
 			http.get(`${REVIEW}/results`, () =>
@@ -1115,6 +1122,17 @@ describe("the places an observation cites", () => {
 		expect(places.closest("li")?.id).toBe(`observation-${observation.id}`);
 		// The label sits in its own <bdi>, so the whole place is read from the item, not matched as one text node.
 		expect(within(places).getByRole("listitem").textContent).toBe("Journey lanes in version 2");
+	});
+
+	it("opens a place in the version that the review read, at the cited element", async () => {
+		answerWith([anchor]);
+
+		const main = await openCitations();
+
+		const link = within(main).getByRole("link", { name: "Journey lanes in version 2" });
+		const target = new URL(String(link.getAttribute("href")), "https://hephaestus.test");
+		expect(target.pathname).toBe(`/w/acme/team-projects/${TEAM}/versions/${anchor.versionId}`);
+		expect(target.searchParams.get("element")).toBe(`${anchor.snapshotId}:${anchor.elementId}`);
 	});
 
 	it.each([

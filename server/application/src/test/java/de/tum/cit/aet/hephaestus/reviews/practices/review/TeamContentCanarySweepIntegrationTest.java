@@ -361,6 +361,7 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
                             W + "/reviews/{reviewId}",
                             W + "/reviews/{reviewId}/results",
                             W + "/reviews/{reviewId}/compare",
+                            W + "/team-projects/{teamProjectId}/versions/{versionId}",
                             W + "/host/teams/{teamProjectId}/reviews/{reviewId}",
                             W + "/host/teams/{teamId}"),
             Reader.ADMIN_MEMBER,
@@ -1164,7 +1165,8 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
                     "teamProjectId",
                     "teamId",
                     "trialId",
-                    "pairingId")) sample.put(name, uuid);
+                    "pairingId",
+                    "versionId")) sample.put(name, uuid);
             sample.put("itemId", "1");
             sample.put("url", "https://github.com/owner/standing/pull/1");
             sample.put("id", "1");
@@ -1242,7 +1244,7 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
                 scenario, "TEAM", team, "SUBMITTED_VERSION", item, baseVersion.toString(), null, at.minusSeconds(600));
         teams.link(course, baseResult, team);
         closed(baseResult, at.minusSeconds(600));
-        UUID version = teams.version(course, board, member);
+        UUID version = teams.capturedBoard(course, board, member, TEAM).versionId();
         UUID teamResult = teams.resultWithProblem(
                 scenario, "TEAM", team, "SUBMITTED_VERSION", item, version.toString(), null, at);
         teams.link(course, teamResult, team);
@@ -1399,6 +1401,7 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
         shared.put("url", workUrl);
         shared.put("teamProjectId", team.toString());
         shared.put("teamId", team.toString());
+        shared.put("versionId", version.toString());
         shared.put("practiceSlug", scenario.practice().getSlug());
         shared.put("groupSlug", group);
         shared.put("kind", "REVIEW");

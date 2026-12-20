@@ -673,6 +673,7 @@ export {
 	getTeamReviewFileCoverageOptions,
 	getTeamReviewFileCoverageQueryKey,
 } from "./react-query/getTeamReviewFileCoverage.gen.js";
+export { getTeamVersionOptions, getTeamVersionQueryKey } from "./react-query/getTeamVersion.gen.js";
 export {
 	getTeamWorkRetentionOptions,
 	getTeamWorkRetentionQueryKey,

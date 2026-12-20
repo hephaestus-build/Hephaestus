@@ -85,3 +85,14 @@ export const Failed = meta.story({
 		);
 	},
 });
+
+/** In a list, each button and each confirmation names its own version. */
+export const InAList = meta.story({
+	args: { versionTitle: "Journey map, version 2" },
+	play: async ({ canvas }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "Withdraw Journey map, version 2" }));
+		await expect(
+			await screen.findByRole("alertdialog", { name: "Withdraw Journey map, version 2?" }),
+		).toBeVisible();
+	},
+});
