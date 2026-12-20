@@ -51,7 +51,7 @@ COULD_NOT_DETERMINE, with an open question that names the left-out kinds as a li
 as a fact about the work. When a source's only limitations are `IMAGE`, `MEDIA`, `EMBED` or `WIDGET`, its whole
 text was read: a claim about that text may still say that something is absent or holds throughout, if it names
 the unread kinds as its limit, in `evidence.search.boundary` and in the summary or the problem's explanation,
-for example "among the text on the board; images were not read". In an item review, a NOT_MET on a duty basis
+for example "among the text on the board, without its images". In an item review, a NOT_MET on a duty basis
 claims absence in each source the problem cites and each captured part of the work that the practice reads,
 including uncited parts such as a board's supporting files. Search each partial source in that scope and
 name the unread kinds the same way. The checkout keeps its separate search rule. Any other

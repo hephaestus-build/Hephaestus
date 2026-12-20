@@ -172,5 +172,11 @@
 		"summary": "Doc's per-pull time limit is not enforced in vantree, ivystoke, rushmeadow and cinderholt",
 		"explanation": "Each of the four renews its timeout per page.",
 		"unconfirmed": false
+	},
+	{
+		"name": "absence limit: unread content named as the absence correction asks",
+		"summary": "The description's claim that the fix works is unverified",
+		"explanation": "The description gives no test and no steps, among the text on the board, without its images.",
+		"unconfirmed": false
 	}
 ]

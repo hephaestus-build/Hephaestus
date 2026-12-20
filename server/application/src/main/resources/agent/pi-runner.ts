@@ -433,7 +433,7 @@ const CORRECTION_ASKS: Readonly<Record<string, string>> = {
 	absence_hits_unexplained: "Say in the result what the matches of the search are.",
 	problem_unconfirmed: CONFIRM_THE_PROBLEM,
 	absence_unbounded:
-		'The capture did not read the content that the refusal names. Keep the claim only for the text that was read: name that content as the limit in evidence.search.boundary of a search that consulted the source and in the summary or the problem\'s explanation, for example "among the text on the board (images were not read)". Or submit COULD_NOT_DETERMINE, with an open question that names that content as a limit of this review.',
+		'The capture did not read the content that the refusal names. Keep the claim only for the text that was read: name that content as the limit in evidence.search.boundary of a search that consulted the source and in the summary or the problem\'s explanation, for example "among the text on the board, without its images". Or submit COULD_NOT_DETERMINE, with an open question that names that content as a limit of this review.',
 };
 
 /** The asks that differ for a question session, which cannot search and gives an answer, not a result. */
