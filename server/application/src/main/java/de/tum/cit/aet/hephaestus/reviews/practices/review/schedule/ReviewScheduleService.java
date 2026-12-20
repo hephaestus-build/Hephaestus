@@ -164,7 +164,7 @@ public class ReviewScheduleService {
                                 .get(s.getCreatedByAccountId()),
                 s.getCreatedAt(),
                 s.getUpdatedAt(),
-                // A recurring check belongs to no setup until the scheduler starts reviews of setups (ADR 0167).
+                // No setup schedules a review, so a recurring check belongs to none (ADR 0167 decision 9).
                 null);
     }
 }

@@ -132,8 +132,9 @@ final class PersonDataRecovery implements SmartLifecycle {
             @Nullable LocalDate endsOn,
             @Nullable Instant keepUntil) {}
 
-    /** A conversation message that its developer deleted. */
-    record MessageDeletion(long workspaceId, UUID entryId) {}
+    /** A whole message, or the revisions before a Slack edit. */
+    record MessageDeletion(
+            long workspaceId, UUID entryId, @Nullable Long beforeRevision) {}
 
     /**
      * A developer's whole conversation in a workspace that they deleted: the entries {@code entryIds} that the delete

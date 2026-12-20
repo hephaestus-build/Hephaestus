@@ -6896,6 +6896,11 @@ export const IntegrationCatalogEntrySchema = {
 	type: "object",
 	description: "Integration kind availability + connection status for this workspace",
 	properties: {
+		appInstallation: {
+			type: "boolean",
+			description:
+				"Whether the connection that this entry names is an installation of the GitHub App, which GitHub manages",
+		},
 		attentionProblem: {
 			$ref: "#/components/schemas/IntegrationAttentionChangedEventProblem",
 			description:
@@ -6919,6 +6924,11 @@ export const IntegrationCatalogEntrySchema = {
 			$ref: "#/components/schemas/IntegrationState",
 			description: "Connection state, if connected",
 		},
+		credentialsStored: {
+			type: "boolean",
+			description:
+				"Whether a credential is stored for the connection that this entry names. An installation of the GitHub App has none",
+		},
 		credentialsUnreadableSince: {
 			type: "string",
 			format: "date-time",
@@ -6934,7 +6944,14 @@ export const IntegrationCatalogEntrySchema = {
 			description: "Integration kind",
 		},
 	},
-	required: ["connectable", "connected", "displayName", "kind"],
+	required: [
+		"appInstallation",
+		"connectable",
+		"connected",
+		"credentialsStored",
+		"displayName",
+		"kind",
+	],
 } as const;
 
 export const IntegrationFamilySchema = {
@@ -22952,7 +22969,8 @@ export const WorkItemTypeSchema = {
 
 export const WorkspaceSchema = {
 	type: "object",
-	description: "Complete workspace information including configuration and settings",
+	description:
+		"A workspace as each of its members sees it. Its integrations catalog describes how its connections are set up",
 	properties: {
 		accountLogin: {
 			type: "string",
@@ -22967,32 +22985,10 @@ export const WorkspaceSchema = {
 			type: "string",
 			description: "Human-readable name of the workspace",
 		},
-		gitlabWebhookRegistered: {
-			type: "boolean",
-			description: "Whether a GitLab webhook has been auto-registered for this workspace",
-		},
-		hasPersonalAccessToken: {
-			type: "boolean",
-			description: "Whether a Personal Access Token is configured",
-		},
-		hasSlackToken: {
-			type: "boolean",
-			description: "Whether Slack token is configured",
-		},
 		id: {
 			type: "integer",
 			format: "int64",
 			description: "Unique identifier of the workspace",
-		},
-		installationId: {
-			type: "integer",
-			format: "int64",
-			description: "GitHub App installation ID, if linked",
-		},
-		installationLinkedAt: {
-			type: "string",
-			format: "date-time",
-			description: "Timestamp when the GitHub App installation was linked",
 		},
 		kind: {
 			type: "string",
@@ -23023,12 +23019,6 @@ export const WorkspaceSchema = {
 			type: "string",
 			description: "Server URL of the workspace's SCM connection (null if none bound)",
 		},
-		slackConnectionId: {
-			type: "integer",
-			format: "int64",
-			description:
-				"ID of the active Slack connection, if any — addresses PATCH /connections/{id}/status",
-		},
 		status: {
 			$ref: "#/components/schemas/WorkspaceStatus",
 			description: "Current lifecycle status of the workspace",
@@ -23057,9 +23047,6 @@ export const WorkspaceSchema = {
 		"accountLogin",
 		"createdAt",
 		"displayName",
-		"gitlabWebhookRegistered",
-		"hasPersonalAccessToken",
-		"hasSlackToken",
 		"id",
 		"practiceReviewEventEnabled",
 		"practiceReviewRequestEnabled",

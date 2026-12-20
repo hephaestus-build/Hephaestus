@@ -9,23 +9,23 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionConfig.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionConfig.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionConfig.GitLabConfig;
-import de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionConfig.GitLabProjectExclusions;
-import de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionConfig.GitLabProjectHook;
 import de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionConfig.OutlineConfig;
 import de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionConfig.SlackConfig;
 import de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionRepository.WorkspaceConfigRow;
-import de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionRepository.WorkspaceMetadataRow;
 import de.tum.cit.aet.hephaestus.core.PublicWorkspaceHostProperties;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceConnectionSummaries.Listing;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceConnectionSummaries.Summary;
-import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.Mock;
 
 class WorkspaceConnectionSummariesAdapterTest extends BaseUnitTest {
@@ -87,93 +87,38 @@ class WorkspaceConnectionSummariesAdapterTest extends BaseUnitTest {
         verify(connections, times(0)).findActiveWorkspaceConfigs(any());
     }
 
-    @Test
-    void aGitHubAppSummaryNamesItsInstallationAndTheSlackConnection() {
-        Instant linked = Instant.parse("2026-12-01T10:00:00Z");
-        when(connections.findWorkspaceMetadata(4L))
+    @ParameterizedTest
+    @MethodSource("sources")
+    void aSummaryNamesTheSourceConnectionAndItsServer(IntegrationKind kind, ConnectionConfig config) {
+        when(connections.findActiveWorkspaceConfigs(List.of(4L)))
                 .thenReturn(List.of(
-                        new WorkspaceMetadataRow(
-                                10L,
-                                IntegrationKind.GITHUB,
-                                new GitHubAppConfig(77L, 1L, "org", "https://github.com", Set.of()),
-                                linked,
-                                false),
-                        new WorkspaceMetadataRow(
-                                11L,
-                                IntegrationKind.SLACK,
-                                new SlackConfig("T1", "Team", null, Set.of()),
-                                linked,
-                                true)));
+                        new WorkspaceConfigRow(
+                                4L, IntegrationKind.SLACK, new SlackConfig("T1", "Team", null, Set.of())),
+                        new WorkspaceConfigRow(4L, kind, config)));
 
-        assertThat(adapter.of(4L))
-                .isEqualTo(new Summary(
-                        IntegrationKind.GITHUB, "https://github.com", 77L, linked, false, true, 11L, false));
+        assertThat(adapter.of(4L)).isEqualTo(new Summary(kind, "https://source.example.org"));
     }
 
-    @Test
-    void aGitHubPatSummaryNamesItsServerAndToken() {
-        when(connections.findWorkspaceMetadata(6L))
-                .thenReturn(List.of(new WorkspaceMetadataRow(
-                        12L,
+    static Stream<Arguments> sources() {
+        return Stream.of(
+                Arguments.of(
                         IntegrationKind.GITHUB,
-                        new GitHubPatConfig("org", "https://ghe.example.org", Set.of()),
-                        Instant.EPOCH,
-                        true)));
-
-        assertThat(adapter.of(6L))
-                .isEqualTo(new Summary(
-                        IntegrationKind.GITHUB, "https://ghe.example.org", null, null, true, false, null, false));
+                        new GitHubAppConfig(77L, 1L, "org", "https://source.example.org", Set.of())),
+                Arguments.of(
+                        IntegrationKind.GITHUB, new GitHubPatConfig("org", "https://source.example.org", Set.of())),
+                Arguments.of(
+                        IntegrationKind.GITLAB,
+                        new GitLabConfig("https://source.example.org", 2L, 55L, Set.of(), null)));
     }
 
     @Test
-    void aGitLabSummaryWithAGroupHookIsRegistered() {
-        when(connections.findWorkspaceMetadata(7L))
-                .thenReturn(List.of(
-                        gitLabRow(new GitLabConfig("https://gitlab.example.org", 2L, 55L, Set.of(), null), true)));
+    void aWorkspaceWithoutASourceConnectionHasAnEmptySummary() {
+        when(connections.findActiveWorkspaceConfigs(List.of(5L)))
+                .thenReturn(List.of(new WorkspaceConfigRow(
+                        5L,
+                        IntegrationKind.OUTLINE,
+                        new OutlineConfig("https://docs.example.org", null, null, Set.of()))));
 
-        assertThat(adapter.of(7L))
-                .isEqualTo(new Summary(
-                        IntegrationKind.GITLAB, "https://gitlab.example.org", null, null, true, false, null, true));
-    }
-
-    @Test
-    void aGitLabSummaryWithProjectHooksIsRegistered() {
-        var projectHooks = new GitLabConfig(
-                "https://gitlab.example.org",
-                2L,
-                null,
-                Set.of(),
-                null,
-                GitLabProjectExclusions.empty(),
-                null,
-                null,
-                List.of(new GitLabProjectHook(4L, 5L)),
-                null,
-                null);
-        when(connections.findWorkspaceMetadata(7L)).thenReturn(List.of(gitLabRow(projectHooks, true)));
-
-        assertThat(adapter.of(7L).gitlabWebhookRegistered()).isTrue();
-    }
-
-    @Test
-    void aGitLabSummaryWithoutHooksOrTokenHasNeither() {
-        when(connections.findWorkspaceMetadata(7L))
-                .thenReturn(List.of(
-                        gitLabRow(new GitLabConfig("https://gitlab.example.org", 2L, null, Set.of(), null), false)));
-
-        assertThat(adapter.of(7L))
-                .isEqualTo(new Summary(
-                        IntegrationKind.GITLAB, "https://gitlab.example.org", null, null, false, false, null, false));
-    }
-
-    @Test
-    void aWorkspaceWithoutConnectionsHasAnEmptySummary() {
-        when(connections.findWorkspaceMetadata(5L)).thenReturn(List.of());
-
-        assertThat(adapter.of(5L)).isEqualTo(new Summary(null, null, null, null, false, false, null, false));
-    }
-
-    private static WorkspaceMetadataRow gitLabRow(GitLabConfig config, boolean credentialsPresent) {
-        return new WorkspaceMetadataRow(13L, IntegrationKind.GITLAB, config, Instant.EPOCH, credentialsPresent);
+        assertThat(adapter.of(5L)).isEqualTo(new Summary(null, null));
     }
 }

@@ -2,9 +2,11 @@ package de.tum.cit.aet.hephaestus.reviews.agent.job;
 
 import java.io.Serial;
 import org.springframework.http.HttpStatus;
+import org.springframework.modulith.NamedInterface;
 import org.springframework.web.bind.annotation.ResponseStatus;
 
 @ResponseStatus(HttpStatus.CONFLICT)
+@NamedInterface(name = "jobs", propagate = false)
 public class ReviewJobStateConflictException extends RuntimeException {
 
     @Serial

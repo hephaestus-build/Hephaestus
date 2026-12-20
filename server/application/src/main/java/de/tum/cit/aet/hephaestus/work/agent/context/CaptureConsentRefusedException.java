@@ -4,12 +4,14 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.integration.core.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.integration.core.spi.ItemCaptureException;
 import java.io.Serial;
+import org.springframework.modulith.NamedInterface;
 
 /**
  * A person whose work one source holds has not allowed its capture. It names that source, because capture reads one
  * source at a time and the person's refusal covers only the sources that hold their work. The practices that read other
  * sources are still reviewed.
  */
+@NamedInterface(name = "evidence-capture", propagate = false)
 public final class CaptureConsentRefusedException extends ItemCaptureException {
 
     @Serial

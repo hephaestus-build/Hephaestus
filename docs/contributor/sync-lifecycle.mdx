@@ -86,6 +86,10 @@ Pagination must reach `hasNextPage == false`.
 There must be no rate-limit abort, GraphQL error, exception, page-cap truncation, or cancellation.
 The node count must equal the server's own `totalCount`.
 
+On GitHub, each page must also carry the ID of the mirrored repository.
+The query asks by name, and GitHub gives a free name to another repository.
+Both sweeps skip a repository that the provider no longer finds.
+
 Any doubt skips the entity class entirely. A partial listing is never merged with a
 previous one.
 A repository that switched its issues or its pull requests off is not a doubt.

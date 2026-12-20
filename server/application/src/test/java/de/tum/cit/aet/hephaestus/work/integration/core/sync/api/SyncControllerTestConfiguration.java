@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.integration.core.sync.api;
 import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.connections.integration.core.connection.api.ConnectionAdminService;
+import de.tum.cit.aet.hephaestus.connections.integration.core.spi.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.integration.core.spi.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.work.integration.core.spi.ConnectionSyncStateProvider;
 import de.tum.cit.aet.hephaestus.work.integration.core.spi.IntegrationSyncRunner;
@@ -29,6 +30,7 @@ public class SyncControllerTestConfiguration {
     @Primary
     SyncStatusService testSyncStatusService(
             ConnectionAdminService connectionAdminService,
+            ConnectionQueries connectionQueries,
             SyncJobService syncJobService,
             SyncJobRepository syncJobRepository,
             ConnectionActivityRepository connectionActivityRepository,
@@ -37,6 +39,7 @@ public class SyncControllerTestConfiguration {
             List<ConnectionStrategy> connectionStrategies) {
         return new SyncStatusService(
                 connectionAdminService,
+                connectionQueries,
                 syncJobService,
                 syncJobRepository,
                 connectionActivityRepository,

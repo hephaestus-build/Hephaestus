@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.reviews.practices.spi.ResultOutcome;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.util.Locale;
+import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Component;
 
 /**
@@ -13,6 +14,7 @@ import org.springframework.stereotype.Component;
  * no label, because each workspace can add practices. Call these after the commit.
  */
 @Component
+@NamedInterface(name = "review", propagate = false)
 public class PracticeTrustMeters {
 
     private final MeterRegistry registry;

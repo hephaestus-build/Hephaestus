@@ -19,11 +19,13 @@ import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Component;
 
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
+@NamedInterface(name = "jobs", propagate = false)
 public class ScanBudget {
     private final ReviewMethodVerifier methods;
     private final GatewayLimits gatewayLimits;

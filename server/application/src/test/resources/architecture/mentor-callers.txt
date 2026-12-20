@@ -1,6 +1,3 @@
 # debt: shrink-only
 # Classes of an open module that still depend on the Mentor (ADR 0188).
 # No change can add an entry, with or without a reason. Remove a line when the use goes away.
-
-# Callers of mentor.agent.context.WorkspaceContextBuilder. Cut them before their module closes.
-de.tum.cit.aet.hephaestus.reviews.agent.handler.DefaultReviewExecutionHandler -> de.tum.cit.aet.hephaestus.mentor.agent.context.WorkspaceContextBuilder x3

@@ -38,6 +38,8 @@
             "delivery::spi",
             "practices::spi",
             "reviews::spi",
+            "reviews::evidence",
+            "reviews::jobs",
             "workspaces::practices-spi",
             "workspaces::project-teams",
             // The typed log admits only declared fields and filters the caller's context.

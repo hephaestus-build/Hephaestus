@@ -51,7 +51,6 @@ import de.tum.cit.aet.hephaestus.integration.scm.events.ScmEventPayload;
 import de.tum.cit.aet.hephaestus.integration.scm.github.subissue.GitHubSubIssueSyncService;
 import de.tum.cit.aet.hephaestus.integration.scm.workspace.WorkspaceRepositoryMonitorService;
 import de.tum.cit.aet.hephaestus.integration.scm.workspace.gitlab.GitLabStoppedProjectService;
-import de.tum.cit.aet.hephaestus.mentor.agent.context.WorkspaceContextBuilder;
 import de.tum.cit.aet.hephaestus.mentor.practices.feedback.Feedback;
 import de.tum.cit.aet.hephaestus.mentor.practices.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.mentor.practices.feedback.delivery.FeedbackTargetResolver;
@@ -59,6 +58,7 @@ import de.tum.cit.aet.hephaestus.mentor.practices.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.agent.adapter.EvidenceFolderPersonDataCatalog;
+import de.tum.cit.aet.hephaestus.reviews.agent.context.ItemEvidenceCapture;
 import de.tum.cit.aet.hephaestus.reviews.agent.context.JobEvidenceFiles;
 import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.reviews.agent.job.RuntimeJobTestData;
@@ -187,7 +187,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
     private ScmItemSourceQuery sourceQuery;
 
     @Autowired
-    private WorkspaceContextBuilder contexts;
+    private ItemEvidenceCapture contexts;
 
     @Autowired
     private ScmSourceFingerprints fingerprints;

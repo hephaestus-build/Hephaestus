@@ -109,10 +109,9 @@ de/tum/cit/aet/hephaestus/connections/integration/core/connection/ConnectionPurg
 de/tum/cit/aet/hephaestus/connections/integration/core/connection/ConnectionPurgeContributor.java GITLAB x1
 de/tum/cit/aet/hephaestus/connections/integration/core/connection/ConnectionPurgeContributor.java OUTLINE x1
 de/tum/cit/aet/hephaestus/connections/integration/core/connection/ConnectionPurgeContributor.java SLACK x1
-de/tum/cit/aet/hephaestus/connections/integration/core/connection/ConnectionRepository.java GITHUB x4
-de/tum/cit/aet/hephaestus/connections/integration/core/connection/ConnectionRepository.java GITLAB x3
+de/tum/cit/aet/hephaestus/connections/integration/core/connection/ConnectionRepository.java GITHUB x3
+de/tum/cit/aet/hephaestus/connections/integration/core/connection/ConnectionRepository.java GITLAB x2
 de/tum/cit/aet/hephaestus/connections/integration/core/connection/ConnectionRepository.java OUTLINE x2
-de/tum/cit/aet/hephaestus/connections/integration/core/connection/ConnectionRepository.java SLACK x1
 de/tum/cit/aet/hephaestus/connections/integration/core/connection/ConnectionService.java GITHUB x6
 de/tum/cit/aet/hephaestus/connections/integration/core/connection/ConnectionService.java GITLAB x5
 de/tum/cit/aet/hephaestus/connections/integration/core/connection/ConnectionService.java OUTLINE x1
@@ -127,9 +126,8 @@ de/tum/cit/aet/hephaestus/integration/core/connection/IdentityProviderType.java 
 de/tum/cit/aet/hephaestus/integration/core/connection/IdentityProviderType.java OUTLINE x2
 de/tum/cit/aet/hephaestus/integration/core/connection/IdentityProviderType.java SLACK x2
 de/tum/cit/aet/hephaestus/integration/core/connection/OutlineOriginBackfillChange.java OUTLINE x2
-de/tum/cit/aet/hephaestus/connections/integration/core/connection/WorkspaceConnectionSummariesAdapter.java GITHUB x3 | Moved from ConnectionMetadataQuery: the workspace page summary reads the source and Slack connections.
-de/tum/cit/aet/hephaestus/connections/integration/core/connection/WorkspaceConnectionSummariesAdapter.java GITLAB x2 | Moved from ConnectionMetadataQuery: the workspace page summary reads the source and Slack connections.
-de/tum/cit/aet/hephaestus/connections/integration/core/connection/WorkspaceConnectionSummariesAdapter.java SLACK x2 | Moved from ConnectionMetadataQuery: the workspace page summary reads the source and Slack connections.
+de/tum/cit/aet/hephaestus/connections/integration/core/connection/WorkspaceConnectionSummariesAdapter.java GITHUB x1 | Moved from ConnectionMetadataQuery: the workspace page summary reads the source connection.
+de/tum/cit/aet/hephaestus/connections/integration/core/connection/WorkspaceConnectionSummariesAdapter.java GITLAB x1 | Moved from ConnectionMetadataQuery: the workspace page summary reads the source connection.
 de/tum/cit/aet/hephaestus/connections/integration/core/connection/WorkspaceEventSubscriptions.java FIGMA x2 | A member grant supplies no workspace event subscription.
 de/tum/cit/aet/hephaestus/connections/integration/core/connection/WorkspaceEventSubscriptions.java GITHUB x3 | Moved from workspace.adapter: Connections routes each provider event to its connections.
 de/tum/cit/aet/hephaestus/connections/integration/core/connection/WorkspaceEventSubscriptions.java GITLAB x2 | Moved from workspace.adapter: Connections routes each provider event to its connections.

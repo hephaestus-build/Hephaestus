@@ -11,7 +11,6 @@ import de.tum.cit.aet.hephaestus.reviews.practices.review.dto.ReviewChangeDTO;
 import de.tum.cit.aet.hephaestus.reviews.practices.review.dto.ReviewDifference;
 import de.tum.cit.aet.hephaestus.reviews.practices.review.dto.ReviewSummaryDTO;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ProblemBaselineState;
-import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewedItem;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.SetupReviewRequest;
 import java.math.BigDecimal;
@@ -234,7 +233,6 @@ class SetupReviewChangeIntegrationTest extends ScanEndToEndFixtures {
                 upstream.workspace().getId(),
                 setup,
                 new ReviewedItem.RepositoryCommit(upstream.repository().itemId(), null, null),
-                ReviewOrigin.REQUEST,
                 UUID.randomUUID(),
                 accountId(upstream.admin()));
     }

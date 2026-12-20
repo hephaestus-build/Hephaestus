@@ -9,7 +9,9 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
+import org.springframework.modulith.NamedInterface;
 
+@NamedInterface(name = "profile", propagate = false)
 public record ProfileChangeDTO(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) ProfileChangeType type,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Instant at,

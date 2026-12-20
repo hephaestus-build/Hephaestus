@@ -19,6 +19,7 @@ import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
+import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -37,6 +38,7 @@ import tools.jackson.core.JacksonException;
 @Transactional(
         readOnly = true,
         noRollbackFor = {JobPreparationException.class, ReviewMemberAiPolicy.SourceAttributionUnknown.class})
+@NamedInterface(name = "jobs", propagate = false)
 public class ReviewMemberAiPolicy {
     private final RunModelRoutes routing;
     private final RunModelAdmission models;

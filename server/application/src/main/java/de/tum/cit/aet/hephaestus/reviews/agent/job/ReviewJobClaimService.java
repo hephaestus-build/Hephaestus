@@ -33,6 +33,7 @@ import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProperty;
+import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -43,6 +44,7 @@ import tools.jackson.databind.ObjectMapper;
 @ConditionalOnAgentRuntime
 @ConditionalOnBooleanProperty(RuntimeRole.AGENT_ENABLED_PROPERTY)
 @WorkspaceAgnostic("The claim leases the next review run of every workspace; the run carries its workspace")
+@NamedInterface(name = "jobs", propagate = false)
 public class ReviewJobClaimService {
     private static final Logger log = LoggerFactory.getLogger(ReviewJobClaimService.class);
     private static final Duration BUDGET_HOLD_INTERVAL = Duration.ofHours(1);
@@ -122,6 +124,7 @@ public class ReviewJobClaimService {
      * @param withholdOnly for an admitted review handed on to compose, the cause a claim check met: the attempt makes no
      *     model call and withholds what is still open with it
      */
+    @NamedInterface(name = "jobs", propagate = false)
     public record ClaimResult(
             ReviewJob job,
             AgentRunFence fence,

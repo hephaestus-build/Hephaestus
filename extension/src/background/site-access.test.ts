@@ -329,9 +329,6 @@ function listed(
 function detail(slug: string, serverUrl: string | undefined): Workspace {
 	return {
 		...listed(slug, "GITLAB"),
-		gitlabWebhookRegistered: false,
-		hasPersonalAccessToken: false,
-		hasSlackToken: false,
 		publicActivityEnabled: false,
 		practiceReviewEventEnabled: true,
 		practiceReviewRequestEnabled: true,

@@ -3592,6 +3592,10 @@ export type IntegrationAttentionChangedEventProblem =
  */
 export type IntegrationCatalogEntry = {
 	/**
+	 * Whether the connection that this entry names is an installation of the GitHub App, which GitHub manages
+	 */
+	appInstallation: boolean;
+	/**
 	 * A problem with the connection that an admin should act on; absent while there is none
 	 */
 	attentionProblem?: IntegrationAttentionChangedEventProblem;
@@ -3611,6 +3615,10 @@ export type IntegrationCatalogEntry = {
 	 * Connection state, if connected
 	 */
 	connectionState?: IntegrationState;
+	/**
+	 * Whether a credential is stored for the connection that this entry names. An installation of the GitHub App has none
+	 */
+	credentialsStored: boolean;
 	/**
 	 * When the stored credential was first found unreadable with the server's keys; absent while it reads
 	 */
@@ -10781,7 +10789,7 @@ export type WorkItemList = {
 export type WorkItemType = "PULL_REQUEST" | "ISSUE";
 
 /**
- * Complete workspace information including configuration and settings
+ * A workspace as each of its members sees it. Its integrations catalog describes how its connections are set up
  */
 export type Workspace = {
 	/**
@@ -10797,29 +10805,9 @@ export type Workspace = {
 	 */
 	displayName: string;
 	/**
-	 * Whether a GitLab webhook has been auto-registered for this workspace
-	 */
-	gitlabWebhookRegistered: boolean;
-	/**
-	 * Whether a Personal Access Token is configured
-	 */
-	hasPersonalAccessToken: boolean;
-	/**
-	 * Whether Slack token is configured
-	 */
-	hasSlackToken: boolean;
-	/**
 	 * Unique identifier of the workspace
 	 */
 	id: number;
-	/**
-	 * GitHub App installation ID, if linked
-	 */
-	installationId?: number;
-	/**
-	 * Timestamp when the GitHub App installation was linked
-	 */
-	installationLinkedAt?: string;
 	/**
 	 * Integration kind backing this workspace (GITHUB or GITLAB)
 	 */
@@ -10848,10 +10836,6 @@ export type Workspace = {
 	 * Server URL of the workspace's SCM connection (null if none bound)
 	 */
 	serverUrl?: string;
-	/**
-	 * ID of the active Slack connection, if any — addresses PATCH /connections/{id}/status
-	 */
-	slackConnectionId?: number;
 	/**
 	 * Current lifecycle status of the workspace
 	 */
