@@ -40,7 +40,7 @@ const meta = preview.meta({
 export const Default = meta.story({
 	play: async ({ canvas }) => {
 		await expect(
-			canvas.getByRole("heading", { level: 1, name: "Journey map, version 1" }),
+			canvas.getByRole("heading", { level: 1, name: "\u2068Journey map\u2069, version 1" }),
 		).toBeVisible();
 		await expect(canvas.getAllByRole("listitem")).toHaveLength(ELEMENTS.length);
 		await expect(canvas.queryByText("Linked place")).toBeNull();

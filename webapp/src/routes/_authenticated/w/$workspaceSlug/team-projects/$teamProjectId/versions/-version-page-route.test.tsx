@@ -77,7 +77,7 @@ describe("one submitted version", () => {
 
 		await screen.findByRole(
 			"heading",
-			{ level: 1, name: "Journey map, version 1" },
+			{ level: 1, name: "\u2068Journey map\u2069, version 1" },
 			ROUTE_RENDER_WAIT,
 		);
 		expect(screen.getByText("Linked place").closest("[role=listitem]")?.textContent).toContain(

@@ -28,8 +28,8 @@ const meta = preview.meta({
 export const Default = meta.story({
 	play: async ({ canvas }) => {
 		const items = canvas.getAllByRole("listitem");
-		await expect(items[0]).toHaveTextContent(/Journey map, version 2/u);
-		await expect(items[1]).toHaveTextContent(/Journey map, version 1/u);
+		await expect(items[0]).toHaveTextContent(/\u2068Journey map\u2069, version 2/u);
+		await expect(items[1]).toHaveTextContent(/\u2068Journey map\u2069, version 1/u);
 		await expect(items[1]).toHaveAttribute("aria-current", "true");
 		await expect(canvas.queryByText("Evidence no longer available")).toBeNull();
 	},
@@ -82,8 +82,8 @@ export const Reflow = meta.story({
 	play: async ({ canvas }) => {
 		await expectNoPageOverflow();
 		await expectReachableControls([
-			canvas.getByRole("link", { name: "Journey map, version 1" }),
-			canvas.getByRole("link", { name: "Journey map, version 2" }),
+			canvas.getByRole("link", { name: "\u2068Journey map\u2069, version 1" }),
+			canvas.getByRole("link", { name: "\u2068Journey map\u2069, version 2" }),
 		]);
 	},
 });

@@ -115,7 +115,7 @@ export function teamThread(review: ReviewSummary | ReviewDetail): TeamThreadData
 	}
 	const base = { reviewId: review.id, versionNumber: version.number, sealedAt: review.sealedAt };
 	return review.contentState === "SHOWN"
-		? { ...base, contentState: "SHOWN", itemTitle: review.item.title ?? "Submitted work" }
+		? { ...base, contentState: "SHOWN", itemTitle: review.item.title }
 		: { ...base, contentState: "UNAVAILABLE" };
 }
 
