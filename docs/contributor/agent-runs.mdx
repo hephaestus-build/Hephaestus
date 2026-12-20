@@ -65,7 +65,7 @@ A queued run can wait for a reason that is not a retry's backoff. `hold_reason` 
 
 | Hold | The run waits until |
 | --- | --- |
-| `BUDGET` | the workspace's model budget allows a review again. Raising or clearing a cap releases the workspace's budget holds at once (`AgentRuns.releaseHolds`). |
+| `BUDGET` | the workspace's model budget allows a review again. Raising or clearing a cap releases the workspace's budget holds of sandbox runs at once (`AgentRuns.releaseHolds`). A server run's hold ends at its own delay ([Runs that the server holds](#runs-that-the-server-holds)). |
 | `SANDBOX_ROOM` | the sandbox runtime has room for its sandbox. Nothing of the attempt ran, so it spends no retry. |
 
 Only a queued run has a hold, and the claim clears it. The checks `ck_agent_run_hold_reason` and `ck_agent_run_hold_queued` enforce both rules.

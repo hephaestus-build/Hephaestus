@@ -908,7 +908,8 @@ public class AgentRuns {
     /**
      * Deletes these runs of the workspace whatever their state, after an erasure deleted the domain rows that pointed
      * to them: no row is left for a run to drive, and a holder's next fenced write finds its run gone. A server run
-     * among them requires its owner lock, so an erasure never keeps a run it named.
+     * among them requires its owner lock: an erasure without it fails as a whole rather than keep the run. Only runs of
+     * this workspace match, so a run without a workspace is not deleted here.
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public int forget(long workspaceId, Collection<UUID> runIds) {

@@ -296,6 +296,7 @@ class AgentRunServerIntegrationTest extends BaseIntegrationTest {
         Instant sandboxUntil = leasedUntil(sandbox.id());
         Instant sandboxBy = sandboxUntil.minusSeconds(10).truncatedTo(ChronoUnit.MICROS);
 
+        handler.locked = false;
         Boolean sandboxLimited = transactions.execute(status -> runs.limit(sandboxLease.fence(), sandboxBy));
         assertThat(sandboxLimited).isTrue();
         assertThat(deadline(sandbox.id())).isEqualTo(sandboxBy);
