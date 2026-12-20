@@ -310,7 +310,7 @@ The trial tools and their reverses:
 |---|---|---|---|
 | `save_practice_draft` | `PracticeDraftController.save` | admin | `remove_practice_draft` for a new draft. A version saved beside a practice in use needs none: it never becomes current, and the version history leaves it out |
 | `remove_practice_draft` | `PracticeDraftController.delete` | admin | `save_practice_draft` with the same files |
-| `remove_practice_proposal` | `PracticeDraftController.dismissProposal` | admin | `update_practice` or `save_practice_draft` with the same definition, or **Restore this definition** in Practice setup for a definition that was current before |
+| `remove_practice_proposal` | `PracticeDraftController.dismissProposal` | admin | `update_practice` or `save_practice_draft` with the same definition |
 | `try_practice` | `PracticeTrialController.start`, then a wait of up to 50 seconds | admin | none needed: a trial changes no configuration, and its trial output expires |
 | `get_practice_trial` | `PracticeTrialController.get` | admin | read. It needs `practices:write` because it returns trial output |
 
