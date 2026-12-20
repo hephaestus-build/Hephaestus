@@ -1,0 +1,24 @@
+---
+config:
+    layout: elk
+---
+erDiagram
+    %% Generated automatically from PostgreSQL database schema
+    %% using scripts/generate-mermaid-erd.ts
+    %% To regenerate: vp run db:generate-erd-docs
+
+    direction LR
+
+    SystemSecret {
+        VARCHAR(64) name PK
+        BYTEA sealed_value "NOT NULL"
+        TIMESTAMPTZ created_at "NOT NULL"
+    }
+
+    %% Relationships
+    %% Styling
+    classDef primaryEntity stroke-width:2px
+    classDef associationEntity stroke-width:1px
+    classDef metadataEntity stroke-width:1px
+    classDef referenceEntity stroke-dasharray:5 5
+

@@ -51,6 +51,25 @@ erDiagram
         TIMESTAMPTZ enabled_at "NOT NULL"
     }
 
+    AuthEvent {
+        BIGINT id PK
+        TIMESTAMPTZ occurred_at PK
+        BIGINT account_id FK
+        BIGINT acting_account_id FK
+        VARCHAR(48) event_type "NOT NULL"
+        VARCHAR(16) result "NOT NULL"
+        VARCHAR(64) failure_reason
+        BIGINT provider_id FK
+        BIGINT workspace_id FK
+        BIGINT identity_id FK
+        INET ip_inet
+        VARCHAR(512) user_agent
+        TEXT details
+        BOOLEAN elevated_via_instance_admin "NOT NULL"
+        BIGINT viewed_actor_id FK
+        BIGINT viewed_account_id FK
+    }
+
     ClientSession {
         UUID id PK
         BIGINT account_id FK "NOT NULL"
@@ -81,6 +100,23 @@ erDiagram
         UUID mcp_client_grant_id
     }
 
+    ConfigAuditEvent {
+        BIGINT id PK
+        TIMESTAMPTZ occurred_at "NOT NULL"
+        BIGINT workspace_id FK
+        VARCHAR(16) actor_kind "NOT NULL"
+        BIGINT actor_account_id FK
+        BIGINT acting_account_id FK
+        VARCHAR(48) entity_type "NOT NULL"
+        VARCHAR(64) entity_id "NOT NULL"
+        VARCHAR(16) action "NOT NULL"
+        ARRAY changed_keys "NOT NULL"
+        TEXT old_value
+        TEXT new_value
+        BOOLEAN elevated_via_instance_admin "NOT NULL"
+        UUID mcp_client_grant_id FK
+    }
+
     ConsentDecision {
         BIGINT id PK
         BIGINT account_id FK
@@ -103,6 +139,23 @@ erDiagram
         TIMESTAMPTZ last_login_at
         TIMESTAMPTZ disabled_at
         VARCHAR(64) identifier
+    }
+
+    IdentityProvider {
+        BIGINT id PK
+        VARCHAR(10) type UK "NOT NULL"
+        VARCHAR(512) server_url UK "NOT NULL"
+        TIMESTAMPTZ created_at "NOT NULL"
+        VARCHAR(512) outline_origin
+    }
+
+    IdentityRestriction {
+        UUID id PK
+        BIGINT provider_id FK,UK "NOT NULL"
+        VARCHAR(255) provider_user_key UK "NOT NULL"
+        VARCHAR(255) team_key UK "NOT NULL"
+        VARCHAR(16) kind UK "NOT NULL"
+        UUID active_request_id FK
     }
 
     IssuedJwt {
@@ -188,6 +241,52 @@ erDiagram
         BIGINT account_id FK "NOT NULL"
     }
 
+    PersonDataExternalRemoval {
+        UUID id PK
+        UUID action_id
+        TIMESTAMPTZ created_at "NOT NULL"
+        TIMESTAMPTZ enqueued_at "NOT NULL"
+        VARCHAR(48) last_code
+        VARCHAR(512) locator "NOT NULL"
+        VARCHAR(32) outcome
+        UUID removal_id UK "NOT NULL"
+        UUID request_id FK,UK "NOT NULL"
+        TIMESTAMPTZ resolved_at
+        VARCHAR(64) store "NOT NULL"
+        BIGINT workspace_id "NOT NULL"
+    }
+
+    PersonDataReplyDeletion {
+        UUID id PK
+        TIMESTAMPTZ created_at "NOT NULL"
+        TIMESTAMPTZ first_attempt_at
+        VARCHAR(48) last_code
+        VARCHAR(512) locator UK "NOT NULL"
+        VARCHAR(32) outcome
+        UUID request_id FK,UK "NOT NULL"
+        TIMESTAMPTZ resolved_at
+        BIGINT workspace_id "NOT NULL"
+    }
+
+    PersonDataRequest {
+        UUID id PK
+        BIGINT administrator_account_id FK
+        TIMESTAMPTZ completed_at
+        TEXT completed_json "NOT NULL"
+        TEXT counts_json "NOT NULL"
+        TIMESTAMPTZ created_at "NOT NULL"
+        TIMESTAMPTZ expires_at "NOT NULL"
+        VARCHAR(48) failure_code
+        TEXT scope_json
+        TEXT selections_json
+        VARCHAR(24) state "NOT NULL"
+        BIGINT version "NOT NULL"
+        TIMESTAMPTZ next_check_at
+        VARCHAR(32) waiting_for
+        TIMESTAMPTZ waiting_since
+        TIMESTAMPTZ delivered_at
+    }
+
     PersonalGoal {
         BIGINT account_id PK,FK
         UUID goal_id UK
@@ -195,7 +294,31 @@ erDiagram
         BIGINT revision "NOT NULL"
     }
 
-    IdentityProvider["IdentityProvider · Connections"]
+    PrivacyJournal {
+        BIGINT id PK
+        TIMESTAMPTZ recorded_at "NOT NULL"
+        UUID entry_id UK "NOT NULL"
+        VARCHAR(32) kind "NOT NULL"
+        JSONB refs "NOT NULL"
+        TIMESTAMPTZ shipped_at
+        TIMESTAMPTZ retention_observed_at
+        BOOLEAN requires_shipping "NOT NULL"
+        UUID erasure_request_id
+        TIMESTAMPTZ shipping_attempted_at
+    }
+
+    PrivacyJournalBackupHorizon {
+        SMALLINT id PK
+        TIMESTAMPTZ observed_at "NOT NULL"
+        TIMESTAMPTZ oldest_backup_at
+    }
+
+    PrivacyJournalPruneFloor {
+        SMALLINT id PK
+        TIMESTAMPTZ pruned_before "NOT NULL"
+    }
+
+    User["User · Work"]
     Workspace["Workspace · Workspaces"]
 
     %% Relationships
@@ -205,17 +328,33 @@ erDiagram
     %% One-to-Many relationships
     Account ||--o{ AccountExport : has
     Account ||--o{ AccountFeature : has
+    Account ||--o{ AuthEvent : account_id
+    Account ||--o{ AuthEvent : acting_account_id
+    IdentityProvider ||--o{ AuthEvent : references
+    Identity ||--o{ AuthEvent : has
+    Account ||--o{ AuthEvent : viewed_account_id
+    User ||--o{ AuthEvent : references
+    Workspace ||--o{ AuthEvent : has
     Account ||--o{ ClientSession : has
     Account ||--o{ ClientSignInHandoff : has
+    Account ||--o{ ConfigAuditEvent : acting_account_id
+    Account ||--o{ ConfigAuditEvent : actor_account_id
+    McpClientGrant ||--o{ ConfigAuditEvent : has
+    Workspace ||--o{ ConfigAuditEvent : has
     Account ||--o{ ConsentDecision : has
     Account ||--o{ Identity : has
     IdentityProvider ||--o{ Identity : references
+    IdentityProvider ||--o{ IdentityRestriction : references
+    PersonDataRequest ||--o{ IdentityRestriction : references
     Account ||--o{ IssuedJwt : has
     ClientSession ||--o{ IssuedJwt : has
     Workspace ||--o{ McpClientGrant : has
     Account ||--o{ PasskeyChallenge : has
     Account ||--o{ PasskeyCredential : has
     Account ||--o{ PasskeyRecoveryCode : has
+    PersonDataRequest ||--o{ PersonDataExternalRemoval : has
+    PersonDataRequest ||--o{ PersonDataReplyDeletion : has
+    Account ||--o{ PersonDataRequest : has
 
     %% Styling
     classDef primaryEntity stroke-width:2px
@@ -223,5 +362,5 @@ erDiagram
     classDef metadataEntity stroke-width:1px
     classDef referenceEntity stroke-dasharray:5 5
 
-    class IdentityProvider referenceEntity
+    class User referenceEntity
     class Workspace referenceEntity

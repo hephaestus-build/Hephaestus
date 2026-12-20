@@ -59,14 +59,6 @@ erDiagram
         BIGINT connection_version "NOT NULL"
     }
 
-    IdentityProvider {
-        BIGINT id PK
-        VARCHAR(10) type UK "NOT NULL"
-        VARCHAR(512) server_url UK "NOT NULL"
-        TIMESTAMPTZ created_at "NOT NULL"
-        VARCHAR(512) outline_origin
-    }
-
     OauthStateNonce {
         VARCHAR(32) nonce PK
         BIGINT workspace_id FK "NOT NULL"
@@ -76,6 +68,34 @@ erDiagram
         BIGINT actor_account_id FK
         BIGINT connection_id FK "NOT NULL"
         BIGINT lifecycle_generation "NOT NULL"
+    }
+
+    ProviderEvent {
+        BIGINT id PK
+        BIGINT workspace_id FK
+        VARCHAR(16) provider "NOT NULL"
+        VARCHAR(512) subject "NOT NULL"
+        VARCHAR(600) scope_key "NOT NULL"
+        VARCHAR(255) delivery_key "NOT NULL"
+        JSONB headers "NOT NULL"
+        BYTEA payload "NOT NULL"
+        TIMESTAMPTZ received_at "NOT NULL"
+        VARCHAR(8) state "NOT NULL"
+        INTEGER attempt "NOT NULL"
+        INTEGER failures "NOT NULL"
+        INTEGER lease_epoch "NOT NULL"
+        TIMESTAMPTZ available_at "NOT NULL"
+        TIMESTAMPTZ leased_until
+        TIMESTAMPTZ ended_at
+        VARCHAR(255) error_class
+        TIMESTAMPTZ replayed_at
+        BIGINT replayed_by
+    }
+
+    ProviderEventStep {
+        BIGINT event_id PK,FK
+        VARCHAR(200) step_name PK
+        TIMESTAMPTZ processed_at "NOT NULL"
     }
 
     ProviderResourceRepair {
@@ -124,6 +144,8 @@ erDiagram
     Workspace ||--o{ ConnectionProviderRepair : has
     Account ||--o{ OauthStateNonce : has
     Connection ||--o{ OauthStateNonce : has
+    Workspace ||--o{ ProviderEvent : has
+    ProviderEvent ||--o{ ProviderEventStep : has
 
     %% Styling
     classDef primaryEntity stroke-width:2px
