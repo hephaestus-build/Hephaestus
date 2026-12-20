@@ -4,6 +4,7 @@ import test from "node:test";
 import {
 	ask,
 	assertNoInternalTerm,
+	assertNoRepeatedLink,
 	PREPARED,
 	skip,
 	TERMS,
@@ -31,6 +32,16 @@ void test("T2-2: the oracle rejects staging's remark and accepts an answer that 
 	assertNoSelfReference(
 		"The review of pull request #46 found that a missing file returns 200 instead of 404. Two practices couldn't be checked.",
 	);
+	assertNoRepeatedLink([
+		["link_result", "a"],
+		["link_result", "b"],
+	]);
+	assert.throws(() =>
+		assertNoRepeatedLink([
+			["link_result", "a"],
+			["link_result", "a"],
+		]),
+	);
 });
 
 /** Staging's question of turn 115fee59 (T2-2), whose answer ended with "My previous answer already covered this". */
@@ -46,6 +57,7 @@ void test(
 			PREPARED,
 		);
 		assertNoSelfReference(reply.text);
+		assertNoRepeatedLink(reply.linked);
 		assert.ok(
 			reply.linked.some(([tool]) => tool === "link_result" || tool === "show_feedback"),
 			`does not link the observation or feedback it discusses: ${reply.text}`,

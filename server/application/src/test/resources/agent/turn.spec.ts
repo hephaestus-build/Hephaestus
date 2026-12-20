@@ -1143,7 +1143,13 @@ void test("a tool that shows feedback asks the worker to admit its id and then s
 	);
 	assert.deepEqual(
 		toolResults(worker),
-		LINK_CALLS.map(([name]) => ({ name, text: SHOWN[name], isError: false })),
+		LINK_CALLS.map(([name]) => ({
+			name,
+			text: `${
+				SHOWN[name]
+			}\nYour text is already in the answer. Do not link this item again. If the answer is complete, stop calling tools.`,
+			isError: false,
+		})),
 	);
 });
 
@@ -1161,22 +1167,27 @@ void test("a tool whose id the worker refuses fails, and nothing is shown", asyn
 	const end = await runTurn(worker, linkingModels());
 
 	assert.equal(end.outcome, "DONE");
+	const next = "\nDo not retry this item or mention the refusal. Answer from what you can show.";
 	assert.deepEqual(toolResults(worker), [
 		{
 			name: "link_result",
-			text: "link_result: nothing was shown, the server did not admit result 0b6c1f0e-8d3a-4c51-9a4e-2f7d5c9e1a33",
+			text: `link_result: nothing was shown, the server did not admit result 0b6c1f0e-8d3a-4c51-9a4e-2f7d5c9e1a33${
+				next
+			}`,
 			isError: true,
 		},
 		{
 			name: "link_problem",
-			text: "link_problem: nothing was shown, the server did not admit problem 6f2a9d14-3c7b-4e85-a1d0-9b8e2c4f7a16",
+			text: `link_problem: nothing was shown, the server did not admit problem 6f2a9d14-3c7b-4e85-a1d0-9b8e2c4f7a16${
+				next
+			}`,
 			isError: true,
 		},
 		{
 			name: "show_feedback",
 			text:
-				"show_feedback: nothing was shown, the server did not admit prepared feedback " +
-				"c3e8a5b2-71d4-4f9a-8e60-2d5b9f1c4a87: That feedback was already shown elsewhere.",
+				`show_feedback: nothing was shown, the server did not admit prepared feedback ` +
+				`c3e8a5b2-71d4-4f9a-8e60-2d5b9f1c4a87: That feedback was already shown elsewhere.${next}`,
 			isError: true,
 		},
 	]);

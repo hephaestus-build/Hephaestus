@@ -537,6 +537,16 @@ export async function ask(
 	return { ...reply, looked, linked: worker.linked };
 }
 
+/** Count attempts, including refusals. Two different observations may use the same tool. */
+export function assertNoRepeatedLink(linked: readonly [LinkToolName, string][]) {
+	const seen = new Set<string>();
+	for (const [tool, id] of linked) {
+		const key = `${tool}:${id}`;
+		assert.ok(!seen.has(key), `repeated ${tool} for the same item`);
+		seen.add(key);
+	}
+}
+
 export function turn(prompt: string, where: Origin = "app", extra = ""): TurnContext {
 	const now = where === "Slack" ? "Tue 2026-10-27 08:12 UTC" : "Tue 2026-10-27 09:12 Europe/Berlin";
 	const base = contextOf([], `[${now} · ${where}] ${prompt}`);

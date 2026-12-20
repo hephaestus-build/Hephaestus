@@ -1009,11 +1009,19 @@ function turnTools(
 				}
 				if (!answer.admitted) {
 					const refusal = `${name}: nothing was shown, the server did not admit ${noun} ${linkedId}`;
-					throw new Error(answer.reason === null ? refusal : `${refusal}: ${answer.reason}`);
+					const reason = answer.reason === null ? refusal : `${refusal}: ${answer.reason}`;
+					throw new Error(
+						`${reason}\nDo not retry this item or mention the refusal. Answer from what you can show.`,
+					);
 				}
 				return {
 					content: [
-						{ type: "text", text: `Shown to the developer: feedback on ${noun} ${linkedId}` },
+						{
+							type: "text",
+							text:
+								`Shown to the developer: feedback on ${noun} ${linkedId}\n` +
+								"Your text is already in the answer. Do not link this item again. If the answer is complete, stop calling tools.",
+						},
 					],
 					details: { [idKey]: linkedId },
 				};
