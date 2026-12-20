@@ -1,0 +1,191 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1797707195566-1" author="hephaestus">
+        <preConditions onFail="HALT" onError="HALT">
+            <columnExists tableName="feedback_copy" columnName="body"/>
+            <columnExists tableName="feedback_copy" columnName="kind"/>
+            <columnExists tableName="feedback_copy" columnName="write_started_at"/>
+            <columnExists tableName="feedback_copy" columnName="conversation_entry_id"/>
+        </preConditions>
+        <comment>Wrong rows: a conversation receipt (CHAT_TURN) with a write fence or an answer binding that stores the words its answer showed. The previous upgrade cleared such words, but a server of the release before it could store them again while that upgrade rolled, or after a rollback. No supported release stores them now, so nothing writes these rows again. The step clears them past the guard that keeps a posted copy's words, and fires the ready-export trigger, which expires each affected owner's ready export. The check that refuses such words comes in its own change set, so that this step never waits for readers while it blocks writers. A receipt that the 1.0 upgrade brought from 0.x has neither a fence nor a binding, and keeps its words, their only home.</comment>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+ALTER TABLE public.feedback_copy DISABLE TRIGGER feedback_copy_fence_monotonic;
+UPDATE public.feedback_copy SET body = NULL
+ WHERE kind = 'CHAT_TURN' AND body IS NOT NULL
+   AND (write_started_at IS NOT NULL OR conversation_entry_id IS NOT NULL);
+ALTER TABLE public.feedback_copy ENABLE TRIGGER feedback_copy_fence_monotonic;
+        ]]></sql>
+        <rollback><stop>This step cleared the words that conversation receipts stored, so it cannot be reversed: the answers still show them. To roll back further, restore the verified pre-upgrade database backup.</stop></rollback>
+    </changeSet>
+    <changeSet id="1797707195566-2" author="hephaestus">
+        <comment>A conversation receipt with a write fence or an answer binding keeps no words: its answer shows them. The next change set validates the check.</comment>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+ALTER TABLE public.feedback_copy ADD CONSTRAINT ck_feedback_copy_chat_turn_keeps_no_words
+ CHECK (kind <> 'CHAT_TURN' OR body IS NULL OR (write_started_at IS NULL AND conversation_entry_id IS NULL)) NOT VALID;
+        ]]></sql>
+        <rollback>
+            <sql>ALTER TABLE public.feedback_copy DROP CONSTRAINT ck_feedback_copy_chat_turn_keeps_no_words</sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1797707195566-3" author="hephaestus">
+        <comment>Validates the check that a conversation receipt with a write fence or an answer binding keeps no words.</comment>
+        <sql>ALTER TABLE public.feedback_copy VALIDATE CONSTRAINT ck_feedback_copy_chat_turn_keeps_no_words</sql>
+        <rollback>
+            <sql>
+SET LOCAL lock_timeout = '5s';
+ALTER TABLE public.feedback_copy
+    DROP CONSTRAINT ck_feedback_copy_chat_turn_keeps_no_words,
+    ADD CONSTRAINT ck_feedback_copy_chat_turn_keeps_no_words
+        CHECK (kind &lt;&gt; 'CHAT_TURN' OR body IS NULL OR (write_started_at IS NULL AND conversation_entry_id IS NULL)) NOT VALID;
+            </sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1797707195566-4" author="hephaestus">
+        <comment>The guard of feedback copies refuses every change to a fenced copy's words. It no longer admits the shown words with a conversation receipt, because no supported release posts them. Its rollback restores the earlier guard exactly.</comment>
+        <sql splitStatements="false"><![CDATA[
+CREATE OR REPLACE FUNCTION public.guard_feedback_copy_fence()
+ RETURNS trigger
+ LANGUAGE plpgsql
+AS $function$
+DECLARE shown_text text;
+BEGIN
+ IF NEW.write_marker IS DISTINCT FROM OLD.write_marker AND NOT (
+     OLD.kind <> 'CHAT_TURN' AND OLD.state = 'PLANNED' AND NEW.state = 'PLANNED'
+     AND OLD.external_ref IS NULL AND NEW.external_ref IS NULL AND OLD.posted_at IS NULL AND NEW.posted_at IS NULL
+     AND (OLD.write_started_at IS NULL OR OLD.readback IS NOT DISTINCT FROM 'ABSENT')
+     AND COALESCE(NEW.write_marker ~ '^<!-- hephaestus:v1 lane=[0-9a-f]{40} gen=[1-9][0-9]* key=work:v1:[0-9a-f]{40} part=(summary|(line|file)-[0-9]+) -->$', false)) THEN
+  RAISE EXCEPTION 'a marker can change only before a copy writes' USING ERRCODE='55000';
+ END IF;
+ IF OLD.thread_ref IS NOT NULL AND NEW.thread_ref IS DISTINCT FROM OLD.thread_ref THEN
+  RAISE EXCEPTION 'physical copy thread binding is immutable' USING ERRCODE='55000';
+ END IF;
+ IF OLD.write_started_at IS NOT NULL THEN
+  IF NEW.write_started_at IS DISTINCT FROM OLD.write_started_at OR
+     ROW(NEW.id,NEW.workspace_id,NEW.feedback_id,NEW.position,NEW.write_key,NEW.path,NEW.start_line,NEW.end_line,NEW.side)
+     IS DISTINCT FROM ROW(OLD.id,OLD.workspace_id,OLD.feedback_id,OLD.position,OLD.write_key,OLD.path,OLD.start_line,OLD.end_line,OLD.side) THEN
+   RAISE EXCEPTION 'physical write fence is immutable' USING ERRCODE='55000';
+  END IF;
+  IF NEW.conversation_turn_id IS DISTINCT FROM OLD.conversation_turn_id AND NOT
+     (NEW.conversation_turn_id IS NULL AND NOT EXISTS(SELECT 1 FROM public.conversation_turn WHERE id=OLD.conversation_turn_id AND workspace_id=OLD.workspace_id)) THEN
+   RAISE EXCEPTION 'conversation turn binding is immutable' USING ERRCODE='55000';
+  END IF;
+  IF OLD.conversation_entry_id IS NOT NULL AND NEW.conversation_entry_id IS DISTINCT FROM OLD.conversation_entry_id AND NOT
+     (NEW.conversation_entry_id IS NULL AND NOT EXISTS(SELECT 1 FROM public.conversation_entry WHERE id=OLD.conversation_entry_id AND workspace_id=OLD.workspace_id)) THEN
+   RAISE EXCEPTION 'conversation answer binding is immutable' USING ERRCODE='55000';
+  END IF;
+  IF OLD.conversation_entry_id IS NULL AND NEW.conversation_entry_id IS NOT NULL AND OLD.posted_at IS NOT NULL THEN
+   RAISE EXCEPTION 'conversation answer binding is immutable' USING ERRCODE='55000';
+  END IF;
+  IF OLD.conversation_entry_id IS NULL AND NEW.conversation_entry_id IS NOT NULL AND NOT EXISTS(
+     SELECT 1 FROM public.conversation_entry e JOIN public.conversation c ON(c.id,c.workspace_id)=(e.conversation_id,e.workspace_id)
+     JOIN public.feedback f ON(f.id,f.workspace_id)=(NEW.feedback_id,NEW.workspace_id) AND f.person_account_id=c.account_id
+     WHERE e.id=NEW.conversation_entry_id AND e.workspace_id=NEW.workspace_id AND e.kind='ANSWER' AND e.turn_id=NEW.conversation_turn_id) THEN
+   RAISE EXCEPTION 'conversation answer must be the claiming turn answer to its developer' USING ERRCODE='23514';
+  END IF;
+  IF NEW.body IS DISTINCT FROM OLD.body THEN
+   RAISE EXCEPTION 'physical copy words are immutable' USING ERRCODE='55000';
+  END IF;
+  -- A conversation receipt keeps no words: its answer is their one home, so a redaction of the answer erases them.
+  -- It posts only for the completed answer of its write, and only while that answer shows words for the feedback.
+  IF OLD.kind='CHAT_TURN' AND OLD.posted_at IS NULL AND NEW.posted_at IS NOT NULL THEN
+   IF NOT(NEW.posted_at>=OLD.write_started_at AND OLD.state IN('WRITE_STARTED','FAILED') AND NEW.state='POSTED' AND
+          NEW.conversation_entry_id IS NOT NULL AND NEW.conversation_turn_id IS NOT NULL) THEN
+    RAISE EXCEPTION 'conversation receipt posts only for the completed answer of its write' USING ERRCODE='55000';
+   END IF;
+   shown_text := public.conversation_receipt_words(NEW.workspace_id,NEW.feedback_id,NEW.conversation_entry_id,NEW.conversation_turn_id);
+   IF shown_text IS NULL OR shown_text ~ '^[[:space:]]*$' THEN
+    RAISE EXCEPTION 'conversation receipt requires the words the completed answer showed' USING ERRCODE='23514';
+   END IF;
+  END IF;
+ ELSIF NEW.write_started_at IS NOT NULL AND NEW.kind='CHAT_TURN' THEN
+  IF NEW.body IS NOT NULL OR NEW.state<>'WRITE_STARTED' OR NOT EXISTS(
+     SELECT 1 FROM public.conversation_turn t JOIN public.conversation c ON(c.id,c.workspace_id)=(t.conversation_id,t.workspace_id)
+     JOIN public.feedback f ON(f.id,f.workspace_id)=(NEW.feedback_id,NEW.workspace_id) AND f.person_account_id=c.account_id
+     WHERE t.id=NEW.conversation_turn_id AND t.workspace_id=NEW.workspace_id AND t.status='RUNNING' AND f.destination='CONVERSATION') THEN
+   RAISE EXCEPTION 'conversation fence requires a running conversation turn of its developer' USING ERRCODE='23514';
+  END IF;
+ END IF;
+ IF OLD.kind<>NEW.kind AND NOT(OLD.kind='LINE_NOTE' AND NEW.kind='FILE_NOTE') THEN RAISE EXCEPTION 'copy form cannot change except acknowledged fallback' USING ERRCODE='55000'; END IF;
+ IF OLD.external_ref IS NOT NULL AND NEW.external_ref IS DISTINCT FROM OLD.external_ref OR OLD.external_url IS NOT NULL AND NEW.external_url IS DISTINCT FROM OLD.external_url OR OLD.posted_at IS NOT NULL AND NEW.posted_at IS DISTINCT FROM OLD.posted_at THEN RAISE EXCEPTION 'physical write receipt is immutable' USING ERRCODE='55000'; END IF;
+ RETURN NEW;
+END $function$;
+        ]]></sql>
+        <rollback>
+            <sql splitStatements="false"><![CDATA[
+CREATE OR REPLACE FUNCTION public.guard_feedback_copy_fence()
+ RETURNS trigger
+ LANGUAGE plpgsql
+AS $function$
+DECLARE shown_text text;
+BEGIN
+ IF NEW.write_marker IS DISTINCT FROM OLD.write_marker AND NOT (
+     OLD.kind <> 'CHAT_TURN' AND OLD.state = 'PLANNED' AND NEW.state = 'PLANNED'
+     AND OLD.external_ref IS NULL AND NEW.external_ref IS NULL AND OLD.posted_at IS NULL AND NEW.posted_at IS NULL
+     AND (OLD.write_started_at IS NULL OR OLD.readback IS NOT DISTINCT FROM 'ABSENT')
+     AND COALESCE(NEW.write_marker ~ '^<!-- hephaestus:v1 lane=[0-9a-f]{40} gen=[1-9][0-9]* key=work:v1:[0-9a-f]{40} part=(summary|(line|file)-[0-9]+) -->$', false)) THEN
+  RAISE EXCEPTION 'a marker can change only before a copy writes' USING ERRCODE='55000';
+ END IF;
+ IF OLD.thread_ref IS NOT NULL AND NEW.thread_ref IS DISTINCT FROM OLD.thread_ref THEN
+  RAISE EXCEPTION 'physical copy thread binding is immutable' USING ERRCODE='55000';
+ END IF;
+ IF OLD.write_started_at IS NOT NULL THEN
+  IF NEW.write_started_at IS DISTINCT FROM OLD.write_started_at OR
+     ROW(NEW.id,NEW.workspace_id,NEW.feedback_id,NEW.position,NEW.write_key,NEW.path,NEW.start_line,NEW.end_line,NEW.side)
+     IS DISTINCT FROM ROW(OLD.id,OLD.workspace_id,OLD.feedback_id,OLD.position,OLD.write_key,OLD.path,OLD.start_line,OLD.end_line,OLD.side) THEN
+   RAISE EXCEPTION 'physical write fence is immutable' USING ERRCODE='55000';
+  END IF;
+  IF NEW.conversation_turn_id IS DISTINCT FROM OLD.conversation_turn_id AND NOT
+     (NEW.conversation_turn_id IS NULL AND NOT EXISTS(SELECT 1 FROM public.conversation_turn WHERE id=OLD.conversation_turn_id AND workspace_id=OLD.workspace_id)) THEN
+   RAISE EXCEPTION 'conversation turn binding is immutable' USING ERRCODE='55000';
+  END IF;
+  IF OLD.conversation_entry_id IS NOT NULL AND NEW.conversation_entry_id IS DISTINCT FROM OLD.conversation_entry_id AND NOT
+     (NEW.conversation_entry_id IS NULL AND NOT EXISTS(SELECT 1 FROM public.conversation_entry WHERE id=OLD.conversation_entry_id AND workspace_id=OLD.workspace_id)) THEN
+   RAISE EXCEPTION 'conversation answer binding is immutable' USING ERRCODE='55000';
+  END IF;
+  IF OLD.conversation_entry_id IS NULL AND NEW.conversation_entry_id IS NOT NULL AND OLD.posted_at IS NOT NULL THEN
+   RAISE EXCEPTION 'conversation answer binding is immutable' USING ERRCODE='55000';
+  END IF;
+  IF OLD.conversation_entry_id IS NULL AND NEW.conversation_entry_id IS NOT NULL AND NOT EXISTS(
+     SELECT 1 FROM public.conversation_entry e JOIN public.conversation c ON(c.id,c.workspace_id)=(e.conversation_id,e.workspace_id)
+     JOIN public.feedback f ON(f.id,f.workspace_id)=(NEW.feedback_id,NEW.workspace_id) AND f.person_account_id=c.account_id
+     WHERE e.id=NEW.conversation_entry_id AND e.workspace_id=NEW.workspace_id AND e.kind='ANSWER' AND e.turn_id=NEW.conversation_turn_id) THEN
+   RAISE EXCEPTION 'conversation answer must be the claiming turn answer to its developer' USING ERRCODE='23514';
+  END IF;
+  IF NEW.body IS DISTINCT FROM OLD.body AND NOT(OLD.kind='CHAT_TURN' AND OLD.body IS NULL AND OLD.posted_at IS NULL AND NEW.posted_at IS NOT NULL) THEN
+   RAISE EXCEPTION 'physical copy words are immutable' USING ERRCODE='55000';
+  END IF;
+  -- A conversation receipt keeps no words: its answer is their one home, so a redaction of the answer erases them.
+  -- It posts only for the completed answer of its write, and only while that answer shows words for the feedback.
+  IF OLD.kind='CHAT_TURN' AND OLD.posted_at IS NULL AND NEW.posted_at IS NOT NULL THEN
+   IF NOT(NEW.posted_at>=OLD.write_started_at AND OLD.state IN('WRITE_STARTED','FAILED') AND NEW.state='POSTED' AND
+          NEW.conversation_entry_id IS NOT NULL AND NEW.conversation_turn_id IS NOT NULL) THEN
+    RAISE EXCEPTION 'conversation receipt posts only for the completed answer of its write' USING ERRCODE='55000';
+   END IF;
+   shown_text := public.conversation_receipt_words(NEW.workspace_id,NEW.feedback_id,NEW.conversation_entry_id,NEW.conversation_turn_id);
+   IF shown_text IS NULL OR shown_text ~ '^[[:space:]]*$' THEN
+    RAISE EXCEPTION 'conversation receipt requires the words the completed answer showed' USING ERRCODE='23514';
+   END IF;
+   -- A server of the previous release still posts the shown words with the receipt, while it rolls out or after a
+   -- rollback. Only the person export reads them; a later release clears and refuses them (#5519).
+   IF NEW.body IS NOT NULL AND NEW.body IS DISTINCT FROM shown_text THEN
+    RAISE EXCEPTION 'conversation receipt must contain the words the completed answer showed' USING ERRCODE='23514';
+   END IF;
+  END IF;
+ ELSIF NEW.write_started_at IS NOT NULL AND NEW.kind='CHAT_TURN' THEN
+  IF NEW.body IS NOT NULL OR NEW.state<>'WRITE_STARTED' OR NOT EXISTS(
+     SELECT 1 FROM public.conversation_turn t JOIN public.conversation c ON(c.id,c.workspace_id)=(t.conversation_id,t.workspace_id)
+     JOIN public.feedback f ON(f.id,f.workspace_id)=(NEW.feedback_id,NEW.workspace_id) AND f.person_account_id=c.account_id
+     WHERE t.id=NEW.conversation_turn_id AND t.workspace_id=NEW.workspace_id AND t.status='RUNNING' AND f.destination='CONVERSATION') THEN
+   RAISE EXCEPTION 'conversation fence requires a running conversation turn of its developer' USING ERRCODE='23514';
+  END IF;
+ END IF;
+ IF OLD.kind<>NEW.kind AND NOT(OLD.kind='LINE_NOTE' AND NEW.kind='FILE_NOTE') THEN RAISE EXCEPTION 'copy form cannot change except acknowledged fallback' USING ERRCODE='55000'; END IF;
+ IF OLD.external_ref IS NOT NULL AND NEW.external_ref IS DISTINCT FROM OLD.external_ref OR OLD.external_url IS NOT NULL AND NEW.external_url IS DISTINCT FROM OLD.external_url OR OLD.posted_at IS NOT NULL AND NEW.posted_at IS DISTINCT FROM OLD.posted_at THEN RAISE EXCEPTION 'physical write receipt is immutable' USING ERRCODE='55000'; END IF;
+ RETURN NEW;
+END $function$;
+            ]]></sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>
