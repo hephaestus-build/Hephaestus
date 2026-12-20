@@ -12,12 +12,16 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.GitProviderRegistry;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.HumanAccount;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.spi.PeopleRegistry;
 import de.tum.cit.aet.hephaestus.connections.integration.core.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.integration.core.connection.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.integration.core.spi.ApiCredentialProvider.BearerToken;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.integration.core.consumer.DeliveryInbox;
 import de.tum.cit.aet.hephaestus.integration.core.consumer.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.integration.core.consumer.StoredEventHandling;
@@ -140,6 +144,12 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private JdbcTemplate eventJdbc;
+
+    @Autowired
+    private GitProviderRegistry providers;
+
+    @Autowired
+    private PeopleRegistry people;
 
     @Autowired
     private ItemRepository items;
@@ -639,6 +649,30 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
         assertThat(collection.getDescription()).isEqualTo("Design docs");
         assertThat(collection.getDocumentsUpstream()).isEqualTo(2);
         assertThat(collection.getExportsSkippedForBudget()).isZero();
+    }
+
+    /** #5834: a refused author rolled back the document and ended the pass, so no later document was written either. */
+    @Test
+    void shouldWriteEveryDocumentOfThePassWhenTheAuthorsIdentityIsDisabled() {
+        long provider = providers.resolveProviderId("OUTLINE", SERVER_URL);
+        var author = (HumanAccount.Ensured)
+                people.ensureHuman(PersonIdentity.of(provider, "user-1", "team-1"), "Ada Lovelace");
+        eventJdbc.update("UPDATE identity SET disabled_at = now() WHERE account_id = ?", author.accountId());
+        stubCollection(List.of(DOC_ONE, DOC_TWO), T1, T2);
+
+        scheduler.syncAllNow();
+
+        OutlineDocument first = documentById(DOC_ONE);
+        assertThat(first.getBodyMarkdown()).isEqualTo("# Alpha");
+        assertThat(first.getCreatedBySubject()).isEqualTo("user-1");
+        assertThat(first.getCreatedByName()).isEqualTo("Ada Lovelace");
+        assertThat(documentById(DOC_TWO).getBodyMarkdown()).isEqualTo("# Beta");
+        assertThat(onlyCollection().getSyncStatus()).isEqualTo(SyncStatus.COMPLETE);
+        assertThat(eventJdbc.queryForList(
+                        "SELECT account_id FROM membership WHERE workspace_id = ? AND account_id = ?",
+                        workspaceId,
+                        author.accountId()))
+                .isEmpty();
     }
 
     @Test
