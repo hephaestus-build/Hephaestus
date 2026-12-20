@@ -46,7 +46,9 @@ public interface SealedReviewReads {
     /**
      * The admitted results and their problems that a person's review recorded for {@code accountId}, or none. Only a
      * review that the person's mentor produces counts: never a scan, a trial, or another person's results. A review whose
-     * item is removed, or that has a result a person erasure froze or deleted, returns none.
+     * item is removed, or that has a result a person erasure froze or deleted by this read's check, returns none. An
+     * erasure that starts after the check is the caller's to refuse: composition reads the rows again under the copy
+     * fence, which an erasure waits for.
      *
      * <p>{@code accountId} is the account of the event that the seal wrote; one review can be about several people, and
      * each reads only their own results. A result that a newer review replaced is still returned: the commit refuses
