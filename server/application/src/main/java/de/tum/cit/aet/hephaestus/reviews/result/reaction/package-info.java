@@ -11,4 +11,3 @@ package de.tum.cit.aet.hephaestus.reviews.result.reaction;
 
 import org.jspecify.annotations.NullMarked;
 import org.springframework.modulith.NamedInterface;
-

@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.tngtech.archunit.core.domain.JavaClass;
 import de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils;
+import de.tum.cit.aet.hephaestus.platform.logging.StructuredLogKeys;
 import java.util.ArrayDeque;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -36,21 +37,23 @@ class ModuleDeclarationTest {
     }
 
     @Test
-    void shouldExposeOnlyTheSharedLoggingPrimitiveThroughCoreLogging() {
-        var core = ModulithVerificationTest.applicationModules()
-                .getModuleByName("core")
+    void shouldExposeOnlyTheSharedLoggingPrimitivesThroughPlatformLogging() {
+        var platform = ModulithVerificationTest.applicationModules()
+                .getModuleByName("platform")
                 .orElseThrow();
-        var logging = core.getNamedInterfaces().getByName("logging").orElseThrow();
-        assertThat(logging).extracting(JavaClass::getName).containsExactly(LoggingUtils.class.getName());
+        var logging = platform.getNamedInterfaces().getByName("logging").orElseThrow();
+        assertThat(logging)
+                .extracting(JavaClass::getName)
+                .containsExactly(LoggingUtils.class.getName(), StructuredLogKeys.class.getName());
     }
 
-    /** Only the start-up bootstrap makes a provenance key, so no module outside core may reach the key material. */
+    /** Only the start-up bootstrap makes a provenance key, so no other module may reach the key material. */
     @Test
     void shouldKeepTheProvenanceKeysOutOfTheProvenanceInterface() {
-        var core = ModulithVerificationTest.applicationModules()
-                .getModuleByName("core")
+        var mentor = ModulithVerificationTest.applicationModules()
+                .getModuleByName("mentor")
                 .orElseThrow();
-        var provenance = core.getNamedInterfaces().getByName("provenance").orElseThrow();
+        var provenance = mentor.getNamedInterfaces().getByName("provenance").orElseThrow();
         String keys = "de.tum.cit.aet.hephaestus.mentor.provenance.";
         assertThat(provenance)
                 .extracting(JavaClass::getName)

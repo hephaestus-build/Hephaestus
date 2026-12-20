@@ -11,7 +11,7 @@ import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Main SPI for the integration.scm sync engine to discover and manage synchronization
+ * Main SPI for the work.scm sync engine to discover and manage synchronization
  * targets. Extends {@link SyncTimestampProvider} (sync timestamps) and
  * {@link BackfillStateProvider} (backfill tracking) and {@link RepositoryAvailabilityProvider}
  * (persisted repository rechecks).

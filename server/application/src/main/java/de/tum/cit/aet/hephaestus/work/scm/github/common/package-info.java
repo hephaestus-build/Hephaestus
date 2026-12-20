@@ -5,6 +5,6 @@
  * rate-limit tracker) is consumed only inside GitHub but is in the same package, so the
  * named interface scope is the package itself.
  */
-@org.springframework.modulith.NamedInterface("common")
+@org.springframework.modulith.NamedInterface("github-common")
 @org.jspecify.annotations.NullMarked
 package de.tum.cit.aet.hephaestus.work.scm.github.common;

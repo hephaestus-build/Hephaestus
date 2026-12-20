@@ -28,7 +28,7 @@ import org.jspecify.annotations.Nullable;
  * handing it back), so there is no second lookup to race — a non-public answer fails the resolution and
  * the connection never opens.
  *
- * <p>This enforces, for hostnames, the very policy {@code core.security.ServerUrlValidator} already
+ * <p>This enforces, for hostnames, the very policy {@code platform.security.ServerUrlValidator} already
  * enforces for literal IPs in user-supplied server URLs — it does not add a new restriction, it stops a
  * bypass of the existing one. Delegates to {@link DefaultAddressResolverGroup} (the JVM/system resolver,
  * matching {@link WebClientConnectors#systemDns()}).

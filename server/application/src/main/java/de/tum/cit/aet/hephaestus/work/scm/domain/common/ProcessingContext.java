@@ -24,7 +24,7 @@ import org.jspecify.annotations.Nullable;
  *
  * <h2>Future ETL Extraction</h2>
  *
- * <p>When extracting integration.scm as a standalone ETL component, this record should be
+ * <p>When extracting work.scm as a standalone ETL component, this record should be
  * refactored to remove the JPA entity dependency. Consider:
  *
  * <ul>

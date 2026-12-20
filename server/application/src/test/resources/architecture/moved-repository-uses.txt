@@ -2,8 +2,11 @@
 # Repositories that another module uses since the ten-owner move (ADR 0188).
 # No change can add an entry, with or without a reason. Remove a line when the use goes away.
 
-# Connections has no port for the rows behind connections.integration.core.connection.ConnectionRepository yet.
-de.tum.cit.aet.hephaestus.connections.webhook.ProviderEventReceiver -> de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository x5
+# Accounts has no port for the rows behind accounts.identity.IdentityProviderRepository yet.
+de.tum.cit.aet.hephaestus.connections.connection.IdentityProviderQuery -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository x7
+de.tum.cit.aet.hephaestus.connections.connection.SourceProviderNamespaces -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository x11
+
+# Connections has no port for the rows behind connections.connection.ConnectionRepository yet.
 de.tum.cit.aet.hephaestus.work.sync.SyncJobService -> de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository x5
 
 # Practices has no port for the rows behind practices.PracticeGroupRepository yet.
@@ -55,13 +58,11 @@ de.tum.cit.aet.hephaestus.reviews.review.report.ScanReportService -> de.tum.cit.
 de.tum.cit.aet.hephaestus.reviews.scan.ScanExportService -> de.tum.cit.aet.hephaestus.practices.PracticeVersionRepository x4
 de.tum.cit.aet.hephaestus.reviews.trace.ItemTraceQueryService -> de.tum.cit.aet.hephaestus.practices.PracticeVersionRepository x3
 
-# Reviews has no port for the rows behind reviews.agent.job.ReviewCompositionBasisRepository yet.
+# Reviews has no port for the rows behind reviews.job.ReviewCompositionBasisRepository yet.
 de.tum.cit.aet.hephaestus.mentor.handler.WorkPlaceHandoffEnrolment -> de.tum.cit.aet.hephaestus.reviews.job.ReviewCompositionBasisRepository x3
 de.tum.cit.aet.hephaestus.mentor.handler.composition.PinnedInlineAnchorQuery -> de.tum.cit.aet.hephaestus.reviews.job.ReviewCompositionBasisRepository x3
 de.tum.cit.aet.hephaestus.mentor.job.CompositionToolTrace -> de.tum.cit.aet.hephaestus.reviews.job.ReviewCompositionBasisRepository x4
 de.tum.cit.aet.hephaestus.mentor.job.ReviewCompositionContinuation -> de.tum.cit.aet.hephaestus.reviews.job.ReviewCompositionBasisRepository x8
-
-# Reviews has no port for the rows behind reviews.agent.job.ReviewJobRepository yet.
 de.tum.cit.aet.hephaestus.mentor.composer.WorkPlaceCompositionsAdapter -> de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository x5
 de.tum.cit.aet.hephaestus.mentor.handler.CompositionAdmissions -> de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository x6
 de.tum.cit.aet.hephaestus.mentor.handler.MentorReviewSeals -> de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository x3
@@ -71,15 +72,15 @@ de.tum.cit.aet.hephaestus.mentor.job.ReviewComposeRunKind -> de.tum.cit.aet.heph
 de.tum.cit.aet.hephaestus.mentor.job.ReviewCompositionClaim -> de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository x5
 de.tum.cit.aet.hephaestus.mentor.job.ReviewCompositionResume -> de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository x5
 
-# Reviews has no port for the rows behind reviews.practices.result.ProblemLineageRepository yet.
+# Reviews has no port for the rows behind reviews.result.ProblemLineageRepository yet.
 de.tum.cit.aet.hephaestus.mentor.feedback.thread.FeedbackThreadEvidence -> de.tum.cit.aet.hephaestus.reviews.result.ProblemLineageRepository x4
 
-# Reviews has no port for the rows behind reviews.practices.result.ProblemRepository yet.
+# Reviews has no port for the rows behind reviews.result.ProblemRepository yet.
 de.tum.cit.aet.hephaestus.mentor.advice.AdviceRows -> de.tum.cit.aet.hephaestus.reviews.result.ProblemRepository x4
 de.tum.cit.aet.hephaestus.mentor.advice.TeamGuidanceWriter -> de.tum.cit.aet.hephaestus.reviews.result.ProblemRepository x3
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackPreparationStore -> de.tum.cit.aet.hephaestus.reviews.result.ProblemRepository x3
 
-# Reviews has no port for the rows behind reviews.practices.result.ResultRepository yet.
+# Reviews has no port for the rows behind reviews.result.ResultRepository yet.
 de.tum.cit.aet.hephaestus.mentor.advice.AdviceRedaction -> de.tum.cit.aet.hephaestus.reviews.result.ResultRepository x3
 de.tum.cit.aet.hephaestus.mentor.advice.AdviceRows -> de.tum.cit.aet.hephaestus.reviews.result.ResultRepository x4
 de.tum.cit.aet.hephaestus.mentor.advice.TeamGuidanceReader -> de.tum.cit.aet.hephaestus.reviews.result.ResultRepository x3
@@ -99,17 +100,17 @@ de.tum.cit.aet.hephaestus.mentor.feedback.thread.FeedbackThreadResolver -> de.tu
 de.tum.cit.aet.hephaestus.mentor.feedback.thread.FeedbackThreadSteps -> de.tum.cit.aet.hephaestus.reviews.result.ResultRepository x4
 de.tum.cit.aet.hephaestus.mentor.review.DeliveredWorkFeedbackService -> de.tum.cit.aet.hephaestus.reviews.result.ResultRepository x3
 
-# Reviews has no port for the rows behind reviews.practices.review.ReviewItemCopiedIdentityRepository yet.
+# Reviews has no port for the rows behind reviews.review.ReviewItemCopiedIdentityRepository yet.
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopiedIdentities -> de.tum.cit.aet.hephaestus.reviews.review.ReviewItemCopiedIdentityRepository x3
 
-# Reviews has no port for the rows behind reviews.practices.review.ReviewItemRepository yet.
+# Reviews has no port for the rows behind reviews.review.ReviewItemRepository yet.
 de.tum.cit.aet.hephaestus.calibration.review.PracticeTrialService -> de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository x4
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopiedIdentities -> de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository x4
 
-# Reviews has no port for the rows behind reviews.practices.review.ReviewPracticeRepository yet.
+# Reviews has no port for the rows behind reviews.review.ReviewPracticeRepository yet.
 de.tum.cit.aet.hephaestus.calibration.review.PracticeTrialService -> de.tum.cit.aet.hephaestus.reviews.review.ReviewPracticeRepository x3
 
-# Reviews has no port for the rows behind reviews.practices.review.ReviewRepository yet.
+# Reviews has no port for the rows behind reviews.review.ReviewRepository yet.
 de.tum.cit.aet.hephaestus.calibration.review.PracticeTrialService -> de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository x5
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackGate -> de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository x2
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackGate$GateReads -> de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository x2
@@ -124,6 +125,27 @@ de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackSupersession -> de.tum.cit.aet
 de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackTargetResolver -> de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository x3
 de.tum.cit.aet.hephaestus.mentor.feedback.thread.FeedbackThreadEvidence -> de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository x3
 
-# Workspaces has no port for the rows behind workspaces.practices.review.setup.ReviewSetupRepository yet.
+# Work has no port for the rows behind work.outline.domain.OutlineCollectionRepository yet.
+de.tum.cit.aet.hephaestus.reviews.outline.connect.OutlineConnectionStrategy -> de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollectionRepository x4
+
+# Work has no port for the rows behind work.outline.domain.OutlineDocumentRepository yet.
+de.tum.cit.aet.hephaestus.mentor.outline.adapter.OutlineDocumentStatesAdapter -> de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository x3
+
+# Work has no port for the rows behind work.scm.domain.issue.IssueRepository yet.
+de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackTargetResolver -> de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository x3
+
+# Work has no port for the rows behind work.scm.domain.pullrequest.PullRequestRepository yet.
+de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackTargetResolver -> de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository x3
+de.tum.cit.aet.hephaestus.mentor.scm.github.issuecomment.GitHubIssueCommentMessageHandler -> de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository x3
+de.tum.cit.aet.hephaestus.mentor.scm.gitlab.issuecomment.GitLabNoteMessageHandler -> de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository x4
+
+# Work has no port for the rows behind work.scm.domain.pullrequestreview.PullRequestReviewRepository yet.
+de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackTargetResolver -> de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReviewRepository x3
+
+# Work has no port for the rows behind work.scm.domain.repository.RepositoryRepository yet.
+de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmDeliveryMarkers -> de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository x3
+de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackTargetResolver -> de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository x3
+
+# Workspaces has no port for the rows behind workspaces.review.setup.ReviewSetupRepository yet.
 de.tum.cit.aet.hephaestus.reviews.review.setup.SetupReviewRequests -> de.tum.cit.aet.hephaestus.workspaces.review.setup.ReviewSetupRepository x5
 de.tum.cit.aet.hephaestus.reviews.review.setup.TeamReviewRequestService -> de.tum.cit.aet.hephaestus.workspaces.review.setup.ReviewSetupRepository x4

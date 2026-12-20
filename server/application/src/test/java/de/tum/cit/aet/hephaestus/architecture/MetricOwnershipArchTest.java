@@ -200,14 +200,13 @@ class MetricOwnershipArchTest {
                 "import " + catalog + ";",
                 "import static " + catalog + ".COUNT;",
                 "import static " + catalog + ".*;",
-                "import de.tum.cit.aet.hephaestus.integration.core.metrics.*;",
+                "import de.tum.cit.aet.hephaestus.platform.metrics.*;",
                 "class Fixture { String name = " + catalog + ".COUNT; }")) {
             assertThat(ownershipViolations(
                             parse("package de.tum.cit.aet.hephaestus.agentruns; " + reference), Set.of(catalog)))
                     .hasSize(1);
             assertThat(ownershipViolations(
-                            parse("package de.tum.cit.aet.hephaestus.integration.core.spi; " + reference),
-                            Set.of(catalog)))
+                            parse("package de.tum.cit.aet.hephaestus.platform.web; " + reference), Set.of(catalog)))
                     .isEmpty();
         }
     }

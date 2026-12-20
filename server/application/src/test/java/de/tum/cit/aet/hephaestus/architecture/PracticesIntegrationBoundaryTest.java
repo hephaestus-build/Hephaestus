@@ -1,6 +1,8 @@
 package de.tum.cit.aet.hephaestus.architecture;
 
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
+import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.BASE_PACKAGE;
+import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.PRACTICE_CODE;
 
 import org.junit.jupiter.api.Test;
 
@@ -8,8 +10,10 @@ class PracticesIntegrationBoundaryTest extends HephaestusArchitectureTest {
     @Test
     void shouldReachIntegrationItemsOnlyThroughNeutralPorts() {
         noClasses()
-                .that()
-                .resideInAPackage("..practices..")
+                .that(PRACTICE_CODE)
+                .or()
+                .resideInAnyPackage(
+                        BASE_PACKAGE + ".delivery..", BASE_PACKAGE + ".operations..", BASE_PACKAGE + ".workspaces..")
                 .should()
                 .dependOnClassesThat()
                 .resideInAnyPackage("..work.item..", "..work.itemevent..")

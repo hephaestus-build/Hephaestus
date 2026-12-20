@@ -11,4 +11,3 @@
 package de.tum.cit.aet.hephaestus.aimodels.usage;
 
 import org.jspecify.annotations.NullMarked;
-

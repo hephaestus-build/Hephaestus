@@ -374,7 +374,7 @@ A review result still has its own outcome, such as Met or Not met.
 | `CANCELLED` | A person or a later event stopped the operation. |
 | `UNKNOWN` | Hephaestus cannot confirm whether the operation had an effect. |
 
-Register each new reason for ending work in `core.WorkReason`.
+Register each new reason for ending work in `platform.metrics.WorkReason`.
 Give it one conclusion and a fixed `work.reason.*` label in both `copy/mentoring.en.json` and `copy/mentoring.de.json`.
 `WorkReasonCatalogTest` checks the codes and both catalogs.
 A wait that has a retry time has no conclusion.

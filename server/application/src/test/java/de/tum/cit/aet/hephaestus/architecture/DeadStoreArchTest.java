@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.architecture;
 
+import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.PRODUCTION_SOURCES;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.tngtech.archunit.core.domain.JavaAccess;
@@ -40,14 +41,15 @@ class DeadStoreArchTest extends HephaestusArchitectureTest {
     private static final Pattern INSERT =
             Pattern.compile("(?i)\\binsert\\s+into\\s+(?:public\\.)?\"?(?<table>[a-z_][a-z0-9_]*)");
 
-    private static final Path PRODUCTION_SOURCES = Path.of("src/main/java");
     private static final Path CHANGELOGS = Path.of("src/main/resources/db");
 
     @Test
     void shouldWriteEveryMappedTableInProduction() throws IOException {
         var inserted = new TreeSet<String>();
-        for (Path file : files(PRODUCTION_SOURCES, ".java")) {
-            for (String sql : SourceSql.statements(Files.readString(file))) inserted.addAll(insertedTables(sql));
+        for (Path root : PRODUCTION_SOURCES) {
+            for (Path file : files(root, ".java")) {
+                for (String sql : SourceSql.statements(Files.readString(file))) inserted.addAll(insertedTables(sql));
+            }
         }
         for (Path file : files(CHANGELOGS, ".xml", ".sql")) {
             String migration = Files.readString(file).replaceAll("(?s)<!--.*?-->", "");

@@ -9,7 +9,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-/** The statements behind the team redaction lock ({@code core.redaction.TeamRedactionLock}). */
+/** The statements behind the team redaction lock ({@code workspaces.redaction.TeamRedactionLock}). */
 @Component
 @RequiredArgsConstructor
 public class TeamRedactionLockStatement {

@@ -4,7 +4,7 @@
  * services that produce them.
  *
  * <p>Marked as a {@link org.springframework.modulith.NamedInterface} so vendor adapters
- * (today: GitLab preflight controller in {@code integration.scm.gitlab.workspace}) can
+ * (today: GitLab preflight controller in {@code work.scm.gitlab.workspace}) can
  * depend on the DTO shapes without taking a dependency on the workspace module's root.
  */
 @org.springframework.modulith.NamedInterface("dto")

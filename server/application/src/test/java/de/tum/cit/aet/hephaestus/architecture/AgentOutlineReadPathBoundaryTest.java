@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.architecture;
 
 import static de.tum.cit.aet.hephaestus.architecture.AgentSlackReadPathBoundaryTest.agentSources;
+import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.BASE_PACKAGE;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.io.IOException;
@@ -15,8 +16,8 @@ import org.junit.jupiter.api.Test;
  * Guards the structural inversion of the Outline documentation read path.
  *
  * <p>The {@code agent} module consumes a workspace's mirrored Outline documents only through the
- * {@code integration.docs.item} SPI ({@code DocumentProjection}), which {@code integration.outline} implements. The
- * agent never imports an {@code integration.outline} type ({@link PracticeReviewModuleBoundaryTest} forbids it
+ * {@code work.docs.item} SPI ({@code DocumentProjection}), which {@code work.outline} implements. The
+ * agent never imports an {@code work.outline} type ({@link PracticeReviewModuleBoundaryTest} forbids it
  * for the agent module). The agent must also:
  *
  * <ul>
@@ -35,6 +36,9 @@ class AgentOutlineReadPathBoundaryTest extends HephaestusArchitectureTest {
      * text-block SQL. */
     private static final Pattern OUTLINE_TABLE_IN_SQL =
             Pattern.compile("(?is)\\b(from|join|into|update)\\s+outline_document\\b");
+
+    /** The owner of the table. It lies inside Work, whose other folders must use its port. */
+    private static final Path OUTLINE = Path.of("src/main/java", (BASE_PACKAGE + ".work").replace('.', '/'), "outline");
 
     @Test
     @DisplayName("the outline_document SQL detector matches real tunnels and ignores JSON-key / javadoc lookalikes")
@@ -76,11 +80,12 @@ class AgentOutlineReadPathBoundaryTest extends HephaestusArchitectureTest {
     void agentSourcesDoNotNameOutlineTableInSql() throws IOException {
         var offenders = new ArrayList<Path>();
         for (Path source : agentSources()) {
+            if (source.startsWith(OUTLINE)) continue;
             if (OUTLINE_TABLE_IN_SQL.matcher(Files.readString(source)).find()) offenders.add(source);
         }
         assertThat(offenders)
                 .as("agent source files must not embed raw SQL against Outline's private table (outline_document) — "
-                        + "read it through the integration.docs.item SPI implemented by integration.outline")
+                        + "read it through the work.docs.item SPI implemented by work.outline")
                 .isEmpty();
     }
 }

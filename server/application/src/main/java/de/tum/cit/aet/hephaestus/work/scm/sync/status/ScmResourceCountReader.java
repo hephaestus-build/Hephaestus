@@ -22,7 +22,7 @@ import org.springframework.stereotype.Component;
  * repository of a connection at once.
  *
  * <p>Shared by both SCM providers rather than written twice: GitHub and GitLab mirror into the same
- * {@code integration.scm.domain} tables, so the counts are the same query either way — only the
+ * {@code work.scm.domain} tables, so the counts are the same query either way — only the
  * per-class freshness watermarks differ, and those stay with the provider that persists them.
  *
  * <p><b>Cost contract.</b> Six grouped queries for the whole connection, regardless of repository count.

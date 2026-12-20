@@ -14,7 +14,7 @@ import org.jspecify.annotations.Nullable;
  * <h2>ETL Extraction Note</h2>
  * <p>
  * The {@code hiddenFromContributions} field is a scope-specific concept that
- * does not belong in the integration.scm domain. During ETL extraction, this field
+ * does not belong in the work.scm domain. During ETL extraction, this field
  * should be moved to a scope-specific DTO in the workspace module:
  * <pre>
  * public record ScopedRepositoryDTO(RepositoryInfoDTO repository, boolean hiddenFromContributions) {}

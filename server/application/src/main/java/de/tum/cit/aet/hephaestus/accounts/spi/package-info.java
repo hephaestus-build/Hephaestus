@@ -5,4 +5,3 @@ package de.tum.cit.aet.hephaestus.accounts.spi;
 
 import org.jspecify.annotations.NullMarked;
 import org.springframework.modulith.NamedInterface;
-

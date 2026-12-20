@@ -15,6 +15,7 @@ import com.tngtech.archunit.library.freeze.FreezingArchRule;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewcomment.PullRequestReviewComment;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -22,9 +23,13 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.springframework.modulith.NamedInterface;
 
-/** Modulith permits access to the open SCM mirror. Naming a writer does not publish its member types. */
+/** The shared mirror is a folder of Work, so Modulith permits its adapters every member type. */
 class ScmMemberBoundaryArchTest extends HephaestusArchitectureTest {
-    private static final String DOMAIN = BASE_PACKAGE + ".integration.scm.domain.";
+    private static final String MIRROR = BASE_PACKAGE + ".work.scm";
+    private static final String DOMAIN = MIRROR + ".domain.";
+
+    /** The two provider adapters of Work are folders below the mirror, but they use it from outside. */
+    private static final List<String> ADAPTERS = List.of(MIRROR + ".github", MIRROR + ".gitlab");
 
     // The fixtures in ADR 0188 show why we accept three bytecode limits instead of parsing source:
     // SOURCE annotation arguments, inlined constants and class literals in CLASS-retained type-use annotations.
@@ -37,20 +42,25 @@ class ScmMemberBoundaryArchTest extends HephaestusArchitectureTest {
     }
 
     private static ArchRule memberRule() {
-        var mirror = ModulithVerificationTest.applicationModules()
-                .getModuleByName("integration.scm")
-                .orElseThrow();
         return classes().should(new ArchCondition<JavaClass>("use only published SCM members outside the mirror") {
             private final Set<String> seen = new HashSet<>();
 
             @Override
             public void check(JavaClass caller, ConditionEvents events) {
-                if (mirror.contains(caller.getName())) return;
+                if (inMirror(caller.getPackageName())) return;
                 for (String link : links(caller)) {
                     if (seen.add(link)) events.add(SimpleConditionEvent.violated(caller, link));
                 }
             }
         });
+    }
+
+    private static boolean inMirror(String name) {
+        return within(name, MIRROR) && ADAPTERS.stream().noneMatch(adapter -> within(name, adapter));
+    }
+
+    private static boolean within(String name, String root) {
+        return name.equals(root) || name.startsWith(root + ".");
     }
 
     static Set<String> links(JavaClass caller) {
@@ -76,7 +86,7 @@ class ScmMemberBoundaryArchTest extends HephaestusArchitectureTest {
         var transfer = classesWithTests.that(JavaClass.Predicates.equivalentTo(Transfer.class));
         assertThat(memberRule().evaluate(transfer).getFailureReport().getDetails())
                 .containsExactly("architecture.ScmMemberBoundaryArchTest ->"
-                        + " integration.scm.domain.pullrequestreviewcomment.PullRequestReviewComment$Side");
+                        + " work.scm.domain.pullrequestreviewcomment.PullRequestReviewComment$Side");
     }
 
     private static final class Transfer {

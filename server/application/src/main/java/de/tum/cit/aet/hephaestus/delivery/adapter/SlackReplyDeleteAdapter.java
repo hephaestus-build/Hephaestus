@@ -34,7 +34,7 @@ import tools.jackson.databind.ObjectMapper;
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-class SlackReplyDeleteAdapter implements ActionAdapter {
+public class SlackReplyDeleteAdapter implements ActionAdapter {
     /** The connection may come back within the cap: a reconnect, or an operator restoring a key. */
     private static final Set<String> NOT_NOW = Set.of("no_active_slack_connection", "credential_unreadable");
 

@@ -6,7 +6,9 @@ import { debtBase } from "./lib/debt-ratchet.ts";
 import { environmentWithoutGitRepository } from "./lib/git-environment.ts";
 import { CAPTURE_LIMIT_BYTES } from "./lib/process.ts";
 import { snapshot as sourceSnapshot } from "./vertical-trees.ts";
-import { main, packageName, placed } from "./verticals/plan.ts";
+import { canExpose, movedUses } from "./verticals/moved-uses.ts";
+import { repositoryPath } from "./verticals/paths.ts";
+import { main, packageName, placed, type Sources } from "./verticals/plan.ts";
 import {
 	acceptsNewReasons,
 	BASELINE_DIRECTORY,
@@ -24,6 +26,8 @@ const OPEN = "open-modules.txt";
 
 interface Entry {
 	readonly count: number;
+	/** Whether the line writes its count. */
+	readonly counted: boolean;
 	readonly reason: string;
 	readonly line: number;
 }
@@ -39,12 +43,12 @@ function entries(name: string, source: string): Map<string, Entry> {
 			heading = isFrozen(name) && comment !== DEBT_MARKER ? comment.replace(/^#\s*/u, "") : "";
 			continue;
 		}
-		const { key, count } = entry;
+		const { key, count, counted } = entry;
 		const reason = entry.reason || heading;
 		if (result.has(key)) {
 			throw new Error(`${name}:${String(index + 1)}: duplicate entry for ${key}.`);
 		}
-		result.set(key, { count, reason, line: index + 1 });
+		result.set(key, { count, counted, reason, line: index + 1 });
 	}
 	return result;
 }
@@ -86,6 +90,7 @@ export function baselineCount(
 	source: string,
 	base?: string,
 	projected?: string,
+	exposed?: ReturnType<typeof movedUses>,
 ): DebtCount[] {
 	// Java ends a line at a lone carriage return too, so a comment could hide an entry from this gate.
 	if (/\r(?!\n)/u.test(source)) {
@@ -109,7 +114,16 @@ export function baselineCount(
 		if (old !== undefined && entry.count <= old.count) {
 			continue;
 		}
-		if (frozen) {
+		// A new count on a listed use is a new use. Only a use that the base has without a line can enter with a move.
+		const arrives = old === undefined && exposed?.(name, key, entry.count, entry.counted) === true;
+		if (arrives && entry.reason !== "") {
+			continue;
+		}
+		if (arrives) {
+			problems.push(
+				`${name}:${String(entry.line)}: give the reason for ${key}, which this move exposes.`,
+			);
+		} else if (frozen) {
 			problems.push(
 				`${name}:${String(entry.line)}: this list can only shrink, so it cannot take ${key}. Use an interface that the owner publishes, or add one to the owner: scripts/verticals/README.md#when-a-list-refuses-an-entry.`,
 			);
@@ -130,7 +144,7 @@ export function baselineCount(
 
 // Compare both sides in the checkout's namespace. Only an old source that
 // disappeared and a new source at its mapped destination establish a rename.
-export function projectedBaselines(cwd: string, revision: string) {
+function movedSources(cwd: string, revision: string) {
 	const deleted = git(
 		["diff", "--no-renames", "--diff-filter=D", "--name-only", "-z", revision, "--", main],
 		cwd,
@@ -153,20 +167,32 @@ export function projectedBaselines(cwd: string, revision: string) {
 			moved.set(file, target);
 		}
 	}
-	if (moved.size === 0) {
-		return new Map<string, string>();
-	}
-	const files = sourceSnapshot(revision, cwd);
-	for (const target of moved.values()) {
-		if (files.has(target)) {
+	const files: Sources = moved.size === 0 ? new Map() : sourceSnapshot(revision, cwd);
+	for (const [file, target] of moved) {
+		if (!files.has(target)) {
+			continue;
+		}
+		// Two packages can become one. The description that was there stays.
+		if (!target.endsWith("/package-info.java")) {
 			throw new Error(`Existing source cannot receive a rename: ${target}`);
 		}
+		moved.delete(file);
 	}
+	return { files, moved };
+}
+
+function project(cwd: string, { files, moved }: ReturnType<typeof movedSources>) {
 	return projectStores(files, moved, (file) => readFileSync(path.join(cwd, file), "utf8"));
 }
 
+export function projectedBaselines(cwd: string, revision: string) {
+	return project(cwd, movedSources(cwd, revision));
+}
+
 export function measure(cwd: string, revision: string | undefined): DebtCount[] {
-	const projected = revision === undefined ? undefined : projectedBaselines(cwd, revision);
+	const change = revision === undefined ? undefined : movedSources(cwd, revision);
+	const moves = change !== undefined && change.moved.size > 0;
+	const projected = change === undefined ? undefined : project(cwd, change);
 	const listed =
 		revision === undefined
 			? new Set<string>()
@@ -179,6 +205,23 @@ export function measure(cwd: string, revision: string | undefined): DebtCount[] 
 		revision !== undefined && listed.has(name)
 			? git(["show", `${revision}:${BASELINE_DIRECTORY}/${name}`], cwd)
 			: undefined;
+	const listedBefore = (name: string) =>
+		projected?.get(`${BASELINE_DIRECTORY}/${name}`) ?? before(name);
+	const known = moves
+		? movedUses(
+				change.files,
+				change.moved,
+				listedBefore,
+				() =>
+					javaFiles(path.join(cwd, main)).map(
+						(file) => main + repositoryPath(path.relative(path.join(cwd, main), file)),
+					),
+				(file) => {
+					const now = path.join(cwd, file);
+					return existsSync(now) ? readFileSync(now, "utf8") : undefined;
+				},
+			)
+		: undefined;
 	const now = (name: string) => {
 		const file = path.join(cwd, BASELINE_DIRECTORY, name);
 		return existsSync(file) ? readFileSync(file, "utf8") : "";
@@ -202,8 +245,10 @@ export function measure(cwd: string, revision: string | undefined): DebtCount[] 
 		.flatMap((name) => {
 			const source = now(name);
 			const base = afterClosing(name, revision === undefined ? source : before(name));
-			const moved = afterClosing(name, projected?.get(`${BASELINE_DIRECTORY}/${name}`));
-			const counts = baselineCount(name, source, base, moved);
+			const exposed = canExpose(name) ? known : undefined;
+			const projection = afterClosing(name, projected?.get(`${BASELINE_DIRECTORY}/${name}`));
+			const moved = projection ?? (exposed ? base : undefined);
+			const counts = baselineCount(name, source, base, moved, exposed);
 			const count = counts[0];
 			if (
 				base !== undefined &&
@@ -213,8 +258,8 @@ export function measure(cwd: string, revision: string | undefined): DebtCount[] 
 			) {
 				const allowed = baselineCount(name, base, base)[0]?.total ?? 0;
 				// A package move exposes keys that were inside one module. Each still needs a reason.
-				const exposed = name === "split-foreign-keys.txt" && (projected?.size ?? 0) > 0;
-				if (count.total > allowed && !exposed && !acceptsNewReasons(name, allowed)) {
+				const grows = exposed !== undefined || (name === "split-foreign-keys.txt" && moves);
+				if (count.total > allowed && !grows && !acceptsNewReasons(name, allowed)) {
 					throw new Error(`${name} grew from ${String(allowed)} to ${String(count.total)}`);
 				}
 			}

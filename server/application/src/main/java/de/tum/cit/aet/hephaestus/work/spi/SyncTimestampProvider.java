@@ -7,7 +7,7 @@ import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Provides sync timestamp operations for the integration.scm ETL engine.
+ * Provides sync timestamp operations for the work.scm ETL engine.
  * <p>
  * This interface handles scope-level sync timestamps, including:
  * <ul>

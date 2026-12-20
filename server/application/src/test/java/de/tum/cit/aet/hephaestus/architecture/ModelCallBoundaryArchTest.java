@@ -26,8 +26,7 @@ import reactor.netty.http.client.HttpClient;
  * Connection setup still reads a stored key for its metadata lookups (`LlmConnectionProbeService`), which call no model.
  */
 class ModelCallBoundaryArchTest extends HephaestusArchitectureTest {
-    private static final String PROXY =
-            "de.tum.cit.aet.hephaestus.[agentruns.proxy|aimodels.agent.proxy|mentor.agent.proxy|reviews.agent.proxy]..";
+    private static final String PROXY = "de.tum.cit.aet.hephaestus.[agentruns|aimodels|mentor|reviews].proxy..";
 
     private static final String PROXY_SERVICE = "de.tum.cit.aet.hephaestus.aimodels.proxy.LlmProxyService";
 

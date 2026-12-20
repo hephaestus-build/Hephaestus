@@ -41,8 +41,7 @@ class RuntimeRoleBoundaryTest extends HephaestusArchitectureTest {
                     "de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceScopedController",
                     RuntimeRole.SERVER_PROPERTY),
             Map.entry(
-                    "de.tum.cit.aet.hephaestus.connections.webhook.ProviderEventReceiver",
-                    RuntimeRole.SERVER_PROPERTY),
+                    "de.tum.cit.aet.hephaestus.connections.webhook.ProviderEventReceiver", RuntimeRole.SERVER_PROPERTY),
             Map.entry("de.tum.cit.aet.hephaestus.platform.runtime.ServerSchedulingConfig", RuntimeRole.SERVER_PROPERTY),
             Map.entry(
                     "de.tum.cit.aet.hephaestus.connections.consumer.ProviderEventConsumer",
@@ -52,29 +51,23 @@ class RuntimeRoleBoundaryTest extends HephaestusArchitectureTest {
                     RuntimeRole.SERVER_PROPERTY),
             Map.entry("de.tum.cit.aet.hephaestus.workspaces.WorkspaceStartupListener", RuntimeRole.SERVER_PROPERTY),
             // Admin surfaces and the services behind them are server-only: a context without the server role does
-            // not load core.auth, so an admin controller mapped there is a route with no authentication layer under it.
+            // not load accounts.auth, so an admin controller mapped there is a route with no authentication layer under
+            // it.
             Map.entry(
                     "de.tum.cit.aet.hephaestus.aimodels.catalog.LlmConnectionAdminController",
                     RuntimeRole.SERVER_PROPERTY),
+            Map.entry("de.tum.cit.aet.hephaestus.aimodels.catalog.LlmConnectionService", RuntimeRole.SERVER_PROPERTY),
             Map.entry(
-                    "de.tum.cit.aet.hephaestus.aimodels.catalog.LlmConnectionService",
-                    RuntimeRole.SERVER_PROPERTY),
-            Map.entry(
-                    "de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelAdminController",
-                    RuntimeRole.SERVER_PROPERTY),
+                    "de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelAdminController", RuntimeRole.SERVER_PROPERTY),
             Map.entry("de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelService", RuntimeRole.SERVER_PROPERTY),
             Map.entry(
                     "de.tum.cit.aet.hephaestus.aimodels.catalog.InstanceLlmSettingsController",
                     RuntimeRole.SERVER_PROPERTY),
             // NOT listed: InstanceLlmSettingsService. It is deliberately ungated — the workspace-scoped
             // read of the instance policy goes through it too, and the gate belongs on the admin surface.
-            Map.entry(
-                    "de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageAdminController",
-                    RuntimeRole.SERVER_PROPERTY),
+            Map.entry("de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageAdminController", RuntimeRole.SERVER_PROPERTY),
             // This fetcher is the only egress the display-currency feature has.
-            Map.entry(
-                    "de.tum.cit.aet.hephaestus.aimodels.usage.fx.FxRateFetchScheduler",
-                    RuntimeRole.SERVER_PROPERTY),
+            Map.entry("de.tum.cit.aet.hephaestus.aimodels.usage.fx.FxRateFetchScheduler", RuntimeRole.SERVER_PROPERTY),
             // Email leaves the instance from the server role only: the adapter, the listeners that feed the outbox,
             // the redelivery sweep and the admin verification surface all boot with it.
             Map.entry(
@@ -135,9 +128,7 @@ class RuntimeRoleBoundaryTest extends HephaestusArchitectureTest {
             // never sample. Gate the bean, not just the tick.
             Map.entry("de.tum.cit.aet.hephaestus.agentruns.run.AgentRunSampler", RuntimeRole.SERVER_PROPERTY),
             Map.entry("de.tum.cit.aet.hephaestus.platform.persistence.WalArchiveMonitor", RuntimeRole.SERVER_PROPERTY),
-            Map.entry(
-                    "de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRetentionService",
-                    RuntimeRole.SERVER_PROPERTY),
+            Map.entry("de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRetentionService", RuntimeRole.SERVER_PROPERTY),
             Map.entry(
                     "de.tum.cit.aet.hephaestus.work.scm.github.lifecycle.GitHubInstallationLifecycle",
                     RuntimeRole.SERVER_PROPERTY),
@@ -197,12 +188,13 @@ class RuntimeRoleBoundaryTest extends HephaestusArchitectureTest {
                     "de.tum.cit.aet.hephaestus.connections.connection.ConnectionAuditRetentionJob",
                     RuntimeRole.SERVER_PROPERTY),
             Map.entry(
-                    "de.tum.cit.aet.hephaestus.accounts.audit.web.AdminConfigAuditController", RuntimeRole.SERVER_PROPERTY),
+                    "de.tum.cit.aet.hephaestus.accounts.audit.web.AdminConfigAuditController",
+                    RuntimeRole.SERVER_PROPERTY),
             Map.entry(
                     "de.tum.cit.aet.hephaestus.mentor.slack.sync.status.SlackIntegrationSyncRunner",
                     RuntimeRole.SERVER_PROPERTY),
-            // WorkspaceContextFilter lives outside core.auth, so allAuthStereotypeBeansAreServerGated()
-            // doesn't cover it — pin it here. (The core.auth beans are covered by that structural test.)
+            // WorkspaceContextFilter lives outside accounts.auth, so allAuthStereotypeBeansAreServerGated()
+            // doesn't cover it — pin it here. (The accounts.auth beans are covered by that structural test.)
             Map.entry(
                     "de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextFilter", RuntimeRole.SERVER_PROPERTY),
             // Connection-management OAuth surface — server-only.
@@ -216,8 +208,7 @@ class RuntimeRoleBoundaryTest extends HephaestusArchitectureTest {
                     "de.tum.cit.aet.hephaestus.connections.oauth.state.OAuthStateNonceCleanupJob",
                     RuntimeRole.SERVER_PROPERTY),
             Map.entry(
-                    "de.tum.cit.aet.hephaestus.connections.oauth.OAuthCallbackController",
-                    RuntimeRole.SERVER_PROPERTY),
+                    "de.tum.cit.aet.hephaestus.connections.oauth.OAuthCallbackController", RuntimeRole.SERVER_PROPERTY),
             Map.entry(
                     "de.tum.cit.aet.hephaestus.connections.connection.api.ConnectionController",
                     RuntimeRole.SERVER_PROPERTY),
@@ -233,9 +224,7 @@ class RuntimeRoleBoundaryTest extends HephaestusArchitectureTest {
             Map.entry(
                     "de.tum.cit.aet.hephaestus.mentor.slack.connect.SlackConnectionStrategy",
                     RuntimeRole.SERVER_PROPERTY),
-            Map.entry(
-                    "de.tum.cit.aet.hephaestus.mentor.slack.connect.SlackOAuthClient",
-                    RuntimeRole.SERVER_PROPERTY),
+            Map.entry("de.tum.cit.aet.hephaestus.mentor.slack.connect.SlackOAuthClient", RuntimeRole.SERVER_PROPERTY),
             Map.entry(
                     "de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackChannelAdminController",
                     RuntimeRole.SERVER_PROPERTY),
@@ -439,14 +428,13 @@ class RuntimeRoleBoundaryTest extends HephaestusArchitectureTest {
 
     @Test
     void allAuthStereotypeBeansAreServerGated() {
-        // The whole core.auth module is the user-facing web/auth surface — server-role only, EXCEPT the
+        // The whole accounts.auth module is the user-facing web/auth surface — server-role only, EXCEPT the
         // cross-role SPI implementations (see CROSS_ROLE_AUTH_SPI_IMPLS). This is the real drift guard: any new
         // auth stereotype bean added without @ConditionalOnServerRole would break a context with
         // server.enabled=false. Repositories (interfaces, JPA-only) and @ConfigurationProperties
         // records are not stereotypes.
         List<String> ungated = classes.stream()
-                .filter(c -> c.getPackageName().startsWith("de.tum.cit.aet.hephaestus.accounts.auth")
-                        || c.getPackageName().startsWith("de.tum.cit.aet.hephaestus.core.auth"))
+                .filter(c -> c.getPackageName().startsWith("de.tum.cit.aet.hephaestus.accounts.auth"))
                 .filter(c -> !c.isInterface())
                 .filter(c -> !CROSS_ROLE_AUTH_SPI_IMPLS.contains(c.getFullName()))
                 .filter(c -> c.isMetaAnnotatedWith(Component.class))
@@ -458,7 +446,7 @@ class RuntimeRoleBoundaryTest extends HephaestusArchitectureTest {
                 .collect(Collectors.toList());
 
         assertThat(ungated)
-                .as("Every core.auth stereotype bean must carry @ConditionalOnServerRole — the auth web/auth"
+                .as("Every accounts.auth stereotype bean must carry @ConditionalOnServerRole — the auth web/auth"
                         + " surface is server-role only")
                 .isEmpty();
     }

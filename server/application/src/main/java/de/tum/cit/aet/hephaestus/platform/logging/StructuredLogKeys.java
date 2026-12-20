@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.platform.logging;
 
+import org.springframework.modulith.NamedInterface;
+
 /**
  * The names of the log context (MDC) keys that a scope sets for every record inside it. A record writes them in its
  * {@code context} object; the operator contract that lists them is docs/admin/log-records.mdx § Fields. A key holds an
@@ -7,6 +9,7 @@ package de.tum.cit.aet.hephaestus.platform.logging;
  *
  * <p>{@code core} cannot depend on this module, so the outbox writes the {@code action.*} keys as literals.
  */
+@NamedInterface("logging")
 public final class StructuredLogKeys {
 
     public static final String JOB_ID = "job.id";

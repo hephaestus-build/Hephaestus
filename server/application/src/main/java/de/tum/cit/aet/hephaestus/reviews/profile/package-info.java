@@ -11,4 +11,3 @@
 package de.tum.cit.aet.hephaestus.reviews.profile;
 
 import org.jspecify.annotations.NullMarked;
-

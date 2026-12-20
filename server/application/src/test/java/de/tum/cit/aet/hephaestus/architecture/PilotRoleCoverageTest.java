@@ -63,7 +63,23 @@ class PilotRoleCoverageTest extends HephaestusArchitectureTest {
             "operations.productfeedback.FeedbackWorkspacePurgeAdapter",
             "operations.productfeedback.FileIssueQueue",
             "operations.productfeedback.GitHubLogins",
-            "operations.productfeedback.ProductFeedbackMeters");
+            "operations.productfeedback.ProductFeedbackMeters",
+            // The change log and the privacy journal, fences and restrictions that writers in every role pass.
+            "accounts.audit.ConfigAuditRecorder",
+            "accounts.audit.ConfigAuditService",
+            "accounts.privacy.DatabasePrivacyJournal",
+            "accounts.privacy.ExactPersonDataCopyRecorder",
+            "accounts.privacy.IdentityRestrictionService",
+            "accounts.privacy.NativePersonDataWriteFence",
+            "accounts.privacy.PostgresPersonDataCopyFence",
+            "accounts.privacy.PrivacyAccountErasureAdapter",
+            "accounts.privacy.PrivacyJournalShipping",
+            "accounts.privacy.spi.OwnerScope",
+            // The evaluation harness. Its own condition keeps it out of every deployment.
+            "operations.evaluation.EvaluationConfiguration",
+            "operations.evaluation.EvaluationController",
+            "operations.evaluation.EvaluationObserver",
+            "operations.evaluation.EvaluationSnapshot");
 
     @Test
     void shouldGateEveryPilotBeanOnTheServerRoleExceptTheListedOnes() {

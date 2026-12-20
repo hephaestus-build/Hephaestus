@@ -113,3 +113,7 @@ work.scm.gitlab.team.GitLabTeamSyncService -> work.scm.domain.repository.collabo
 work.scm.gitlab.team.GitLabTeamSyncService -> work.scm.domain.team.membership.TeamMembership$Role | GitLab uses the shared TeamMembership contract while the mirror is open.
 work.scm.gitlab.team.GitLabTeamSyncService -> work.scm.domain.team.permission.TeamRepositoryPermission$PermissionLevel | GitLab uses the shared TeamRepositoryPermission contract while the mirror is open.
 work.scm.gitlab.user.GitLabUserClassifier -> work.scm.domain.user.User$Type | GitLab uses the shared User contract while the mirror is open.
+reviews.scm.domain.item.ScmFileVersionComposer -> work.scm.domain.item.ScmFileVersions$Entry | Reviews composes file versions from the shared ScmFileVersions contract, which Work has not published.
+reviews.scm.domain.item.ScmFileVersionComposer -> work.scm.domain.item.ScmFileVersions$Parsed | Reviews composes file versions from the shared ScmFileVersions contract, which Work has not published.
+reviews.scm.domain.item.ScmFileVersionComposer -> work.scm.domain.item.ScmGitTree$Inventory | Reviews composes file versions from the shared ScmGitTree contract, which Work has not published.
+reviews.scm.domain.item.ScmFileVersionComposer -> work.scm.domain.item.ScmRepositoryAccess$Remote | Reviews composes file versions from the shared ScmRepositoryAccess contract, which Work has not published.

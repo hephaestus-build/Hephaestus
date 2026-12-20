@@ -35,7 +35,7 @@ import tools.jackson.databind.node.ObjectNode;
  * only while the channel's consent is {@code ACTIVE}, and only its non-tombstoned messages
  * ({@code deleted_at IS NULL}).
  *
- * <p>Lives in {@code integration.slack} because it reads Slack's own private tables; the agent consumes the
+ * <p>Lives in {@code mentor.slack} because it reads Slack's own private tables; the agent consumes the
  * projected payload through the SPI, never the schema. Every query carries an explicit {@code workspace_id}
  * predicate — on both the thread scan and the per-thread message fetch — so no path reads a Slack row without
  * pinning the workspace.

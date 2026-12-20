@@ -7,8 +7,6 @@
  * logging interface. Sub-packages declare narrower
  * {@link org.springframework.modulith.NamedInterface} contracts.
  */
-@org.springframework.modulith.ApplicationModule(
-        displayName = "Core",
-        allowedDependencies = {})
+@org.springframework.modulith.NamedInterface("evaluation")
 @org.jspecify.annotations.NullMarked
 package de.tum.cit.aet.hephaestus.platform.evaluation;

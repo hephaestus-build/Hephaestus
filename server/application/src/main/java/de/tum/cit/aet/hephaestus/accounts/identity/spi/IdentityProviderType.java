@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.accounts.identity.spi;
 
 import org.jspecify.annotations.Nullable;
-import org.springframework.modulith.NamedInterface;
 
 /**
  * High-level identity provider type.
@@ -13,7 +12,6 @@ import org.springframework.modulith.NamedInterface;
  * document authorship attribution) — neither has an SCM sync surface. {@link #OIDC} is an OpenID Connect
  * sign-in issuer: it is no integration, so it has no {@link IntegrationKind}, connection, sync or activity.
  */
-@NamedInterface("integration-core-spi")
 public enum IdentityProviderType {
     GITHUB(IntegrationKind.GITHUB, true),
     GITLAB(IntegrationKind.GITLAB, true),

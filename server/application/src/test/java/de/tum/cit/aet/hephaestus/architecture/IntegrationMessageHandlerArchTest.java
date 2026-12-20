@@ -27,26 +27,24 @@ import org.junit.jupiter.api.Test;
 class IntegrationMessageHandlerArchTest extends HephaestusArchitectureTest {
 
     /**
-     * Names that, if found in production code, indicate the deleted legacy registries are
-     * being re-introduced. Matched against both fully-qualified class names and references
-     * (extends / implements / type usage).
+     * Simple names of the deleted registries. A class with such a name in any package brings one of them back.
      */
     private static final List<String> DELETED_LEGACY_NAMES = List.of(
-            "de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubMessageHandler",
-            "de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubMessageHandlerRegistry",
-            "de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabMessageHandler",
-            "de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabMessageHandlerRegistry");
+            "GitHubMessageHandler",
+            "GitHubMessageHandlerRegistry",
+            "GitLabMessageHandler",
+            "GitLabMessageHandlerRegistry");
 
     @Test
     void deletedLegacyClassesDoNotReappear() {
         List<String> reintroduced = classes.stream()
+                .filter(type -> DELETED_LEGACY_NAMES.contains(type.getSimpleName()))
                 .map(JavaClass::getFullName)
-                .filter(DELETED_LEGACY_NAMES::contains)
                 .collect(Collectors.toList());
 
         assertThat(reintroduced)
                 .as("Legacy per-kind GitHub/GitLab message-handler registries are deleted; "
-                        + "re-introducing them under any of these FQNs splits the routing surface.")
+                        + "re-introducing them under any of these names splits the routing surface.")
                 .isEmpty();
     }
 
@@ -57,7 +55,7 @@ class IntegrationMessageHandlerArchTest extends HephaestusArchitectureTest {
         List<String> whitelist = List.of(AbstractIntegrationMessageHandler.class.getName());
 
         List<String> violations = classes.stream()
-                .filter(c -> c.getPackageName().startsWith("de.tum.cit.aet.hephaestus.integration.scm.github."))
+                .filter(c -> isBelow(c, "github"))
                 .filter(c -> c.getSimpleName().endsWith("MessageHandler"))
                 .filter(c -> !c.getModifiers().contains(JavaModifier.ABSTRACT))
                 .filter(c -> !whitelist.contains(c.getFullName()))
@@ -67,7 +65,7 @@ class IntegrationMessageHandlerArchTest extends HephaestusArchitectureTest {
 
         // Same scan for GitLab.
         violations.addAll(classes.stream()
-                .filter(c -> c.getPackageName().startsWith("de.tum.cit.aet.hephaestus.integration.scm.gitlab."))
+                .filter(c -> isBelow(c, "gitlab"))
                 .filter(c -> c.getSimpleName().endsWith("MessageHandler"))
                 .filter(c -> !c.getModifiers().contains(JavaModifier.ABSTRACT))
                 .filter(c -> !whitelist.contains(c.getFullName()))
@@ -76,7 +74,7 @@ class IntegrationMessageHandlerArchTest extends HephaestusArchitectureTest {
                 .toList());
 
         assertThat(violations)
-                .as("Every concrete *MessageHandler class under integration/<kind>/ must extend "
+                .as("Every concrete *MessageHandler class of a provider must extend "
                         + "AbstractIntegrationMessageHandler or implement IntegrationMessageHandler "
                         + "directly. Anything else cannot be picked up by the unified registry and "
                         + "would silently NOT receive messages.")
@@ -85,8 +83,8 @@ class IntegrationMessageHandlerArchTest extends HephaestusArchitectureTest {
 
     @Test
     void everyKindWithMessageHandlersBindsAtLeastOneToTheUnifiedRegistry() {
-        long githubBound = countBoundHandlersUnder("de.tum.cit.aet.hephaestus.integration.scm.github.");
-        long gitlabBound = countBoundHandlersUnder("de.tum.cit.aet.hephaestus.integration.scm.gitlab.");
+        long githubBound = countBoundHandlersUnder("github");
+        long gitlabBound = countBoundHandlersUnder("gitlab");
 
         assertThat(githubBound)
                 .as("GitHub handlers must bind to the unified registry; zero means the SPI wiring regressed.")
@@ -96,13 +94,18 @@ class IntegrationMessageHandlerArchTest extends HephaestusArchitectureTest {
                 .isPositive();
     }
 
-    private long countBoundHandlersUnder(String packagePrefix) {
+    private long countBoundHandlersUnder(String provider) {
         return classes.stream()
-                .filter(c -> c.getPackageName().startsWith(packagePrefix))
+                .filter(c -> isBelow(c, provider))
                 .filter(c -> c.getSimpleName().endsWith("MessageHandler"))
                 .filter(c -> !c.getModifiers().contains(JavaModifier.ABSTRACT))
                 .filter(IntegrationMessageHandlerArchTest::bindsToUnifiedSpi)
                 .count();
+    }
+
+    private static boolean isBelow(JavaClass type, String provider) {
+        return type.getPackageName().startsWith(ArchitectureTestConstants.BASE_PACKAGE)
+                && type.getPackageName().contains(".scm." + provider + ".");
     }
 
     private static boolean bindsToUnifiedSpi(JavaClass c) {

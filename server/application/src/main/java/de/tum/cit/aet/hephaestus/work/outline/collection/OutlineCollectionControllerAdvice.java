@@ -15,8 +15,8 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 /**
- * Error mapper for the Outline admin controllers. Scoped to the {@code integration.outline} package so
- * every Outline REST route returns RFC-7807 {@code ProblemDetail} for its domain violations, following
+ * Error mapper for the Outline admin controllers. Scoped to the Outline packages of
+ * Connections and Work so every Outline REST route returns RFC-7807 {@code ProblemDetail} for its domain violations, following
  * the {@code docs/contributor/api-error-handling.mdx} convention (mirrors
  * {@code SlackChannelControllerAdvice}). Not-found / validation / auth flow through the global advice.
  *
@@ -26,7 +26,8 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
  * Outline does not know → {@code 422}. Each problem carries a stable machine-readable {@code type}
  * URI so clients can branch on the failure class instead of parsing titles.
  */
-@RestControllerAdvice(basePackages = "de.tum.cit.aet.hephaestus.integration.outline")
+@RestControllerAdvice(
+        basePackages = {"de.tum.cit.aet.hephaestus.connections.outline", "de.tum.cit.aet.hephaestus.work.outline"})
 @Order(Ordered.HIGHEST_PRECEDENCE)
 public class OutlineCollectionControllerAdvice {
 

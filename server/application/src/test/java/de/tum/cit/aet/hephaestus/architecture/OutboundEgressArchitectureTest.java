@@ -143,10 +143,7 @@ class OutboundEgressArchitectureTest extends HephaestusArchitectureTest {
                 .that()
                 .areAnnotatedWith(EgressExempt.class)
                 .should()
-                .resideInAnyPackage(
-                        "..work.scm.github.app..",
-                        "[..integration.scm.gitlab.common..|de.tum.cit.aet.hephaestus.connections.scm.gitlab.common..|de.tum.cit.aet.hephaestus.work.scm.gitlab.common..|de.tum.cit.aet.hephaestus.workspaces.scm.gitlab.common..]",
-                        "..mentor.slack.connect..")
+                .resideInAnyPackage("..work.scm.github.app..", "..scm.gitlab.common..", "..mentor.slack.connect..")
                 .because("delivery writers must not self-exempt outside the declared control-plane allowlist");
 
         rule.check(classes);
@@ -176,7 +173,7 @@ class OutboundEgressArchitectureTest extends HephaestusArchitectureTest {
         for (String method : new String[] {"post", "put", "patch", "delete"}) {
             noClasses()
                     .that()
-                    .resideInAPackage("[..integration.scm..|de.tum.cit.aet.hephaestus.connections.scm..|de.tum.cit.aet.hephaestus.delivery.scm..|de.tum.cit.aet.hephaestus.mentor.scm..|de.tum.cit.aet.hephaestus.reviews.scm..|de.tum.cit.aet.hephaestus.work.scm..|de.tum.cit.aet.hephaestus.workspaces.scm..]")
+                    .resideInAPackage("..scm..")
                     .and()
                     .areNotAnnotatedWith(OutboundEgressGateway.class)
                     .and()
@@ -189,7 +186,7 @@ class OutboundEgressArchitectureTest extends HephaestusArchitectureTest {
 
         noClasses()
                 .that()
-                .resideInAPackage("[..integration.scm..|de.tum.cit.aet.hephaestus.connections.scm..|de.tum.cit.aet.hephaestus.delivery.scm..|de.tum.cit.aet.hephaestus.mentor.scm..|de.tum.cit.aet.hephaestus.reviews.scm..|de.tum.cit.aet.hephaestus.work.scm..|de.tum.cit.aet.hephaestus.workspaces.scm..]")
+                .resideInAPackage("..scm..")
                 .and()
                 .areNotAnnotatedWith(OutboundEgressGateway.class)
                 .and()
@@ -201,7 +198,7 @@ class OutboundEgressArchitectureTest extends HephaestusArchitectureTest {
 
         noClasses()
                 .that()
-                .resideInAPackage("[..integration.scm..|de.tum.cit.aet.hephaestus.connections.scm..|de.tum.cit.aet.hephaestus.delivery.scm..|de.tum.cit.aet.hephaestus.mentor.scm..|de.tum.cit.aet.hephaestus.reviews.scm..|de.tum.cit.aet.hephaestus.work.scm..|de.tum.cit.aet.hephaestus.workspaces.scm..]")
+                .resideInAPackage("..scm..")
                 .and()
                 .areNotAnnotatedWith(OutboundEgressGateway.class)
                 .and()
@@ -214,7 +211,7 @@ class OutboundEgressArchitectureTest extends HephaestusArchitectureTest {
 
         noClasses()
                 .that()
-                .resideInAPackage("[..integration.scm..|de.tum.cit.aet.hephaestus.connections.scm..|de.tum.cit.aet.hephaestus.delivery.scm..|de.tum.cit.aet.hephaestus.mentor.scm..|de.tum.cit.aet.hephaestus.reviews.scm..|de.tum.cit.aet.hephaestus.work.scm..|de.tum.cit.aet.hephaestus.workspaces.scm..]")
+                .resideInAPackage("..scm..")
                 .and()
                 .areNotAnnotatedWith(OutboundEgressGateway.class)
                 .and()
@@ -245,7 +242,7 @@ class OutboundEgressArchitectureTest extends HephaestusArchitectureTest {
 
         noClasses()
                 .that()
-                .resideInAPackage("[..integration.scm..|de.tum.cit.aet.hephaestus.connections.scm..|de.tum.cit.aet.hephaestus.delivery.scm..|de.tum.cit.aet.hephaestus.mentor.scm..|de.tum.cit.aet.hephaestus.reviews.scm..|de.tum.cit.aet.hephaestus.work.scm..|de.tum.cit.aet.hephaestus.workspaces.scm..]")
+                .resideInAPackage("..scm..")
                 .should()
                 .dependOnClassesThat()
                 .areAssignableTo(WebSocketGraphQlClient.class)

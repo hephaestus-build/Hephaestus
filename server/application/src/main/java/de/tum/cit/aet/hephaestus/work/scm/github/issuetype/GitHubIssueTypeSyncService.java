@@ -113,7 +113,7 @@ public class GitHubIssueTypeSyncService {
             return -1;
         }
 
-        // Load organization from integration.scm's repository
+        // Load organization from work.scm's repository
         Long organizationId = metadata.organizationId();
         if (organizationId == null) {
             log.warn("Organization metadata has no database ID: scopeId={}", logScopeId);

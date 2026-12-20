@@ -28,10 +28,17 @@ class ModulithVerificationTest {
     private static final List<String> VENDOR_MODELS = List.of(
             "/work/scm/github/graphql/model/", "/work/scm/gitlab/graphql/model/", "/connections/outline/client/model/");
 
+    /**
+     * The eight classes that a released changelog names keep their old packages. Modulith would read each package as a
+     * module. {@code IntegrationStructuralRulesTest} allows exactly these classes there.
+     */
+    private static final List<String> FROZEN_MIGRATIONS = List.of("/hephaestus/core/", "/hephaestus/integration/");
+
     private static final ApplicationModules MODULES = ApplicationModules.of(
             Application.class,
             location -> ImportOption.Predefined.DO_NOT_INCLUDE_TESTS.includes(location)
-                    && VENDOR_MODELS.stream().noneMatch(location::contains));
+                    && VENDOR_MODELS.stream().noneMatch(location::contains)
+                    && FROZEN_MIGRATIONS.stream().noneMatch(location::contains));
 
     @Test
     void modulesAreCycleFreeAndRespectNamedInterfaces() {
@@ -102,17 +109,20 @@ class ModulithVerificationTest {
     }
 
     @Test
-    void shouldLetAProviderAdapterButNotTheIntegrationKernelDependOnTheMentor() {
+    void shouldRefuseADependencyOfAnOwnerBelowTheMentorOnIt() {
         assertThat(layerViolations(Map.of(
-                        "integration.slack", List.of("mentor::spi"),
-                        "integration.core", List.of("mentor::spi"),
-                        "mentor", List.of("integration.core::items", "integration.slack"))))
-                .containsExactlyInAnyOrder("integration.core -> mentor::spi", "mentor -> integration.slack");
+                        "connections",
+                        List.of("mentor::spi"),
+                        "work",
+                        List.of("mentor::spi"),
+                        "mentor",
+                        List.of("work"))))
+                .containsExactlyInAnyOrder("connections -> mentor::spi", "work -> mentor::spi");
     }
 
     @Test
     void shouldRefuseADependencyOfPracticesOnMentoring() {
-        assertThat(layerViolations(Map.of("practices", List.of("core", "mentor::spi"))))
+        assertThat(layerViolations(Map.of("practices", List.of("platform", "mentor::spi"))))
                 .containsExactly("practices -> mentor::spi");
         assertThat(layerViolations(Map.of("mentor", List.of("agentruns::spi", "reviews::spi"))))
                 .isEmpty();
@@ -121,7 +131,7 @@ class ModulithVerificationTest {
     @Test
     void shouldRefuseADependencyOfAMentoringModuleOnAModuleAboveIt() {
         assertThat(layerViolations(
-                        Map.of("mentor", List.of("core", "operations::spi"), "operations", List.of("mentor::spi"))))
+                        Map.of("mentor", List.of("platform", "operations::spi"), "operations", List.of("mentor::spi"))))
                 .containsExactly("mentor -> operations::spi");
         assertThat(layerViolations(Map.of("mentor", List.of("aimodels::spi"), "aimodels", List.of("mentor::spi"))))
                 .containsExactly("aimodels -> mentor::spi");

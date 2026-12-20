@@ -1,9 +1,9 @@
-#### 🔴 Stop every role before the server packages of the remaining areas move
+#### 🔴 Stop every role before the server packages move
 
 - **When:** in the window
 - **Action:** Follow the [stopped upgrade](https://docs.hephaestus.build/admin/upgrade#stopped-schema-upgrades). Stop every role, run the migration, then start every role on the new release.
 
-This release moves the classes of ten server areas to new packages.
+This release moves almost every server class to a new package.
 The migration Job changes the class names in the saved deliveries of the `event_publication` table by itself. You run no SQL.
 
 The server is down from phase 1 until phase 3 is ready. Plan the window from these parts:

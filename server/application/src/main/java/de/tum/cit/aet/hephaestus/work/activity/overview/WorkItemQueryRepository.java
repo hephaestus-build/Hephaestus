@@ -20,7 +20,7 @@ import org.springframework.data.repository.query.Param;
  * Pull requests and issues for the Activity pages. Open work is scoped to the workspace's monitored
  * repositories, and to {@code repositoryIds}: those that the signed-in reader may read, which
  * {@link ActivityPeopleService#readableBy} decides (ADR 0125 decision 11). It lives here rather than in
- * {@code integration.scm} because it joins workspace entities.
+ * {@code work.scm} because it joins workspace entities.
  */
 @org.springframework.stereotype.Repository
 public interface WorkItemQueryRepository extends Repository<Issue, Long> {

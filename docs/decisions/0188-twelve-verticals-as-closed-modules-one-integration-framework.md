@@ -1,7 +1,7 @@
 # ADR 0188: Twelve verticals as closed modules, one integration framework
 
 **Status:** Proposed
-**Date:** 2026-12-18
+**Date:** 2026-12-18 (amended 2026-12-20)
 **Authors:** Hephaestus maintainers
 
 **Amends:** [ADR 0138](0138-domain-modules-own-rows-and-rules-and-agent-modules-host-runs.md) rule 3
@@ -30,13 +30,13 @@ Choose option 3. Use these target modules.
 
 | Module | What it decides | May depend on |
 | --- | --- | --- |
-| Accounts    | Who signed in and which personal grant is still valid | none of them |
+| Accounts    | Who signed in, which personal grant is still valid, and the record of who changed which setting | none of them |
 | Workspaces  | Membership, team access and adoption | Accounts |
 | Connections | Installation, credential generation and available scope | Accounts, Workspaces |
 | Work        | Item identity, captured revision and evidence gaps | Accounts, Workspaces, Connections |
 | Practices   | Definition and version of a practice | Accounts, Workspaces, Work |
 | Reviews     | Admission, findings and trial results | Accounts, Workspaces, Connections, Work, Practices, Agent Runs |
-| Mentor      | Guidance for the intended readers | Accounts, Workspaces, Work, Reviews, Delivery, Agent Runs |
+| Mentor      | Guidance for the intended readers | Accounts, Workspaces, Connections, Work, Reviews, Delivery, Agent Runs |
 | Calibration | Which candidates to compare and how to report the comparison | Accounts, Workspaces, Work, Practices, Reviews, Agent Runs |
 | Delivery    | Whether to attempt an authorized effect and how to reconcile its receipt | Accounts, Workspaces, Connections, Work |
 | Agent Runs  | Which execution attempt is current | Accounts, Workspaces, Work |
@@ -45,49 +45,62 @@ Choose option 3. Use these target modules.
 
 Expose a small API or a named interface from each owner. Keep its writes and invariants together.
 Dependencies between closed modules form a directed acyclic graph.
-The last column is the target map. Every module may also use Core and the integration framework.
+The last column is the target map. Every module may also use the platform, which depends on no module of the table.
+The Mentor may use Connections because the Slack adapter is part of the Mentor.
+A Slack message is a turn of a conversation, and its adapter needs the workspace's Slack credential and the inbox for provider events.
 Review event consumers for the same ownership rules. An event must not hide a second writer.
 
 The owner defines the contract for each role. An adapter translates native facts.
-The shared framework registers roles and checks their contracts.
+Connections registers the adapters and checks their contracts.
 Check the actual grant, scope and destination again at use. An advertised operation grants no permission.
 A tool can supply selected evidence without a connection or a writer.
 The Mentor holds its rows, its rules and the code that hosts its runs. This replaces the split of ADR 0138 rule 3.
-Two parts of that rule still hold. The Mentor never names a provider adapter, and only the modules that `MentoringModules` lists may depend on it.
+Two parts of that rule still hold. Outside `mentor.slack`, the Mentor names no provider adapter, and only the modules that `MentoringModules` lists may depend on it.
 AI Models and Reviews are closed. Neither depends on the Mentor or on the other.
 Keep one database and the migration history. Move one operation with its callers, failure tests and guard.
+
+### The packages
+
+Each module is one package below `de.tum.cit.aet.hephaestus`. The only other package there is `platform`, the technical base.
+The root package holds the application class and the classes that wire the modules together.
+An adapter is a folder of the module that uses it, such as `work.scm.github` and `delivery.scm.github`.
+Thus `core`, `config`, `observability` and `integration` are no longer modules.
+
+Eight classes are the one permanent exception. Released changelogs name these migration classes, so they keep their names in `core` and `integration`.
+They are in their own source folder, `src/migrations/java`. A new migration class belongs to the module that owns the rows.
 
 ## Consequences
 
 The architecture tier can reject a dependency on an internal type after compilation.
 A move can require a new port and a test of the transaction across it.
-Each open module needs explicit limits until its callers use only its contracts.
+The debt lists record callers that still use private types.
 
 ## Confirmation
 
 `ModulithVerificationTest` verifies declared modules. `ProviderCouplingArchTest` counts provider names and item kinds.
 `RepositoryOwnershipArchTest` and `TableOwnershipArchTest` check persistence boundaries.
-`ScmMemberBoundaryArchTest` freezes caller and member type pairs across the open SCM boundary.
+`ScmMemberBoundaryArchTest` freezes caller and member type pairs across the source control boundary.
 `vp run gate:architecture-debt` compares the debt lists against the branch base.
 The [context map](../contributor/system-design.mdx) describes the current modules.
-Full closure is not enforced yet. These lists hold what the move left, and the debt gate refuses a new entry:
+`IntegrationStructuralRulesTest` fails for a class outside the modules and the platform, and for a new class in the root package.
+All twelve modules are closed. The gate checks the remaining exceptions against these lists.
 
 | List | Content |
 | --- | --- |
-| `open-modules.txt` | Only integration modules remain open. `ModulithVerificationTest` checks every module's declared dependencies on the Mentor. |
+| `open-modules.txt` | Empty. No module may open. `ModulithVerificationTest` checks every module's declared dependencies on the Mentor. |
 | `hidden-types.txt` | Each use of a type that its closed module does not expose. This list now covers all twelve verticals and can only shrink. |
 | `moved-repository-uses.txt`, `moved-entity-uses.txt`, `moved-table-reads.txt` | Each use of another module's rows that the move exposed |
 | `moved-jpql-reads.txt` | Each entity that a JPQL query of another module names |
 | `moved-cycle-modules.txt` | Each closed module that shares a cycle with an open one. A module can enter only from `open-modules.txt`, in the change that closes it. |
 | `moved-spi-implementations.txt` | Each class that implements another module's SPI outside an adapter package |
 | `moved-meter-names.txt` | Each class that names a meter of another module |
-| `moved-mentor-packages.txt` | Each package that the move brought into the Mentor |
+| `moved-mentor-packages.txt` | Each package and class that the moves brought into the Mentor |
 
-The rules for the Mentor's own code, such as its telemetry and its clock, do not cover the four packages in `moved-mentor-packages.txt`.
+The rules for the Mentor's own code, such as its telemetry and its clock, do not cover the entries of `moved-mentor-packages.txt`.
 `split-foreign-keys.txt` holds each foreign key against a module edge that a move exposed. No such key touches the Mentor.
-It also holds each key between two modules that declare each other, such as Work and the SCM integration, until the cycle closes.
-A new key in this list needs its own reason. The list accepts no new key once it is down to 10 entries.
-Review each remaining event subscription and shared writer before closure.
+It also holds each key between two modules that declare each other, such as Connections and Workspaces, until the cycle closes.
+A new key in this list needs its own reason. The list has fewer than 10 entries, so the gate refuses new keys.
+Review each remaining event subscription and shared writer before removing its entry.
 
 ### Bytecode fixtures
 

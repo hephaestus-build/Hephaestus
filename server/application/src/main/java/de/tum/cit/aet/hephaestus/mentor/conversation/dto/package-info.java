@@ -3,4 +3,3 @@
 package de.tum.cit.aet.hephaestus.mentor.conversation.dto;
 
 import org.jspecify.annotations.NullMarked;
-

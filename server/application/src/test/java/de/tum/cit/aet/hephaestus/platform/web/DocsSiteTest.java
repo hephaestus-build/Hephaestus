@@ -36,7 +36,7 @@ class DocsSiteTest {
         Path main = Path.of("src/main/java");
         try (Stream<Path> files = Files.walk(main)) {
             List<String> offenders = files.filter(file -> file.toString().endsWith(".java"))
-                    .filter(file -> !file.endsWith("core/web/DocsSite.java"))
+                    .filter(file -> !file.endsWith("platform/web/DocsSite.java"))
                     .filter(file -> {
                         try {
                             return Files.readString(file)

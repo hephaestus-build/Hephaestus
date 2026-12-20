@@ -5,7 +5,7 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * Auth-audit port for research disclosures, so {@code practices} never reaches into
- * {@code core.auth.audit}. The details name the disclosure, the minimum a release met and a closure, never a number
+ * {@code accounts.auth.audit}. The details name the disclosure, the minimum a release met and a closure, never a number
  * of participants (ADR 0125 decision 14), and no participant key, account or organisation text.
  *
  * <p>Unlike {@link WorkspaceElevationAudit}, a failed write is reported to the caller: a release

@@ -1,10 +1,8 @@
 package de.tum.cit.aet.hephaestus.architecture;
 
-import static com.tngtech.archunit.base.DescribedPredicate.not;
-import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAPackage;
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAnyPackage;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
-import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.BASE_PACKAGE;
+import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.PROVIDER_CODE;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.tngtech.archunit.base.DescribedPredicate;
@@ -20,7 +18,7 @@ import org.junit.jupiter.api.Test;
 
 /**
  * The mentoring modules speak about people, records and threads, never about source control or one provider (ADR
- * 0138). They reach a provider only through the neutral ports of {@code integration.core}, and the adapters translate.
+ * 0138). They reach a provider only through the neutral ports of Work and Connections, and the adapters translate.
  */
 class DomainNeutralityArchTest extends HephaestusArchitectureTest {
     /** Source-control shapes that sit in the shared integration kernel, outside the adapter packages. */
@@ -29,20 +27,11 @@ class DomainNeutralityArchTest extends HephaestusArchitectureTest {
             type -> type.isAnnotatedWith(SourceControlContract.class));
 
     /**
-     * Every integration package except the neutral kernel: provider adapters, provider families such as
-     * {@code integration.chat}, and host adapters such as {@code integration.figma}. Their vendor libraries too.
+     * The provider adapters, the families that they share, and their vendor libraries. The neutral ports of Work and
+     * Connections are not part of it.
      */
-    private static final DescribedPredicate<JavaClass> PROVIDER_CODE = resideInAnyPackage(
-                    BASE_PACKAGE
-                            + ".[agentruns.integration|connections.integration|delivery.integration|integration|mentor.integration|reviews.integration|work.integration|workspaces.integration]..",
-                    "org.kohsuke.github..",
-                    "org.gitlab4j..",
-                    "com.slack.api..")
-            .and(
-                    not(
-                            resideInAPackage(
-                                    BASE_PACKAGE
-                                            + ".[agentruns.integration.core|connections.integration.core|delivery.integration.core|integration.core|reviews.integration.core|work.integration.core|workspaces.integration.core]..")))
+    private static final DescribedPredicate<JavaClass> PROVIDERS = resideInAnyPackage(PROVIDER_CODE)
+            .or(resideInAnyPackage("org.kohsuke.github..", "org.gitlab4j..", "com.slack.api.."))
             .as("provider adapters, provider families and their vendor libraries");
 
     @Test
@@ -72,11 +61,11 @@ class DomainNeutralityArchTest extends HephaestusArchitectureTest {
         return noClasses()
                 .that(subjects)
                 .should()
-                .dependOnClassesThat(PROVIDER_CODE)
+                .dependOnClassesThat(PROVIDERS)
                 .orShould()
                 .dependOnClassesThat(SOURCE_CONTROL_CONTRACTS)
                 .because(
-                        "an adapter maps its provider onto the neutral ports of integration.core, so a mentoring module"
+                        "an adapter maps its provider onto the neutral ports of Work and Connections, so a mentoring module"
                                 + " names no provider and no provider family");
     }
 

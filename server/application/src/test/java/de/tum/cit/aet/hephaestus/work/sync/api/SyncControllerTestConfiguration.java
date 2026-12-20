@@ -37,7 +37,8 @@ public class SyncControllerTestConfiguration {
             ConnectionActivityRepository connectionActivityRepository,
             @Qualifier("syncJobExecutor") AsyncTaskExecutor taskExecutor,
             SyncControllerTestDriver driver,
-            List<ConnectionStrategy> connectionStrategies) {
+            List<ConnectionStrategy> connectionStrategies,
+            IntegrationManifestRegistry manifests) {
         return new SyncStatusService(
                 connectionAdminService,
                 connectionQueries,
@@ -49,7 +50,7 @@ public class SyncControllerTestConfiguration {
                 List.of(driver.runner()),
                 mock(SyncTargetProvider.class),
                 connectionStrategies,
-                mock(IntegrationManifestRegistry.class));
+                manifests);
     }
 
     public record SyncControllerTestDriver(ConnectionSyncStateProvider stateProvider, IntegrationSyncRunner runner) {}

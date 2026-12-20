@@ -11,7 +11,7 @@ import org.junit.jupiter.api.Test;
 class IdentityProviderReferenceBoundaryTest extends HephaestusArchitectureTest {
     @Test
     void shouldKeepManagedProviderReferencesLimitedToTheExistingMirrorWriters() {
-        String prefix = ArchitectureTestConstants.BASE_PACKAGE + ".integration.scm.";
+        String prefix = ArchitectureTestConstants.BASE_PACKAGE + ".work.scm.";
         Set<String> writers = Set.of(
                 prefix + "github.organization.GitHubOrganizationProcessor",
                 prefix + "github.label.GitHubLabelProcessor",

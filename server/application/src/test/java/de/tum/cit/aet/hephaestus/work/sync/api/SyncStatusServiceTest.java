@@ -660,7 +660,6 @@ class SyncStatusServiceTest extends BaseUnitTest {
                 new ConnectionConfig.GitHubPatConfig("acme", null, Set.of()));
         setConnectionId(former, OTHER_CONNECTION_ID);
         ConnectionFixtures.reachState(former, IntegrationState.UNINSTALLED);
-        when(connectionAdminService.manifests()).thenReturn(manifests);
         when(manifests.registeredKinds()).thenReturn(Set.of(IntegrationKind.GITHUB));
         when(manifests.manifestFor(any())).thenReturn(Optional.empty());
         when(connectionAdminService.listForWorkspace(WORKSPACE_ID)).thenReturn(List.of(former, connection));

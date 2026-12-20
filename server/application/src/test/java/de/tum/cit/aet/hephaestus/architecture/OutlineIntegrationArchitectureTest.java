@@ -25,12 +25,12 @@ import org.junit.jupiter.api.Test;
  */
 class OutlineIntegrationArchitectureTest extends HephaestusArchitectureTest {
 
-    private static final String OUTLINE = "de.tum.cit.aet.hephaestus.[connections.outline..|mentor.outline..|reviews.outline..|work.outline..]";
+    private static final String OUTLINE = "de.tum.cit.aet.hephaestus..outline..";
 
-    /** The integration module. */
+    /** The Outline code of every owner. */
     private static final DescribedPredicate<JavaClass> OUTLINE_FOOTPRINT = DescribedPredicate.describe(
-            "belong to the Outline footprint (integration.outline)",
-            javaClass -> javaClass.getPackageName().startsWith("de.tum.cit.aet.hephaestus.integration.outline"));
+            "belong to the Outline footprint",
+            javaClass -> javaClass.getPackageName().contains(".outline"));
 
     @Test
     @DisplayName("every Outline REST controller is workspace-scoped or a hidden webhook receiver")
@@ -222,8 +222,7 @@ class OutlineIntegrationArchitectureTest extends HephaestusArchitectureTest {
         methods()
                 .that()
                 .areDeclaredInClassesThat()
-                .haveFullyQualifiedName(
-                        "de.tum.cit.aet.hephaestus.work.outline.sync.OutlineDocumentSyncScheduler")
+                .haveFullyQualifiedName("de.tum.cit.aet.hephaestus.work.outline.sync.OutlineDocumentSyncScheduler")
                 .and()
                 .haveNameMatching("syncAll|catchUp|syncAllNow")
                 .should()
@@ -249,8 +248,7 @@ class OutlineIntegrationArchitectureTest extends HephaestusArchitectureTest {
         noMethods()
                 .that()
                 .areDeclaredInClassesThat()
-                .haveFullyQualifiedName(
-                        "de.tum.cit.aet.hephaestus.work.outline.sync.OutlineDocumentSyncScheduler")
+                .haveFullyQualifiedName("de.tum.cit.aet.hephaestus.work.outline.sync.OutlineDocumentSyncScheduler")
                 .and()
                 .haveNameMatching("syncWorkspaceNow|syncCollectionNow|refreshDocumentNow|refreshCollectionCatalogNow")
                 .should()

@@ -45,8 +45,8 @@ import org.springframework.stereotype.Service;
  * redelivered, so GitLab may only start delivering once both exist.
  *
  * <p>This service is intentionally in the {@code workspace} package because it bridges
- * workspace lifecycle (creation/activation) with integration.scm sync services. The dependency
- * direction is always {@code workspace → integration.scm}, never the reverse.
+ * workspace lifecycle (creation/activation) with work.scm sync services. The dependency
+ * direction is always {@code workspace → work.scm}, never the reverse.
  *
  * @see WorkspaceActivationService
  * @see de.tum.cit.aet.hephaestus.work.scm.gitlab.organization.GitLabGroupSyncService

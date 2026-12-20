@@ -1,5 +1,4 @@
-import { repositoryPath } from "./paths.ts";
-import { application, owners, root, type Sources } from "./plan.ts";
+import { application, repositoryPath, root, type Sources } from "./paths.ts";
 
 // Split the original ID once. A replacement must never become input to a second
 // replacement. The fallback consumes one character, including unmatched punctuation.
@@ -41,7 +40,11 @@ UPDATE event_publication p
  WHERE changes.id = p.id;`;
 }
 
-export function migration(owner: string, pairs: Sources, fixed: ReadonlySet<string>) {
+// A replay of the move on a feature branch must produce the same path and ID.
+const timestamp = Date.UTC(2026, 11, 20, 9, 0, 1);
+const stamp = new Date(timestamp).toISOString().replaceAll(/\D/gu, "").slice(0, 14);
+
+export function migration(pairs: Sources, fixed: ReadonlySet<string>) {
 	if (pairs.size === 0) {
 		return;
 	}
@@ -49,12 +52,7 @@ export function migration(owner: string, pairs: Sources, fixed: ReadonlySet<stri
 	if (reverse.size !== pairs.size || [...pairs.keys()].some((from) => reverse.has(from))) {
 		throw new Error("Ambiguous event_publication class mapping");
 	}
-	// A replay of the same move on a feature branch must produce the same path and ID.
-	const index = ["pilot", "all", ...owners].indexOf(owner);
-	// The whole move ran twice. The second run brings every class to one of the twelve owners or the platform.
-	const timestamp = Date.UTC(2026, 11, owner === "all" ? 20 : 18, 9, 0, index);
-	const prefix = new Date(timestamp).toISOString().replaceAll(/\D/gu, "").slice(0, 14);
-	const file = `${application}src/main/resources/db/changelog/next/${prefix}-move-${owner === "all" ? "twelve-owners" : owner}.xml`;
+	const file = `${application}src/main/resources/db/changelog/next/${stamp}-move-twelve-owners.xml`;
 	const xml = `<?xml version="1.0" encoding="UTF-8"?>
 <databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
     <changeSet id="${timestamp}-1" author="hephaestus">
@@ -75,13 +73,13 @@ ${sql(reverse, fixed)}
 // db:reorder can advance only the timestamp. Extra files still fail the proof.
 // A glob returns native separators, so each candidate becomes a Git path before the comparison.
 export function migrationPath(expected: string, paths: Iterable<string>) {
-	const stamp = /\/\d{14}-move-/u;
+	const queued = /\/\d{14}-move-/u;
 	for (const candidate of paths) {
 		const file = repositoryPath(candidate);
 		if (
 			file >= expected &&
-			file.replace(stamp, "/") === expected.replace(stamp, "/") &&
-			stamp.test(file)
+			file.replace(queued, "/") === expected.replace(queued, "/") &&
+			queued.test(file)
 		) {
 			return file;
 		}

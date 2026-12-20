@@ -5,4 +5,3 @@ package de.tum.cit.aet.hephaestus.reviews.review.admission;
 
 import org.jspecify.annotations.NullMarked;
 import org.springframework.modulith.NamedInterface;
-

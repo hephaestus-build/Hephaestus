@@ -7,6 +7,6 @@
  * adapters and the SPI {@code TokenRefresher} both consume it. Everything else under
  * {@code app/} stays internal.
  */
-@org.springframework.modulith.NamedInterface("app")
+@org.springframework.modulith.NamedInterface("github-app")
 @org.jspecify.annotations.NullMarked
 package de.tum.cit.aet.hephaestus.work.scm.github.app;

@@ -9,4 +9,3 @@
 package de.tum.cit.aet.hephaestus.operations.research;
 
 import org.jspecify.annotations.NullMarked;
-

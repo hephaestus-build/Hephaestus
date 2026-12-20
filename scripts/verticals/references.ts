@@ -7,7 +7,6 @@ import {
 	testFixture,
 } from "./architecture.ts";
 import { splitInterfaces } from "./interfaces.ts";
-import { nestedDescriptor } from "./nested.ts";
 import type { Sources } from "./plan.ts";
 import { trackedReferences } from "./tracked.ts";
 
@@ -71,8 +70,7 @@ export const javaTokens =
 	/\/\*[\s\S]*?\*\/|\/\/[^\n]*|'(?:[^'\\\n]|\\.)'|"""(?:[^"\\]|"(?!"")|\\[\s\S])*"""|"(?:[^"\\\n]|\\.)*"/gu;
 const className = /\bde\.tum\.cit\.aet\.hephaestus(?:\.[\w$]+)+/gu;
 
-// OpenRewrite can leave package Javadoc unresolved. Only the reference before
-// the label is a binding. A split package can also contain types that stay put.
+// Only the reference before the label is a binding. A split package can also contain types that stay put.
 export function javadocLinks(source: string, types: Sources) {
 	if (!source.includes("{@link")) {
 		return source;
@@ -106,9 +104,10 @@ function queryFragment(file: string, source: string, context: string, key: strin
 		key === `${root}.activity.ActivityEventType.` &&
 		/@Query\([\w +]*\bWORK_PAGE\b[\w +]*\)/u.test(source);
 	const audience =
-		file.endsWith("/practices/review/TeamAudience.java") &&
+		file.endsWith("/review/TeamAudience.java") &&
 		context.endsWith("private static final String TEAM = ") &&
-		key === `${root}.practices.spi.ReviewAudience.TEAM`;
+		key.startsWith(`${root}.`) &&
+		key.endsWith(".spi.ReviewAudience.TEAM");
 	if (!activity && !audience) {
 		return false;
 	}
@@ -287,8 +286,8 @@ export function externalNames(files: Sources, move: Names) {
 	const handled = splitInterfaces(files, move, reference);
 	const tracked = trackedReferences(files, move, reference);
 	function resource(file: string, source: string) {
-		// ServiceLoader looks up the descriptor by binary name. The recipe
-		// can edit providers but cannot rename a resource.
+		// ServiceLoader looks up the descriptor by binary name. The move
+		// can edit the providers but does not rename a resource.
 		const service = /(?:^|\/)META-INF\/services\/(?<type>[^/]+)$/u.exec(file)?.groups?.type;
 		if (service !== undefined && target(service) !== undefined) {
 			reference("service descriptor", file, service);
@@ -397,12 +396,7 @@ export function externalNames(files: Sources, move: Names) {
 	function java(file: string, source: string) {
 		const arch = isArchitectureTest(file, source);
 		const info = file.endsWith("/package-info.java");
-		let input = source;
-		for (const [from, to] of nestedDescriptor(file, source, move.paths) ?? []) {
-			reference("Modulith nested contract", file, to || "remove child module", from, to);
-			input = input.replace(from, " ".repeat(from.length));
-		}
-		for (const literal of input.matchAll(javaTokens)) {
+		for (const literal of source.matchAll(javaTokens)) {
 			if (!literal[0].startsWith('"')) {
 				continue;
 			}

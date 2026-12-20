@@ -1,41 +1,40 @@
 package de.tum.cit.aet.hephaestus.architecture;
 
+import static com.tngtech.archunit.base.DescribedPredicate.not;
+import static com.tngtech.archunit.core.domain.JavaClass.Predicates.equivalentTo;
+import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAPackage;
+import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAnyPackage;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
+import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.AGENT_CODE;
 import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.BASE_PACKAGE;
+import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.PROVIDER_CODE;
 import static de.tum.cit.aet.hephaestus.architecture.HephaestusArchitectureTest.classes;
 
+import com.tngtech.archunit.base.DescribedPredicate;
+import com.tngtech.archunit.core.domain.JavaClass;
+import de.tum.cit.aet.hephaestus.agentruns.run.personal.PersonalRoute;
+import de.tum.cit.aet.hephaestus.workspaces.spi.PublicRepositoryVisibility;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 @Tag("architecture")
 class PracticeReviewModuleBoundaryTest {
+    /** The runtime, its models and the code that prepares and handles its jobs, without the values that it publishes. */
+    private static final DescribedPredicate<JavaClass> AGENT_INTERNALS = resideInAnyPackage(AGENT_CODE)
+            .or(resideInAnyPackage(BASE_PACKAGE + ".reviews.[composer|context|handler|job|practice|proxy|runtime].."))
+            .and(not(resideInAnyPackage(
+                    BASE_PACKAGE + ".agentruns.spi..", BASE_PACKAGE + ".mentor.conversation.spi..")));
+
     @Test
     void shouldKeepDomainAndProviderTypesOutOfCoreProducts() {
+        // The activity page reads the source-control mirror, and a product report becomes an issue of the operator.
         noClasses()
-                .that()
-                .resideInAnyPackage(
-                        BASE_PACKAGE + ".[accounts.core|core|operations.core]..",
-                        BASE_PACKAGE
-                                + ".[work.workspace..|workspaces|workspaces.adapter..|workspaces.audit..|workspaces.authorization..|workspaces.context..|workspaces.dto..|workspaces.events..|workspaces.exception..|workspaces.mcp..|workspaces.metrics..|workspaces.onboarding..|workspaces.settings..|workspaces.spi..|workspaces.validation..]",
-                        BASE_PACKAGE
-                                + ".[agentruns.practices|calibration.practices|delivery.practices|mentor.practices|operations.practices|practices|reviews.practices|workspaces.practices]..",
-                        BASE_PACKAGE
-                                + ".[agentruns|agentruns.adapter..|agentruns.attempt..|agentruns.catalog..|agentruns.config..|agentruns.context..|agentruns.conversation..|agentruns.gateway..|agentruns.job..|agentruns.metrics..|agentruns.practice..|agentruns.proxy..|agentruns.run..|agentruns.runtime..|agentruns.sandbox..|agentruns.task..|agentruns.usage..|aimodels..|mentor.agent..|reviews.agent..|work.agent..]",
-                        BASE_PACKAGE + ".work.evidence..",
-                        BASE_PACKAGE + ".[mentor.conversation|operations.conversation]..",
-                        BASE_PACKAGE
-                                + ".[agentruns.integration.core|connections.integration.core|delivery.integration.core|integration.core|reviews.integration.core|work.integration.core|workspaces.integration.core]..")
+                .that(resideInAPackage(BASE_PACKAGE + "..")
+                        .and(not(resideInAnyPackage(PROVIDER_CODE)))
+                        .and(not(resideInAnyPackage(
+                                BASE_PACKAGE + ".work.activity..", BASE_PACKAGE + ".operations.productfeedback.."))))
                 .should()
-                .dependOnClassesThat()
-                .resideInAnyPackage(
-                        "[..integration.scm..|de.tum.cit.aet.hephaestus.connections.scm..|de.tum.cit.aet.hephaestus.delivery.scm..|de.tum.cit.aet.hephaestus.mentor.scm..|de.tum.cit.aet.hephaestus.reviews.scm..|de.tum.cit.aet.hephaestus.work.scm..|de.tum.cit.aet.hephaestus.workspaces.scm..]",
-                        "[..work.integration.chat..|de.tum.cit.aet.hephaestus.work.chat..]",
-                        "[..work.integration.docs..|de.tum.cit.aet.hephaestus.work.docs..]",
-                        "[..integration.slack..|de.tum.cit.aet.hephaestus.connections.slack..|de.tum.cit.aet.hephaestus.mentor.slack..|de.tum.cit.aet.hephaestus.work.slack..]",
-                        "[..integration.outline..|de.tum.cit.aet.hephaestus.connections.outline..|de.tum.cit.aet.hephaestus.mentor.outline..|de.tum.cit.aet.hephaestus.reviews.outline..|de.tum.cit.aet.hephaestus.work.outline..]",
-                        "[..integration.apollon..|de.tum.cit.aet.hephaestus.work.apollon..]",
-                        "[..integration.figma..|de.tum.cit.aet.hephaestus.connections.figma..|de.tum.cit.aet.hephaestus.work.figma..]",
-                        "..integration.submission..")
+                .dependOnClassesThat(resideInAnyPackage(PROVIDER_CODE))
                 .because("domain adapters resolve provider identity and evidence through neutral ports")
                 .check(classes);
     }
@@ -44,18 +43,16 @@ class PracticeReviewModuleBoundaryTest {
     void shouldKeepSharedReviewPortsFreeOfPersistenceAndOrchestration() {
         noClasses()
                 .that()
-                .resideInAPackage(
-                        BASE_PACKAGE
-                                + ".[agentruns.practices.spi|delivery.practices.spi|mentor.practices.spi|practices.spi|reviews.practices.spi|workspaces.practices.spi]..")
+                .resideInAPackage(BASE_PACKAGE + ".[agentruns|delivery|mentor|practices|reviews|workspaces].spi..")
                 .and()
                 .haveSimpleNameNotEndingWith("package-info")
+                .and()
+                // A check that Workspaces publishes beside its ports.
+                .doNotBelongToAnyOf(PublicRepositoryVisibility.class)
                 .should()
-                .dependOnClassesThat()
-                .resideInAnyPackage(
-                        "jakarta.persistence..",
-                        "org.springframework..",
-                        BASE_PACKAGE
-                                + ".[agentruns|agentruns.adapter..|agentruns.attempt..|agentruns.catalog..|agentruns.config..|agentruns.context..|agentruns.conversation..|agentruns.gateway..|agentruns.job..|agentruns.metrics..|agentruns.practice..|agentruns.proxy..|agentruns.run..|agentruns.runtime..|agentruns.sandbox..|agentruns.task..|agentruns.usage..|aimodels..|mentor.agent..|reviews.agent..|work.agent..]")
+                .dependOnClassesThat(resideInAnyPackage("jakarta.persistence..", "org.springframework..")
+                        // FrozenRoute copies the values published by personal admission.
+                        .or(AGENT_INTERNALS.and(not(equivalentTo(PersonalRoute.class)))))
                 .check(classes);
     }
 
@@ -64,13 +61,9 @@ class PracticeReviewModuleBoundaryTest {
         noClasses()
                 .that()
                 .resideInAnyPackage(
-                        BASE_PACKAGE + ".reviews.review.admission..",
-                        BASE_PACKAGE + ".mentor.feedback.text..")
+                        BASE_PACKAGE + ".reviews.review.admission..", BASE_PACKAGE + ".mentor.feedback.text..")
                 .should()
-                .dependOnClassesThat()
-                .resideInAPackage(
-                        BASE_PACKAGE
-                                + ".[agentruns|agentruns.adapter..|agentruns.attempt..|agentruns.catalog..|agentruns.config..|agentruns.context..|agentruns.conversation..|agentruns.gateway..|agentruns.job..|agentruns.metrics..|agentruns.practice..|agentruns.proxy..|agentruns.run..|agentruns.runtime..|agentruns.sandbox..|agentruns.task..|agentruns.usage..|aimodels..|mentor.agent..|reviews.agent..|work.agent..]")
+                .dependOnClassesThat(AGENT_INTERNALS)
                 .because(
                         "the runtime supplies evidence and owns the attempt, while practices decides what a result means")
                 .check(classes);
@@ -82,10 +75,7 @@ class PracticeReviewModuleBoundaryTest {
                 .that()
                 .haveNameMatching(".*\\.(Result|Feedback)")
                 .should()
-                .dependOnClassesThat()
-                .resideInAPackage(
-                        BASE_PACKAGE
-                                + ".[agentruns|agentruns.adapter..|agentruns.attempt..|agentruns.catalog..|agentruns.config..|agentruns.context..|agentruns.conversation..|agentruns.gateway..|agentruns.job..|agentruns.metrics..|agentruns.practice..|agentruns.proxy..|agentruns.run..|agentruns.runtime..|agentruns.sandbox..|agentruns.task..|agentruns.usage..|aimodels..|mentor.agent..|reviews.agent..|work.agent..]")
+                .dependOnClassesThat(AGENT_INTERNALS)
                 .because("results and feedback retain their review after runtime jobs expire")
                 .check(classes);
     }

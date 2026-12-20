@@ -23,8 +23,7 @@ import org.springframework.data.repository.Repository;
  * too, so no JPA association crosses a module (ADR 0138). Main's earlier entity uses are listed in
  * {@code legacy-entity-uses.txt} by class and entity, with the count of their dependency sites. The ten-owner move
  * (ADR 0188) exposed the uses in {@code moved-entity-uses.txt} and {@code moved-repository-uses.txt}. Only these lists may
- * hold an edge that touches a mentoring module, and no change can extend them. The code-host adapters use the shared
- * SCM mirror's repositories and entities ({@link SharedMirror}).
+ * hold an edge that touches a mentoring module, and no change can extend them.
  */
 class RepositoryOwnershipArchTest extends HephaestusArchitectureTest {
     @Test
@@ -36,9 +35,7 @@ class RepositoryOwnershipArchTest extends HephaestusArchitectureTest {
             module.getDirectDependencies(modules).stream().forEach(dependency -> {
                 String target = dependency.getTargetModule().getIdentifier().toString();
                 // A DTO named Repository is not a Spring Data repository.
-                if (!source.equals(target)
-                        && !SharedMirror.allows(source, target)
-                        && dependency.getTargetType().isAssignableTo(Repository.class)) {
+                if (!source.equals(target) && dependency.getTargetType().isAssignableTo(Repository.class)) {
                     violations.add(
                             LegacyBoundaryBaseline.counted(dependency.getSourceType(), dependency.getTargetType()));
                 }
@@ -112,7 +109,7 @@ class RepositoryOwnershipArchTest extends HephaestusArchitectureTest {
                     JavaClass entity = dependency.getTargetClass();
                     if (!entity.isAnnotatedWith(Entity.class)) continue;
                     String target = moduleOf.apply(entity.getName()).orElse(source);
-                    if (target.equals(source) || SharedMirror.allows(source, target)) continue;
+                    if (target.equals(source)) continue;
                     String use = type.getName() + " -> " + entity.getName();
                     counts.merge(use, 1, Integer::sum);
                     if (MentoringModules.touches(source, target)) mentoring.merge(use, 1, Integer::sum);

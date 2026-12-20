@@ -11,7 +11,7 @@ const oneLine = (text: string) => text.replaceAll(/\s+/gu, " ");
 const PAGE = read("../../../../../../docs/contributor/mentoring-behaviour.mdx");
 const PROMPT = oneLine(read("../../../main/resources/agent/conversation/system.md"));
 const GUARD =
-	"../../java/de/tum/cit/aet/hephaestus/integration/slack/events/KeywordSlackConversationInputGuardTest.java";
+	"../../java/de/tum/cit/aet/hephaestus/mentor/slack/events/KeywordSlackConversationInputGuardTest.java";
 
 /** The rule or hard case, as the page names it, to its prompt line and its scenario. */
 const COVERED: Record<string, { prompt: string | null; scenario: string }> = {

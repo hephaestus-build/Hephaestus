@@ -11,7 +11,7 @@ import java.util.Optional;
  * notification is never sent to a mailbox the provider did not confirm belongs to the person: an
  * unverified address could tell a stranger that someone holds a Hephaestus account.
  *
- * <p>Implemented in {@code core.auth}; consumed by {@code notification}.
+ * <p>Implemented in {@code accounts.auth}; consumed by {@code notification}.
  */
 public interface AccountContactQuery {
 

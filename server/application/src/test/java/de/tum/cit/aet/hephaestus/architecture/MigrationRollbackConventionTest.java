@@ -16,7 +16,7 @@ class MigrationRollbackConventionTest extends HephaestusArchitectureTest {
         if (!Files.isDirectory(sources)) sources = Path.of("server/application/src/test/java");
         assertThat(sources).isDirectory();
         for (var type : classesWithTests) {
-            if (!type.getPackageName().equals("de.tum.cit.aet.hephaestus.core.database")
+            if (!type.getPackageName().equals("de.tum.cit.aet.hephaestus.platform.persistence")
                     || !type.getSimpleName().endsWith("Test")) continue;
             var calls = type.getMethodCallsFromSelf();
             boolean rollsBack = calls.stream()

@@ -7,8 +7,8 @@ import { test } from "node:test";
 import { baselineCount, projectedBaselines } from "./check-architecture-debt.ts";
 import { environmentWithoutGitRepository } from "./lib/git-environment.ts";
 import { writeChanges } from "./vertical-trees.ts";
-import { testRoot } from "./verticals/paths.ts";
-import { main, plan, recipe, root } from "./verticals/plan.ts";
+import { packageName, testRoot } from "./verticals/paths.ts";
+import { main, plan, root } from "./verticals/plan.ts";
 import { prove } from "./verticals/proof.ts";
 import { BASELINE_DIRECTORY, DEBT_MARKER, projectStores } from "./verticals/store.ts";
 
@@ -26,7 +26,7 @@ const legacyScm = `${directory}legacy-scm-members.txt`;
 const old = `${root}.account.Reader`;
 const moved = `${root}.accounts.Reader`;
 const entity = `${root}.core.auth.Person`;
-const target = `${root}.accounts.core.auth.Person`;
+const target = `${root}.accounts.auth.Person`;
 const reason = ` | keep ${old} x9 | $1`;
 
 const before = new Map([
@@ -53,7 +53,7 @@ const before = new Map([
 	[privateScm, `${DEBT_MARKER}\naccount.Reader -> workspace.Team$State${reason}\n`],
 	[legacyScm, `${DEBT_MARKER}\nworkspace.Team -> core.auth.Person$Nested${reason}\n`],
 ]);
-const move = plan("pilot", before);
+const move = plan(before);
 const expected = new Map([
 	[bypasses, `# ${old}\n${moved}$Nested.find(${target}, java.lang.Long)\n`],
 	[dead, `${DEBT_MARKER}\n${target}${reason}\n`],
@@ -61,35 +61,31 @@ const expected = new Map([
 	[providers, `${DEBT_MARKER}\n${moved.replaceAll(".", "/")}.java GITHUB x2${reason}\n`],
 	[
 		reads,
-		`${DEBT_MARKER}\naccounts ${moved} reads team of workspace x2\nworkspace ${root}.workspace.Team reads person of accounts x3\n`,
+		`${DEBT_MARKER}\naccounts ${moved} reads team of workspaces x2\nworkspaces ${root}.workspaces.Team reads person of accounts x3\n`,
 	],
-	[keys, `${DEBT_MARKER}\nfk: person (accounts) -> team (workspace)\n`],
-	[splitKeys, `${DEBT_MARKER}\nsplit: team (workspace) -> person (accounts)${reason}\n`],
-	[privateScm, `${DEBT_MARKER}\naccounts.Reader -> workspace.Team$State${reason}\n`],
-	[legacyScm, `${DEBT_MARKER}\nworkspace.Team -> accounts.core.auth.Person$Nested${reason}\n`],
+	[keys, `${DEBT_MARKER}\nfk: person (accounts) -> team (workspaces)\n`],
+	[splitKeys, `${DEBT_MARKER}\nsplit: team (workspaces) -> person (accounts)${reason}\n`],
+	[privateScm, `${DEBT_MARKER}\naccounts.Reader -> workspaces.Team$State${reason}\n`],
+	[legacyScm, `${DEBT_MARKER}\nworkspaces.Team -> accounts.auth.Person$Nested${reason}\n`],
 ]);
 const after = new Map([...before, ...expected, ...move.create]);
 for (const [file, dest] of move.paths) {
 	const source = before.get(file);
 	assert.ok(source !== undefined);
 	after.delete(file);
-	after.set(
-		dest,
-		source.replace(".account;", ".accounts;").replace(".core.auth;", ".accounts.core.auth;"),
-	);
+	after.set(dest, source.replace(packageName(file), packageName(dest)));
 }
 
-void test("the recipe and proof preserve counts, reasons, comments, nested types and both sides of reads", () => {
+void test("the plan and proof preserve counts, reasons, comments, nested types and both sides of reads", () => {
 	assert.deepEqual(move.names.blocked, []);
 	assert.deepEqual(projectStores(before, move.paths), expected);
 	assert.deepEqual(new Set(move.external), new Set(expected.keys()));
 	for (const [file, result] of expected) {
 		assert.equal(move.names.edits.get(file)?.get(before.get(file) ?? ""), result);
 	}
-	assert.match(recipe(move), /architecture\/workspace-agnostic-bypasses\.txt/u);
 	const proof = prove(before, after, move);
 	assert.ok(proof.ok, proof.remainder.join("\n"));
-	assert.deepEqual(plan("pilot", after).external, []);
+	assert.deepEqual(plan(after).external, []);
 });
 
 void test("the proof rejects stale, additional, replaced or removed exemptions and unrelated bytes", () => {
@@ -119,8 +115,8 @@ void test("the proof rejects stale, additional, replaced or removed exemptions a
 	}
 });
 
-void test("a recipe edit cannot authorize a different exemption", () => {
-	const altered = plan("pilot", before);
+void test("a planned edit cannot authorize a different exemption", () => {
+	const altered = plan(before);
 	const extra = `${expected.get(bypasses) ?? ""}${moved}\n`;
 	altered.names.edits.get(bypasses)?.set(before.get(bypasses) ?? "", extra);
 	assert.equal(prove(before, new Map(after).set(bypasses, extra), altered).ok, false);
@@ -128,20 +124,16 @@ void test("a recipe edit cannot authorize a different exemption", () => {
 
 void test("unknown types, ambiguous table owners and duplicate projected entries stop the plan", () => {
 	assert.throws(
-		() =>
-			plan(
-				"pilot",
-				new Map(before).set(privateScm, `${DEBT_MARKER}\naccount.Reader -> missing.Type`),
-			),
+		() => plan(new Map(before).set(privateScm, `${DEBT_MARKER}\naccount.Reader -> missing.Type`)),
 		/Unresolved/u,
 	);
-	assert.throws(() => plan("pilot", new Map(before).set(bypasses, `${old}Missing`)), /Unresolved/u);
-	assert.throws(() => plan("pilot", new Map(before).set(bypasses, `${old}\n${old}`)), /duplicate/u);
+	assert.throws(() => plan(new Map(before).set(bypasses, `${old}Missing`)), /Unresolved/u);
+	assert.throws(() => plan(new Map(before).set(bypasses, `${old}\n${old}`)), /duplicate/u);
 	const conflict = new Map(before).set(
 		`${main}core/Other.java`,
 		'@Entity @Table(name = "person") class Other {}',
 	);
-	assert.throws(() => plan("pilot", conflict), /Unresolved table owner/u);
+	assert.throws(() => plan(conflict), /Unresolved table owner/u);
 });
 
 void test("a list cannot keep the old name of a moved type, without the marker or in a short form", () => {
@@ -151,10 +143,13 @@ void test("a list cannot keep the old name of a moved type, without the marker o
 		`account.Reader#find`,
 		`${DEBT_MARKER}\naccount.Reader | why`,
 	]) {
-		assert.throws(() => plan("pilot", new Map(before).set(list, body)), /still names/u, body);
+		assert.throws(() => plan(new Map(before).set(list, body)), /still names/u, body);
 	}
-	const allowed = `# ${old}\nReader#find | account.Reader read it\nworkspace.Team`;
-	assert.deepEqual(plan("pilot", new Map(before).set(list, allowed)).names.blocked, []);
+	const allowed = `# ${old}\nReader#find | account.Reader read it\nwork.Item`;
+	const files = new Map(before)
+		.set(`${main}work/Item.java`, `package ${root}.work;\nclass Item {}\n`)
+		.set(list, allowed);
+	assert.deepEqual(plan(files).names.blocked, []);
 });
 
 void test("the shrink-only gate compares projected keys individually, including counts on each end", () => {
@@ -182,22 +177,22 @@ void test("a CRLF checkout and an LF index project the same store and still reje
 	assert.deepEqual(projectStores(lf, move.paths), projectStores(before, move.paths));
 	const crlf = after.get(bypasses)?.replaceAll("\n", "\r\n") ?? "";
 	const checkout = new Map(after).set(bypasses, crlf);
-	assert.ok(prove(lf, checkout, plan("pilot", lf)).ok);
+	assert.ok(prove(lf, checkout, plan(lf)).ok);
 	checkout.set(bypasses, crlf.replace("$Nested", "$Replacement"));
-	assert.equal(prove(lf, checkout, plan("pilot", lf)).ok, false);
+	assert.equal(prove(lf, checkout, plan(lf)).ok, false);
 });
 
-void test("an unchanged CRLF store passes proof without a recipe edit", () => {
+void test("an unchanged CRLF store passes proof without a planned edit", () => {
 	const source = before.get(frozen);
 	assert.ok(source !== undefined);
 	const crlf = source.replaceAll("\n", "\r\n");
 	const input = new Map(before).set(frozen, crlf);
 	const output = new Map(after).set(frozen, crlf);
-	const pilot = plan("pilot", input);
-	assert.equal(pilot.names.edits.has(frozen), false);
-	assert.ok(prove(input, output, pilot).ok);
+	const planned = plan(input);
+	assert.equal(planned.names.edits.has(frozen), false);
+	assert.ok(prove(input, output, planned).ok);
 	output.set(frozen, crlf.replace("reviews.Other", "reviews.Replacement"));
-	assert.equal(prove(input, output, pilot).ok, false);
+	assert.equal(prove(input, output, planned).ok, false);
 });
 
 void test("the gate requires the source to disappear and its mapped destination to arrive", (t) => {
@@ -247,17 +242,42 @@ void test("a former root loses its table label only when the moved descriptor dr
 		[descriptor, `${main}operations/productfeedback/package-info.java`],
 		[product, `${main}operations/productfeedback/ProductFeedback.java`],
 	]);
-	const planned = projectStores(files, paths);
-	const closed = projectStores(files, paths, (file) => {
-		assert.equal(file, paths.get(descriptor));
-		return "/** @ApplicationModule */ package operations.productfeedback;";
-	});
+	const project = (body: string) =>
+		projectStores(files, paths, (file) => {
+			assert.equal(file, paths.get(descriptor));
+			return body;
+		});
+	const open = project("@ApplicationModule package operations.productfeedback;");
+	const closed = project("/** @ApplicationModule */ package operations.productfeedback;");
 	for (const file of [reads, split]) {
 		assert.equal(
-			planned.get(file),
+			open.get(file),
 			stored.replace("of productfeedback", "of operations.productfeedback"),
 		);
 		assert.equal(closed.get(file), stored.replace("of productfeedback", "of operations"));
+	}
+	// The plan cannot read the moved descriptor. After the move only the owners and the platform are modules.
+	assert.deepEqual(projectStores(files, paths), closed);
+});
+
+void test("JPQL reads follow the reader and entity, including an explicit entity name", () => {
+	const jpql = `${directory}moved-jpql-reads.txt`;
+	const stored = `${DEBT_MARKER}\naccount ${old} reads Team of workspace x2\nworkspace ${root}.workspace.Team reads Member of core x3\n`;
+	const files = new Map(before)
+		.set(
+			`${main}core/auth/Person.java`,
+			'@Entity(name = "Member") @Table(name = "person") class Person {}',
+		)
+		.set(jpql, stored);
+	assert.equal(
+		projectStores(files, move.paths).get(jpql),
+		`${DEBT_MARKER}\naccounts ${moved} reads Team of workspaces x2\nworkspaces ${root}.workspaces.Team reads Member of accounts x3\n`,
+	);
+	for (const bad of [stored.replace("Member", "person"), stored.replace("of core", "of agent")]) {
+		assert.throws(
+			() => projectStores(new Map(files).set(jpql, bad), move.paths),
+			/Unresolved entity owner|Unexpected module/u,
+		);
 	}
 });
 
@@ -305,11 +325,14 @@ const nativeFiles = new Map([
 ]);
 
 void test("native ownership follows the module descriptor even without a baseline", () => {
-	const planned = plan("all", nativeFiles);
+	const planned = plan(nativeFiles);
 	const projected = nativeSource.replace(nativeOwner, '"workspace_agent_binding", "agentruns"');
 	assert.deepEqual(planned.names.blocked, []);
 	assert.ok(planned.names.edits.has(tableOwners));
-	assert.match(recipe(planned), /workspace_agent_binding.*agentruns/u);
+	assert.match(
+		[...(planned.names.edits.get(tableOwners)?.values() ?? [])].join("\n"),
+		/workspace_agent_binding.*agentruns/u,
+	);
 	const result = new Map([
 		[
 			`${main}agentruns/package-info.java`,
@@ -319,7 +342,7 @@ void test("native ownership follows the module descriptor even without a baselin
 	]);
 	const proof = prove(nativeFiles, result, planned);
 	assert.ok(proof.ok, proof.remainder.join("\n"));
-	assert.deepEqual(plan("all", result).names.edits, new Map());
+	assert.deepEqual(plan(result).names.edits, new Map());
 	for (const mutant of [
 		nativeSource,
 		projected.replace("agentruns", "mentor"),
@@ -335,45 +358,38 @@ void test("native reads and foreign keys use the same owner without granting a n
 	const stored = `${DEBT_MARKER}\naccount ${old} reads workspace_agent_binding of agent x2${reason}\n`;
 	const foreign = `${DEBT_MARKER}\nfk: workspace_agent_binding (agent) -> other (core)\n`;
 	const files = new Map([...nativeFiles, ...before]).set(reads, stored).set(keys, foreign);
-	const planned = plan("agentruns", files);
+	const planned = plan(files);
 	assert.throws(
 		() => projectStores(files, planned.paths, () => `package ${root}.agentruns;`),
 		/Unresolved native table owner/u,
 	);
 	const projected = projectStores(files, planned.paths);
-	assert.equal(projected.get(reads), stored.replace("of agent", "of agentruns"));
+	assert.equal(
+		projected.get(reads),
+		stored.replace(`account ${old}`, `accounts ${moved}`).replace("of agent", "of agentruns"),
+	);
 	assert.equal(projected.get(keys), foreign.replace("(agent)", "(agentruns)"));
 	for (const mutant of [
 		`${nativeOwner}, "workspace_agent_binding", "core"`,
 		'"workspace_agent_binding", OWNER',
 	]) {
 		assert.throws(
-			() =>
-				plan(
-					"all",
-					new Map(nativeFiles).set(tableOwners, nativeSource.replace(nativeOwner, mutant)),
-				),
+			() => plan(new Map(nativeFiles).set(tableOwners, nativeSource.replace(nativeOwner, mutant))),
 			/native table/u,
 		);
 	}
 });
 
-void test("a native table follows its declaration independently of the selected types", () => {
+void test("each native table follows the descriptor of its own module", () => {
 	const source = nativeSource.replace('"other", "core"', '"other", "account"');
 	const files = new Map(nativeFiles)
 		.set(tableOwners, source)
-		.set(`${main}account/package-info.java`, `@ApplicationModule\npackage ${root}.account;\n`)
-		.set(
-			`${main}agent/composer/Example.java`,
-			`package ${root}.agent.composer;\nclass Example {}\n`,
-		);
-	const split = plan("mentor", files);
-	assert.equal(split.paths.size, 1);
-	assert.equal(split.names.edits.has(tableOwners), false);
-	const pilot = plan("pilot", files);
+		.set(`${main}account/package-info.java`, `@ApplicationModule\npackage ${root}.account;\n`);
 	assert.equal(
-		pilot.names.edits.get(tableOwners)?.get(source),
-		source.replace('"other", "account"', '"other", "accounts"'),
+		plan(files).names.edits.get(tableOwners)?.get(source),
+		source
+			.replace('"other", "account"', '"other", "accounts"')
+			.replace(nativeOwner, '"workspace_agent_binding", "agentruns"'),
 	);
 });
 
@@ -386,7 +402,7 @@ void test("table reads and foreign keys follow the owner of a retired child", ()
 		[reads, `${DEBT_MARKER}\nactivity ${root}.activity.Event reads turn of conversation x2\n`],
 		[keys, `${DEBT_MARKER}\nfk: event (activity) -> turn (conversation)\n`],
 	]);
-	const { paths } = plan("all", files);
+	const { paths } = plan(files);
 	const planned = projectStores(files, paths);
 	assert.equal(
 		planned.get(reads),

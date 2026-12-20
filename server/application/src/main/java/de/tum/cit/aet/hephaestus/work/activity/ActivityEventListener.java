@@ -1054,7 +1054,7 @@ public class ActivityEventListener {
     }
 
     /**
-     * Handle commit author reconciliation events emitted by the integration.scm module
+     * Handle commit author reconciliation events emitted by the work.scm module
      * after commit author identities have been resolved (via email lookup, provider
      * user API, or server-side author harvest) for a repository.
      *

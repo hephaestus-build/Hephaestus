@@ -14,22 +14,25 @@ function sources(handler: string, event: string) {
 	const id = event === "account" ? '(id = "stable")' : "";
 	return new Map([
 		[
-			`${main}${handler}/Worker.java`,
+			`${main}${handler.replaceAll(".", "/")}/Worker.java`,
 			`package ${root}.${handler};
 import ${root}.${event}.Requested;
 class Worker { @ApplicationModuleListener${id} void on(Requested event) {} }`,
 		],
-		[`${main}${event}/Requested.java`, `package ${root}.${event};\nrecord Requested() {}`],
+		[
+			`${main}${event.replaceAll(".", "/")}/Requested.java`,
+			`package ${root}.${event};\nrecord Requested() {}`,
+		],
 	]);
 }
 
 for (const [handler, event, column] of [
-	["account", "notification", "listener_id"],
-	["notification", "account", "event_type"],
+	["account", "delivery.notification", "listener_id"],
+	["delivery.notification", "account", "event_type"],
 ] as const) {
 	void test(`a changed ${column} requires a stopped upgrade on the move branch`, () => {
 		const files = sources(handler, event);
-		const move = plan("accounts", files);
+		const move = plan(files);
 		const missing = moveReport(files, move, "move");
 		assert.equal(missing.registry.changes.length, 1);
 		assert.equal(missing.registry.changes[0]?.split("\t")[0], column);
@@ -56,8 +59,8 @@ for (const [handler, event, column] of [
 }
 
 void test("unchanged publication names need no stopped upgrade", () => {
-	const files = sources("notification", "notification");
-	const report = moveReport(files, plan("accounts", files), "move");
+	const files = sources("delivery.notification", "delivery.notification");
+	const report = moveReport(files, plan(files), "move");
 	assert.deepEqual(report.registry.changes, []);
 	assert.deepEqual(report.blocked, []);
 });

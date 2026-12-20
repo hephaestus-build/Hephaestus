@@ -42,7 +42,7 @@ class RegisteredRolesIntegrationTest extends BaseIntegrationTest {
     void shouldCoverEachRegisteredRoleAndRejectUndeclaredWriters() throws ReflectiveOperationException {
         var suites =
                 discoverSuites(IntegrationManifestContractTest.class, getClass().getPackageName());
-        var inline = discoverSuites(InlineFeedbackContract.class, "de.tum.cit.aet.hephaestus.integration");
+        var inline = discoverSuites(InlineFeedbackContract.class, "de.tum.cit.aet.hephaestus");
         assertThat(registry.registeredKinds()).containsExactlyInAnyOrder(IntegrationKind.values());
         for (var kind : registry.registeredKinds()) {
             var registered = registry.manifestFor(kind).orElseThrow();

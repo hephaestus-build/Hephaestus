@@ -7,6 +7,7 @@ import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAnyP
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.methods;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.BASE_PACKAGE;
+import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.INTEGRATION_CODE;
 import static de.tum.cit.aet.hephaestus.architecture.AssessmentQueryArchitectureTest.CONSUMER;
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -444,7 +445,7 @@ class AssessmentBoundaryArchitectureTest extends HephaestusArchitectureTest {
     private static ArchRule domainNeutral(Class<?> port) {
         var contract = DescribedPredicate.<JavaClass>describe(
                 "part of " + port.getSimpleName(), type -> belongsTo(type, port));
-        return noClasses().that(contract).should().dependOnClassesThat().resideInAPackage("..integration..");
+        return noClasses().that(contract).should().dependOnClassesThat().resideInAnyPackage(INTEGRATION_CODE);
     }
 
     private static boolean belongsTo(JavaClass type, Class<?> contract) {

@@ -44,7 +44,7 @@ public class WorkspaceScopedTables {
             "organization",
             "identity_provider",
             "issue_type",
-            // core.auth (ADR 0017) — identity is user/system-scoped, not workspace-scoped.
+            // accounts.auth (ADR 0017) — identity is user/system-scoped, not workspace-scoped.
             // Account ↔ Workspace association lives on membership, not these tables.
             "account",
             "identity",

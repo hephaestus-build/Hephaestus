@@ -1,5 +1,4 @@
-import { nestedGrant } from "./nested.ts";
-import { main, packageName, root, type Sources, typeName } from "./paths.ts";
+import { packageName, type Sources, typeName } from "./paths.ts";
 import type { Names } from "./references.ts";
 
 import mapping from "./mapping.json" with { type: "json" };
@@ -22,13 +21,13 @@ function grants(source: string, token: string, values: string[]) {
 	return values.map((value) => `"${value}"`).join(`,${indent ?? " "}`);
 }
 
-function code(source: string) {
+export function code(source: string) {
 	return source.replaceAll(/"""[\s\S]*?"""|"(?:[^"\\\n]|\\.)*"|\/\*[\s\S]*?\*\/|\/\/[^\n]*/gu, " ");
 }
 
 // Imports alone do not prove a use. A static import can refer to an enum
 // member, and a type can be used without an import in its original package.
-function uses<T>(file: string, source: string, contracts: ReadonlyMap<string, T>) {
+export function uses<T>(file: string, source: string, contracts: ReadonlyMap<string, T>) {
 	const imports = new Map<string, string>();
 	const pkg = packageName(file);
 	const body = code(source).replaceAll(
@@ -54,8 +53,6 @@ function uses<T>(file: string, source: string, contracts: ReadonlyMap<string, T>
 	return found;
 }
 
-export const mentor = `${main}mentor/package-info.java`;
-
 const dependenciesList = /\b(?<anchor>allowedDependencies\s*=\s*\{)(?<dependencies>[^}]*)\}/u;
 
 function allowedKeys(allowed: string) {
@@ -64,68 +61,6 @@ function allowedKeys(allowed: string) {
 			.replaceAll(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/gu, "")
 			.matchAll(/"(?<name>[\w.-]+(?:::[\w-]+)?)"/gu),
 	].map((match) => match[1] ?? "");
-}
-
-function originalDependencies(file: string, files: Sources) {
-	let pkg = file.slice(0, file.lastIndexOf("/"));
-	while (pkg.length > main.length && !declaration.test(files.get(pkg + info) ?? "")) {
-		pkg = pkg.slice(0, pkg.lastIndexOf("/"));
-	}
-	return allowedKeys(dependenciesList.exec(files.get(pkg + info) ?? "")?.[2] ?? "");
-}
-
-// Only these two contracts follow a caller into Mentor. Check the original
-// caller's grant and a real use, whether Work moves first or in the same step.
-export function mentorEvidence(files: Sources, paths: Sources) {
-	const [, anchor, allowed] = dependenciesList.exec(files.get(mentor) ?? "") ?? [];
-	if (anchor === undefined || allowed === undefined) {
-		return;
-	}
-	const callers = [...paths].filter(
-		([file, target]) => target.startsWith(`${main}mentor/`) && !file.endsWith(info),
-	);
-	if (callers.length === 0) {
-		return;
-	}
-	const evidence = new Map([
-		[`${root}.evidence`, "evidence"],
-		[`${root}.evidence.capture`, "evidence::capture"],
-		[`${root}.work.evidence`, "work::evidence"],
-		[`${root}.work.evidence.capture`, "work::evidence-capture"],
-	]);
-	const types = new Map<string, string>();
-	for (const file of files.keys()) {
-		if (file.startsWith(main) && !file.endsWith(info)) {
-			const key = evidence.get(packageName(file));
-			if (key !== undefined) {
-				types.set(typeName(file), key);
-			}
-		}
-	}
-	const existing = new Set(allowedKeys(allowed).map((key) => nestedGrant(key, paths) ?? key));
-	const missing = new Set<string>();
-	for (const [file] of callers) {
-		const used = uses(file, files.get(file) ?? "", types);
-		if (used.size === 0) {
-			continue;
-		}
-		const keys = originalDependencies(file, files);
-		for (const key of used) {
-			const grant = nestedGrant(key, paths) ?? key;
-			if (keys.includes(key) && !existing.has(grant)) {
-				missing.add(grant);
-			}
-		}
-	}
-	if (missing.size === 0) {
-		return;
-	}
-	const indent = /^\s*\n[\t ]*/u.exec(allowed)?.[0] ?? " ";
-	const additions = [...missing]
-		.toSorted()
-		.map((key) => `${indent}"${key}",`)
-		.join("");
-	return { anchor, replacement: anchor + additions };
 }
 
 export function splitInterfaces(
@@ -142,8 +77,7 @@ export function splitInterfaces(
 	const target = (file: string) => move.paths.get(file) ?? file;
 	const relative = (file: string) => packageName(file).slice(move.root.length + 1);
 	const previous = modules.map(relative);
-	const remaining = modules.filter((file) => nestedGrant(relative(file), move.paths) === undefined);
-	const next = remaining.map((file) => relative(target(file)));
+	const next = modules.map((file) => relative(target(file)));
 	function owner(file: string, projected: boolean) {
 		const pkg = relative(file);
 		let result = pkg.split(".")[0] ?? "";
@@ -157,37 +91,9 @@ export function splitInterfaces(
 		}
 		return result;
 	}
-	// A second package or type with the same name would silently join the grant.
-	const nestedInterfaces = new Set(
-		[...move.modules.keys()]
-			.map((key) => nestedGrant(key, move.paths))
-			.filter((grant) => grant !== undefined),
-	);
-	function checkNestedInterface(file: string) {
-		const name = named.exec(files.get(file) ?? "")?.[1];
-		if (name === undefined) {
-			return;
-		}
-		if (nestedInterfaces.has(`${owner(target(file), true)}::${name}`)) {
-			reference("Modulith interface collision", file, name);
-		}
-		// An unreviewed alias could join an existing interface of the new owner.
-		const parent = owner(file, false);
-		if (
-			nestedGrant(parent, move.paths) !== undefined &&
-			(nestedGrant(`${parent}::${name}`, move.paths) === undefined ||
-				!file.endsWith(info) ||
-				relative(file) !== `${parent}.${name}`)
-		) {
-			reference("Modulith unknown nested interface", file, name);
-		}
-	}
 	function collectMembers() {
 		const members = new Map<string, Member[]>();
 		for (const file of sources) {
-			if (nestedInterfaces.size > 0) {
-				checkNestedInterface(file);
-			}
 			if (file.endsWith(info)) {
 				continue;
 			}
@@ -203,7 +109,7 @@ export function splitInterfaces(
 				file,
 				key,
 				annotation,
-				destination: nestedGrant(key, move.paths) ?? `${owner(target(file), true)}::${name}`,
+				destination: `${owner(target(file), true)}::${name}`,
 			});
 			members.set(key, group);
 		}
@@ -236,7 +142,7 @@ export function splitInterfaces(
 			retained.add(key);
 		}
 	}
-	// The pilot creates <owner>.<original>. Type annotations travel with
+	// The first move created <owner>.<original>. Type annotations travel with
 	// their declarations. A package annotation can leave the new half private.
 	function earlierSplits() {
 		const packages = Map.groupBy([...members.values()].flat(), (member) => relative(member.file));
@@ -431,12 +337,8 @@ export function splitInterfaces(
 			}
 		}
 	}
-	for (const file of remaining) {
+	for (const file of modules) {
 		updateModule(file);
-	}
-	const carry = mentorEvidence(files, move.paths);
-	if (carry) {
-		reference("Modulith evidence", mentor, "Mentor", carry.anchor, carry.replacement);
 	}
 	return handled;
 }

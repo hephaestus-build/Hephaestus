@@ -16,7 +16,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 /**
- * Structural invariants of the {@code integration.slack} module that a careless commit would otherwise break
+ * Structural invariants of the {@code mentor.slack} module that a careless commit would otherwise break
  * silently:
  *
  * <ul>
@@ -33,11 +33,11 @@ import org.junit.jupiter.api.Test;
  * </ul>
  *
  * <p>The manifest ↔ handler parity check lives with the manifest test
- * ({@code integration.slack.webhook.SlackManifestTemplateTest}) because it reads the YAML template, not classes.
+ * ({@code mentor.slack.webhook.SlackManifestTemplateTest}) because it reads the YAML template, not classes.
  */
 class SlackIntegrationArchitectureTest extends HephaestusArchitectureTest {
 
-    private static final String SLACK = "de.tum.cit.aet.hephaestus.[connections.slack..|mentor.slack..|work.slack..]";
+    private static final String SLACK = "de.tum.cit.aet.hephaestus..slack..";
 
     /**
      * User-scoped (not workspace-scoped) controllers, allowed by name: the cross-workspace preferences read is

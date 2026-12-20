@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 
 /** The one home of the upgrade floor. The migrate run refuses a database from before this release. */
 export const UPGRADE_FLOOR_SOURCE =
-	"server/application/src/main/java/de/tum/cit/aet/hephaestus/core/database/UpgradeFloor.java";
+	"server/application/src/main/java/de/tum/cit/aet/hephaestus/platform/persistence/UpgradeFloor.java";
 
 const RESOURCES = "server/application/src/main/resources/";
 

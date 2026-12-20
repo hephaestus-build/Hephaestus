@@ -12,7 +12,7 @@ import org.springframework.stereotype.Component;
  * the enums below are also the only thing keeping the tag values bounded.
  *
  * <p>Lives in the {@code core} base package rather than beside the auth jobs because the jobs that
- * publish these meters sit in two application modules, and a module reaches {@code core.auth} only
+ * publish these meters sit in two application modules, and a module reaches {@code accounts.auth} only
  * through its {@code auth-spi} named interface.
  */
 @ConditionalOnServerRole

@@ -134,7 +134,7 @@ spring:
         # Gates `context="backfill"` one-shot changesets; prod overrides to `prod`.
         contexts: dev
 
-    # Hephaestus issues + verifies its own ES256 cookie-JWTs (core.auth
+    # Hephaestus issues + verifies its own ES256 cookie-JWTs (accounts.auth
     # RevocationAwareJwtDecoder is the sole JwtDecoder bean) and federates login via
     # oauth2Login. There is no spring.security.oauth2.client.registration here: the default
     # login providers are configured under hephaestus.auth.{github,gitlab} and seeded into the
@@ -143,12 +143,12 @@ spring:
 
     # RFC 9457 Problem Details for all framework-raised errors (ResponseStatusException,
     # validation, etc.). Set explicitly so the contract survives a Boot upgrade. The
-    # core.exception.GlobalControllerAdvice supplies richer bodies for domain exceptions.
+    # platform.errors.GlobalControllerAdvice supplies richer bodies for domain exceptions.
     mvc:
         problemdetails:
             enabled: true
 
-    # core.webapp.WebAppConfiguration maps the web app's files itself (ADR 0100).
+    # WebAppConfiguration maps the web app's files itself (ADR 0100).
     web:
         resources:
             add-mappings: false
@@ -408,7 +408,7 @@ hephaestus:
                 display-name: ${OUTLINE_OAUTH_DISPLAY_NAME:Outline}
                 client-id: ${OUTLINE_OAUTH_CLIENT_ID:}
                 client-secret: ${OUTLINE_OAUTH_CLIENT_SECRET:}
-        # Token-bucket rate limiting for the hot auth endpoints (core.auth.ratelimit).
+        # Token-bucket rate limiting for the hot auth endpoints (accounts.auth.ratelimit).
         # Buckets are SHARED across replicas via a PostgreSQL ProxyManager (no Redis). Each
         # limit: `capacity` requests per `period` (interval refill — a fresh budget per window).
         rate-limit:
@@ -550,14 +550,14 @@ hephaestus:
     webapp:
         url: ${HEPHAESTUS_WEBAPP_URL:${hephaestus.host-url}}
 
-    # The web app that this server serves (core.webapp.WebAppProperties, ADR 0100). The build packages it under
+    # The web app that this server serves (WebAppProperties, ADR 0100). The build packages it under
     # classpath:/web-app/; a server without it serves the API only.
     web-app:
         location: classpath:/web-app/
         security-contact: ${SECURITY_CONTACT:}
         legal-overrides: ${LEGAL_OVERRIDES_DIRECTORY:}
 
-    # The workspace MCP endpoint (core.mcp.McpProperties, ADR 0110). Off until an operator turns it on.
+    # The workspace MCP endpoint (accounts.mcp.McpProperties, ADR 0110). Off until an operator turns it on.
     mcp:
         enabled: ${HEPHAESTUS_MCP_ENABLED:false}
 
@@ -775,7 +775,7 @@ hephaestus:
     # Single `hephaestus.webhook` block consumed by both webhook sides (ADR 0008):
     #   - workspace.GitLabWebhookService reads routing.* and token-rotation.* to
     #     register each connection's group hook.
-    #   - integration.webhook.* reads secret (GitHub HMAC verification), routing.* (GitLab and
+    #   - connections.webhook.* reads secret (GitHub HMAC verification), routing.* (GitLab and
     #     Outline route credentials) and the nested publish/stream/http blocks for the receiver.
     # The server receives provider deliveries.
     webhook:
@@ -788,7 +788,7 @@ hephaestus:
         token-rotation:
             threshold-days: ${WEBHOOK_TOKEN_ROTATION_THRESHOLD_DAYS:7}
             validity-days: ${WEBHOOK_TOKEN_ROTATION_VALIDITY_DAYS:90}
-        # ─── Inbound receiver (integration.webhook.*) ───
+        # ─── Inbound receiver (connections.webhook.*) ───
         http:
             # Hard cap enforced by WebhookPayloadSizeFilter (Content-Length check before
             # Spring buffers the body). Tomcat's max-http-post-size only enforces on
@@ -997,7 +997,7 @@ logging:
         # Webhook receipts and per-event bookkeeping are logged at DEBUG at the source, so
         # per-repo sync rollups stay the only INFO. Flip the package to DEBUG to restore the
         # full per-event firehose for diagnosis (no redeploy needed):
-        #   logging.level.de.tum.cit.aet.hephaestus.integration.scm: DEBUG
+        #   logging.level.de.tum.cit.aet.hephaestus.work.scm: DEBUG
 ---
 # The local profile starts ../compose.yaml and leaves its services running after the app exits.
 spring:

@@ -2,8 +2,8 @@
 
 Spring Boot 4 / Java 25 / Spring Modulith 2. Liquibase owns the schema. The OpenAPI spec and the
 GraphQL clients are generated. Package layout under
-`application/src/main/java/de/tum/cit/aet/hephaestus/` follows the domain (`core/`, `workspaces/`, `reviews/`,
-`mentor/`, `integration/`, …) — read it rather than a copy of it here.
+`application/src/main/java/de/tum/cit/aet/hephaestus/` follows the domain (`platform/`, `workspaces/`, `reviews/`,
+`mentor/`, …) — read it rather than a copy of it here.
 
 This file is the gotchas. Spring, JPA and Lombok idioms that the surrounding code already shows you
 are not here: write code that reads like the file you are editing.
@@ -169,7 +169,7 @@ Never write cleanup that another test depends on having run.
   that component must also appear in the generated schema's `required` list. A primitive takes
   `@Schema(requiredMode = RequiredMode.REQUIRED)` instead, since a nullness annotation on it fails the
   build. A component the API may omit is `@Nullable`, never bare.
-- A paginated response is one of two DTOs in `core/web`, and `vp run gate:api-pagination` refuses any other shape.
+- A paginated response is one of two DTOs in `platform/web`, and `vp run gate:api-pagination` refuses any other shape.
   `CursorPageDTO` serves a long append-only list: `{content, nextCursor}`, read with `cursor` and `size`.
   `OffsetPageDTO` serves a list that a person pages through by number or that shows its total: `{content, page, size, totalElements, totalPages}`, read with `page` and `size`.
   A cursor page does not count its list. If a screen shows the total, add a count read that returns `TotalCountDTO`.
@@ -198,7 +198,7 @@ Procedure: `docs/contributor/database-migration.mdx`. What the drift gate reads 
 
 ## Webhook receiver
 
-`integration/core/webhook/` is the receive-side substrate.
+`connections/webhook/` is the receive-side substrate.
 One `POST /webhooks/{kind}` entry point serves GitHub and the Slack Events API.
 It resolves the kind through `IntegrationKindRouting` and hands it to `WebhookIngestPipeline`.
 The pipeline selects that adapter's `WebhookSignatureVerifier` and `SubjectKeyDeriver`.
@@ -208,8 +208,8 @@ It stores the verified envelope in the provider event inbox (`provider_event`), 
 The server runs the receiver.
 
 Configuration binds to
-`hephaestus.webhook.*` through `core.webhook.WebhookProperties`, shared with auto-registration in
-`integration/scm/gitlab/workspace/GitLabWebhookService`.
+`hephaestus.webhook.*` through `connections.webhook.WebhookProperties`, shared with auto-registration in
+`work/scm/gitlab/workspace/GitLabWebhookService`.
 GitLab and Outline each have a connection endpoint in the adapter's `webhook` package.
 That endpoint verifies a route credential and calls `WebhookIngestPipeline#publishAuthenticated`.
 

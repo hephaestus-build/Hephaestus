@@ -9,4 +9,3 @@ package de.tum.cit.aet.hephaestus.agentruns.run.model;
 
 import org.jspecify.annotations.NullMarked;
 import org.springframework.modulith.NamedInterface;
-

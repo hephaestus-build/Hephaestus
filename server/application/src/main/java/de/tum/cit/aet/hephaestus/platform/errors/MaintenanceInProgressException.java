@@ -8,7 +8,7 @@ import org.springframework.web.ErrorResponseException;
 
 /**
  * A request that must start work at once arrived while a database migration runs, and the maintenance barrier refused
- * it ({@code core.MaintenanceBarrier}). The caller did nothing wrong and can send the same request again later.
+ * it ({@code platform.persistence.MaintenanceBarrier}). The caller did nothing wrong and can send the same request again later.
  */
 public final class MaintenanceInProgressException extends ErrorResponseException {
     @Serial

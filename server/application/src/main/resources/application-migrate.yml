@@ -1,5 +1,5 @@
 # The migrate run mode, SPRING_PROFILES_ACTIVE=prod,migrate (docs/admin/runtime-roles.mdx#database-migrations).
-# Application.main hands this profile to core.database.DatabaseMigration, which starts only the data source
+# Application.main hands this profile to platform.persistence.DatabaseMigration, which starts only the data source
 # and Liquibase, applies the changelog and exits. No runtime role runs.
 spring:
     config:

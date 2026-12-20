@@ -59,14 +59,8 @@ class MentorCoreArchTest extends HephaestusArchitectureTest {
     void shouldLetAnEffectLeaveOnlyThroughTheEffectLedger() {
         LegacyBoundaryBaseline.assertRuleMatches(
                 "mentor-action-dependencies",
-                effectsLeaveThroughTheLedger(DescribedPredicate.describe(
-                        "mentor classes",
-                        type -> (within(type, MENTOR)
-                                && !within(type, BASE_PACKAGE + ".mentor.agent")
-                                && !within(type, BASE_PACKAGE + ".mentor.conversation")
-                                && !within(type, BASE_PACKAGE + ".mentor")
-                                && !within(type, BASE_PACKAGE + ".mentor.practices")
-                                && !within(type, BASE_PACKAGE + ".mentor.relationship")))),
+                effectsLeaveThroughTheLedger(
+                        DescribedPredicate.describe("mentor classes", MentorCoreArchTest::inMentor)),
                 classes,
                 "Record effects through MentorEffects. Only delivery key construction predates this rule");
     }
@@ -135,14 +129,13 @@ class MentorCoreArchTest extends HephaestusArchitectureTest {
     }
 
     private static boolean inMentorOrConversation(JavaClass type) {
-        return (within(type, MENTOR)
-                        && !within(type, BASE_PACKAGE + ".mentor.agent")
-                        && !within(type, BASE_PACKAGE + ".mentor.conversation")
-                        && !within(type, BASE_PACKAGE + ".mentor")
-                        && !within(type, BASE_PACKAGE + ".mentor.practices")
-                        && !within(type, BASE_PACKAGE + ".mentor.relationship"))
-                || within(type, CONVERSATION)
-                || within(type, BASE_PACKAGE + ".operations.conversation");
+        return inMentor(type) || within(type, CONVERSATION) || within(type, BASE_PACKAGE + ".operations.conversation");
+    }
+
+    private static boolean inMentor(JavaClass type) {
+        return MentoringModules.holds(type.getName())
+                && !within(type, CONVERSATION)
+                && !within(type, MENTOR + ".relationship");
     }
 
     private static boolean within(JavaClass type, String root) {

@@ -20,25 +20,22 @@ import org.springframework.scheduling.annotation.Scheduled;
 class EntryPointArchTest extends HephaestusArchitectureTest {
     private static final Pattern ENTRY_POINT = Pattern.compile(".*(?:Intake|Ingress|Scheduler|Driver)");
 
-    /** The provider adapters translate a provider's own doors; the kernel {@code integration.core} is not one. */
+    /** The code of the providers and their families translates a provider's own doors. The neutral ports do not. */
     private static final Pattern ADAPTER = Pattern.compile(Pattern.quote(BASE_PACKAGE)
-            + "(?:\\.[a-z]+)?\\.integration\\.(?!(?:core|identity)(?:\\.|$))[a-z]+(?:\\..*)?");
+            + "\\.[a-z]+\\.(?:scm|slack|outline|figma|apollon|chat|docs|submission)(?:\\..*)?");
 
     private static final List<String> DOMAIN_MODULES = List.of(
             "practices",
             "agentruns.job",
-            "agentruns.practices",
             "calibration",
             "mentor",
             "reviews",
-            "delivery.practices",
-            "workspaces.practices",
             "operations.productfeedback",
-            "operations.practices.usage",
+            "operations.usage",
             "operations.conversation.support");
 
-    /** Agent code that the ten-owner move brought into the Mentor. The rule covers its jobs, as before the move. */
-    private static final Pattern AGENT_RUNTIME = Pattern.compile("mentor\\.agent\\.(?!job\\.).*");
+    /** The conversation runtime and the Slack adapter live with the Mentor. Their jobs serve a run or a provider. */
+    private static final Pattern NOT_DOMAIN = Pattern.compile("mentor\\.(?:conversation\\.(?:turn|web)|slack)\\..*");
 
     @Test
     void shouldAddNoNewEntryPointOrScheduler() {
@@ -64,13 +61,13 @@ class EntryPointArchTest extends HephaestusArchitectureTest {
                 .isTrue();
         assertThat(ADAPTER.matcher(BASE_PACKAGE + ".connections.consumer").matches())
                 .isFalse();
-        assertThat(ADAPTER.matcher(BASE_PACKAGE + ".connections.identity")
-                        .matches())
+        assertThat(ADAPTER.matcher(BASE_PACKAGE + ".connections.identity").matches())
                 .isFalse();
         assertThat(scheduled(fixtures)).containsExactly(Sweeps.class.getName() + ".sweep");
-        assertThat(List.of("mentor.agent.job.Sweeps.sweep", "mentor.agent.NewSweeps.sweep", "mentor.NewSweeps.sweep"))
+        assertThat(List.of(
+                        "mentor.conversation.turn.Sweeps.sweep", "mentor.slack.Sweeps.sweep", "mentor.NewSweeps.sweep"))
                 .filteredOn(EntryPointArchTest::inDomain)
-                .containsExactly("mentor.agent.job.Sweeps.sweep", "mentor.NewSweeps.sweep");
+                .containsExactly("mentor.NewSweeps.sweep");
     }
 
     private static List<String> entryPoints(JavaClasses types) {
@@ -91,7 +88,7 @@ class EntryPointArchTest extends HephaestusArchitectureTest {
 
     private static boolean inDomain(String method) {
         return DOMAIN_MODULES.stream().anyMatch(module -> method.startsWith(module + "."))
-                && !AGENT_RUNTIME.matcher(method).matches();
+                && !NOT_DOMAIN.matcher(method).matches();
     }
 
     private static List<String> scheduled(JavaClasses types) {

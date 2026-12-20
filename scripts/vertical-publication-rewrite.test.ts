@@ -11,7 +11,7 @@ void test("the PostgreSQL fixture runs the exact generated publication migration
 		["Batch$Requested", "Handler"].map((type) => [`${source}.${type}`, `${root}.moved.${type}`]),
 	);
 	const fixed = new Set([`${source}.Handler.fixed`, `${root}.moved.Handler.fixed`]);
-	const change = migration("all", pairs, fixed);
+	const change = migration(pairs, fixed);
 	assert.ok(change);
 	// A database plan can return tokens in order by chance, even without the ordering clause.
 	assert.equal(change.xml.match(/string_agg\(.* ORDER BY pos\)/gu)?.length, 2);

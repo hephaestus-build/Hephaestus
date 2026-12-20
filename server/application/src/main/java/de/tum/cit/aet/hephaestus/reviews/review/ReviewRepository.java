@@ -203,7 +203,7 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
         """, nativeQuery = true)
     int clearExpiredTrialReports(long workspaceId, Instant cutoff);
 
-    // A call counts its measured cost, or its upper bound while it has no price (agent.usage
+    // A call counts its measured cost, or its upper bound while it has no price (agentruns.usage
     // LlmUsageEventRepository.SPEND); a review with a call of neither has no known cost.
     @Query(value = """
         WITH costs AS (SELECT q.id,

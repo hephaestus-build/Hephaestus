@@ -4,7 +4,7 @@
  * <ul>
  *   <li>{@code workspace.GitLabWebhookService} — auto-registers webhooks with GitLab using the
  *       {@code routing} key; rotates PATs per {@code tokenRotation}.</li>
- *   <li>{@code integration.webhook.*} — verifies incoming bodies against {@code secret} and
+ *   <li>{@code connections.webhook.*} — verifies incoming bodies against {@code secret} and
  *       stores verified deliveries in the provider inbox.</li>
  * </ul>
  *

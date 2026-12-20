@@ -18,7 +18,7 @@ class SecurityFilterChainArchitectureTest extends HephaestusArchitectureTest {
                 .orShould()
                 .beDeclaredInClassesThat()
                 .haveFullyQualifiedName("de.tum.cit.aet.hephaestus.aimodels.proxy.LlmProxySecurityConfig")
-                // core.auth (ADR 0017) owns the oauth2Login filter chain — the user-facing login
+                // accounts.auth (ADR 0017) owns the oauth2Login filter chain — the user-facing login
                 // flow is its own architectural concern, deliberately separate from the
                 // resource-server chain in SecurityConfig.
                 .orShould()

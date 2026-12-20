@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.platform.web;
 
-import de.tum.cit.aet.hephaestus.WebAppDiscoveryController;
 import java.util.List;
 import java.util.stream.Stream;
 import org.springframework.http.HttpMethod;
@@ -33,7 +32,7 @@ public final class WebAppRequests {
             "/readyz",
             "/.well-known");
 
-    /** The documents under {@code /.well-known} that belong to the web app ({@link WebAppDiscoveryController}). */
+    /** The documents under {@code /.well-known} that belong to the web app, not to the API. */
     static final List<String> DOCUMENTS = List.of("/.well-known/hephaestus.json", "/.well-known/security.txt");
 
     /**

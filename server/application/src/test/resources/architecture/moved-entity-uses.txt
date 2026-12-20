@@ -2,26 +2,22 @@
 # Entities that another module uses since the ten-owner move, and each earlier use that touches the Mentor (ADR 0188).
 # No change can add an entry, with or without a reason. Remove a line when the use goes away.
 
-# AI Models owns aimodels.agent.config.WorkspaceModelAssignment. Pass its id or a value instead of the row.
+# Accounts owns accounts.identity.IdentityProvider. Pass its id or a value instead of the row.
+de.tum.cit.aet.hephaestus.connections.connection.SourceProviderNamespaces -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider x8
+de.tum.cit.aet.hephaestus.mentor.scm.github.issuecomment.GitHubIssueCommentMessageHandler -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider x1
 
-# Connections owns connections.integration.core.connection.Connection. Pass its id or a value instead of the row.
-de.tum.cit.aet.hephaestus.connections.webhook.ProviderEventReceiver -> de.tum.cit.aet.hephaestus.connections.connection.Connection x15
+# Connections owns connections.connection.Connection. Pass its id or a value instead of the row.
+de.tum.cit.aet.hephaestus.mentor.slack.capture.ThreadCaptureSource -> de.tum.cit.aet.hephaestus.connections.connection.Connection x1
+de.tum.cit.aet.hephaestus.mentor.slack.events.SlackUninstallService -> de.tum.cit.aet.hephaestus.connections.connection.Connection x2
+de.tum.cit.aet.hephaestus.mentor.slack.item.ThreadItemSource -> de.tum.cit.aet.hephaestus.connections.connection.Connection x4
+de.tum.cit.aet.hephaestus.mentor.slack.preferences.SlackUserPreferencesService -> de.tum.cit.aet.hephaestus.connections.connection.Connection x5
+de.tum.cit.aet.hephaestus.mentor.slack.sync.SlackDataSyncScheduler -> de.tum.cit.aet.hephaestus.connections.connection.Connection x1
+de.tum.cit.aet.hephaestus.mentor.slack.thread.SlackThreadProjector -> de.tum.cit.aet.hephaestus.connections.connection.Connection x1
 de.tum.cit.aet.hephaestus.work.sync.SyncJob -> de.tum.cit.aet.hephaestus.connections.connection.Connection x5
 de.tum.cit.aet.hephaestus.work.sync.SyncJobConflictException -> de.tum.cit.aet.hephaestus.connections.connection.Connection x1
 de.tum.cit.aet.hephaestus.work.sync.SyncJobService -> de.tum.cit.aet.hephaestus.connections.connection.Connection x17
 de.tum.cit.aet.hephaestus.work.sync.activity.ConnectionActivity -> de.tum.cit.aet.hephaestus.connections.connection.Connection x1
 de.tum.cit.aet.hephaestus.work.sync.api.SyncStatusService -> de.tum.cit.aet.hephaestus.connections.connection.Connection x35
-
-# Mentor owns mentor.conversation.Conversation. Pass its id or a value instead of the row.
-de.tum.cit.aet.hephaestus.mentor.slack.events.SlackConversationService -> de.tum.cit.aet.hephaestus.mentor.conversation.Conversation x5
-
-# Mentor owns mentor.conversation.ConversationEntry. Pass its id or a value instead of the row.
-de.tum.cit.aet.hephaestus.mentor.slack.events.SlackConversationService -> de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntry x7
-de.tum.cit.aet.hephaestus.mentor.slack.events.SlackConversationService$OwnMessage -> de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntry x3
-
-# Mentor owns mentor.conversation.ConversationTurn. Pass its id or a value instead of the row.
-de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackPostAdapter -> de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurn x13
-de.tum.cit.aet.hephaestus.mentor.slack.events.SlackConversationService -> de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurn x2
 
 # Practices owns practices.model.Practice. Pass its id or a value instead of the row.
 de.tum.cit.aet.hephaestus.calibration.review.PracticeTrialService -> de.tum.cit.aet.hephaestus.practices.model.Practice x4
@@ -122,14 +118,14 @@ de.tum.cit.aet.hephaestus.reviews.reviewoutput.ReviewResultQueryService -> de.tu
 de.tum.cit.aet.hephaestus.reviews.scan.ScanExportService -> de.tum.cit.aet.hephaestus.practices.model.PracticeVersion x5
 de.tum.cit.aet.hephaestus.reviews.trace.ItemTraceQueryService -> de.tum.cit.aet.hephaestus.practices.model.PracticeVersion x3
 
-# Reviews owns reviews.agent.job.ReviewCompositionBasis. Pass its id or a value instead of the row.
+# Reviews owns reviews.job.ReviewCompositionBasis. Pass its id or a value instead of the row.
 de.tum.cit.aet.hephaestus.mentor.handler.WorkPlaceHandoffEnrolment -> de.tum.cit.aet.hephaestus.reviews.job.ReviewCompositionBasis x2
 de.tum.cit.aet.hephaestus.mentor.handler.composition.PinnedInlineAnchorQuery -> de.tum.cit.aet.hephaestus.reviews.job.ReviewCompositionBasis x1
 de.tum.cit.aet.hephaestus.mentor.job.ReviewCompositionContinuation -> de.tum.cit.aet.hephaestus.reviews.job.ReviewCompositionBasis x8
 de.tum.cit.aet.hephaestus.mentor.job.ReviewCompositionContinuation$Custody -> de.tum.cit.aet.hephaestus.reviews.job.ReviewCompositionBasis x8
 de.tum.cit.aet.hephaestus.mentor.job.ReviewCompositionResume -> de.tum.cit.aet.hephaestus.reviews.job.ReviewCompositionBasis x1
 
-# Reviews owns reviews.agent.job.ReviewJob. Pass its id or a value instead of the row.
+# Reviews owns reviews.job.ReviewJob. Pass its id or a value instead of the row.
 de.tum.cit.aet.hephaestus.mentor.composer.CompositionClosing -> de.tum.cit.aet.hephaestus.reviews.job.ReviewJob x13
 de.tum.cit.aet.hephaestus.mentor.composer.CompositionPlans -> de.tum.cit.aet.hephaestus.reviews.job.ReviewJob x8
 de.tum.cit.aet.hephaestus.mentor.composer.CompositionSessions -> de.tum.cit.aet.hephaestus.reviews.job.ReviewJob x40
@@ -148,13 +144,13 @@ de.tum.cit.aet.hephaestus.mentor.job.CompositionInputsRelease -> de.tum.cit.aet.
 de.tum.cit.aet.hephaestus.mentor.job.ReviewCompositionClaim -> de.tum.cit.aet.hephaestus.reviews.job.ReviewJob x11
 de.tum.cit.aet.hephaestus.mentor.job.ReviewCompositionContinuation -> de.tum.cit.aet.hephaestus.reviews.job.ReviewJob x37
 
-# Reviews owns reviews.practices.model.Problem. Pass its id or a value instead of the row.
+# Reviews owns reviews.model.Problem. Pass its id or a value instead of the row.
 de.tum.cit.aet.hephaestus.mentor.advice.AdviceRows -> de.tum.cit.aet.hephaestus.reviews.model.Problem x2
 de.tum.cit.aet.hephaestus.mentor.advice.PracticeAdviceWriter -> de.tum.cit.aet.hephaestus.reviews.model.Problem x2
 de.tum.cit.aet.hephaestus.mentor.advice.TeamGuidanceWriter -> de.tum.cit.aet.hephaestus.reviews.model.Problem x2
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackPreparationStore -> de.tum.cit.aet.hephaestus.reviews.model.Problem x1
 
-# Reviews owns reviews.practices.model.Result. Pass its id or a value instead of the row.
+# Reviews owns reviews.model.Result. Pass its id or a value instead of the row.
 de.tum.cit.aet.hephaestus.mentor.advice.AdviceRows -> de.tum.cit.aet.hephaestus.reviews.model.Result x2
 de.tum.cit.aet.hephaestus.mentor.advice.PracticeAdviceWriter -> de.tum.cit.aet.hephaestus.reviews.model.Result x6
 de.tum.cit.aet.hephaestus.mentor.advice.TeamGuidanceReader -> de.tum.cit.aet.hephaestus.reviews.model.Result x4
@@ -184,7 +180,7 @@ de.tum.cit.aet.hephaestus.mentor.feedback.thread.FeedbackThreadResolver -> de.tu
 de.tum.cit.aet.hephaestus.mentor.feedback.thread.FeedbackThreadSteps -> de.tum.cit.aet.hephaestus.reviews.model.Result x3
 de.tum.cit.aet.hephaestus.mentor.review.DeliveredWorkFeedbackService -> de.tum.cit.aet.hephaestus.reviews.model.Result x1
 
-# Reviews owns reviews.practices.review.model.Review. Pass its id or a value instead of the row.
+# Reviews owns reviews.review.model.Review. Pass its id or a value instead of the row.
 de.tum.cit.aet.hephaestus.calibration.review.PracticeTrialService -> de.tum.cit.aet.hephaestus.reviews.review.model.Review x19
 de.tum.cit.aet.hephaestus.calibration.review.TrialTargets -> de.tum.cit.aet.hephaestus.reviews.review.model.Review x6
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackGate -> de.tum.cit.aet.hephaestus.reviews.review.model.Review x3
@@ -201,12 +197,34 @@ de.tum.cit.aet.hephaestus.mentor.feedback.NoteCitations -> de.tum.cit.aet.hephae
 de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackTargetResolver -> de.tum.cit.aet.hephaestus.reviews.review.model.Review x4
 de.tum.cit.aet.hephaestus.mentor.feedback.thread.FeedbackThreadEvidence -> de.tum.cit.aet.hephaestus.reviews.review.model.Review x1
 
-# Reviews owns reviews.practices.review.model.ReviewItem. Pass its id or a value instead of the row.
+# Reviews owns reviews.review.model.ReviewItem. Pass its id or a value instead of the row.
 de.tum.cit.aet.hephaestus.calibration.review.PracticeTrialService -> de.tum.cit.aet.hephaestus.reviews.review.model.ReviewItem x4
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopiedIdentities -> de.tum.cit.aet.hephaestus.reviews.review.model.ReviewItem x4
 
-# Reviews owns reviews.practices.review.model.ReviewPractice. Pass its id or a value instead of the row.
+# Reviews owns reviews.review.model.ReviewPractice. Pass its id or a value instead of the row.
 de.tum.cit.aet.hephaestus.calibration.review.PracticeTrialService -> de.tum.cit.aet.hephaestus.reviews.review.model.ReviewPractice x2
+
+# Work owns work.scm.domain.issue.Issue. Pass its id or a value instead of the row.
+de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackTargetResolver -> de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue x13
+
+# Work owns work.scm.domain.pullrequest.PullRequest. Pass its id or a value instead of the row.
+de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackTargetResolver -> de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest x4
+de.tum.cit.aet.hephaestus.mentor.scm.github.issuecomment.GitHubIssueCommentMessageHandler -> de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest x1
+de.tum.cit.aet.hephaestus.mentor.scm.gitlab.issuecomment.GitLabNoteMessageHandler -> de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest x2
+
+# Work owns work.scm.domain.pullrequestreview.PullRequestReview. Pass its id or a value instead of the row.
+de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackTargetResolver -> de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReview x1
+
+# Work owns work.scm.domain.pullrequestreviewthread.PullRequestReviewThread. Pass its id or a value instead of the row.
+de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackThreadStateRepository -> de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewthread.PullRequestReviewThread x1
+
+# Work owns work.scm.domain.repository.Repository. Pass its id or a value instead of the row.
+de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackTargetResolver -> de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository x7
+de.tum.cit.aet.hephaestus.mentor.scm.github.issuecomment.GitHubIssueCommentMessageHandler -> de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository x2
+de.tum.cit.aet.hephaestus.mentor.scm.gitlab.issuecomment.GitLabNoteMessageHandler -> de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository x2
+
+# Work owns work.scm.domain.user.User. Pass its id or a value instead of the row.
+de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackTargetResolver -> de.tum.cit.aet.hephaestus.work.scm.domain.user.User x1
 
 # Workspaces owns workspaces.RepositoryToMonitor. Pass its id or a value instead of the row.
 de.tum.cit.aet.hephaestus.work.workspace.SyncTargetFactory -> de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitor x21

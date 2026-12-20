@@ -13,7 +13,7 @@ import org.springframework.stereotype.Component;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * In-{@code core.auth} implementation of {@link LlmConnectionAudit}, {@link LlmModelAudit} and
+ * In-{@code accounts.auth} implementation of {@link LlmConnectionAudit}, {@link LlmModelAudit} and
  * {@link LlmSettingsAudit}, so {@link AuthEventLogger} and the {@code LLM_*} event types stay
  * encapsulated here and {@code agent.catalog} consumes only the ports. They stay split by consumer to
  * keep each interface under the SPI method-count ceiling.

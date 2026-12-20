@@ -13,7 +13,7 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 /**
- * Holds domain-agnostic queries for the integration.scm domain. Scope-filtered queries (those that join
+ * Holds domain-agnostic queries for the work.scm domain. Scope-filtered queries (those that join
  * with host-application entities) belong in the host application to keep architecture boundaries clean.
  *
  * <p>Workspace-agnostic by design: reviews are scoped through

@@ -12,7 +12,7 @@ spring:
         enabled: false
 
     # No resourceserver.jwt.issuer-uri in prod: tokens are issued + verified by Hephaestus
-    # itself (core.auth). Required prod env: HEPHAESTUS_AUTH_ISSUER,
+    # itself (accounts.auth). Required prod env: HEPHAESTUS_AUTH_ISSUER,
     # HEPHAESTUS_AUTH_STATE_COOKIE_KEY, HEPHAESTUS_TRUSTED_PROXIES, GITHUB_OAUTH_CLIENT_ID/SECRET,
     # GITLAB_OAUTH_CLIENT_ID/SECRET (+ GITLAB_OAUTH_BASE_URL/DISPLAY_NAME for a self-hosted GitLab).
     # Designate instance super-admins via HEPHAESTUS_AUTH_BOOTSTRAP_ADMINS (comma-separated

@@ -27,8 +27,8 @@ public class CacheConfig {
     private static final long AUTH_JWT_REVOKED_MAX = 10_000L;
 
     static final List<CacheSpec> SPECS = List.of(
-            // Name mirrors core.auth.jwt.RevocationAwareJwtDecoder.CACHE_NAME (kept as a literal to
-            // avoid a config→core.auth internal-type dependency; the decoder owns the canonical const).
+            // Name mirrors accounts.auth.jwt.RevocationAwareJwtDecoder.CACHE_NAME (kept as a literal to
+            // avoid a config→accounts.auth internal-type dependency; the decoder owns the canonical const).
             new CacheSpec("auth_jwt_revoked", AUTH_JWT_REVOKED_TTL, AUTH_JWT_REVOKED_MAX),
             new CacheSpec("contributors", LONG_TTL, LONG_MAX));
 

@@ -10,4 +10,3 @@ package de.tum.cit.aet.hephaestus.mentor.relationship;
 
 import org.jspecify.annotations.NullMarked;
 import org.springframework.modulith.NamedInterface;
-

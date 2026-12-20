@@ -667,7 +667,7 @@ A path with no source gets `404`. a source can return its own `NOT_FOUND` result
 
 #### Context loaders
 
-A [context loader](/contributor/practice-review-glossary#runtime-terms) (`work.integration.core.spi.ContextLoader`) prepares a heavy item on request:
+A [context loader](/contributor/practice-review-glossary#runtime-terms) (`work.spi.ContextLoader`) prepares a heavy item on request:
 
 - `prefix()` is the folder path that the loader owns, for example `repos/`.
 - `index(workspaceId, accountId)` returns the loader's section of INDEX.md.
@@ -971,9 +971,9 @@ The source of each document is in the module that owns its data:
 | --- | --- |
 | `user.json`, `workspace.json`, `practice_catalog.json`, `practice_profile.json`, `delivered_feedback.json` with the item path `delivered_feedback/<id>`, `prepared_conversation_feedback.json` | `mentor/agent/context/providers/conversation/` |
 | `results_history.json` and `review_attempts.json`, and the item paths `results_history/<id>` and `review_attempts/<kind>/<id>` | `ResultHistoryContentSource` and `ReviewAttemptsContentSource` in `mentor/agent/context/providers/conversation/` |
-| `recent_authored_work.json`, `activity.json`, `merge_readiness.json`, and the item paths `merge_readiness/<id>` and `issue/<id>` | `integration/scm/context/` |
-| `slack_conversations.json` | `integration/slack/capture/SlackThreadsCaptureSource` |
-| `outline_docs.json` | `integration/outline/capture/DocumentCaptureSource` |
+| `recent_authored_work.json`, `activity.json`, `merge_readiness.json`, and the item paths `merge_readiness/<id>` and `issue/<id>` | `work/scm/context/` |
+| `slack_conversations.json` | `mentor/slack/capture/SlackThreadsCaptureSource` |
+| `outline_docs.json` | `mentor/outline/capture/DocumentCaptureSource` |
 
 An admitted entry in `delivered_feedback.json` can include `developerResponse.resolution` from the developer's recorded response.
 An omitted response is unknown.

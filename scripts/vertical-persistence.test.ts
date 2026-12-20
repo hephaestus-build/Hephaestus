@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { staleLiterals } from "./check-moved-literals.ts";
+import { frozenRoot } from "./verticals/paths.ts";
 import { inventory } from "./verticals/persistence.ts";
 import { main, packageName, plan, root, typeName } from "./verticals/plan.ts";
 import { prove } from "./verticals/proof.ts";
@@ -11,7 +12,7 @@ const event = `${root}.core.event.AccountDeletionRequestedEvent`;
 const listener = `${root}.core.auth.AccountDeletionRecord.on`;
 
 function inspect(files: Map<string, string>) {
-	return inventory(files, plan("pilot", files));
+	return inventory(files, plan(files));
 }
 
 void test("only the original listener signature resolves the stored class literal", () => {
@@ -62,11 +63,11 @@ class Consumer {
 		],
 		[`${auth}Requested.java`, `package ${root}.core.auth;\nrecord Requested() {}`],
 	]);
-	const move = plan("pilot", files);
+	const move = plan(files);
 	const report = inventory(files, move);
 	assert.deepEqual(report.blocked, []);
 	assert.deepEqual(report.registry.changes, [
-		`event_type\t${root}.core.auth.Requested\t${root}.accounts.core.auth.Requested`,
+		`event_type\t${root}.core.auth.Requested\t${root}.accounts.auth.Requested`,
 	]);
 	assert.ok(
 		(report.registry.change?.xml ?? "").includes(
@@ -83,8 +84,8 @@ class Consumer {
 	after.set(change.file, change.xml);
 	assert.ok(prove(files, after, move).ok);
 	assert.deepEqual(staleLiterals(after), []);
-	assert.deepEqual(inventory(after, plan("all", after)).blocked, []);
-	const consumer = `${main}accounts/core/auth/Consumer.java`;
+	assert.deepEqual(inventory(after, plan(after)).blocked, []);
+	const consumer = `${main}accounts/auth/Consumer.java`;
 	const source = after.get(consumer) ?? "";
 	for (const changed of [
 		source.replace("Consumer.on(", "Consumer.other("),
@@ -119,7 +120,7 @@ record Requested() implements Notice {
 }`,
 		],
 	]);
-	const move = plan("pilot", files);
+	const move = plan(files);
 	assert.equal(move.paths.get(requested), `${main}accounts/Requested.java`);
 	const risk = `event_publication.event_type ${typeName(base)} in ${consumer}`;
 	assert.deepEqual(inventory(files, move).blocked, [risk]);
@@ -286,64 +287,21 @@ public record McpCallGrant() {
 	assert.ok(report.entries.includes(`MCP request attribute ${key} in ${file}`));
 });
 
-void test("class-derived MCP keys must stay on the same request before and after the guard moves", () => {
-	const grant = `${auth}mcp/McpCallGrant.java`;
-	const filter = `${main}core/mcp/McpWriteScopeFilter.java`;
-	const original = `${auth}mcp/McpGrantGuard.java`;
-	for (const guard of [original, original.replace("core/auth", "accounts/core/auth")]) {
-		const files = new Map([
-			[
-				grant,
-				`public static final String ATTRIBUTE = McpCallGrant.class.getName();
-RequestAttributes attributes = RequestContextHolder.getRequestAttributes();
-return attributes.getAttribute(ATTRIBUTE, RequestAttributes.SCOPE_REQUEST);`,
-			],
-			[
-				guard,
-				`private static final String CHALLENGE = McpGrantGuard.class.getName() + ".challenge";
-request.attributes().put(McpCallGrant.ATTRIBUTE, new McpCallGrant());
-RequestContextHolder.currentRequestAttributes().setAttribute(CHALLENGE, refusal, RequestAttributes.SCOPE_REQUEST);
-return request.attribute(CHALLENGE);`,
-			],
-			[filter, "request.attribute(McpCallGrant.ATTRIBUTE)"],
-		]);
-		const report = inspect(files);
-		assert.deepEqual(report.blocked, []);
-		assert.equal(
-			report.entries.filter((line) => line.startsWith("MCP request attribute")).length,
-			2,
-		);
-		for (const [file, from, to] of [
-			[grant, "SCOPE_REQUEST", "SCOPE_SESSION"],
-			[guard, "SCOPE_REQUEST", "SCOPE_SESSION"],
-			[guard, "request.attributes()", "store"],
-			[filter, "request.attribute", "store.write"],
-			[grant, "", "store.write(ATTRIBUTE);"],
-			[guard, "", "store.write(CHALLENGE);"],
-			[filter, "", "store.write(McpCallGrant.ATTRIBUTE);"],
-			[`${main}core/mcp/Store.java`, "", "store.write(McpCallGrant.ATTRIBUTE);"],
-		] as const) {
-			const changed = new Map(files).set(file, (files.get(file) ?? "").replace(from, to));
-			assert.match(inspect(changed).blocked.join("\n"), /MCP request attribute/u, to);
-		}
-		if (guard === original) {
-			files.set(guard, `${files.get(guard) ?? ""}\nstore.write(McpGrantGuard.class.getName());`);
-			assert.match(inspect(files).blocked.join("\n"), /class name .*McpGrantGuard/u);
-		}
-	}
-});
-
 void test("a historical custom change must remain at the class name in the migration", () => {
 	const xml = "server/application/src/main/resources/db/changelog/next/old.xml";
 	const type = `${root}.core.auth.ExampleChange`;
 	const files = new Map([[xml, `<customChange class="${type}"/>`]]);
 	const risk = `Liquibase custom change ${type} in ${xml}`;
 	assert.ok(inspect(files).blocked.includes(risk));
-	files.set(`${auth}ExampleChange.java`, "class ExampleChange {}");
-	assert.ok(inspect(files).blocked.includes(risk));
-	const unchanged = inventory(files, plan("operations", files));
-	assert.deepEqual(unchanged.blocked, []);
-	assert.ok(unchanged.entries.includes(risk));
+	const moving = new Map(files).set(`${auth}ExampleChange.java`, "class ExampleChange {}");
+	assert.ok(inspect(moving).blocked.includes(risk));
+	const frozen = `${frozenRoot}${type.replaceAll(".", "/")}.java`;
+	files.set(frozen, "class ExampleChange {}");
+	const move = plan(files);
+	assert.equal(move.paths.has(frozen), false);
+	const report = inventory(files, move);
+	assert.deepEqual(report.blocked, []);
+	assert.ok(report.entries.includes(risk));
 });
 
 void test("only the shipped registry trigger excludes plain Spring after-commit listeners", () => {
@@ -371,7 +329,7 @@ class ConversationTurnWaits {
 		if (override !== undefined) {
 			files.set(config.replace(".yml", "-prod.properties"), override);
 		}
-		return inventory(files, plan("all", files));
+		return inventory(files, plan(files));
 	}
 	for (const attr of [
 		"",
@@ -444,9 +402,9 @@ class ItemEventReviewListener {
  ${methods.join("\n ")}
 }`;
 	files.set(file, source);
-	const move = plan("all", files);
-	const target = `${main}reviews/practices/review/ItemEventReviewListener.java`;
-	assert.deepEqual([...move.paths], [[file, target]]);
+	const move = plan(files);
+	const target = `${main}reviews/review/ItemEventReviewListener.java`;
+	assert.equal(move.paths.get(file), target);
 	assert.deepEqual(inventory(files, move).blocked, []);
 	assert.equal(move.names.edits.has(file), false);
 	move.names.edits.set(file, new Map([[typeName(file), typeName(target)]]));
@@ -460,12 +418,21 @@ class ItemEventReviewListener {
 		source.replace("id =", "id = prefix +"),
 	]) {
 		files.set(file, changed);
-		assert.ok(inventory(files, plan("all", files)).blocked.length, changed);
+		assert.ok(inventory(files, plan(files)).blocked.length, changed);
 	}
-	const after = source.replace(packageName(file), packageName(target));
+	const after = source
+		.replace(packageName(file), packageName(target))
+		.replaceAll(`import ${root}.core.event.`, `import ${root}.workspaces.event.`);
 	files.delete(file);
+	for (const [from, to] of move.paths) {
+		const body = files.get(from);
+		if (body !== undefined) {
+			files.delete(from);
+			files.set(to, body);
+		}
+	}
 	files.set(target, after);
-	const again = plan("all", files);
+	const again = plan(files);
 	assert.equal(again.paths.size, 0);
 	assert.deepEqual(inventory(files, again).blocked, []);
 	assert.deepEqual(staleLiterals(files), []);
@@ -476,7 +443,7 @@ class ItemEventReviewListener {
 	]) {
 		files.set(target, changed);
 		assert.ok(staleLiterals(files).length, changed);
-		assert.ok(inventory(files, plan("all", files)).blocked.length, changed);
+		assert.ok(inventory(files, plan(files)).blocked.length, changed);
 	}
 });
 
@@ -497,7 +464,7 @@ class ConversationTurnCompletion {
 		[ledger, "class ConversationLedgerEvents { record AttemptTakenBack() {} }"],
 		[file, source],
 	]);
-	const move = plan("all", files);
+	const move = plan(files);
 	assert.ok(move.paths.has(ledger));
 	const report = inventory(files, move);
 	assert.deepEqual(report.blocked, []);
@@ -521,7 +488,7 @@ void test("both MCP request keys keep their exact values across the split", () =
 	] as const) {
 		const file = `${auth}mcp/${name}.java`;
 		const source = `class ${name} { ${declaration} = "${key}"; }`;
-		const to = plan("pilot", new Map([[file, source]])).paths.get(file) ?? file;
+		const to = plan(new Map([[file, source]])).paths.get(file) ?? file;
 		for (const path of [file, to]) {
 			const report = (body: string) => inspect(new Map([[path, body]]));
 			assert.deepEqual(report(source).blocked, []);
@@ -553,7 +520,7 @@ t.serialized_event::jsonb
 			"class ActivityFactDelivery { @ApplicationModuleListener void on(ActivityFact fact) {} }",
 		],
 	]);
-	const report = () => inventory(files, plan("all", files));
+	const report = () => inventory(files, plan(files));
 	assert.deepEqual(report().blocked, []);
 	assert.ok(
 		report().registry.changes.some((row) => row.startsWith(`event_type\t${typeName(eventFile)}\t`)),

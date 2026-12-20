@@ -39,7 +39,9 @@ class OutlineApiDtoIsolationTest extends HephaestusArchitectureTest {
                                 + "agent read path or any other module");
         // Its own import: the wire models live in the generated-clients JAR, which the shared import leaves out. Local,
         // so the architecture JVM drops it after this test.
-        JavaClasses outline = new ClassFileImporter().importPackages("de.tum.cit.aet.hephaestus.integration.outline");
+        JavaClasses outline = new ClassFileImporter()
+                .importPackages(
+                        "de.tum.cit.aet.hephaestus.connections.outline", "de.tum.cit.aet.hephaestus.work.outline");
         rule.check(outline);
     }
 }

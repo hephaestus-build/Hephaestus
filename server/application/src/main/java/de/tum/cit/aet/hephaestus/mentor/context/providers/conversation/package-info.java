@@ -16,4 +16,3 @@ package de.tum.cit.aet.hephaestus.mentor.context.providers.conversation;
 
 import de.tum.cit.aet.hephaestus.mentor.context.WorkspaceContextBuilder;
 import org.jspecify.annotations.NullMarked;
-

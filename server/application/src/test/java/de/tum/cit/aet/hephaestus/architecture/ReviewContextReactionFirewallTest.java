@@ -8,9 +8,9 @@ import org.junit.jupiter.api.Test;
 // Review capture must exclude developer reactions, which could bias results toward accepted feedback.
 class ReviewContextReactionFirewallTest extends HephaestusArchitectureTest {
 
-    private static final String CONTEXT_PROVIDERS = "..agent.context.providers..";
+    private static final String CONTEXT_PROVIDERS = "..context.providers..";
     private static final String CONVERSATION_PROVIDERS = "..mentor.context.providers.conversation..";
-    private static final String REACTION_PACKAGE = "..practices.result.reaction..";
+    private static final String REACTION_PACKAGE = "..reviews.result.reaction..";
 
     @Test
     void shouldKeepReactionsOutOfReviewContextProviders() {

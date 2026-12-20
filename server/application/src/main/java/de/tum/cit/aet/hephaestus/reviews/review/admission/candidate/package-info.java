@@ -8,4 +8,3 @@
 package de.tum.cit.aet.hephaestus.reviews.review.admission.candidate;
 
 import org.jspecify.annotations.NullMarked;
-

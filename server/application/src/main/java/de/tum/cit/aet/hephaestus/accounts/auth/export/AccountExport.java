@@ -41,7 +41,7 @@ import org.jspecify.annotations.Nullable;
  *
  * <p>Account-scoped, not workspace-scoped: an export spans everything a principal owns across
  * workspaces. Listed in {@code WorkspaceScopedTables.GLOBAL_TABLES} and the arch-test
- * {@code GLOBAL_ENTITIES} allowlist, alongside the other {@code core.auth} identity tables.
+ * {@code GLOBAL_ENTITIES} allowlist, alongside the other {@code accounts.auth} identity tables.
  */
 @Entity
 @PersonOwned

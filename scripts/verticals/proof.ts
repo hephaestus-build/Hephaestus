@@ -1,9 +1,7 @@
-import { mentor, mentorEvidence } from "./interfaces.ts";
-import { projectedDescriptor, nestedGrant } from "./nested.ts";
-import { type Move, packageName, root, type Sources, typeName } from "./plan.ts";
+import { type Move, packageName, type Sources, typeName } from "./plan.ts";
 import { migrationPath } from "./publication-migration.ts";
-import { publications } from "./publications.ts";
-import { javadocLinks, referenceExpression } from "./references.ts";
+import { listenerIds, publications } from "./publications.ts";
+import { javadocLinks, javaTokens, referenceExpression } from "./references.ts";
 import { isStore, projectStores, storeText, tableOwners } from "./store.ts";
 import { sourcePath } from "./tracked.ts";
 
@@ -41,7 +39,7 @@ function importsMatch(before: Header, after: Header, move: Move, declared: Reado
 		),
 	);
 	// A missing import is also a change. Check the original body independently
-	// of the binding recipes. Exclude comments, string data and qualified names.
+	// of the rewriter. Exclude comments, string data and qualified names.
 	const code = before.body.replaceAll(
 		/"""[\s\S]*?"""|"(?:[^"\\\n]|\\.)*"|\/\*[\s\S]*?\*\/|\/\/[^\n]*/gu,
 		"",
@@ -55,6 +53,14 @@ function importsMatch(before: Header, after: Header, move: Move, declared: Reado
 		const target = remap(old, move);
 		if (target !== `${after.pkg ?? ""}.${simple}`) {
 			expected.add(`import ${target};`);
+		}
+	}
+	// The import of a class that ends in the same package disappears.
+	const pkg = `${after.pkg ?? ""}.`;
+	for (const line of expected) {
+		const name = line.slice("import ".length, -1);
+		if (name.startsWith(pkg) && /^[A-Z]\w*$/u.test(name.slice(pkg.length))) {
+			expected.delete(line);
 		}
 	}
 	if (new Set(after.imports).size !== after.imports.length) {
@@ -84,13 +90,14 @@ function importsMatch(before: Header, after: Header, move: Move, declared: Reado
 	return expected.size === 0;
 }
 
+const className = /\bde\.tum\.cit\.aet\.hephaestus(?:\.[\w$]+)+/gu;
 const literalOrName = /"[.\w$*:-]+",?|\bde\.tum\.cit\.aet\.hephaestus(?:\.[\w$]+)+/gu;
 const metadataToken = new RegExp(
 	String.raw`${referenceExpression.source}|${sourcePath.source}|"[\w.]+" to "[\d.]+"|(?<=")[\w/]+\.java|${literalOrName.source}`,
 	"gu",
 );
 
-// Compare literal changes against the old tree. No recipe, patch or rename
+// Compare literal changes against the old tree. No rewritten text, patch or rename
 // similarity score is input to this proof.
 function metadata(file: string, body: string, move: Move) {
 	const changes = move.names.edits.get(file);
@@ -117,8 +124,8 @@ function metadata(file: string, body: string, move: Move) {
 }
 
 // Print an untruncated hunk even when a file contains several independent edits.
-function difference(file: string, left: string, right: string, expected = left) {
-	const before = (left === right ? expected : left).split("\n");
+function difference(file: string, left: string, right: string) {
+	const before = left.split("\n");
 	const after = right.split("\n");
 	let first = 0;
 	while (first < before.length && before[first] === after[first]) {
@@ -135,25 +142,16 @@ function difference(file: string, left: string, right: string, expected = left) 
 	].join("\n");
 }
 
-function qualifiedReferences(file: string, body: string, move: Move) {
-	const expected = javadocLinks(metadata(file, body, move), move.types);
-	// Source references must follow their types. A parser can also update
-	// qualified names in documentation, which still belong in the remainder.
-	const qualified = expected.replaceAll(
-		/"""[\s\S]*?"""|"(?:[^"\\\n]|\\.)*"|\/\*[\s\S]*?\*\/|\/\/[^\n]*|\bde\.tum\.cit\.aet\.hephaestus(?:\.[\w$]+)+/gu,
-		(name) => remap(name, move),
+// A qualified name follows its type in code, in comments and in data. Only a stored listener ID keeps it.
+function qualifiedReferences(file: string, source: string, body: string, move: Move) {
+	const ids = listenerIds(file, source);
+	return javadocLinks(metadata(file, body, move), move.types).replaceAll(
+		new RegExp(String.raw`${javaTokens.source}|${className.source}`, "gu"),
+		(token) =>
+			token.startsWith('"') && ids.has(token.slice(1, -1))
+				? token
+				: token.replaceAll(className, (name) => remap(name, move)),
 	);
-	const withDocs = qualified.replaceAll(
-		/"""[\s\S]*?"""|"(?:[^"\\\n]|\\.)*"|\/\*[\s\S]*?\*\/|\/\/[^\n]*/gu,
-		(part) =>
-			part.startsWith("/")
-				? part.replaceAll(/\bde\.tum\.cit\.aet\.hephaestus(?:\.[\w$]+)+/gu, (name) =>
-						remap(name, move),
-					)
-				: part,
-	);
-
-	return { qualified, withDocs };
 }
 
 function externalFile(file: string, source: string, move: Move, stores: Sources) {
@@ -173,41 +171,22 @@ function externalFile(file: string, source: string, move: Move, stores: Sources)
 		.join("\n");
 }
 
-// Read nested permissions from the old declaration, independently of the
-// planned literal edits. In particular, "item" alone cannot identify its owner.
-function expectedDescriptor(file: string, source: string, move: Move, before: Sources) {
-	if (!file.endsWith("/package-info.java")) {
-		return source;
-	}
-	const carry = file === mentor ? mentorEvidence(before, move.paths) : undefined;
-	const projected = projectedDescriptor(file, source, move.paths);
-	const consumer = packageName(move.paths.get(file) ?? file).slice(root.length + 1);
-	return (carry ? projected.replace(carry.anchor, carry.replacement) : projected).replace(
-		/\ballowedDependencies\s*=\s*\{[^}]*\}/u,
-		(list) =>
-			list.replaceAll(
-				/(?:^[\t ]*)?"(?<key>[\w.:-]+)",?(?:[\t ]*\r?\n)?/gmu,
-				(token, key: string) => {
-					const grant = nestedGrant(key, move.paths);
-					if (grant === undefined) {
-						return token;
-					}
-					return grant.startsWith(`${consumer}::`) ? "" : token.replace(key, grant);
-				},
-			),
-	);
-}
-
 export function prove(before: Sources, after: Sources, move: Move) {
 	const remainder: string[] = [];
 	let ok = true;
 	const extra = new Map(after);
-	// Recompute expected stores from the original files. The proof and recipe share the projection rules.
+	// Recompute expected stores from the original files. The proof and the plan share the projection rules.
 	const stores = projectStores(before, move.paths);
 	const declared = new Set(
 		[...before.keys()].filter((file) => file.endsWith(".java")).map(typeName),
 	);
 	for (const [file, source] of before) {
+		const kept = move.dropped.get(file);
+		if (kept !== undefined) {
+			ok &&= after.has(kept);
+			remainder.push(`dropped for ${kept} ${difference(file, source, "")}`);
+			continue;
+		}
 		const target = move.paths.get(file) ?? file;
 		const result = extra.get(target);
 		extra.delete(target);
@@ -220,19 +199,19 @@ export function prove(before: Sources, after: Sources, move: Move) {
 			const expected = externalFile(file, source, move, stores);
 			if (expected !== (isStore(file) ? storeText(result) : result)) {
 				ok = false;
-			}
-			if (source !== result || move.names.edits.has(file)) {
-				remainder.push(`external name ${difference(file, source, result, expected)}`);
+				remainder.push(`unexpected external change ${difference(file, expected, result)}`);
+			} else if (source !== result) {
+				remainder.push(`external name ${difference(file, source, result)}`);
 			}
 			continue;
 		}
-		const projected = expectedDescriptor(file, source, move, before);
-		const left = header(projected);
+		const left = header(source);
 		const right = header(result);
 		if (
 			!left ||
 			!right ||
-			left.pkg !== packageName(file) ||
+			// A commit before the move can already declare the destination.
+			(left.pkg !== packageName(file) && left.pkg !== packageName(target)) ||
 			right.pkg !== packageName(target) ||
 			!importsMatch(left, right, move, declared)
 		) {
@@ -240,12 +219,10 @@ export function prove(before: Sources, after: Sources, move: Move) {
 			remainder.push(`unexpected header or file change ${difference(target, source, result)}`);
 			continue;
 		}
-		const { qualified, withDocs } = qualifiedReferences(file, left.body, move);
-		if (qualified !== right.body && withDocs !== right.body) {
+		const expected = qualifiedReferences(file, source, left.body, move);
+		if (expected !== right.body) {
 			ok = false;
-			remainder.push(`unexpected ${difference(target, left.body, right.body, qualified)}`);
-		} else if (projected !== source) {
-			remainder.push(`review ${difference(target, source, result)}`);
+			remainder.push(`unexpected ${difference(target, expected, right.body)}`);
 		} else if (left.body !== right.body) {
 			remainder.push(`review ${difference(target, left.body, right.body)}`);
 		}

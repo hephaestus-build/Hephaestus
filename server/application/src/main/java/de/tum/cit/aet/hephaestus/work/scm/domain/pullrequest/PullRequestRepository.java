@@ -18,7 +18,7 @@ import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Holds queries for the integration.scm domain, including monitored-scope reads used by sync.
+ * Holds queries for the work.scm domain, including monitored-scope reads used by sync.
  * Consumer-specific queries belong in the consuming packages (activity, practices, ...).
  */
 @Repository

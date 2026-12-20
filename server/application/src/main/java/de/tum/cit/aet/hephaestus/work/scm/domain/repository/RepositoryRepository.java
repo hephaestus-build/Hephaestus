@@ -18,7 +18,7 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * Repository for Repository entities.
  *
- * <p>This repository contains only domain-agnostic queries for the integration.scm domain.
+ * <p>This repository contains only domain-agnostic queries for the work.scm domain.
  * Scope-filtered queries (those that join with RepositoryToMonitor or other consuming module
  * entities) belong in the consuming packages (activity, practices, etc.) to maintain
  * clean architecture boundaries.

@@ -4,64 +4,32 @@
 # No change can add an entry, with or without a reason. Remove a line when the use goes away.
 
 # Accounts owns Account and has no read port for this use yet.
-integration.outline de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository reads Account of accounts x4
-integration.scm de.tum.cit.aet.hephaestus.work.scm.workspace.ScmMemberRepository reads Account of accounts x1
-integration.slack de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessageRepository reads Account of accounts x6
+mentor de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessageRepository reads Account of accounts x6
 operations de.tum.cit.aet.hephaestus.operations.settings.InstanceSettingsRepository reads Account of accounts x2
+work de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository reads Account of accounts x4
+work de.tum.cit.aet.hephaestus.work.scm.workspace.ScmMemberRepository reads Account of accounts x1
 workspaces de.tum.cit.aet.hephaestus.workspaces.MembershipRepository reads Account of accounts x8
 
 # Accounts owns Identity and has no read port for this use yet.
-integration.outline de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository reads Identity of accounts x4
-integration.scm de.tum.cit.aet.hephaestus.work.scm.workspace.ScmMemberRepository reads Identity of accounts x4
-integration.slack de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessageRepository reads Identity of accounts x5
+mentor de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessageRepository reads Identity of accounts x5
+work de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository reads Identity of accounts x4
+work de.tum.cit.aet.hephaestus.work.scm.workspace.ScmMemberRepository reads Identity of accounts x4
 workspaces de.tum.cit.aet.hephaestus.workspaces.MembershipRepository reads Identity of accounts x1
 
 # Agent Runs owns AgentRun and has no read port for this use yet.
 mentor de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnRepository reads AgentRun of agentruns x6
 
 # Connections owns Connection and has no read port for this use yet.
-integration.outline de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository reads Connection of connections x8
-integration.slack de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessageRepository reads Connection of connections x6
+mentor de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessageRepository reads Connection of connections x6
+work de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository reads Connection of connections x8
 workspaces de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository reads Connection of connections x1
 
-# Connections owns IdentityProvider and has no read port for this use yet.
-integration.outline de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository reads IdentityProvider of connections x4
-integration.slack de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessageRepository reads IdentityProvider of connections x11
+# Accounts owns IdentityProvider and has no read port for this use yet.
+mentor de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessageRepository reads IdentityProvider of accounts x11
+work de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository reads IdentityProvider of accounts x4
 
-# Core owns IdentityRestriction and has no read port for this use yet.
-integration.slack de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessageRepository reads IdentityRestriction of core x6
-
-# The source-control integration owns Issue and has no read port for this use yet.
-work de.tum.cit.aet.hephaestus.work.activity.overview.ActivityQueryRepository reads Issue of integration.scm x3
-work de.tum.cit.aet.hephaestus.work.activity.overview.WorkItemQueryRepository reads Issue of integration.scm x2
-
-# The source-control integration owns IssueComment and has no read port for this use yet.
-work de.tum.cit.aet.hephaestus.work.activity.overview.ActivityQueryRepository reads IssueComment of integration.scm x3
-
-# The source-control integration owns PullRequest and has no read port for this use yet.
-work de.tum.cit.aet.hephaestus.work.activity.overview.WorkItemQueryRepository reads PullRequest of integration.scm x4
-
-# The source-control integration owns PullRequestReview and has no read port for this use yet.
-work de.tum.cit.aet.hephaestus.work.activity.overview.ActivityQueryRepository reads PullRequestReview of integration.scm x5
-work de.tum.cit.aet.hephaestus.work.activity.overview.WorkItemQueryRepository reads PullRequestReview of integration.scm x2
-
-# The source-control integration owns PullRequestReviewComment and has no read port for this use yet.
-work de.tum.cit.aet.hephaestus.work.activity.overview.ActivityQueryRepository reads PullRequestReviewComment of integration.scm x3
-
-# The source-control integration owns RequestedReviewer and has no read port for this use yet.
-work de.tum.cit.aet.hephaestus.work.activity.overview.WorkItemQueryRepository reads RequestedReviewer of integration.scm x2
-
-# The source-control integration owns RequestedTeam and has no read port for this use yet.
-work de.tum.cit.aet.hephaestus.work.activity.overview.WorkItemQueryRepository reads RequestedTeam of integration.scm x1
-
-# The source-control integration owns TeamRepositoryPermission and has no read port for this use yet.
-work de.tum.cit.aet.hephaestus.work.activity.overview.ActivityQueryRepository reads TeamRepositoryPermission of integration.scm x2
-
-# The source-control integration owns WorkspaceTeamLabelFilter and has no read port for this use yet.
-work de.tum.cit.aet.hephaestus.work.activity.overview.ActivityQueryRepository reads WorkspaceTeamLabelFilter of integration.scm x4
-
-# The source-control integration owns WorkspaceTeamRepositorySettings and has no read port for this use yet.
-work de.tum.cit.aet.hephaestus.work.activity.overview.ActivityQueryRepository reads WorkspaceTeamRepositorySettings of integration.scm x2
+# Accounts owns IdentityRestriction and has no read port for this use yet.
+mentor de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessageRepository reads IdentityRestriction of accounts x6
 
 # Mentor owns FeedbackBasis and has no read port for this use yet.
 reviews de.tum.cit.aet.hephaestus.reviews.review.TeamAudience reads FeedbackBasis of mentor x1
@@ -86,19 +54,19 @@ mentor de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository reads Review
 mentor de.tum.cit.aet.hephaestus.mentor.advice.TeamAdviceSourceRepository reads TeamResult of reviews x1
 
 # Workspaces owns Membership and has no read port for this use yet.
-integration.scm de.tum.cit.aet.hephaestus.work.scm.workspace.ScmMemberRepository reads Membership of workspaces x4
+work de.tum.cit.aet.hephaestus.work.scm.workspace.ScmMemberRepository reads Membership of workspaces x4
 
 # Workspaces owns RepositoryToMonitor and has no read port for this use yet.
-integration.scm de.tum.cit.aet.hephaestus.work.scm.context.ConversationContextQueryRepository reads RepositoryToMonitor of workspaces x29
-integration.scm de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository reads RepositoryToMonitor of workspaces x6
-integration.scm de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemSourceQuery reads RepositoryToMonitor of workspaces x2
-integration.scm de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository reads RepositoryToMonitor of workspaces x3
-integration.scm de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository reads RepositoryToMonitor of workspaces x6
 work de.tum.cit.aet.hephaestus.work.activity.overview.WorkItemQueryRepository reads RepositoryToMonitor of workspaces x5
+work de.tum.cit.aet.hephaestus.work.scm.context.ConversationContextQueryRepository reads RepositoryToMonitor of workspaces x29
+work de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository reads RepositoryToMonitor of workspaces x6
+work de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemSourceQuery reads RepositoryToMonitor of workspaces x2
+work de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository reads RepositoryToMonitor of workspaces x3
+work de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository reads RepositoryToMonitor of workspaces x6
 
 # Workspaces owns ReviewSetup and has no read port for this use yet.
 reviews de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository reads ReviewSetup of workspaces x1
 
 # Workspaces owns Workspace and has no read port for this use yet.
-integration.scm de.tum.cit.aet.hephaestus.work.scm.context.ConversationContextQueryRepository reads Workspace of workspaces x1
-integration.scm.github de.tum.cit.aet.hephaestus.work.scm.github.installation.adoption.GitHubInstallationRequestRepository reads Workspace of workspaces x2
+work de.tum.cit.aet.hephaestus.work.scm.context.ConversationContextQueryRepository reads Workspace of workspaces x1
+work de.tum.cit.aet.hephaestus.work.scm.github.installation.adoption.GitHubInstallationRequestRepository reads Workspace of workspaces x2

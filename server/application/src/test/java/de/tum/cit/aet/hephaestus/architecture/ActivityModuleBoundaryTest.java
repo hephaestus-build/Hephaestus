@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.architecture;
 
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
+import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.PRACTICE_CODE;
 
 import com.tngtech.archunit.lang.ArchRule;
 import org.junit.jupiter.api.Nested;
@@ -52,8 +53,7 @@ class ActivityModuleBoundaryTest extends HephaestusArchitectureTest {
                     .that()
                     .resideInAPackage("..work.activity.overview..")
                     .should()
-                    .dependOnClassesThat()
-                    .resideInAPackage("..practices..")
+                    .dependOnClassesThat(PRACTICE_CODE)
                     .because("Activity counts what people did; it never reads practice feedback or results");
             rule.check(classes);
         }

@@ -7,4 +7,3 @@
 package de.tum.cit.aet.hephaestus.practices.web;
 
 import org.jspecify.annotations.NullMarked;
-

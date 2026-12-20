@@ -6,4 +6,3 @@
 package de.tum.cit.aet.hephaestus.mentor.review.team;
 
 import org.jspecify.annotations.NullMarked;
-

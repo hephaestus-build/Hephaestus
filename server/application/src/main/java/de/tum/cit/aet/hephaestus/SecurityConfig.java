@@ -561,7 +561,7 @@ public class SecurityConfig {
             requests.requestMatchers("/v3/api-docs/**", "/v3/api-docs.yaml", "/swagger-ui/**", "/swagger-ui.html")
                     .permitAll();
             var api = ApiPath.matchers();
-            // Public auth discovery (core.auth module, ADR 0017): identity-provider list for the
+            // Public auth discovery (accounts.auth module, ADR 0017): identity-provider list for the
             // login UI plus OIDC issuer metadata + JWKS. The OAuth login kickoff/callback paths
             // (/auth/login, /auth/error and OAuthLoginPaths) are owned
             // by AuthSecurityConfig's higher-precedence chain and never reach this one.

@@ -82,23 +82,24 @@ class WebhookFixtureHandlerResolutionTest extends BaseUnitTest {
 
     private static final ObjectMapper MAPPER = new ObjectMapper();
 
-    private static final String GITHUB_HANDLER_PACKAGE = "de.tum.cit.aet.hephaestus.integration.scm.github";
+    // A provider's handlers live in the owners of what they write, so each name covers its package in every owner.
+    private static final String GITHUB_HANDLER_PACKAGE = "de.tum.cit.aet.hephaestus.*.scm.github";
     private static final Path GITHUB_FIXTURE_DIR = Paths.get("src/test/resources/github");
 
     private static final GitHubSubjectKeyDeriver GITHUB_DERIVER = new GitHubSubjectKeyDeriver();
     private static final GitHubSubjectParser GITHUB_PARSER = new GitHubSubjectParser();
 
-    private static final String GITLAB_HANDLER_PACKAGE = "de.tum.cit.aet.hephaestus.integration.scm.gitlab";
+    private static final String GITLAB_HANDLER_PACKAGE = "de.tum.cit.aet.hephaestus.*.scm.gitlab";
     private static final Path GITLAB_FIXTURE_DIR = Paths.get("src/test/resources/gitlab");
     private static final GitLabSubjectKeyDeriver GITLAB_DERIVER = new GitLabSubjectKeyDeriver();
     private static final GitLabSubjectParser GITLAB_PARSER = new GitLabSubjectParser();
 
-    private static final String SLACK_HANDLER_PACKAGE = "de.tum.cit.aet.hephaestus.integration.slack";
+    private static final String SLACK_HANDLER_PACKAGE = "de.tum.cit.aet.hephaestus.*.slack";
     private static final Path SLACK_FIXTURE_DIR = Paths.get("src/test/resources/slack");
     private static final SlackSubjectKeyDeriver SLACK_DERIVER = new SlackSubjectKeyDeriver();
     private static final SlackSubjectParser SLACK_PARSER = new SlackSubjectParser();
 
-    private static final String OUTLINE_HANDLER_PACKAGE = "de.tum.cit.aet.hephaestus.integration.outline";
+    private static final String OUTLINE_HANDLER_PACKAGE = "de.tum.cit.aet.hephaestus.*.outline";
     private static final Path OUTLINE_FIXTURE_DIR = Paths.get("src/test/resources/outline");
     private static final OutlineSubjectKeyDeriver OUTLINE_DERIVER = new OutlineSubjectKeyDeriver(MAPPER);
     private static final OutlineSubjectParser OUTLINE_PARSER = new OutlineSubjectParser();

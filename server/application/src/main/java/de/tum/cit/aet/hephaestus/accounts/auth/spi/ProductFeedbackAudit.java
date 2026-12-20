@@ -5,7 +5,7 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * Auth-audit port for product feedback administration, so {@code productfeedback} never reaches into
- * {@code core.auth.audit}. The details name repositories and ids only, never report text or a reporter.
+ * {@code accounts.auth.audit}. The details name repositories and ids only, never report text or a reporter.
  *
  * <p>Each method stages its event in the caller's transaction and reports a failed write, so the change
  * rolls back instead of going unaudited.

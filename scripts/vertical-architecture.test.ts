@@ -153,16 +153,16 @@ void test("the composer constant follows its package only while no departing cla
 	const text = '".agent.composer."';
 	const source = `String COMPOSER = BASE_PACKAGE + ${text}; named(type, COMPOSER, Set.of("WorkPlaceComposer"));`;
 	const move = names({
-		"agent.composer.WorkPlaceComposer": "mentor.agent.composer.WorkPlaceComposer",
-		"agent.composer.CompositionStop": "reviews.agent.composer.CompositionStop",
+		"agent.composer.WorkPlaceComposer": "mentor.composer.WorkPlaceComposer",
+		"agent.composer.CompositionStop": "reviews.composer.CompositionStop",
 	});
 	const check = (input: string) => literal("WorkPlaceComposerBoundaryArchTest", input, text, move);
 	assert.deepEqual(check(source).blocked, []);
-	assert.match(check(source).result, /"\.mentor\.agent\.composer\."/u);
+	assert.match(check(source).result, /"\.mentor\.composer\."/u);
 	assert.equal(check(`${source} use("CompositionStop");`).blocked.length, 1);
 });
 
-void test("the second plan projects the pilot alternatives and keeps operations in scope", () => {
+void test("the plan projects the alternatives of the first move and keeps operations in scope", () => {
 	const move = names(
 		{ "agent.Job": "agentruns.Job", "agent.other.Job": "reviews.agent.other.Job" },
 		"operations.agent.Reader",
@@ -289,11 +289,12 @@ class SpringTestContextArchitectureTest {
 		],
 		[`${testRoot}workspace/OtherTest.java`, `package ${root}.workspace;\nclass OtherTest {}\n`],
 	]);
-	const move = plan("pilot", files);
+	const move = plan(files);
 	assert.deepEqual(move.names.blocked, []);
 	const updated = body
 		.replaceAll(`"${goal}"`, '"accounts.PersonalGoalIntegrationTest"')
-		.replaceAll(`"${session}`, `"accounts.${session}`);
+		.replaceAll(`"${session}`, `"${session.replace("core.auth", "accounts.auth")}`)
+		.replace('"workspace.OtherTest"', '"workspaces.OtherTest"');
 	const after = new Map(files).set(file, updated);
 	for (const [from, to] of move.paths) {
 		const source = files.get(from);
@@ -311,8 +312,7 @@ class SpringTestContextArchitectureTest {
 		assert.equal(prove(files, after.set(file, invalid), move).ok, false);
 	}
 	assert.ok(
-		plan("pilot", files.set(file, body.replace(goal, "account.MissingTest"))).names.blocked.length >
-			0,
+		plan(files.set(file, body.replace(goal, "account.MissingTest"))).names.blocked.length > 0,
 	);
 });
 
@@ -336,17 +336,17 @@ class AfterCommitRepairArchTest {
 			`package ${root}.productfeedback;\nclass DestinationService {}\n`,
 		],
 	]);
-	const move = plan("pilot", files);
+	const move = plan(files);
 	assert.deepEqual(move.names.blocked, []);
 	const after = new Map([...files, ...move.create]);
 	for (const [from, to] of move.paths) {
 		const source = files.get(from);
 		assert.ok(source !== undefined);
 		after.delete(from);
-		after.set(to, source.replace(root, `${root}.${to.slice(main.length).split("/")[0] ?? ""}`));
+		after.set(to, source.replace(packageName(from), packageName(to)));
 	}
 	const updated = body
-		.replace(`"${listener}"`, `"accounts.${listener}"`)
+		.replace(`"${listener}"`, `"${listener.replace("core.auth", "accounts.auth")}"`)
 		.replace(`"${repair}"`, `"operations.${repair}"`);
 	after.set(file, updated);
 	assert.ok(prove(files, after, move).ok);

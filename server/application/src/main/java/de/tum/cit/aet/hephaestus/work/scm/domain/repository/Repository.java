@@ -52,7 +52,7 @@ import org.jspecify.annotations.Nullable;
  * <b>Sync Targets:</b> Repositories become sync targets when added to a scope.
  * The sync engine uses the {@code nameWithOwner} field to identify repositories.
  *
- * @see de.tum.cit.aet.hephaestus.integration.core.spi.SyncTargetProvider.SyncTarget
+ * @see de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncTarget
  */
 @Entity
 @DynamicUpdate

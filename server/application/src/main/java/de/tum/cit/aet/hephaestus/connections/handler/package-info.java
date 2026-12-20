@@ -1,9 +1,9 @@
 /**
  * Unified message-handler registry.
  *
- * <p>One {@link de.tum.cit.aet.hephaestus.work.integration.core.spi.EventTypeKey} → one
- * {@link de.tum.cit.aet.hephaestus.integration.core.handler.IntegrationMessageHandler}, across
- * every {@link de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind}. Vendor-specific
+ * <p>One {@link de.tum.cit.aet.hephaestus.connections.spi.EventTypeKey} → one
+ * {@link de.tum.cit.aet.hephaestus.connections.handler.IntegrationMessageHandler}, across
+ * every {@link de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind}. Vendor-specific
  * handlers live under {@code integration/<kind>/handler/...} and are auto-wired into the
  * registry via Spring DI.
  *

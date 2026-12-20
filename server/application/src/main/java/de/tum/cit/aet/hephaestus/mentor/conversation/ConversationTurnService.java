@@ -27,7 +27,7 @@ import tools.jackson.databind.node.ObjectNode;
  * The turn lifecycle on the ledger: submit, start, end, take-back and stop
  * ({@code docs/contributor/unified-pi-runtime.mdx} § Turn lifecycle). Each turn's run leases its work ({@link TurnRuns});
  * a write of a turn and of its run commits together, and the turn is always locked first. Billing and feedback
- * delivery are {@code agent.conversation.turn}'s part of ending a turn ({@code ConversationTurnCompletion}).
+ * delivery are {@code mentor.conversation.turn}'s part of ending a turn ({@code ConversationTurnCompletion}).
  */
 @Service
 public class ConversationTurnService {

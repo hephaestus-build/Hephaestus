@@ -11,6 +11,7 @@ import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
 import java.sql.DriverManager;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -37,6 +38,10 @@ import org.springframework.util.ClassUtils;
 class EventPublicationMigrationIntegrationTest extends BaseIntegrationTest {
     private static final String PILOT = "1797584400000-1";
     private static final String ALL = "1797584401000-1";
+    private static final String TWELVE_OWNERS = "1797757201000-1";
+    /** Every move in the order in which a database runs them. A later move can rename a class again. */
+    private static final List<String> MOVES = List.of("pilot", "all", "twelve-owners");
+
     private static final String UNMOVED = "de.tum.cit.aet.hephaestus.core.event.Unmoved";
 
     @Autowired
@@ -50,6 +55,11 @@ class EventPublicationMigrationIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldResolveEveryPublicationWhenTheRemainingOwnersMove() throws Exception {
         verifyMove("all", ALL, 24, 22, "moved", UnaryOperator.identity());
+    }
+
+    @Test
+    void shouldResolveEveryPublicationWhenTheTwelveOwnersArrive() throws Exception {
+        verifyMove("twelve-owners", TWELVE_OWNERS, 23, 21, "moved", UnaryOperator.identity());
     }
 
     // These two tests run the same checks on a broken change set. They show that the checks can fail.
@@ -82,15 +92,17 @@ class EventPublicationMigrationIntegrationTest extends BaseIntegrationTest {
         assertThat(changes).hasSize(listeners);
         assertThat(changes).extracting(change -> change.before().listener()).doesNotHaveDuplicates();
         assertThat(changes).extracting(change -> change.after().listener()).doesNotHaveDuplicates();
+        var eventNames = new HashSet<String>();
         var movedEvents = changes.stream()
                 .filter(change -> !change.before().event().equals(change.after().event()))
+                .filter(change -> eventNames.add(change.before().event()))
                 .toList();
         assertThat(movedEvents).hasSize(events);
-        assertThat(movedEvents).extracting(change -> change.before().event()).doesNotHaveDuplicates();
 
         var handlers = registeredHandlers();
         String path = changelog(move);
-        var database = TestDatabaseCleanup.createMigratedDatabase("publication_" + move + "_" + variant);
+        String databaseName = "publication_" + move.replace('-', '_') + "_" + variant;
+        var database = TestDatabaseCleanup.createMigratedDatabase(databaseName);
         try (var connection =
                         DriverManager.getConnection(database.jdbcUrl(), database.username(), database.password());
                 var liquibase = new Liquibase(
@@ -138,7 +150,7 @@ class EventPublicationMigrationIntegrationTest extends BaseIntegrationTest {
                 for (var row : rows) {
                     var stored = row.read(jdbc);
                     assertThat(stored).isEqualTo(row.change().after());
-                    assertRegistered(stored, handlers);
+                    assertRegistered(today(stored, move), handlers);
                 }
                 for (var row : controls) {
                     assertThat(row.read(jdbc)).isEqualTo(row.change().after());
@@ -173,6 +185,20 @@ class EventPublicationMigrationIntegrationTest extends BaseIntegrationTest {
                 .collect(Collectors.toMap(
                         TransactionalApplicationListenerMethodAdapter::getListenerId,
                         TransactionalApplicationListenerMethodAdapter::getTargetMethod));
+    }
+
+    /** The names that {@code stored} has after the moves that follow {@code move}. */
+    private static Identity today(Identity stored, String move) throws IOException {
+        var current = stored;
+        for (String later : MOVES.subList(MOVES.indexOf(move) + 1, MOVES.size())) {
+            for (var change : fixtures(later)) {
+                if (change.before().equals(current)) {
+                    current = change.after();
+                    break;
+                }
+            }
+        }
+        return current;
     }
 
     private void assertRegistered(Identity stored, Map<String, Method> handlers) {

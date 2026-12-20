@@ -184,7 +184,7 @@ export function findings(file: string, source: string, files: readonly string[] 
 			"config-alias",
 			/@(?:DeprecatedConfigurationProperty)\b|\b(?:new|import)\s+(?:[\w.]+\.)?ConfigurationPropertyNameAliases\b/gu,
 		);
-		if (!/\/integration\/scm\/(?:github|gitlab)\/jackson\//u.test(file)) {
+		if (!/\/work\/scm\/(?:github|gitlab)\/jackson\//u.test(file)) {
 			matches("config-alias", /@(?:JsonAlias)\b/gu);
 		}
 		matches(

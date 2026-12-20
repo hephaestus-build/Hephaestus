@@ -20,6 +20,8 @@ field de.tum.cit.aet.hephaestus.mentor.conversation.ConversationUsedSourceDTO$Co
 field de.tum.cit.aet.hephaestus.mentor.conversation.adapter.ConversationPersonDataCatalog#outline | The privacy catalog must locate stored Outline context.
 field de.tum.cit.aet.hephaestus.mentor.conversation.adapter.ConversationToolResultCopyPersonDataStore#OUTLINE_SOURCES | The copy inventory identifies tool results from Outline.
 field de.tum.cit.aet.hephaestus.mentor.conversation.adapter.ConversationToolResultCopyPersonDataStore#outline | The copy store resolves Outline data for erasure.
+field de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnCompletion#SLACK_PARTLY | The completion of a turn names a reply that Slack took only in part.
+field de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnCompletion#SLACK_UNCERTAIN | The completion of a turn names a reply whose delivery Slack did not confirm.
 field de.tum.cit.aet.hephaestus.mentor.adapter.LocalMentorAuthorization#SLACK | Authorization checks the existing Slack binding.
 field de.tum.cit.aet.hephaestus.mentor.contact.ContactPolicy$Reason#SLACK_REPLY | Contact policy distinguishes replies from unsolicited notices.
 field de.tum.cit.aet.hephaestus.mentor.contact.ContactPolicy$Route#SLACK_DM | The contact route identifies a direct message.
@@ -33,6 +35,7 @@ type de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntry$SlackDelive
 type de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackMessages | The existing message reader resolves Slack conversation history.
 type de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackMessages$SlackTurn | The reader returns the recorded Slack turn.
 type de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackReplies | The reply owner coordinates replies for the Slack surface.
+type de.tum.cit.aet.hephaestus.mentor.conversation.SlackMessageTime | The converter reads the time that a Slack message timestamp holds.
 type de.tum.cit.aet.hephaestus.mentor.conversation.adapter.ConversationSlackReplyLocators | The adapter keeps message coordinates for reply lookup.
 type de.tum.cit.aet.hephaestus.mentor.conversation.spi.OutlineDocumentStates | This port resolves the current state of source documents.
 type de.tum.cit.aet.hephaestus.mentor.spi.AuthorityScope$Slack | The authority scope carries the binding for a Slack conversation.

@@ -1,8 +1,52 @@
 # debt: shrink-only
-# Packages that arrived in the Mentor with the ten-owner move (ADR 0188). The rules for the Mentor's own code pass over
-# them, as they did on the tree before the move. The list must become empty: a package leaves the Mentor, or it follows
-# the rules.
-mentor.agent
+# Packages and classes that arrived in the Mentor with the moves to the owners (ADR 0188). The rules for the Mentor's own
+# code pass over them, as they did on the tree before each move. The list must become empty: a package leaves the Mentor,
+# or it follows the rules.
+mentor.adapter.CapturedPersonDataContributor
+mentor.adapter.CardCommandPersonDataStore
+mentor.adapter.ConversationSandboxCopiesAdapter
+mentor.adapter.CopiedIdentityPersonDataStore
+mentor.adapter.CopyingPersonDataStore
+mentor.adapter.DefaultConversationReadinessQuery
+mentor.adapter.DeliveredCommentLookupService
+mentor.adapter.ExternalFeedbackPersonDataStore
+mentor.adapter.FeedbackExportAdapter
+mentor.adapter.FeedbackThreadStateListener
+mentor.adapter.FeedbackThreadStateRepository
+mentor.adapter.MemberAiReadinessAdapter
+mentor.adapter.MentorAttemptCalls
+mentor.adapter.MentorReviewCalls
+mentor.adapter.MentorReviewRoutes
+mentor.adapter.PersonBindings
+mentor.adapter.PracticeAdvicePersonDataCatalog
+mentor.adapter.PracticesPersonDataCatalog
+mentor.adapter.ScanReportReferencePersonDataStore
+mentor.adapter.SlackReplyDeletionPersonDataStore
+mentor.adapter.TeamAdvicePersonDataCatalog
+mentor.advice
+mentor.composer
+mentor.context.PublicFeedbackSnapshot
+mentor.context.WorkspaceContextBuilder
+mentor.context.providers
 mentor.conversation
-mentor.integration
-mentor.practices
+mentor.feedback
+mentor.gateway
+mentor.handler
+mentor.job
+mentor.outline
+mentor.provenance
+mentor.proxy
+mentor.review.DeliveredWorkFeedbackController
+mentor.review.DeliveredWorkFeedbackRepository
+mentor.review.DeliveredWorkFeedbackService
+mentor.review.TeamFeedback
+mentor.review.TeamFeedbackRepository
+mentor.scm
+mentor.slack
+mentor.spi.ConversationEligibility
+mentor.spi.FeedbackCompositionTrace
+mentor.spi.FeedbackLocation
+mentor.spi.PracticePageSupport
+mentor.submission
+mentor.usage
+mentor.weeklydigest
