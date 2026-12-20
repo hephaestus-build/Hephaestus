@@ -31,17 +31,6 @@ import {
 import { AiMark } from "@/components/icons/AiMark";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
-	Combobox,
-	ComboboxContent,
-	ComboboxEmpty,
-	ComboboxIcon,
-	ComboboxItem,
-	ComboboxItemIndicator,
-	ComboboxList,
-	ComboboxSearchInput,
-	ComboboxTrigger,
-} from "@/components/ui/combobox";
-import {
 	Field,
 	FieldContent,
 	FieldDescription,
@@ -57,6 +46,7 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "@/components/ui/select";
+import { SelectEmpty, SelectInput, SelectList } from "@/components/ui/select-search";
 import { hasText } from "@/lib/text";
 
 export interface LlmConnectionFieldsValue {
@@ -291,41 +281,45 @@ export function LlmConnectionFields({
 					Service receiving requests{" "}
 					<span className="font-normal text-muted-foreground">(optional)</span>
 				</FieldLabel>
-				<Combobox
-					items={PLATFORM_OPTIONS}
+				<Select
+					id={connectionPlatformId}
+					items={PLATFORM_OPTIONS.map((platform) => ({
+						value: platform,
+						label: platformLabel(platform),
+					}))}
 					value={value.connectionPlatform ?? "NONE"}
-					onValueChange={(platform) => {
-						if (platform !== null) {
-							update({ connectionPlatform: platform === "NONE" ? undefined : platform });
-						}
-					}}
-					itemToStringLabel={platformLabel}
+					onValueChange={(platform) =>
+						update({ connectionPlatform: platform === "NONE" ? undefined : platform })
+					}
 				>
-					<ComboboxTrigger id={connectionPlatformId} className="w-full justify-between">
+					<SelectTrigger
+						icon={
+							<ChevronsUpDownIcon aria-hidden className="size-4 text-muted-foreground opacity-50" />
+						}
+						className="w-full justify-between"
+					>
 						<span className="flex min-w-0 items-center gap-2">
 							{value.connectionPlatform && <AiMark platform={value.connectionPlatform} size="sm" />}
 							<span className="truncate">{platformLabel(value.connectionPlatform ?? "NONE")}</span>
 						</span>
-						<ComboboxIcon>
-							<ChevronsUpDownIcon className="size-4 opacity-50" />
-						</ComboboxIcon>
-					</ComboboxTrigger>
-					<ComboboxContent align="start">
-						<ComboboxSearchInput placeholder="Search services…" aria-label="Search services" />
-						<ComboboxEmpty>
-							No matching service. Leave this blank if it is not listed.
-						</ComboboxEmpty>
-						<ComboboxList aria-labelledby={connectionPlatformLabelId}>
-							{(platform: (typeof PLATFORM_OPTIONS)[number]) => (
-								<ComboboxItem key={platform} value={platform}>
+					</SelectTrigger>
+					<SelectContent
+						align="start"
+						alignItemWithTrigger={false}
+						aria-labelledby={connectionPlatformLabelId}
+					>
+						<SelectInput placeholder="Search services…" aria-label="Search services" />
+						<SelectEmpty>No matching service. Leave this blank if it is not listed.</SelectEmpty>
+						<SelectList aria-labelledby={connectionPlatformLabelId}>
+							{PLATFORM_OPTIONS.map((platform) => (
+								<SelectItem key={platform} value={platform}>
 									{platform !== "NONE" && <AiMark platform={platform} size="sm" />}
 									<span className="truncate">{platformLabel(platform)}</span>
-									<ComboboxItemIndicator />
-								</ComboboxItem>
-							)}
-						</ComboboxList>
-					</ComboboxContent>
-				</Combobox>
+								</SelectItem>
+							))}
+						</SelectList>
+					</SelectContent>
+				</Select>
 				<FieldDescription>
 					For example, Logos, Azure, or a gateway. A logo does not show who runs the model or where
 					data stays.

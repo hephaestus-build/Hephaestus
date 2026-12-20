@@ -3,14 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { settle } from "@ui-sdk/core/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import {
-	Combobox,
-	ComboboxContent,
-	ComboboxItem,
-	ComboboxList,
-	ComboboxSearchInput,
-	ComboboxTrigger,
-} from "@/components/ui/combobox";
+import { FacetMultiSelect } from "@/components/common/FacetMultiSelect";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import {
 	DropdownMenu,
@@ -125,34 +118,22 @@ describe("usePlainKeyShortcuts", () => {
 		expect(run).not.toHaveBeenCalled();
 	});
 
-	it("leaves the keys to a combobox's search field", async () => {
+	it("leaves the keys to a filter's search field", async () => {
 		const run = vi.fn();
 		render(
 			<>
 				<Shortcuts run={run} />
-				<Combobox
-					items={["Design"]}
-					itemToStringLabel={String}
-					value={null}
-					onValueChange={vi.fn()}
-				>
-					<ComboboxTrigger>Choose a team</ComboboxTrigger>
-					<ComboboxContent aria-label="Teams">
-						<ComboboxSearchInput aria-label="Search teams" />
-						<ComboboxList aria-label="Teams">
-							{(team: string) => (
-								<ComboboxItem key={team} value={team}>
-									{team}
-								</ComboboxItem>
-							)}
-						</ComboboxList>
-					</ComboboxContent>
-				</Combobox>
+				<FacetMultiSelect
+					title="Team"
+					options={[{ value: "design", label: "Design" }]}
+					selected={[]}
+					onChange={vi.fn()}
+				/>
 			</>,
 		);
-		await userEvent.click(screen.getByRole("button", { name: "Choose a team" }));
+		await userEvent.click(screen.getByRole("combobox", { name: "Team" }));
 		await act(settle);
-		await userEvent.type(screen.getByRole("combobox", { name: "Search teams" }), "g?t");
+		await userEvent.type(screen.getByRole("combobox", { name: "Search team options" }), "g?t");
 		expect(run).not.toHaveBeenCalled();
 	});
 

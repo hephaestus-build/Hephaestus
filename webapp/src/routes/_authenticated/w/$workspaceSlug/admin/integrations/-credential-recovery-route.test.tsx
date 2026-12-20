@@ -2744,11 +2744,11 @@ describe("Slack channel management reads", () => {
 		const dialog = await screen.findByRole("dialog");
 		within(dialog).getByText("We could not load the channels from Slack");
 		within(dialog).getByLabelText("Paste a channel link or ID");
-		expect(within(dialog).queryByRole("button", { name: "Channel" })).toBeNull();
+		expect(within(dialog).queryByRole("combobox", { name: "Channel" })).toBeNull();
 
 		slack.candidates.answer({ status: 200, body: [general] });
 		await user.click(within(dialog).getByRole("button", { name: "Retry" }));
-		await within(dialog).findByRole("button", { name: "Channel" });
+		await within(dialog).findByRole("combobox", { name: "Channel" });
 		expect(within(dialog).queryByText("We could not load the channels from Slack")).toBeNull();
 		screen.getByText("#team-standup");
 	});

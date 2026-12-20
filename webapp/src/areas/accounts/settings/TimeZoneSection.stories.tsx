@@ -29,11 +29,11 @@ const meta = preview.meta({
 /** A saved zone; the developer can pick another. */
 export const Default = meta.story({
 	play: async ({ canvas, userEvent }) => {
-		await expect(canvas.getByRole("button", { name: "Time zone" })).toHaveTextContent(
+		await expect(canvas.getByRole("combobox", { name: "Time zone" })).toHaveTextContent(
 			"Europe/Berlin",
 		);
-		await userEvent.click(canvas.getByRole("button", { name: "Time zone" }));
-		const body = within(canvas.getByRole("button", { name: "Time zone" }).ownerDocument.body);
+		await userEvent.click(canvas.getByRole("combobox", { name: "Time zone" }));
+		const body = within(canvas.getByRole("combobox", { name: "Time zone" }).ownerDocument.body);
 		await userEvent.click(await body.findByRole("option", { name: "Asia/Tokyo" }));
 		await expect(onChangeTimeZone).toHaveBeenCalledWith("Asia/Tokyo");
 		// Picking a zone closes the list. The play waits for it to unmount, so axe checks the closed
@@ -46,7 +46,7 @@ export const Default = meta.story({
 export const NoZoneSaved = meta.story({
 	args: { timeZone: undefined, suggestedTimeZone: "America/New_York" },
 	play: async ({ canvas, userEvent }) => {
-		await expect(canvas.getByRole("button", { name: "Time zone" })).toHaveTextContent("UTC");
+		await expect(canvas.getByRole("combobox", { name: "Time zone" })).toHaveTextContent("UTC");
 		const use = canvas.getByRole("button", { name: "Use America/New_York" });
 		await expect(use).toHaveAttribute(
 			"data-agent-confirm",
@@ -64,7 +64,7 @@ export const Loading = meta.story({
 export const Saving = meta.story({
 	args: { pending: true },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("button", { name: "Time zone" })).toBeDisabled();
+		await expect(canvas.getByRole("combobox", { name: "Time zone" })).toBeDisabled();
 	},
 });
 
