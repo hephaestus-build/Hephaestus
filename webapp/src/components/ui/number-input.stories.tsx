@@ -7,6 +7,7 @@ import { NumberInput, NumberInputControl } from "@/components/ui/number-input";
 import { expectFocusRing } from "@/stories/focus";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { themeColor } from "@/stories/theme-color";
+import { expectInvalidFieldBorder } from "@/test/controls";
 
 /**
  * A spin button (APG), on a native text input that carries no `aria-value*`: the number is its value text. A number that a person types or steps with the keyboard. Every story sits in
@@ -166,10 +167,13 @@ export const Invalid = meta.story({
 		const field = canvas.getByRole("textbox", { name: "Daily draft limit" });
 		await expect(field).toHaveAttribute("aria-invalid", "true");
 		await expect(field).toHaveAccessibleDescription("Enter a whole number from 0 to 1000.");
-		await expect(getComputedStyle(field).borderTopColor).toBe(
-			themeColor(field, "destructive", "border-top-color"),
-		);
+		await expectInvalidFieldBorder(field);
 	},
+});
+
+export const InvalidDark = meta.story({
+	...Invalid.input,
+	globals: { theme: "dark" },
 });
 
 function Controlled(args: React.ComponentProps<typeof NumberInput>) {
