@@ -27,6 +27,8 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
@@ -39,7 +41,9 @@ import org.springframework.transaction.annotation.Transactional;
  * Chooses the producer of a sealed item review once, and pins it on the review (ADR 0160). Every later seal of the
  * review takes the pin. The mentor produces only for a pull or merge request whose practices are all about its author,
  * and only when that author qualifies; another such review goes to its work place, whose mentor inbox gets the review's
- * one reference (ADR 0160, amendment of 2026-12-08). Every other review stays LEGACY.
+ * one reference (ADR 0160, amendment of 2026-12-08). A scan, a backfill, and a review of a file, a repository, a chat
+ * thread or a document get only their observations (ADR 0160, amendment of 2026-12-14). Every other review of a
+ * person's work stays LEGACY until its route ships.
  * The author qualifies with a linked, active account that made an explicit AI choice, a current, visible membership,
  * and a write fence that admits them. Comments on the work do not count: the feedback gate applies them to the mentor's
  * copy on the work.
@@ -131,7 +135,7 @@ public class FeedbackProducerSelection {
         if (review == null
                 || review.kind() != ReviewKind.ITEM
                 || review.origin() == ReviewOrigin.TRIAL
-                || LEGACY_KINDS.contains(review.item().kind())) return TeamHold.NONE;
+                || PERSON_WORK_KINDS.contains(review.item().kind())) return TeamHold.NONE;
         var team = Optional.ofNullable(review.audienceTeamId());
         // The workspace's share lock first: a change of its team mentor switch, which is its rule for team AI, then
         // waits for this seal, and the rule below reads the committed switch.
@@ -174,9 +178,7 @@ public class FeedbackProducerSelection {
     public Choice choose(ReviewJob job, ReviewSnapshot review, String admissionDigest, TeamHold team) {
         var pinned = pins.pinned(job.getWorkspaceId(), job.getReviewId());
         if (pinned.isPresent()) return chosen(job, new Choice(pinned.get(), FeedbackProducerReason.INHERITED));
-        var choice = LEGACY_KINDS.contains(review.item().kind())
-                ? decide(job, review, admissionDigest)
-                : decideTeam(job, review, admissionDigest, team);
+        var choice = route(job, review, admissionDigest, team);
         pins.pin(job.getWorkspaceId(), job.getReviewId(), choice.producer());
         // The record's database rule reads the pin, so it follows it. The mentor records a TEAM review's outcome.
         if (choice.producer() == FeedbackProducer.OBSERVATIONS && forTeam(team))
@@ -222,17 +224,34 @@ public class FeedbackProducerSelection {
     }
 
     /**
-     * The item kinds whose reviews LEGACY composes for. Any other kind, such as a team's submitted version (ADR 0165),
-     * fails closed: it gets only its sealed observations until the team's mentor can produce for it.
+     * Work that takes no feedback gets only its observations, before any other rule (ADR 0160, amendment of
+     * 2026-12-14). A backfill never delivers, whatever its work is, so its reason comes first. A file or a repository is
+     * reviewed only as operational work, and a chat thread or a document has no feedback route (ADR 0160, route
+     * table). A scan never comes here: its seal sets {@code SCAN} on its job.
      */
-    static final Set<ItemKind> LEGACY_KINDS = Set.of(
-            PULL_REQUEST,
-            new ItemKind("scm.pull_request_review"),
-            new ItemKind("scm.issue"),
+    private Choice route(ReviewJob job, ReviewSnapshot review, String admissionDigest, TeamHold team) {
+        var kind = review.item().kind();
+        if (!PERSON_WORK_KINDS.contains(kind)) return decideTeam(job, review, admissionDigest, team);
+        if (review.origin() == ReviewOrigin.BACKFILL) return observations(FeedbackProducerReason.BACKFILL);
+        if (OBSERVATIONS_KINDS.contains(kind)) return observations(FeedbackProducerReason.NO_FEEDBACK_ROUTE);
+        return decide(job, review, admissionDigest);
+    }
+
+    /** The kinds of a person's own work that take no feedback: each review of one gets only its observations. */
+    private static final Set<ItemKind> OBSERVATIONS_KINDS = Set.of(
             new ItemKind("scm.file"),
             new ItemKind("scm.repository"),
             new ItemKind("docs.document"),
             new ItemKind("chat.thread"));
+
+    /**
+     * The item kinds of a person's own work, which skip the team rule. Any other kind, such as a team's submitted
+     * version (ADR 0165), fails closed: it gets only its sealed observations until the team's mentor can produce for it.
+     */
+    private static final Set<ItemKind> PERSON_WORK_KINDS = Stream.concat(
+                    Stream.of(PULL_REQUEST, new ItemKind("scm.pull_request_review"), new ItemKind("scm.issue")),
+                    OBSERVATIONS_KINDS.stream())
+            .collect(Collectors.toUnmodifiableSet());
 
     private Choice decideTeam(ReviewJob job, ReviewSnapshot review, String admissionDigest, TeamHold team) {
         return switch (team) {
@@ -275,7 +294,6 @@ public class FeedbackProducerSelection {
         var assigned = assignments.load(job);
         // A reviewer's practice has a private destination with no cutover yet, so only author practices may leave it.
         if (!PULL_REQUEST.equals(review.item().kind())
-                || review.origin() == ReviewOrigin.BACKFILL
                 || assigned.stream()
                         .map(assignment -> assignment.practice().definition().about())
                         .anyMatch(about -> about != null && about != AboutRole.AUTHOR))

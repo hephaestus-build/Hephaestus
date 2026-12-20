@@ -272,7 +272,7 @@ export const RevokeTypeToConfirm = meta.story({
 export const Loading = meta.story({
 	args: { loading: true, channels: [] },
 	play: async ({ canvas }) => {
-		canvas.getByText(/and uses AI to write practice feedback/iu);
+		canvas.getByText(/and uses AI to record practice observations/iu);
 		canvas.getByText("recent ones from before activation");
 	},
 });

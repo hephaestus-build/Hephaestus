@@ -227,7 +227,7 @@ export const mockPracticeDefinitionOptions = {
 				},
 			],
 			scanSupported: false,
-			feedbackOnWork: true,
+			feedbackOnWork: false,
 			scanItemKinds: [],
 			applicabilityClauses: [],
 			applicabilitySources: [],

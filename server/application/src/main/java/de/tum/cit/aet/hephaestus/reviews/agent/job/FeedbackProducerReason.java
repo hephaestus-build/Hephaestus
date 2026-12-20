@@ -8,7 +8,7 @@ public enum FeedbackProducerReason {
     GATE_CLOSED,
     /** The workspace does not select the mentor. */
     NOT_SELECTED,
-    /** Not a pull or merge request whose practices are all about its author: no other destination has a cutover. */
+    /** An issue, a pull request review, or a practice about someone other than the author: its route ships later. */
     UNSUPPORTED_ROUTE,
     /** No author practice names a linked person. */
     NO_LINKED_AUTHOR,
@@ -40,5 +40,11 @@ public enum FeedbackProducerReason {
     /** The review's team is not the team of the work, or it is removed, foreign or has no member. */
     NO_CURRENT_TEAM,
     /** The mailbox row for the team is written. */
-    TEAM_BOUND
+    TEAM_BOUND,
+    /** A scan: an operational review composes nothing (ADR 0167 decision 7). */
+    SCAN,
+    /** A backfill of a person's work: it records observations and never delivers. */
+    BACKFILL,
+    /** A review of a file, a repository, a chat thread or a document: such work takes no feedback. */
+    NO_FEEDBACK_ROUTE
 }

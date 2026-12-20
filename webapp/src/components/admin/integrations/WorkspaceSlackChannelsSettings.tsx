@@ -165,9 +165,9 @@ export function WorkspaceSlackChannelsSettings({
 					</WorkspaceIntegrationCardHeading>
 					<CardDescription>
 						Hephaestus reads the messages in monitored channels, including{" "}
-						<strong>recent ones from before activation</strong>, and uses AI to write practice
-						feedback. The feedback goes to each author’s Practice profile and conversation with
-						Hephaestus, <strong>never into the channel</strong>. Each monitored channel gets a{" "}
+						<strong>recent ones from before activation</strong>, and uses AI to record practice
+						observations. The observations go to each author’s private Practice profile,{" "}
+						<strong>never into the channel</strong>. Each monitored channel gets a{" "}
 						<strong>visible announcement</strong> in the channel, and any member can{" "}
 						<strong>opt out</strong> from the app’s Home tab. Removing a channel{" "}
 						<strong>permanently erases</strong> everything collected from it.
@@ -322,7 +322,7 @@ function ChannelsContent({
 					<EmptyTitle>Connect Slack to monitor channels</EmptyTitle>
 					<EmptyDescription>
 						Channel monitoring needs an installed Slack app. Connect a Slack workspace in the Slack
-						integration card above, then add the channels you want feedback from.
+						integration card above, then add the channels that Hephaestus should read.
 					</EmptyDescription>
 				</EmptyHeader>
 			</Empty>
@@ -360,8 +360,8 @@ function ChannelsContent({
 						</EmptyMedia>
 						<EmptyTitle>No channels monitored yet</EmptyTitle>
 						<EmptyDescription>
-							Add a Slack channel so that Hephaestus reviews its conversations. Their authors get
-							the feedback on their Practice profile, not in the channel. Monitoring begins only
+							Add a Slack channel so that Hephaestus reviews its conversations. Their authors see
+							the observations on their Practice profile, not in the channel. Monitoring begins only
 							when you activate the channel.
 						</EmptyDescription>
 					</EmptyHeader>

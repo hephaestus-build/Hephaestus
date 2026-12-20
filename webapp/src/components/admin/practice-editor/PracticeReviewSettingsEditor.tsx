@@ -100,9 +100,9 @@ export function PracticeReviewSettingsEditor({
 				<p className="flex items-start gap-2 text-sm text-muted-foreground">
 					<InboxIcon className="mt-0.5 size-4 shrink-0" aria-hidden />
 					<span>
-						This practice’s feedback never appears on the work itself.
+						This practice puts no feedback on the work itself.
 						{aboutADeveloper &&
-							" The developer it is about gets it on their Practice profile and from Hephaestus when they ask."}
+							" The developer it is about sees the result on their Practice profile."}
 					</span>
 				</p>
 			)}
