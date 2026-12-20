@@ -43,17 +43,37 @@ public final class PracticeMigrationFixture {
                             DatabaseFactory.getInstance()
                                     .findCorrectDatabaseImplementation(new JdbcConnection(connection)))) {
                 var contexts = new Contexts(context);
-                liquibase.update("1.0.0-baseline", contexts, new LabelExpression());
-                try (var input = Objects.requireNonNull(
-                        PracticeMigrationFixture.class.getResourceAsStream("/db/practice-native/history-rows.sql"))) {
-                    execute(template, new String(input.readAllBytes(), StandardCharsets.UTF_8));
-                }
+                loadHistory(template, liquibase, contexts);
                 liquibase.update(contexts);
             }
             NATIVE_TEMPLATES.put(context, template);
         }
         return TestDatabaseCleanup.copyDatabase(
                 "native_model_" + UUID.randomUUID().toString().replace("-", ""), template);
+    }
+
+    /** The practice history of {@link #migratedDatabase}, on the schema just before {@code changelog}. */
+    static TestDatabase historyBefore(String context, String changelog) throws Exception {
+        var database = PostgreSQLTestContainer.createDatabase(
+                "history_before_" + UUID.randomUUID().toString().replace("-", ""));
+        try (var connection = dataSource(database).getConnection();
+                var liquibase = new Liquibase(
+                        "db/master.xml",
+                        new ClassLoaderResourceAccessor(),
+                        DatabaseFactory.getInstance()
+                                .findCorrectDatabaseImplementation(new JdbcConnection(connection)))) {
+            loadHistory(database, liquibase, new Contexts(context));
+        }
+        upgradeBefore(database, context, changelog);
+        return database;
+    }
+
+    private static void loadHistory(TestDatabase database, Liquibase liquibase, Contexts contexts) throws Exception {
+        liquibase.update("1.0.0-baseline", contexts, new LabelExpression());
+        try (var input = Objects.requireNonNull(
+                PracticeMigrationFixture.class.getResourceAsStream("/db/practice-native/history-rows.sql"))) {
+            execute(database, new String(input.readAllBytes(), StandardCharsets.UTF_8));
+        }
     }
 
     /** Applies every pending change set that comes before the first one of {@code changelog}. */

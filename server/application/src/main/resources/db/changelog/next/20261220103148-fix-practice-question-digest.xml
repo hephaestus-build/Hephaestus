@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1797663931863-1" author="hephaestus">
+        <comment>The review asks a practice's questions, so the digest of a definition with questions is version 8 and includes them, without the space around their text. Any other definition keeps its version 7 digest. Refresh the stored generated column of the versions with questions in the same transaction. Each version keeps its definition, identity and historical comparability class.</comment>
+        <sql>SET LOCAL lock_timeout = '5s';
+            ALTER TABLE public.practice_version DROP CONSTRAINT IF EXISTS ck_practice_version_digest,
+                ADD CONSTRAINT ck_practice_version_digest CHECK (review_digest ~ '^v[78]:[0-9a-f]{64}$') NOT VALID</sql>
+        <sql splitStatements="false"><![CDATA[
+CREATE OR REPLACE FUNCTION public.practice_review_digest(d jsonb) RETURNS character varying
+    LANGUAGE sql IMMUTABLE STRICT PARALLEL SAFE
+    AS $$
+ SELECT (CASE WHEN jsonb_typeof(d->'questions') = 'array' AND d->'questions' <> '[]'::jsonb THEN 'v8:' ELSE 'v7:' END
+  || encode(sha256(convert_to((jsonb_build_object(
+  'name',d->'name','whyItMatters',d#>'{guidance,whyItMatters}',
+  'knownFields',jsonb_build_object('name',d ? 'name','whyItMatters',coalesce((d->'guidance') ? 'whyItMatters',false),
+    'appliesWhen',d ? 'appliesWhen','about',d ? 'about',
+    'reads',d ? 'reads','reviewedBy',d ? 'reviewedBy','criteria',d ? 'criteria','script',d ? 'script','scan',d ? 'scan'),
+  'appliesWhen',d->'appliesWhen','about',d->'about','reads',d->'reads',
+  'reviewedBy',d->'reviewedBy','criteria',d->'criteria','script',d->'script','scan',d->'scan'
+ )
+  || CASE WHEN jsonb_typeof(d->'questions') = 'array' AND d->'questions' <> '[]'::jsonb THEN
+   jsonb_build_object('questions', (
+    SELECT jsonb_agg(jsonb_build_object('key', question->'key',
+      'text', btrim(question->>'text', E'\u0009\u000A\u000B\u000C\u000D\u0020\u0085\u00A0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200A\u2028\u2029\u202F\u205F\u3000\uFEFF')) ORDER BY position)
+    FROM jsonb_array_elements(d->'questions') WITH ORDINALITY AS asked(question, position)))
+   ELSE '{}'::jsonb END
+ )::text,'UTF8')),'hex'))::varchar(96)
+$$;
+        ]]></sql>
+        <sql><![CDATA[UPDATE public.practice_version SET definition = definition WHERE jsonb_typeof(definition->'questions') = 'array' AND definition->'questions' <> '[]'::jsonb]]></sql>
+        <rollback>
+            <sql>SET LOCAL lock_timeout = '5s';
+                ALTER TABLE public.practice_version DROP CONSTRAINT IF EXISTS ck_practice_version_digest,
+                    ADD CONSTRAINT ck_practice_version_digest CHECK (review_digest ~ '^v7:[0-9a-f]{64}$') NOT VALID</sql>
+            <sql splitStatements="false"><![CDATA[
+CREATE OR REPLACE FUNCTION public.practice_review_digest(d jsonb) RETURNS character varying
+    LANGUAGE sql IMMUTABLE STRICT PARALLEL SAFE
+    AS $$
+ SELECT ('v7:' || encode(sha256(convert_to(jsonb_build_object(
+  'name',d->'name','whyItMatters',d#>'{guidance,whyItMatters}',
+  'knownFields',jsonb_build_object('name',d ? 'name','whyItMatters',coalesce((d->'guidance') ? 'whyItMatters',false),
+    'appliesWhen',d ? 'appliesWhen','about',d ? 'about',
+    'reads',d ? 'reads','reviewedBy',d ? 'reviewedBy','criteria',d ? 'criteria','script',d ? 'script','scan',d ? 'scan'),
+  'appliesWhen',d->'appliesWhen','about',d->'about','reads',d->'reads',
+  'reviewedBy',d->'reviewedBy','criteria',d->'criteria','script',d->'script','scan',d->'scan'
+ )::text,'UTF8')),'hex'))::varchar(96)
+$$;
+            ]]></sql>
+            <sql>UPDATE public.practice_version SET definition = definition WHERE review_digest LIKE 'v8:%'</sql>
+            <sql>ALTER TABLE public.practice_version VALIDATE CONSTRAINT ck_practice_version_digest</sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1797663931863-2" author="hephaestus">
+        <sql>ALTER TABLE public.practice_version VALIDATE CONSTRAINT ck_practice_version_digest</sql>
+        <rollback>
+            <sql>SET LOCAL lock_timeout = '5s';
+                ALTER TABLE public.practice_version DROP CONSTRAINT IF EXISTS ck_practice_version_digest,
+                    ADD CONSTRAINT ck_practice_version_digest CHECK (review_digest ~ '^v[78]:[0-9a-f]{64}$') NOT VALID</sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

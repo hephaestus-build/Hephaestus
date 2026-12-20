@@ -219,7 +219,7 @@ The host checks each answer as soon as it arrives:
 
 1. It derives the result from the answers so far.
 2. It validates that result as `submit_result` validates a submission: citations, quotes, coverage and declared sources.
-   Nothing is kept and no refusal is counted.
+   For an answer before the last, nothing is kept and no refusal is counted.
 
 The answer that ends the questions decides the result, so the host keeps that result through `submit_result`'s own path.
 Before the runner keeps the first result of a practice, admission checks it.
@@ -233,8 +233,8 @@ The runner keeps the result as the draft, and admission withholds it with its ow
 
 Only a refusal (`RefusalError`) is about the answer.
 A check that reads only the result and the staged inputs can fail only on the result, so whatever it throws is a refusal.
-The steps that read the host's files or run workers name their refusals.
-So does the read of a checkout file that coverage compares with a captured copy.
+The steps that read the host's files or run workers mark each refusal explicitly.
+The read of a checkout file that coverage compares with a captured copy refuses nothing: it can only fail on the host.
 Their timeout (`VerificationTimeoutError`) or other failure (`HostCheckError`) says nothing about the answer.
 It spends no correction, and the review ends as `unavailable`.
 

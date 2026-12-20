@@ -11,8 +11,8 @@ const scriptName = (run: Pick<PracticeScriptRun, "scriptKind">) =>
 
 export const PRACTICE_SCRIPT_STOP_REASON_DEFS = {
 	UNAVAILABLE: {
-		sentence: "evidence or a model it needed was unavailable",
-		result: "Evidence or model unavailable",
+		sentence: "evidence, a model or a check it needed was unavailable",
+		result: "Evidence, model or check unavailable",
 	},
 	BUDGET: { sentence: "it used up its budget", result: "Out of budget" },
 	DEADLINE: { sentence: "it ran out of time", result: "Ran out of time" },

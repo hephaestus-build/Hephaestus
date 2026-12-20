@@ -183,6 +183,7 @@ For each submission check, `practice.verification_step` records the step name an
 The `verify_citation` step includes any read of a pinned Git object. The `prove_searches` step includes the wait for the search worker to stop.
 A timeout also records `practice.result_refused` with the reason `verification_timeout` and the step name.
 A failed host read in a step records the reason `host_check_failed` and the step name.
+The step `measure_coverage`, the read of a checkout file that coverage compares with a captured copy, appears only on `practice.result_refused`, never with a duration.
 
 ## Verify the emitted record
 
