@@ -1,8 +1,9 @@
+import { CircleAlertIcon, TrendingUpIcon } from "lucide-react";
 import { expect, fn, screen, userEvent, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import { StandingBadge, TrendNote } from "@/areas/reviews/vocabulary/StandingBadge";
-import { StandingSummaryBox } from "@/areas/reviews/vocabulary/StandingSummaryBox";
+import type { StatusDef } from "@/components/common/status-def";
+import { StatusBadge } from "@/components/common/StatusBadge";
 import { GroupPill } from "@/components/practice-vocabulary/GroupPill";
 import { DrawerBody } from "@/components/ui/drawer";
 import { withPageBehind } from "@/stories/decorators";
@@ -23,6 +24,42 @@ const groupPill = (
 		color="blue"
 		srLabel
 	/>
+);
+
+const NEEDS_ATTENTION: StatusDef = {
+	label: "Needs attention",
+	icon: CircleAlertIcon,
+	badgeVariant: "warning",
+	description: "Recent reviews found problems with this practice.",
+};
+
+const IMPROVING: StatusDef = {
+	label: "Improving",
+	icon: TrendingUpIcon,
+	badgeVariant: "secondary",
+	description: "Recent reviews went better than earlier ones.",
+};
+
+const chips = (
+	<>
+		<StatusBadge def={NEEDS_ATTENTION} />
+		<StatusBadge def={IMPROVING} />
+	</>
+);
+
+/** A summary as wide as a level's own: a ring, a label and a legend of three counts. */
+const summary = (
+	<div className="inline-flex max-w-full items-center gap-4 rounded-xl border bg-background p-4">
+		<div aria-hidden className="size-15 shrink-0 rounded-full border-8 border-muted" />
+		<div className="flex min-w-0 flex-1 flex-col gap-1.5">
+			<span className="text-xs font-semibold text-muted-foreground">5 practices in this group</span>
+			<ul className="grid grid-cols-[max-content] gap-x-4 gap-y-1.5 text-sm sm:grid-cols-[repeat(3,max-content)]">
+				<li>3 strengths</li>
+				<li>1 developing</li>
+				<li>1 not observed</li>
+			</ul>
+		</div>
+	</div>
 );
 
 /**
@@ -95,12 +132,7 @@ export const WithMark = meta.story({
 export const WithChipsAndDescription = meta.story({
 	args: {
 		mark: groupPill,
-		chips: (
-			<>
-				<StandingBadge standing="DEVELOPING" scope="practice" />
-				<TrendNote direction="IMPROVING" scope="practice" />
-			</>
-		),
+		chips,
 		description: "Pull request",
 	},
 	play: async () => {
@@ -123,12 +155,7 @@ export const WithAside = meta.story({
 		current: "Group",
 		title: "Review-ready work",
 		mark: groupPill,
-		aside: (
-			<StandingSummaryBox
-				label="5 practices in this group"
-				counts={{ STRENGTH: 3, DEVELOPING: 1, NOT_OBSERVED: 1 }}
-			/>
-		),
+		aside: summary,
 	},
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
@@ -195,19 +222,9 @@ export const NarrowViewport = meta.story({
 	args: {
 		mark: groupPill,
 		title: "Keep every controller method thin enough to read without scrolling",
-		chips: (
-			<>
-				<StandingBadge standing="DEVELOPING" scope="practice" />
-				<TrendNote direction="IMPROVING" scope="practice" />
-			</>
-		),
+		chips,
 		description: "Pull request",
-		aside: (
-			<StandingSummaryBox
-				label="5 practices in this group"
-				counts={{ STRENGTH: 3, DEVELOPING: 1, NOT_OBSERVED: 1 }}
-			/>
-		),
+		aside: summary,
 	},
 	parameters: { chromatic: { viewports: [320] } },
 	globals: { viewport: { value: "reflow" } },

@@ -249,11 +249,10 @@ void test("the move gives each file one new place and leaves the shared base", (
 const teamDebt = (id: string) =>
 	JSON.stringify([{ id, owner: "teams", reason: "r", removeWhen: "w" }]);
 
-void test("the move renames areas and adds its own debt once", () => {
+void test("the move renames areas once", () => {
 	const after = inAreaDebt(teamDebt("teams>conversation:Team>conversation"));
 	const ids = baselineIds(after, "debt.json");
-	assert.equal(ids.length, 14);
-	assert.ok(ids.includes("workspaces>mentor:Team>conversation"));
+	assert.deepEqual(ids, ["workspaces>mentor:Team>conversation"]);
 	assert.equal(inAreaDebt(after), after);
 	const paid = teamDebt("workspaces>mentor:Team>conversation");
 	assert.equal(inAreaDebt(paid), paid);

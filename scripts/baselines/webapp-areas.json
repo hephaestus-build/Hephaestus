@@ -72,12 +72,6 @@
 		"removeWhen": "account-labels moves to the shared base."
 	},
 	{
-		"id": "base>ai-models:status-def.test>model-purpose-defs",
-		"owner": "base",
-		"reason": "Since the move: a story or test of the shared base uses model-purpose-defs from ai-models.",
-		"removeWhen": "By 2026-12-27, status-def.test no longer uses model-purpose-defs."
-	},
-	{
 		"id": "base>connections:open-enum-registries.test>WorkspaceIntegrationOverviewCard",
 		"owner": "base",
 		"reason": "A story, test or fixture of the shared base uses WorkspaceIntegrationOverviewCard from connections.",
@@ -126,30 +120,6 @@
 		"removeWhen": "open-enum-registries.test no longer renders or reads research-labels."
 	},
 	{
-		"id": "base>practices:StatusBadge.stories>practice-edited-in-defs",
-		"owner": "base",
-		"reason": "Since the move: a story or test of the shared base uses practice-edited-in-defs from practices.",
-		"removeWhen": "By 2026-12-27, StatusBadge.stories no longer uses practice-edited-in-defs."
-	},
-	{
-		"id": "base>practices:StatusBadge.stories>profile-visibility-defs",
-		"owner": "base",
-		"reason": "Since the move: a story or test of the shared base uses profile-visibility-defs from practices.",
-		"removeWhen": "By 2026-12-27, StatusBadge.stories no longer uses profile-visibility-defs."
-	},
-	{
-		"id": "base>practices:StatusBadge.stories>review-batch-status-defs",
-		"owner": "base",
-		"reason": "Since the move: a story or test of the shared base uses review-batch-status-defs from practices.",
-		"removeWhen": "By 2026-12-27, StatusBadge.stories no longer uses review-batch-status-defs."
-	},
-	{
-		"id": "base>practices:group-visuals.test>group-icons",
-		"owner": "base",
-		"reason": "Since the move: a story or test of the shared base uses group-icons from practices.",
-		"removeWhen": "By 2026-12-27, group-visuals.test no longer uses group-icons."
-	},
-	{
 		"id": "base>practices:palette-pages>practice-search",
 		"owner": "base",
 		"reason": "A product module of the shared base uses practice-search from practices.",
@@ -162,36 +132,6 @@
 		"removeWhen": "unknown-wire-values.test no longer renders or reads review-events."
 	},
 	{
-		"id": "base>reviews:LevelHeader.stories>StandingBadge",
-		"owner": "base",
-		"reason": "Since the move: a story or test of the shared base uses StandingBadge from reviews.",
-		"removeWhen": "By 2026-12-27, LevelHeader.stories no longer uses StandingBadge."
-	},
-	{
-		"id": "base>reviews:LevelHeader.stories>StandingSummaryBox",
-		"owner": "base",
-		"reason": "Since the move: a story or test of the shared base uses StandingSummaryBox from reviews.",
-		"removeWhen": "By 2026-12-27, LevelHeader.stories no longer uses StandingSummaryBox."
-	},
-	{
-		"id": "base>reviews:StatusBadge.stories>delivery-state-defs",
-		"owner": "base",
-		"reason": "Since the move: a story or test of the shared base uses delivery-state-defs from reviews.",
-		"removeWhen": "By 2026-12-27, StatusBadge.stories no longer uses delivery-state-defs."
-	},
-	{
-		"id": "base>reviews:StatusBadge.stories>standing-basis-defs",
-		"owner": "base",
-		"reason": "Since the move: a story or test of the shared base uses standing-basis-defs from reviews.",
-		"removeWhen": "By 2026-12-27, StatusBadge.stories no longer uses standing-basis-defs."
-	},
-	{
-		"id": "base>reviews:StatusBadge.stories>withholding-defs",
-		"owner": "base",
-		"reason": "Since the move: a story or test of the shared base uses withholding-defs from reviews.",
-		"removeWhen": "By 2026-12-27, StatusBadge.stories no longer uses withholding-defs."
-	},
-	{
 		"id": "base>reviews:open-enum-registries.test>FeedbackLevel",
 		"owner": "base",
 		"reason": "A story, test or fixture of the shared base uses FeedbackLevel from reviews.",
@@ -202,12 +142,6 @@
 		"owner": "base",
 		"reason": "A story, test or fixture of the shared base uses TraceStepFacts from reviews.",
 		"removeWhen": "open-enum-registries.test no longer renders or reads TraceStepFacts."
-	},
-	{
-		"id": "base>reviews:open-enum-registries.test>delivery-state-defs",
-		"owner": "base",
-		"reason": "Since the move: a story or test of the shared base uses delivery-state-defs from reviews.",
-		"removeWhen": "By 2026-12-27, open-enum-registries.test no longer uses delivery-state-defs."
 	},
 	{
 		"id": "base>reviews:open-enum-registries.test>lineage-story",

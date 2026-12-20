@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 
+import { FeedbackStateSchema } from "@/api/schemas.gen";
+
 import {
 	DELIVERY_STATE_DEFS,
 	deliveryOutcome,
@@ -174,5 +176,14 @@ describe("deliveryOutcome for a destination that this build does not know", () =
 			description: "It is ready for a place that this version of Hephaestus does not recognize.",
 		});
 		expect(isDeliveryInProgress(facts)).toBe(false);
+	});
+});
+
+// The API types the feedback state as an open enum, so the compiler no longer holds the registry to every value.
+describe("DELIVERY_STATE_DEFS", () => {
+	it("names every feedback state that the API lists", () => {
+		expect(Object.keys(DELIVERY_STATE_DEFS).sort()).toStrictEqual(
+			[...FeedbackStateSchema.examples].sort(),
+		);
 	});
 });
