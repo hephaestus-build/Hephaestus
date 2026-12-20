@@ -1234,5 +1234,227 @@
 		"claimed": true,
 		"consulted": true,
 		"tied": true
+	},
+	{
+		"name": "what a result looked for is no list of claims when nothing is said to be absent",
+		"patterns": [
+			"(?i)contact_name|contact_phone"
+		],
+		"subject": "contact_name or contact_phone in any reader, erasure, export or retention step",
+		"texts": [
+			"The erasure step clears the name and leaves contact_name."
+		],
+		"claimed": false,
+		"consulted": true,
+		"tied": true
+	},
+	{
+		"name": "what a result looked for still needs a searched word when nothing is said to be absent",
+		"patterns": [
+			"(?i)job_runs"
+		],
+		"subject": "a failed status, or a status of uploading",
+		"texts": [
+			"The list reports a failed row as uploading."
+		],
+		"claimed": false,
+		"consulted": true,
+		"tied": false
+	},
+	{
+		"name": "what a result looked for stands in for a claim of generic words with each of its subjects",
+		"patterns": [
+			"(?i)retry"
+		],
+		"subject": "retry logic or an auth check",
+		"texts": [
+			"No other file references it."
+		],
+		"claimed": true,
+		"consulted": true,
+		"tied": false
+	},
+	{
+		"name": "what a result looked for lists claims when it says that they are absent",
+		"patterns": [
+			"(?i)reader"
+		],
+		"subject": "no reader, exporter or erasure step",
+		"texts": [
+			"The erasure step clears the name and leaves contact_name."
+		],
+		"claimed": false,
+		"consulted": true,
+		"tied": false
+	},
+	{
+		"name": "a search for each item backs what a result looked for when it says that they are absent",
+		"patterns": [
+			"(?i)reader|exporter",
+			"(?i)erasure"
+		],
+		"subject": "no reader, exporter or erasure step",
+		"texts": [
+			"The erasure step clears the name and leaves contact_name."
+		],
+		"claimed": false,
+		"consulted": true,
+		"tied": true
+	},
+	{
+		"name": "a later negation also makes what a result looked for a list of claims",
+		"patterns": [
+			"(?i)retry"
+		],
+		"subject": "upload jobs without retry, timeout or backoff",
+		"texts": [
+			"The erasure step clears the name and leaves contact_name."
+		],
+		"claimed": false,
+		"consulted": true,
+		"tied": false
+	},
+	{
+		"name": "a clause that says no other file has the described items needs a search for each",
+		"patterns": [
+			"(?i)retry"
+		],
+		"subject": "a retry, timeout or backoff for the upload",
+		"texts": [
+			"No other file sets a retry, timeout or backoff."
+		],
+		"claimed": false,
+		"consulted": true,
+		"tied": false
+	},
+	{
+		"name": "a clause that says the described items are nowhere needs a search for each",
+		"patterns": [
+			"(?i)retry"
+		],
+		"subject": "a retry, timeout or backoff for the upload",
+		"texts": [
+			"No retry, timeout or backoff is configured anywhere."
+		],
+		"claimed": false,
+		"consulted": true,
+		"tied": false
+	},
+	{
+		"name": "a clause that says no file holds the described items needs a search for each",
+		"patterns": [
+			"(?i)fixture"
+		],
+		"subject": "test, spec or fixture for AuthService",
+		"texts": [
+			"No file holds a spec or fixture for AuthService."
+		],
+		"claimed": false,
+		"consulted": true,
+		"tied": false
+	},
+	{
+		"name": "a search for each described item backs the clause that says no other file has them",
+		"patterns": [
+			"(?i)retry|timeout|backoff"
+		],
+		"subject": "a retry, timeout or backoff for the upload",
+		"texts": [
+			"No other file sets a retry, timeout or backoff."
+		],
+		"claimed": false,
+		"consulted": true,
+		"tied": true
+	},
+	{
+		"name": "a negated clause about one described item leaves the description to one searched word",
+		"patterns": [
+			"(?i)contact_name"
+		],
+		"subject": "contact_name in any reader, erasure or export step",
+		"texts": [
+			"Nothing clears contact_name, and the scheduled step does not touch its table."
+		],
+		"claimed": false,
+		"consulted": true,
+		"tied": true
+	},
+	{
+		"name": "a list of other words than the description is not caught",
+		"patterns": [
+			"(?i)reader"
+		],
+		"subject": "a reader, exporter or erasure step for contact_phone",
+		"texts": [
+			"Nothing reads, exports or erases contact_phone, so the number stays stored for good."
+		],
+		"claimed": false,
+		"consulted": true,
+		"tied": true
+	},
+	{
+		"name": "a ruled-out prerequisite with a list needs one searched word",
+		"patterns": [
+			"(?i)endpoint"
+		],
+		"subject": "an HTTP endpoint, a CLI flag or a configuration key",
+		"texts": [
+			"The change edits two paragraphs of the contributor guide."
+		],
+		"claimed": false,
+		"consulted": true,
+		"tied": true
+	},
+	{
+		"name": "an explanation after a comma is no second item when the search names the whole description",
+		"patterns": [
+			"(?i)uploadAvatar"
+		],
+		"subject": "callers of uploadAvatar",
+		"texts": [
+			"Nothing calls uploadAvatar, which leaves the avatar upload dead."
+		],
+		"claimed": false,
+		"consulted": true,
+		"tied": true
+	},
+	{
+		"name": "a list that a clause denies only for the change leaves the description to one searched word",
+		"patterns": [
+			"(?i)retry"
+		],
+		"subject": "a retry, timeout or backoff for the upload",
+		"texts": [
+			"The new client has no retry, timeout or backoff."
+		],
+		"claimed": false,
+		"consulted": true,
+		"tied": true
+	},
+	{
+		"name": "a list that a clause says exists leaves the description to one searched word",
+		"patterns": [
+			"(?i)retry"
+		],
+		"subject": "a retry, timeout or backoff for the upload",
+		"texts": [
+			"A retry, timeout or backoff exists in the new client."
+		],
+		"claimed": false,
+		"consulted": true,
+		"tied": true
+	},
+	{
+		"name": "a list that the review says it did not search for is no claim",
+		"patterns": [
+			"(?i)retry"
+		],
+		"subject": "a retry, timeout or backoff for the upload",
+		"texts": [
+			"I did not search for a retry, timeout or backoff elsewhere."
+		],
+		"claimed": false,
+		"consulted": true,
+		"tied": true
 	}
 ]

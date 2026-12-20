@@ -41,7 +41,8 @@ class AbsenceClaimsTest extends BaseUnitTest {
                         "ABSENCE_PLAIN_SEARCH", AbsenceClaims.PLAIN_SEARCH,
                         "ABSENCE_CATEGORY", AbsenceClaims.CATEGORY,
                         "ABSENCE_NEGATION", AbsenceClaims.NEGATION,
-                        "ABSENCE_LIST_ITEM", AbsenceClaims.LIST_ITEM)
+                        "ABSENCE_LIST_ITEM", AbsenceClaims.LIST_ITEM,
+                        "ABSENCE_REPOSITORY_WIDE", AbsenceClaims.REPOSITORY_WIDE)
                 .forEach((name, expected) -> {
                     var declared = Pattern.compile("export const " + name + " = String\\.raw`([^`]*)`;")
                             .matcher(runner);

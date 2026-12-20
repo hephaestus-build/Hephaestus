@@ -100,6 +100,10 @@ final class AbsenceClaims {
     static final String LIST_ITEM =
             ",[ \\t\\r\\n\\u00A0]*(?:(?:and|or|nor)[ \\t\\r\\n\\u00A0]+)?|[ \\t\\r\\n\\u00A0]+(?:or|nor)[ \\t\\r\\n\\u00A0]+";
 
+    /** Words that take a negated clause past the lines a result cites. They are wider than {@link #MARKERS}. */
+    static final String REPOSITORY_WIDE = "\\b(?:no other|nothing|nobody|nowhere|anywhere|elsewhere|"
+            + "no (?:files?|callers?|code|class(?:es)?|modules?|components?|services?)|exists|was found)\\b";
+
     static final String PLAIN_SEARCH =
             "(?:\\(\\?i\\))?(?:\\\\b)?[\\p{L}\\p{N}_-]+(?:\\\\b)?(?:\\|(?:\\\\b)?[\\p{L}\\p{N}_-]+(?:\\\\b)?)*";
 
@@ -241,6 +245,7 @@ final class AbsenceClaims {
     private static final Pattern CATEGORIES = compile(CATEGORY);
     private static final Pattern LIST_ITEMS = compile(LIST_ITEM);
     private static final Pattern NEGATIONS = compile(NEGATION);
+    private static final Pattern REPOSITORY_WIDES = compile(REPOSITORY_WIDE);
     /** A clause that only ends a list, as "and C" ends "no A, B, and C". */
     private static final Pattern LIST_END = compile("^(?:and|or|nor)[ \\t\\r\\n\\u00A0]+");
     /** A clause that a sentence end, not a comma, split off: no list goes on past it. */
@@ -275,14 +280,44 @@ final class AbsenceClaims {
 
     static boolean searchedFor(String subject, List<String> texts, List<String> patterns, boolean consulted) {
         var terms = terms(patterns);
-        return claims(subject, texts, consulted).stream().allMatch(claim -> backs(terms, claim));
+        return claims(subject, texts, consulted).stream()
+                .allMatch(claim -> backs(terms, claim)
+                        && (claim.absent()
+                                || listItems(claim.text()).stream().allMatch(item -> named(terms, item))
+                                || describedItems(claim.text(), texts).stream().allMatch(item -> named(terms, item))));
     }
 
-    /** Whether a search backs one claim: it claims no category, and the search names each subject that it lists. */
-    private static boolean backs(List<Term> terms, String claim) {
-        if (CATEGORIES.matcher(claim).find()) return false;
-        var items = listItems(claim);
-        return items.size() < 2 ? named(terms, claim) : items.stream().allMatch(item -> named(terms, item));
+    /**
+     * The items of what a result looked for that the result itself lists as absent beyond its cited lines, in a clause
+     * that no marker matches: "No other file sets a retry or timeout" for "a retry or timeout for the upload". One
+     * such item says nothing that the search for the description does not already back, and neither does any when the
+     * searches name each item of the description: what follows a comma can then be an explanation. A clause that uses
+     * other words than the description, or that the clause split cuts, is not caught.
+     */
+    private static List<String> describedItems(String description, List<String> texts) {
+        var described = content(description);
+        return texts.stream()
+                .flatMap(CLAUSES::splitAsStream)
+                .filter(clause -> !DISCLAIMS.matcher(clause).find()
+                        && NEGATIONS.matcher(clause).find()
+                        && REPOSITORY_WIDES.matcher(clause).find())
+                .map(clause -> listItems(clause).stream()
+                        .filter(item -> content(item).stream().anyMatch(described::contains))
+                        .toList())
+                .filter(items -> items.size() > 1)
+                .flatMap(List::stream)
+                .toList();
+    }
+
+    /**
+     * Whether a search backs one claim: it claims no category, and the search names each subject that it lists. What a
+     * result looked for describes its search, so one searched word backs it, unless it holds a negation or stands in
+     * for a clause that says something is absent.
+     */
+    private static boolean backs(List<Term> terms, Claim claim) {
+        if (CATEGORIES.matcher(claim.text()).find()) return false;
+        List<String> items = claim.absent() ? listItems(claim.text()) : List.of();
+        return items.size() < 2 ? named(terms, claim.text()) : items.stream().allMatch(item -> named(terms, item));
     }
 
     /** The subjects that a claim lists after its negation, each with content words. */
@@ -305,16 +340,21 @@ final class AbsenceClaims {
 
     static boolean hitsOwed(String subject, List<String> texts, List<String> patternsWithMatches, boolean consulted) {
         var terms = terms(patternsWithMatches);
-        return claims(subject, texts, consulted).stream().anyMatch(claim -> named(terms, claim));
+        return claims(subject, texts, consulted).stream().anyMatch(claim -> named(terms, claim.text()));
     }
 
-    /** The text of each claim: a clause that names its own subject, or else what the result looked for. */
-    private static List<String> claims(String subject, List<String> texts, boolean consulted) {
+    /** @param absent whether a clause of the result, or a negation in what it looked for, says that it is absent */
+    private record Claim(String text, boolean absent) {}
+
+    /** Each claim: a clause that names its own subject, or else what the result looked for. */
+    private static List<Claim> claims(String subject, List<String> texts, boolean consulted) {
         var clauses = texts.stream()
                 .flatMap(text -> claimedClauses(text).stream())
-                .map(clause -> content(clause).isEmpty() ? subject : clause)
+                .map(clause -> new Claim(content(clause).isEmpty() ? subject : clause, true))
                 .toList();
-        return clauses.isEmpty() && consulted ? List.of(subject) : clauses;
+        return clauses.isEmpty() && consulted
+                ? List.of(new Claim(subject, NEGATIONS.matcher(subject).find()))
+                : clauses;
     }
 
     /**
