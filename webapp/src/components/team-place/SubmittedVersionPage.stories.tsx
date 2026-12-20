@@ -74,7 +74,7 @@ export const PartlyCaptured = meta.story({
 	play: async ({ canvas }) => {
 		await expect(
 			canvas.getByText(
-				"Not in this version: 1 image, 2 items that Hephaestus cannot read and 1 other item.",
+				"Not in this version: 1 image, 2 items that Hephaestus cannot read, and 1 other item.",
 			),
 		).toBeVisible();
 	},
