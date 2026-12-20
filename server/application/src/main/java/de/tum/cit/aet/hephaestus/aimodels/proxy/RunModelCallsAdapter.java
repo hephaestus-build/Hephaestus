@@ -2,16 +2,20 @@ package de.tum.cit.aet.hephaestus.aimodels.proxy;
 
 import de.tum.cit.aet.hephaestus.agentruns.catalog.LlmApiProtocol;
 import de.tum.cit.aet.hephaestus.agentruns.catalog.ReasoningEffort;
+import de.tum.cit.aet.hephaestus.agentruns.config.ModelAssignmentLimits;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelCalls;
 import de.tum.cit.aet.hephaestus.agentruns.spi.ModelKind;
+import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.aimodels.config.RunModelRouteReader;
 import de.tum.cit.aet.hephaestus.aimodels.usage.UsageSourceType;
 import de.tum.cit.aet.hephaestus.platform.logging.StructuredLogKeys;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnAgentRuntime;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Function;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.MDC;
@@ -26,9 +30,11 @@ import tools.jackson.databind.node.ObjectNode;
 
 /**
  * Calls the model for a mentor attempt, in process and without a stream, on the route that the caller read. The call
- * takes every rule of a sandbox's call: the AI choice, the budget, the pool, the ledger row billed to the attempt
- * ({@link UsageSourceType#MENTOR_ATTEMPT}), and the attempt's dispatch fence around the send ({@link
- * ProxyRoutingService#sendFence}).
+ * takes every rule of a sandbox's call: the AI choice, the budget, the pool and the ledger row billed to the attempt.
+ * A review's call is billed to the workspace ({@link UsageSourceType#MENTOR_ATTEMPT}) inside the attempt's dispatch
+ * fence ({@link ProxyRoutingService#sendFence}). A person's own question is billed to the personal purse ({@link
+ * UsageSourceType#PERSONAL_CONVERSATION}): the lease check and the dispatch grant decide it ({@link
+ * PersonalCallChecks}). Both send the same request and read the same answer.
  */
 @Component
 @ConditionalOnAgentRuntime
@@ -57,12 +63,86 @@ class RunModelCallsAdapter implements RunModelCalls {
     public Answer ask(Call call) {
         var routed = routes.read(call.route()).orElse(null);
         if (routed == null) return new Answer.Refused("ROUTE_CHANGED", true);
+        long workspace = call.route().workspaceId();
+        return send(
+                routed,
+                call.prompt(),
+                call.lean(),
+                protocol -> new ProxyRouting(
+                        "mentor-attempt:" + call.attemptId(),
+                        protocol.wire(),
+                        "",
+                        routed.ref().scope(),
+                        routed.ref().connectionId(),
+                        routed.ref().modelId(),
+                        workspace,
+                        new ProxyRouting.BilledAttempt(
+                                UsageSourceType.MENTOR_ATTEMPT,
+                                call.attemptId(),
+                                Math.toIntExact(call.leaseEpoch()),
+                                null,
+                                workspace),
+                        call.deadline(),
+                        // A model with no limit is refused by the proxy, as a sandbox's call is.
+                        ProxyRouting.outputLimitOf(
+                                routed.model().contextWindow(), routed.model().maxOutputTokens())),
+                () -> {
+                    MDC.put(StructuredLogKeys.WORKSPACE_ID, Long.toString(workspace));
+                    MDC.put(StructuredLogKeys.REVIEW_ID, call.reviewId().toString());
+                });
+    }
+
+    /**
+     * The call ends by the attempt's lease and, at the latest, by the conversation call ceiling, which bounds the open
+     * row that the dispatch grant writes: the ledger's recovery never settles a call that still runs. The output limit
+     * is the one that admission froze, which the call's bound is priced at.
+     */
+    @Override
+    public Answer askPersonal(PersonalCall call) {
+        var credential = call.credential();
+        var route = credential.route();
+        // The ledger keeps the epoch as an int, as the dispatch grant does.
+        if (credential.leaseEpoch() < 0 || credential.leaseEpoch() > Integer.MAX_VALUE)
+            return new Answer.Refused(ProxyRefusal.ATTEMPT_ENDED.name(), true);
+        var routed = routes.readPersonal(route).orElse(null);
+        if (routed == null) return new Answer.Refused("ROUTE_CHANGED", true);
+        Instant ceiling = Instant.now().plus(ModelAssignmentLimits.CONVERSATION_CALL_CEILING);
+        Instant deadline = call.deadline().isBefore(ceiling) ? call.deadline() : ceiling;
+        return send(
+                routed,
+                call.prompt(),
+                call.lean(),
+                protocol -> new ProxyRouting(
+                        "personal:" + credential.attemptId(),
+                        protocol.wire(),
+                        "",
+                        UsageFundingSource.INSTANCE,
+                        route.connectionId(),
+                        route.modelId(),
+                        null,
+                        ProxyRouting.BilledAttempt.ofPersonal(credential),
+                        deadline,
+                        ProxyRouting.outputLimitOf(route.contextWindowTokens(), route.maxOutputTokens())),
+                () -> {});
+    }
+
+    /**
+     * Sends one request on {@code routed} and reads its answer.
+     *
+     * @param names puts the call's own log keys
+     */
+    private Answer send(
+            RunModelRouteReader.Routed routed,
+            Prompt prompt,
+            boolean lean,
+            Function<LlmApiProtocol, ProxyRouting> routingFor,
+            Runnable names) {
         var protocol = LlmApiProtocol.parse(routed.model().apiProtocol())
                 .filter(parsed -> parsed.serves(ModelKind.CHAT))
                 .orElse(null);
         if (protocol == null) return new Answer.Refused("PROTOCOL_UNSUPPORTED", true);
         @Nullable ReasoningEffort effort = routed.model().reasoningEffort();
-        if (call.lean()) {
+        if (lean) {
             // Only an effort that an admin set lowers a model's reasoning: the Messages API call sends none, and
             // "Provider default" leaves the provider's own. Without one, or at the effort none already, the same call
             // would be cut again.
@@ -70,26 +150,8 @@ class RunModelCallsAdapter implements RunModelCalls {
                 return new Answer.Cut();
             effort = ReasoningEffort.NONE;
         }
-        long workspace = call.route().workspaceId();
-        var routing = new ProxyRouting(
-                "mentor-attempt:" + call.attemptId(),
-                protocol.wire(),
-                "",
-                routed.ref().scope(),
-                routed.ref().connectionId(),
-                routed.ref().modelId(),
-                workspace,
-                new ProxyRouting.BilledAttempt(
-                        UsageSourceType.MENTOR_ATTEMPT,
-                        call.attemptId(),
-                        Math.toIntExact(call.leaseEpoch()),
-                        null,
-                        workspace),
-                call.deadline(),
-                // A model with no limit is refused by the proxy, as a sandbox's call is.
-                ProxyRouting.outputLimitOf(
-                        routed.model().contextWindow(), routed.model().maxOutputTokens()));
-        var body = body(protocol, call.prompt(), routed.model().forcedToolChoice(), effort);
+        var routing = routingFor.apply(protocol);
+        var body = body(protocol, prompt, routed.model().forcedToolChoice(), effort);
         var previous = MDC.getCopyOfContextMap();
         try {
             // The pass may run on a thread that served another owner's work: this call names only its own.
@@ -97,8 +159,9 @@ class RunModelCallsAdapter implements RunModelCalls {
             MDC.remove(StructuredLogKeys.RUN_EPOCH);
             MDC.remove(StructuredLogKeys.JOB_ID);
             MDC.remove(StructuredLogKeys.JOB_ATTEMPT);
-            MDC.put(StructuredLogKeys.WORKSPACE_ID, Long.toString(workspace));
-            MDC.put(StructuredLogKeys.REVIEW_ID, call.reviewId().toString());
+            MDC.remove(StructuredLogKeys.WORKSPACE_ID);
+            MDC.remove(StructuredLogKeys.REVIEW_ID);
+            names.run();
             ResponseEntity<?> response;
             try {
                 response = Objects.requireNonNull(
@@ -113,15 +176,20 @@ class RunModelCallsAdapter implements RunModelCalls {
                         true);
             }
             int status = response.getStatusCode().value();
-            if (status < 200 || status >= 300)
-                return refused(status, response.getHeaders().getFirst(LlmProxyService.REFUSAL_HEADER));
+            if (status < 200 || status >= 300) {
+                @Nullable String rule = response.getHeaders().getFirst(LlmProxyService.REFUSAL_HEADER);
+                // The grant's reason is the body of its refusal, which only this caller reads.
+                if (ProxyRefusal.PERSONAL_NOT_GRANTED.name().equals(rule)
+                        && response.getBody() instanceof String reason)
+                    return new Answer.Refused(PERSONAL_GRANT + reason, true);
+                return refused(status, rule);
+            }
             byte[] bytes = bytes(response.getBody());
             if (bytes.length > MAX_RESPONSE_BYTES) return new Answer.Refused("RESPONSE_TOO_LARGE", false);
             JsonNode answer = mapper.readTree(bytes);
             // A tool call in a cut answer can be incomplete, so a cut answer never counts as a call.
             if ("length".equals(ModelStopReason.outcome(ModelStopReason.of(answer, protocol)))) return new Answer.Cut();
-            @Nullable
-            String arguments = arguments(protocol, answer, call.prompt().toolName());
+            @Nullable String arguments = arguments(protocol, answer, prompt.toolName());
             return arguments == null
                     ? new Answer.NoCall()
                     : new Answer.Called(arguments, routed.model().upstreamModelId());

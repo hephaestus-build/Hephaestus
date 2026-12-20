@@ -59,6 +59,7 @@ class ProbeCallLedgerTest extends BaseUnitTest {
                 mock(ProxyBudgetGate.class),
                 new ObjectMapper(),
                 new SimpleMeterRegistry(),
+                mock(PersonalCallChecks.class),
                 transactions);
         when(admission.admitProbe(model))
                 .thenReturn(new LlmAdmissionService.ProbeCharge("upstream-model", LlmPriceSnapshot.unpricedInstance()));

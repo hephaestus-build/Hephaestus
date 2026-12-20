@@ -21,20 +21,24 @@ class MentorReviewCalls implements ReviewModelCalls {
     public Answer ask(Call call) {
         var route = routes.current(call.scope(), call.review(), call.route()).orElse(null);
         if (route == null) return new Answer.Refused("ROUTE_CHANGED", true);
-        var prompt = call.prompt();
-        var answer = calls.ask(new RunModelCalls.Call(
+        return answer(calls.ask(new RunModelCalls.Call(
                 call.attemptId(),
                 call.leaseEpoch(),
                 call.review().reviewId(),
                 call.deadline(),
                 route,
-                new RunModelCalls.Prompt(
-                        prompt.system(),
-                        prompt.input(),
-                        prompt.toolName(),
-                        prompt.toolDescription(),
-                        prompt.toolParameters()),
-                call.lean()));
+                prompt(call.prompt()),
+                call.lean())));
+    }
+
+    /** The prompt as the gateway takes it; a person's own question sends the same shape. */
+    static RunModelCalls.Prompt prompt(Prompt prompt) {
+        return new RunModelCalls.Prompt(
+                prompt.system(), prompt.input(), prompt.toolName(), prompt.toolDescription(), prompt.toolParameters());
+    }
+
+    /** The gateway's answer as the mentor reads it. */
+    static Answer answer(RunModelCalls.Answer answer) {
         return switch (answer) {
             case RunModelCalls.Answer.Called(String arguments, String model) -> new Answer.Called(arguments, model);
             case RunModelCalls.Answer.NoCall() -> new Answer.NoCall();

@@ -483,7 +483,8 @@ class LlmProxyService {
         }
 
         LlmModelResolver.ProxyCredential credential;
-        if (attempt.sourceType() == UsageSourceType.PRODUCT_FEEDBACK_DRAFT) {
+        // A draft and a person's own question have no workspace: the operator chose their instance model.
+        if (attempt.sourceType() == UsageSourceType.PRODUCT_FEEDBACK_DRAFT || attempt.personal() != null) {
             var instance = resolver.resolveInstanceModel(Objects.requireNonNull(routing.modelId()));
             credential = instance != null && Objects.equals(instance.ref().connectionId(), routing.connectionId())
                     ? instance.credential()
@@ -605,6 +606,10 @@ class LlmProxyService {
             } catch (ProxyCallLedger.ClaimLost lost) {
                 permit.released();
                 return refusal(HttpStatus.CONFLICT, ProxyRefusal.ATTEMPT_ENDED, ProxyAttempt.ATTEMPT_ENDED);
+            } catch (ProxyCallLedger.PersonalRefused refused) {
+                permit.released();
+                // The body is the grant's reason, which the in-process caller reads; the grant counts it itself.
+                return refusal(HttpStatus.FORBIDDEN, ProxyRefusal.PERSONAL_NOT_GRANTED, refused.reason.name());
             } catch (ProxyCallLedger.BudgetHeld held) {
                 permit.released();
                 if (attempt.sourceType() != UsageSourceType.PRODUCT_FEEDBACK_DRAFT) accounting.budgetHeld(routing);
@@ -776,8 +781,10 @@ class LlmProxyService {
                 Duration asked = callPermits
                         .learning()
                         .throttled(poolPermit, upstream.status(), upstream.headers(), instanceCredential);
+                // A person's own call is sent once: its runner decides whether to ask again.
                 if (attempt.sourceType() != UsageSourceType.PRODUCT_FEEDBACK_DRAFT
                         && attempt.sourceType() != UsageSourceType.PROBE
+                        && attempt.personal() == null
                         && asked != null
                         && routingService.ownsAttempt(routing)
                         && absorbs(upstream, asked, absorbUntil)) {

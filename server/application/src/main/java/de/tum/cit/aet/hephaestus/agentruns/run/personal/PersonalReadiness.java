@@ -10,7 +10,10 @@ public enum PersonalReadiness {
     AI_OFF,
     /** The person has not confirmed that their AI choice also covers personal conversations. */
     CONFIRM_SCOPE,
-    /** The instance has no eligible personal model within the choice, or a personal cap is not set. */
+    /**
+     * The instance has no eligible personal model within the choice, a personal cap is not set, or this server does not
+     * run the agent runtime that makes the call.
+     */
     NOT_SET_UP,
     READY
 }

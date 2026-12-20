@@ -42,8 +42,12 @@ class ModelCallBoundaryArchTest extends HephaestusArchitectureTest {
                             && access.getName().equals("apiKey")))
             .because("only the model proxy authenticates a model call");
 
-    /** A mentor attempt has no run: its lease owns its call, and its dispatch fence holds around the send. */
-    private static final String MENTOR_REVIEW_CALLS = "de.tum.cit.aet.hephaestus.aimodels.proxy.RunModelCallsAdapter";
+    /**
+     * A mentor attempt has no run: its lease owns its call. A review's call is sent inside its dispatch fence, and a
+     * person's own question only after its dispatch grant holds the call's bound.
+     */
+    private static final String MENTOR_REVIEW_CALLS =
+            "de.tum.cit.aet.hephaestus.aimodels.proxy.RunModelCallsAdapter";
 
     /** No other JVM caller can make a model call on its own routing, including report drafting. */
     static final ArchRule ONLY_PROBES_ENTER_WITHOUT_A_RUN = noClasses()
@@ -60,7 +64,7 @@ class ModelCallBoundaryArchTest extends HephaestusArchitectureTest {
                             && access.getTargetOwner().getName().equals(PROXY_SERVICE)
                             && access.getName().equals("serve")))
             .because("a draft calls its model through the sandbox run credential, and a mentor attempt's call is"
-                    + " owned by its lease and sent inside its dispatch fence");
+                    + " owned by its lease and sent inside its dispatch fence or after its dispatch grant");
 
     /** The model egress guard customizes the Spring client builders; an OkHttp client built here would be outside it. */
     static final ArchRule NO_OWN_OKHTTP_CLIENT = noClasses()

@@ -5,9 +5,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaMethod;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelCalls;
 import de.tum.cit.aet.hephaestus.aimodels.proxy.LlmModelProbeGateway;
 import de.tum.cit.aet.hephaestus.connections.egress.OutboundEgressGateway;
 import de.tum.cit.aet.hephaestus.connections.outline.client.OutlineApiClient;
+import de.tum.cit.aet.hephaestus.mentor.spi.PersonalModelCalls;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager;
 import java.io.IOException;
 import java.lang.classfile.ClassFile;
@@ -202,7 +204,10 @@ class RemoteCallTransactionArchTest extends HephaestusArchitectureTest {
                         || (owner.equals(GitRepositoryManager.class.getName())
                                 && Set.of("ensureRepository", "fetchRemoteCommit")
                                         .contains(method))
-                        || (owner.equals(LlmModelProbeGateway.class.getName()) && method.equals("call"));
+                        || (owner.equals(LlmModelProbeGateway.class.getName()) && method.equals("call"))
+                        // A person's own question waits for its provider in process.
+                        || (owner.equals(PersonalModelCalls.class.getName()) && method.equals("ask"))
+                        || (owner.equals(RunModelCalls.class.getName()) && method.equals("askPersonal"));
         };
     }
 

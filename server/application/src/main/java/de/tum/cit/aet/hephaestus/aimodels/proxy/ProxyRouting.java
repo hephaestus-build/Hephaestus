@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.aimodels.proxy;
 import de.tum.cit.aet.hephaestus.agentruns.run.call.CallAttempt;
 import de.tum.cit.aet.hephaestus.agentruns.run.call.CallSource;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelTarget;
+import de.tum.cit.aet.hephaestus.agentruns.run.personal.PersonalAttemptCredential;
 import de.tum.cit.aet.hephaestus.agentruns.spi.ReviewAttemptNumber;
 import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelResolver;
@@ -75,11 +76,11 @@ public record ProxyRouting(
             case CONVERSATION_TURN -> CallSource.TURN;
             case MENTOR_ATTEMPT -> CallSource.MENTOR;
             case PRODUCT_FEEDBACK_DRAFT, PROBE -> null;
-            // Past ledger rows only, and a personal conversation, which has no admission path yet.
-            case PRACTICE_SCRIPT_DECISION,
-                    PRACTICE_SCRIPT_EMBEDDING,
-                    PRACTICE_SCRIPT_RERANKING,
-                    PERSONAL_CONVERSATION -> null;
+            // Past ledger rows only.
+            case PRACTICE_SCRIPT_DECISION, PRACTICE_SCRIPT_EMBEDDING, PRACTICE_SCRIPT_RERANKING -> null;
+            // A person's own question has no workspace, so it never reaches here: its lease and its grant answer for
+            // it.
+            case PERSONAL_CONVERSATION -> null;
         };
         return source == null
                 ? null
@@ -105,6 +106,8 @@ public record ProxyRouting(
      *     the row now.
      * @param runId the run whose claim authenticated this attempt
      * @param workspaceId the job's workspace when the call was authenticated. {@code null} for a conversation turn
+     * @param personal the lease credential of a person's own question, which the lease check and the dispatch grant
+     *     present; {@code null} for every other call
      */
     public record BilledAttempt(
             UsageSourceType sourceType,
@@ -112,7 +115,35 @@ public record ProxyRouting(
             int number,
             @Nullable UUID runId,
             @Nullable Long workspaceId,
-            @Nullable Integer draftEpoch) {
+            @Nullable Integer draftEpoch,
+            @Nullable PersonalAttemptCredential personal) {
+
+        public BilledAttempt {
+            if ((sourceType == UsageSourceType.PERSONAL_CONVERSATION) != (personal != null))
+                throw new IllegalArgumentException("Only a personal call carries a personal credential");
+        }
+
+        /** The call of a person's own question, billed to its attempt at the lease epoch of {@code credential}. */
+        public static BilledAttempt ofPersonal(PersonalAttemptCredential credential) {
+            return new BilledAttempt(
+                    UsageSourceType.PERSONAL_CONVERSATION,
+                    credential.attemptId(),
+                    Math.toIntExact(credential.leaseEpoch()),
+                    null,
+                    null,
+                    null,
+                    credential);
+        }
+
+        public BilledAttempt(
+                UsageSourceType sourceType,
+                UUID sourceId,
+                int number,
+                @Nullable UUID runId,
+                @Nullable Long workspaceId,
+                @Nullable Integer draftEpoch) {
+            this(sourceType, sourceId, number, runId, workspaceId, draftEpoch, null);
+        }
 
         public BilledAttempt(
                 UsageSourceType sourceType,
@@ -127,10 +158,15 @@ public record ProxyRouting(
             this(sourceType, sourceId, number, runId, null);
         }
 
-        /** The claim of the run that this attempt holds: a turn's attempt is its epoch, a review's is one less. */
+        /**
+         * The claim of the run that this attempt holds: a turn's attempt is its epoch, as is a personal attempt's lease
+         * epoch, and a review's is one less.
+         */
         public int epoch() {
             if (draftEpoch != null) return draftEpoch;
-            return sourceType == UsageSourceType.CONVERSATION_TURN ? number : ReviewAttemptNumber.toEpoch(number);
+            return sourceType == UsageSourceType.CONVERSATION_TURN || personal != null
+                    ? number
+                    : ReviewAttemptNumber.toEpoch(number);
         }
     }
 

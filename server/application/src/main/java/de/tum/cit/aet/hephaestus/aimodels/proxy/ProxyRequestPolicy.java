@@ -33,6 +33,8 @@ class ProxyRequestPolicy {
      */
     @Transactional(readOnly = true)
     public @Nullable ProxyRefusal refusal(ProxyRouting request) {
+        // The dispatch grant decides a person's own call: their AI choice, the operator's model and both caps.
+        if (request.attempt().personal() != null) return null;
         var attempt = request.ownedAttempt();
         if (attempt == null) return allows(request) ? null : ProxyRefusal.AI_CHOICE;
         return switch (owners.scope(attempt.source()).refusal(attempt, request.target())) {
@@ -67,7 +69,7 @@ class ProxyRequestPolicy {
                     && resolver.resolveProbeCredential(new LlmModelResolver.ConnectionRef(
                                     request.connectionScope(), request.connectionId(), request.modelId(), workspaceId))
                             != null;
-        // A personal call has no admission path yet, and no call bills a past source.
+        // No call bills a past source.
         return false;
     }
 }

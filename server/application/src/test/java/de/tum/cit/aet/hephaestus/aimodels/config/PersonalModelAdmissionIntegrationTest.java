@@ -5,9 +5,11 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.AccountDirectoryService;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.CommittedConsentQuery;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.agentruns.config.ModelAssignmentLimits;
 import de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelCalls;
 import de.tum.cit.aet.hephaestus.agentruns.run.personal.PersonalAdmission;
 import de.tum.cit.aet.hephaestus.agentruns.run.personal.PersonalAttemptCredential;
 import de.tum.cit.aet.hephaestus.agentruns.run.personal.PersonalAttemptLeases;
@@ -18,6 +20,7 @@ import de.tum.cit.aet.hephaestus.agentruns.run.personal.PersonalResultAuthority;
 import de.tum.cit.aet.hephaestus.agentruns.run.personal.PersonalRoute;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.DataHandlingFacts;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.InstanceLlmSettingsRepository;
+import de.tum.cit.aet.hephaestus.aimodels.catalog.InstanceLlmSettingsService;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmConnectionRepository;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmDataOperator;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModel;
@@ -31,6 +34,7 @@ import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
 import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.time.Duration;
@@ -108,6 +112,19 @@ class PersonalModelAdmissionIntegrationTest extends AbstractWorkspaceIntegration
 
     @Autowired
     private MeterRegistry meters;
+
+    @Autowired
+    private CommittedConsentQuery consents;
+
+    @Autowired
+    private InstanceLlmSettingsService settingsService;
+
+    @Autowired
+    private PersonalDispatchGrant dispatchGrant;
+
+    /** The test context's stand-in for the agent runtime's in-process call. */
+    @Autowired
+    private RunModelCalls runModelCalls;
 
     /** What the stub lease bean answers; the runtime's bean needs a leased attempt, which the grant does not own. */
     private final AtomicBoolean leaseHeld = new AtomicBoolean(true);
@@ -193,6 +210,26 @@ class PersonalModelAdmissionIntegrationTest extends AbstractWorkspaceIntegration
                 "UPDATE llm_connection SET enabled = false WHERE id = ?",
                 cloud.getConnection().getId());
         assertThat(admission.status(account)).isEqualTo(PersonalReadiness.NOT_SET_UP);
+    }
+
+    /**
+     * A server without the agent runtime cannot make the call, so it offers no personal model and admits none. The
+     * person's own steps still come first, so the status view asks for what only the person can do.
+     */
+    @Test
+    void shouldNotBeSetUpWhenThisServerCannotMakeTheCall() {
+        var withoutCalls = adapter(new StaticListableBeanFactory());
+
+        assertThat(inTransaction(() -> withoutCalls.status(account))).isEqualTo(PersonalReadiness.NOT_SET_UP);
+        assertThat(inTransaction(() -> withoutCalls.admit(account)))
+                .isEqualTo(new PersonalAdmission.Refused(PersonalReadiness.NOT_SET_UP));
+
+        var withCalls = new StaticListableBeanFactory();
+        withCalls.addBean("calls", runModelCalls);
+        assertThat(inTransaction(() -> adapter(withCalls).status(account))).isEqualTo(PersonalReadiness.READY);
+
+        jdbc.update("UPDATE account SET ai_personal_scope_at = NULL WHERE id = ?", account);
+        assertThat(inTransaction(() -> withoutCalls.status(account))).isEqualTo(PersonalReadiness.CONFIRM_SCOPE);
     }
 
     @Test
@@ -682,6 +719,19 @@ class PersonalModelAdmissionIntegrationTest extends AbstractWorkspaceIntegration
             PersonalAttemptCredential credential, @Nullable BigDecimal bound, @Nullable UUID reuse) {
         var grants = grants(ignored -> leaseHeld.get());
         return inTransaction(() -> grants.grant(credential, bound, reuse));
+    }
+
+    /** Admission on this context's beans, with the model call that {@code beans} hold, if any. */
+    private PersonalModelAdmissionAdapter adapter(StaticListableBeanFactory beans) {
+        return new PersonalModelAdmissionAdapter(
+                fence,
+                consents,
+                settingsService,
+                assignments,
+                prices,
+                dispatchGrant,
+                beans.getBeanProvider(RunModelCalls.class),
+                new SimpleMeterRegistry());
     }
 
     private PersonalDispatchGrant grants(@Nullable PersonalAttemptLeases leases) {

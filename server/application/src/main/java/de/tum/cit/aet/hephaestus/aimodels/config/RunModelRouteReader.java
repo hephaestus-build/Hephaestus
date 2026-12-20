@@ -1,6 +1,8 @@
 package de.tum.cit.aet.hephaestus.aimodels.config;
 
 import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelRoute;
+import de.tum.cit.aet.hephaestus.agentruns.run.personal.PersonalRoute;
+import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelResolver;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.ResolvedLlmModel;
 import java.util.Optional;
@@ -29,5 +31,18 @@ public class RunModelRouteReader {
                     return Optional.ofNullable(models.resolveIfAvailable(assignment))
                             .map(model -> new Routed(ref, model));
                 });
+    }
+
+    /**
+     * The model of a person's frozen route, read again: empty when the model or its connection is disabled or gone, or
+     * the model moved to another connection. The dispatch grant decides the rest under its locks.
+     */
+    @Transactional(readOnly = true)
+    public Optional<Routed> readPersonal(PersonalRoute route) {
+        return Optional.ofNullable(models.resolveInstance(route.modelId(), route.connectionId()))
+                .map(model -> new Routed(
+                        new LlmModelResolver.ConnectionRef(
+                                UsageFundingSource.INSTANCE, route.connectionId(), route.modelId(), null),
+                        model));
     }
 }

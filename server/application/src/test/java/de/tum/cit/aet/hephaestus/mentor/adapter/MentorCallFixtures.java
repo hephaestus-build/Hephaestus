@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FrozenRoute;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorCallSources;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorDispatchFence;
 import de.tum.cit.aet.hephaestus.mentor.spi.ModelCatalog;
+import de.tum.cit.aet.hephaestus.mentor.spi.PersonalModelCalls;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewModelCalls;
 import de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshotQuery;
@@ -60,5 +61,10 @@ public final class MentorCallFixtures {
                     new ModelTarget(catalog, frozen.connectionId(), frozen.modelId(), workspace)));
         });
         return new MentorReviewCalls(routes, gateway);
+    }
+
+    /** A person's own questions on {@code gateway}. */
+    public static PersonalModelCalls personalCalls(RunModelCalls gateway) {
+        return new MentorPersonalCalls(gateway);
     }
 }

@@ -19,6 +19,8 @@ import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelAdmission;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelRoutes;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUsage;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUse;
+import de.tum.cit.aet.hephaestus.agentruns.run.personal.PersonalAttemptCredential;
+import de.tum.cit.aet.hephaestus.agentruns.run.personal.PersonalRoute;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.ConversationSandboxRevocations;
 import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.EgressPolicy;
@@ -315,6 +317,33 @@ class ProxyRequestPolicyTest extends BaseUnitTest {
     void shouldRefuseHistoricalScriptSourcesWhenTheyAreUsedForANewCall(UsageSourceType source) {
         assertThat(policy.refusal(request(source))).isEqualTo(ProxyRefusal.AI_CHOICE);
         verifyNoInteractions(jobs, turns, reviews, routing);
+    }
+
+    /**
+     * The dispatch grant decides a person's own call under its locks, so the policy reads no workspace rule for it. Only
+     * a call that carries its lease credential is personal: the source alone names no person.
+     */
+    @Test
+    void shouldLeaveAPersonalCallToItsDispatchGrant() {
+        var credential = new PersonalAttemptCredential(
+                20L, id, 2L, LEASE, new PersonalRoute(20L, 8L, 7L, DataHandlingTier.CLOUD, 9L, 100_000, 4_000));
+        var request = new ProxyRouting(
+                "personal",
+                "openai-completions",
+                "",
+                UsageFundingSource.INSTANCE,
+                7L,
+                8L,
+                null,
+                ProxyRouting.BilledAttempt.ofPersonal(credential),
+                Instant.now().plusSeconds(60),
+                4_000L);
+
+        assertThat(policy.refusal(request)).isNull();
+        verifyNoInteractions(jobs, turns, reviews, routing, mentorCalls, models, drafts);
+        assertThatThrownBy(() ->
+                        new ProxyRouting.BilledAttempt(UsageSourceType.PERSONAL_CONVERSATION, id, 2, null, null, null))
+                .isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test
