@@ -18,6 +18,7 @@ import type {
 	SlackMonitoredChannel,
 	TeamDiscussion,
 	TeamInfo,
+	TeamProjectJoinLink,
 	TeamProjectJoinPreview,
 	FeedbackModeRollup,
 	GitHubInstallationRequest,
@@ -1029,6 +1030,17 @@ export function workspaceHandlers() {
 		),
 		http.get(`*/workspaces/${WORKSPACE}/team-projects/${TEAM_PROJECT_ID}`, () =>
 			HttpResponse.json({ id: TEAM_PROJECT_ID, name: "Wayfinding", members: [] }),
+		),
+		http.get(`*/workspaces/${WORKSPACE}/team-projects/mine`, () =>
+			HttpResponse.json([{ id: TEAM_PROJECT_ID, name: "Wayfinding" }]),
+		),
+		http.get(`*/workspaces/${WORKSPACE}/admin/team-projects/${TEAM_PROJECT_ID}/join-link`, () =>
+			HttpResponse.json({
+				token: "made-up-token",
+				createdAt: "2026-01-01T00:00:00Z",
+				expiresAt: "2026-01-31T00:00:00Z",
+				onlyCurrentMembersCanJoin: false,
+			} satisfies Wire<TeamProjectJoinLink>),
 		),
 		http.get(`*/workspaces/${WORKSPACE}/admin/team-projects`, () =>
 			HttpResponse.json(

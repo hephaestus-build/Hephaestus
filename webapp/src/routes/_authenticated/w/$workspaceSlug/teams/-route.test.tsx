@@ -277,3 +277,45 @@ it("reads its teams when a link to it is pointed at, and opens on them", async (
 	await screen.findByRole("heading", { level: 2, name: "Frontend" }, ROUTE_RENDER_WAIT);
 	expect(reads).toStrictEqual(["globex", "acme"]);
 });
+
+/** Acme with one provider team, and its team mentor on or off. */
+function teamsPage(teamMentorEnabled: boolean) {
+	member();
+	server.use(
+		http.get("*/workspaces/acme", () =>
+			HttpResponse.json({ ...workspaceListItem("acme"), teamMentorEnabled }),
+		),
+		http.get("*/workspaces/acme/teams", () => HttpResponse.json([team(1, "Frontend", "Jane Doe")])),
+	);
+}
+
+describe("your team projects", () => {
+	const OWN = "*/workspaces/acme/team-projects/mine";
+
+	it("links to the page of each team project that the reader is in", async () => {
+		teamsPage(true);
+		const id = "c1000000-0000-4000-8000-000000000001";
+		server.use(http.get(OWN, () => HttpResponse.json([{ id, name: "Wayfinding" }])));
+		renderRouteAtWithRouter("/w/acme/teams");
+
+		const link = await screen.findByRole("link", { name: "Team Wayfinding" }, ROUTE_RENDER_WAIT);
+		expect(link.getAttribute("href")).toBe(`/w/acme/team-projects/${id}`);
+	});
+
+	it("reads no team projects while the team mentor is off", async () => {
+		teamsPage(false);
+		let reads = 0;
+		server.use(
+			http.get(OWN, () => {
+				reads += 1;
+				return HttpResponse.json({ status: 404 }, { status: 404 });
+			}),
+		);
+		const { queryClient } = renderRouteAtWithRouter("/w/acme/teams");
+
+		await screen.findByRole("heading", { level: 2, name: "Frontend" }, ROUTE_RENDER_WAIT);
+		await waitFor(() => expect(queryClient.isFetching()).toBe(0), ROUTE_RENDER_WAIT);
+		expect(reads).toBe(0);
+		expect(screen.queryByRole("heading", { name: "Your team projects" })).toBeNull();
+	});
+});

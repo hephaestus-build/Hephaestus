@@ -39,6 +39,8 @@ import { isProblemType, problemDetailOf } from "@/lib/problem-detail";
 import { hasText } from "@/lib/text";
 import { toast } from "@/lib/toast";
 
+import { TeamJoinLink } from "./-TeamJoinLink";
+
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/admin/team-projects")({
 	head: workspaceAdminHead("Team projects"),
 	component: TeamProjectsRoute,
@@ -277,6 +279,7 @@ function TeamProjectsRoute() {
 					setOffering(team);
 				}}
 				onWithdrawSetup={setWithdrawing}
+				joinLink={(team) => <TeamJoinLink workspaceSlug={workspaceSlug} team={team} />}
 				pendingTeamIds={pendingTeamIds}
 				failedTeamIds={failedTeamIds}
 			/>

@@ -4,7 +4,12 @@ import { HttpResponse, http } from "msw";
 import { beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
 
-import type { Practice, TeamProject, WorkspaceMembership } from "@/api/types.gen";
+import type {
+	Practice,
+	TeamProject,
+	TeamProjectJoinLink,
+	WorkspaceMembership,
+} from "@/api/types.gen";
 import { definitionOf } from "@/components/admin/practice-editor/fixtures";
 import { mockPracticeOf } from "@/components/admin/practices/fixtures";
 import type { Wire } from "@/lib/dates";
@@ -89,6 +94,8 @@ interface Acme {
 	members: Wire<WorkspaceMembership>[][];
 	/** The active practices of the workspace. */
 	practices?: Practice[];
+	/** The working join link of each team that has one, by team id. */
+	links?: Map<string, Wire<TeamProjectJoinLink>>;
 }
 
 function serveAcme(acme: Acme) {
@@ -118,6 +125,12 @@ function serveAcme(acme: Acme) {
 				return HttpResponse.json({ status: 404, title: "Not Found" }, { status: 404 });
 			}
 			return HttpResponse.json(page(acme.teams));
+		}),
+		http.get(`${TEAMS}/:teamId/join-link`, ({ params }) => {
+			const link = acme.links?.get(String(params.teamId));
+			return link === undefined
+				? HttpResponse.json({ status: 404, title: "Not Found" }, { status: 404 })
+				: HttpResponse.json(link);
 		}),
 		http.patch("*/workspaces/acme/features", async ({ request }) => {
 			const body = FeaturesBody.parse(await request.json());
@@ -405,6 +418,104 @@ describe("team projects admin page", () => {
 		await screen.findByRole("heading", { name: "The team mentor is off" }, ROUTE_RENDER_WAIT);
 		expect(screen.queryByText("Team projects could not load")).toBeNull();
 		expect(teamReads).toBe(readsBefore);
+	});
+
+	describe("join link", () => {
+		const LINK: Wire<TeamProjectJoinLink> = {
+			token: "made-up-token",
+			createdAt: "2026-12-01T12:00:00Z",
+			expiresAt: "2026-12-31T12:00:00Z",
+			onlyCurrentMembersCanJoin: false,
+		};
+
+		it("creates a link, shows the address that the join page opens, and copies it", async () => {
+			const user = userEvent.setup();
+			const links = new Map<string, Wire<TeamProjectJoinLink>>();
+			serveAcme({ mentorOn: true, teams: [WAYFINDING], members: [[ADA]], links });
+			server.use(
+				http.post(`${TEAMS}/:teamId/join-link`, ({ params }) => {
+					links.set(String(params.teamId), LINK);
+					return HttpResponse.json(LINK, { status: 201 });
+				}),
+			);
+			renderRouteAt(PATH);
+
+			await user.click(
+				await screen.findByRole(
+					"button",
+					{ name: "Create join link for Team Wayfinding" },
+					ROUTE_RENDER_WAIT,
+				),
+			);
+
+			const address = `${window.location.origin}/join/acme#made-up-token`;
+			const link = await screen.findByRole("textbox", { name: "Join link" }, ROUTE_RENDER_WAIT);
+			expect(link.getAttribute("value")).toBe(address);
+			screen.getByText(/Stops working on 31 December 2026\./u);
+
+			await user.click(screen.getByRole("button", { name: "Copy link of Team Wayfinding" }));
+			await waitFor(async () => expect(navigator.clipboard.readText()).resolves.toBe(address));
+		});
+
+		it("revokes a link only after the admin confirms, and then shows no link", async () => {
+			const user = userEvent.setup();
+			const links = new Map([[WAYFINDING.id, LINK]]);
+			serveAcme({ mentorOn: true, teams: [WAYFINDING], members: [[ADA]], links });
+			const revoked: string[] = [];
+			server.use(
+				http.delete(`${TEAMS}/:teamId/join-link`, ({ params }) => {
+					revoked.push(String(params.teamId));
+					links.delete(String(params.teamId));
+					return new HttpResponse(null, { status: 204 });
+				}),
+			);
+			renderRouteAt(PATH);
+
+			await user.click(
+				await screen.findByRole(
+					"button",
+					{ name: "Revoke link of Team Wayfinding" },
+					ROUTE_RENDER_WAIT,
+				),
+			);
+			expect(revoked).toStrictEqual([]);
+			await user.click(await screen.findByRole("button", { name: "Revoke link" }));
+
+			await screen.findByRole(
+				"button",
+				{ name: "Create join link for Team Wayfinding" },
+				ROUTE_RENDER_WAIT,
+			);
+			expect(revoked).toStrictEqual([WAYFINDING.id]);
+			expect(screen.queryByRole("textbox", { name: "Join link" })).toBeNull();
+		});
+
+		it("keeps the link on the page when the server refuses to revoke it", async () => {
+			const user = userEvent.setup();
+			const links = new Map([[WAYFINDING.id, LINK]]);
+			serveAcme({ mentorOn: true, teams: [WAYFINDING], members: [[ADA]], links });
+			server.use(
+				http.delete(`${TEAMS}/:teamId/join-link`, () =>
+					HttpResponse.json(
+						{ status: 409, detail: "Another change got in the way. Try again." },
+						{ status: 409 },
+					),
+				),
+			);
+			renderRouteAt(PATH);
+
+			await user.click(
+				await screen.findByRole(
+					"button",
+					{ name: "Revoke link of Team Wayfinding" },
+					ROUTE_RENDER_WAIT,
+				),
+			);
+			await user.click(await screen.findByRole("button", { name: "Revoke link" }));
+
+			await screen.findByText("The join link was not revoked.", undefined, ROUTE_RENDER_WAIT);
+			screen.getByRole("textbox", { name: "Join link" });
+		});
 	});
 
 	describe("review setup", () => {
