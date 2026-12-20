@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.delivery.notification;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.connections.integration.core.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.integration.core.connection.ConnectionRepository;
@@ -17,6 +18,7 @@ import de.tum.cit.aet.hephaestus.delivery.notification.preferences.NotificationS
 import de.tum.cit.aet.hephaestus.delivery.notification.preferences.UpdateNotificationPreferencesDTO;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.operations.core.settings.InstanceSettingsService;
+import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
@@ -145,6 +147,7 @@ class WorkspaceAlertEmailIntegrationTest extends AbstractWorkspaceIntegrationTes
 
     private long verified(long accountId) {
         var account = accountRepository.findById(accountId).orElseThrow();
+        AccountFixtures.moveTo(account, Account.Status.ACTIVE);
         account.setPrimaryEmail(address(accountId));
         account.setPrimaryEmailVerifiedAt(Instant.now());
         accountRepository.saveAndFlush(account);
