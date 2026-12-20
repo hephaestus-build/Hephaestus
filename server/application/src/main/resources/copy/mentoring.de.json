@@ -85,6 +85,7 @@
   "problem.passkey-required": "Bestätige deine Identität mit deinem Passkey.",
   "problem.request-key-reused": "Diese Anfrage hat bereits eine andere Arbeit abgegeben. Starte eine neue Abgabe.",
   "problem.research-too-few-participants": "Wir konnten diesen Datensatz nicht exportieren, weil er zu wenige Teilnehmende hat. Es wurde nichts exportiert.",
+  "problem.research-window-overlap": "Ein früherer Export dieses Arbeitsbereichs umfasst mindestens einen dieser Tage. Wähle Tage, die in keinem früheren Export enthalten sind.",
   "problem.retention-ended": "Dieser Workspace speichert keine neue Teamarbeit mehr.",
   "problem.retention-shortens": "Damit endet Teamarbeit früher als geplant, und das lässt sich nicht rückgängig machen. Prüfe die Daten und bestätige dann.",
   "problem.review-batch-conflict": "Ein Stapel von Prüfungen ist bereits offen. Prüfe seinen Status.",
