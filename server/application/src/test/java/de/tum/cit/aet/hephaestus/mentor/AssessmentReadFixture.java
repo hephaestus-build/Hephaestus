@@ -2,9 +2,9 @@ package de.tum.cit.aet.hephaestus.mentor;
 
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
+import de.tum.cit.aet.hephaestus.reviews.result.ResultEvidenceQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewAssignmentQueryService;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedResultQuery;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultEvidenceQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultHistoryQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentQuery;
 import jakarta.persistence.EntityManager;

@@ -512,9 +512,6 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
                 })
                 .when(evidence)
                 .permitsAll(anyLong(), anyCollection(), any());
-        doAnswer(call -> call.<Result>getArgument(1).getWorkspaceId() == (long) call.getArgument(0))
-                .when(evidence)
-                .permits(anyLong(), any(), any());
         doAnswer(call -> {
                     long workspace = call.getArgument(0);
                     Collection<Result> rows = call.getArgument(1);

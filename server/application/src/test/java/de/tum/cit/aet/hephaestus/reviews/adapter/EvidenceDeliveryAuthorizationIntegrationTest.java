@@ -88,9 +88,12 @@ class EvidenceDeliveryAuthorizationIntegrationTest extends BaseIntegrationTest {
         when(access.permitsAll(eq(stored.getWorkspaceId()), eq(List.of(stored.facts())), any()))
                 .thenReturn(Set.of(stored.getId()));
 
-        for (var purpose : SourceUsePurpose.values())
+        for (var purpose : SourceUsePurpose.values()) {
             assertThat(authorization.permitsForNewDelivery(stored.getWorkspaceId(), List.of(stored), purpose))
                     .containsExactly(stored.getId());
+            assertThat(authorization.permitted(stored.getWorkspaceId(), List.of(stored.delivery()), purpose))
+                    .containsExactly(stored.getId());
+        }
     }
 
     /**

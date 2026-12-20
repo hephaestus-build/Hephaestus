@@ -60,6 +60,6 @@ public class ResultQueryService {
         return presentation.detail(
                 r,
                 views.views(ws, List.of(r.facts())).getFirst(),
-                authorization.permits(ws, r, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY));
+                ResultPermits.permits(authorization, ws, r, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY));
     }
 }

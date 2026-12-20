@@ -37,7 +37,6 @@ import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewRuntimeQueryAdapter;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewRuntimeRepository;
 import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
-import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultMarkService;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRetentionService;
@@ -268,8 +267,6 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
                     .map(ResultFacts::id)
                     .collect(Collectors.toSet());
         });
-        when(authorization.permits(anyLong(), any(), any()))
-                .thenAnswer(call -> ((Result) call.getArgument(1)).getWorkspaceId() == (long) call.getArgument(0));
     }
 
     @Test

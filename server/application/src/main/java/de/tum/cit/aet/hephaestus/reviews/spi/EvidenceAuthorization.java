@@ -11,10 +11,8 @@ import java.util.function.Supplier;
 public interface EvidenceAuthorization {
     Set<UUID> permitsForNewDelivery(long workspaceId, Collection<Result> practiceResults, SourceUsePurpose purpose);
 
-    boolean permits(long workspaceId, Result result, SourceUsePurpose purpose);
-
     /**
-     * The ids of the results {@link #permits} would admit, for a whole list at once.
+     * The ids of the permitted results, for a whole list at once.
      *
      * <p>Membership is the whole answer: a result whose id is absent is not permitted, so a caller
      * never has to tell "denied" from "not asked about". A result that has not been persisted has no

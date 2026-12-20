@@ -164,6 +164,11 @@ public class Result {
                 sourceKinds());
     }
 
+    /** This full record as a new delivery checks it, with a copy of its {@link #citations()}. */
+    public DeliveryResult delivery() {
+        return new DeliveryResult(facts(), citations());
+    }
+
     @PrePersist
     void recordSourceKinds() {
         var kinds = EvidenceSources.sourceKinds(evidence, example);

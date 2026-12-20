@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.reviews.model.ResultMark;
 import de.tum.cit.aet.hephaestus.reviews.result.ProblemQueryFilter;
 import de.tum.cit.aet.hephaestus.reviews.result.ProblemRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultMarkService;
+import de.tum.cit.aet.hephaestus.reviews.result.ResultPermits;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultPresentation;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultQueryFilter;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
@@ -259,7 +260,7 @@ public class ReviewResultQueryService {
         var content = teamContent.read(ws);
         var r = content.require(ended -> results.findReadable(id, ws, content.teamsParameter(), ended), "Result", id);
         var v = views.operatorViews(ws, List.of(r.facts())).getFirst();
-        boolean permitted = authorization.permits(ws, r, SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW);
+        boolean permitted = ResultPermits.permits(authorization, ws, r, SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW);
         var freshness = presentation.freshness(v);
         return new ReviewResultDetailDTO(
                 r.getId(),

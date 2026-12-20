@@ -1,7 +1,8 @@
 package de.tum.cit.aet.hephaestus.reviews.result;
 
+import de.tum.cit.aet.hephaestus.reviews.model.DeliveryProof;
+import de.tum.cit.aet.hephaestus.reviews.model.DeliveryResult;
 import de.tum.cit.aet.hephaestus.reviews.model.Problem;
-import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -26,8 +27,8 @@ public final class ResultCitations {
         return List.copyOf(own);
     }
 
-    public static List<JsonNode> all(Result result, List<Problem> problems) {
-        var citations = new ArrayList<>(result.citations());
+    public static List<JsonNode> all(DeliveryResult result, List<Problem> problems) {
+        var citations = new ArrayList<>(DeliveryProof.citations(result));
         problems.forEach(problem -> problem.getCitations().forEach(citations::add));
         return List.copyOf(citations);
     }

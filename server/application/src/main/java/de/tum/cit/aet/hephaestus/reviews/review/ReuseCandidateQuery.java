@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.PracticeReviewDigest;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultFreshness;
+import de.tum.cit.aet.hephaestus.reviews.result.ResultPermits;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultSourceAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
@@ -58,7 +59,8 @@ public class ReuseCandidateQuery {
         var result = candidate.orElseThrow();
         if (!(ResultCoverage.stored(json, result.getCoverage()) instanceof HostCoverage host)
                 || !trusted(host)
-                || !authorization.permits(workspaceId, result, SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW))
+                || !ResultPermits.permits(
+                        authorization, workspaceId, result, SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW))
             return Optional.empty();
         if (freshness.states(workspaceId, List.of(result)).get(result.getId()) != Currentness.CURRENT)
             return Optional.empty();

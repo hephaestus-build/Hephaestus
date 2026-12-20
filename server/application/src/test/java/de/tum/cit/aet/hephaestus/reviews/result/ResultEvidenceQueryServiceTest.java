@@ -31,7 +31,7 @@ class ResultEvidenceQueryServiceTest extends BaseUnitTest {
                         1, List.of(withProblem.getId(), withoutProblem.getId())))
                 .thenReturn(List.of(problem));
 
-        var citations = query.citations(1, List.of(withProblem, withoutProblem));
+        var citations = query.citations(1, List.of(withProblem.delivery(), withoutProblem.delivery()));
 
         assertThat(citations.get(withProblem.getId()))
                 .containsExactly(json.readTree("{\"path\":\"a\"}"), json.readTree("{\"path\":\"c\"}"));
@@ -42,7 +42,7 @@ class ResultEvidenceQueryServiceTest extends BaseUnitTest {
     void shouldReadNothingWhenNoResultHasAnId() {
         var unsaved = Result.builder().workspaceId(1).build();
 
-        assertThat(query.citations(1, List.of(unsaved))).isEmpty();
+        assertThat(query.citations(1, List.of(unsaved.delivery()))).isEmpty();
         assertThat(query.citations(1, List.of())).isEmpty();
         verifyNoInteractions(problems);
     }
