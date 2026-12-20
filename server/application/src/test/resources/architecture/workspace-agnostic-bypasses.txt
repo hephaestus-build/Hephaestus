@@ -622,8 +622,6 @@ de.tum.cit.aet.hephaestus.reviews.practices.review.schedule.ReviewScheduleBatchO
 de.tum.cit.aet.hephaestus.reviews.practices.review.schedule.ReviewScheduleBatchOpener.openDueRun(java.util.UUID, java.time.Instant)
 de.tum.cit.aet.hephaestus.reviews.practices.review.schedule.ReviewScheduleRepository.findDue(java.time.Instant, org.springframework.data.domain.Pageable)
 de.tum.cit.aet.hephaestus.reviews.practices.review.schedule.ReviewScheduler
-de.tum.cit.aet.hephaestus.workspaces.practices.review.setup.ReviewSetupRepository.findScheduled(java.util.Collection)
-de.tum.cit.aet.hephaestus.reviews.practices.review.setup.SetupReviewScheduler
 de.tum.cit.aet.hephaestus.operations.practices.usage.UsageReleaseJob
 de.tum.cit.aet.hephaestus.operations.practices.usage.UsageReleaseRepository
 de.tum.cit.aet.hephaestus.operations.practices.usage.UsageReleaseRepository.count(java.time.LocalDateTime, java.time.LocalDateTime)

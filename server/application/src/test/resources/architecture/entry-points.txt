@@ -8,4 +8,3 @@ de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewSealedIntake | A sealed rev
 de.tum.cit.aet.hephaestus.mentor.spi.MentorIngress | Transports share this port for verified events.
 de.tum.cit.aet.hephaestus.reviews.practices.review.schedule.ReviewBatchDriver | The driver advances running batches independently of review creation.
 de.tum.cit.aet.hephaestus.reviews.practices.review.schedule.ReviewScheduler | This scheduler owns the existing review cadence.
-de.tum.cit.aet.hephaestus.reviews.practices.review.setup.SetupReviewScheduler | Review setups have an independent cadence and enable switch.
