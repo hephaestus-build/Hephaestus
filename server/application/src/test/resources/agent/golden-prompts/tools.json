@@ -124,7 +124,7 @@
               "MINOR",
               "TRIVIAL"
             ],
-            "description": "From the practice's Severity section. CRITICAL \u2014 The consequence is expensive or impossible to undo once this merges \u2014 a leaked credential, data loss, a security hole. Differs from MAJOR by whether the damage can still be taken back.\nMAJOR \u2014 A real defect to fix before merging, whose consequence is contained and correctable. Differs from MINOR by whether a reader of this change would be wrong about how it behaves.\nMINOR \u2014 A craft-level improvement worth making that nobody would block a merge on. Differs from TRIVIAL by whether there is a specific edit to make.\nTRIVIAL \u2014 A real gap with trivial impact. Still a problem of a NOT_MET result; a strength is never a problem."
+            "description": "From the practice's Severity section. CRITICAL — The consequence is expensive or impossible to undo once this merges — a leaked credential, data loss, a security hole. Differs from MAJOR by whether the damage can still be taken back.\nMAJOR — A real defect to fix before merging, whose consequence is contained and correctable. Differs from MINOR by whether a reader of this change would be wrong about how it behaves.\nMINOR — A craft-level improvement worth making that nobody would block a merge on. Differs from TRIVIAL by whether there is a specific edit to make.\nTRIVIAL — A real gap with trivial impact. Still a problem of a NOT_MET result; a strength is never a problem."
           },
           "summary": {
             "type": "string",
@@ -400,9 +400,10 @@
               "MET",
               "NOT_MET",
               "DOES_NOT_APPLY",
-              "COULD_NOT_DETERMINE"
+              "COULD_NOT_DETERMINE",
+              "NOT_REACHED"
             ],
-            "description": "MET \u2014 The work meets the practice in the captured evidence, and your reads covered everything the criteria ask about. Cite the evidence. A MET never rests on 'the search returned nothing' alone: an absence claim needs a bounded, complete search in evidence.search. Do not infer mastery or unseen work.\nNOT_MET \u2014 The work does not meet the practice. Submit one result for the practice and list each distinct gap in problems, each with its severity, summary, explanation, citations and basis. The problems carry the citations, so the result itself may cite nothing. Only problems carry severity.\nDOES_NOT_APPLY \u2014 A concrete fact rules out the practice's prerequisite applicability. Record the prerequisite and the exclusion in evidence.inapplicability. This is not missing or incomplete evidence.\nCOULD_NOT_DETERMINE \u2014 Relevant evidence was captured and read, but it does not settle whether the work meets the practice. Record each open question in evidence.openQuestions: the question, what would settle it, and a citation where it is located. A capture failure is a review readiness failure, not a result. Use these exact values. Case variants, NOT_APPLICABLE for DOES_NOT_APPLY, and UNDETERMINED for COULD_NOT_DETERMINE are accepted."
+            "description": "MET — The work meets the practice in the captured evidence, and your reads covered everything the criteria ask about. Cite the evidence. A MET never rests on 'the search returned nothing' alone: an absence claim needs a bounded, complete search in evidence.search. Do not infer mastery or unseen work.\nNOT_MET — The work does not meet the practice. Submit one result for the practice and list each distinct gap in problems, each with its severity, summary, explanation, citations and basis. The problems carry the citations, so the result itself may cite nothing. Only problems carry severity.\nDOES_NOT_APPLY — A concrete fact rules out the practice's prerequisite applicability. Record the prerequisite and the exclusion in evidence.inapplicability. This is not missing or incomplete evidence.\nCOULD_NOT_DETERMINE — Relevant evidence was captured and read, but it does not settle whether the work meets the practice. Record each open question in evidence.openQuestions: the question, what would settle it, and a citation where it is located. A capture failure is a review readiness failure, not a result. NOT_REACHED is no outcome: send it only when the host asks you to record and you cannot, with the reason in summary and explanation, citations [] and evidence {}. Use these exact values. Case variants, NOT_APPLICABLE for DOES_NOT_APPLY, and UNDETERMINED for COULD_NOT_DETERMINE are accepted."
           },
           "summary": {
             "type": "string",
@@ -533,7 +534,7 @@
                         "MINOR",
                         "TRIVIAL"
                       ],
-                      "description": "From the practice's Severity section. CRITICAL \u2014 The consequence is expensive or impossible to undo once this merges \u2014 a leaked credential, data loss, a security hole. Differs from MAJOR by whether the damage can still be taken back.\nMAJOR \u2014 A real defect to fix before merging, whose consequence is contained and correctable. Differs from MINOR by whether a reader of this change would be wrong about how it behaves.\nMINOR \u2014 A craft-level improvement worth making that nobody would block a merge on. Differs from TRIVIAL by whether there is a specific edit to make.\nTRIVIAL \u2014 A real gap with trivial impact. Still a problem of a NOT_MET result; a strength is never a problem."
+                      "description": "From the practice's Severity section. CRITICAL — The consequence is expensive or impossible to undo once this merges — a leaked credential, data loss, a security hole. Differs from MAJOR by whether the damage can still be taken back.\nMAJOR — A real defect to fix before merging, whose consequence is contained and correctable. Differs from MINOR by whether a reader of this change would be wrong about how it behaves.\nMINOR — A craft-level improvement worth making that nobody would block a merge on. Differs from TRIVIAL by whether there is a specific edit to make.\nTRIVIAL — A real gap with trivial impact. Still a problem of a NOT_MET result; a strength is never a problem."
                     },
                     "summary": {
                       "type": "string",
@@ -979,7 +980,7 @@
                         "wouldSettleIt": {
                           "type": "string",
                           "minLength": 1,
-                          "description": "The EVIDENCE that would have decided it \u2014 something that already exists and you could not read, named concretely: 'the body of issue #7', 'the test file the description says covers this'. NOT what the author should have written: advice belongs to a later step, and answering with it leaves nobody any wiser about which source this practice is missing."
+                          "description": "The EVIDENCE that would have decided it — something that already exists and you could not read, named concretely: 'the body of issue #7', 'the test file the description says covers this'. NOT what the author should have written: advice belongs to a later step, and answering with it leaves nobody any wiser about which source this practice is missing."
                         },
                         "citation": {
                           "anyOf": [

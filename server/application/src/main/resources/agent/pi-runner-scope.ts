@@ -24,7 +24,7 @@ import {
 import { validateChangeBasis } from "./pi-result-normalize.ts";
 import { RESULT_TOOL_NAMES } from "./pi-result-tools.ts";
 import type { BriefSource, buildBrief } from "./pi-review-brief.ts";
-import { type Work, spent, workOf } from "./pi-review-turns.ts";
+import { type Work, canReadBeforeSubmitting, spent, workOf } from "./pi-review-turns.ts";
 import { addAssistantUsage, type UsageLedger } from "./pi-runner-usage.ts";
 import type {
 	ActiveReview,
@@ -174,7 +174,6 @@ export interface ScopeTurns {
 	stopTurn: (reason: StopReason) => void;
 	owedPractices: (slugs?: readonly string[]) => string[];
 	sessionFacts: (slug: string) => { usage: UsageLedger };
-	refusalLimited: (slug: string) => boolean;
 	countRefusal: (slug: string) => void;
 }
 
@@ -352,7 +351,6 @@ export async function runScope(
 		stopTurn,
 		owedPractices,
 		sessionFacts,
-		refusalLimited,
 		countRefusal,
 	} = context.turns;
 	const { sessionState, openSession, closeSession, settleSession, stopFailure } = context.sessions;
@@ -699,6 +697,7 @@ export async function runScope(
 			draft: null,
 			problems: new ProblemDrafts(),
 			requireSubmission: false,
+			recordOnly: false,
 			reads: new SessionReads(
 				cwd,
 				{
@@ -776,19 +775,44 @@ export async function runScope(
 		let unresolvedRefusal = false;
 		opened.session.agent.finishTurn = async (turn, finishSignal) => {
 			const decision = await finishTurn?.(turn, finishSignal);
+			const laterCallCanSubmit = () =>
+				canReadBeforeSubmitting(
+					workOf(trace),
+					trace.budget,
+					reviewScope.turnDemand?.owed() ?? 1,
+					reviewScope.tokensPerProblem,
+					trace.lastPromptTokens,
+				);
+			// A failed model call answered nothing, so its retry gets what that call had. It still counts as a call, so a
+			// freed read can no longer be followed by a submission: then the retry must record.
+			if (turn.message.stopReason === "error" || turn.message.stopReason === "aborted") {
+				if (trace.askedToRecord && !laterCallCanSubmit()) {
+					review.recordOnly = true;
+					review.requireSubmission = true;
+				}
+				return decision ?? undefined;
+			}
+			let refused = false;
 			for (const result of turn.toolResults) {
 				if (result.toolName === "submit_result") {
 					unresolvedRefusal = result.isError;
-					if (result.isError) {
-						review.requireSubmission = true;
-						// Schema validation happens before execute; those refusals spend the same allowance.
-						if (!reviewScope.answeredRefusals.delete(result.toolCallId)) {
-							countRefusal(slug);
-						}
+					refused = result.isError;
+					// Schema validation happens before execute; those refusals spend the same allowance.
+					if (result.isError && !reviewScope.answeredRefusals.delete(result.toolCallId)) {
+						countRefusal(slug);
 					}
 				}
 			}
-			if (refusalLimited(slug)) {
+			// A refusal can name something to read, so the response after it may read: no tool is required of it, and none
+			// is refused. Once the review must record, that is one response, and only when a later one can still submit.
+			const mayRead = refused && (!trace.askedToRecord || laterCallCanSubmit());
+			review.recordOnly = trace.askedToRecord && !mayRead;
+			if (refused || trace.askedToRecord) {
+				review.requireSubmission = !mayRead;
+			}
+			if (blockedPractices.has(slug)) {
+				// A queued message would start another response after the end.
+				opened.session.clearQueue();
 				return { action: "end" };
 			}
 			if (!unresolvedRefusal && review.draft !== null) {

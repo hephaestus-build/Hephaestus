@@ -64,6 +64,7 @@ public class CandidateEvidenceVerifier {
 
         private final CandidateRefusal refusal;
         private final transient @Nullable EvidenceCitation failure;
+        private final transient @Nullable SourceGap gap;
 
         Unverified(CandidateRefusal refusal, String reason, @Nullable EvidenceCitation failure) {
             this(refusal, reason, failure, null);
@@ -77,6 +78,15 @@ public class CandidateEvidenceVerifier {
             super(reason, cause, false, false);
             this.refusal = refusal;
             this.failure = failure;
+            this.gap = null;
+        }
+
+        /** A result that no citation fails: the capture left out part of a source that it speaks for. */
+        Unverified(String reason, SourceGap gap) {
+            super(reason, null, false, false);
+            this.refusal = CandidateRefusal.SOURCE_UNAVAILABLE;
+            this.failure = null;
+            this.gap = gap;
         }
 
         CandidateRefusal refusal() {
@@ -86,6 +96,11 @@ public class CandidateEvidenceVerifier {
         @Nullable
         EvidenceCitation failure() {
             return failure;
+        }
+
+        @Nullable
+        SourceGap gap() {
+            return gap;
         }
     }
 

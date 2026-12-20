@@ -1,16 +1,20 @@
 package de.tum.cit.aet.hephaestus.reviews.agent.handler;
 
+import static de.tum.cit.aet.hephaestus.core.TransactionCallbacks.afterCommit;
+
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.agent.context.EvidenceFileReads;
 import de.tum.cit.aet.hephaestus.reviews.agent.handler.spi.PreparedResults;
 import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobAssignments;
 import de.tum.cit.aet.hephaestus.reviews.agent.proxy.dto.AdmissionRequestDTO;
+import de.tum.cit.aet.hephaestus.reviews.practices.metrics.SourceGapMeters;
 import de.tum.cit.aet.hephaestus.reviews.practices.review.admission.ReviewEvidence;
 import de.tum.cit.aet.hephaestus.reviews.practices.review.admission.ReviewOutputService;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.AdmissionReceipt;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReadReceipt;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ResultCandidate;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.EvidenceDirectory;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.JobFolderIndex;
@@ -35,6 +39,7 @@ public class ReviewJobOutput {
     private final EvidenceFileReads files;
     private final ObjectMapper mapper;
     private final ReviewOutputService output;
+    private final SourceGapMeters gaps;
 
     public PreparedResults prepareStage(
             ReviewJob job, AdmissionRequestDTO submission, BiConsumer<ReviewJob, List<ResultCandidate>> record) {
@@ -72,7 +77,19 @@ public class ReviewJobOutput {
             retained.set("nonResults", mapper.valueToTree(submission.nonResults()));
             owned.setCapture(retained);
             record.accept(owned, recorded.admitted());
+            countGaps(owned, recorded.refusals());
         };
+    }
+
+    /** A trial judges past work for the team that writes a practice, so it costs nobody feedback. */
+    private void countGaps(ReviewJob job, List<ReviewOutputService.WithheldAssignment> refusals) {
+        var gapped = refusals.stream().filter(refusal -> refusal.gap() != null).toList();
+        if (gapped.isEmpty() || assignments.review(job).origin() == ReviewOrigin.TRIAL) return;
+        afterCommit(() -> gapped.forEach(refusal -> {
+            var gap = Objects.requireNonNull(refusal.gap());
+            gaps.withheld(
+                    refusal.assignment().item().kind().value(), gap.source().value(), gap.codes(), gap.declared());
+        }));
     }
 
     public List<ReviewOutputService.Refused> check(ReviewJob job, AdmissionRequestDTO submission) {

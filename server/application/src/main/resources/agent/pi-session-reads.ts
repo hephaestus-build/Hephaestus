@@ -149,6 +149,11 @@ export class SessionReads {
 		return path.relative(this.#root, path.resolve(this.#root, target));
 	}
 
+	/** Leaves out a call that the host refused before it read: it is no failed read of its source. */
+	forget(toolCallId: string): void {
+		this.pending.delete(toolCallId);
+	}
+
 	note(event: AgentSessionEvent): void {
 		if (event.type === "tool_execution_start" && READ_TOOLS.has(event.toolName)) {
 			this.pending.set(event.toolCallId, event.args);

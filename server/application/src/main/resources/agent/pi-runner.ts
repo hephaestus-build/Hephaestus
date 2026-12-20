@@ -62,6 +62,7 @@ import {
 	type DeclaredSources,
 	declaredSourcesExtension,
 	readableKinds,
+	type ToolCallHook,
 	undeclaredCitedKinds,
 } from "./pi-declared-sources.ts";
 import { loopFindTool } from "./pi-find.ts";
@@ -136,6 +137,9 @@ import {
 	type Work,
 	callBudgetText,
 	callsLeftText,
+	NO_RESULT,
+	RECORD_WHAT_WAS_READ,
+	refusedWhileRecording,
 	missingSlugs,
 	shouldRecordNow,
 	spent,
@@ -379,7 +383,7 @@ interface Validated {
 	notes: string[];
 }
 
-/** The evidence check refused a MET result whose required or cited sources were not read completely. */
+/** The evidence check refused a result for evidence that this session has not read yet; a read can answer it. */
 class UnreadEvidenceError extends RefusalError {
 	constructor(message: string) {
 		super(message);
@@ -597,6 +601,8 @@ export interface ActiveReview {
 	draft: Candidate | null;
 	problems: ProblemDrafts;
 	requireSubmission: boolean;
+	/** The turn must record, so only the tools that write a result run. */
+	recordOnly: boolean;
 	reads: SessionReads;
 	reader?: EvidenceReader;
 	domainReads: Receipts;
@@ -1321,6 +1327,7 @@ async function runReview(): Promise<void> {
 		return {
 			sourceFiles: sourceFileSources,
 			capturedTexts,
+			citationCapabilities,
 			sandboxRoot: CWD,
 			repositoryRoot: taskEnvelope.paths.repositoryRoot,
 			headRevision:
@@ -1471,7 +1478,7 @@ async function runReview(): Promise<void> {
 				?.readsSources.includes(DIFF_SOURCE) === true &&
 			!reads.hasRead(`${CHANGE_ROOT}/diff.patch`)
 		) {
-			throw new Error(
+			throw new UnreadEvidenceError(
 				`a result that decides nothing must show it read the change: content of ${CHANGE_ROOT}/diff.patch must be in this session's opening or read in this session. Call read(${JSON.stringify({ path: `${CHANGE_ROOT}/diff.patch` })}), judge from what it returns, then submit again. ` +
 					`Another practice's reads and a list of consulted sources cannot establish this session's access.${reads.bashNote(
 						[`${CHANGE_ROOT}/diff.patch`],
@@ -1564,7 +1571,7 @@ async function runReview(): Promise<void> {
 			);
 		}
 		if (citation.sourceKind !== DIFF_SOURCE) {
-			requireCitationCapabilities(citation);
+			requireCitationCapabilities(citation, notes);
 		}
 		if (citation.sourceKind === TREE_SOURCE && citation.path.startsWith(".git/")) {
 			const recordPath = [...sourceFileSources.keys()].find((path) =>
@@ -1620,31 +1627,30 @@ async function runReview(): Promise<void> {
 		}
 		citation.quote = resolved.quote;
 		if (citation.sourceKind === DIFF_SOURCE) {
-			requireCitationCapabilities(citation);
+			requireCitationCapabilities(citation, notes);
 		}
 	}
 
-	function requireCitationCapabilities(citation: Citation): void {
+	function requireCitationCapabilities(citation: Citation, notes: string[]): void {
 		const flags = citationCapabilities.get(citation.sourceKind);
 		if (flags === undefined) {
 			throw new RefusalError(
 				`the source catalog declares no citation capabilities for ${citation.sourceKind}`,
 			);
 		}
+		// A source without sides has one text at the cited version. The quote must still match it.
+		if (flags.side === "FORBIDDEN" && citation.side !== undefined) {
+			delete citation.side;
+			notes.push(`dropped side from ${citation.path} because the source catalog forbids it`);
+		}
+		if (flags.commit === "FORBIDDEN" && citation.commit !== undefined) {
+			delete citation.commit;
+			notes.push(`dropped commit from ${citation.path} because the source catalog forbids it`);
+		}
 		const capabilityError = validateCitationCapabilities(citation, flags);
 		if (capabilityError !== undefined) {
-			const { side: _side, commit: _commit, ...location } = citation;
-			const corrected = {
-				...location,
-				...(flags.side !== "FORBIDDEN" && citation.side !== undefined
-					? { side: citation.side }
-					: {}),
-				...(flags.commit !== "FORBIDDEN" && citation.commit !== undefined
-					? { commit: citation.commit }
-					: {}),
-			};
 			throw new RefusalError(
-				`${capabilityError} for ${citation.sourcePath}. Corrected citation example: ${JSON.stringify(corrected)}.`,
+				`${capabilityError} for ${citation.sourcePath}. Corrected citation example: ${JSON.stringify(citation)}.`,
 			);
 		}
 	}
@@ -1795,7 +1801,8 @@ async function runReview(): Promise<void> {
 
 	const REPEATED_CALL_NUDGE = 3;
 	const REPEATED_CALL_ABORT = 6;
-	// Recording answers depend on their arguments; repeating an identical call cannot resolve a refusal.
+	// Recording answers depend on their arguments and on what the session read and drafted. With nothing new since,
+	// repeating an identical call cannot resolve a refusal.
 	const REPEATED_RECORDING_NUDGE = 2;
 	const REPEATED_RECORDING_ABORT = 3;
 
@@ -2313,6 +2320,34 @@ async function runReview(): Promise<void> {
 		return review;
 	}
 
+	/** Ends a review that has no work left to read what its outcome depends on: a limit of the review, never a result. */
+	async function endWithoutResult(
+		review: ActiveReview,
+		toolCallId: string,
+	): Promise<AgentToolResult<SubmitResultDetails>> {
+		const { slug } = review;
+		if (sessionState().currentTurn?.askedToRecord !== true) {
+			const reason = `${NO_RESULT} is only for a review that has no work left for reading. Read what the criterion depends on, then submit the outcome that it supports`;
+			countRefusal(slug);
+			logRefusal(slug, reason);
+			return refusal(toolCallId, `${slug}: refused — ${reason}.`);
+		}
+		if (review.problems.size > 0) {
+			// A drafted problem passed the host's checks; ending without a result would drop it unrecorded.
+			const reason = `${NO_RESULT} would drop the ${review.problems.size} problem draft(s) of this review. Submit NOT_MET with their problemKeys, or retract them with remove_problem first`;
+			countRefusal(slug);
+			logRefusal(slug, reason);
+			return refusal(toolCallId, `${slug}: refused — ${reason}.`);
+		}
+		blockedPractices.set(slug, "budget");
+		diagnose("practice.not_reached", { practice: practiceAt(slug), reason: "budget" });
+		return {
+			content: [{ type: "text", text: `${slug}: the review ends without a result.` }],
+			details: { inserted: 0, revised: 0, duplicates: 0, refused: 0 },
+			terminate: true,
+		};
+	}
+
 	/** Records a submitted result for the open review and answers as submit_result answers the model. */
 	function submitFor(review: ActiveReview) {
 		return async (
@@ -2325,6 +2360,9 @@ async function runReview(): Promise<void> {
 				const reason = "the arguments must be one result object";
 				logRefusal("(not an object)", reason);
 				return refusal(toolCallId, `result refused — ${reason}. Nothing changed.`);
+			}
+			if (params.outcome === NO_RESULT) {
+				return endWithoutResult(review, toolCallId);
 			}
 			const outcome = await record(params);
 			const stored = outcome.kind === "stored" || outcome.kind === "revised" ? 1 : 0;
@@ -2691,7 +2729,7 @@ Answer only this question, with ${ANSWER_TOOL}, from the lines of the brief. Quo
 		`Submit the outcome the evidence supports, MET, NOT_MET, DOES_NOT_APPLY, or COULD_NOT_DETERMINE; there is no quota. ` +
 		`Use tools only from this point onward; no planning prose.`;
 
-	const RECORD_NUDGE = `This turn has the work left to write its result and no more. Stop exploring. Submit what the inspected evidence supports for this session's practice with submit_result. ${PERSIST_DISCIPLINE}`;
+	const RECORD_NUDGE = `This turn has the work left to write its result and no more. Stop exploring. ${RECORD_WHAT_WAS_READ} Use tools only from this point onward; no planning prose.`;
 
 	// SandboxLayout owns each exit and what the server does with it; docs/contributor/agent-runs.mdx has the table.
 	// The gateway stayed unreachable until the work ended: the server retries the review.
@@ -2805,6 +2843,23 @@ Answer only this question, with ${ANSWER_TOOL}, from the lines of the brief. Quo
 				state.sessionGuards.stored === 0
 			) {
 				stopTurn("loop");
+			}
+		}
+	}
+
+	/** A call that succeeded can be what a refusal asked for, so the same result after it is a new attempt. */
+	function forgetRepeatedRecordings(event: AgentSessionEvent): void {
+		if (
+			event.type !== "tool_execution_end" ||
+			event.isError ||
+			event.toolName === "submit_result"
+		) {
+			return;
+		}
+		const { repeatedCalls } = sessionState();
+		for (const signature of repeatedCalls.keys()) {
+			if (signature.startsWith("submit_result:")) {
+				repeatedCalls.delete(signature);
 			}
 		}
 	}
@@ -3159,6 +3214,7 @@ ${callBudgetText(PER_PRACTICE_WORK)}`;
 							}
 						}
 					}
+					forgetRepeatedRecordings(event);
 					// SDK validation errors do not reach the tool, so log them from the session event.
 					if (
 						event.type === "tool_execution_end" &&
@@ -3352,6 +3408,19 @@ ${callBudgetText(PER_PRACTICE_WORK)}`;
 				cacheExtension,
 				// A session with no practice reads only what every session reads.
 				declaredSourcesExtension(declaredSourcesOf(practice), CWD),
+				(pi: ToolCallHook) => {
+					pi.on("tool_call", (event) => {
+						const reason = refusedWhileRecording(
+							event.toolName,
+							scope.activeReview?.recordOnly === true,
+						);
+						if (reason !== undefined) {
+							// The host refused this read; nothing about its source failed.
+							scope.activeReview?.reads.forget(event.toolCallId);
+						}
+						return reason === undefined ? undefined : { block: true, reason };
+					});
+				},
 				submissionExtension(providerConfig ?? {}, () => {
 					const review = scope.activeReview;
 					if (review?.forcedTool !== undefined) {
@@ -3594,7 +3663,6 @@ ${callBudgetText(PER_PRACTICE_WORK)}`;
 				stopTurn,
 				owedPractices,
 				sessionFacts,
-				refusalLimited,
 				countRefusal,
 			},
 			sessions: {
