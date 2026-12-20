@@ -60,7 +60,8 @@ public class PracticeProfileOverviewService {
                     new OverviewWindowDTO(empty.since(), empty.until()), null, List.of(), List.of(), null, null, null);
         }
         // One read of the look-back serves the page and its changes, which reach no further back.
-        var history = standings.history(ws.id(), account.get(), now.minus(OverviewWindow.LOOKBACK));
+        var historyStart = now.minus(OverviewWindow.LOOKBACK);
+        var history = standings.history(ws.id(), account.get(), historyStart);
         var projected = history.permittedViews();
         var newest = new LinkedHashMap<UUID, ResultView>();
         projected.forEach(v -> newest.putIfAbsent(v.result().reviewId(), v));
@@ -74,10 +75,10 @@ public class PracticeProfileOverviewService {
                 .map(ResultView::item)
                 .distinct()
                 .toList();
-        var attempt = withoutObservations(
-                ws.id(),
-                account.get(),
-                latest == null ? Instant.EPOCH : latest.result().recordedAt());
+        var since = latest != null && latest.result().recordedAt().isAfter(historyStart)
+                ? latest.result().recordedAt()
+                : historyStart;
+        var attempt = withoutObservations(ws.id(), account.get(), since);
         boolean finished =
                 attempt != null && attempt.status() != null && attempt.status().isTerminal();
         return new PracticeProfileOverviewDTO(
@@ -102,8 +103,8 @@ public class PracticeProfileOverviewService {
     }
 
     // Without a result the work itself must pass the source check.
-    private @Nullable ProfileReviewRefDTO withoutObservations(long ws, long account, Instant lastObservation) {
-        var attempt = overview.withoutObservations(ws, account, lastObservation).orElse(null);
+    private @Nullable ProfileReviewRefDTO withoutObservations(long ws, long account, Instant since) {
+        var attempt = overview.withoutObservations(ws, account, since).orElse(null);
         if (attempt == null) return null;
         var status = ReviewStatus.valueOf(attempt.getStatus());
         if (!sources.permitsItem(ws, attempt.getItemId(), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY)) return null;

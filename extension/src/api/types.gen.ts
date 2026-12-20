@@ -5703,7 +5703,7 @@ export type PracticeProfileOverview = {
 	activeReview: ProfileReviewRef | null;
 	changes: Array<ProfileChange>;
 	/**
-	 * The latest finished review of the reader’s work without an observation about them. Only shown when no review is in progress without observations and no later observation exists. The time is when the review was ordered.
+	 * The latest review attempt in the profile history that ended without an observation about the reader. Excludes policy decisions and reused results. A review in progress or a later observation takes precedence. The time is when the review was ordered.
 	 */
 	finishedWithoutObservations: ProfileReviewRef | null;
 	latestReview: ProfileReviewRef | null;

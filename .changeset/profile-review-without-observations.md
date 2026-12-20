@@ -2,4 +2,4 @@
 "hephaestus": patch
 ---
 
-Your Practice profile and Get started now tell you when your first review stopped before it recorded an observation. Your standing stays the same.
+Your Practice profile now shows when a review of your work ends without an observation. Your standing stays the same. Get started keeps the first review step open when you can try again.

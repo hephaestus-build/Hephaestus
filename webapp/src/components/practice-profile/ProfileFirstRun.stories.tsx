@@ -106,6 +106,31 @@ export const FirstReviewStopped = meta.story({
 	},
 });
 
+export const PausedAfterStoppedReview = meta.story({
+	args: { ...FirstReviewStopped.input.args, readiness: blocked("WORKSPACE_INACTIVE") },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Reviews are paused in this workspace")).toBeVisible();
+		await expect(canvas.queryByText("Your review stopped before the first observation")).toBeNull();
+	},
+});
+
+export const PartialWithoutObservation = meta.story({
+	args: {
+		finishedWithoutObservations: {
+			reviewId: "7a1e2a3b-0000-4000-8000-000000000102",
+			at: minutesBefore(3),
+			item: pullRequest(12),
+			status: "PARTIAL",
+			progress: null,
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(
+			canvas.getByText("Your review ended without an observation about your work"),
+		).toBeVisible();
+	},
+});
+
 export const FirstReviewWaiting = meta.story({
 	args: {
 		activeReview: {

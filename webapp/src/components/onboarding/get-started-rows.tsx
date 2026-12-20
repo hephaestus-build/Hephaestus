@@ -258,9 +258,8 @@ function reviewRow(
 	if (status === undefined || status === "done" || content === undefined) {
 		return [];
 	}
-	// A review that did not finish is not a first review that never came: the row says so first,
-	// unless a new review is already under way.
-	const unfinished = latest === "unfinished" && status !== "in-progress";
+	// A blocker or a review in progress already tells the reader what happens next.
+	const unfinished = latest === "unfinished" && content.stage === "waiting";
 	return [
 		{
 			id: "first-review",
@@ -269,11 +268,8 @@ function reviewRow(
 			summary: (
 				<>
 					<span className="block font-medium text-foreground">
-						{unfinished && content.stage === "waiting"
-							? "Your latest review did not finish"
-							: content.title}
+						{unfinished ? "Your latest review did not finish" : content.title}
 					</span>
-					{unfinished && content.stage !== "waiting" && "Your latest review did not finish. "}
 					{content.description}
 				</>
 			),

@@ -297,6 +297,19 @@ export const ReviewDidNotFinish = meta.story({
 	},
 });
 
+export const RequestOnlyAfterFailedReview = meta.story({
+	args: { state: derived({ blocker: "ON_REQUEST_ONLY", latestStatus: "FAILED" }) },
+	play: async ({ canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: /^Get started 0 of 1 done/u }));
+		const opened = await card();
+		await expect(opened.getByText("Reviews here start only on request")).toBeVisible();
+		await expect(opened.queryByText(/did not finish/u)).toBeNull();
+		await expect(
+			opened.getByRole("link", { name: "Continue: Your first practice review" }),
+		).toHaveAttribute("href", "#activity");
+	},
+});
+
 /**
  * New workspace: an admin whose workspace has no practice that reviews anyone's work yet. The gap
  * is theirs to close, so the step is To do and Continue leads to the setup summary. A member of the

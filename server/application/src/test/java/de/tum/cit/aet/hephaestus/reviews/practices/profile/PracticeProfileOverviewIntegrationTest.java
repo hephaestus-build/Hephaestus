@@ -6,20 +6,29 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.core.auth.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.item.ScmItemSourceAccess;
+import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
+import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
+import de.tum.cit.aet.hephaestus.practices.ReviewOn;
 import de.tum.cit.aet.hephaestus.reviews.practices.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.practices.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.work.integration.core.spi.ItemEventName;
 import de.tum.cit.aet.hephaestus.work.integration.core.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.workspaces.integration.core.spi.AboutRole;
 import java.time.Instant;
+import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -41,6 +50,9 @@ class PracticeProfileOverviewIntegrationTest extends BaseIntegrationTest {
     // The scenario's work has no pull request rows behind it; the real source check is proven elsewhere.
     @MockitoBean
     ScmItemSourceAccess source;
+
+    @Autowired
+    PracticeVersionService versions;
 
     Scenario scenario;
 
@@ -234,14 +246,142 @@ class PracticeProfileOverviewIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(recorded.getReviewId().toString());
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"CHECKS_PENDING", "CONSENT_WITHHELD"})
+    void shouldShowNoAttemptWhenPolicyWithholdsTheReadersPractice(String reason) {
+        var review = data.activeReview(scenario, reader, ReviewStatus.QUEUED, Instant.now(), null);
+        endWithoutResult(review.getId(), reason, "PARTIAL", "READINESS_REFUSED");
+        expectNoAttempt();
+    }
+
+    @Test
+    void shouldShowNoAttemptForAnOutOfScopeAuthorWhenOnlyTheReviewerWasReviewed() {
+        var ws = scenario.workspace().getId();
+        var reviewer = data.member(ws);
+        var kind = new ItemKind("scm.pull_request_review");
+        when(source.kinds()).thenReturn(Set.of(scenario.item().getKind(), kind));
+        var work = data.onOtherWork(scenario, kind, scenario.item().getId()).item();
+        var definition = DefinitionTestFixtures.withReviewOn(
+                DefinitionTestFixtures.withAbout(DefinitionTestFixtures.definition(), AboutRole.REVIEWER),
+                new ReviewOn(List.of(new ItemEventName("scm.pull_request_review.submitted")), Map.of()));
+        var practice = versions.create(
+                new PracticeVersionService.NewPractice(ws, "review-quality", kind, definition, null, 0, reader));
+        var result = data.result(
+                new Scenario(scenario.workspace(), reviewer, practice, work), ResultOutcome.MET, Instant.now());
+        jdbc.sql("""
+            INSERT INTO review_practice(workspace_id,review_id,practice_id,practice_version_id,level,status,reason)
+            VALUES(:ws,:review,:practice,:version,'ITEM','WITHHELD','READINESS_REFUSED')
+            """)
+                .param("ws", ws)
+                .param("review", result.getReviewId())
+                .param("practice", scenario.practice().getId())
+                .param("version", scenario.practice().getCurrentVersion().getId())
+                .update();
+        jdbc.sql("""
+            INSERT INTO review_item(workspace_id,review_id,practice_id,item_id,item_version,state,reason,detail)
+            VALUES(:ws,:review,:practice,:item,:version,'WITHHELD','OUTSIDE_REVIEW_SCOPE',jsonb_build_object('developerId',:reader))
+            """)
+                .param("ws", ws)
+                .param("review", result.getReviewId())
+                .param("practice", scenario.practice().getId())
+                .param("item", work.getId())
+                .param("version", result.getItemVersion())
+                .param("reader", reader)
+                .update();
+        expectNoAttempt();
+    }
+
+    @Test
+    void shouldKeepOnlyTheOriginalObservationWhenARequestReusesIt() {
+        var result = data.result(scenario, ResultOutcome.MET, Instant.now().minusSeconds(120));
+        var review = data.activeReview(scenario, reader, ReviewStatus.RUNNING, Instant.now(), reader);
+        jdbc.sql("""
+            UPDATE review_item SET state='REUSED',result_id=:result
+            WHERE workspace_id=:ws AND review_id=:id
+            """)
+                .param("result", result.getId())
+                .param("ws", scenario.workspace().getId())
+                .param("id", review.getId())
+                .update();
+        jdbc.sql("""
+            UPDATE review SET status='COMPLETE',completed_at=now()
+            WHERE workspace_id=:ws AND id=:id
+            """)
+                .param("ws", scenario.workspace().getId())
+                .param("id", review.getId())
+                .update();
+        get("/practice-profile/overview")
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.latestReview.reviewId")
+                .isEqualTo(result.getReviewId().toString())
+                .jsonPath("$.finishedWithoutObservations")
+                .isEmpty()
+                .jsonPath("$.activeReview")
+                .isEmpty();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"CANCELLED,CANCELLED_BY_ADMIN", "PARTIAL,RESULT_WITHHELD"})
+    void shouldKeepAnAttemptBesideAnEarlierObservationWhenItEndsWithoutAResult(String status, String reason) {
+        var result = data.result(scenario, ResultOutcome.MET, Instant.now().minusSeconds(120));
+        var review = data.activeReview(
+                scenario, reader, ReviewStatus.RUNNING, Instant.now().minusSeconds(60), reader);
+        endWithoutResult(review.getId(), reason, status, reason);
+        // Waiting for checks on newer work must not displace a real attempt.
+        var waiting = data.activeReview(data.onOtherWork(scenario), reader, ReviewStatus.QUEUED, Instant.now(), null);
+        endWithoutResult(waiting.getId(), "CHECKS_PENDING", "PARTIAL", "READINESS_REFUSED");
+        get("/practice-profile/overview")
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.latestReview.reviewId")
+                .isEqualTo(result.getReviewId().toString())
+                .jsonPath("$.finishedWithoutObservations.reviewId")
+                .isEqualTo(review.getId().toString())
+                .jsonPath("$.finishedWithoutObservations.status")
+                .isEqualTo(status)
+                .jsonPath("$.activeReview")
+                .isEmpty();
+    }
+
+    @Test
+    void shouldIgnoreAnAttemptOrderedBeforeTheProfileHistory() {
+        var old = Instant.now().minus(OverviewWindow.LOOKBACK).minusSeconds(60);
+        stopAttempt(data.activeReview(scenario, reader, ReviewStatus.RUNNING, old, null)
+                .getId());
+        expectNoAttempt();
+    }
+
+    private void expectNoAttempt() {
+        get("/practice-profile/overview")
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.activeReview")
+                .isEmpty()
+                .jsonPath("$.finishedWithoutObservations")
+                .isEmpty()
+                .jsonPath("$.latestReview")
+                .isEmpty();
+    }
+
     private void stopAttempt(UUID id) {
-        jdbc.sql(
-                        "UPDATE review_item SET state='WITHHELD', reason='PREPARATION_FAILED' WHERE workspace_id=:ws AND review_id=:id")
+        endWithoutResult(id, "PREPARATION_FAILED", "FAILED", "PREPARATION_FAILED");
+    }
+
+    private void endWithoutResult(UUID id, String reason, String status, String stopReason) {
+        jdbc.sql("UPDATE review_item SET state='WITHHELD', reason=:reason WHERE workspace_id=:ws AND review_id=:id")
+                .param("reason", reason)
                 .param("ws", scenario.workspace().getId())
                 .param("id", id)
                 .update();
-        jdbc.sql(
-                        "UPDATE review SET status='FAILED', stop_reason='PREPARATION_FAILED', completed_at=now() WHERE workspace_id=:ws AND id=:id")
+        jdbc.sql("""
+            UPDATE review SET status=:status, stop_reason=:stop, completed_at=now() WHERE workspace_id=:ws AND id=:id
+            """)
+                .param("status", status)
+                .param("stop", stopReason)
                 .param("ws", scenario.workspace().getId())
                 .param("id", id)
                 .update();

@@ -150,7 +150,14 @@ function firstReviewSentences(review: ProfileReviewRef): string {
 	return progress === undefined ? status : `${status} ${progress}.`;
 }
 
-const NO_REVIEW_TITLE = "No review recorded for your work yet";
+function waitingTitle(attempt?: ProfileReviewRef): string {
+	if (attempt === undefined) {
+		return "No review recorded for your work yet";
+	}
+	return attempt.status === "FAILED" || attempt.status === "CANCELLED"
+		? "Your review stopped before the first observation"
+		: "Your review ended without an observation about your work";
+}
 
 /**
  * What the first-run state says, apart from where it shows: on the Practice profile's empty feedback
@@ -213,15 +220,6 @@ export function firstRunContent(
 		};
 	}
 
-	let attemptTitle: string | undefined;
-	if (finishedWithoutObservations !== undefined && !reviewed) {
-		const { status } = finishedWithoutObservations;
-		attemptTitle =
-			status === "FAILED" || status === "CANCELLED"
-				? "Your review stopped before the first observation"
-				: "Your review ended without an observation about your work";
-	}
-
 	if (blocker !== null && blocker !== "PERSON_ERASED") {
 		const copy = BLOCKERS[blocker];
 		const adminLink =
@@ -232,7 +230,7 @@ export function firstRunContent(
 			stage: "blocked",
 			blocker,
 			icon: <CircleSlashIcon />,
-			title: attemptTitle ?? copy.title,
+			title: copy.title,
 			description:
 				adminLink === undefined && copy.askAdmin !== undefined
 					? `${copy.description(workspaceName)} ${copy.askAdmin}`
@@ -247,7 +245,7 @@ export function firstRunContent(
 		return {
 			stage: "waiting",
 			icon: <MessageSquareTextIcon />,
-			title: attemptTitle ?? NO_REVIEW_TITLE,
+			title: waitingTitle(finishedWithoutObservations),
 			description: `Hephaestus reviews your work against the practices that ${workspaceName} chose.`,
 			action: (
 				<InlineLink

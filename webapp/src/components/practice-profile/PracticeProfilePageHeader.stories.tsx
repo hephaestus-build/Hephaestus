@@ -204,6 +204,23 @@ export const ExplainsTheRing = meta.story({
 	},
 });
 
+export const RunningBesideLatestReview = meta.story({
+	args: {
+		attempt: {
+			reviewId: "7a1e2a3b-0000-4000-8000-000000000102",
+			at: inStoryYear("09-10T14:10"),
+			item: pullRequest(12),
+			status: "RUNNING",
+			progress: null,
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("link", { name: /^Latest review/u })).toBeVisible();
+		await expect(canvas.getByText("Review running")).toBeVisible();
+		await expect(canvas.queryByRole("link", { name: /Review running/u })).toBeNull();
+	},
+});
+
 export const FirstReviewStopped = meta.story({
 	args: {
 		latestReview: undefined,
