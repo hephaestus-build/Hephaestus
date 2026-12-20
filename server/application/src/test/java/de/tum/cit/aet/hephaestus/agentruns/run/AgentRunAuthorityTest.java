@@ -12,6 +12,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.authority.AuthorizationStamp;
+import de.tum.cit.aet.hephaestus.accounts.authority.spi.AccountGenerations;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.authority.AuthorityBoundary;
 import de.tum.cit.aet.hephaestus.workspaces.authority.AuthorityRefusal;
@@ -37,13 +38,14 @@ class AgentRunAuthorityTest extends BaseUnitTest {
         when(run.getAuthorizationStamp()).thenReturn(new AuthorizationStamp(0));
         when(runs.find(FENCE.run())).thenReturn(Optional.of(run));
         var generations = mock(AuthorityGenerations.class);
+        var accounts = mock(AccountGenerations.class);
         when(generations.check(any(), anyLong(), any()))
                 .thenReturn(Optional.of(new AuthorityRefusal(
                         AuthorityBoundary.CONTEXT_READ, AuthorityRefusal.Reason.WORKSPACE_AUTHORITY_NARROWED)));
         var handler = mock(AgentRunHandler.class);
         var transactions = mock(TransactionTemplate.class);
-        var authority =
-                new AgentRunAuthority(runs, generations, transactions, new SimpleMeterRegistry(), List.of(handler));
+        var authority = new AgentRunAuthority(
+                runs, generations, accounts, transactions, new SimpleMeterRegistry(), List.of(handler));
 
         assertThatThrownBy(() -> authority.check(FENCE, AuthorityBoundary.CONTEXT_READ))
                 .isInstanceOf(AuthorityRefusedException.class);
@@ -59,10 +61,11 @@ class AgentRunAuthorityTest extends BaseUnitTest {
         // The evidence folder's recheck ended the run: this claim no longer holds it.
         when(runs.isCurrent(FENCE.run(), FENCE.epoch())).thenReturn(false);
         var generations = mock(AuthorityGenerations.class);
+        var accounts = mock(AccountGenerations.class);
         var handler = mock(AgentRunHandler.class);
         var transactions = mock(TransactionTemplate.class);
-        var authority =
-                new AgentRunAuthority(runs, generations, transactions, new SimpleMeterRegistry(), List.of(handler));
+        var authority = new AgentRunAuthority(
+                runs, generations, accounts, transactions, new SimpleMeterRegistry(), List.of(handler));
         var refused = new AuthorityRefusedException(new AuthorityRefusal(
                 AuthorityBoundary.CONTEXT_READ, AuthorityRefusal.Reason.WORKSPACE_AUTHORITY_NARROWED));
 
@@ -81,6 +84,7 @@ class AgentRunAuthorityTest extends BaseUnitTest {
         // Current before the lock, ended by the other refusal once this one holds it.
         when(runs.isCurrent(FENCE.run(), FENCE.epoch())).thenReturn(true, false);
         var generations = mock(AuthorityGenerations.class);
+        var accounts = mock(AccountGenerations.class);
         when(generations.check(any(), anyLong(), any()))
                 .thenReturn(Optional.of(new AuthorityRefusal(
                         AuthorityBoundary.CONTEXT_READ, AuthorityRefusal.Reason.WORKSPACE_AUTHORITY_NARROWED)));
@@ -90,8 +94,8 @@ class AgentRunAuthorityTest extends BaseUnitTest {
         var transactions = mock(TransactionTemplate.class);
         when(transactions.execute(any()))
                 .thenAnswer(call -> call.<TransactionCallback<?>>getArgument(0).doInTransaction(status));
-        var authority =
-                new AgentRunAuthority(runs, generations, transactions, new SimpleMeterRegistry(), List.of(handler));
+        var authority = new AgentRunAuthority(
+                runs, generations, accounts, transactions, new SimpleMeterRegistry(), List.of(handler));
 
         assertThatThrownBy(() -> authority.require(FENCE, AuthorityBoundary.CONTEXT_READ))
                 .isInstanceOf(StaleRunException.class);

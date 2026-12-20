@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.agentruns.run;
 
+import de.tum.cit.aet.hephaestus.accounts.authority.spi.AccountGenerations;
 import de.tum.cit.aet.hephaestus.platform.logging.StructuredLogKeys;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.authority.AuthorityBoundary;
@@ -9,6 +10,7 @@ import de.tum.cit.aet.hephaestus.workspaces.authority.spi.AuthorityGenerations;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.util.List;
 import java.util.Optional;
+import java.util.OptionalLong;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Lazy;
@@ -31,6 +33,7 @@ public class AgentRunAuthority {
 
     private final AgentRuns runs;
     private final AuthorityGenerations generations;
+    private final AccountGenerations accounts;
     private final TransactionTemplate transactions;
     private final MeterRegistry meters;
     private final List<AgentRunHandler> handlers;
@@ -42,11 +45,13 @@ public class AgentRunAuthority {
     AgentRunAuthority(
             AgentRuns runs,
             AuthorityGenerations generations,
+            AccountGenerations accounts,
             TransactionTemplate transactions,
             MeterRegistry meters,
             @Lazy List<AgentRunHandler> handlers) {
         this.runs = runs;
         this.generations = generations;
+        this.accounts = accounts;
         this.transactions = transactions;
         this.meters = meters;
         this.handlers = handlers;
@@ -60,9 +65,8 @@ public class AgentRunAuthority {
      * @throws AuthorityRefusedException when authority narrowed since the work was requested
      */
     public void check(AgentRunFence fence, AuthorityBoundary boundary) {
-        if (fence.workspaceId() == AgentRunRef.INSTANCE_SCOPE) return;
         runs.find(fence.run())
-                .flatMap(run -> generations.check(run.getAuthorizationStamp(), fence.workspaceId(), boundary))
+                .flatMap(run -> refusal(run, fence.run(), boundary))
                 .ifPresent(refusal -> {
                     throw new AuthorityRefusedException(refusal);
                 });
@@ -92,15 +96,9 @@ public class AgentRunAuthority {
         AgentRun run = runs.find(fence.run())
                 .filter(found -> runs.isCurrent(fence.run(), fence.epoch()))
                 .orElseThrow(() -> new StaleRunException(fence));
-        // Instance work, such as a report draft, belongs to no workspace and carries no workspace authority.
-        if (fence.workspaceId() == AgentRunRef.INSTANCE_SCOPE) return;
-        Optional<AuthorityRefusal> refusal =
-                generations.check(run.getAuthorizationStamp(), fence.workspaceId(), boundary);
+        Optional<AuthorityRefusal> refusal = refusal(run, fence.run(), boundary);
         if (refusal.isEmpty()) return;
-        AgentRunHandler handler = handlers.stream()
-                .filter(candidate -> candidate.kind() == run.getKind())
-                .findFirst()
-                .orElseThrow(() -> new IllegalStateException("No handler for runs of kind " + run.getKind()));
+        AgentRunHandler handler = handler(run.getKind());
         boolean ended = Boolean.TRUE.equals(transactions.execute(status -> {
             // The domain moves first, as the reaper moves it, while the run still reads as its holder left it.
             handler.lock(fence.run());
@@ -127,5 +125,27 @@ public class AgentRunAuthority {
                 .addKeyValue("authority.reason", refusal.get().reason().name())
                 .log("Run refused at a boundary because its authority narrowed; the run ended");
         throw new AuthorityRefusedException(refusal.get());
+    }
+
+    /**
+     * The refusal for the run's stamp at {@code boundary}; empty while its authority holds. A report draft is instance
+     * work: it belongs to no workspace and no person, and carries no authority to recheck. An account stamp holds while
+     * the account that the run's owner names is active at the stamped generation. Any other stamp names a workspace.
+     */
+    private Optional<AuthorityRefusal> refusal(AgentRun run, AgentRunRef ref, AuthorityBoundary boundary) {
+        if (run.getKind() == AgentRunKind.DRAFT_REPORT) return Optional.empty();
+        Long requested = run.getAuthorizationStamp().account();
+        if (requested == null) return generations.check(run.getAuthorizationStamp(), ref.workspaceId(), boundary);
+        OptionalLong account = handler(run.getKind()).account(ref);
+        OptionalLong current = account.isPresent() ? accounts.active(account.getAsLong()) : OptionalLong.empty();
+        if (current.isPresent() && current.getAsLong() == requested) return Optional.empty();
+        return Optional.of(new AuthorityRefusal(boundary, AuthorityRefusal.Reason.ACCOUNT_AUTHORITY_NARROWED));
+    }
+
+    private AgentRunHandler handler(AgentRunKind kind) {
+        return handlers.stream()
+                .filter(candidate -> candidate.kind() == kind)
+                .findFirst()
+                .orElseThrow(() -> new IllegalStateException("No handler for runs of kind " + kind));
     }
 }
