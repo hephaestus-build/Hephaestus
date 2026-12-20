@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.integration.scm.gitlab.common;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProvider;
 import de.tum.cit.aet.hephaestus.connections.integration.core.connection.IdentityProviderRepository;
@@ -36,6 +37,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.ClassPathResource;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
@@ -155,6 +157,29 @@ class GitLabIidReuseIntegrationTest extends BaseIntegrationTest {
             assertThat(row("ISSUE").id()).isEqualTo(current.id());
             assertThat(row("ISSUE").deletedAt()).isNotNull();
             assertRetired("ISSUE", original);
+        }
+
+        @Test
+        void shouldRejectRetiringALiveIssueInTheDatabase() {
+            Row live = storeIssueA(false);
+
+            assertThatThrownBy(() -> jdbc.update("UPDATE issue SET retired = true WHERE id = ?", live.id()))
+                    .isInstanceOf(DataIntegrityViolationException.class)
+                    .hasMessageContaining("ck_issue_retired_deleted");
+            assertUnchanged("ISSUE", live);
+        }
+
+        @Test
+        void shouldRejectTwoCurrentRowsEvenWhenTheOriginalIsStillMarkedDeleted() {
+            Row original = storeIssueA(true);
+            issues.processFromSync(issueSync(ITEM_B, "The new issue", CREATED), syncContext());
+            Row current = assertReplacement("ISSUE", original, "The new issue");
+
+            assertThatThrownBy(() -> jdbc.update("UPDATE issue SET retired = false WHERE id = ?", original.id()))
+                    .isInstanceOf(DataIntegrityViolationException.class)
+                    .hasMessageContaining("uq_issue_current_number");
+            assertRetired("ISSUE", original);
+            assertThat(row("ISSUE")).isEqualTo(current);
         }
 
         @Test

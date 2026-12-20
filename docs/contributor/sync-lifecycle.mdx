@@ -584,7 +584,7 @@ A practice that must review every push also selects **Opened**, **Ready** or **S
   If a stored note has no parent, the handler logs `missingParent`.
   If it belongs to a different parent, the handler logs `belongsToAnotherParent`.
   In both cases the note stays unchanged.
-  Each page of issue notes, merge request discussions and merge request commits must name the same parent.
+  During sync, each page of issue notes, merge request discussions and merge request commits must name the same parent.
   A pipeline hook that names a merge request must match its native ID as well as its number and head.
   After a webhook reads GitLab, the handler locks the row again and checks the identity before it applies the results.
   GitHub writes do not use the guard.
@@ -594,7 +594,13 @@ A practice that must review every push also selects **Opened**, **Ready** or **S
   - A delayed note for the original item still matches if the sweep missed its deletion.
     A refusal does not record that GitLab gave the number to another item.
     After a purge, a delayed note can create a stub for the original item.
-  - A link that names only a number cannot identify a previous owner of that number.
+  - The REST request for the issues a merge request closes uses the merge request number.
+    It returns issue numbers. A check of the stored merge request after the read cannot prove which item GitLab read.
+  - The extra pages of issue labels and assignees use the issue number. They do not include the parent's native ID.
+  - The dependency and sub-issue syncs match numbers to rows from a project snapshot.
+    A link that names only a number cannot identify a previous owner of that number.
+  - Before sending feedback, the line note writer checks the live merge request ID.
+    When it reads discussions to find existing copies, it does not check the ID again on each page.
 - **A GitLab history pass owes the items that it could not store.** GitHub backfill retries a failed page
   after a cooldown and does not go past it. GitLab backfill goes past an issue or merge request that it could not store.
   The saved cursor stays at the page of the first such item.
