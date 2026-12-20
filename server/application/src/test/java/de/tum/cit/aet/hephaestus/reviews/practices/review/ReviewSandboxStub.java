@@ -44,8 +44,8 @@ import tools.jackson.databind.node.ObjectNode;
  * and measures it over HTTP, as the container does: it reads its workspace from the gateway, starts each assigned
  * practice, asks the review model once through the proxy, stages a result for each practice that started, seals them,
  * uploads its output, and ends its run. Only the model's judgement is a stub: each started practice is MET, citing the
- * pull request's title or the first element of a team board. In a scan, {@link #judgeFiles} decides each file for each
- * practice, and the sandbox pulls each file's run in turn.
+ * pull request's title, or the first element of a team board unless a test names the lines ({@link #citeTeamLines}). In
+ * a scan, {@link #judgeFiles} decides each file for each practice, and the sandbox pulls each file's run in turn.
  */
 final class ReviewSandboxStub implements SandboxClaims {
 
@@ -108,6 +108,8 @@ final class ReviewSandboxStub implements SandboxClaims {
     private volatile @Nullable BiFunction<String, String, Judgement> files;
     private volatile Function<String, Judgement> repository = slug -> Judgement.met();
     final List<Judged> judged = new CopyOnWriteArrayList<>();
+    /** The lines of the team's version that each judgement cites; empty for the first element's. */
+    private volatile List<String> teamLines = List.of();
 
     ReviewSandboxStub(ObjectMapper mapper) {
         this.mapper = mapper;
@@ -116,6 +118,11 @@ final class ReviewSandboxStub implements SandboxClaims {
     void prepare(Runnable betweenCaptureAndStart) {
         calls.clear();
         beforeStart = betweenCaptureAndStart;
+    }
+
+    /** Each later judgement of a team's version cites these lines of it, one citation each, in this order. */
+    void citeTeamLines(List<String> quotes) {
+        teamLines = List.copyOf(quotes);
     }
 
     /**
@@ -386,39 +393,32 @@ final class ReviewSandboxStub implements SandboxClaims {
             if (!TEAM_ELEMENTS.equals(text.path("source").asString())) continue;
             String staged = text.path("stagedPath").asString();
             var bytes = Objects.requireNonNull(workspace.get(staged));
-            String quote = new String(bytes, StandardCharsets.UTF_8).split("\n", 2)[0];
-            return met(
-                    TEAM_ELEMENTS,
-                    staged,
-                    text.path("path").asString(),
-                    1,
-                    quote,
-                    "The board names where cups go",
-                    "The first element gives the place for returns.");
+            var lines = List.of(new String(bytes, StandardCharsets.UTF_8).split("\n"));
+            var candidate =
+                    candidate("The board names where cups go", "The cited elements give the place for returns.");
+            for (String quote : teamLines.isEmpty() ? List.of(lines.getFirst()) : teamLines) {
+                int line = lines.indexOf(quote);
+                if (line < 0) throw new IllegalStateException("The captured version has no line: " + quote);
+                cite(candidate, TEAM_ELEMENTS, staged, text.path("path").asString(), line + 1, quote);
+            }
+            return candidate;
         }
         String path = coreRecordPath(manifest, workspace);
         var record = Objects.requireNonNull(workspace.get(path));
         String[] lines = new String(record, StandardCharsets.UTF_8).split("\n", -1);
         int line = 0;
         while (!lines[line].contains("\"title\"")) line++;
-        return met(
-                "scm.pull-request.core",
-                path,
-                path,
-                line + 1,
-                lines[line],
+        var candidate = candidate(
                 "The pull request states what it changes",
                 "The pull request's title names the change, so a reader knows what it does.");
+        cite(candidate, "scm.pull-request.core", path, path, line + 1, lines[line]);
+        return candidate;
     }
 
-    private ObjectNode met(
-            String source, String sourcePath, String path, int line, String quote, String summary, String explanation) {
-        var candidate = mapper.createObjectNode()
-                .put("outcome", "MET")
-                .put("summary", summary)
-                .put("explanation", explanation);
+    private static void cite(
+            ObjectNode candidate, String source, String sourcePath, String path, int line, String quote) {
         candidate
-                .putArray("citations")
+                .withArray("citations")
                 .addObject()
                 .put("sourceKind", source)
                 .put("sourcePath", sourcePath)
@@ -426,6 +426,15 @@ final class ReviewSandboxStub implements SandboxClaims {
                 .put("startLine", line)
                 .put("endLine", line)
                 .put("quote", quote);
+    }
+
+    /** A candidate that meets its practice and cites nothing yet. */
+    private ObjectNode candidate(String summary, String explanation) {
+        var candidate = mapper.createObjectNode()
+                .put("outcome", "MET")
+                .put("summary", summary)
+                .put("explanation", explanation);
+        candidate.putArray("citations");
         candidate.putObject("evidence");
         candidate
                 .putObject("coverage")

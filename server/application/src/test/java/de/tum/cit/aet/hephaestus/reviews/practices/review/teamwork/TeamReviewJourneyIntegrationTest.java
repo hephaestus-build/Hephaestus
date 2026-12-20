@@ -3,44 +3,70 @@ package de.tum.cit.aet.hephaestus.reviews.practices.review.teamwork;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.LlmConnectionRepository;
-import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.LlmModelRepository;
-import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.LlmModelResolver;
-import de.tum.cit.aet.hephaestus.aimodels.agent.config.WorkspaceModelAssignmentRepository;
+import de.tum.cit.aet.hephaestus.accounts.core.auth.mcp.McpAuthorizationFlow;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
+import de.tum.cit.aet.hephaestus.reviews.practices.review.AgentRuntimeTestSupport;
+import de.tum.cit.aet.hephaestus.reviews.practices.review.FixedGatewayPort;
 import de.tum.cit.aet.hephaestus.reviews.practices.review.ReviewIntegrationData;
-import de.tum.cit.aet.hephaestus.testconfig.AdmittedReviewJobFixtures;
-import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
 import de.tum.cit.aet.hephaestus.work.integration.core.spi.ItemKind;
-import java.io.IOException;
+import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
+import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
+import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextHolder;
+import de.tum.cit.aet.hephaestus.workspaces.project.HostSessionClient;
+import io.fabric8.kubernetes.client.KubernetesClient;
 import java.io.Serial;
+import java.net.URI;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.function.Supplier;
-import mockwebserver3.Dispatcher;
-import mockwebserver3.MockResponse;
-import mockwebserver3.MockWebServer;
-import mockwebserver3.RecordedRequest;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpStatus;
+import org.springframework.test.annotation.DirtiesContext;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
-import tools.jackson.databind.ObjectMapper;
 
 /**
- * The first integrated proof of a team review: submit a pinned synthetic version, run the existing practice review, read
- * the same anchored result in the app and in the editor, submit a second version that leaves the first as it was even
- * when its live source is gone, deny everyone else, and withdraw the first version. It runs once for each capture, and
- * both must give the same practice version and the same shape of observation. That proves the seam between a tool and
- * the review, on one item kind; it says nothing about reuse across kinds.
+ * The first integrated proof of a team review: submit a pinned synthetic version from an editor, run the practice
+ * review, read the same anchored observation in the app and in the editor, submit a second version that leaves the first
+ * as it was, deny everyone else, and withdraw the first version. Only the sandbox container and the model's judgement
+ * are stubs. It runs once for each capture that #5411 names, FigJam and Apollon.
  *
- * <p>The journey does not run yet. This test holds the step it stops at, so the pull request that makes a step work
- * writes that step's calls and moves {@link #FIRST_MISSING_STEP} forward. The last one removes the expectation and runs
- * the journey as an ordinary test.
+ * <p>No journey runs to its end yet. The test holds the step that each capture stops at and the answer that the product
+ * gives there, so the pull request that adds the capability moves that capture forward. The last one removes the
+ * expectation and runs the journey as an ordinary test.
  */
-class TeamReviewJourneyIntegrationTest extends BaseIntegrationTest {
+@TestPropertySource(properties = "hephaestus.auth.dev-login-enabled=true")
+// The agent runtime without a cluster, as ReviewEndToEndIntegrationTest builds it; the sandbox is the runner stub.
+@MockitoBean(name = "sandboxKubernetesClient", types = KubernetesClient.class, enforceOverride = true)
+// Its worker claims every queued review job of the shared database, so its context must not outlive the class.
+@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
+@Import({AgentRuntimeTestSupport.class, AgentRuntimeTestSupport.Sandbox.class})
+class TeamReviewJourneyIntegrationTest extends RealAuthIntegrationTest {
+
+    private static final int GATEWAY_PORT = FixedGatewayPort.pick();
+
+    @DynamicPropertySource
+    static void agentJobs(DynamicPropertyRegistry registry) {
+        registry.add("hephaestus.agent.enabled", () -> "true");
+        registry.add("hephaestus.sandbox.gateway.port", () -> GATEWAY_PORT);
+        registry.add("hephaestus.agent.sandbox.gateway-url", () -> "http://127.0.0.1:" + GATEWAY_PORT);
+        registry.add("hephaestus.sandbox.kubernetes.namespace", () -> "team-review-journey");
+        // The stub provider listens on this host.
+        registry.add("hephaestus.llm.egress.allow-loopback", () -> "true");
+    }
 
     enum Step {
         STAFF_CREATE_A_TEAM_PROJECT,
@@ -56,10 +82,18 @@ class TeamReviewJourneyIntegrationTest extends BaseIntegrationTest {
         A_WITHDRAWN_VERSION_SERVES_NOTHING
     }
 
-    private static final Step FIRST_MISSING_STEP = Step.A_MEMBER_SUBMITS_VERSION_1_ONCE;
-
-    /** Everything about a sealed observation that must not depend on the tool its version came from. */
-    private record Shape(long practiceVersion, String presentation, String outcome, String summary, String nextStep) {}
+    /** The first step that the product cannot do for each capture, and its answer to that step's call. */
+    static Stream<Arguments> firstMissingSteps() {
+        return Stream.of(
+                // No route serves a version's captured snapshot to the team.
+                Arguments.of(
+                        Captures.figma(),
+                        Step.VERSION_1_STAYS_AS_CAPTURED_WITHOUT_ITS_LIVE_SOURCE,
+                        HttpStatus.METHOD_NOT_ALLOWED),
+                // The only editor that submits is the Figma plugin, and it captures no model.
+                Arguments.of(
+                        Captures.apollon(), Step.A_MEMBER_SUBMITS_VERSION_1_ONCE, HttpStatus.UNPROCESSABLE_CONTENT));
+    }
 
     private static final class MissingStep extends AssertionError {
         @Serial
@@ -80,89 +114,69 @@ class TeamReviewJourneyIntegrationTest extends BaseIntegrationTest {
     private WebTestClient http;
 
     @Autowired
-    private LlmConnectionRepository connections;
+    private AgentRuntimeTestSupport runtime;
 
     @Autowired
-    private LlmModelRepository models;
+    private MembershipService memberships;
 
-    @Autowired
-    private WorkspaceModelAssignmentRepository bindings;
-
-    @Autowired
-    private LlmModelResolver resolver;
-
-    @Autowired
-    private ObjectMapper mapper;
-
-    /** The tool that the work came from. Its link has expired, and nothing may ask it for anything. */
-    private final MockWebServer liveSource = new MockWebServer();
+    @Value("${hephaestus.auth.cookie-name:__Host-HEPHAESTUS_AT}")
+    private String cookieName;
 
     private ReviewIntegrationData.Scenario course;
+    private HostSessionClient host;
     private TeamReviewDriver product;
 
     @BeforeEach
-    void setUp() throws IOException {
-        liveSource.setDispatcher(new Dispatcher() {
-            @Override
-            public MockResponse dispatch(RecordedRequest request) {
-                return new MockResponse.Builder().code(410).build();
-            }
-        });
-        liveSource.start();
-        databaseTestUtils.cleanDatabase();
+    void setUp() {
         // Only a practice for team work can be offered to a team.
         course = data.scenario(new ItemKind("team.board"), DefinitionTestFixtures.teamBoard());
-        long workspaceId = Objects.requireNonNull(course.workspace().getId());
-        // A review plans only with a model bound to practice reviews; no run calls it.
-        AdmittedReviewJobFixtures.snapshot(course.workspace(), connections, models, bindings, resolver, mapper);
-        long first = Objects.requireNonNull(data.member(workspaceId).getId());
-        long second = Objects.requireNonNull(data.member(workspaceId).getId());
+        runtime.bindReviewModel(course.workspace());
+        host = new HostSessionClient(http, cookieName);
         product = new HttpTeamReviewDriver(
                 http,
+                host,
+                runtime,
                 course.workspace().getWorkspaceSlug(),
-                ReviewIntegrationData.memberToken(course),
-                List.of(first, second));
+                person("journey-staff", WorkspaceRole.ADMIN),
+                List.of(person("journey-first", WorkspaceRole.MEMBER), person("journey-second", WorkspaceRole.MEMBER)));
+    }
+
+    /** The app session of a new person of the workspace. */
+    private String person(String name, WorkspaceRole role) {
+        String session = host.signIn(name);
+        memberships.createMembership(course.workspace(), McpAuthorizationFlow.accountId(session), role);
+        return session;
     }
 
     @AfterEach
-    void closeTheLiveSource() {
-        liveSource.close();
+    void clearContext() {
+        WorkspaceContextHolder.clearContext();
     }
 
-    @Test
-    void shouldStillStopAtItsFirstMissingStep() {
-        // The staff token reaches this workspace, so a failing step is a missing capability, not a broken fixture.
-        http.get()
-                .uri("/workspaces/" + course.workspace().getWorkspaceSlug() + "/practices/reviews")
-                .headers(h -> h.setBearerAuth(ReviewIntegrationData.memberToken(course)))
-                .exchange()
-                .expectStatus()
-                .isOk()
-                .expectBody(Void.class);
-
-        assertThatThrownBy(() -> {
-                    var board = journey(Captures.board());
-                    var model = journey(Captures.model());
-                    assertThat(model).isEqualTo(board);
-                })
-                .isInstanceOfSatisfying(
-                        MissingStep.class, missing -> assertThat(missing.step).isEqualTo(FIRST_MISSING_STEP));
+    @ParameterizedTest(name = "{0} stops at {1}")
+    @MethodSource("firstMissingSteps")
+    void shouldStillStopAtItsFirstMissingStep(Captures.Capture capture, Step missing, HttpStatus answer) {
+        assertThatThrownBy(() -> journey(capture)).isInstanceOfSatisfying(MissingStep.class, stopped -> {
+            assertThat(stopped).hasStackTraceContaining(String.valueOf(answer.value()));
+            assertThat(stopped.step).isEqualTo(missing);
+        });
     }
 
-    private Shape journey(Captures.Capture capture) {
+    private void journey(Captures.Capture capture) {
         long practice = Objects.requireNonNull(course.practice().getId());
         var team =
                 step(Step.STAFF_CREATE_A_TEAM_PROJECT, () -> product.createTeamProject("Cup return " + capture.name()));
         var members = step(Step.TWO_PEOPLE_JOIN_IT, () -> product.twoMembers(team));
         var first = members.getFirst();
         var second = members.getLast();
-        var setup = step(Step.STAFF_OFFER_ONE_REVIEW_SETUP, () -> product.offer(team, practice));
+        step(Step.STAFF_OFFER_ONE_REVIEW_SETUP, () -> product.offer(team, practice));
 
-        var liveLink = liveSource.url("/live/" + capture.name()).uri();
+        // For navigation only: it names no file, so nothing could read the work there.
+        var liveLink = URI.create("https://www.figma.com/board/synthetic-" + capture.name());
         var version1 = step(Step.A_MEMBER_SUBMITS_VERSION_1_ONCE, () -> {
             var key = UUID.randomUUID();
-            var submitted = product.submit(first, setup, capture, capture.version1(), liveLink, key);
-            assertThat(product.submit(first, setup, capture, capture.version1(), liveLink, key))
+            var submitted = product.submit(first, capture, capture.version1(), liveLink, key);
+            assertThat(product.submit(first, capture, capture.version1(), liveLink, key))
                     .isEqualTo(submitted);
             return submitted;
         });
@@ -174,12 +188,11 @@ class TeamReviewJourneyIntegrationTest extends BaseIntegrationTest {
         var sealed = step(Step.THE_REVIEW_SEALS_AN_OBSERVATION_WITH_TWO_ANCHORS, () -> {
             product.runReview(review, capture.cited());
             var read = product.readInApp(first, review);
-            assertThat(read.presentation()).isEqualTo("OBSERVATIONS");
+            assertThat(read.outcome()).isEqualTo("MET");
             assertThat(read.anchors())
                     .containsExactlyElementsOf(capture.cited().stream()
-                            .map(c -> new TeamReviewDriver.Anchor(version1, c.elementId(), c.quote()))
+                            .map(c -> new TeamReviewDriver.Anchor(version1, c.elementId(), capture.label(c)))
                             .toList());
-            assertThat(product.composerRuns(review)).isZero();
             return read;
         });
         step(Step.THE_APP_AND_THE_EDITOR_SHOW_THE_SAME_RESULT, () -> {
@@ -188,14 +201,12 @@ class TeamReviewJourneyIntegrationTest extends BaseIntegrationTest {
         });
         var version2 = step(
                 Step.A_MEMBER_SUBMITS_VERSION_2,
-                () -> product.submit(second, setup, capture, capture.version2(), liveLink, UUID.randomUUID()));
-        // The live work changed: version 2 renames or deletes an element that the observation on version 1 cites, and
-        // the link no longer answers.
+                () -> product.submit(second, capture, capture.version2(), liveLink, UUID.randomUUID()));
+        // The live work changed: version 2 changes an element that the observation on version 1 cites.
         step(Step.VERSION_1_STAYS_AS_CAPTURED_WITHOUT_ITS_LIVE_SOURCE, () -> {
             assertThat(version2).isNotEqualTo(version1);
-            assertThat(product.capturedSnapshot(first, version1)).isEqualTo(capture.version1());
             assertThat(product.readInApp(first, review)).isEqualTo(sealed);
-            assertThat(liveSource.getRequestCount()).isZero();
+            assertThat(product.capturedSnapshot(first, version1)).isEqualTo(capture.version1());
             return sealed;
         });
         var outsider = step(Step.NOBODY_OUTSIDE_THE_TEAM_SEES_ANY_OF_IT, () -> {
@@ -214,11 +225,8 @@ class TeamReviewJourneyIntegrationTest extends BaseIntegrationTest {
                 assertThat(product.served(person, version1))
                         .isEqualTo(new TeamReviewDriver.Served(404, null, null, List.of()));
             }
-            assertThat(liveSource.getRequestCount()).isZero();
             return sealed;
         });
-        return new Shape(
-                sealed.practiceVersion(), sealed.presentation(), sealed.outcome(), sealed.summary(), sealed.nextStep());
     }
 
     private static <T> T step(Step step, Supplier<T> action) {

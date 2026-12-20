@@ -15,7 +15,7 @@ import java.util.concurrent.ThreadLocalRandom;
  * TestSocketUtils.findAvailableTcpPort()} picks from 1024–65535, so its port can be lost before the bind. A port
  * below 32768 is never handed out that way.
  */
-final class FixedGatewayPort {
+public final class FixedGatewayPort {
 
     private static final int LOWEST = 10_000;
     private static final int HIGHEST = 32_767;
@@ -23,7 +23,7 @@ final class FixedGatewayPort {
 
     private FixedGatewayPort() {}
 
-    static int pick() {
+    public static int pick() {
         var random = ThreadLocalRandom.current();
         for (int attempt = 0; attempt < ATTEMPTS; attempt++) {
             int port = random.nextInt(LOWEST, HIGHEST + 1);
