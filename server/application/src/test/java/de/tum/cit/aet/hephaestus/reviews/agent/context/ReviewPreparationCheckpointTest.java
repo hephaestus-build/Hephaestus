@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.agentruns.context;
+package de.tum.cit.aet.hephaestus.reviews.agent.context;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -11,8 +11,6 @@ import de.tum.cit.aet.hephaestus.agentruns.runtime.ProvenanceDigest;
 import de.tum.cit.aet.hephaestus.reviews.agent.adapter.EvidenceCaptures;
 import de.tum.cit.aet.hephaestus.reviews.agent.adapter.EvidenceFolderPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.reviews.agent.adapter.EvidenceReceipts;
-import de.tum.cit.aet.hephaestus.reviews.agent.context.AttemptInputs;
-import de.tum.cit.aet.hephaestus.reviews.agent.context.JobEvidenceFiles;
 import de.tum.cit.aet.hephaestus.reviews.agent.handler.RuntimeReviewTestData;
 import de.tum.cit.aet.hephaestus.reviews.agent.handler.spi.PreparedJobInputs;
 import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJob;

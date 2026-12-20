@@ -22,6 +22,7 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.JdbcOperations;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.support.SqlArrayValue;
+import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -188,6 +189,7 @@ public class EvidenceReceipts {
     record SourceReceipt(UUID jobId, String state, JsonNode payload) {}
 
     /** Closed custody refusal, distinct from a temporarily unavailable source or database transport failure. */
+    @NamedInterface(name = "evidence", propagate = false)
     public static class CopyUnavailableException extends RuntimeException {
         private static final long serialVersionUID = 1L;
 
@@ -312,6 +314,7 @@ public class EvidenceReceipts {
     }
 
     /** What an original receipt says about its attempt's retained inputs. */
+    @NamedInterface(name = "evidence", propagate = false)
     public enum OriginalCopy {
         /** The receipt vouches for the inputs. */
         VOUCHES,

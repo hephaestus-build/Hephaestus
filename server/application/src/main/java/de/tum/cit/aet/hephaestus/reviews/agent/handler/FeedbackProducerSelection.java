@@ -30,6 +30,7 @@ import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -50,6 +51,7 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Component
 @ConditionalOnServerRole
+@NamedInterface(name = "admission", propagate = false)
 public class FeedbackProducerSelection {
     private static final Logger log = LoggerFactory.getLogger(FeedbackProducerSelection.class);
     /** The one item kind with a work place in 1.0: a GitHub pull request or a GitLab merge request. */

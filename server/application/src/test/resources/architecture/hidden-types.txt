@@ -1,6 +1,6 @@
 # debt: shrink-only
 # A closed module does not expose these types, and another module still uses them (ADR 0188).
-# No change can add an entry, with or without a reason. Remove a line when the use goes away.
+# An entry can enter only from moved-internal-uses.txt, in the change that closes its module. Remove a line when the use goes away.
 
 # Connections has no interface with connections.integration.core.connection.ActiveConnectionGuard yet.
 de.tum.cit.aet.hephaestus.integration.slack.events.SlackWorkspaceResolver -> de.tum.cit.aet.hephaestus.connections.integration.core.connection.ActiveConnectionGuard x3
@@ -470,9 +470,6 @@ de.tum.cit.aet.hephaestus.aimodels.agent.proxy.LlmProxyController -> de.tum.cit.
 # Mentor has no interface with mentor.agent.composer.ComposerTranscript$Replay yet.
 de.tum.cit.aet.hephaestus.aimodels.agent.proxy.LlmProxyController -> de.tum.cit.aet.hephaestus.mentor.agent.composer.ComposerTranscript$Replay x1
 
-# Mentor has no interface with mentor.agent.context.WorkspaceContextBuilder yet.
-de.tum.cit.aet.hephaestus.reviews.agent.handler.DefaultReviewExecutionHandler -> de.tum.cit.aet.hephaestus.mentor.agent.context.WorkspaceContextBuilder x3
-
 # Practices has no interface with practices.dto.FeedbackSourceCountDTO yet.
 de.tum.cit.aet.hephaestus.reviews.practices.result.PracticeGroupStandingService -> de.tum.cit.aet.hephaestus.practices.dto.FeedbackSourceCountDTO x2
 de.tum.cit.aet.hephaestus.reviews.practices.result.PracticeGroupStandingService$GroupStandingInput -> de.tum.cit.aet.hephaestus.practices.dto.FeedbackSourceCountDTO x3
@@ -511,9 +508,95 @@ de.tum.cit.aet.hephaestus.reviews.practices.result.ResultFeedFilterParams -> de.
 de.tum.cit.aet.hephaestus.reviews.practices.review.ReviewFilterParams -> de.tum.cit.aet.hephaestus.practices.web.QueryFilterSupport x1
 de.tum.cit.aet.hephaestus.reviews.practices.reviewoutput.ReviewResultFilterParams -> de.tum.cit.aet.hephaestus.practices.web.QueryFilterSupport x1
 
-# Work has no interface with work.agent.context.CaptureConsentRefusedException yet.
-de.tum.cit.aet.hephaestus.mentor.agent.context.WorkspaceContextBuilder -> de.tum.cit.aet.hephaestus.work.agent.context.CaptureConsentRefusedException x1
-de.tum.cit.aet.hephaestus.reviews.agent.handler.DefaultReviewExecutionHandler -> de.tum.cit.aet.hephaestus.work.agent.context.CaptureConsentRefusedException x2
+# Reviews has no interface with reviews.agent.job.ReviewCompositionBasis yet.
+de.tum.cit.aet.hephaestus.mentor.agent.handler.WorkPlaceHandoffEnrolment -> de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewCompositionBasis x2
+de.tum.cit.aet.hephaestus.mentor.agent.handler.composition.PinnedInlineAnchorQuery -> de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewCompositionBasis x1
+de.tum.cit.aet.hephaestus.mentor.agent.job.ReviewCompositionContinuation -> de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewCompositionBasis x8
+de.tum.cit.aet.hephaestus.mentor.agent.job.ReviewCompositionContinuation$Custody -> de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewCompositionBasis x8
+de.tum.cit.aet.hephaestus.mentor.agent.job.ReviewCompositionResume -> de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewCompositionBasis x1
+
+# Reviews has no interface with reviews.agent.job.ReviewCompositionBasisRepository yet.
+de.tum.cit.aet.hephaestus.mentor.agent.handler.WorkPlaceHandoffEnrolment -> de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewCompositionBasisRepository x3
+de.tum.cit.aet.hephaestus.mentor.agent.handler.composition.PinnedInlineAnchorQuery -> de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewCompositionBasisRepository x3
+de.tum.cit.aet.hephaestus.mentor.agent.job.CompositionToolTrace -> de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewCompositionBasisRepository x4
+de.tum.cit.aet.hephaestus.mentor.agent.job.ReviewCompositionContinuation -> de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewCompositionBasisRepository x8
+
+# Reviews has no interface with reviews.agent.job.ReviewCompositionBasisRepository$Custody yet.
+de.tum.cit.aet.hephaestus.mentor.agent.job.ReviewCompositionContinuation -> de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewCompositionBasisRepository$Custody x7
+
+# Reviews has no interface with reviews.agent.job.ReviewJob yet.
+de.tum.cit.aet.hephaestus.mentor.agent.composer.CompositionClosing -> de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJob x13
+de.tum.cit.aet.hephaestus.mentor.agent.composer.CompositionPlans -> de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJob x8
+de.tum.cit.aet.hephaestus.mentor.agent.composer.CompositionSessions -> de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJob x40
+de.tum.cit.aet.hephaestus.mentor.agent.composer.ReviewComposeSandboxKind -> de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJob x1
+de.tum.cit.aet.hephaestus.mentor.agent.composer.WorkPlaceCompositionsAdapter -> de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJob x21
+de.tum.cit.aet.hephaestus.mentor.agent.composer.WorkPlaceDrafts -> de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJob x4
+de.tum.cit.aet.hephaestus.mentor.agent.context.providers.PublicHistoryContentSource -> de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJob x6
+de.tum.cit.aet.hephaestus.mentor.agent.handler.AdmittedResultProjectionService -> de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJob x6
+de.tum.cit.aet.hephaestus.mentor.agent.handler.CompositionAdmissions -> de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJob x37
+de.tum.cit.aet.hephaestus.mentor.agent.handler.FeedbackCompositionService -> de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJob x49
+de.tum.cit.aet.hephaestus.mentor.agent.handler.FeedbackDraftBuilder -> de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJob x15
+de.tum.cit.aet.hephaestus.mentor.agent.handler.PublicHistoryReads -> de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJob x2
+de.tum.cit.aet.hephaestus.mentor.agent.handler.WorkPlaceHandoffEnrolment -> de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJob x16
+de.tum.cit.aet.hephaestus.mentor.agent.handler.composition.PinnedInlineAnchorQuery -> de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJob x3
+de.tum.cit.aet.hephaestus.mentor.agent.job.CompositionInputsRelease -> de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJob x1
+de.tum.cit.aet.hephaestus.mentor.agent.job.ReviewCompositionClaim -> de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJob x11
+de.tum.cit.aet.hephaestus.mentor.agent.job.ReviewCompositionContinuation -> de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJob x37
+
+# Reviews has no interface with reviews.agent.job.ReviewJobRepository yet.
+de.tum.cit.aet.hephaestus.aimodels.agent.proxy.JobTokenAuthenticationFilter -> de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobRepository x1
+de.tum.cit.aet.hephaestus.aimodels.agent.proxy.JobTokenAuthenticationProvider -> de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobRepository x3
+de.tum.cit.aet.hephaestus.aimodels.agent.proxy.LlmProxySecurityConfig -> de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobRepository x1
+de.tum.cit.aet.hephaestus.aimodels.agent.proxy.ProxyCallLedger -> de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobRepository x4
+de.tum.cit.aet.hephaestus.aimodels.agent.proxy.ProxyRequestPolicy -> de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobRepository x4
+de.tum.cit.aet.hephaestus.aimodels.agent.proxy.ProxyRoutingService -> de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobRepository x4
+de.tum.cit.aet.hephaestus.aimodels.agent.proxy.ScanCallGuard -> de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobRepository x4
+de.tum.cit.aet.hephaestus.aimodels.agent.proxy.ScanCallLeases -> de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobRepository x5
+de.tum.cit.aet.hephaestus.mentor.agent.composer.WorkPlaceCompositionsAdapter -> de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobRepository x5
+de.tum.cit.aet.hephaestus.mentor.agent.handler.CompositionAdmissions -> de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobRepository x6
+de.tum.cit.aet.hephaestus.mentor.agent.handler.MentorReviewSeals -> de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobRepository x3
+de.tum.cit.aet.hephaestus.mentor.agent.handler.WorkPlaceHandoffEnrolment -> de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobRepository x3
+de.tum.cit.aet.hephaestus.mentor.agent.job.CompositionInputsRelease -> de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobRepository x3
+de.tum.cit.aet.hephaestus.mentor.agent.job.ReviewComposeRunKind -> de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobRepository x3
+de.tum.cit.aet.hephaestus.mentor.agent.job.ReviewCompositionClaim -> de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobRepository x5
+de.tum.cit.aet.hephaestus.mentor.agent.job.ReviewCompositionResume -> de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobRepository x5
+
+# Reviews has no interface with reviews.agent.job.ReviewJobRepository$CompositionClaim yet.
+de.tum.cit.aet.hephaestus.mentor.agent.job.ReviewCompositionClaim -> de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobRepository$CompositionClaim x2
+
+# Reviews has no interface with reviews.agent.job.ReviewJobRepository$Resumable yet.
+de.tum.cit.aet.hephaestus.mentor.agent.job.ReviewCompositionResume -> de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobRepository$Resumable x3
+
+# Reviews has no interface with reviews.agent.job.ReviewJobRepository$ReviewJobCall yet.
+de.tum.cit.aet.hephaestus.aimodels.agent.proxy.JobTokenAuthenticationProvider -> de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobRepository$ReviewJobCall x1
+de.tum.cit.aet.hephaestus.aimodels.agent.proxy.ProxyCallLedger -> de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobRepository$ReviewJobCall x6
+de.tum.cit.aet.hephaestus.aimodels.agent.proxy.ProxyRequestPolicy -> de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobRepository$ReviewJobCall x3
+de.tum.cit.aet.hephaestus.aimodels.agent.proxy.ProxyRoutingService -> de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobRepository$ReviewJobCall x11
+de.tum.cit.aet.hephaestus.aimodels.agent.proxy.ScanCallGuard -> de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobRepository$ReviewJobCall x17
+
+# Reviews has no interface with reviews.practices.review.model.Review yet.
+de.tum.cit.aet.hephaestus.calibration.practices.review.PracticeTrialService -> de.tum.cit.aet.hephaestus.reviews.practices.review.model.Review x19
+de.tum.cit.aet.hephaestus.calibration.practices.review.TrialTargets -> de.tum.cit.aet.hephaestus.reviews.practices.review.model.Review x6
+de.tum.cit.aet.hephaestus.mentor.practices.feedback.FeedbackGate -> de.tum.cit.aet.hephaestus.reviews.practices.review.model.Review x3
+de.tum.cit.aet.hephaestus.mentor.practices.feedback.FeedbackGate$GateReads -> de.tum.cit.aet.hephaestus.reviews.practices.review.model.Review x3
+de.tum.cit.aet.hephaestus.mentor.practices.feedback.FeedbackOutcomes -> de.tum.cit.aet.hephaestus.reviews.practices.review.model.Review x2
+de.tum.cit.aet.hephaestus.mentor.practices.feedback.FeedbackPreparationStore -> de.tum.cit.aet.hephaestus.reviews.practices.review.model.Review x23
+de.tum.cit.aet.hephaestus.mentor.practices.feedback.FeedbackPublicHistory -> de.tum.cit.aet.hephaestus.reviews.practices.review.model.Review x1
+de.tum.cit.aet.hephaestus.mentor.practices.feedback.FeedbackPublicationContext -> de.tum.cit.aet.hephaestus.reviews.practices.review.model.Review x1
+de.tum.cit.aet.hephaestus.mentor.practices.feedback.FeedbackReadService -> de.tum.cit.aet.hephaestus.reviews.practices.review.model.Review x2
+de.tum.cit.aet.hephaestus.mentor.practices.feedback.FeedbackReadbackRepeats -> de.tum.cit.aet.hephaestus.reviews.practices.review.model.Review x1
+de.tum.cit.aet.hephaestus.mentor.practices.feedback.FeedbackRepairService -> de.tum.cit.aet.hephaestus.reviews.practices.review.model.Review x1
+de.tum.cit.aet.hephaestus.mentor.practices.feedback.FeedbackSupersession -> de.tum.cit.aet.hephaestus.reviews.practices.review.model.Review x1
+de.tum.cit.aet.hephaestus.mentor.practices.feedback.NoteCitations -> de.tum.cit.aet.hephaestus.reviews.practices.review.model.Review x2
+de.tum.cit.aet.hephaestus.mentor.practices.feedback.delivery.FeedbackTargetResolver -> de.tum.cit.aet.hephaestus.reviews.practices.review.model.Review x4
+de.tum.cit.aet.hephaestus.mentor.practices.feedback.thread.FeedbackThreadEvidence -> de.tum.cit.aet.hephaestus.reviews.practices.review.model.Review x1
+
+# Reviews has no interface with reviews.practices.review.model.ReviewItem yet.
+de.tum.cit.aet.hephaestus.calibration.practices.review.PracticeTrialService -> de.tum.cit.aet.hephaestus.reviews.practices.review.model.ReviewItem x4
+de.tum.cit.aet.hephaestus.mentor.practices.feedback.FeedbackCopiedIdentities -> de.tum.cit.aet.hephaestus.reviews.practices.review.model.ReviewItem x4
+
+# Reviews has no interface with reviews.practices.review.model.ReviewPractice yet.
+de.tum.cit.aet.hephaestus.calibration.practices.review.PracticeTrialService -> de.tum.cit.aet.hephaestus.reviews.practices.review.model.ReviewPractice x2
 
 # Work has no interface with work.agent.context.EvidenceCollectionException yet.
 de.tum.cit.aet.hephaestus.reviews.agent.job.PreparationFailure -> de.tum.cit.aet.hephaestus.work.agent.context.EvidenceCollectionException x1

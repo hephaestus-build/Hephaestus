@@ -12,7 +12,9 @@ import java.util.Objects;
 import java.util.UUID;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
+import org.springframework.modulith.NamedInterface;
 
+@NamedInterface(name = "admission", propagate = false)
 public record AdmissionRequestDTO(
         int contractVersion,
         UUID reviewId,

@@ -8,7 +8,6 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.agentruns.context.JobFolderIndexBuilder;
 import de.tum.cit.aet.hephaestus.agentruns.practices.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.connections.integration.core.connection.Connection;
@@ -44,7 +43,6 @@ import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.workdir.GitRepositoryManager;
-import de.tum.cit.aet.hephaestus.mentor.agent.context.WorkspaceContextBuilder;
 import de.tum.cit.aet.hephaestus.practices.AppliesWhen;
 import de.tum.cit.aet.hephaestus.practices.AppliesWhenClause;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
@@ -58,7 +56,9 @@ import de.tum.cit.aet.hephaestus.practices.curated.BundledPracticeCatalogLoader;
 import de.tum.cit.aet.hephaestus.practices.spi.ReadNeed;
 import de.tum.cit.aet.hephaestus.reviews.agent.context.AppliesWhenEvaluator;
 import de.tum.cit.aet.hephaestus.reviews.agent.context.EvidenceFileReads;
+import de.tum.cit.aet.hephaestus.reviews.agent.context.ItemEvidenceCapture;
 import de.tum.cit.aet.hephaestus.reviews.agent.context.JobEvidenceFiles;
+import de.tum.cit.aet.hephaestus.reviews.agent.context.JobFolderIndexBuilder;
 import de.tum.cit.aet.hephaestus.reviews.agent.context.providers.ReviewHistoryContentSource;
 import de.tum.cit.aet.hephaestus.reviews.agent.handler.spi.PreparedJobInputs;
 import de.tum.cit.aet.hephaestus.reviews.agent.job.PracticeScriptRunRecorderFixtures;
@@ -231,7 +231,7 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
 
     private final JobEvidenceFiles files = mock(JobEvidenceFiles.class);
     private final EvidenceFileReads reads = mock(EvidenceFileReads.class);
-    private final WorkspaceContextBuilder context = mock(WorkspaceContextBuilder.class);
+    private final ItemEvidenceCapture context = mock(ItemEvidenceCapture.class);
     private final ItemSource source = mock(ItemSource.class);
 
     @BeforeEach
@@ -331,7 +331,7 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
         return handler(context);
     }
 
-    private DefaultReviewExecutionHandler handler(WorkspaceContextBuilder contexts) {
+    private DefaultReviewExecutionHandler handler(ItemEvidenceCapture contexts) {
         return new DefaultReviewExecutionHandler(
                 assignments,
                 List.of(source),
@@ -488,8 +488,8 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
             when(source.record(eq(snapshot), any()))
                     .thenReturn(PullRequestContentSource.workRecord(pullRequest, fixture.work(), fixture.capturedAt()));
         captureFiles(job);
-        return handler(new WorkspaceContextBuilder(
-                List.of(), List.of(source), catalogs, new JobFolderIndexBuilder(catalogs, mapper, Clock.systemUTC())));
+        return handler(new ItemEvidenceCapture(
+                List.of(source), catalogs, new JobFolderIndexBuilder(catalogs, mapper, Clock.systemUTC())));
     }
 
     /** A mirror that a sync left unfinished shows no comments, which is no proof that nobody commented. */
@@ -842,8 +842,8 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
         var job = jobs.findById(pending.jobId()).orElseThrow();
         var assignment = assignments.load(job).getFirst();
         when(source.supports(assignment.item())).thenReturn(true);
-        var handler = handler(new WorkspaceContextBuilder(
-                List.of(), List.of(source), catalogs, new JobFolderIndexBuilder(catalogs, mapper, Clock.systemUTC())));
+        var handler = handler(new ItemEvidenceCapture(
+                List.of(source), catalogs, new JobFolderIndexBuilder(catalogs, mapper, Clock.systemUTC())));
 
         try (var prepared = handler.prepareInputs(job)) {
             assertThat(prepared.automatedReviewReadinessReport()).isNull();
@@ -1062,8 +1062,8 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
         when(source.record(eq(snapshot), any()))
                 .thenReturn(mapper.createObjectNode().put("title", "Captured change"));
         captureFiles(job);
-        var contexts = new WorkspaceContextBuilder(
-                List.of(), List.of(source), catalogs, new JobFolderIndexBuilder(catalogs, mapper, Clock.systemUTC()));
+        var contexts = new ItemEvidenceCapture(
+                List.of(source), catalogs, new JobFolderIndexBuilder(catalogs, mapper, Clock.systemUTC()));
 
         try (var prepared = handler(contexts).prepareInputs(job)) {
             assertThat(Objects.requireNonNull(prepared.automatedReviewReadinessReport())

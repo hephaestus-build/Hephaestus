@@ -17,9 +17,6 @@ de.tum.cit.aet.hephaestus.aimodels.agent.proxy.LlmProxyController -> de.tum.cit.
 # Callers of mentor.agent.composer.ComposerTranscript$Replay. Cut them before their module closes.
 de.tum.cit.aet.hephaestus.aimodels.agent.proxy.LlmProxyController -> de.tum.cit.aet.hephaestus.mentor.agent.composer.ComposerTranscript$Replay x1
 
-# Callers of mentor.agent.context.WorkspaceContextBuilder. Cut them before their module closes.
-de.tum.cit.aet.hephaestus.reviews.agent.handler.DefaultReviewExecutionHandler -> de.tum.cit.aet.hephaestus.mentor.agent.context.WorkspaceContextBuilder x3
-
 # Callers of mentor.agent.conversation.turn.ConversationAdmission. Cut them before their module closes.
 de.tum.cit.aet.hephaestus.aimodels.agent.config.MemberAiReadinessAdapter -> de.tum.cit.aet.hephaestus.mentor.agent.conversation.turn.ConversationAdmission x3
 

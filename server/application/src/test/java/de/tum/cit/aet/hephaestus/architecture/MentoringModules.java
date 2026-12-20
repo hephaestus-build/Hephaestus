@@ -38,7 +38,7 @@ final class MentoringModules {
      * Open modules that still depend on the Mentor. {@code mentor-callers.txt} lists each of their class pairs. A
      * module loses this exception when it closes.
      */
-    static final Set<String> CLOSING = Set.of("aimodels", "reviews");
+    static final Set<String> CLOSING = Set.of("aimodels");
 
     /** The neutral integration kernel. Every other {@code integration.*} module is a provider adapter. */
     private static final String INTEGRATION_KERNEL = "integration.core";

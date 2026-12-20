@@ -6,6 +6,7 @@ import { debtBase } from "./lib/debt-ratchet.ts";
 import { environmentWithoutGitRepository } from "./lib/git-environment.ts";
 import { CAPTURE_LIMIT_BYTES } from "./lib/process.ts";
 import { snapshot as sourceSnapshot } from "./vertical-trees.ts";
+import { root as basePackage } from "./verticals/paths.ts";
 import { destination, main, mappedOwner, packageName } from "./verticals/plan.ts";
 import {
 	acceptsNewReasons,
@@ -19,6 +20,9 @@ import {
 } from "./verticals/store.ts";
 
 export { BASELINE_DIRECTORY, DEBT_MARKER, isDebt } from "./verticals/store.ts";
+
+const OPEN = "open-modules.txt";
+const INTERNAL_USES = "moved-internal-uses.txt";
 
 interface Entry {
 	readonly count: number;
@@ -168,17 +172,36 @@ export function projectedBaselines(cwd: string, revision: string) {
 }
 
 /**
- * `moved-cycle-modules.txt` on the base, with each module that this change removes from `open-modules.txt`. A closed
- * module can still be in a longer cycle, and closing it enforces its interfaces, so its name may change lists. Nothing
- * else may enter, and the two lists together never grow.
+ * The entries that may change lists because this change closes their module, which enforces its interfaces from then on.
+ * The module's name can move from `open-modules.txt` to `moved-cycle-modules.txt`, and a listed use of its types from
+ * `moved-internal-uses.txt` to `hidden-types.txt`. Each entry leaves the one list as it enters the other, so the two
+ * lists together never grow.
  */
-function withClosedModules(cycle: string, openBefore: string, openNow: string): string {
-	const open = entries("open-modules.txt", openNow);
-	const listed = entries("moved-cycle-modules.txt", cycle);
-	const closed = [...entries("open-modules.txt", openBefore).keys()].filter(
-		(module) => !open.has(module) && !listed.has(module),
-	);
-	return [cycle, ...closed].join("\n");
+function exchangeable(
+	name: string,
+	before: (name: string) => string,
+	now: (name: string) => string,
+): string[] {
+	const source = { "moved-cycle-modules.txt": OPEN, "hidden-types.txt": INTERNAL_USES }[name];
+	if (source === undefined) {
+		return [];
+	}
+	const gone = (list: string) => {
+		const left = entries(list, now(list));
+		return [...entries(list, before(list))].filter(([key]) => !left.has(key));
+	};
+	const closed = gone(OPEN).map(([module]) => module);
+	if (source === OPEN) {
+		return closed;
+	}
+	return gone(source)
+		.filter(([use]) => closed.some((module) => use.includes(` -> ${basePackage}.${module}.`)))
+		.map(([use, { count }]) => `${use} x${String(count)}`);
+}
+
+function extended(name: string, base: string, additions: readonly string[]): string {
+	const listed = entries(name, base);
+	return [base, ...additions.filter((line) => !listed.has(storeEntry(line)?.key ?? ""))].join("\n");
 }
 
 export function measure(cwd: string, revision: string | undefined): DebtCount[] {
@@ -195,13 +218,16 @@ export function measure(cwd: string, revision: string | undefined): DebtCount[] 
 		revision !== undefined && listed.has(name)
 			? git(["show", `${revision}:${BASELINE_DIRECTORY}/${name}`], cwd)
 			: undefined;
-	const now = (name: string) => readFileSync(path.join(cwd, BASELINE_DIRECTORY, name), "utf8");
-	const afterClosing = (name: string, list: string | undefined) => {
-		const openBefore = name === "moved-cycle-modules.txt" ? before("open-modules.txt") : undefined;
-		return list === undefined || openBefore === undefined
-			? list
-			: withClosedModules(list, openBefore, now("open-modules.txt"));
+	const now = (name: string) => {
+		const file = path.join(cwd, BASELINE_DIRECTORY, name);
+		return existsSync(file) ? readFileSync(file, "utf8") : "";
 	};
+	const earlier = (name: string) =>
+		projected?.get(`${BASELINE_DIRECTORY}/${name}`) ?? before(name) ?? "";
+	const afterClosing = (name: string, list: string | undefined) =>
+		list === undefined || revision === undefined
+			? list
+			: extended(name, list, exchangeable(name, earlier, now));
 	return readdirSync(path.join(cwd, BASELINE_DIRECTORY))
 		.filter((name) => name.endsWith(".txt"))
 		.toSorted()

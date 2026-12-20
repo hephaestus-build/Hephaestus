@@ -16,7 +16,6 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptTokenIssuer;
 import de.tum.cit.aet.hephaestus.agentruns.catalog.LlmApiProtocol;
-import de.tum.cit.aet.hephaestus.agentruns.context.JobFolderIndexBuilder;
 import de.tum.cit.aet.hephaestus.agentruns.practice.PracticeSandboxSpec;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunAuthority;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
@@ -38,6 +37,7 @@ import de.tum.cit.aet.hephaestus.reviews.agent.adapter.EvidenceFolderPersonDataC
 import de.tum.cit.aet.hephaestus.reviews.agent.adapter.EvidenceReceipts;
 import de.tum.cit.aet.hephaestus.reviews.agent.context.AttemptInputs;
 import de.tum.cit.aet.hephaestus.reviews.agent.context.JobEvidenceFiles;
+import de.tum.cit.aet.hephaestus.reviews.agent.context.JobFolderIndexBuilder;
 import de.tum.cit.aet.hephaestus.reviews.agent.handler.DefaultReviewExecutionHandler;
 import de.tum.cit.aet.hephaestus.reviews.agent.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.reviews.agent.handler.RuntimeReviewTestData;

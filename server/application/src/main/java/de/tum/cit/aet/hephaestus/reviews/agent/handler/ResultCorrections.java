@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.reviews.practices.review.admission.ReviewOutput
 import java.util.List;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
+import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -26,6 +27,7 @@ import tools.jackson.databind.ObjectMapper;
  */
 @Service
 @ConditionalOnServerRole
+@NamedInterface(name = "admission", propagate = false)
 public class ResultCorrections {
     /** The capture key of the granted corrections: one entry per practice, with its refusal codes. */
     public static final String CORRECTIONS = "corrections";

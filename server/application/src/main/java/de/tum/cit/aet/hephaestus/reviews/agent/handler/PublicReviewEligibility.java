@@ -24,11 +24,13 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Component;
 
 @Component
 @RequiredArgsConstructor
 @ConditionalOnServerRole
+@NamedInterface(name = "admission", propagate = false)
 public class PublicReviewEligibility {
     private final ReviewSnapshotQuery reviews;
     private final ItemDescriptorRegistry catalog;
