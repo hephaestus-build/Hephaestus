@@ -6,7 +6,7 @@ import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackRepairStatus;
 import de.tum.cit.aet.hephaestus.delivery.spi.NoteThreadState;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCompositionTrace;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
+import de.tum.cit.aet.hephaestus.reviews.result.ResultFactsQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.CompositionTrace;
 import de.tum.cit.aet.hephaestus.reviews.review.FeedbackReviews;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultHistoryQuery;
@@ -52,7 +52,7 @@ class FeedbackReadbackRepeats {
     private final FeedbackBasisRepository basis;
     private final FeedbackVisibilityService visibility;
     private final FeedbackReviews reviews;
-    private final ResultRepository results;
+    private final ResultFactsQuery results;
     private final FeedbackPublicHistory publicHistory;
     private final ObjectMapper mapper;
     private final ResultHistoryQuery resultHistory;
@@ -118,7 +118,7 @@ class FeedbackReadbackRepeats {
         basisOf.values().forEach(resultIds::addAll);
         var authorized = publicHistory.authorizeAll(
                 workspaceId,
-                results.findByWorkspaceIdAndIdIn(workspaceId, List.copyOf(resultIds)),
+                results.facts(workspaceId, List.copyOf(resultIds)),
                 SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY);
         var practices = new HashMap<UUID, String>();
         authorized.forEach((resultId, entry) -> practices.put(resultId, entry.practiceSlug()));

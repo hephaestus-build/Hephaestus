@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.mentor.feedback;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.clearInvocations;
@@ -35,6 +36,9 @@ import de.tum.cit.aet.hephaestus.mentor.spi.ConversationDecision;
 import de.tum.cit.aet.hephaestus.mentor.spi.ConversationEligibility;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.mentor.spi.PracticePageDecision;
+import de.tum.cit.aet.hephaestus.mentor.spi.PrivateFeedbackHistory;
+import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
+import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceReceipts.CopyUnavailableException;
 import de.tum.cit.aet.hephaestus.reviews.context.JobEvidenceFiles;
 import de.tum.cit.aet.hephaestus.reviews.handler.RetainedFeedbackTestData;
@@ -108,6 +112,9 @@ class FeedbackPrivateHistoryIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private PracticeModelTestFixtures fixtures;
+
+    @Autowired
+    private PracticeVersionService practiceVersions;
 
     @Autowired
     private CompositionAdmissions compositionAdmissions;
@@ -659,6 +666,77 @@ class FeedbackPrivateHistoryIntegrationTest extends BaseIntegrationTest {
                     .extracting(PrivateFeedbackHistoryDTO.Queued::feedbackId)
                     .doesNotContain(onWork.getId());
         }
+    }
+
+    /**
+     * Two routes, each with its own practice, read each practice only on the destination routed to it. The authorization
+     * and the custody of the rows are real.
+     */
+    @Test
+    void shouldReadEachOfTwoPracticesOnlyOnTheDestinationRoutedToIt() {
+        long workspaceId = scenario.workspace().getId();
+        var practice = practiceVersions.create(new PracticeVersionService.NewPractice(
+                workspaceId,
+                "history-second-" + UUID.randomUUID().toString().substring(0, 8),
+                scenario.item().getKind(),
+                DefinitionTestFixtures.definition(),
+                null,
+                0,
+                scenario.account().getId()));
+        jdbc.update(
+                "UPDATE practice SET feedback_mode='AUTOMATIC' WHERE workspace_id=? AND id=?",
+                workspaceId,
+                practice.getId());
+        var second =
+                new ReviewIntegrationData.Scenario(scenario.workspace(), scenario.account(), practice, scenario.item());
+        var said = historical(
+                scenario, FeedbackDestination.CONVERSATION, FeedbackState.DELIVERED, "Words on the first one.", "801");
+        var card = historical(
+                second, FeedbackDestination.PRACTICE_PAGE, FeedbackState.DELIVERED, "A card on the second one.", "802");
+        historical(
+                second, FeedbackDestination.CONVERSATION, FeedbackState.DELIVERED, "Words on the second one.", "803");
+        historical(
+                scenario,
+                FeedbackDestination.PRACTICE_PAGE,
+                FeedbackState.DELIVERED,
+                "A card on the first one.",
+                "804");
+
+        var read = historyQuery
+                .forPrivateComposition(
+                        workspaceId,
+                        UUID.randomUUID(),
+                        Objects.requireNonNull(scenario.account().getId()),
+                        List.of(
+                                new PrivateFeedbackHistory.Route(
+                                        Objects.requireNonNull(
+                                                scenario.practice().getId()),
+                                        FeedbackDestination.CONVERSATION),
+                                new PrivateFeedbackHistory.Route(
+                                        Objects.requireNonNull(second.practice().getId()),
+                                        FeedbackDestination.PRACTICE_PAGE)),
+                        10)
+                .orElseThrow();
+
+        assertThat(read.withoutCopyAuthority()).isZero();
+        assertThat(read.entries())
+                .extracting(
+                        entry -> entry.feedback().feedbackId(),
+                        entry -> entry.basedOn().stream()
+                                .map(PrivateFeedbackHistory.Basis::resultId)
+                                .toList(),
+                        entry -> entry.basedOn().stream()
+                                .map(PrivateFeedbackHistory.Basis::practiceSlug)
+                                .toList())
+                .containsExactlyInAnyOrder(
+                        tuple(
+                                said.feedback().getId(),
+                                List.of(said.result().getId()),
+                                List.of(scenario.practice().getSlug())),
+                        tuple(
+                                card.feedback().getId(),
+                                List.of(card.result().getId()),
+                                List.of(second.practice().getSlug())));
     }
 
     private Historical historical(
