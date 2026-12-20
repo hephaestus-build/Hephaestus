@@ -105,13 +105,12 @@ async function download(
 			"bash",
 			["-c", script.replace("--speed-time 30", "--speed-time 1")],
 			{ env },
-		).then(
-			(stdout) => ({ code: 0, output: stdout }),
-			(error: unknown) => {
+		)
+			.then((stdout) => ({ code: 0, output: stdout }))
+			.catch((error: unknown) => {
 				const failed = asRecord(error, "process error");
 				return { code: failed.code, output: `${String(failed.stdout)}${String(failed.stderr)}` };
-			},
-		);
+			});
 		const entries = await readdir(directory);
 		return {
 			...result,

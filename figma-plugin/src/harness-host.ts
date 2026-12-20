@@ -530,7 +530,12 @@ export function figmaHost({
 			});
 			const result: unknown = handler();
 			if (isThenable(result)) {
-				await Promise.race([Promise.resolve(result).then(endOwn, endOwn), closed]);
+				await Promise.race([
+					Promise.resolve(result)
+						.catch(() => undefined)
+						.then(endOwn),
+					closed,
+				]);
 			} else {
 				endOwn();
 			}
