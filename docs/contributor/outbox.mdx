@@ -315,13 +315,24 @@ A read that fails, or a repository that the app cannot reach, proves nothing: th
 | --- | --- | --- |
 | `FILE_ISSUE` | The report's marker in its repository. For a public report, also in the private destination, because a move keeps the marker. | `FOUND`, or `ABSENT`. An issue found in the private destination moves the filing there. |
 | `TRANSFER_ISSUE` | The marker in the target repository. | `FOUND`, or `ABSENT` |
-| `PUBLISH_REPORT` | The promotion marker in the frozen recipient, else in the public destination. | `LOCATED`: the check freezes the recipient, and the comment and the close run after the lift. Else `ABSENT`. |
-| `CLEANUP_ISSUE` | The marker in the private destination, then in the record's repository. | `LOCATED`: the record names where the issue is, and the scrub repeats after the lift. `ABSENT` when no issue was ever located and no repository shows one. |
+| `PUBLISH_REPORT` | The promotion marker in the frozen recipient, else in the public destination, then in the private destination. | `LOCATED`: the check freezes the recipient, and the comment and the close run after the lift. Else `ABSENT`. |
+| `CLEANUP_ISSUE` | The marker in the private destination, then in the record's repository. | `LOCATED`: the record names where the issue is, and the scrub repeats after the lift. Else `UNPROVEN` with `MARKER_REMOVED`. |
+
+The `FILE_ISSUE` check does not read the promotion marker.
+A report that was filed and published in the lost interval is found by its private issue, which stays where it was filed.
+So the filing records the closed private issue.
+The follow-up reads the `/publish` comment on it again and queues a new `PUBLISH_REPORT`.
+Each `PUBLISH_REPORT` attempt reads the promotion marker before it writes, from the filing's first attempt on.
+It reads the current public destination, then the private destination.
+So the new command finds the public issue and records it, and the report gets no second public issue.
+If the reporter made the published issue private again, the command finds it in the private destination and refuses.
+If the `/publish` comment is deleted in the lost interval, nothing reads it again, and the filing does not link the public issue.
 
 The edit and the close of a cleanup are safe to repeat, so a known issue that cannot have moved is `LOCATED` with no read.
-The scrub removes the marker.
-So a known public issue that no repository shows ends `UNPROVEN` with `MARKER_REMOVED`.
+The scrub removes the marker, and the restore can lose the issue number that the scrub remembered.
+So a record whose issue no repository shows ends `UNPROVEN` with `MARKER_REMOVED`, with or without a known number.
 A maintainer then finishes it from its locator, as for an unfinished scrub.
+A record whose issue was never created also goes to a maintainer, because no read can tell the two cases apart.
 
 ## Observe it
 
@@ -358,6 +369,7 @@ A reader that decodes the row, such as the feedback send lane, fails on an unkno
 1. Add the value to `ActionKind`. Set `atMostOnce` and `instanceLevel`.
 2. Add the value to `ck_agent_action_kind` in your branch's changelog. If the kind is at most once, add it to `guard_agent_action`. If it is instance-level, add it to `ck_agent_action_workspace`.
 3. Write the adapter in the module that owns the effect. Declare what it decodes in `variants()` ([Rows from a newer build](#rows-from-a-newer-build)).
+   If the kind's restore treatment is `CHECK`, declare `check` in the adapter itself. `RestoreCheckCoverageArchTest` fails on an adapter that inherits it.
 4. Keep the domain lifecycle, such as a feedback's state, on the domain row. The outbox owns only the delivery of the effect. Move the domain row in `ended`.
 5. Delete the delivery code that the kind replaces, in the same pull request.
 

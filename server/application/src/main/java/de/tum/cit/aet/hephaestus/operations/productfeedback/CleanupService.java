@@ -117,7 +117,9 @@ class CleanupService {
             if (number == null || nodeId == null) {
                 var found = findIssue(job.repository(), number, job);
                 if (found == null && number == null) {
-                    // A complete read found no issue: the create never reached GitHub, so nothing is left to scrub.
+                    // A complete read found no issue, and none was remembered: the create never reached GitHub. This
+                    // holds because the number is remembered before the scrub removes the marker. A restore can lose
+                    // that, so a restored scrub ends at its check instead (MARKER_REMOVED).
                     done(job.id());
                     return new ActionResult.Done(null);
                 }
@@ -215,20 +217,27 @@ class CleanupService {
     /**
      * Reads back a scrub that a restore left live. Its edit and close are safe to repeat, so only the move needs proof:
      * the marker in the private repository, then in the record's own one. A found issue is only located, and the scrub
-     * runs after the lift. The scrub removes the marker, so a known public issue found nowhere was scrubbed, maybe after
-     * a move that no read can prove: it goes to a maintainer with its locator, as an unfinished scrub does.
+     * runs after the lift. The scrub removes the marker, so an issue found nowhere may have been scrubbed, maybe after
+     * a move that no read can prove. That holds also when the record never remembered a number: the restore can have
+     * lost the number that the scrub remembered. So it goes to a maintainer with its locator, as an unfinished scrub
+     * does. A record whose issue was never created goes there too, because no read can tell the two apart.
      */
     CheckResult check(UUID recordId) {
         Job job = job(recordId);
-        if (job == null) return new CheckResult.Unprovable(ActionStopReason.WITHDRAWN.name());
-        // Only a public issue moves, and only to a private repository.
+        // The attempt after the lift finds no record and writes nothing.
+        if (job == null) return new CheckResult.Absent();
+        // Only a public issue moves, and only to a private repository, as the scrub requires.
         String privateName = job.publicIssue() ? destinations.current().getPrivateRepository() : null;
-        // A known issue that cannot have moved is where the record says, and its scrub repeats safely.
-        if (job.number() != null && privateName == null) return new CheckResult.Located();
+        ProductFeedbackIssues.Repository target = null;
         if (privateName != null) {
             // The app cannot reach the repository that may hold the moved issue, so nothing is proved.
-            var target = issues.repository(privateName).orElse(null);
-            if (target == null) return new CheckResult.Unknown();
+            var reached = issues.repository(privateName);
+            if (reached.isEmpty()) return new CheckResult.Unknown();
+            target = reached.filter(ProductFeedbackIssues.Repository::isPrivate).orElse(null);
+        }
+        // A known issue that cannot have moved is where the record says, and its scrub repeats safely.
+        if (job.number() != null && target == null) return new CheckResult.Located();
+        if (target != null) {
             var moved = findIssue(target, null, job);
             if (moved != null)
                 return new CheckResult.WithFollowUp(
@@ -239,8 +248,7 @@ class CleanupService {
             return new CheckResult.WithFollowUp(
                     new CheckResult.Located(),
                     new FoundIssue(job.repository(), found.number(), found.nodeId(), job.publicIssue()));
-        // Never located: as the scrub itself concludes, the issue never reached GitHub.
-        return job.number() == null ? new CheckResult.Absent() : new CheckResult.Unprovable(MARKER_REMOVED);
+        return new CheckResult.Unprovable(MARKER_REMOVED);
     }
 
     /** Records where a restore check found the issue, in the settle transaction. */

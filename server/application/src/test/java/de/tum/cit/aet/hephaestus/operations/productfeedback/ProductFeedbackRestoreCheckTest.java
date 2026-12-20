@@ -3,20 +3,32 @@ package de.tum.cit.aet.hephaestus.operations.productfeedback;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.ProductFeedbackAudit;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionCheck;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionEnded;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionState;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.delivery.action.CheckResult;
 import de.tum.cit.aet.hephaestus.work.scm.spi.ProductFeedbackIssueUpdates;
 import de.tum.cit.aet.hephaestus.work.scm.spi.ProductFeedbackIssues;
 import de.tum.cit.aet.hephaestus.work.scm.spi.ProductFeedbackIssues.Repository;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -36,6 +48,11 @@ class ProductFeedbackRestoreCheckTest {
     private static final ProductFeedbackIssues.Issue ISSUE =
             new ProductFeedbackIssues.Issue(7, "I_7", "https://github.com/org/public/issues/7");
     private static final Instant SINCE = Instant.parse("2026-12-01T10:00:00Z");
+    /** A {@code /publish} that the follow-up reads again after a restore, long after the report was filed. */
+    private static final Instant COMMAND = SINCE.plus(Duration.ofDays(3));
+
+    private static final ProductFeedbackIssues.Issue PRIVATE_ISSUE =
+            new ProductFeedbackIssues.Issue(4, "I_4", "https://github.com/org/private/issues/4");
 
     private final JsonMapper mapper = JsonMapper.builder().build();
     private final UUID reportId = UUID.randomUUID();
@@ -44,6 +61,9 @@ class ProductFeedbackRestoreCheckTest {
     private final DestinationSettings destinations = mock(DestinationSettings.class);
     private final ProductFeedbackFilingRepository filings = mock(ProductFeedbackFilingRepository.class);
     private final ProductFeedbackCleanupRepository cleanups = mock(ProductFeedbackCleanupRepository.class);
+    private final ProductFeedbackRepository feedback = mock(ProductFeedbackRepository.class);
+    private final RoutingService routing = mock(RoutingService.class);
+    private final ProductFeedbackConsentRepository consents = mock(ProductFeedbackConsentRepository.class);
     private final TransactionTemplate transactions = new TransactionTemplate(mock(PlatformTransactionManager.class));
     private final ProductFeedbackDestination destination = new ProductFeedbackDestination();
 
@@ -91,6 +111,52 @@ class ProductFeedbackRestoreCheckTest {
 
         // RestoreChecks records every exception as Unknown.
         assertThatThrownBy(this::fileCheck).isInstanceOf(ProductFeedbackIssues.Unknown.class);
+    }
+
+    @Test
+    void shouldFileTheReportPrivateWhereAFoundIssueMovedTo() {
+        var filing = new ProductFeedbackFiling(reportId, FilingState.FILING, true, SINCE);
+        filing.setRoute(FilingRoute.PUBLIC);
+        filing.setRepository(PUBLIC.fullName());
+        filing.setRepositoryId(PUBLIC.id());
+        filing.setRepositoryNodeId(PUBLIC.nodeId());
+        filing.setInstallationId(PUBLIC.installationId());
+        when(filings.lock(reportId)).thenReturn(Optional.of(filing));
+        report();
+        var filingService = new FilingService(
+                filings,
+                feedback,
+                destinations,
+                issues,
+                routing,
+                consents,
+                mock(ApplicationEventPublisher.class),
+                transactions,
+                mock(ProductFeedbackMeters.class),
+                mock(ProductFeedbackAudit.class),
+                mock(FileIssueQueue.class),
+                Clock.systemUTC());
+        var adapter = new FileIssueAdapter(issues, filingService, destinations, mapper);
+
+        adapter.ended(new ActionEnded(
+                UUID.randomUUID(),
+                null,
+                ActionKind.FILE_ISSUE,
+                "file_issue:" + reportId + ":" + filing.getAttempt(),
+                ActionState.DONE,
+                ActionStopReason.COMPLETED,
+                fileRef(PRIVATE),
+                null,
+                true));
+
+        assertThat(filing.getState()).isEqualTo(FilingState.FILED);
+        assertThat(filing.getRoute()).isEqualTo(FilingRoute.PRIVATE);
+        assertThat(filing.getReason()).isEqualTo(FilingReason.OPTED_OUT);
+        assertThat(filing.isAllowPublic()).isFalse();
+        assertThat(filing.getRepository()).isEqualTo(PRIVATE.fullName());
+        assertThat(filing.getRepositoryId()).isEqualTo(PRIVATE.id());
+        assertThat(filing.getRepositoryNodeId()).isEqualTo(PRIVATE.nodeId());
+        assertThat(filing.getIssueNumber()).isEqualTo(ISSUE.number());
     }
 
     // TRANSFER_ISSUE
@@ -159,6 +225,88 @@ class ProductFeedbackRestoreCheckTest {
         assertThat(publishCheck()).isEqualTo(new CheckResult.Unknown());
     }
 
+    @Test
+    void shouldLocateAPublicationThatTheReporterMadePrivateAgain() {
+        filing();
+        when(issues.findByMarker(eq(PRIVATE), eq(promotionMarker()), any())).thenReturn(Optional.of(PRIVATE_ISSUE));
+
+        assertThat(publishCheck()).isEqualTo(new CheckResult.Located());
+    }
+
+    @Test
+    void shouldNotClaimThePublicationAbsentWhenTheReadFails() {
+        filing();
+        when(issues.findByMarker(eq(PRIVATE), eq(promotionMarker()), any()))
+                .thenThrow(new ProductFeedbackIssues.Unknown("timeout", null));
+
+        assertThatThrownBy(this::publishCheck).isInstanceOf(ProductFeedbackIssues.Unknown.class);
+    }
+
+    @Test
+    void shouldLeaveACommandWithoutAReportToItsAttempt() {
+        assertThat(publishCheck()).isEqualTo(new CheckResult.Absent());
+    }
+
+    // PUBLISH_REPORT attempts after a restore
+
+    @Test
+    void shouldRecordTheEarlierPublicIssueWhenARepeatedCommandFindsIt() {
+        var filing = publishable();
+        // Found only from the filing's first attempt on, not from the repeated command's date.
+        when(issues.findByMarker(PUBLIC, promotionMarker(), SINCE)).thenReturn(Optional.of(ISSUE));
+
+        assertThat(publish()).isEqualTo(new ActionResult.Done(ISSUE.url()));
+        verify(issues, never()).create(any(), anyString(), anyString(), any());
+        assertThat(filing.getRoute()).isEqualTo(FilingRoute.PUBLIC);
+        assertThat(filing.getRepositoryId()).isEqualTo(PUBLIC.id());
+        assertThat(filing.getIssueNumber()).isEqualTo(ISSUE.number());
+        assertThat(filing.getPredecessorIssueNumber()).isEqualTo(PRIVATE_ISSUE.number());
+    }
+
+    @Test
+    void shouldRefuseACommandWhoseEarlierPublicationTheReporterMadePrivate() {
+        var filing = publishable();
+        when(issues.findByMarker(PRIVATE, promotionMarker(), SINCE))
+                .thenReturn(Optional.of(new ProductFeedbackIssues.Issue(9, "I_9", "u")));
+
+        assertThat(publish()).isEqualTo(new ActionResult.Done(null));
+        verify(issues, never()).create(any(), anyString(), anyString(), any());
+        verify(updates).comment(eq(PRIVATE), eq(PRIVATE_ISSUE.number()), contains("did not allow public"));
+        assertThat(filing.getRoute()).isEqualTo(FilingRoute.PRIVATE);
+        assertThat(filing.getPublishRequestedBy()).isNull();
+    }
+
+    @Test
+    void shouldCreateThePublicIssueOnlyAfterBothRepositoriesShowNone() {
+        publishable();
+        when(issues.create(eq(PUBLIC), anyString(), anyString(), any())).thenReturn(ISSUE);
+
+        assertThat(publish()).isEqualTo(new ActionResult.Done(ISSUE.url()));
+        var order = inOrder(issues);
+        order.verify(issues).findByMarker(PUBLIC, promotionMarker(), SINCE);
+        order.verify(issues).findByMarker(PRIVATE, promotionMarker(), SINCE);
+        order.verify(issues).create(eq(PUBLIC), anyString(), anyString(), any());
+    }
+
+    @Test
+    void shouldNotCreateThePublicIssueWhenTheReadFails() {
+        publishable();
+        when(issues.findByMarker(PUBLIC, promotionMarker(), SINCE))
+                .thenThrow(new ProductFeedbackIssues.Unknown("timeout", null));
+
+        assertThat(publish()).isInstanceOf(ActionResult.Retry.class);
+        verify(issues, never()).create(any(), anyString(), anyString(), any());
+    }
+
+    @Test
+    void shouldNotCreateThePublicIssueWhenThePrivateRepositoryIsUnreachable() {
+        publishable();
+        when(issues.repository(PRIVATE.fullName())).thenReturn(Optional.empty());
+
+        assertThat(publish()).isInstanceOf(ActionResult.Retry.class);
+        verify(issues, never()).create(any(), anyString(), anyString(), any());
+    }
+
     // CLEANUP_ISSUE
 
     @Test
@@ -196,8 +344,43 @@ class ProductFeedbackRestoreCheckTest {
     }
 
     @Test
-    void shouldProveTheScrubAbsentWhenNoIssueWasEverLocated() {
-        assertThat(cleanupCheck(cleanup(null))).isEqualTo(new CheckResult.Absent());
+    void shouldHandARecordWithoutANumberToAMaintainerWhenNoRepositoryShowsItsIssue() {
+        // The scrub may have run in the lost interval: it remembered the number, moved and edited the issue, and the
+        // restore lost the number. No read can tell that from an issue that was never created.
+        assertThat(cleanupCheck(cleanup(null))).isEqualTo(new CheckResult.Unprovable(CleanupService.MARKER_REMOVED));
+    }
+
+    @Test
+    void shouldHandAPrivateRecordWithoutANumberToAMaintainerWhenItsRepositoryShowsNoIssue() {
+        var row = cleanup(null);
+        row.setPublicIssue(false);
+
+        assertThat(cleanupCheck(row)).isEqualTo(new CheckResult.Unprovable(CleanupService.MARKER_REMOVED));
+    }
+
+    @Test
+    void shouldNotClaimAnythingAboutTheScrubWhenTheReadFails() {
+        when(issues.findByMarker(PRIVATE, reportId.toString(), SINCE))
+                .thenThrow(new ProductFeedbackIssues.Unknown("timeout", null));
+
+        assertThatThrownBy(() -> cleanupCheck(cleanup(null))).isInstanceOf(ProductFeedbackIssues.Unknown.class);
+    }
+
+    @Test
+    void shouldNotLookForAMoveToARepositoryThatIsNotPrivate() {
+        when(issues.repository(PRIVATE.fullName()))
+                .thenReturn(Optional.of(new Repository(2, "R_priv", "org/private", 9, false)));
+
+        assertThat(cleanupCheck(cleanup(ISSUE.number()))).isEqualTo(new CheckResult.Located());
+        verify(issues, never()).findByMarker(any(), anyString(), any());
+    }
+
+    @Test
+    void shouldLeaveAGoneRecordToItsAttempt() {
+        var row = cleanup(null);
+        when(cleanups.findById(row.getId())).thenReturn(Optional.empty());
+
+        assertThat(cleanupCheck(row)).isEqualTo(new CheckResult.Absent());
     }
 
     @Test
@@ -255,25 +438,95 @@ class ProductFeedbackRestoreCheckTest {
         return filing;
     }
 
+    /** A private report filed in the lost interval, whose {@code /publish} the follow-up reads again. */
+    private ProductFeedbackFiling publishable() {
+        var filing = filing();
+        filing.setRoute(FilingRoute.PRIVATE);
+        filing.setReason(FilingReason.NONE);
+        filing.setRepository(PRIVATE.fullName());
+        filing.setRepositoryId(PRIVATE.id());
+        filing.setRepositoryNodeId(PRIVATE.nodeId());
+        filing.setInstallationId(PRIVATE.installationId());
+        filing.setIssueNumber(PRIVATE_ISSUE.number());
+        filing.setIssueNodeId(PRIVATE_ISSUE.nodeId());
+        filing.setIssueUrl(PRIVATE_ISSUE.url());
+        filing.setFirstAttemptAt(SINCE);
+        filing.setPublishRequestedBy("maintainer");
+        filing.setPublishRequestedAt(COMMAND);
+        filing.setDraft("{}");
+        filing.setDraftedAt(SINCE);
+        var consent = new ProductFeedbackConsent(1L, true, false, destination.getNoticeVersion(), SINCE);
+        filing.setConsentId(consent.getId());
+        when(consents.findById(consent.getId())).thenReturn(Optional.of(consent));
+        when(routing.read("{}"))
+                .thenReturn(new Draft(
+                        Draft.Disposition.ISSUE,
+                        Draft.Type.BUG,
+                        "The page breaks",
+                        "It breaks",
+                        "It works",
+                        List.of("Open it"),
+                        "",
+                        "",
+                        List.of(),
+                        "",
+                        null,
+                        false,
+                        false,
+                        true,
+                        Draft.Confidence.HIGH));
+        when(updates.permission(any(), eq("maintainer"))).thenReturn("write");
+        report();
+        return filing;
+    }
+
+    private void report() {
+        when(feedback.findById(reportId))
+                .thenReturn(Optional.of(
+                        new ProductFeedback(1L, null, ProductFeedback.Kind.BUG, "It breaks", null, "1.0.0")));
+    }
+
+    private ActionResult publish() {
+        String key = "publish_report:" + reportId + ":" + COMMAND.toEpochMilli();
+        return follow().publish(
+                        new ActionAttempt(
+                                UUID.randomUUID(),
+                                null,
+                                ActionKind.PUBLISH_REPORT,
+                                key,
+                                key,
+                                mapper.valueToTree(new PublishReportAdapter.Payload(reportId)),
+                                1,
+                                1,
+                                false,
+                                null,
+                                proof -> true,
+                                null),
+                        reportId);
+    }
+
     private String promotionMarker() {
         return IssueRenderer.promotionMarker(reportId).toString();
     }
 
-    private PublishReportAdapter publishAdapter() {
-        var follow = new FollowService(
+    private FollowService follow() {
+        return new FollowService(
                 filings,
-                mock(ProductFeedbackRepository.class),
+                feedback,
                 destinations,
                 issues,
                 updates,
-                mock(RoutingService.class),
-                mock(ProductFeedbackConsentRepository.class),
+                routing,
+                consents,
                 mock(ApplicationEventPublisher.class),
                 transactions,
                 mock(ProductFeedbackMeters.class),
                 mock(FileIssueQueue.class),
                 Clock.systemUTC());
-        return new PublishReportAdapter(follow, mapper);
+    }
+
+    private PublishReportAdapter publishAdapter() {
+        return new PublishReportAdapter(follow(), mapper);
     }
 
     private ActionCheck publishAction() {

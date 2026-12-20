@@ -164,8 +164,11 @@ class FileIssueAdapter implements ActionAdapter {
     /**
      * Reads back the issue of a hand-over that a restore left live, by the report's marker. A public issue keeps that
      * marker when it moves to the private repository, so the check also reads there. An issue found there is recorded
-     * where it is now, and the report is never filed public again. A promoted report's private issue stays where it was
-     * filed, so the first read finds it.
+     * where it is now, and the report is never filed public again. The check does not read the promotion marker. A
+     * promoted report's private issue stays where it was filed, closed, so the first read finds it, and the filing
+     * records that private issue. The follow-up then reads the {@code /publish} on it again, and {@link
+     * FollowService#publish} finds the public issue by its promotion marker before it writes, so it records that issue
+     * and creates none.
      */
     @Override
     public CheckResult check(ActionCheck check) {

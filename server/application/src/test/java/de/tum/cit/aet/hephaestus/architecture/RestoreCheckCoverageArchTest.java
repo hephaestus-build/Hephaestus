@@ -26,7 +26,8 @@ class RestoreCheckCoverageArchTest extends HephaestusArchitectureTest {
 
     /**
      * The default check proves nothing, so one live action of a checked kind would hold the restore barrier for ever. An
-     * adapter without its own check must name its kinds as constants in {@code kind()}, and none of them may be checked.
+     * adapter that does not declare {@code check} itself, also one that inherits it, must name its kinds as constants in
+     * {@code kind()}, and none of them may be checked.
      */
     @Test
     void shouldGiveEveryCheckedActionKindACheckOfItsOwn() {
