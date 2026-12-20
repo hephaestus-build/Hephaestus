@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="20261214031500-1" author="hephaestus">
+        <comment>An activity event refers to its actor, workspace and repository by id, with no JPA association, so their foreign keys take the sfk_ prefix. The keys and their delete rules stay: erasing a user or removing a repository still clears the reference.</comment>
+        <sql>
+ALTER TABLE activity_event RENAME CONSTRAINT fk_activity_event_actor TO sfk_activity_event_actor;
+ALTER TABLE activity_event RENAME CONSTRAINT fk_activity_event_repository TO sfk_activity_event_repository;
+ALTER TABLE activity_event RENAME CONSTRAINT fk_activity_event_workspace TO sfk_activity_event_workspace;
+        </sql>
+        <rollback>
+            <sql>
+ALTER TABLE activity_event RENAME CONSTRAINT sfk_activity_event_actor TO fk_activity_event_actor;
+ALTER TABLE activity_event RENAME CONSTRAINT sfk_activity_event_repository TO fk_activity_event_repository;
+ALTER TABLE activity_event RENAME CONSTRAINT sfk_activity_event_workspace TO fk_activity_event_workspace;
+            </sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>
