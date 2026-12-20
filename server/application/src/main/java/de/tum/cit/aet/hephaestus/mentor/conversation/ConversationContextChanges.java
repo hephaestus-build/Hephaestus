@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.mentor.conversation;
 import de.tum.cit.aet.hephaestus.core.event.AgentContextChangedEvent;
 import de.tum.cit.aet.hephaestus.core.event.AiChoiceChangedEvent;
 import de.tum.cit.aet.hephaestus.core.event.RepositoryMonitoringChangedEvent;
+import de.tum.cit.aet.hephaestus.core.event.RepositoryWithdrawnFromWorkspaceEvent;
 import de.tum.cit.aet.hephaestus.core.event.ScmMirrorErasedEvent;
 import java.util.Collection;
 import java.util.List;
@@ -48,6 +49,12 @@ public class ConversationContextChanges {
 
     @EventListener
     public void monitoringChanged(RepositoryMonitoringChangedEvent change) {
+        changed(change.workspaceId());
+    }
+
+    /** Also when the workspace kept the repository's work without a monitor, so that no monitoring change follows. */
+    @EventListener
+    public void repositoryWithdrawn(RepositoryWithdrawnFromWorkspaceEvent change) {
         changed(change.workspaceId());
     }
 

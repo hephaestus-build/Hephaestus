@@ -436,6 +436,18 @@ class ConnectionServiceTest extends BaseUnitTest {
         verify(eventPublisher).publishEvent(new AgentContextChangedEvent(7L));
     }
 
+    /** A suspended connection keeps its stored content, so a turn that started after the suspension can hold it. */
+    @Test
+    void disconnect_ofASuspendedConnection_tellsRunningTurnsTheContextChanged() {
+        Connection connection = connectionInState(IntegrationState.SUSPENDED);
+        connection.setCredentials(new BearerToken("xoxb-secret", null), credentialConverter);
+
+        service.disconnect(connection, disconnectRequest(), mock(ConnectionStrategy.class));
+
+        assertThat(connection.getState()).isEqualTo(IntegrationState.UNINSTALLED);
+        verify(eventPublisher).publishEvent(new AgentContextChangedEvent(7L));
+    }
+
     @Test
     void disconnect_eraseFails_propagatesBeforeTouchingTheProviderOrTheConnection() {
         Connection connection = connectionInState(IntegrationState.ACTIVE);
