@@ -589,7 +589,7 @@ de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback.GitLabDiffVersionReader -
 
 # Work has no interface with work.scm.domain.common.ProcessingContext yet.
 de.tum.cit.aet.hephaestus.mentor.scm.github.issuecomment.GitHubIssueCommentMessageHandler -> de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext x5
-de.tum.cit.aet.hephaestus.mentor.scm.gitlab.issuecomment.GitLabNoteMessageHandler -> de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext x6
+de.tum.cit.aet.hephaestus.mentor.scm.gitlab.issuecomment.GitLabNoteMessageHandler -> de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext x5
 
 # Work has no interface with work.scm.domain.item.ScmFileVersions yet.
 de.tum.cit.aet.hephaestus.reviews.scm.domain.item.ScmFileVersionComposer -> de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmFileVersions x3
@@ -656,7 +656,7 @@ de.tum.cit.aet.hephaestus.mentor.scm.github.issuecomment.GitHubIssueCommentMessa
 de.tum.cit.aet.hephaestus.mentor.scm.github.issuecomment.GitHubIssueCommentMessageHandler -> de.tum.cit.aet.hephaestus.work.scm.github.user.dto.GitHubUserDTO x3
 
 # Work has no interface with work.scm.gitlab.common.dto.GitLabWebhookProject yet.
-de.tum.cit.aet.hephaestus.mentor.scm.gitlab.issuecomment.GitLabNoteMessageHandler -> de.tum.cit.aet.hephaestus.work.scm.gitlab.common.dto.GitLabWebhookProject x2
+de.tum.cit.aet.hephaestus.mentor.scm.gitlab.issuecomment.GitLabNoteMessageHandler -> de.tum.cit.aet.hephaestus.work.scm.gitlab.common.dto.GitLabWebhookProject x1
 
 # Work has no interface with work.scm.gitlab.common.dto.GitLabWebhookUser yet.
 de.tum.cit.aet.hephaestus.mentor.scm.gitlab.issuecomment.GitLabNoteMessageHandler -> de.tum.cit.aet.hephaestus.work.scm.gitlab.common.dto.GitLabWebhookUser x4
@@ -665,13 +665,10 @@ de.tum.cit.aet.hephaestus.mentor.scm.gitlab.issuecomment.GitLabNoteMessageHandle
 de.tum.cit.aet.hephaestus.mentor.scm.gitlab.issuecomment.GitLabNoteMessageHandler -> de.tum.cit.aet.hephaestus.work.scm.gitlab.issuecomment.GitLabIssueCommentProcessor x5
 
 # Work has no interface with work.scm.gitlab.issuecomment.dto.GitLabNoteEventDTO yet.
-de.tum.cit.aet.hephaestus.mentor.scm.gitlab.issuecomment.GitLabNoteMessageHandler -> de.tum.cit.aet.hephaestus.work.scm.gitlab.issuecomment.dto.GitLabNoteEventDTO x31
-
-# Work has no interface with work.scm.gitlab.issuecomment.dto.GitLabNoteEventDTO$EmbeddedMergeRequest yet.
-de.tum.cit.aet.hephaestus.mentor.scm.gitlab.issuecomment.GitLabNoteMessageHandler -> de.tum.cit.aet.hephaestus.work.scm.gitlab.issuecomment.dto.GitLabNoteEventDTO$EmbeddedMergeRequest x10
+de.tum.cit.aet.hephaestus.mentor.scm.gitlab.issuecomment.GitLabNoteMessageHandler -> de.tum.cit.aet.hephaestus.work.scm.gitlab.issuecomment.dto.GitLabNoteEventDTO x26
 
 # Work has no interface with work.scm.gitlab.issuecomment.dto.GitLabNoteEventDTO$NoteAttributes yet.
-de.tum.cit.aet.hephaestus.mentor.scm.gitlab.issuecomment.GitLabNoteMessageHandler -> de.tum.cit.aet.hephaestus.work.scm.gitlab.issuecomment.dto.GitLabNoteEventDTO$NoteAttributes x20
+de.tum.cit.aet.hephaestus.mentor.scm.gitlab.issuecomment.GitLabNoteMessageHandler -> de.tum.cit.aet.hephaestus.work.scm.gitlab.issuecomment.dto.GitLabNoteEventDTO$NoteAttributes x13
 
 # Work has no interface with work.scm.gitlab.pullrequest.GitLabMergeRequestReadiness yet.
 de.tum.cit.aet.hephaestus.mentor.scm.gitlab.issuecomment.GitLabNoteMessageHandler -> de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequest.GitLabMergeRequestReadiness x3

@@ -46,6 +46,7 @@ mentor.slack
 mentor.spi.ConversationEligibility
 mentor.spi.FeedbackCompositionTrace
 mentor.spi.FeedbackLocation
+mentor.spi.PracticePageCards
 mentor.spi.PracticePageSupport
 mentor.submission
 mentor.usage
