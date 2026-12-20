@@ -17,9 +17,10 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Fills a personal turn's commitments section in the prepare transaction. The reader returns the owner's records in
- * their fixed order, and the packet keeps that order, so a budget cut drops the last ones first. An item whose edge
- * this transaction did not record never enters the packet.
+ * Fills a personal turn's commitments section in the prepare transaction. Each claim of the attempt reads again, so what
+ * an earlier claim recorded goes first: after a prepare, the attempt's basis names only what that claim read. The
+ * reader returns the owner's records in their fixed order, and the packet keeps that order, so a budget cut drops the
+ * last ones first. An item whose edge this transaction did not record never enters the packet.
  */
 @Component
 @ConditionalOnServerRole
@@ -27,9 +28,11 @@ import org.springframework.transaction.annotation.Transactional;
 class PersonalTurnCommitments {
     // MENTOR-B's reader may be absent; without it, the section stays empty.
     private final ObjectProvider<PersonalCommitments> commitments;
+    private final MentorAttemptBasisRecorder basis;
 
     @Transactional(propagation = Propagation.MANDATORY)
     public List<ContextPacket.Item> items(long account, UUID attempt) {
+        basis.startPersonalRead(attempt);
         PersonalCommitments reader = commitments.getIfAvailable();
         if (reader == null) return List.of();
         return reader.forTurn(account, attempt).stream()

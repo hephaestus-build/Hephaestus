@@ -52,6 +52,9 @@ class MentorAttemptBasisWritesIntegrationTest extends BaseIntegrationTest {
     private MentorAttemptBasisWrites writes;
 
     @Autowired
+    private MentorAttemptBasisRecorder recorder;
+
+    @Autowired
     private WorkspaceRepository workspaces;
 
     @Autowired
@@ -240,7 +243,8 @@ class MentorAttemptBasisWritesIntegrationTest extends BaseIntegrationTest {
             return List.of(recorded, unrecorded, noEdgeKind);
         };
         var commitments = new PersonalTurnCommitments(
-                new StaticListableBeanFactory(Map.of("reader", reader)).getBeanProvider(PersonalCommitments.class));
+                new StaticListableBeanFactory(Map.of("reader", reader)).getBeanProvider(PersonalCommitments.class),
+                recorder);
 
         List<ContextPacket.Item> items = inTransaction(() -> commitments.items(account, attempt));
 
@@ -255,8 +259,8 @@ class MentorAttemptBasisWritesIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldLeaveTheSectionEmptyWithoutAReader() {
-        var commitments =
-                new PersonalTurnCommitments(new StaticListableBeanFactory().getBeanProvider(PersonalCommitments.class));
+        var commitments = new PersonalTurnCommitments(
+                new StaticListableBeanFactory().getBeanProvider(PersonalCommitments.class), recorder);
 
         assertThat(inTransaction(() -> commitments.items(account, attempt))).isEmpty();
     }

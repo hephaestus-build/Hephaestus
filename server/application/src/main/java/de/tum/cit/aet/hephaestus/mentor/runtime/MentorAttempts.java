@@ -4,6 +4,7 @@ import static de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttempt.seconds;
 
 import de.tum.cit.aet.hephaestus.agentruns.run.personal.PersonalAttemptCredential;
 import de.tum.cit.aet.hephaestus.agentruns.run.personal.PersonalAttemptLeases;
+import de.tum.cit.aet.hephaestus.agentruns.run.personal.PersonalReadiness;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataWriteFence;
@@ -183,8 +184,9 @@ public class MentorAttempts implements PersonalAttemptLeases {
      * no lock, so the pass reads each request's rule again after it holds the request, and that read decides.
      *
      * <p>An account whose writes the fence refuses still has its work ended: an ending writes no content, as intake
-     * still records a refused author's events. Only an account whose writes the fence admits gets the effects that the
-     * kind writes for a settled request.
+     * still records a refused author's events. No claim, prepare or commit takes a question of such an account, so its
+     * time runs out here, and the request says that its asker is unavailable. Only an account whose writes the fence
+     * admits gets the effects that the kind writes for a settled request.
      */
     @Transactional
     public int control(long account, MentorRequest.Kind kind, int limit) {
@@ -215,6 +217,7 @@ public class MentorAttempts implements PersonalAttemptLeases {
             };
             int live = attempts.liveAttempts(account, request);
             if (attempts.endLiveOrSkip(account, request, end.name()) < live) continue;
+            if (!writable && kind == MentorRequest.Kind.MESSAGE) reason = MentorRequest.EndReason.OWNER_UNAVAILABLE;
             var state = reason == MentorRequest.EndReason.DEADLINE_PASSED
                     ? MentorRequest.State.EXPIRED
                     : MentorRequest.State.FAILED;
@@ -267,8 +270,8 @@ public class MentorAttempts implements PersonalAttemptLeases {
         @Nullable FrozenRoute route = frozen(attempt);
         if (route == null) {
             switch (Objects.requireNonNull(rules).admit(request, attempt)) {
-                case RouteAdmission.Refused ignored -> {
-                    return refuse(lease, End.failed(MentorRequest.EndReason.NOT_ADMITTED), request, rules);
+                case RouteAdmission.Refused(String code) -> {
+                    return refuse(lease, End.notAdmitted(code), request, rules);
                 }
                 case RouteAdmission.Admitted(FrozenRoute admitted) -> {
                     if (attempts.freeze(lease, admitted) != 1) {
@@ -477,6 +480,19 @@ public class MentorAttempts implements PersonalAttemptLeases {
                 default -> MentorAttempt.EndReason.AUTHORIZATION_CHANGED;
             };
             return new End(attempt, MentorRequest.State.FAILED, reason);
+        }
+
+        /**
+         * No route was admitted. An asker who became unavailable is the request's own reason, so nobody takes it for a
+         * setting that someone still has to make.
+         */
+        static End notAdmitted(String code) {
+            return new End(
+                    MentorAttempt.EndReason.NOT_ADMITTED,
+                    MentorRequest.State.FAILED,
+                    code.equals(PersonalReadiness.PERSON_UNAVAILABLE.name())
+                            ? MentorRequest.EndReason.OWNER_UNAVAILABLE
+                            : MentorRequest.EndReason.NOT_ADMITTED);
         }
 
         /** Another post already answers the source, so the request is answered and this attempt posts nothing. */
