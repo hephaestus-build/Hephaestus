@@ -6,13 +6,13 @@ import de.tum.cit.aet.hephaestus.work.integration.core.spi.SubmittedVersions;
 import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -62,8 +62,9 @@ public class ConversationBasis {
     private final ConversationRepository conversations;
     private final AdviceRevisionTexts adviceTexts;
     private final OutlineDocumentStates outlineDocuments;
-    // Only the server role can read submitted team work.
-    private final Optional<TeamEvidenceAccess> teamEvidence;
+    // Only the server reads submitted team work. Constructing the basis for redaction must not also
+    // construct the assessment and repository clients that a turn with team work needs.
+    private final ObjectProvider<TeamEvidenceAccess> teamEvidence;
 
     /**
      * A source of one prepared context. A document names its archive path. Team work names its submitted version.
@@ -127,7 +128,7 @@ public class ConversationBasis {
         if (team != null) {
             var turn = turns.findByIdAndWorkspaceId(turnId, workspaceId).orElseThrow();
             holdTeamEvidence(turn);
-            if (!teamEvidence.orElseThrow().stillAvailable(turn, team.id(), team.revision())) return false;
+            if (!teamEvidence.getObject().stillAvailable(turn, team.id(), team.revision())) return false;
         }
         Set<Long> read = sources.stream()
                 .filter(source -> source.kind() == BasisSourceEdge.SourceKind.OUTLINE_DOCUMENT)
@@ -237,7 +238,7 @@ public class ConversationBasis {
     }
 
     void holdTeamEvidence(ConversationTurn turn) {
-        if (!turn.getAnchors().isEmpty()) teamEvidence.orElseThrow().hold(turn);
+        if (!turn.getAnchors().isEmpty()) teamEvidence.getObject().hold(turn);
     }
 
     /** A question with attachments also fails if the build could not supply all of them. */
@@ -251,7 +252,7 @@ public class ConversationBasis {
         return turns.findByIdAndWorkspaceId(source.getTurnId(), workspaceId)
                 .filter(turn -> basisId.equals(turn.getBasisId()))
                 .filter(turn -> teamEvidence
-                        .orElseThrow()
+                        .getObject()
                         .stillAvailable(turn, source.getKey().getSourceId(), source.getSourceRevision()))
                 .isEmpty();
     }
