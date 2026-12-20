@@ -68,6 +68,10 @@ beforeEach(() => {
 			HttpResponse.json(ownMembership(params.workspaceSlug === "acme" ? "ADMIN" : "MEMBER")),
 		),
 		http.get("*/workspaces/:workspaceSlug/teams", () => HttpResponse.json([])),
+		// Teams reads the workspace to know whether to list the reader's team projects.
+		http.get("*/workspaces/:workspaceSlug", ({ params }) =>
+			HttpResponse.json(workspaceListItem(String(params.workspaceSlug))),
+		),
 		// A switch of the workspace lands on its Activity page, which this test does not read.
 		http.get("*/workspaces/:workspaceSlug/activity/*", () =>
 			HttpResponse.json({ status: 404, title: "Not Found" }, { status: 404 }),

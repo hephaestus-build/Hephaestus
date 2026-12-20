@@ -71,6 +71,10 @@ function mockWorkspace({
 		http.get("*/workspaces/:workspaceSlug/members/me", () =>
 			HttpResponse.json(ownMembership(role)),
 		),
+		// Teams reads the workspace to know whether to list the reader's team projects.
+		http.get("*/workspaces/:workspaceSlug", ({ params }) =>
+			HttpResponse.json(workspaceListItem(String(params.workspaceSlug))),
+		),
 		http.get("*/workspaces/:workspaceSlug/onboarding/me", () => HttpResponse.json(onboarding)),
 		http.get("*/workspaces/:workspaceSlug/practices/standings", () =>
 			HttpResponse.json([focusedChanges]),

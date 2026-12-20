@@ -29,6 +29,10 @@ describe("command palette", () => {
 			http.get("*/workspaces/:workspaceSlug/members/me", () =>
 				HttpResponse.json(ownMembership("MEMBER")),
 			),
+			// Teams reads the workspace to know whether to list the reader's team projects.
+			http.get("*/workspaces/:workspaceSlug", ({ params }) =>
+				HttpResponse.json(workspaceListItem(String(params.workspaceSlug))),
+			),
 			// The destination's own data is not under test here.
 			http.get("*/workspaces/:workspaceSlug/activity/people", () =>
 				HttpResponse.json(null, { status: 503 }),
@@ -137,6 +141,10 @@ describe("keyboard shortcuts without a modifier", () => {
 			http.get("*/workspaces/:workspaceSlug/members/me", () =>
 				HttpResponse.json(ownMembership("MEMBER")),
 			),
+			// Teams reads the workspace to know whether to list the reader's team projects.
+			http.get("*/workspaces/:workspaceSlug", ({ params }) =>
+				HttpResponse.json(workspaceListItem(String(params.workspaceSlug))),
+			),
 			// The destination's own data is not under test here.
 			http.get("*/workspaces/:workspaceSlug/teams", () => HttpResponse.json(null, { status: 503 })),
 			...new ConversationFake("acme").handlers(),
@@ -217,6 +225,10 @@ describe("character key shortcuts turned off", () => {
 			),
 			http.get("*/workspaces/:workspaceSlug/members/me", () =>
 				HttpResponse.json(ownMembership("MEMBER")),
+			),
+			// Teams reads the workspace to know whether to list the reader's team projects.
+			http.get("*/workspaces/:workspaceSlug", ({ params }) =>
+				HttpResponse.json(workspaceListItem(String(params.workspaceSlug))),
 			),
 			// The destination's own data is not under test here.
 			http.get("*/workspaces/:workspaceSlug/activity/*", () =>
