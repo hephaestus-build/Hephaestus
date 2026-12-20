@@ -505,10 +505,9 @@ async function assertReleaseRuns(image: string, label: string): Promise<void> {
 			}
 			const ready = await fetch(`http://127.0.0.1:${port}/readyz`, {
 				signal: AbortSignal.timeout(2000),
-			}).then(
-				(response) => response.ok,
-				() => false,
-			);
+			})
+				.then((response) => response.ok)
+				.catch(() => false);
 			if (ready) {
 				break;
 			}

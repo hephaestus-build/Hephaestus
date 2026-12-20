@@ -45,11 +45,11 @@
 		"npm-package-arg": "14.0.0",
 		"oxfmt": "catalog:",
 		"oxlint": "catalog:",
-		"oxlint-tsgolint": "catalog:",
 		"pg": "8.23.1",
 		"playwright": "1.64.1",
+		"tsrs": "catalog:",
 		"typescript": "catalog:",
-		"vite-plus": "1.5.1",
+		"vite-plus": "1.11.1",
 		"vscode-languageserver-textdocument": "1.0.16",
 		"yaml": "2.9.1",
 		"zod": "catalog:"

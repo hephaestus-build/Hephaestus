@@ -66,21 +66,16 @@ describe("a review whose results are still processed", () => {
 		});
 		const workKey = activeOf(reviewDetailCompleted.item.id);
 		const otherWorkKey = activeOf(`${reviewDetailCompleted.item.id}0`);
-		let reviewReads = 0;
 		let checksRead = 0;
 		server.use(
 			http.get(
 				"*/workspaces/demo/practices/reviews/:reviewId",
-				() => {
-					reviewReads += 1;
-					return HttpResponse.json(withProcessing(reviewDetailCompleted, "PENDING"));
-				},
+				() => HttpResponse.json(withProcessing(reviewDetailCompleted, "PENDING")),
 				{ once: true },
 			),
-			http.get("*/workspaces/demo/practices/reviews/:reviewId", () => {
-				reviewReads += 1;
-				return HttpResponse.json(withProcessing(reviewDetailCompleted, "DONE"));
-			}),
+			http.get("*/workspaces/demo/practices/reviews/:reviewId", () =>
+				HttpResponse.json(withProcessing(reviewDetailCompleted, "DONE")),
+			),
 			http.get("*/workspaces/demo/practices/reviews/:reviewId/feedback-checks", () => {
 				checksRead += 1;
 				return HttpResponse.json([]);

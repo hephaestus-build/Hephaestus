@@ -21,7 +21,8 @@ const { body: Content, toc } = await page.data.load();
 const twin = markdownUrl(page.url);
 // `gate:docs-pages` requires a title on every page; the schema allows none only for partials.
 const title = page.data.title ?? page.url;
-const lastModified = page.data.lastModified instanceof Date ? page.data.lastModified.toISOString() : undefined;
+const lastModified =
+	page.data.lastModified instanceof Date ? page.data.lastModified.toISOString() : undefined;
 ---
 
 <Layout title={title} description={page.data.description} canonical={page.url} markdown={twin}>

@@ -76,7 +76,7 @@ const extensionSources = "'extension/**/*.{js,jsx,ts,tsx,json,jsonc,css}'";
 const agentSources =
 	"'server/application/src/{main,test}/resources/agent/**/*.ts' 'server/application/src/main/resources/practices/scripts/**/*.ts' 'docker/agents/{practice-scripts,pi}/**/*.ts' 'scripts/**/*.ts' 'figma-plugin/**/*.{ts,json}'";
 const loadSources = "'load-tests/**/*.js'";
-const docsSources = "'docs/**/*.{js,jsx,ts,tsx,json,jsonc,css}'";
+const docsSources = "'docs/**/*.{js,jsx,ts,tsx,json,jsonc,css,astro}'";
 // Two passes: a negation applies to the whole invocation, so `!*/**` would also drop the nested set.
 const rootConfigSources = "'*.{json,jsonc,ts,code-workspace}' '!*/**'";
 const nestedConfigSources = "'{.changeset,.vscode,scripts,.vale}/*.{cjs,json}'";

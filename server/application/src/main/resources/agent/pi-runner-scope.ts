@@ -586,10 +586,11 @@ export async function runScope(
 					} finally {
 						signal.removeEventListener("abort", stop);
 						trace.step = "session_close";
-						const closed = await closeSession(opened).then(
-							() => null,
-							(error: unknown) => (error instanceof Error ? error : new Error(String(error))),
-						);
+						const closed = await closeSession(opened)
+							.then(() => null)
+							.catch((error: unknown) =>
+								error instanceof Error ? error : new Error(String(error)),
+							);
 						unsubscribe();
 						stopFailure.error ??= closed;
 					}
@@ -848,10 +849,9 @@ export async function runScope(
 		} finally {
 			signal.removeEventListener("abort", stop);
 			trace.step = "session_close";
-			const closed = await closeSession(opened).then(
-				() => null,
-				(error: unknown) => (error instanceof Error ? error : new Error(String(error))),
-			);
+			const closed = await closeSession(opened)
+				.then(() => null)
+				.catch((error: unknown) => (error instanceof Error ? error : new Error(String(error))));
 			unsubscribeReads();
 			endReview();
 			stopFailure.error ??= closed;

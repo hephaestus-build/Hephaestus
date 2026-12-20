@@ -39,7 +39,10 @@ export function useRetryView<TView, TFailure extends ReadFailure>(
 				const started = { scope, view, failure: shownFailure };
 				setSnapshot(started);
 				const finish = () => setSnapshot((current) => (current === started ? undefined : current));
-				void shownFailure.waitForRetry().then(finish, finish);
+				void shownFailure
+					.waitForRetry()
+					.catch(() => undefined)
+					.then(finish);
 			},
 		},
 	};

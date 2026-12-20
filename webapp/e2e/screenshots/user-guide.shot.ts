@@ -175,7 +175,6 @@ async function captureWebp(page: Page): Promise<Buffer> {
 	return Buffer.from(data, "base64");
 }
 
-// oxlint-disable-next-line vitest/prefer-each -- Playwright has no `test.each`; a loop is its idiom.
 for (const shot of shots) {
 	test.describe(`${shot.page}/${shot.name}`, () => {
 		for (const colorScheme of ["light", "dark"] as const) {

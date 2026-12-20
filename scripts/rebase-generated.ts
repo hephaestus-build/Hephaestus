@@ -58,10 +58,9 @@ async function inRebase(cwd: string): Promise<boolean> {
 		const location = await git(cwd, ["rev-parse", "--git-path", name]);
 		const file = location.trim();
 		if (
-			await access(path.resolve(cwd, file)).then(
-				() => true,
-				() => false,
-			)
+			await access(path.resolve(cwd, file))
+				.then(() => true)
+				.catch(() => false)
 		) {
 			return true;
 		}
@@ -81,10 +80,9 @@ export async function requireCleanBranch(cwd: string, pr: PullRequest): Promise<
 		const location = await git(cwd, ["rev-parse", "--git-path", name]);
 		const file = location.trim();
 		if (
-			await access(path.resolve(cwd, file)).then(
-				() => true,
-				() => false,
-			)
+			await access(path.resolve(cwd, file))
+				.then(() => true)
+				.catch(() => false)
 		) {
 			throw new Error("Finish the existing Git operation first.");
 		}
@@ -128,10 +126,9 @@ export async function rebaseGenerated(
 				base,
 			],
 			{ cwd },
-		).then(
-			() => true,
-			() => false,
-		);
+		)
+			.then(() => true)
+			.catch(() => false);
 		while (!completed) {
 			if (!(await inRebase(cwd))) {
 				throw new Error("Git could not start the rebase.");
@@ -172,10 +169,9 @@ export async function rebaseGenerated(
 					cwd,
 					env: { GIT_EDITOR: "true" },
 				},
-			).then(
-				() => true,
-				() => false,
-			);
+			)
+				.then(() => true)
+				.catch(() => false);
 		}
 	} catch (error) {
 		if (await inRebase(cwd)) {
