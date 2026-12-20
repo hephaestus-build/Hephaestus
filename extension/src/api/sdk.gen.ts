@@ -733,6 +733,9 @@ import type {
 	GetTeamReviewFileCoverageErrors,
 	GetTeamReviewFileCoverageResponses,
 	GetTeamReviewResponses,
+	GetTeamVersionData,
+	GetTeamVersionErrors,
+	GetTeamVersionResponses,
 	GetTeamWorkRetentionData,
 	GetTeamWorkRetentionErrors,
 	GetTeamWorkRetentionResponses,
@@ -12155,6 +12158,26 @@ export const withdrawTeamVersion = <ThrowOnError extends boolean = false>(
 		WithdrawTeamVersionErrors,
 		ThrowOnError
 	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/team-projects/{teamProjectId}/versions/{versionId}",
+		...options,
+	});
+
+/**
+ * Read a version of your team's work as it was captured
+ *
+ * The submitted document and its elements. A version that is no longer available has neither, and no title.
+ */
+export const getTeamVersion = <ThrowOnError extends boolean = false>(
+	options: Options<GetTeamVersionData, ThrowOnError>,
+): RequestResult<GetTeamVersionResponses, GetTeamVersionErrors, ThrowOnError> =>
+	(options.client ?? client).get<GetTeamVersionResponses, GetTeamVersionErrors, ThrowOnError>({
 		security: [
 			{
 				key: "bearerAuth",

@@ -9,8 +9,7 @@ import org.jspecify.annotations.Nullable;
 
 /** One submitted version as it was captured, for the team's members. A version that cannot be read has no snapshot. */
 public record TeamVersionContentDTO(
-        @NonNull TeamVersionDTO version,
-        @NonNull List<TeamSnapshotDTO> snapshots) {
+        @NonNull TeamVersionDTO version, @NonNull List<TeamSnapshotDTO> snapshots) {
 
     public record TeamSnapshotDTO(
             @NonNull UUID snapshotId,

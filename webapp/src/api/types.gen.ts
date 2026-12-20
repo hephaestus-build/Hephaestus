@@ -9317,6 +9317,17 @@ export type TeamDiscussion = {
 	threadId?: string;
 };
 
+export type TeamElement = {
+	/**
+	 * Unique in its snapshot. It names nothing in another version.
+	 */
+	elementId: string;
+	kind: string;
+	label: string;
+	parentElementId?: string;
+	text: string;
+};
+
 /**
  * One message of a team review's discussion. <code>member</code> holds a member's message and <code>mentor</code> Hephaestus's,
  * and <code>kind</code> says which one is present. The shape is flat on purpose: the generated web client converts
@@ -9397,6 +9408,14 @@ export type TeamInfo = {
 	 * Stable team key for URL filters
 	 */
 	slug: string;
+};
+
+export type TeamLeftOut = {
+	/**
+	 * The kind of content, such as IMAGE or HIDDEN. Later versions can name more.
+	 */
+	code: string;
+	count: number;
 };
 
 /**
@@ -9666,6 +9685,22 @@ export type TeamRevisitConclusion =
 	| "TRADE_OFF"
 	| "FULLY_EVIDENCED";
 
+export type TeamSnapshot = {
+	/**
+	 * The submitted document, exactly as it was captured
+	 */
+	document: string;
+	/**
+	 * What a review can cite in the document, in the order in which a review reads it
+	 */
+	elements: Array<TeamElement>;
+	/**
+	 * What the capture left out. Empty when the document holds the whole selection.
+	 */
+	leftOut: Array<TeamLeftOut>;
+	snapshotId: string;
+};
+
 /**
  * Lightweight summary of a team without member/repository details
  */
@@ -9726,6 +9761,14 @@ export type TeamVersion = {
 	 */
 	title?: string;
 	versionId: string;
+};
+
+/**
+ * One submitted version as it was captured, for the team's members. A version that cannot be read has no snapshot.
+ */
+export type TeamVersionContent = {
+	snapshots: Array<TeamSnapshot>;
+	version: TeamVersion;
 };
 
 /**
@@ -29086,6 +29129,46 @@ export type WithdrawTeamVersionResponses = {
 
 export type WithdrawTeamVersionResponse =
 	WithdrawTeamVersionResponses[keyof WithdrawTeamVersionResponses];
+
+export type GetTeamVersionData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		teamProjectId: string;
+		versionId: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/team-projects/{teamProjectId}/versions/{versionId}";
+};
+
+export type GetTeamVersionErrors = {
+	/**
+	 * You cannot read this version: its workspace is not active, the team mentor is off, your account is not active, you are not a current member of the team project, or the team project has no such version
+	 */
+	404: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetTeamVersionError = GetTeamVersionErrors[keyof GetTeamVersionErrors];
+
+export type GetTeamVersionResponses = {
+	/**
+	 * The version
+	 */
+	200: TeamVersionContent;
+};
+
+export type GetTeamVersionResponse = GetTeamVersionResponses[keyof GetTeamVersionResponses];
 
 export type GetAllTeamsData = {
 	body?: never;

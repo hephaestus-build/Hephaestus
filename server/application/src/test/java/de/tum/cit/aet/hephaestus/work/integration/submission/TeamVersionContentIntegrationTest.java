@@ -113,7 +113,9 @@ class TeamVersionContentIntegrationTest extends BaseIntegrationTest {
         assertThat(snapshot.path("elements")
                         .valueStream()
                         .map(element -> Map.of(
-                                "snapshot_id", UUID.fromString(snapshot.path("snapshotId").asString()),
+                                "snapshot_id",
+                                        UUID.fromString(
+                                                snapshot.path("snapshotId").asString()),
                                 "element_id", element.path("elementId").asString(),
                                 "kind", element.path("kind").asString(),
                                 "label", element.path("label").asString(),
@@ -161,10 +163,8 @@ class TeamVersionContentIntegrationTest extends BaseIntegrationTest {
                 jdbc.update(
                         "UPDATE team_item_version SET expires_at = now() - interval '1 minute' WHERE id = ?",
                         first.versionId());
-            case "item removed" ->
-                jdbc.update("UPDATE team_item SET removed_at = now() WHERE id = ?", first.itemId());
-            case "submitter in deletion" ->
-                jdbc.update("UPDATE account SET status = 'DELETING' WHERE id = ?", student);
+            case "item removed" -> jdbc.update("UPDATE team_item SET removed_at = now() WHERE id = ?", first.itemId());
+            case "submitter in deletion" -> jdbc.update("UPDATE account SET status = 'DELETING' WHERE id = ?", student);
             case "submitter's identity erased" -> eraseIdentity(student);
             default -> throw new IllegalArgumentException(end);
         }

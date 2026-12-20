@@ -20498,6 +20498,29 @@ export const TeamDiscussionSchema = {
 	required: ["entries"],
 } as const;
 
+export const TeamElementSchema = {
+	type: "object",
+	properties: {
+		elementId: {
+			type: "string",
+			description: "Unique in its snapshot. It names nothing in another version.",
+		},
+		kind: {
+			type: "string",
+		},
+		label: {
+			type: "string",
+		},
+		parentElementId: {
+			type: "string",
+		},
+		text: {
+			type: "string",
+		},
+	},
+	required: ["elementId", "kind", "label", "text"],
+} as const;
+
 export const TeamEntrySchema = {
 	type: "object",
 	description:
@@ -20616,6 +20639,21 @@ export const TeamInfoSchema = {
 		"repositories",
 		"slug",
 	],
+} as const;
+
+export const TeamLeftOutSchema = {
+	type: "object",
+	properties: {
+		code: {
+			type: "string",
+			description: "The kind of content, such as IMAGE or HIDDEN. Later versions can name more.",
+		},
+		count: {
+			type: "integer",
+			format: "int32",
+		},
+	},
+	required: ["code", "count"],
 } as const;
 
 export const TeamMemberPartSchema = {
@@ -21081,6 +21119,36 @@ export const TeamRevisitConclusionSchema = {
 	enum: ["CHANGE_SHOWN", "STILL_UNCERTAIN", "TRADE_OFF", "FULLY_EVIDENCED"],
 } as const;
 
+export const TeamSnapshotSchema = {
+	type: "object",
+	properties: {
+		document: {
+			type: "string",
+			description: "The submitted document, exactly as it was captured",
+		},
+		elements: {
+			type: "array",
+			description:
+				"What a review can cite in the document, in the order in which a review reads it",
+			items: {
+				$ref: "#/components/schemas/TeamElement",
+			},
+		},
+		leftOut: {
+			type: "array",
+			description: "What the capture left out. Empty when the document holds the whole selection.",
+			items: {
+				$ref: "#/components/schemas/TeamLeftOut",
+			},
+		},
+		snapshotId: {
+			type: "string",
+			format: "uuid",
+		},
+	},
+	required: ["document", "elements", "leftOut", "snapshotId"],
+} as const;
+
 export const TeamSummarySchema = {
 	type: "object",
 	description: "Lightweight summary of a team without member/repository details",
@@ -21158,6 +21226,24 @@ export const TeamVersionSchema = {
 		},
 	},
 	required: ["available", "itemId", "number", "submittedAt", "versionId"],
+} as const;
+
+export const TeamVersionContentSchema = {
+	type: "object",
+	description:
+		"One submitted version as it was captured, for the team's members. A version that cannot be read has no snapshot.",
+	properties: {
+		snapshots: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/TeamSnapshot",
+			},
+		},
+		version: {
+			$ref: "#/components/schemas/TeamVersion",
+		},
+	},
+	required: ["snapshots", "version"],
 } as const;
 
 export const TeamWorkRetentionSchema = {

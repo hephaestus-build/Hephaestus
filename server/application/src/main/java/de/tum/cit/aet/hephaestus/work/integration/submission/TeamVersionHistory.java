@@ -55,7 +55,8 @@ class TeamVersionHistory {
         var rows = versions.findOfTeamBefore(workspaceId, teamId, position.at(), position.id(), size + 1);
         var page = rows.subList(0, Math.min(size, rows.size()));
         var readable = attribution.check(
-                workspaceId, page.stream().map(TeamVersionDTO::itemId).distinct().toList());
+                workspaceId,
+                page.stream().map(TeamVersionDTO::itemId).distinct().toList());
         return new CursorPageDTO<>(
                 page.stream()
                         .map(version ->
@@ -94,8 +95,7 @@ class TeamVersionHistory {
         // Checked after the content, so that a restriction that starts beside this read withholds it.
         boolean withheld =
                 !attribution.check(workspaceId, List.of(version.itemId())).allows(workspaceId, version.itemId());
-        if (withheld || snapshots.isEmpty())
-            return new TeamVersionContentDTO(withoutContent(version), List.of());
+        if (withheld || snapshots.isEmpty()) return new TeamVersionContentDTO(withoutContent(version), List.of());
         return new TeamVersionContentDTO(version, snapshots);
     }
 

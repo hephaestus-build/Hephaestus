@@ -129,8 +129,7 @@ class TeamVersionHistoryIntegrationTest extends BaseIntegrationTest {
                 jdbc.update(
                         "UPDATE team_item_version SET expires_at = now() - interval '1 minute' WHERE id = ?", version);
             case "item removed" -> jdbc.update("UPDATE team_item SET removed_at = now() WHERE id = ?", board);
-            case "submitter restricted" ->
-                jdbc.update("UPDATE account SET status = 'DELETING' WHERE id = ?", student);
+            case "submitter restricted" -> jdbc.update("UPDATE account SET status = 'DELETING' WHERE id = ?", student);
             default -> throw new IllegalArgumentException(end);
         }
 
@@ -387,12 +386,7 @@ class TeamVersionHistoryIntegrationTest extends BaseIntegrationTest {
     }
 
     private UUID version(
-            Workspace workspace,
-            long item,
-            int number,
-            Instant submittedAt,
-            @Nullable String title,
-            long submitter) {
+            Workspace workspace, long item, int number, Instant submittedAt, @Nullable String title, long submitter) {
         UUID id = UUID.randomUUID();
         jdbc.update(
                 "INSERT INTO team_item_version(id, workspace_id, item_id, sequence_number, submitted_by, submitted_at,"
