@@ -79,6 +79,7 @@ class TurnCallLedgerTest extends BaseUnitTest {
                 mock(ProxyBudgetGate.class),
                 new ObjectMapper(),
                 new SimpleMeterRegistry(),
+                mock(PersonalCallChecks.class),
                 transactions);
         when(recorder.open(any())).thenReturn(UUID.randomUUID());
     }

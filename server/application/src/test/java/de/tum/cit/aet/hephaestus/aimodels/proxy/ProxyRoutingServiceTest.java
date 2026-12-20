@@ -115,7 +115,8 @@ class ProxyRoutingServiceTest extends BaseUnitTest {
                 runs,
                 mock(ProductFeedbackDraftCalls.class),
                 mock(LlmModelResolver.class),
-                authority);
+                authority,
+                mock(PersonalCallChecks.class));
     }
 
     private static void send(ProxyRoutingService service, ProxyRouting call, Runnable handoff) {

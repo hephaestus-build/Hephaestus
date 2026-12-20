@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.testconfig;
 import static org.mockito.Mockito.RETURNS_DEFAULTS;
 import static org.mockito.Mockito.mock;
 
+import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelCalls;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelCapabilitiesDTO;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelCapabilityProbe;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.ToolChoiceTestError;
@@ -11,6 +12,7 @@ import de.tum.cit.aet.hephaestus.connections.outline.client.OutlineTokenClient;
 import de.tum.cit.aet.hephaestus.connections.outline.client.OutlineWebhookClient;
 import de.tum.cit.aet.hephaestus.mentor.slack.connect.SlackOAuthClient;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService;
+import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
 import de.tum.cit.aet.hephaestus.work.scm.github.app.GitHubAppUserAuthorizationClient;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabWebhookClient;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspacePurgeContributor;
@@ -37,6 +39,21 @@ public class SharedTestDoubles {
                 invocation -> invocation.getMethod().getReturnType() == LlmModelCapabilitiesDTO.class
                         ? LlmModelCapabilitiesDTO.notFinished(ToolChoiceTestError.PROBE_UNAVAILABLE)
                         : RETURNS_DEFAULTS.answer(invocation));
+    }
+
+    /**
+     * Personal readiness needs a server that makes model calls in process. A test context without the agent runtime
+     * stands in for one, so a person can be ready there. A call through it fails the test: a test that sends a personal
+     * call builds the gateway itself.
+     */
+    @Bean
+    @ConditionalOnProperty(name = RuntimeRole.AGENT_ENABLED_PROPERTY, havingValue = "false")
+    RunModelCalls runModelCallsWithoutAgentRuntime() {
+        return mock(RunModelCalls.class, invocation -> {
+            if (invocation.getMethod().getDeclaringClass() == RunModelCalls.class)
+                throw new AssertionError("This test context has no agent runtime to make a model call");
+            return RETURNS_DEFAULTS.answer(invocation);
+        });
     }
 
     @Bean

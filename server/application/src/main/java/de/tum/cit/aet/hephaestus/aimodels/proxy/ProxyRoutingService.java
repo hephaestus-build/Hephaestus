@@ -40,6 +40,7 @@ class ProxyRoutingService {
     private final ProductFeedbackDraftCalls drafts;
     private final LlmModelResolver models;
     private final AgentRunAuthority authority;
+    private final PersonalCallChecks personal;
 
     ProxyRoutingService(
             AttemptCallOwners owners,
@@ -47,24 +48,27 @@ class ProxyRoutingService {
             AgentRuns runs,
             ProductFeedbackDraftCalls drafts,
             LlmModelResolver models,
-            AgentRunAuthority authority) {
+            AgentRunAuthority authority,
+            PersonalCallChecks personal) {
         this.owners = owners;
         this.objectMapper = mapper;
         this.runs = runs;
         this.drafts = drafts;
         this.models = models;
         this.authority = authority;
+        this.personal = personal;
     }
 
     /**
      * The band of the call, for its pool. The attempt's owner names it; a report draft and a capability probe are
-     * background work.
+     * background work, and a person waits for the answer to their own question.
      *
      * @throws ResponseStatusException 409 when the attempt's work no longer exists
      */
     AgentRunBand band(ProxyRouting routing) {
         if (routing.attempt().sourceType() == UsageSourceType.PRODUCT_FEEDBACK_DRAFT
                 || routing.attempt().sourceType() == UsageSourceType.PROBE) return AgentRunBand.BACKGROUND;
+        if (routing.attempt().personal() != null) return AgentRunBand.INTERACTIVE;
         var attempt = routing.ownedAttempt();
         if (attempt == null) throw attemptEnded();
         return owners.scope(attempt.source()).band(attempt).orElseThrow(ProxyRoutingService::attemptEnded);
@@ -78,6 +82,9 @@ class ProxyRoutingService {
                     && drafts.waits(billed.sourceId(), billed.number());
         if (billed.sourceType() == UsageSourceType.PROBE)
             return routing.workDeadline() != null && Instant.now().isBefore(routing.workDeadline());
+        // Also while the call waits for its pool, so a Stop frees the wait.
+        var credential = billed.personal();
+        if (credential != null) return personal.leaseHeld(credential);
         var attempt = routing.ownedAttempt();
         return attempt != null && owners.scope(attempt.source()).holds(attempt);
     }

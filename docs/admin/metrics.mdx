@@ -485,7 +485,10 @@ Claim reservations do not add a second wait observation when the model call uses
 
 `refused` is the model's own decision.
 A call that the proxy refuses never reaches a provider, so it has no outcome.
-`llm_proxy_refused_total` counts those, by `refusal`: `capacity`, `calls_in_flight`, `budget`, `budget_held`, `draft_quota`, `work_time`, `attempt_ended`, `context_busy`, `authority_changed`, `team_ai_not_permitted`, `ai_choice`, or `not_composer_request`.
+`llm_proxy_refused_total` counts those, by `refusal`: `capacity`, `calls_in_flight`, `budget`, `budget_held`, `draft_quota`, `work_time`, `attempt_ended`, `context_busy`, `authority_changed`, `team_ai_not_permitted`, `ai_choice`, `not_composer_request`, `not_streamed`, or `personal_not_granted`.
+
+`personal_not_granted` counts a personal AI call that the server did not grant. `llm_personal_grants_total` names the reason.
+A personal AI call whose conversation lost its lease counts as `attempt_ended`, and one that the pool could not take before its deadline counts as `capacity`.
 
 `draft_quota` counts a draft call refused at the instance or per-account daily limit.
 `authority_changed` counts a call whose workspace access narrowed after the work was requested. Its run has ended, and `authority_refused_total` counts it with `boundary="model_dispatch"`.
@@ -968,6 +971,7 @@ The log has one record for each count, with the IDs: see [Review and conversatio
 
 Personal AI conversations run on the instance's personal model and spend from its personal purse.
 Before each model call, the server grants the call and holds its cost bound against both personal caps.
+Only a server with agent jobs on (`AGENT_ENABLED`) makes these calls. On a server without them, personal AI shows as not set up.
 A server registers every series at start, so a rate starts from zero.
 No series names an account, an attempt or a model.
 

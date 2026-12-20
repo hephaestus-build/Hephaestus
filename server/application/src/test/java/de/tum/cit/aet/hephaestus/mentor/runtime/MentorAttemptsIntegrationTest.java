@@ -37,6 +37,7 @@ import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelPrice;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelPriceRepository;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelRepository;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.PricingMode;
+import de.tum.cit.aet.hephaestus.aimodels.proxy.MentorModelProxy;
 import de.tum.cit.aet.hephaestus.mentor.runtime.AttemptCredential.PayerKind;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttempt.WorkClass;
 import de.tum.cit.aet.hephaestus.mentor.spi.Admission;
@@ -57,6 +58,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.ModelCatalog;
 import de.tum.cit.aet.hephaestus.mentor.spi.PersonalCommitments;
 import de.tum.cit.aet.hephaestus.mentor.spi.Producer;
 import de.tum.cit.aet.hephaestus.mentor.spi.ProviderEventKey;
+import de.tum.cit.aet.hephaestus.mentor.spi.ReviewModelCalls;
 import de.tum.cit.aet.hephaestus.mentor.spi.ScopeStamp;
 import de.tum.cit.aet.hephaestus.mentor.spi.Transport;
 import de.tum.cit.aet.hephaestus.mentor.spi.VerifiedActor;
@@ -83,6 +85,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -96,13 +99,20 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
+import org.springframework.context.ApplicationContext;
 import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.PessimisticLockingFailureException;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.reactive.function.client.ClientResponse;
+import org.springframework.web.reactive.function.client.ExchangeFilterFunction;
+import reactor.core.publisher.Mono;
 
 /** The attempt leases of R2-DESIGN.md (T11, T13b, Own, Fence, Renew): claims, reclaims, renewals and the dispatch fence. */
 class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
@@ -155,6 +165,31 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
     /** The server's personal admission, whose grant checks a credential through {@link #personalLeases}. */
     @Autowired
     private PersonalModelAdmission serverAdmission;
+
+    @Autowired
+    private ApplicationContext context;
+
+    private static final ReviewModelCalls.Prompt QUESTION = new Question(
+            "You answer a person's question about their own work.",
+            "What should I check first?",
+            "answer",
+            "Answer the question.",
+            "{\"type\":\"object\",\"properties\":{\"text\":{\"type\":\"string\"}}}");
+
+    private static final String ARGUMENTS = "{\"text\":\"Check the tests first.\"}";
+
+    /** The provider's answer: a call of the one tool, and what the call used. */
+    private static final String PROVIDER_ANSWER = """
+            {"id":"c1","object":"chat.completion","choices":[{"index":0,"message":{"role":"assistant","tool_calls":
+            [{"id":"t1","type":"function","function":{"name":"answer","arguments":"{\\"text\\":\\"Check the tests first.\\"}"}}]},
+            "finish_reason":"tool_calls"}],"usage":{"prompt_tokens":12,"completion_tokens":3,"total_tokens":15}}
+            """;
+
+    /** The model calls that reached the provider. */
+    private final AtomicInteger providerCalls = new AtomicInteger();
+
+    private volatile HttpStatus providerAnswer = HttpStatus.OK;
+    private volatile boolean poolHasRoom = true;
 
     @Autowired
     private LlmConnectionRepository connections;
@@ -807,6 +842,161 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
         assertThat(serverAdmission.grant(personal(lease, admitted), BigDecimal.ONE, null))
                 .isEqualTo(new PersonalGrant.Refused(PersonalGrant.Reason.OPERATOR_STOPPED));
         assertThat(personalCalls(lease)).isZero();
+    }
+
+    /**
+     * A person's question that holds its lease, a pool permit and its dispatch grant is sent once, and its cost is
+     * measured once on the personal purse, with the attempt and its lease epoch as the source.
+     */
+    @Test
+    void shouldSendAGrantedPersonalCallOnceAndBillItToThePersonalPurse() {
+        PersonalRoute route = personalPurseReady();
+        AttemptLease lease = personalAttempt(ask(message()), route);
+
+        assertThat(askTheModel(personal(lease, route)))
+                .isEqualTo(new ReviewModelCalls.Answer.Called(ARGUMENTS, "mentor"));
+
+        assertThat(providerCalls).hasValue(1);
+        assertThat(personalCalls(lease)).isEqualTo(1);
+        var row = personalCall(lease, lease.leaseEpoch());
+        assertThat(row)
+                .containsEntry("call_state", "ENDED")
+                .containsEntry("source_type", "PERSONAL_CONVERSATION")
+                .containsEntry("funding_source", "INSTANCE")
+                .containsEntry("payer_account_id", account)
+                .containsEntry("input_tokens", 12L)
+                .containsEntry("output_tokens", 3L);
+        assertThat(row.get("workspace_id")).isNull();
+        assertThat((BigDecimal) row.get("cost_usd")).isEqualByComparingTo("0.000015");
+    }
+
+    /** A Stop ends the lease, so the next call is refused before any byte leaves, and the purse holds nothing. */
+    @Test
+    void shouldSendNoPersonalCallWhenTheOwnerStopsTheQuestion() {
+        PersonalRoute route = personalPurseReady();
+        String message = message();
+        AttemptLease lease = personalAttempt(ask(message), route);
+        admit(IngressKind.CONTROL_STOP, "e8", message, "1700000000.000100");
+
+        assertNotSent(
+                lease, askTheModel(personal(lease, route)), new ReviewModelCalls.Answer.Refused("ATTEMPT_ENDED", true));
+    }
+
+    /** A lapsed lease sends no call. */
+    @Test
+    void shouldSendNoPersonalCallWhenTheLeaseLapsed() {
+        PersonalRoute route = personalPurseReady();
+        AttemptLease lease = personalAttempt(ask(message()), route);
+        lapse(lease);
+
+        assertNotSent(
+                lease, askTheModel(personal(lease, route)), new ReviewModelCalls.Answer.Refused("ATTEMPT_ENDED", true));
+    }
+
+    /** Without the AI Mentor's lease check no lease holds, so this runtime sends no personal call. */
+    @Test
+    void shouldSendNoPersonalCallWithoutTheLeaseCheck() {
+        PersonalRoute route = personalPurseReady();
+        AttemptLease lease = personalAttempt(ask(message()), route);
+
+        assertNotSent(
+                lease,
+                askTheModel(new StaticListableBeanFactory(), personal(lease, route)),
+                new ReviewModelCalls.Answer.Refused("ATTEMPT_ENDED", true));
+    }
+
+    /** A pool that stays full until the call's deadline sends nothing and holds nothing; a later claim asks again. */
+    @Test
+    void shouldSendNoPersonalCallWhenThePoolStaysFull() {
+        PersonalRoute route = personalPurseReady();
+        AttemptLease lease = personalAttempt(ask(message()), route);
+        poolHasRoom = false;
+
+        assertNotSent(
+                lease, askTheModel(personal(lease, route)), new ReviewModelCalls.Answer.Refused("CAPACITY", false));
+    }
+
+    /** A withdrawn consent stops the dispatch grant, which names its reason; nothing is sent or held. */
+    @Test
+    void shouldSendNoPersonalCallWhenTheDispatchGrantRefusesIt() {
+        PersonalRoute route = personalPurseReady();
+        AttemptLease lease = personalAttempt(ask(message()), route);
+        owner.update("UPDATE account SET ai_personal_scope_at = NULL WHERE id = ?", account);
+
+        assertNotSent(
+                lease,
+                askTheModel(personal(lease, route)),
+                new ReviewModelCalls.Answer.Refused("PERSONAL_CONSENT_CHANGED", true));
+    }
+
+    /**
+     * Once an earlier call holds the account's whole share, the next call's bound does not fit: the dispatch grant
+     * refuses it, it is not sent, and the purse holds only the earlier call.
+     */
+    @Test
+    void shouldSendNoPersonalCallWhenTheAccountsShareIsSpent() {
+        PersonalRoute route = personalPurseReady();
+        AttemptLease lease = personalAttempt(ask(message()), route);
+        owner.update("UPDATE instance_llm_settings SET personal_account_monthly_budget_usd = 0.01 WHERE id = 1");
+        try {
+            assertThat(serverAdmission.grant(personal(lease, route), new BigDecimal("0.01"), null))
+                    .isInstanceOf(PersonalGrant.Granted.class);
+
+            assertThat(askTheModel(personal(lease, route)))
+                    .isEqualTo(new ReviewModelCalls.Answer.Refused("PERSONAL_CAPACITY", true));
+            assertThat(providerCalls).hasValue(0);
+            assertThat(personalCalls(lease)).as("only the earlier call").isEqualTo(1);
+        } finally {
+            owner.update("UPDATE instance_llm_settings SET personal_account_monthly_budget_usd = 50 WHERE id = 1");
+        }
+    }
+
+    /**
+     * After a reclaim, the old holder's call is refused, and the new holder's call opens its own row under the new lease
+     * epoch: it never reuses the earlier call's grant.
+     */
+    @Test
+    void shouldBillAReclaimedAttemptsCallUnderItsNewLeaseEpoch() {
+        PersonalRoute route = personalPurseReady();
+        AttemptLease first = personalAttempt(ask(message()), route);
+        assertThat(askTheModel(personal(first, route))).isInstanceOf(ReviewModelCalls.Answer.Called.class);
+        lapse(first);
+        AttemptLease second = claimOne(WorkClass.INTERACTIVE);
+        assertThat(second.attemptId()).isEqualTo(first.attemptId());
+        assertThat(second.leaseEpoch()).isGreaterThan(first.leaseEpoch());
+        freezeOn(second, route);
+
+        assertThat(askTheModel(personal(first, route)))
+                .as("the old holder's call")
+                .isEqualTo(new ReviewModelCalls.Answer.Refused("ATTEMPT_ENDED", true));
+        assertThat(askTheModel(personal(second, route))).isInstanceOf(ReviewModelCalls.Answer.Called.class);
+
+        assertThat(providerCalls).hasValue(2);
+        assertThat(personalCalls(first)).isEqualTo(2);
+        assertThat(personalCall(first, first.leaseEpoch()).get("id"))
+                .isNotEqualTo(personalCall(second, second.leaseEpoch()).get("id"));
+        assertThat(personalCall(second, second.leaseEpoch())).containsEntry("call_state", "ENDED");
+    }
+
+    /**
+     * A provider that asks for a short wait gets the call once. The gateway absorbs such an answer for a review's call;
+     * a person's call is answered as refused for now, and its row ends without a cost. Asking again is the caller's
+     * decision.
+     */
+    @Test
+    void shouldSendAThrottledPersonalCallOnlyOnce() {
+        PersonalRoute route = personalPurseReady();
+        AttemptLease lease = personalAttempt(ask(message()), route);
+        providerAnswer = HttpStatus.TOO_MANY_REQUESTS;
+
+        assertThat(askTheModel(personal(lease, route)))
+                .isInstanceOfSatisfying(
+                        ReviewModelCalls.Answer.Refused.class,
+                        refused -> assertThat(refused.ended()).isFalse());
+        assertThat(providerCalls).hasValue(1);
+        assertThat(personalCall(lease, lease.leaseEpoch()))
+                .containsEntry("call_state", "ENDED")
+                .containsEntry("output_tokens", 0L);
     }
 
     /**
@@ -1928,6 +2118,55 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
                 route.maxOutputTokens(),
                 lease.attemptId());
     }
+
+    /** A request whose leased attempt froze the purse's {@code route}. */
+    private AttemptLease personalAttempt(UUID request, PersonalRoute route) {
+        AttemptLease lease = claimOne(WorkClass.INTERACTIVE);
+        assertThat(lease.requestId()).isEqualTo(request);
+        freezeOn(lease, route);
+        return lease;
+    }
+
+    /** The question on the real model gateway, with the server's lease check. */
+    private ReviewModelCalls.Answer askTheModel(PersonalAttemptCredential credential) {
+        return askTheModel(new StaticListableBeanFactory(Map.of("leases", personalLeases)), credential);
+    }
+
+    /** The question on the real model gateway, with the lease check that {@code leases} hold, if any. */
+    private ReviewModelCalls.Answer askTheModel(
+            StaticListableBeanFactory leases, PersonalAttemptCredential credential) {
+        ExchangeFilterFunction provider = (request, next) -> {
+            providerCalls.incrementAndGet();
+            HttpStatus status = providerAnswer;
+            return Mono.just(ClientResponse.create(status)
+                    .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
+                    .body(status.is2xxSuccessful() ? PROVIDER_ANSWER : "{\"error\":{\"message\":\"slow down\"}}")
+                    .build());
+        };
+        return MentorModelProxy.personal(
+                        context, leases.getBeanProvider(PersonalAttemptLeases.class), () -> poolHasRoom, provider)
+                .ask(credential, Instant.now().plus(LEASE), QUESTION, false);
+    }
+
+    /** The call was refused with {@code answer} before any byte left, and the purse holds nothing for it. */
+    private void assertNotSent(AttemptLease lease, ReviewModelCalls.Answer answer, ReviewModelCalls.Answer expected) {
+        assertThat(answer).isEqualTo(expected);
+        assertThat(providerCalls).hasValue(0);
+        assertThat(personalCalls(lease)).isZero();
+    }
+
+    /** The attempt's call under {@code epoch}. */
+    private Map<String, @Nullable Object> personalCall(AttemptLease lease, long epoch) {
+        return owner.queryForMap(
+                "SELECT id, call_state, source_type, funding_source, payer_account_id, workspace_id, input_tokens,"
+                        + " output_tokens, cost_usd FROM llm_usage_event WHERE source_id = ? AND lease_epoch = ?",
+                lease.attemptId(),
+                epoch);
+    }
+
+    /** A person's question as the Mentor asks it: one tool for the answer. */
+    private record Question(String system, String input, String toolName, String toolDescription, String toolParameters)
+            implements ReviewModelCalls.Prompt {}
 
     private long personalCalls(AttemptLease lease) {
         return Objects.requireNonNull(owner.queryForObject(

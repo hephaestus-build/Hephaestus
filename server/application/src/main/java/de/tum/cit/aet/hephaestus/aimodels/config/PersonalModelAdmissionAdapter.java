@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.aimodels.config;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.CommittedConsentQuery;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelCalls;
 import de.tum.cit.aet.hephaestus.agentruns.run.personal.PersonalAdmission;
 import de.tum.cit.aet.hephaestus.agentruns.run.personal.PersonalAttemptCredential;
 import de.tum.cit.aet.hephaestus.agentruns.run.personal.PersonalGrant;
@@ -26,6 +27,7 @@ import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -33,7 +35,9 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * Admits personal conversations to the instance's personal model. Each decision first holds the account's person-data
  * write fence, which also takes the account row {@code FOR SHARE} and refuses an inactive or processing-restricted
- * account, so a consent change commits either before the decision or after its transaction.
+ * account, so a consent change commits either before the decision or after its transaction. A server that cannot make
+ * the call ({@link RunModelCalls}, the agent runtime's) has no personal model set up, so its status view and its
+ * admission agree with what the call can do.
  */
 @Service
 class PersonalModelAdmissionAdapter implements PersonalModelAdmission {
@@ -44,6 +48,7 @@ class PersonalModelAdmissionAdapter implements PersonalModelAdmission {
     private final PersonalModelAssignmentRepository assignments;
     private final LlmModelPriceRepository prices;
     private final PersonalDispatchGrant grants;
+    private final ObjectProvider<RunModelCalls> calls;
     /** One series for each result, registered at start, so an alert reads a rate from zero. */
     private final Counter granted;
 
@@ -56,6 +61,7 @@ class PersonalModelAdmissionAdapter implements PersonalModelAdmission {
             PersonalModelAssignmentRepository assignments,
             LlmModelPriceRepository prices,
             PersonalDispatchGrant grants,
+            ObjectProvider<RunModelCalls> calls,
             MeterRegistry meters) {
         this.fence = fence;
         this.consents = consents;
@@ -63,6 +69,7 @@ class PersonalModelAdmissionAdapter implements PersonalModelAdmission {
         this.assignments = assignments;
         this.prices = prices;
         this.grants = grants;
+        this.calls = calls;
         this.granted = meters.counter(AgentMetrics.LLM_PERSONAL_GRANTS, "result", "granted");
         for (PersonalGrant.Reason reason : PersonalGrant.Reason.values())
             refusals.put(
@@ -123,14 +130,18 @@ class PersonalModelAdmissionAdapter implements PersonalModelAdmission {
         };
     }
 
+    /** The person's own steps come first: only a route that the policy admits can still find no call to run on. */
     private PersonalAdmission decideWithFenceHeld(long accountId) {
         InstanceLlmSettings instance = settings.get();
-        return PersonalAdmissionPolicy.admit(
+        PersonalAdmission decided = PersonalAdmissionPolicy.admit(
                 accountId,
                 consents.committedConsent(accountId).orElse(null),
                 instance.getPersonalMonthlyBudgetUsd(),
                 instance.getPersonalAccountMonthlyBudgetUsd(),
                 slots());
+        if (decided instanceof PersonalAdmission.Admitted && calls.getIfAvailable() == null)
+            return new PersonalAdmission.Refused(PersonalReadiness.NOT_SET_UP);
+        return decided;
     }
 
     private List<PersonalAdmissionPolicy.Slot> slots() {

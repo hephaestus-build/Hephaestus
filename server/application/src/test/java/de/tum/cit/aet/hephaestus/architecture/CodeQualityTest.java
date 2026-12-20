@@ -543,6 +543,9 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     // read is wired; an absent reader leaves the commitments section empty
                     "PersonalDispatchGrant", // PersonalAttemptLeases is server-only; an absent port grants no personal
                     // call
+                    "PersonalCallChecks", // The same server-only lease port; an absent port sends no personal call
+                    "PersonalModelAdmissionAdapter", // RunModelCalls is agent-runtime only; without it no personal
+                    // model is set up, so readiness and the call agree
                     "InstanceLlmSettingsService", // LlmSettingsAudit's sole impl is @ConditionalOnServerRole, but this
                     // service is also consumed by the ungated Workspace{Llm}Service pair
                     // (BYO gate check) which load on every runtime role
