@@ -7783,10 +7783,10 @@ export const zUpdateNotificationPreferences = z.object({
  * or keeps a value by accident. <code>notEmployer</code> is boxed for the same reason.
  */
 export const zUpdateOperatorStatementRequest = z.object({
-	name: z.string().min(0).max(200).nullish(),
+	name: z.string().min(0).max(200).nullable(),
 	notEmployer: z.boolean(),
-	statementUrl: z.string().min(0).max(2000).nullish(),
-	supportResources: z.string().min(0).max(4000).nullish(),
+	statementUrl: z.string().min(0).max(2000).nullable(),
+	supportResources: z.string().min(0).max(4000).nullable(),
 });
 
 /**
@@ -7800,10 +7800,10 @@ export const zUpdateOutlineCollectionStateRequest = z.object({
  * Replaces the settings for personal conversations as a whole: null clears a value
  */
 export const zUpdatePersonalAiSettingsRequest = z.object({
-	cloudModelId: z.int().nullish(),
-	inHouseModelId: z.int().nullish(),
-	monthlyBudgetUsd: z.number().gte(0).nullish(),
-	personMonthlyBudgetUsd: z.number().gte(0).nullish(),
+	cloudModelId: z.int().nullable(),
+	inHouseModelId: z.int().nullable(),
+	monthlyBudgetUsd: z.number().gte(0).nullable(),
+	personMonthlyBudgetUsd: z.number().gte(0).nullable(),
 });
 
 export const zUpdatePracticeGroupRequest = z.object({
@@ -7874,7 +7874,7 @@ export const zUpdateSlackUserPreferencesRequest = z.object({
  * nothing.
  */
 export const zUpdateSupportResourcesRequest = z.object({
-	text: z.string().min(0).max(4000).nullish(),
+	text: z.string().min(0).max(4000).nullable(),
 });
 
 export const zUpdateSyncJobRequest = z.object({
