@@ -756,9 +756,11 @@ public class SecurityConfig {
                 "X-Requested-With",
                 "Origin",
                 "X-XSRF-TOKEN",
-                // Every endpoint that hands out an ETag reads it back from If-Match (EntityTagPrecondition); a
-                // header not listed here never leaves the browser when the SPA runs on another origin, as in dev.
-                HttpHeaders.IF_MATCH));
+                // A header not listed here never leaves the browser when the SPA runs on another origin, as in dev.
+                // Every endpoint that hands out an ETag reads it back from If-Match (EntityTagPrecondition).
+                HttpHeaders.IF_MATCH,
+                // A scan or a review batch estimate that is sent again names its first request with this key.
+                "Idempotency-Key"));
         // Retry-After tells the SPA how long a refused editor or sign-in call must wait; a browser hides it from
         // a cross-origin script unless it is listed.
         configuration.setExposedHeaders(
