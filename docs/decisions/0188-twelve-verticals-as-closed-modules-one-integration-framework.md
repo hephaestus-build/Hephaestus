@@ -1,10 +1,13 @@
 # ADR 0188: Twelve verticals as closed modules, one integration framework
 
-**Status:** Proposed
+**Status:** Accepted
 **Date:** 2026-12-18 (amended 2026-12-20)
 **Authors:** Hephaestus maintainers
+**Accepted by:** a coordinator decision of 2026-12-20, after the review that Felix asked for on 2026-12-20.
 
 **Amends:** [ADR 0138](0138-domain-modules-own-rows-and-rules-and-agent-modules-host-runs.md) rule 3
+
+**Builds on:** [ADR 0160](0160-a-sealed-review-hands-off-to-the-mentor.md) (the Mentor decides what to say about a sealed review)
 
 ## Context
 
@@ -12,11 +15,30 @@ A verified event enters a shared inbox. Its receiver used to import routing keys
 The adapters already depend on the inbox. Java inlines these strings, so a bytecode check can miss both reverse dependencies.
 A package move alone would keep this cycle. Similar questions occur when two adapters write the same record.
 
+The move of 2026-12-20 ([#7088](https://github.com/hephaestus-build/Hephaestus/pull/7088)) put every package below one of twelve owners.
+The debt lists of the architecture tier then held about 1,100 entries.
+Four seams held most of the type, entity and repository uses:
+
+| Seam | Entries | Most used types |
+| --- | --- | --- |
+| Work to Connections | 231 | `Connection`, `ConnectionService`, `ConnectionConfig.GitLabConfig` |
+| Mentor to Reviews | 167 | `ReviewJob`, `Result`, `Review`, `ResultRepository` |
+| Reviews to Practices | 124 | `Practice`, `PracticeVersion`, `PracticeRepository` |
+| Work to Accounts | 66 | `IdentityProvider` |
+
+Three more facts showed that the twelve owners were not yet right:
+
+- Reviews and the Mentor read each other's tables in SQL. Reviews reads `feedback`, `feedback_basis`, `feedback_decision` and `feedback_copy` (25 entries). The Mentor reads `review`, `result` and `result_mark` (35 entries). The module graph does not show this cycle.
+- One transaction publishes a feedback package. It writes the feedback rows of the Mentor, and it also sets the package digest and the time of preparation on the `review_job` row of Reviews. Thus two owners take part in one invariant. This is the revisit trigger of this ADR.
+- Operations depended on ten of the other eleven modules. Its research export, public usage figures and reports about Hephaestus read the rows of other owners.
+
 ## Decision drivers
 
 - An owner must be able to change a stored fact and its acceptance rule together.
 - A new reader must work without any ability to publish.
 - A replacement must preserve in-flight work, permissions and the identity of an existing copy.
+- Each table has one module that writes it. One owner holds each invariant that a transaction keeps.
+- A lower module never reads the rows of a higher module.
 
 ## Considered options
 
@@ -24,31 +46,47 @@ A package move alone would keep this cycle. Similar questions occur when two ada
 2. **Give one module all integrations.** This centralizes credentials. It also brings capture, review admission and recovery of a published copy under the same change authority.
 3. **Close modules by responsibility and share adapter contracts.** This requires an explicit owner for each current exception and tests at each handoff.
 
+For the owner of feedback, the amendment of 2026-12-20 compared three options.
+All three keep [ADR 0160](0160-a-sealed-review-hands-off-to-the-mentor.md): Reviews assesses the work, and the Mentor decides what to say.
+
+| Option | Who writes the feedback tables | Size | Result |
+| --- | --- | --- | --- |
+| F1. Keep feedback in the Mentor | The Mentor. It also writes three columns of `review_job`. | No move | The data cycle and the shared transaction stay. Rejected. |
+| F2. Move feedback into Reviews | Reviews | About 186 classes (21,000 lines) move. No migration. | One owner for the transaction. Reviews grows to about 85,000 lines, and its use of Delivery grows from two imports to about 250. It then holds both the assessment and the communication of each result, which change for different reasons. |
+| F3. A Feedback module between Reviews and the Mentor | Feedback | The same 186 classes move. One migration moves three columns from `review_job`. Nine classes of Reviews stop reading feedback rows. | One owner for the transaction. Reviews stays the assessor. **Chosen.** |
+
 ## Decision
 
-Choose option 3. Use these target modules.
+Choose option 3. Use these target modules. They are listed from the lowest to the highest.
+The title counts the modules of 2026-12-18. Feedback makes thirteen.
 
 | Module | What it decides | May depend on |
 | --- | --- | --- |
 | Accounts    | Who signed in, which personal grant is still valid, and the record of who changed which setting | none of them |
 | Workspaces  | Membership, team access and adoption | Accounts |
+| Instance    | Instance settings, operator statements, feature flags, release information, and the reports about the instance | Accounts, Workspaces |
 | Connections | Installation, credential generation and available scope | Accounts, Workspaces |
 | Work        | Item identity, captured revision and evidence gaps | Accounts, Workspaces, Connections |
 | Practices   | Definition and version of a practice | Accounts, Workspaces, Work |
-| Reviews     | Admission, findings and trial results | Accounts, Workspaces, Connections, Work, Practices, Agent Runs |
-| Mentor      | Guidance for the intended readers | Accounts, Workspaces, Connections, Work, Reviews, Delivery, Agent Runs |
-| Calibration | Which candidates to compare and how to report the comparison | Accounts, Workspaces, Work, Practices, Reviews, Agent Runs |
-| Delivery    | Whether to attempt an authorized effect and how to reconcile its receipt | Accounts, Workspaces, Connections, Work |
 | Agent Runs  | Which execution attempt is current | Accounts, Workspaces, Work |
 | AI Models   | Permission and metering for a model call | Accounts, Workspaces, Agent Runs |
-| Operations  | Instance controls and their audit records | every other module |
+| Delivery    | Whether to attempt an authorized effect and how to reconcile its receipt | Accounts, Workspaces, Connections, Work |
+| Reviews     | Admission, findings and trial results | Accounts, Workspaces, Connections, Work, Practices, Delivery, Agent Runs |
+| Calibration | Which candidates to compare and how to report the comparison | Accounts, Workspaces, Work, Practices, Reviews, Agent Runs |
+| Feedback    | Each piece of feedback: its basis, its checks, its copies, the decisions of staff and the response of the person | Accounts, Workspaces, Connections, Work, Practices, Reviews, Delivery, Agent Runs |
+| Mentor      | The relationship with each person: conversation, check-ins, contact and guidance. What to say about a sealed review. | Accounts, Workspaces, Connections, Work, Practices, Reviews, Feedback, Delivery, Agent Runs |
 
 Expose a small API or a named interface from each owner. Keep its writes and invariants together.
 Dependencies between closed modules form a directed acyclic graph.
 The last column is the target map. Every module may also use the platform, which depends on no module of the table.
+Every module above Workspaces may also use Instance, to implement a contract that Instance owns.
 The Mentor may use Connections because the Slack adapter is part of the Mentor.
 A Slack message is a turn of a conversation, and its adapter needs the workspace's Slack credential and the inbox for provider events.
 Review event consumers for the same ownership rules. An event must not hide a second writer.
+
+A lower module can need a fact that a higher module decides.
+Then the lower module owns a port for that fact, and the higher module implements it.
+The lower module never reads the rows of the higher module.
 
 The owner defines the contract for each role. An adapter translates native facts.
 Connections registers the adapters and checks their contracts.
@@ -58,6 +96,72 @@ The Mentor holds its rows, its rules and the code that hosts its runs. This repl
 Two parts of that rule still hold. Outside `mentor.slack`, the Mentor names no provider adapter, and only the modules that `MentoringModules` lists may depend on it.
 AI Models and Reviews are closed. Neither depends on the Mentor or on the other.
 Keep one database and the migration history. Move one operation with its callers, failure tests and guard.
+
+### Feedback
+
+Feedback is the record of what Hephaestus said about a result, and where it said it.
+It goes to three destinations: the reviewed work, the practice page and the conversation.
+The Mentor is the producer of all three ([ADR 0160](0160-a-sealed-review-hands-off-to-the-mentor.md)). The conversation is only one of the three destinations.
+
+Feedback owns these tables: `feedback`, `feedback_basis`, `feedback_decision`, `feedback_copy`, `feedback_response`, `feedback_copied_identity`, `feedback_thread_resolution`, `card_command` and `work_copy_generation`.
+It owns the checks of a package (`check_package`), its publication (`publish_package`), the copy guardrails, the readback of each copy, the decisions of staff and the response of the person.
+Feedback writes each of these tables. No other module writes them, and this includes erasure.
+
+The Mentor owns what to say: its review call, the composer and its prompts, and the run that composes.
+The composer calls Feedback to check and to publish a package.
+Reviews keeps each attempt of a review and the claim of its composition run.
+
+The publication of a package is one transaction in Feedback. It writes the feedback rows and the composition record of the job.
+The composition record holds the package digest and the time when each destination was prepared.
+These three columns move from `review_job` to a table of Feedback.
+Feedback reads the admitted results through the interface of Reviews, under the lock of the job, in the same transaction.
+
+Reviews no longer reads feedback rows.
+A view that shows a review with its feedback belongs to Feedback.
+If a decision of Reviews needs a fact about feedback, Reviews owns a port for it, and Feedback implements the port.
+
+### Instance
+
+Operations becomes Instance. Instance depends on Accounts and Workspaces only.
+
+Workspaces reads two instance facts: the public activity policy and the operator statement.
+Workspaces keeps the two ports for these facts (`workspaces.instance`), and Instance implements them.
+If Instance owned these ports, Workspaces and Instance would depend on each other.
+`PublicUsageLink` and `WebAppRelease` move into Instance, because only the root package and Instance use them.
+
+A report about the instance can count the rows of other owners. It does this through a contract that Instance owns:
+
+- **Research export.** `ResearchDatasetSource` becomes an interface. Reviews, Feedback and Practices each implement their part.
+- **Public usage figures.** One counting contract of Instance. Each owner implements its counts and returns only aggregates.
+- **Reports about Hephaestus.** Instance owns the report and the decision to file it. AI Models implements the drafting contract. Delivery implements the filing contract with its SCM adapters. The product-report types in AI Models and in `work.scm.spi` go away.
+
+Support shares move to the Mentor, which owns the conversation that a share copies.
+Browser faults and web vitals move to `platform.telemetry`. The generic part of the evaluation harness moves to `platform.evaluation`.
+The grammar of an image reference (`ImageReference`) moves to the platform, because it is a mechanism of Agent Runs and of release checks alike.
+
+### Published interfaces
+
+A named interface of a module holds records, interfaces, enumerations and exceptions.
+It never holds an entity, a repository or a persistence projection.
+A caller in another module reads facts as records through a query interface, and changes them through a command interface of the owner.
+
+The four seams above go first: Connections for Work, Reviews for Feedback and the Mentor, Practices for Reviews, and Accounts for Work.
+Each seam changes in ordinary pull requests. Each pull request removes its entries from the debt lists.
+
+### Platform
+
+The platform holds mechanisms only.
+It has no HTTP endpoint, and no type name in it is a product noun.
+It maps a table only for a mechanism that its test lists, such as the event publication log and the sealed system secret.
+It depends on no module.
+`platform.tenancy` may name the workspace, because it enforces workspace isolation ([ADR 0084](0084-every-statement-on-workspace-data-binds-its-workspace.md)). Its dependency rule stays.
+
+### The module view
+
+The architecture tier writes the layered module view from the verified module model.
+It writes the view into the contributor docs, as the database command writes `docs/contributor/erd/`.
+A test fails when the committed view differs from the model.
+The system design shows this view. No hand-drawn copy of the module graph stays.
 
 ### The packages
 
@@ -69,11 +173,18 @@ Thus `core`, `config`, `observability` and `integration` are no longer modules.
 Eight classes are the one permanent exception. Released changelogs name these migration classes, so they keep their names in `core` and `integration`.
 They are in their own source folder, `src/migrations/java`. A new migration class belongs to the module that owns the rows.
 
+Feedback and Instance move in one mechanical move.
+Changes that keep the behavior come first: the composition record, the reports of Instance and the reads of Reviews.
+
 ## Consequences
 
 The architecture tier can reject a dependency on an internal type after compilation.
 A move can require a new port and a test of the transaction across it.
 The debt lists record callers that still use private types.
+
+The move of three columns from `review_job` needs a migration and its rollback test.
+A view that combined a review and its feedback moves up to Feedback, so its route can change owner.
+Instance keeps two of its ten dependencies. In exchange, Reviews, Feedback, Practices, AI Models and Delivery implement contracts of Instance.
 
 ## Confirmation
 
@@ -102,6 +213,16 @@ It also holds each key between two modules that declare each other, such as Conn
 A new key in this list needs its own reason. The list has fewer than 10 entries, so the gate refuses new keys.
 Review each remaining event subscription and shared writer before removing its entry.
 
+The amendment of 2026-12-20 adds these checks:
+
+- A test fails when a class outside its owner writes one of the owner's tables, also in native SQL.
+- A test fails when a named interface holds an entity, a repository or a persistence projection.
+- A platform test fails for a dependency on a module, an HTTP endpoint, a product noun in a type name, a table outside its list, or an empty scan.
+- A test fails when the committed module view differs from the model.
+
+The design is complete when these lists are empty: `moved-table-reads.txt`, `moved-jpql-reads.txt`, `moved-entity-uses.txt` and `moved-repository-uses.txt`.
+No module may then depend on all the others.
+
 ### Bytecode fixtures
 
 We compiled pairs of small records with Java 25. We changed one nested type while the caller stayed the same.
@@ -124,6 +245,7 @@ The module lists have the same limits. They also miss a use by a class in the ro
 ## Revisit trigger
 
 Reconsider an owner if a new reader needs changes to publication code, or if two owners must coordinate every write to enforce one invariant.
+Reconsider Feedback if most of its changes also change the Mentor's composer, or if Reviews needs more than two ports for facts about feedback.
 
 ## Sources
 
