@@ -321,6 +321,7 @@ A read that fails, or a repository that the app cannot reach, proves nothing: th
 The `FILE_ISSUE` check does not read the promotion marker.
 A report that was filed and published in the lost interval is found by its private issue, which stays where it was filed.
 So the filing records the closed private issue.
+
 The follow-up reads the `/publish` comment on it again and queues a new `PUBLISH_REPORT`.
 Each `PUBLISH_REPORT` attempt reads the promotion marker before it writes, from the filing's first attempt on.
 It reads the current public destination, then the private destination.
@@ -339,9 +340,12 @@ So when the reporter makes a published issue private and then allows public agai
 Each public issue gets its own promotion marker, derived from the private issue that it was published from (`ProductFeedbackFiling.promotionMarker`).
 No two issues carry one promotion marker, so an issue that the command finds in the private destination is never the filing's own issue.
 It is a publication and a move to private that a restore lost.
+
 The filing takes that issue, and the issue that the command was given on becomes its predecessor.
 The filing also takes the result of the move: the reporter does not allow public, as after each **Make private**.
 So the command refuses, and the reporter can allow public again.
+The command posts this refusal on the linked issue, not on the issue where the maintainer commented.
+
 If the restored filing allowed public, the command first reads the promotion marker of the linked issue.
 The restore can also have lost a publication of that issue. A public issue found so is recorded.
 The follow-up then reads the linked issue from its first comment.
@@ -365,6 +369,11 @@ So only a public repository is read for it:
 
 In the private destination, such a record's own marker also finds the report's closed private issue.
 That issue has its own cleanup record, so a scrub never takes an issue that another record names.
+This holds only while that record exists.
+If it ends before a retry of the earlier record, the retry can take the closed private issue.
+The public issue then gets no maintainer step.
+Issue #7114 tracks the cover of every issue of a report.
+
 The private destination is never read for the earlier marker.
 So if a scrub moved such an issue to the private destination, a restore check finds it nowhere.
 The check ends `UNPROVEN`, and a maintainer takes the step.
@@ -373,7 +382,8 @@ Its restore check also ends `UNPROVEN`.
 
 After an unclear answer, **Make private** of such an issue finds no moved copy, so it sends the move again.
 If GitHub moves the issue, the move ends `DONE`.
-If GitHub refuses, the move ends `FAILED`. The report then still shows the public issue, and the reporter can select **Make private** again.
+If GitHub refuses, the move ends `FAILED`. The report then still shows the public issue.
+A new **Make private** names the same issue, so it meets the same refusal.
 
 If the private destination does not resolve, a `/publish` attempt cannot prove that no move exists.
 A command that is refused for another reason posts that refusal at once, because a refusal writes nothing public.
