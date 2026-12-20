@@ -25,6 +25,8 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSource;
 import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -178,6 +180,41 @@ class ItemEvidenceCaptureTest extends BaseUnitTest {
         verify(owner, never()).capture(any(), any());
     }
 
+    @Test
+    void shouldReleaseTheFirstContributionWhenTheSecondSourceRefusesConsent() {
+        var mapper = new JsonMapper();
+        var clock = Clock.fixed(Instant.parse("2026-10-14T00:00:00Z"), ZoneOffset.UTC);
+        var registry = new ClasspathSourceCatalogRegistry(mapper, clock);
+        var snapshot = mock(ItemSnapshot.class);
+        var item = new ItemRef(1, 2, new ItemKind("scm.pull_request"), 20L, null, null);
+        when(snapshot.item()).thenReturn(item);
+        var owner = mock(ItemSource.class);
+        when(owner.supports(item)).thenReturn(true);
+        var core = new SourceKind("scm.pull-request.core");
+        var diff = new SourceKind("scm.pull-request.diff");
+        var capture = new CaptureRequest(
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                0,
+                Set.of(core, diff),
+                registry.current().version().value(),
+                3);
+        var released = new AtomicBoolean();
+        when(owner.capture(any(), any()))
+                .thenReturn(contributionWithCleanup(() -> released.set(true)))
+                .thenThrow(new ItemCaptureException(
+                        ItemCaptureCode.CONSENT_WITHHELD, "A contributor has withheld consent"));
+        var contexts =
+                new ItemEvidenceCapture(List.of(owner), registry, new JobFolderIndexBuilder(registry, mapper, clock));
+
+        assertThatThrownBy(() -> contexts.prepare(snapshot, capture))
+                .isInstanceOfSatisfying(CaptureConsentRefusedException.class, refused -> {
+                    assertThat(refused.source()).isEqualTo(diff);
+                    assertThat(refused.code()).isEqualTo(ItemCaptureCode.CONSENT_WITHHELD);
+                });
+        assertThat(released).isTrue();
+    }
+
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void shouldReleaseCapturedInputsAndPreserveTheOriginalFailureWhenIndexingFails(boolean cleanupFails) {
@@ -196,23 +233,10 @@ class ItemEvidenceCaptureTest extends BaseUnitTest {
                 3);
         var released = new AtomicBoolean();
         var cleanupFailure = new IllegalStateException("cleanup failed");
-        var contribution = new CaptureContribution(
-                Map.of(),
-                Map.of(),
-                Map.of(),
-                Map.of(),
-                Map.of(),
-                Map.of(),
-                Map.of(),
-                Map.of(),
-                () -> {
-                    released.set(true);
-                    if (cleanupFails) throw cleanupFailure;
-                },
-                Map.of(),
-                List.of(),
-                List.of(),
-                List.of());
+        var contribution = contributionWithCleanup(() -> {
+            released.set(true);
+            if (cleanupFails) throw cleanupFailure;
+        });
         when(owner.capture(snapshot, capture)).thenReturn(contribution);
         var manifests = mock(JobFolderIndexBuilder.class);
         var failure = new IllegalArgumentException("index rejected");
@@ -222,6 +246,12 @@ class ItemEvidenceCaptureTest extends BaseUnitTest {
         assertThat(released).isTrue();
         assertThat(failure.getSuppressed())
                 .containsExactly(cleanupFails ? new Throwable[] {cleanupFailure} : new Throwable[0]);
+    }
+
+    private static CaptureContribution contributionWithCleanup(AutoCloseable cleanup) {
+        return new CaptureContribution(
+                Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), cleanup, Map.of(),
+                List.of(), List.of(), List.of());
     }
 
     @Test
