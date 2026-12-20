@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.result;
 
+import de.tum.cit.aet.hephaestus.reviews.model.EvidenceVersion;
 import de.tum.cit.aet.hephaestus.reviews.model.Problem;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
@@ -62,7 +63,7 @@ public class ResultQueriesImpl implements ResultQueries {
     private static final String ACCEPTED =
             "EXISTS(SELECT 1 FROM result_mark m WHERE m.workspace_id=r.workspace_id AND m.result_id=r.id AND"
                     + " m.kind='ACCEPTED' AND m.removed_at IS NULL)";
-    private static final String CURRENTNESS = "CASE WHEN r.evidence_version=" + Result.MIGRATED_EVIDENCE_VERSION
+    private static final String CURRENTNESS = "CASE WHEN r.evidence_version=" + EvidenceVersion.MIGRATED
             + " THEN 'UNVERIFIABLE' WHEN r.ended_at IS NOT NULL THEN 'STALE' WHEN v.id IS NULL OR NOT ("
             + Result.CAPTURED_PROOF_SQL
             + ") THEN 'UNVERIFIABLE' WHEN v.review_digest=cv.review_digest THEN 'CURRENT' ELSE 'STALE' END";
@@ -231,7 +232,7 @@ public class ResultQueriesImpl implements ResultQueries {
                 ResultOutcome.valueOf((String) row[8]),
                 row[9] == null ? null : Severity.valueOf((String) row[9]),
                 (String) row[10],
-                ((Number) row[11]).shortValue() == Result.MIGRATED_EVIDENCE_VERSION,
+                ((Number) row[11]).shortValue() == EvidenceVersion.MIGRATED,
                 instant(row[12]),
                 row[13] == null ? null : instant(row[13]),
                 row[14] == null ? null : ResultEndReason.valueOf((String) row[14]),

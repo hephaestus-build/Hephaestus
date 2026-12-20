@@ -18,7 +18,7 @@ import de.tum.cit.aet.hephaestus.mentor.advice.AdviceRedaction;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyCleanupCustody;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackResultErasure;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.model.Result;
+import de.tum.cit.aet.hephaestus.reviews.model.EvidenceVersion;
 import de.tum.cit.aet.hephaestus.reviews.review.report.ScanReportService;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdviceStaleCause;
 import java.util.Arrays;
@@ -104,7 +104,7 @@ public class PracticesPersonDataCatalog
     // Migrated review IDs preserve producer job IDs after runtime retention removes the job pointer.
     private static final String RESULT_IDS =
             "SELECT id FROM result WHERE person_account_id=:account OR (evidence_version="
-                    + Result.MIGRATED_EVIDENCE_VERSION
+                    + EvidenceVersion.MIGRATED
                     + " AND review_id=ANY(:derivedJobs))"
                     + " OR id IN(SELECT m.result_id FROM review_item m WHERE m.result_id IS NOT NULL AND "
                     + COPIED_THE_PERSON + ")";
@@ -148,7 +148,7 @@ public class PracticesPersonDataCatalog
             + " AND (EXISTS(SELECT 1 FROM review v WHERE v.workspace_id=f.workspace_id AND v.id=f.review_id AND"
             + " jsonb_exists(v.checks,'MIGRATION')) OR EXISTS(SELECT 1 FROM feedback_basis b JOIN result r ON"
             + " r.id=b.result_id AND r.workspace_id=b.workspace_id WHERE b.workspace_id=f.workspace_id AND"
-            + " b.feedback_id=f.id AND r.evidence_version=" + Result.MIGRATED_EVIDENCE_VERSION + "))";
+            + " b.feedback_id=f.id AND r.evidence_version=" + EvidenceVersion.MIGRATED + "))";
 
     /** Replaces the text of a migrated result and its children; guard_result_facts admits it on a migrated result. */
     static final String ERASED_TEXT = "Erased text";
@@ -582,7 +582,7 @@ public class PracticesPersonDataCatalog
                                 bindings,
                                 "migrated_result_text",
                                 "result",
-                                "t.evidence_version=" + Result.MIGRATED_EVIDENCE_VERSION + " AND "
+                                "t.evidence_version=" + EvidenceVersion.MIGRATED + " AND "
                                         + activeWorkspace("t.workspace_id") + " AND t.id NOT IN(" + RESULT_IDS
                                         + ") AND "
                                         + HOLDS_TEXT,

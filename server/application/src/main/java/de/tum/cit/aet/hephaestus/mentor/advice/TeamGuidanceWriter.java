@@ -10,8 +10,7 @@ import de.tum.cit.aet.hephaestus.mentor.advice.TeamAdviceRepository.EntryRow;
 import de.tum.cit.aet.hephaestus.mentor.advice.TeamAdviceSourceRepository.Observed;
 import de.tum.cit.aet.hephaestus.mentor.spi.TeamGuidanceWrites;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.model.Problem;
-import de.tum.cit.aet.hephaestus.reviews.result.ProblemRepository;
+import de.tum.cit.aet.hephaestus.reviews.result.ProblemLinks;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.spi.SubmittedVersions;
 import de.tum.cit.aet.hephaestus.workspaces.redaction.TeamRedactionLock;
@@ -54,7 +53,7 @@ public class TeamGuidanceWriter implements TeamGuidanceWrites {
     private final TeamAdviceRepository entries;
     private final TeamAdviceRevisionRepository revisions;
     private final TeamAdviceSourceRepository adviceSources;
-    private final ProblemRepository problems;
+    private final ProblemLinks problems;
     private final ProjectTeamMembership teams;
     private final ProjectTeamRecords decisions;
     private final SubmittedVersions versions;
@@ -165,10 +164,7 @@ public class TeamGuidanceWriter implements TeamGuidanceWrites {
                 .map(ResultSource::problemId)
                 .filter(Objects::nonNull)
                 .toList();
-        var problemResults = problemIds.isEmpty()
-                ? Map.<UUID, UUID>of()
-                : problems.findByWorkspaceIdAndIdIn(workspaceId, problemIds).stream()
-                        .collect(Collectors.toMap(Problem::getId, Problem::getResultId));
+        var problemResults = problems.parents(workspaceId, problemIds);
         boolean unavailable = false;
         List<SubmittedVersions.Ref> refs = new ArrayList<>();
         for (var source : results) {

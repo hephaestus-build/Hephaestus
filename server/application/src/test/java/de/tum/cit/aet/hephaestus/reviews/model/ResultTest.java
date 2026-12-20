@@ -19,8 +19,7 @@ class ResultTest {
 
     @Test
     void shouldReadMigratedHistoryOnlyAsHistory() {
-        Result migrated =
-                complete().evidenceVersion(Result.MIGRATED_EVIDENCE_VERSION).build();
+        Result migrated = complete().evidenceVersion(EvidenceVersion.MIGRATED).build();
 
         assertThat(migrated.facts().carriesCapturedProof()).isFalse();
         assertThat(migrated.isAdmissibleProof()).isFalse();
