@@ -92,7 +92,6 @@ All twelve modules are closed. The gate checks the remaining exceptions against 
 | `moved-repository-uses.txt`, `moved-entity-uses.txt`, `moved-table-reads.txt` | Each use of another module's rows that the move exposed |
 | `moved-jpql-reads.txt` | Each entity that a JPQL query of another module names |
 | `moved-cycle-modules.txt` | Each closed module that shares a cycle with an open one. A module can enter only from `open-modules.txt`, in the change that closes it. |
-| `moved-spi-implementations.txt` | Each class that implements another module's SPI outside an adapter package |
 | `moved-meter-names.txt` | Each class that names a meter of another module |
 | `moved-mentor-packages.txt` | Each package and class that the moves brought into the Mentor |
 

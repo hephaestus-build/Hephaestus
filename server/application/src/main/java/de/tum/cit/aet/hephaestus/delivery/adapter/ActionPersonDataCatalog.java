@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.delivery.action;
+package de.tum.cit.aet.hephaestus.delivery.adapter;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountErasureContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasesColumns;

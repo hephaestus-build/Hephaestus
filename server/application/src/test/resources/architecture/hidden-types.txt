@@ -704,9 +704,6 @@ de.tum.cit.aet.hephaestus.mentor.slack.sync.SlackDataSyncScheduler -> de.tum.cit
 de.tum.cit.aet.hephaestus.mentor.slack.sync.SlackDataSyncScheduler -> de.tum.cit.aet.hephaestus.work.sync.SyncJobType x1
 de.tum.cit.aet.hephaestus.mentor.slack.sync.status.SlackIntegrationSyncRunner -> de.tum.cit.aet.hephaestus.work.sync.SyncJobType x1
 
-# Work has no interface with work.workspace.WorkspaceReviewRepositories yet.
-de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewCoverageService -> de.tum.cit.aet.hephaestus.work.workspace.WorkspaceReviewRepositories x4
-
 # Workspaces has no interface with workspaces.addresses.PublicWorkspaceHostProperties yet.
 de.tum.cit.aet.hephaestus.connections.connection.ModelLinkHosts -> de.tum.cit.aet.hephaestus.workspaces.addresses.PublicWorkspaceHostProperties x4
 
