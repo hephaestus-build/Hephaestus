@@ -115,6 +115,8 @@ The publication of a package is one transaction in Feedback. It writes the feedb
 The composition record holds the package digest and the time when each destination was prepared.
 These three columns move from `review_job` to a table of Feedback.
 Feedback reads the admitted results through the interface of Reviews, under the lock of the job, in the same transaction.
+A package cites raw observations, so Feedback gets its own grant for the data that `RawObservationAccess` marks.
+The Mentor's conversation still reads that data only through the assessment port of Reviews.
 
 Reviews no longer reads feedback rows.
 A view that shows a review with its feedback belongs to Feedback.
