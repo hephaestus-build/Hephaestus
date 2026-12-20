@@ -11,17 +11,22 @@ import java.util.Collection;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
-import lombok.RequiredArgsConstructor;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @ConditionalOnServerRole
-@RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class ScanEvidencePolicy {
     private final ResultMarkRepository marks;
     private final EvidenceAuthorization authorization;
+
+    // Erasure needs the scan report store at startup. Only a read of scan evidence needs the source adapters.
+    public ScanEvidencePolicy(ResultMarkRepository marks, @Lazy EvidenceAuthorization authorization) {
+        this.marks = marks;
+        this.authorization = authorization;
+    }
 
     public Set<UUID> permitted(Review review, Collection<Result> rows) {
         return permitted(review.getWorkspaceId(), rows);
