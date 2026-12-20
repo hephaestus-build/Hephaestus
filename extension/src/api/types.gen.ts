@@ -24860,6 +24860,9 @@ export type ListReviewBatchesResponse =
 
 export type CreateReviewBatchData = {
 	body: CreateReviewBatchRequest;
+	headers: {
+		"Idempotency-Key": string;
+	};
 	path: {
 		/**
 		 * Workspace slug
@@ -24871,6 +24874,14 @@ export type CreateReviewBatchData = {
 };
 
 export type CreateReviewBatchErrors = {
+	/**
+	 * The estimate for this key is still in progress
+	 */
+	409: ProblemDetail;
+	/**
+	 * The key belongs to another request
+	 */
+	422: ProblemDetail;
 	/**
 	 * A problem. Its type names the kind.
 	 */

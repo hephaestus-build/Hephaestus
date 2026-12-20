@@ -9761,6 +9761,8 @@ export const listReviewBatches = <ThrowOnError extends boolean = false>(
 
 /**
  * Create a review batch
+ *
+ * Send a new UUID in Idempotency-Key for each estimate. Retry with the same key and input to receive the original estimate.
  */
 export const createReviewBatch = <ThrowOnError extends boolean = false>(
 	options: Options<CreateReviewBatchData, ThrowOnError>,

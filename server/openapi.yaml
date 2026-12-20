@@ -15786,6 +15786,8 @@ paths:
       tags:
       - review-batch
     post:
+      description: Send a new UUID in Idempotency-Key for each estimate. Retry with
+        the same key and input to receive the original estimate.
       operationId: createReviewBatch
       parameters:
       - description: Workspace slug
@@ -15797,6 +15799,12 @@ paths:
           maxLength: 51
           minLength: 3
           pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: header
+        name: Idempotency-Key
+        required: true
+        schema:
+          type: string
+          format: uuid
       requestBody:
         content:
           application/json:
@@ -15810,6 +15818,18 @@ paths:
               schema:
                 $ref: "#/components/schemas/ReviewBatch"
           description: Created
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The estimate for this key is still in progress
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The key belongs to another request
         "4XX":
           content:
             application/problem+json:
