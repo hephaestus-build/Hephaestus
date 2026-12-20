@@ -61,7 +61,7 @@ de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository.deleteUnreferencedTerm
 de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository.failCompositionUnconfirmed(java.util.UUID, java.util.UUID, int, java.time.Instant, tools.jackson.databind.JsonNode)
 de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository.findQueuedModels(java.util.Collection)
 de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository.findStartingModels()
-de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository.findTerminalForProcessing(int)
+de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository.findTerminalForProcessing(int, int)
 de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository.hasEarlierFirstMeasurement(java.util.UUID, long, long, int, long, java.util.Collection)
 de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository.handOffToRun(java.util.UUID, java.util.UUID, int, java.util.UUID)
 de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository.lockById(java.util.UUID)

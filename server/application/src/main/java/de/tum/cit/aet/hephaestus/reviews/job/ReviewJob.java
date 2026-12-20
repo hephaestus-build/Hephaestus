@@ -313,12 +313,14 @@ public class ReviewJob {
     }
 
     /**
-     * An admitted attempt whose producer composes nothing, claimed again after it lost its lease: its seal already handed
-     * the review off, so the job completes, and settlement runs as after a composition.
+     * An admitted attempt that composes nothing and lost its run before it recorded its end. Its seal was its last step,
+     * so the job completes, and settlement runs as after a composition.
      */
     public void completeHandedOff(Instant at) {
-        move(ReviewJobStatus.RUNNING);
-        startedAt = at;
+        if (status == ReviewJobStatus.QUEUED) {
+            move(ReviewJobStatus.RUNNING);
+            startedAt = at;
+        }
         move(ReviewJobStatus.COMPLETED);
         completedAt = at;
         processingStatus = ProcessingStatus.PENDING;

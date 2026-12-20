@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.job;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.practices.PracticeDrafts;
 import de.tum.cit.aet.hephaestus.reviews.handler.spi.JobPreparationException;
 import de.tum.cit.aet.hephaestus.reviews.spi.EndedVersionAssignments;
 import de.tum.cit.aet.hephaestus.reviews.spi.PracticeStartCheck;
@@ -11,12 +12,16 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentStore;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewFreshness;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshotQuery;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshotQuery.KindAndOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.WithheldItem;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Component;
@@ -31,11 +36,29 @@ public class ReviewJobAssignments {
     private final ReviewAssignmentStore membership;
     private final ReviewFreshness freshness;
     private final EndedVersionAssignments endedVersions;
+    private final PracticeDrafts practices;
 
     public ReviewSnapshot review(ReviewJob job) {
         return reviews.find(job.getWorkspaceId(), job.getReviewId())
                 .filter(review -> review.id().equals(job.getReviewId()) && review.workspaceId() == job.getWorkspaceId())
                 .orElseThrow(() -> invalid("The review does not belong to this job's workspace"));
+    }
+
+    /** The kind and origin of the job's review, also when its item was removed: {@link #review} then refuses. */
+    public KindAndOrigin kindAndOrigin(ReviewJob job) {
+        return reviews.kindAndOrigin(job.getWorkspaceId(), job.getReviewId())
+                .orElseThrow(() -> invalid("The review does not belong to this job's workspace"));
+    }
+
+    /** The job's frozen assignments by practice slug, also when the item was removed: {@link #load} then refuses. */
+    public Map<String, ReviewAssignmentId> bySlug(ReviewJob job) {
+        var frozen = job.getInput().assignments();
+        var slugs = practices.slugs(
+                job.getWorkspaceId(),
+                frozen.stream().map(ReviewAssignmentId::practiceId).toList());
+        return frozen.stream()
+                .filter(id -> slugs.containsKey(id.practiceId()))
+                .collect(Collectors.toMap(id -> slugs.get(id.practiceId()), Function.identity()));
     }
 
     /** Only a command on this job's own work can request a reply. */

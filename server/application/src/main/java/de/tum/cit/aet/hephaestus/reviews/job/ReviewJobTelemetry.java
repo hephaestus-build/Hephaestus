@@ -84,8 +84,10 @@ final class ReviewJobTelemetry {
     private final Tracer tracer;
     private final MeterRegistry registry;
     private final ReviewStageTelemetry stages;
-    /** Registered at start, so an alert on a count that is still zero has a series to read. */
+    // Both counters are registered at start, so an alert on a count that is still zero has a series to read.
     private final Counter compositionUnconfirmed;
+
+    private final Counter settlementFailures;
 
     ReviewJobTelemetry(MeterRegistry registry, Tracer tracer) {
         this.tracer = tracer;
@@ -95,6 +97,9 @@ final class ReviewJobTelemetry {
                 .description("Admitted reviews whose runs ended before they confirmed each destination")
                 .tag("cause", "retries_exhausted")
                 .tag("outcome", "unrecorded")
+                .register(registry);
+        settlementFailures = Counter.builder(AgentMetrics.AGENT_REVIEW_SETTLEMENT_FAILURES)
+                .description("Ended review jobs that a settlement pass could not settle")
                 .register(registry);
         for (Phase phase : Phase.values()) {
             durations.put(
@@ -231,6 +236,10 @@ final class ReviewJobTelemetry {
                 .addKeyValue("composition.cause", "retries_exhausted")
                 .log(
                         "A review's composition spent every attempt before it confirmed each destination; its results stay");
+    }
+
+    void settlementFailed() {
+        settlementFailures.increment();
     }
 
     /** How long a measurement waited from its submission until its model pool first admitted it. */

@@ -226,9 +226,8 @@ public class ReviewJobClaimService {
         if (suppressed == ReviewJobCancellationReason.PERSON_ATTRIBUTION_UNKNOWN) return cancelUnattributed(job);
         if (suppressed != null) return cancelErased(job);
 
-        // A seal that chose another producer than LEGACY handed its review off and composes nothing. A lost lease that
-        // queued it again ends it here, before any model, budget or composition check.
-        if (ResultAdmissionService.isAdmitted(job) && !job.isLegacyProducer()) {
+        // A trial or a review handed to another producer has no composition to resume after a lost lease.
+        if (ResultAdmissionService.isAdmitted(job) && !reviewRuns.composes(job)) {
             job.completeHandedOff(Instant.now());
             jobRepository.save(job);
             return new TerminalClaim(job, ReviewJobStatus.COMPLETED);

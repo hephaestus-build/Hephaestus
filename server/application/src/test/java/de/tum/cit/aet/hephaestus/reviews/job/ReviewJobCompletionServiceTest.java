@@ -2,13 +2,17 @@ package de.tum.cit.aet.hephaestus.reviews.job;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.reviews.handler.RuntimeReviewTestData;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProcessingStatus;
@@ -17,16 +21,22 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCancellationRequested;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCompletion;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewService;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshotQuery.KindAndOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdings;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWriteGuard;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.ReviewJobFixtures;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import io.micrometer.tracing.Tracer;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -48,17 +58,33 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
     private final ReviewAssignmentStore members = mock(ReviewAssignmentStore.class);
     private final ReviewService reviews = mock(ReviewService.class);
 
+    private final SimpleMeterRegistry meters = new SimpleMeterRegistry();
+
+    /** A service whose queue holds only {@code job}. */
     private ReviewJobCompletionService service(ReviewJob job, ReviewKind kind) {
+        var candidate = candidate(job.getId(), job.getReviewId());
+        when(jobs.findTerminalForProcessing(100, 0)).thenReturn(List.of(candidate));
+        return settling(job, kind);
+    }
+
+    /** A service that can settle {@code job}. The test stubs the queue itself. */
+    private ReviewJobCompletionService settling(ReviewJob job, ReviewKind kind) {
+        when(jobs.findByIdAndWorkspaceIdForUpdate(job.getId(), 1)).thenReturn(Optional.of(job));
+        when(assignments.kindAndOrigin(job)).thenReturn(new KindAndOrigin(kind, ReviewOrigin.REQUEST));
+        return service(Clock.systemUTC());
+    }
+
+    private static ReviewJobRepository.CompletionCandidate candidate(UUID jobId, UUID reviewId) {
+        var candidate = mock(ReviewJobRepository.CompletionCandidate.class);
+        when(candidate.getId()).thenReturn(jobId);
+        when(candidate.getWorkspaceId()).thenReturn(1L);
+        when(candidate.getReviewId()).thenReturn(reviewId);
+        return candidate;
+    }
+
+    private ReviewJobCompletionService service(Clock clock) {
         var manager = mock(PlatformTransactionManager.class);
         when(manager.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
-        var candidate = mock(ReviewJobRepository.CompletionCandidate.class);
-        when(candidate.getId()).thenReturn(job.getId());
-        when(candidate.getWorkspaceId()).thenReturn(1L);
-        when(candidate.getReviewId()).thenReturn(job.getReviewId());
-        when(jobs.findTerminalForProcessing(100)).thenReturn(List.of(candidate));
-        when(jobs.findByIdAndWorkspaceIdForUpdate(job.getId(), 1)).thenReturn(Optional.of(job));
-        var assignment = RuntimeReviewTestData.assignment(null, null);
-        when(assignments.review(job)).thenReturn(RuntimeReviewTestData.review(kind, assignment));
         return new ReviewJobCompletionService(
                 jobs,
                 mock(ReviewWriteGuard.class),
@@ -66,8 +92,65 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
                 members,
                 reviews,
                 mock(ReviewJobLifecycleService.class),
+                new ReviewJobTelemetry(meters, Tracer.NOOP),
                 new TransactionTemplate(manager),
-                Clock.systemUTC());
+                clock);
+    }
+
+    /** A full batch of jobs that cannot settle, all older than the healthy one, must not keep its review open. */
+    @Test
+    void shouldSettleAJobBehindABatchOfJobsThatCannotSettle() {
+        var job = RuntimeReviewTestData.job();
+        ReviewJobFixtures.withStatus(job, ReviewJobStatus.CANCELLED);
+        var service = settling(job, ReviewKind.ITEM);
+        var ended = new ArrayList<ReviewJobRepository.CompletionCandidate>();
+        for (int i = 0; i < 250; i++) {
+            var broken = candidate(UUID.randomUUID(), UUID.randomUUID());
+            when(jobs.findByIdAndWorkspaceIdForUpdate(broken.getId(), 1))
+                    .thenThrow(new IllegalStateException("broken"));
+            ended.add(broken);
+        }
+        ended.add(candidate(job.getId(), job.getReviewId()));
+        when(jobs.findTerminalForProcessing(anyInt(), anyInt()))
+                .thenAnswer(call -> ended.stream()
+                        .filter(candidate -> !candidate.getId().equals(job.getId())
+                                || job.getProcessingStatus() != ProcessingStatus.FAILED)
+                        .skip(call.getArgument(1, Integer.class))
+                        .limit(call.getArgument(0, Integer.class))
+                        .toList());
+
+        service.tick();
+
+        assertThat(job.getProcessingStatus()).isEqualTo(ProcessingStatus.FAILED);
+        verify(reviews).complete(anyLong(), any(), any());
+        assertThat(meters.get(AgentMetrics.AGENT_REVIEW_SETTLEMENT_FAILURES)
+                        .counter()
+                        .count())
+                .as("each job that cannot settle counts once in a pass")
+                .isEqualTo(250);
+    }
+
+    @Test
+    void shouldResumeBehindASlowFailureWhenTheNextPassStartsAndThenRetryIt() {
+        var clock = mock(Clock.class);
+        var start = Instant.parse("2026-12-19T10:00:00Z");
+        when(clock.instant()).thenReturn(start, start.plusSeconds(59), start.plusSeconds(61));
+        var broken = List.of(
+                candidate(UUID.randomUUID(), UUID.randomUUID()), candidate(UUID.randomUUID(), UUID.randomUUID()));
+        when(jobs.findTerminalForProcessing(100, 0)).thenReturn(broken);
+        when(jobs.findTerminalForProcessing(100, 1)).thenReturn(List.of(broken.getLast()));
+        when(jobs.findByIdAndWorkspaceIdForUpdate(any(), anyLong())).thenThrow(new IllegalStateException("broken"));
+
+        var service = service(clock);
+        service.tick();
+        verify(jobs).findByIdAndWorkspaceIdForUpdate(broken.getFirst().getId(), 1);
+        verify(jobs, never()).findByIdAndWorkspaceIdForUpdate(broken.getLast().getId(), 1);
+
+        service.tick();
+        verify(jobs).findByIdAndWorkspaceIdForUpdate(broken.getLast().getId(), 1);
+
+        service.tick();
+        verify(jobs, times(2)).findByIdAndWorkspaceIdForUpdate(broken.getFirst().getId(), 1);
     }
 
     @Test
@@ -354,7 +437,7 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
         job.setCapture(capture);
         var service = service(job, ReviewKind.ITEM);
         var assignment = RuntimeReviewTestData.assignment(null, null);
-        when(assignments.load(job)).thenReturn(List.of(assignment));
+        when(assignments.bySlug(job)).thenReturn(Map.of("clear-names", assignment.id()));
         service.tick();
         verify(members)
                 .fail(
@@ -686,6 +769,7 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
                 members,
                 reviews,
                 lifecycle,
+                new ReviewJobTelemetry(meters, Tracer.NOOP),
                 new TransactionTemplate(mock(PlatformTransactionManager.class)),
                 Clock.systemUTC());
 

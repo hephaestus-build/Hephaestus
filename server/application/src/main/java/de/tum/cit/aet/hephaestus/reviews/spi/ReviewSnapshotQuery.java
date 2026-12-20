@@ -14,6 +14,11 @@ import org.jspecify.annotations.Nullable;
 public interface ReviewSnapshotQuery {
     Optional<ReviewSnapshot> find(long workspaceId, UUID reviewId);
 
+    /** What the end of a job reads of its review. It needs no item, so it also finds a review whose item was removed. */
+    Optional<KindAndOrigin> kindAndOrigin(long workspaceId, UUID reviewId);
+
+    record KindAndOrigin(ReviewKind kind, ReviewOrigin origin) {}
+
     /** Whether a comment on this work requested the review. The composer never receives the comment or its address. */
     boolean requestedByComment(long workspaceId, UUID reviewId, long itemId);
 

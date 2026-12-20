@@ -833,6 +833,14 @@ groups:
         annotations:
           summary: A review closed as partial because every attempt ended before it confirmed where its feedback went
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      - alert: HephaestusReviewSettlementFailing
+        expr: sum(increase(agent_review_settlement_failures_total{job="hephaestus"}[10m])) > 0
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: The server repeatedly failed to close ended reviews. Check the affected jobs.
+          runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - alert: HephaestusWorkPlaceHandoffFailing
         expr: sum(increase(agent_job_work_place_handoff_total{job="hephaestus",outcome="failed"}[1h])) > 0
         labels:

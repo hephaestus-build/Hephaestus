@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdings;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWriteGuard;
 import java.time.Clock;
+import java.time.Duration;
 import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 import lombok.RequiredArgsConstructor;
@@ -34,28 +35,54 @@ import org.springframework.transaction.support.TransactionTemplate;
 @RequiredArgsConstructor
 public class ReviewJobCompletionService {
     private static final Logger log = LoggerFactory.getLogger(ReviewJobCompletionService.class);
+    private static final int BATCH = 100;
+
+    /** A pass starts no settlement after this, so it ends well before its scheduler lock. */
+    private static final Duration PASS = Duration.ofMinutes(1);
+
     private final ReviewJobRepository jobs;
     private final ReviewWriteGuard writeGuard;
     private final ReviewJobAssignments assignments;
     private final ReviewAssignmentStore members;
     private final ReviewService reviews;
     private final ReviewJobLifecycleService lifecycle;
+    private final ReviewJobTelemetry telemetry;
     private final TransactionTemplate transactions;
     private final Clock clock;
+
+    // Only failed rows stay in the queue. Resume behind them if a slow failure used up the pass.
+    // This is a per-server hint. Another server can remove rows, so always wrap at the end of the queue.
+    private volatile int resumeOffset;
 
     @Scheduled(fixedDelay = 10, timeUnit = TimeUnit.SECONDS)
     @SchedulerLock(name = "practice-job-completion", lockAtMostFor = "PT2M", lockAtLeastFor = "PT1S")
     @WorkspaceAgnostic("Enumerates bounded terminal job identities; each settlement carries its workspace")
     public void tick() {
-        for (var candidate : jobs.findTerminalForProcessing(100))
-            try {
-                transactions.executeWithoutResult(status -> settle(candidate));
-            } catch (RuntimeException failure) {
-                log.warn(
-                        "Review processing could not settle: jobId={}, failure={}",
-                        candidate.getId(),
-                        failure.getClass().getSimpleName());
+        var stop = clock.instant().plus(PASS);
+        int skipped = resumeOffset;
+        while (true) {
+            var oldest = jobs.findTerminalForProcessing(BATCH, skipped);
+            for (var candidate : oldest) {
+                if (!clock.instant().isBefore(stop)) {
+                    resumeOffset = skipped;
+                    return;
+                }
+                try {
+                    transactions.executeWithoutResult(status -> settle(candidate));
+                } catch (RuntimeException failure) {
+                    skipped++;
+                    telemetry.settlementFailed();
+                    log.warn(
+                            "Review processing could not settle: jobId={}, failure={}",
+                            candidate.getId(),
+                            failure.getClass().getSimpleName());
+                }
             }
+            if (oldest.size() < BATCH) {
+                resumeOffset = 0;
+                return;
+            }
+        }
     }
 
     // Each cancellation commits on its own. The sandbox stops at its next lease renewal.
@@ -76,7 +103,8 @@ public class ReviewJobCompletionService {
                 || job.getStatus() == ReviewJobStatus.RUNNING
                 || (job.getProcessingStatus() != ProcessingStatus.NONE
                         && job.getProcessingStatus() != ProcessingStatus.PENDING)) return;
-        var review = assignments.review(job);
+        // Settlement reads no item, so a review whose item was removed ends too.
+        var kind = assignments.kindAndOrigin(job).kind();
         boolean admitted = ResultAdmissionService.isAdmitted(job);
         var output = job.getOutput();
         var outcome = output == null ? "" : output.path("outcome").asString();
@@ -142,18 +170,15 @@ public class ReviewJobCompletionService {
         boolean runtimeIncomplete =
                 admitted && capture != null && !capture.path("nonResults").isEmpty();
         if (runtimeIncomplete) {
-            var pinned = assignments.load(job);
+            var bySlug = assignments.bySlug(job);
             for (var nonResult : Objects.requireNonNull(capture).path("nonResults")) {
-                var assignment = pinned.stream()
-                        .filter(value -> value.practiceSlug()
-                                .equals(nonResult.path("practiceSlug").asString()))
-                        .findFirst()
-                        .orElseThrow();
+                var assignment = Objects.requireNonNull(
+                        bySlug.get(nonResult.path("practiceSlug").asString()));
                 var runtimeReason =
                         ReviewStopReason.valueOf(nonResult.path("reason").asString());
                 members.fail(
                         job.getWorkspaceId(),
-                        assignment.id(),
+                        assignment,
                         job.getId(),
                         ReviewWithholdings.unmeasured(runtimeReason),
                         "Runtime execution ended without a result for this practice (" + runtimeReason.name() + ").");
@@ -161,7 +186,7 @@ public class ReviewJobCompletionService {
         }
         job.setProcessingStatus(completed ? ProcessingStatus.DONE : ProcessingStatus.FAILED);
         jobs.saveAndFlush(job);
-        if (review.kind() == ReviewKind.SCAN) return;
+        if (kind == ReviewKind.SCAN) return;
         boolean authorityChanged = reason == ReviewStopReason.AUTHORITY_CHANGED;
         // A review stopped for its access before it admitted anything says so, never that it failed. A review that the
         // team AI rule stopped ends partial only when it keeps a result: one its seal wrote, or one that capture
@@ -194,7 +219,7 @@ public class ReviewJobCompletionService {
                                                         : reason;
         reviews.complete(
                 job.getWorkspaceId(),
-                review.id(),
+                job.getReviewId(),
                 new ReviewCompletion(status, stop, clock.instant(), job.getAvailableAt()));
     }
 

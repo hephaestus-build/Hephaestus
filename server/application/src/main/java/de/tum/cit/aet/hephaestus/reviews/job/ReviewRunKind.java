@@ -138,7 +138,7 @@ public class ReviewRunKind implements AgentRunHandler {
      * neither does a seal that chose another producer than LEGACY (ADR 0160): its producer acts on the sealed review.
      */
     public boolean composes(ReviewJob job) {
-        return job.isLegacyProducer() && assignments.review(job).origin() != ReviewOrigin.TRIAL;
+        return job.isLegacyProducer() && assignments.kindAndOrigin(job).origin() != ReviewOrigin.TRIAL;
     }
 
     /** The subject of a review's runs: one review runs one attempt at a time. */
@@ -241,6 +241,16 @@ public class ReviewRunKind implements AgentRunHandler {
         }
         if (!queued && (job.getStatus() != ReviewJobStatus.RUNNING || job.getAttempt() != attempt(lastEpoch))) return;
 
+        if (ResultAdmissionService.isAdmitted(job) && !composes(job)) {
+            // Its seal was its last step: nothing was due after it, so no destination stays unconfirmed.
+            job.completeHandedOff(now);
+            jobs.saveAndFlush(job);
+            log.info(
+                    "Review run ended after its seal, so the review completes: jobId={}, reason={}",
+                    job.getId(),
+                    reason);
+            return;
+        }
         if (ResultAdmissionService.isAdmitted(job)) {
             // Its results stay. Settlement closes the review as partial: nothing confirms each destination's decision.
             jobs.failCompositionUnconfirmed(
