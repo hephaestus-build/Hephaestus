@@ -265,7 +265,7 @@ public class GitLabIssueSyncService {
         }
 
         // Post-sync overflow detection using reported totalCount
-        // totalSkipped accounts for confidential issues that are fetched but not persisted
+        // A confidential read hides the previous copy and counts as skipped.
         if (reportedTotalCount >= 0 && totalSynced + totalSkipped < reportedTotalCount) {
             log.warn(
                     "Issue connection overflow detected: projectPath={}, synced={}, reportedCount={}. "
