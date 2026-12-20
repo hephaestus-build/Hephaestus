@@ -98,14 +98,15 @@ class AgentRunServerGuardMigrationTest {
                             "OPEN"))
                     .hasMessageContaining(CALL_LINK);
             assertThatThrownBy(() -> call(
-                            jdbc, UUID.randomUUID(), WORKSPACE, "MENTOR_ATTEMPT", personal, answer, 2, null, "OPEN"))
+                            jdbc, UUID.randomUUID(), WORKSPACE, "MENTOR_ATTEMPT", personal, feedback, 2, null, "OPEN"))
                     .as("the workspaces of the call, the attempt and the run agree, also when one has none")
                     .hasMessageContaining(CALL_LINK);
             UUID sharedCall = UUID.randomUUID();
             assertThat(call(jdbc, sharedCall, WORKSPACE, "MENTOR_ATTEMPT", shared, feedback, 2, null, "OPEN"))
                     .isOne();
-            assertThatThrownBy(
-                            () -> jdbc.update("UPDATE llm_usage_event SET run_id = ? WHERE id = ?", answer, sharedCall))
+            UUID unlinked = serverRun(jdbc, WORKSPACE, "FEEDBACK", "review:" + UUID.randomUUID(), "{\"workspace\":0}");
+            assertThatThrownBy(() ->
+                            jdbc.update("UPDATE llm_usage_event SET run_id = ? WHERE id = ?", unlinked, sharedCall))
                     .as("a relink names the attempt's run too")
                     .hasMessageContaining(CALL_LINK);
 
