@@ -254,16 +254,21 @@ class MyReportsService {
                 throw conflict("Only a public issue can be made private.");
             String privateRepository = destinations.current().getPrivateRepository();
             if (privateRepository == null) throw conflict("This instance has no private repository to move it to.");
+            String predecessor = filing.getPredecessorIssueNodeId();
             return new MoveTarget(
                     Objects.requireNonNull(filing.getRepository()),
                     Objects.requireNonNull(filing.getIssueNumber()),
                     Objects.requireNonNull(filing.getIssueNodeId()),
                     Objects.requireNonNull(filing.getIssueUrl()),
                     privateRepository,
-                    // A published report's issue carries the promotion marker; its old private issue, the report's.
+                    // A published report's issue carries a promotion marker, the first one or that of a publication of
+                    // an issue published before; its old private issue carries the report's.
                     filing.getPredecessorIssueNumber() == null
                             ? id.toString()
-                            : IssueRenderer.promotionMarker(id).toString());
+                            : IssueRenderer.promotionMarker(id).toString(),
+                    predecessor == null
+                            ? null
+                            : IssueRenderer.promotionMarker(id, predecessor).toString());
         }));
         var from =
                 issues.repository(target.from()).orElseThrow(() -> conflict("The public repository is unreachable."));
@@ -278,6 +283,7 @@ class MyReportsService {
                         id,
                         accountId,
                         target.marker(),
+                        target.otherMarker(),
                         now,
                         to,
                         target.number(),
@@ -303,7 +309,14 @@ class MyReportsService {
                 status -> dto(owned(accountId, id), filings.findById(id).orElseThrow())));
     }
 
-    private record MoveTarget(String from, long number, String nodeId, String url, String to, String marker) {}
+    private record MoveTarget(
+            String from,
+            long number,
+            String nodeId,
+            String url,
+            String to,
+            String marker,
+            @Nullable String otherMarker) {}
 
     private ProductFeedback owned(long accountId, UUID id) {
         return feedback.findById(id)

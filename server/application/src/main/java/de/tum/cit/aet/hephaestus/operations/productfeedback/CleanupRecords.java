@@ -60,7 +60,7 @@ public class CleanupRecords {
                 repository,
                 repositoryId,
                 installationId,
-                IssueRenderer.promotionMarker(filing.getFeedbackId()),
+                filing.promotionMarker(),
                 null,
                 true,
                 requested.minusSeconds(60),

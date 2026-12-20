@@ -49,6 +49,14 @@ final class IssueRenderer {
     }
 
     /**
+     * The marker of the public issue that a promotion of an issue published before creates. That issue still carries
+     * the marker of its own publication, so the new one gets its own: no two issues share a marker.
+     */
+    static UUID promotionMarker(UUID feedbackId, String fromIssueNodeId) {
+        return UUID.nameUUIDFromBytes((feedbackId + "-public-" + fromIssueNodeId).getBytes(StandardCharsets.UTF_8));
+    }
+
+    /**
      * @param publicRepository {@code owner/name} of the public repository, where a related issue lives; null for none
      * @param privateReason the reason line of a private issue, or null for a public one
      * @param reportId the report's id, written on private issues so that instance admins can find the reporter

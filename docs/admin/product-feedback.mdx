@@ -218,8 +218,15 @@ Cleanup that has not finished after 30 days also becomes a manual step, and the 
 For each manual step, Hephaestus lists the step in **Needs action** with the issue link.
 It also sends the admin email if email delivery is set up.
 
-If the app never learned the issue number, the step shows a marker instead.
-Search the repository for an issue whose body contains that marker.
+If the app never learned the issue number, the step shows the repository and a marker instead.
+The scrub can remove the marker before the app remembers the number, for example after a restore.
+So find the issue from the locator:
+
+1. In the repository of the step and in the private repository, list the issues that the Hephaestus app opened and that changed after the erasure date of the step.
+2. Open each issue whose body contains the marker, and each issue titled “Erased at the reporter’s request”.
+3. For an erased issue, open its edit history. If an earlier revision contains the marker, it is the issue of the step.
+
+If no issue matches, the step has no issue in these repositories. Confirm the step.
 
 1. Open the issue with the repository access needed for removal.
 2. Delete the issue, or delete each earlier revision that still shows erased text.

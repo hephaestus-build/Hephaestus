@@ -19,7 +19,9 @@ import de.tum.cit.aet.hephaestus.work.scm.spi.ProductFeedbackIssueUpdates;
 import de.tum.cit.aet.hephaestus.work.scm.spi.ProductFeedbackIssues;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Optional;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
@@ -43,6 +45,8 @@ class TransferIssueAdapter implements ActionAdapter {
      *
      * @param marker the marker the issue carries: the report's own, or its promotion marker once it was published, so
      *     a lookup never finds the closed private issue that a publication left behind
+     * @param otherMarker the second marker a published issue may carry, or null: a promotion of an issue published
+     *     before gives the new issue a fresh marker, and the filing does not record which of the two it has
      * @param since a time before the issue's last update, so a lookup by its marker finds it
      * @param requestedAt when the reporter asked; each request is its own move
      */
@@ -50,6 +54,7 @@ class TransferIssueAdapter implements ActionAdapter {
             UUID feedbackId,
             long accountId,
             String marker,
+            @Nullable String otherMarker,
             Instant requestedAt,
             ProductFeedbackIssues.Repository to,
             long number,
@@ -115,7 +120,7 @@ class TransferIssueAdapter implements ActionAdapter {
         try {
             if (FileIssueAdapter.mayHaveWritten(attempt)) {
                 // An earlier attempt may have moved it: the issue keeps its marker in the private repository.
-                var moved = issues.findByMarker(payload.to(), payload.marker(), payload.since());
+                var moved = findMoved(payload);
                 if (moved.isPresent()) return done(moved.get(), payload.to());
             }
             if (!attempt.fence().beginWrite()) return new ActionResult.Abandoned();
@@ -148,9 +153,15 @@ class TransferIssueAdapter implements ActionAdapter {
     @Override
     public CheckResult check(ActionCheck check) {
         Payload payload = mapper.treeToValue(check.payload(), Payload.class);
-        return issues.findByMarker(payload.to(), payload.marker(), payload.since())
+        return findMoved(payload)
                 .<CheckResult>map(moved -> new CheckResult.Found(ref(moved, payload.to())))
                 .orElseGet(CheckResult.Absent::new);
+    }
+
+    private Optional<ProductFeedbackIssues.Issue> findMoved(Payload payload) {
+        var moved = issues.findByMarker(payload.to(), payload.marker(), payload.since());
+        String other = payload.otherMarker();
+        return moved.isPresent() || other == null ? moved : issues.findByMarker(payload.to(), other, payload.since());
     }
 
     /** A done move takes the filing to the private repository, in the transaction that ended the action. */

@@ -232,6 +232,16 @@ public class ProductFeedbackFiling {
         predecessorIssueNodeId = issueNodeId;
     }
 
+    /**
+     * The marker of the public issue that a promotion of the current private issue creates. Only a promotion keeps a
+     * predecessor, so with one the current issue is a published issue that the reporter made private again.
+     */
+    UUID promotionMarker() {
+        return predecessorIssueNodeId == null || issueNodeId == null
+                ? IssueRenderer.promotionMarker(feedbackId)
+                : IssueRenderer.promotionMarker(feedbackId, issueNodeId);
+    }
+
     /** The only way a state changes. An event the lifecycle does not allow from here throws and changes nothing. */
     void apply(FilingLifecycle.Event event) {
         state = FilingLifecycle.next(state, event)

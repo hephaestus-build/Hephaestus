@@ -27,7 +27,7 @@ import tools.jackson.databind.ObjectMapper;
 class PublishReportAdapter implements ActionAdapter, RestoreFollowUp {
 
     private static final String KEY_PREFIX = "publish_report:";
-    private static final int MAX_ATTEMPTS = 5;
+    static final int MAX_ATTEMPTS = 5;
 
     record Payload(UUID feedbackId) {}
 

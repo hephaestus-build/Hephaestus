@@ -182,8 +182,11 @@ class FollowService {
      * PublishReportAdapter}). The commenter needs write access on both repositories, read live; the reporter must have
      * allowed public; and the report needs a model draft. The command never overrides consent, security, the risk latch
      * or abuse. Every attempt first looks for an earlier publication by its promotion marker, from the filing's first
-     * attempt on: a restore can lose the frozen recipient and the command, but not the issue on GitHub. So a command
-     * that the follow-up reads again finds the issue and records it, and the report never gets a second public issue.
+     * attempt on: a restore can lose the frozen recipient and the command, but not the issue on GitHub. A public issue
+     * found so is recorded, and none is created. A promotion of an issue that was published before uses a fresh marker
+     * ({@link ProductFeedbackFiling#promotionMarker}), so an issue found in the private destination is one that the
+     * filing does not know: a restore lost its publication and the reporter's move to private. The filing takes that
+     * issue, as the move did, and the command goes on with the reporter's choice as the filing holds it.
      */
     ActionResult publish(ActionAttempt attempt, UUID feedbackId) {
         if (destinations.current().isPaused()) return new ActionResult.Defer(PAUSED_WAIT);
@@ -192,12 +195,26 @@ class FollowService {
             var plan = transactions.execute(status -> plan(feedbackId));
             if (plan == null) return new ActionResult.Cancelled(ActionStopReason.WITHDRAWN);
             var publicRepository = plan.publicRepository();
-            var earlier = findPromotion(feedbackId, publicRepository, plan.since());
-            ProductFeedbackIssues.Issue issue = earlier == null || earlier.madePrivate() ? null : earlier.issue();
+            String refusal = plan.refusal();
+            Promotion earlier = null;
+            try {
+                earlier = findPromotion(plan.marker(), publicRepository, plan.since());
+            } catch (PrivateDestinationUnreachable unreachable) {
+                // A refusal writes nothing public, so it needs no proof that the private destination holds no move.
+                if (refusal == null && attempt.attempt() < PublishReportAdapter.MAX_ATTEMPTS) throw unreachable;
+                if (refusal == null) refusal = PRIVATE_UNREACHABLE;
+            }
+            if (earlier != null && earlier.madePrivate()) {
+                var moved = earlier;
+                if (!Boolean.TRUE.equals(transactions.execute(status -> link(feedbackId, plan, moved))))
+                    return new ActionResult.Cancelled(ActionStopReason.WITHDRAWN);
+                // The reporter allows public: publish the linked issue, under its own promotion marker.
+                if (refusal == null) return publish(attempt, feedbackId);
+                earlier = null;
+            }
+            ProductFeedbackIssues.Issue issue = earlier == null ? null : earlier.issue();
             boolean created = issue == null;
             if (issue == null) {
-                // The reporter made the published issue private again; that choice stands, also when a restore lost it.
-                String refusal = earlier != null ? refusalText(FilingReason.OPTED_OUT) : plan.refusal();
                 if (refusal == null
                         && (!MAY_PUBLISH.contains(
                                         updates.permission(Objects.requireNonNull(publicRepository), plan.login()))
@@ -276,7 +293,8 @@ class FollowService {
      * Reads back a {@code /publish} that a restore left live, as {@link #findPromotion} does. A found public issue is
      * only located, since the comment and the close on the private issue may not have run. The recipient is frozen, so
      * the attempt after the lift finds the issue and writes only those two. A published issue that the reporter made
-     * private again is located too: the attempt after the lift finds it there and refuses the command.
+     * private again is located too: it is never the filing's own issue, which carries another marker, so the attempt
+     * after the lift finds it there, links it and goes on with the reporter's choice.
      */
     CheckResult checkPublish(UUID feedbackId, Instant requestedAt) {
         var filing = transactions.execute(status -> filings.findById(feedbackId).orElse(null));
@@ -287,7 +305,7 @@ class FollowService {
         var recipient = frozen != null ? frozen : currentRecipient(current);
         // An unreachable public destination may hold the issue.
         if (recipient == null && current != null) return new CheckResult.Unknown();
-        var earlier = findPromotion(feedbackId, recipient, promotionSince(filing, requestedAt));
+        var earlier = findPromotion(filing.promotionMarker(), recipient, promotionSince(filing, requestedAt));
         if (earlier == null) return new CheckResult.Absent();
         return frozen != null || earlier.madePrivate()
                 ? new CheckResult.Located()
@@ -298,22 +316,29 @@ class FollowService {
     private record Promotion(
             ProductFeedbackIssues.Repository repository, ProductFeedbackIssues.Issue issue, boolean madePrivate) {}
 
+    /** The private destination may hold a publication that the reporter made private, so its absence is not proved. */
+    private static final class PrivateDestinationUnreachable extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+
+        PrivateDestinationUnreachable() {
+            super("The private destination is unreachable");
+        }
+    }
+
     /**
      * Finds an earlier publication by its promotion marker: in the recipient, else in the private destination, since the
-     * reporter's move to private keeps the marker. An unreachable private destination proves nothing, so the read
-     * throws.
+     * reporter's move to private keeps the marker.
      */
     private @Nullable Promotion findPromotion(
-            UUID feedbackId, ProductFeedbackIssues.@Nullable Repository recipient, Instant since) {
-        String marker = IssueRenderer.promotionMarker(feedbackId).toString();
+            UUID promotionMarker, ProductFeedbackIssues.@Nullable Repository recipient, Instant since) {
+        String marker = promotionMarker.toString();
         if (recipient != null) {
             var published = issues.findByMarker(recipient, marker, since);
             if (published.isPresent()) return new Promotion(recipient, published.get(), false);
         }
         String privateName = destinations.current().getPrivateRepository();
         if (privateName == null) return null;
-        var privateRepository = issues.repository(privateName)
-                .orElseThrow(() -> new ProductFeedbackIssues.Unknown("The private destination is unreachable", null));
+        var privateRepository = issues.repository(privateName).orElseThrow(PrivateDestinationUnreachable::new);
         return issues.findByMarker(privateRepository, marker, since)
                 .map(moved -> new Promotion(privateRepository, moved, true))
                 .orElse(null);
@@ -327,6 +352,31 @@ class FollowService {
         Instant first = filing.getFirstAttemptAt();
         Instant command = requestedAt.minusSeconds(60);
         return first != null && first.isBefore(command) ? first : command;
+    }
+
+    /**
+     * Records a publication that the reporter made private, which a restore lost, as {@link TransferIssueAdapter#ended}
+     * did: the filing takes that issue, and the issue that the command was given on becomes its predecessor, within
+     * reach of erasure. False when the filing changed meanwhile.
+     */
+    private boolean link(UUID feedbackId, Plan plan, Promotion moved) {
+        return filings.lock(feedbackId)
+                .filter(filing -> filing.getState() == FilingState.FILED
+                        && !filing.publicRoute()
+                        && plan.privateNodeId().equals(filing.getIssueNodeId()))
+                .map(filing -> {
+                    filing.keepPredecessor();
+                    filing.setRepository(moved.repository().fullName());
+                    filing.setRepositoryId(moved.repository().id());
+                    filing.setRepositoryNodeId(moved.repository().nodeId());
+                    filing.setInstallationId(moved.repository().installationId());
+                    filing.setIssueNumber(moved.issue().number());
+                    filing.setIssueNodeId(moved.issue().nodeId());
+                    filing.setIssueUrl(moved.issue().url());
+                    filing.setUpdatedAt(clock.instant());
+                    return true;
+                })
+                .orElse(false);
     }
 
     /** Freezes the recipient that a restore check found the issue in, in the settle transaction. */
@@ -395,6 +445,7 @@ class FollowService {
             String body,
             String shown,
             @Nullable String type,
+            UUID marker,
             Instant since) {}
 
     /** Decides what the command publishes where, with no GitHub write. Its action keeps it to one attempt at a time. */
@@ -448,6 +499,7 @@ class FollowService {
                     "",
                     "",
                     null,
+                    filing.promotionMarker(),
                     since);
         ProductFeedback report = feedback.findById(filing.getFeedbackId()).orElseThrow();
         var rendered = IssueRenderer.render(
@@ -458,7 +510,7 @@ class FollowService {
                 null,
                 null,
                 null,
-                IssueRenderer.promotionMarker(feedbackId).toString(),
+                filing.promotionMarker().toString(),
                 routing.version());
         return new Plan(
                 login,
@@ -472,6 +524,7 @@ class FollowService {
                 rendered.body(),
                 rendered.shown(),
                 draft.type() == Draft.Type.BUG ? "Bug" : "Feature",
+                filing.promotionMarker(),
                 since);
     }
 
@@ -488,6 +541,9 @@ class FollowService {
         if (name == null || id == null || installation == null || node == null) return null;
         return new ProductFeedbackIssues.Repository(id, node, name, installation, false);
     }
+
+    private static final String PRIVATE_UNREACHABLE =
+            "This report cannot be published now: the private repository is unreachable. Comment /publish again later.";
 
     private static String refusalText(@Nullable FilingReason reason) {
         return switch (reason == null ? FilingReason.NO_DRAFT : reason) {
