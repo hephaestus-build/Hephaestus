@@ -432,7 +432,7 @@ public class MembershipService {
 
     @Transactional(readOnly = true)
     public Page<Membership> listMembers(
-            long workspaceId, @Nullable String query, @Nullable Long teamId, Pageable pageable) {
+            long workspaceId, @Nullable String query, @Nullable Long teamId, boolean activeOnly, Pageable pageable) {
         Sort sort = Sort.unsorted();
         for (var order : pageable.getSort()) {
             sort = sort.and(
@@ -460,6 +460,7 @@ public class MembershipService {
                 actors.connectedProviderId(workspaceId).orElse(null),
                 query == null || query.isBlank() ? null : query.strip(),
                 teamId,
+                activeOnly,
                 page);
     }
 

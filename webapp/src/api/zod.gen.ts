@@ -213,6 +213,13 @@ export const zAppliesWhen = z.object({
 });
 
 /**
+ * The current member who becomes the owner of a workspace that has none.
+ */
+export const zAppointOwnerRequest = z.object({
+	accountId: z.string().regex(/^[1-9][0-9]*$/),
+});
+
+/**
  * A member's question to Hephaestus about a team review. The team reads it under the member's name
  */
 export const zAskTeamQuestionRequest = z.object({
@@ -8864,6 +8871,7 @@ export const zAdminWorkspaceView = z.object({
 	accountLogin: z.string(),
 	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	displayName: z.string(),
+	hasOwner: z.boolean(),
 	id: z.int(),
 	memberCount: z
 		.int()

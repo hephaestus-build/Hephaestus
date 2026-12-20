@@ -299,6 +299,10 @@ export type AdminWorkspaceView = {
 	accountLogin: string;
 	createdAt: Date;
 	displayName: string;
+	/**
+	 * Whether the workspace has a current owner. An instance admin appoints one where it has none
+	 */
+	hasOwner: boolean;
 	id: number;
 	/**
 	 * Members the workspace's member list shows. Absent for 1 to 4
@@ -358,6 +362,13 @@ export type AppliesWhenClause = {
 	diffContains?: Array<string>;
 	hasItems?: string;
 	merged?: boolean;
+};
+
+/**
+ * The current member who becomes the owner of a workspace that has none.
+ */
+export type AppointOwnerRequest = {
+	accountId: string;
 };
 
 /**
@@ -22153,6 +22164,10 @@ export type ListMembershipsData = {
 		q?: string;
 		team?: string;
 		/**
+		 * Only current members whose account is active
+		 */
+		active?: boolean;
+		/**
 		 * Zero-based page index (0..N)
 		 */
 		page?: number;
@@ -22299,6 +22314,54 @@ export type GetOwnMembershipResponses = {
 };
 
 export type GetOwnMembershipResponse = GetOwnMembershipResponses[keyof GetOwnMembershipResponses];
+
+export type AppointWorkspaceOwnerData = {
+	body: AppointOwnerRequest;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/members/owner";
+};
+
+export type AppointWorkspaceOwnerErrors = {
+	/**
+	 * The account is not a current member of the workspace, or its account is not active
+	 */
+	400: ProblemDetail;
+	/**
+	 * The caller has not signed in recently (problem type step-up-required), or is not an instance admin
+	 */
+	403: ProblemDetail;
+	/**
+	 * The workspace has an owner
+	 */
+	409: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type AppointWorkspaceOwnerError =
+	AppointWorkspaceOwnerErrors[keyof AppointWorkspaceOwnerErrors];
+
+export type AppointWorkspaceOwnerResponses = {
+	/**
+	 * The member is the workspace's owner
+	 */
+	204: void;
+};
+
+export type AppointWorkspaceOwnerResponse =
+	AppointWorkspaceOwnerResponses[keyof AppointWorkspaceOwnerResponses];
 
 export type RemoveMemberData = {
 	body?: never;

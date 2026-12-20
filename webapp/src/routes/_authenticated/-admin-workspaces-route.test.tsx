@@ -27,6 +27,7 @@ const aet: Wire<AdminWorkspaceView> = {
 	providerType: "GITHUB",
 	ownerLogin: "octocat",
 	memberCount: 42,
+	hasOwner: true,
 	createdAt: "2026-01-15T00:00:00Z",
 };
 
@@ -38,6 +39,7 @@ const fixtureWorkshop: Wire<AdminWorkspaceView> = {
 	accountLogin: "training.fixture.invalid/mobile",
 	providerType: "GITLAB",
 	memberCount: 0,
+	hasOwner: true,
 	createdAt: "2026-03-01T00:00:00Z",
 };
 
@@ -50,6 +52,7 @@ const designLab: Wire<AdminWorkspaceView> = {
 	providerType: "GITHUB",
 	ownerLogin: "grace",
 	memberCount: 5,
+	hasOwner: true,
 	createdAt: "2026-05-01T00:00:00Z",
 };
 
