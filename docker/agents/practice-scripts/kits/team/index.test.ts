@@ -213,25 +213,23 @@ void test("the team kit reads the board as typed records and cites an element's 
 
 	const table = await view.table("8:1");
 	assert.ok(table !== null);
+	assert.deepEqual([table.rows, table.columns], [2, 2]);
 	assert.deepEqual(
-		table.rows.map((row) =>
-			row.map((position) => ({
-				cell: position.cell?.text,
-				header: [position.inHeaderRow, position.inHeaderColumn],
-				notes: position.notes.map((note) => note.text),
-			})),
-		),
+		table.cells.map((placed) => ({
+			at: [placed.row, placed.column],
+			cell: placed.cell.text,
+			header: [placed.inHeaderRow, placed.inHeaderColumn],
+			notes: placed.notes.map((note) => note.text),
+		})),
 		[
-			[
-				{ cell: "Phase", header: [true, true], notes: [] },
-				{ cell: "Use", header: [true, false], notes: [] },
-			],
-			[
-				{ cell: "Gains", header: [false, true], notes: [] },
-				{ cell: "", header: [false, false], notes: ["Refunds"] },
-			],
+			{ at: [0, 0], cell: "Phase", header: [true, true], notes: [] },
+			{ at: [0, 1], cell: "Use", header: [true, false], notes: [] },
+			{ at: [1, 0], cell: "Gains", header: [false, true], notes: [] },
+			{ at: [1, 1], cell: "", header: [false, false], notes: ["Refunds"] },
 		],
 	);
+	assert.equal(table.cellAt(1, 1)?.cell.id, "8:1/1/1");
+	assert.equal(table.cellAt(2, 0), null);
 	assert.deepEqual(
 		table.unplaced.map((note) => note.id),
 		["8:3"],
@@ -268,16 +266,19 @@ void test("the team kit reads the board as typed records and cites an element's 
 		["context/snapshot/main.txt"],
 	);
 	await assert.rejects(ctx.evidence.citeRecord("board.json", 1), /not a captured source/u);
-	assert.equal(Object.isFrozen(table.rows[0]), true);
+	assert.equal(Object.isFrozen(table.cells), true);
 });
 
 const ids = (nodes: readonly BoardTreeNode[]): unknown =>
 	nodes.map((node) => [node.element.id, ids(node.children)]);
 
 const grid = (table: BoardTableView | null) =>
-	table?.rows.map((row) =>
-		row.map((position) => [position.cell?.id, position.notes.map((note) => note.id)]),
-	);
+	table?.cells.map((placed) => [
+		placed.row,
+		placed.column,
+		placed.cell.id,
+		placed.notes.map((note) => note.id),
+	]);
 
 /**
  * R17: every relation comes from the document's ids, never from a text. A note whose text reads like a cell label, a
@@ -300,7 +301,7 @@ void test("a note whose text imitates a cell label, header, label line or cell i
 			]),
 			tree: ids(await view.tree()),
 			grid: grid(table),
-			cells: table?.rows.flat().map((position) => position.cell?.text),
+			cells: table?.cells.map((placed) => placed.cell.text),
 			unplaced: table?.unplaced.map((note) => note.id),
 			connectors: connections.map(({ from, to }) => [
 				from.end === "element" ? from.element.id : from.end,
@@ -324,6 +325,126 @@ void test("a note whose text imitates a cell label, header, label line or cell i
 	}
 });
 
+/**
+ * A table declares its size, and the board can hold one cell of it. The kit's work follows the cells and notes that
+ * the board holds, never the declared size.
+ */
+void test("a table with a huge declared size and one cell reads as that one cell", async (t) => {
+	const huge = {
+		text: "snapshot/main.txt",
+		elements: [
+			{
+				id: "8:1",
+				parent: null,
+				...at(1),
+				kind: "table",
+				rows: 100_000,
+				columns: 100_000,
+				headerRow: true,
+				headerColumn: false,
+			},
+			{
+				id: "8:1/99999/7",
+				parent: "8:1",
+				...at(2),
+				kind: "cell",
+				row: 99_999,
+				column: 7,
+				text: "Last",
+			},
+			{
+				id: "8:2",
+				parent: null,
+				...at(3),
+				kind: "sticky",
+				text: "Here",
+				cell: "8:1/99999/7",
+				tables: [],
+			},
+			{
+				id: "8:3",
+				parent: null,
+				...at(4),
+				kind: "text",
+				text: "Over",
+				cell: null,
+				tables: ["8:1"],
+			},
+		],
+		limitations: [],
+	};
+	const { ctx } = await staged(t, huge, "Table\nLast\nHere\nOver");
+	const table = await team(ctx).table("8:1");
+	assert.ok(table !== null);
+	assert.deepEqual([table.rows, table.columns], [100_000, 100_000]);
+	assert.deepEqual(
+		table.cells.map((placed) => [
+			placed.row,
+			placed.column,
+			placed.cell.id,
+			placed.inHeaderRow,
+			placed.notes.map((note) => note.id),
+		]),
+		[[99_999, 7, "8:1/99999/7", false, ["8:2"]]],
+	);
+	assert.equal(table.cellAt(99_999, 7)?.cell.text, "Last");
+	assert.equal(table.cellAt(0, 0), null);
+	assert.deepEqual(
+		table.unplaced.map((note) => note.id),
+		["8:3"],
+	);
+});
+
+/** The server accepts a table of no rows or no columns, so the kit reads one too: it holds no cell. */
+void test("a table of no rows or no columns reads as a table without cells", async (t) => {
+	const empty = {
+		text: "snapshot/main.txt",
+		elements: [
+			{
+				id: "8:1",
+				parent: null,
+				...at(1),
+				kind: "table",
+				rows: 0,
+				columns: 3,
+				headerRow: false,
+				headerColumn: false,
+			},
+			{
+				id: "8:2",
+				parent: null,
+				...at(2),
+				kind: "table",
+				rows: 2,
+				columns: 0,
+				headerRow: true,
+				headerColumn: true,
+			},
+		],
+		limitations: [],
+	};
+	const { ctx } = await staged(t, empty, "Table\nTable");
+	const view = team(ctx);
+	for (const id of ["8:1", "8:2"]) {
+		const table = await view.table(id);
+		assert.ok(table !== null, id);
+		assert.deepEqual(table.cells, [], id);
+		assert.equal(table.cellAt(0, 0), null, id);
+	}
+	const outside = await staged(
+		t,
+		{
+			...empty,
+			elements: [
+				...empty.elements,
+				{ id: "8:1/0/0", parent: "8:1", ...at(2), kind: "cell", row: 0, column: 0, text: "" },
+			],
+		},
+		"Table\nTable",
+	);
+	await unavailable(team(outside.ctx).elements(), /outside its table/u);
+});
+
 void test("a board that was not captured or does not hold together stops the script as unavailable", async (t) => {
 	const absent = await staged(t, null, text());
 	await unavailable(team(absent.ctx).elements(), /board .* was not captured/u);
@@ -345,6 +466,7 @@ void test("a board that was not captured or does not hold together stops the scr
 		[broken(1, { parent: null }), /a table holds cells only/u],
 		[broken(5, { parent: "8:1" }), /a table holds cells only/u],
 		[broken(2, { row: 0, column: 0 }), /shares its position/u],
+		[broken(2, { column: 2 }), /outside its table/u],
 		[broken(2, { row: 2 }), /outside its table/u],
 		[broken(0, { parent: "8:4" }), /parent before/u],
 		[twice, /twice/u],

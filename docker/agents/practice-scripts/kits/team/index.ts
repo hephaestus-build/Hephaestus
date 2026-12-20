@@ -21,20 +21,28 @@ export interface BoardTreeNode {
 	readonly children: readonly BoardTreeNode[];
 }
 
-/** One position of a table's grid: the cell there, if the board holds it, and the notes placed in it. */
+/** A cell that the board holds, at its row and column, with the notes placed in it. */
 export interface BoardTableCell {
 	readonly row: number;
 	readonly column: number;
-	readonly cell: BoardCell | null;
+	readonly cell: BoardCell;
 	readonly inHeaderRow: boolean;
 	readonly inHeaderColumn: boolean;
 	readonly notes: readonly BoardNote[];
 }
 
-/** A table by row and column, and the notes that lie on it in no one cell. */
+/**
+ * A table's cells by row and column, and the notes that lie on it in no one cell. A table declares its size, but the
+ * board holds only some of its cells, so the view lists the cells it holds and never one for each declared position.
+ */
 export interface BoardTableView {
 	readonly table: BoardTable;
-	readonly rows: readonly (readonly BoardTableCell[])[];
+	readonly rows: number;
+	readonly columns: number;
+	/** The cells that the board holds, in board order. */
+	readonly cells: readonly BoardTableCell[];
+	/** The cell at this row and column, or null when the board holds none there. */
+	readonly cellAt: (row: number, column: number) => BoardTableCell | null;
 	readonly unplaced: readonly BoardNote[];
 }
 
@@ -64,17 +72,47 @@ interface TreeNode {
 	element: BoardElement;
 	children: TreeNode[];
 }
-interface GridCell {
+interface PlacedCell {
 	row: number;
 	column: number;
-	cell: BoardCell | null;
+	cell: BoardCell;
 	inHeaderRow: boolean;
 	inHeaderColumn: boolean;
 	notes: BoardNote[];
 }
+interface TableParts {
+	table: BoardTable;
+	cells: PlacedCell[];
+	positions: Map<string, PlacedCell>;
+	unplaced: BoardNote[];
+}
+
+const position = (row: number, column: number) => `${row}/${column}`;
 
 const invalid = (reason: string) =>
 	captureFailure("unavailable", `the board of this version is not valid: ${reason}`);
+
+/** A cell at its position in its table. Each check reads the declared size, and nothing loops over it. */
+function place(cell: BoardCell, table: TableParts | undefined): PlacedCell {
+	if (table === undefined || cell.row >= table.table.rows || cell.column >= table.table.columns) {
+		throw invalid(`cell ${cell.id} is outside its table`);
+	}
+	const at = position(cell.row, cell.column);
+	if (table.positions.has(at)) {
+		throw invalid(`cell ${cell.id} shares its position`);
+	}
+	const placed: PlacedCell = {
+		row: cell.row,
+		column: cell.column,
+		cell,
+		inHeaderRow: table.table.headerRow && cell.row === 0,
+		inHeaderColumn: table.table.headerColumn && cell.column === 0,
+		notes: [],
+	};
+	table.cells.push(placed);
+	table.positions.set(at, placed);
+	return placed;
+}
 
 /**
  * The board, with every relation checked against the ids the document gave. No relation is read from a text, so a
@@ -84,8 +122,8 @@ function assemble(staged: StagedBoard): Board {
 	const byId = new Map<string, BoardElement>();
 	const nodes = new Map<string, TreeNode>();
 	const roots: TreeNode[] = [];
-	const grid = new Map<string, GridCell[][]>();
-	const unplaced = new Map<string, BoardNote[]>();
+	const tableParts = new Map<string, TableParts>();
+	const cellsById = new Map<string, PlacedCell>();
 	for (const element of staged.elements) {
 		if (byId.has(element.id)) {
 			throw invalid(`element ${element.id} is there twice`);
@@ -107,35 +145,11 @@ function assemble(staged: StagedBoard): Board {
 		nodes.set(element.id, node);
 		(element.parent === null ? roots : (nodes.get(element.parent)?.children ?? roots)).push(node);
 		if (element.kind === "table") {
-			grid.set(
-				element.id,
-				[...Array.from({ length: element.rows }).keys()].map((row) =>
-					[...Array.from({ length: element.columns }).keys()].map((column) => ({
-						row,
-						column,
-						cell: null,
-						inHeaderRow: element.headerRow && row === 0,
-						inHeaderColumn: element.headerColumn && column === 0,
-						notes: [],
-					})),
-				),
-			);
-			unplaced.set(element.id, []);
+			tableParts.set(element.id, { table: element, cells: [], positions: new Map(), unplaced: [] });
 		}
-		if (element.kind === "cell" && element.parent !== null) {
-			const position = grid.get(element.parent)?.[element.row]?.[element.column];
-			if (position === undefined || position.cell !== null) {
-				throw invalid(`cell ${element.id} is outside its table or shares its position`);
-			}
-			position.cell = element;
-		}
-	}
-	const cellAt = new Map<string, GridCell>();
-	for (const rows of grid.values()) {
-		for (const position of rows.flat()) {
-			if (position.cell !== null) {
-				cellAt.set(position.cell.id, position);
-			}
+		if (element.kind === "cell") {
+			const placed = place(element, tableParts.get(parent?.id ?? ""));
+			cellsById.set(element.id, placed);
 		}
 	}
 	const connections: BoardConnection[] = [];
@@ -161,30 +175,34 @@ function assemble(staged: StagedBoard): Board {
 				throw invalid(`note ${element.id} is in a cell and over a table in no cell`);
 			}
 			if (element.cell !== null) {
-				const position = cellAt.get(element.cell);
-				if (position === undefined) {
+				const placed = cellsById.get(element.cell);
+				if (placed === undefined) {
 					throw invalid(`note ${element.id} names a cell that the board does not hold`);
 				}
-				position.notes.push(element);
+				placed.notes.push(element);
 			}
 			if (new Set(element.tables).size !== element.tables.length) {
 				throw invalid(`note ${element.id} names a table twice`);
 			}
 			for (const table of element.tables) {
-				const notes = unplaced.get(table);
-				if (notes === undefined) {
+				const over = tableParts.get(table);
+				if (over === undefined) {
 					throw invalid(`note ${element.id} names a table that the board does not hold`);
 				}
-				notes.push(element);
+				over.unplaced.push(element);
 			}
 		}
 	}
 	const tables = new Map<string, BoardTableView>();
-	for (const [id, rows] of grid) {
-		const table = byId.get(id);
-		if (table?.kind === "table") {
-			tables.set(id, { table, rows, unplaced: unplaced.get(id) ?? [] });
-		}
+	for (const [id, { table, cells, positions, unplaced }] of tableParts) {
+		tables.set(id, {
+			table,
+			rows: table.rows,
+			columns: table.columns,
+			cells,
+			cellAt: (row, column) => positions.get(position(row, column)) ?? null,
+			unplaced,
+		});
 	}
 	return deepFreeze({
 		text: staged.text,

@@ -35,8 +35,8 @@ export const stagedBoardSchema = z.strictObject({
 			z.strictObject({
 				...placed,
 				kind: z.literal("table"),
-				rows: z.int().min(1),
-				columns: z.int().min(1),
+				rows: z.int().min(0),
+				columns: z.int().min(0),
 				headerRow: z.boolean(),
 				headerColumn: z.boolean(),
 			}),

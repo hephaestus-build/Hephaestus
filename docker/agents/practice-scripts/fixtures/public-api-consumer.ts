@@ -173,11 +173,12 @@ export async function consumeKits(ctx: PracticeScriptContext) {
 	const board = team(ctx);
 	const elements: readonly BoardElement[] = await board.elements();
 	const table: BoardTableView | null = await board.table("8:1");
-	const cell = table?.rows[0]?.[0];
-	if (cell?.cell) {
+	const cell = table?.cellAt(0, 0);
+	if (cell) {
 		const cited: Citation = await board.cite(cell.cell);
-		void [cited, cell.inHeaderRow, cell.inHeaderColumn, cell.notes, table?.unplaced];
+		void [cited, cell.row, cell.column, cell.inHeaderRow, cell.inHeaderColumn, cell.notes];
 	}
+	void [table?.rows, table?.columns, table?.cells, table?.unplaced];
 	const connections = await board.connectors();
 	const ends: readonly BoardEnd[] = connections.flatMap(({ from, to }) => [from, to]);
 	void [elements, ends, await board.tree(), await board.limitations(), board.item.versionId];

@@ -106,17 +106,20 @@ export default definePracticeScript({
     const [first, ...others] = (await board.elements()).filter((element) => element.kind === "table");
     const table = first && others.length === 0 ? await board.table(first.id) : null;
     if (table === null) return ctx.review({ directions: ["Find the table of the map in the text."] });
-    const open = table.rows
-      .flat()
-      .filter((cell) => !cell.inHeaderRow && !cell.inHeaderColumn && cell.notes.length === 0);
+    const open = table.cells.filter(
+      (cell) => !cell.inHeaderRow && !cell.inHeaderColumn && cell.notes.length === 0,
+    );
     return ctx.review({ facts: { cellsWithoutNotes: open.length, notesInNoCell: table.unplaced.length } });
   },
 });
 ```
 
-A note over a table in no one cell is in the `unplaced` list of that table.
+A table lists only the cells that the board holds, in `cells`. `cellAt(row, column)` is null where the board holds no cell.
+A table can declare more rows and columns than the board holds cells for.
+
+An [unplaced note](/contributor/practice-feedback-language#people-and-product-surfaces) is in the `unplaced` list of its table.
 Do not count a cell as empty while that list holds a note.
-A connector end is at an element, attached to nothing (`free`), or at something outside the board (`outside`).
+Each end of a connector is an element, `free` or `outside`: see [connector end](/contributor/practice-feedback-language#people-and-product-surfaces).
 `board.cite` cites the lines of an element in the text of the board. A script cannot cite the records.
 
 ### Keep the meaning of a course in the practice
