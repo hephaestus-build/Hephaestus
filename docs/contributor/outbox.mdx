@@ -306,6 +306,16 @@ The check reads at most 20 pages from the action's source timestamp.
 The existing channel join check reads the app's Slack membership.
 The restore checks for mentor posts are in [PR #6304](https://github.com/hephaestus-build/Hephaestus/pull/6304).
 
+### Product-feedback restore checks
+
+Product feedback writes only to GitHub, so each check reads the GitHub issues of the instance app by their marker.
+A read that fails, or a repository that the app cannot reach, proves nothing: the action stays `PENDING`.
+
+| Kind | The check reads | Result |
+| --- | --- | --- |
+| `FILE_ISSUE` | The report's marker in its repository. For a public report, also in the private destination, because a move keeps the marker. | `FOUND`, or `ABSENT`. An issue found in the private destination moves the filing there. |
+| `TRANSFER_ISSUE` | The marker in the target repository. | `FOUND`, or `ABSENT` |
+
 ## Observe it
 
 The executor's metrics (`action.attempts`, `action.ended`) and the backlog gauges of `ActionBacklogSampler` are in the [Metrics](/admin/metrics#outbox-metrics), with their alerts.

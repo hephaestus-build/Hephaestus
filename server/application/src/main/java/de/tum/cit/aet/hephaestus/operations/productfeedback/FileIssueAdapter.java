@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.operations.productfeedback;
 
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAdapter;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionCheck;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionEnded;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
@@ -10,6 +11,7 @@ import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionState;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionVariants;
+import de.tum.cit.aet.hephaestus.delivery.action.CheckResult;
 import de.tum.cit.aet.hephaestus.delivery.action.RestoreScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.scm.spi.ProductFeedbackIssues;
@@ -51,16 +53,24 @@ class FileIssueAdapter implements ActionAdapter {
 
     record IssueText(String title, String body, @Nullable String type) {}
 
-    /** The issue as {@code readback_ref}. */
-    record Ref(long number, String nodeId, String url) {}
+    /**
+     * The issue as {@code readback_ref}.
+     *
+     * @param movedTo the private repository that the issue moved to before a restore check found it; null when it is in
+     *     the repository it was filed in
+     */
+    record Ref(long number, String nodeId, String url, ProductFeedbackIssues.@Nullable Repository movedTo) {}
 
     private final ProductFeedbackIssues issues;
     private final FilingService filing;
+    private final DestinationSettings destinations;
     private final ObjectMapper mapper;
 
-    FileIssueAdapter(ProductFeedbackIssues issues, FilingService filing, ObjectMapper mapper) {
+    FileIssueAdapter(
+            ProductFeedbackIssues issues, FilingService filing, DestinationSettings destinations, ObjectMapper mapper) {
         this.issues = issues;
         this.filing = filing;
+        this.destinations = destinations;
         this.mapper = mapper;
     }
 
@@ -144,7 +154,33 @@ class FileIssueAdapter implements ActionAdapter {
     }
 
     private ActionResult done(ProductFeedbackIssues.Issue issue) {
-        return new ActionResult.Done(mapper.writeValueAsString(new Ref(issue.number(), issue.nodeId(), issue.url())));
+        return new ActionResult.Done(ref(issue, null));
+    }
+
+    private String ref(ProductFeedbackIssues.Issue issue, ProductFeedbackIssues.@Nullable Repository movedTo) {
+        return mapper.writeValueAsString(new Ref(issue.number(), issue.nodeId(), issue.url(), movedTo));
+    }
+
+    /**
+     * Reads back the issue of a hand-over that a restore left live, by the report's marker. A public issue keeps that
+     * marker when it moves to the private repository, so the check also reads there. An issue found there is recorded
+     * where it is now, and the report is never filed public again. A promoted report's private issue stays where it was
+     * filed, so the first read finds it.
+     */
+    @Override
+    public CheckResult check(ActionCheck check) {
+        Payload payload = mapper.treeToValue(check.payload(), Payload.class);
+        String marker = payload.feedbackId().toString();
+        var filed = issues.findByMarker(payload.repository(), marker, payload.since());
+        if (filed.isPresent()) return new CheckResult.Found(ref(filed.get(), null));
+        String privateName = destinations.current().getPrivateRepository();
+        if (payload.repository().isPrivate() || privateName == null) return new CheckResult.Absent();
+        // The app cannot reach the repository that may hold the moved issue, so its absence is not proved.
+        var moved = issues.repository(privateName).orElse(null);
+        if (moved == null) return new CheckResult.Unknown();
+        return issues.findByMarker(moved, marker, payload.since())
+                .<CheckResult>map(issue -> new CheckResult.Found(ref(issue, moved)))
+                .orElseGet(CheckResult.Absent::new);
     }
 
     /** The key is {@code file_issue:<report>:<generation>}, as {@link #request} writes it. */

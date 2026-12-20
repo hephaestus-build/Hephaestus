@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.operations.productfeedback;
 
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAdapter;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionCheck;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionEnded;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
@@ -10,6 +11,7 @@ import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionState;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionVariants;
+import de.tum.cit.aet.hephaestus.delivery.action.CheckResult;
 import de.tum.cit.aet.hephaestus.delivery.action.RestoreScope;
 import de.tum.cit.aet.hephaestus.delivery.notification.reports.ProductFeedbackUpdatedEvent;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -135,8 +137,20 @@ class TransferIssueAdapter implements ActionAdapter {
     }
 
     private ActionResult done(ProductFeedbackIssues.Issue issue, ProductFeedbackIssues.Repository to) {
-        return new ActionResult.Done(
-                mapper.writeValueAsString(new Ref(issue.number(), issue.nodeId(), issue.url(), to)));
+        return new ActionResult.Done(ref(issue, to));
+    }
+
+    private String ref(ProductFeedbackIssues.Issue issue, ProductFeedbackIssues.Repository to) {
+        return mapper.writeValueAsString(new Ref(issue.number(), issue.nodeId(), issue.url(), to));
+    }
+
+    /** Reads back a move that a restore left live: the issue keeps its marker in the private repository. */
+    @Override
+    public CheckResult check(ActionCheck check) {
+        Payload payload = mapper.treeToValue(check.payload(), Payload.class);
+        return issues.findByMarker(payload.to(), payload.marker(), payload.since())
+                .<CheckResult>map(moved -> new CheckResult.Found(ref(moved, payload.to())))
+                .orElseGet(CheckResult.Absent::new);
     }
 
     /** A done move takes the filing to the private repository, in the transaction that ended the action. */
