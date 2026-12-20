@@ -1335,7 +1335,7 @@ class GitLabNoteMessageHandlerIntegrationTest extends BaseIntegrationTest {
         void shouldNotLetAnOlderReadUndoANewerSyncThatChangedNothing() throws Exception {
             receiveDiffNote();
             GitLabDiscussionSyncService.DiscussionRead older = Objects.requireNonNull(service(onePage(discussion(true)))
-                    .readThreadResolutions(workspaceId, FIXTURE_REPO_FULL_NAME, MR_IID));
+                    .readThreadResolutions(workspaceId, FIXTURE_REPO_FULL_NAME, MR_IID, NATIVE_MR_ID));
 
             sync(false);
             service(onePage(discussion(true))).applyThreadResolutions(savedRepo, MR_IID, older, workspaceId);
@@ -1350,10 +1350,10 @@ class GitLabNoteMessageHandlerIntegrationTest extends BaseIntegrationTest {
             receiveDiffNote();
             sync(true);
             GitLabDiscussionSyncService reader = service(onePage(discussion(false)));
-            GitLabDiscussionSyncService.DiscussionRead older =
-                    Objects.requireNonNull(reader.readThreadResolutions(workspaceId, FIXTURE_REPO_FULL_NAME, MR_IID));
+            GitLabDiscussionSyncService.DiscussionRead older = Objects.requireNonNull(
+                    reader.readThreadResolutions(workspaceId, FIXTURE_REPO_FULL_NAME, MR_IID, NATIVE_MR_ID));
             GitLabDiscussionSyncService.DiscussionRead newer = Objects.requireNonNull(service(onePage(discussion(true)))
-                    .readThreadResolutions(workspaceId, FIXTURE_REPO_FULL_NAME, MR_IID));
+                    .readThreadResolutions(workspaceId, FIXTURE_REPO_FULL_NAME, MR_IID, NATIVE_MR_ID));
 
             reader.applyThreadResolutions(savedRepo, MR_IID, newer, workspaceId);
             reader.applyThreadResolutions(savedRepo, MR_IID, older, workspaceId);
@@ -1370,8 +1370,8 @@ class GitLabNoteMessageHandlerIntegrationTest extends BaseIntegrationTest {
                     () -> webhookRead.applyThreadResolutions(
                             savedRepo,
                             MR_IID,
-                            Objects.requireNonNull(
-                                    webhookRead.readThreadResolutions(workspaceId, FIXTURE_REPO_FULL_NAME, MR_IID)),
+                            Objects.requireNonNull(webhookRead.readThreadResolutions(
+                                    workspaceId, FIXTURE_REPO_FULL_NAME, MR_IID, NATIVE_MR_ID)),
                             workspaceId),
                     onePage(discussion(!newer)));
 
@@ -1525,7 +1525,16 @@ class GitLabNoteMessageHandlerIntegrationTest extends BaseIntegrationTest {
             when(clients.forScope(any())).thenReturn(ScriptedGraphQlClient.of(request -> {
                 Map<String, @Nullable Object> page = pages[Math.min(next.getAndIncrement(), pages.length - 1)];
                 return Mono.just(GraphQlResponses.of(
-                        Map.of("project", Map.of("mergeRequest", Map.of("discussions", page))), List.of()));
+                        Map.of(
+                                "project",
+                                Map.of(
+                                        "mergeRequest",
+                                        Map.of(
+                                                "id",
+                                                "gid://gitlab/MergeRequest/" + NATIVE_MR_ID,
+                                                "discussions",
+                                                page))),
+                        List.of()));
             }));
             return new GitLabDiscussionSyncService(
                     clients,
@@ -1551,7 +1560,16 @@ class GitLabNoteMessageHandlerIntegrationTest extends BaseIntegrationTest {
                 }
                 Map<String, @Nullable Object> page = pages[Math.min(next.getAndIncrement(), pages.length - 1)];
                 return Mono.just(GraphQlResponses.of(
-                        Map.of("project", Map.of("mergeRequest", Map.of("discussions", page))), List.of()));
+                        Map.of(
+                                "project",
+                                Map.of(
+                                        "mergeRequest",
+                                        Map.of(
+                                                "id",
+                                                "gid://gitlab/MergeRequest/" + NATIVE_MR_ID,
+                                                "discussions",
+                                                page))),
+                        List.of()));
             }));
             return new GitLabDiscussionSyncService(
                     clients,

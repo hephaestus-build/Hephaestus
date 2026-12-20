@@ -65,6 +65,8 @@ public class GitLabDiscussionReader implements ScmDiscussionSource {
         if (response == null) return Outcome.PROVIDER_ERROR;
         if (!response.isValid() || !response.getErrors().isEmpty())
             return ScmGraphQlRead.rateLimited(response) ? Outcome.RATE_LIMITED : Outcome.PROVIDER_ERROR;
+        if (!("gid://gitlab/Issue/" + work.getNativeId())
+                .equals(response.field("project.issue.id").getValue())) return Outcome.NOT_ADMITTED;
         String path = "project.issue.notes";
         if (!(response.field(path + ".pageInfo.hasNextPage").getValue() instanceof Boolean more))
             return Outcome.PROVIDER_ERROR;

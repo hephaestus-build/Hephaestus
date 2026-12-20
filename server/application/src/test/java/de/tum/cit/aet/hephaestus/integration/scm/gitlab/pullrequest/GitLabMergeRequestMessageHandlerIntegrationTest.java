@@ -2242,7 +2242,11 @@ class GitLabMergeRequestMessageHandlerIntegrationTest extends BaseIntegrationTes
                             "project",
                             Map.of(
                                     "mergeRequest",
-                                    Map.of("discussions", Map.of("pageInfo", pageInfo, "nodes", nodes)))),
+                                    Map.of(
+                                            "id",
+                                            "gid://gitlab/MergeRequest/" + NATIVE_MR2_ID,
+                                            "discussions",
+                                            Map.of("pageInfo", pageInfo, "nodes", nodes)))),
                     List.of());
         }
 

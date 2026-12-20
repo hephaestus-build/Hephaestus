@@ -202,6 +202,19 @@ class GitLabDiscussionSyncServiceTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldDiscardTheDiscussionsOfAReplacementAtTheSameNumber() {
+        GitLabDiscussionSyncService pages = pageDrivenService();
+        pr.setNativeId(343217L);
+        scriptedResponses.add(discussionPage(List.of(generalDiscussion("a1", "601")), false));
+
+        assertThat(pages.syncDiscussionsForMergeRequest(SCOPE_ID, repository(), 3, pr))
+                .isZero();
+
+        verify(issueCommentProcessor, never()).processFromSync(any(), any(), any(), any());
+        verify(threadProcessor, never()).applyDiscussionRead(any(), anyInt(), anyLong(), any(), any(), any());
+    }
+
+    @Test
     void shouldHandTheTypedConflictToTheMergeRequestSyncWithoutReadingTheNextPageWhenAGeneralNoteWriteConflicts() {
         GitLabDiscussionSyncService pages = pageDrivenService();
         scriptedResponses.add(discussionPage(List.of(generalDiscussion("a1", "601")), true));
@@ -244,6 +257,7 @@ class GitLabDiscussionSyncServiceTest extends BaseUnitTest {
                 repository,
                 3,
                 new GitLabDiscussionSyncService.DiscussionRead(
+                        343218L,
                         requestedAt,
                         List.of(
                                 new GitLabDiscussionSyncService.ThreadResolution(resolved("a1"), erased, List.of()),
@@ -253,7 +267,7 @@ class GitLabDiscussionSyncServiceTest extends BaseUnitTest {
         ArgumentCaptor<List<GitLabPullRequestReviewThreadProcessor.ThreadData>> threads = ArgumentCaptor.captor();
         verify(threadProcessor)
                 .applyDiscussionRead(
-                        eq(repository), eq(3), eq(requestedAt), threads.capture(), eq(provider), eq(SCOPE_ID));
+                        eq(repository), eq(3), eq(343218L), eq(requestedAt), threads.capture(), eq(SCOPE_ID));
         assertThat(threads.getValue())
                 .extracting(GitLabPullRequestReviewThreadProcessor.ThreadData::resolvedBy)
                 .containsExactly(null, reviewer);
@@ -281,7 +295,7 @@ class GitLabDiscussionSyncServiceTest extends BaseUnitTest {
         GitLabDiscussionSyncService pages = pageDrivenService();
         scriptedResponses.add(discussionPage(List.of(), false));
         var conflict = new ObjectOptimisticLockingFailureException("private-repository-canary", "private-row-canary");
-        doThrow(conflict).when(threadProcessor).applyDiscussionRead(any(), anyInt(), any(), any(), any(), any());
+        doThrow(conflict).when(threadProcessor).applyDiscussionRead(any(), anyInt(), anyLong(), any(), any(), any());
 
         assertThatThrownBy(() -> pages.syncDiscussionsForMergeRequest(SCOPE_ID, repository(), 3, pr))
                 .isSameAs(conflict);
@@ -301,7 +315,7 @@ class GitLabDiscussionSyncServiceTest extends BaseUnitTest {
                 .isZero();
         assertThat(scriptedResponses).isEmpty();
         verify(graphQlClientProvider, never()).recordFailure(any());
-        verify(threadProcessor).applyDiscussionRead(any(), anyInt(), any(), any(), any(), any());
+        verify(threadProcessor).applyDiscussionRead(any(), anyInt(), anyLong(), any(), any(), any());
     }
 
     @Test
@@ -351,7 +365,7 @@ class GitLabDiscussionSyncServiceTest extends BaseUnitTest {
         assertThat(scriptedResponses).isEmpty();
         verify(reviewCommentProcessor).findOrCreateComment(any(), any());
         verify(pullRequests).recordMergeRequestDiscussion(SCOPE_ID, pr.getId(), true, UnstoredNotes.REFUSED, null);
-        verify(threadProcessor).applyDiscussionRead(any(), anyInt(), any(), any(), any(), any());
+        verify(threadProcessor).applyDiscussionRead(any(), anyInt(), anyLong(), any(), any(), any());
     }
 
     /**
@@ -372,7 +386,7 @@ class GitLabDiscussionSyncServiceTest extends BaseUnitTest {
 
         verify(threadProcessor, never()).findOrCreateThread(any(), any(), any(), any());
         ArgumentCaptor<List<GitLabPullRequestReviewThreadProcessor.ThreadData>> threads = ArgumentCaptor.captor();
-        verify(threadProcessor).applyDiscussionRead(any(), anyInt(), any(), threads.capture(), any(), any());
+        verify(threadProcessor).applyDiscussionRead(any(), anyInt(), anyLong(), any(), threads.capture(), any());
         assertThat(threads.getValue()).isEmpty();
         verify(reviewCommentProcessor).isStored("gid://gitlab/Note/601", PROVIDER_ID);
         verify(reviewCommentProcessor, never()).findOrCreateComment(any(), any());
@@ -490,7 +504,7 @@ class GitLabDiscussionSyncServiceTest extends BaseUnitTest {
         assertThat(created.getValue().newLine()).isEqualTo(12);
         assertThat(created.getValue().createdAt()).isEqualTo(Instant.parse("2026-04-15T08:23:58.766Z"));
         ArgumentCaptor<List<GitLabPullRequestReviewThreadProcessor.ThreadData>> threads = ArgumentCaptor.captor();
-        verify(threadProcessor).applyDiscussionRead(any(), anyInt(), any(), threads.capture(), any(), any());
+        verify(threadProcessor).applyDiscussionRead(any(), anyInt(), anyLong(), any(), threads.capture(), any());
         assertThat(threads.getValue()).hasSize(1);
         verify(pullRequests).recordMergeRequestDiscussion(SCOPE_ID, pr.getId(), true, UnstoredNotes.NONE, null);
     }
@@ -580,7 +594,7 @@ class GitLabDiscussionSyncServiceTest extends BaseUnitTest {
     private void assertConflictStoppedTheRead() {
         assertThat(scriptedResponses).hasSize(1);
         verify(graphQlClientProvider, never()).recordFailure(any());
-        verify(threadProcessor, never()).applyDiscussionRead(any(), anyInt(), any(), any(), any(), any());
+        verify(threadProcessor, never()).applyDiscussionRead(any(), anyInt(), anyLong(), any(), any(), any());
     }
 
     /** The service with the real response handling, reading the pages this test scripts. */
@@ -706,7 +720,13 @@ class GitLabDiscussionSyncServiceTest extends BaseUnitTest {
         return GraphQlResponses.of(
                 Map.of(
                         "project",
-                        Map.of("mergeRequest", Map.of("discussions", Map.of("nodes", nodes, "pageInfo", pageInfo)))),
+                        Map.of(
+                                "mergeRequest",
+                                Map.of(
+                                        "id",
+                                        "gid://gitlab/MergeRequest/343218",
+                                        "discussions",
+                                        Map.of("nodes", nodes, "pageInfo", pageInfo)))),
                 List.of());
     }
 }

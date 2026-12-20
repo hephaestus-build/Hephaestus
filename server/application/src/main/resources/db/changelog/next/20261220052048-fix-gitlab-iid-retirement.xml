@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1797744048089-1" author="hephaestus">
+        <comment>Keep each native identity and its references. Only the current row holds the number. Stop all roles before changing the conflict target.</comment>
+        <sql>
+            SET LOCAL lock_timeout = '5s';
+            ALTER TABLE public.issue ADD COLUMN retired boolean NOT NULL DEFAULT false,
+                ADD CONSTRAINT ck_issue_retired_deleted CHECK (NOT retired OR deleted_at IS NOT NULL);
+            CREATE UNIQUE INDEX uq_issue_current_number ON public.issue (repository_id, issue_type, number) WHERE NOT retired;
+            CREATE INDEX idx_issue_repository_id ON public.issue (repository_id);
+            ALTER TABLE public.issue DROP CONSTRAINT uk_issue_repository_type_number;
+        </sql>
+        <rollback>
+            <sql>
+                SET LOCAL lock_timeout = '5s';
+                ALTER TABLE public.issue ADD CONSTRAINT uk_issue_repository_type_number UNIQUE (repository_id, issue_type, number);
+                DROP INDEX public.uq_issue_current_number;
+                DROP INDEX public.idx_issue_repository_id;
+                ALTER TABLE public.issue DROP CONSTRAINT ck_issue_retired_deleted, DROP COLUMN retired;
+            </sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

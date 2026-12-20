@@ -47,9 +47,6 @@ import org.jspecify.annotations.Nullable;
 @Table(
         name = "issue",
         uniqueConstraints = {
-            @UniqueConstraint(
-                    name = "uk_issue_repository_type_number",
-                    columnNames = {"repository_id", "issue_type", "number"}),
             // GitLab numbers issues and merge requests in separate sequences, so one id can name one of each.
             @UniqueConstraint(
                     name = "uq_issue_provider_type_native_id",
@@ -139,6 +136,20 @@ public class Issue extends BaseGitServiceEntity {
     // Read-specific filtering is defined in ADR 0024.
     @Column(name = "deleted_at")
     private @Nullable Instant deletedAt;
+
+    /** A retired row keeps its native ID and history. Only the current row can be found by number. */
+    @Column(nullable = false)
+    @ColumnDefault("false")
+    @Setter(AccessLevel.NONE)
+    private boolean retired;
+
+    /** The caller holds the row lock until the replacement is stored in the same transaction. */
+    public void retire() {
+        if (deletedAt == null || hiddenAsConfidential) {
+            throw new IllegalStateException("Only a deleted item can give up its number");
+        }
+        retired = true;
+    }
 
     /** Only a newer public version can clear this tombstone. A list of issue numbers cannot. */
     @Column(name = "hidden_as_confidential", nullable = false, insertable = false, updatable = false)

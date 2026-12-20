@@ -141,7 +141,11 @@ public class GitLabMergeRequestMessageHandler extends AbstractIntegrationMessage
                     .orElse(null);
         });
         GitLabEventAction action = event.actionType();
-        if (stored == null || !READS_READINESS.contains(action) || attributes == null || attributes.iid() == null) {
+        if (stored == null
+                || !READS_READINESS.contains(action)
+                || attributes == null
+                || attributes.iid() == null
+                || attributes.id() == null) {
             return;
         }
         Repository repository = Objects.requireNonNull(stored.context().repository());
@@ -151,6 +155,7 @@ public class GitLabMergeRequestMessageHandler extends AbstractIntegrationMessage
             return;
         }
         int iid = attributes.iid();
+        long nativeId = attributes.id();
         Instant requestedAt = Instant.now();
         GitLabMergeRequestReadinessReader.Facts facts =
                 scopeId == null ? null : readinessReader.read(scopeId, repository.getNameWithOwner(), iid);
@@ -161,7 +166,7 @@ public class GitLabMergeRequestMessageHandler extends AbstractIntegrationMessage
                 ? closingIssueClient.closesIssues(scopeId, project.id(), iid)
                 : null;
         GitLabDiscussionSyncService.DiscussionRead threads = scopeId != null && action == GitLabEventAction.UPDATE
-                ? discussionSyncService.readThreadResolutions(scopeId, repository.getNameWithOwner(), iid)
+                ? discussionSyncService.readThreadResolutions(scopeId, repository.getNameWithOwner(), iid, nativeId)
                 : null;
         if (facts == null && closing == null && threads == null && !merge) {
             return;
@@ -171,6 +176,8 @@ public class GitLabMergeRequestMessageHandler extends AbstractIntegrationMessage
             if (!contextResolver.mayStillWrite(stored.context(), stored.read())) {
                 return;
             }
+            // The number may have changed hands during the network reads. Hold the original until all effects commit.
+            if (mergeRequestProcessor.storedVersion(repository, iid, nativeId).isEmpty()) return;
             if (closing != null) {
                 mergeRequestProcessor.replaceClosingIssues(
                         repository, iid, closing, stored.version(), stored.context());

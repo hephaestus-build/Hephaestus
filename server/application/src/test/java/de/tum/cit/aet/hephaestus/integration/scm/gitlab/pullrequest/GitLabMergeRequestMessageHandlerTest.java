@@ -305,6 +305,22 @@ class GitLabMergeRequestMessageHandlerTest extends BaseUnitTest {
         }
 
         @Test
+        void shouldNotOfferTheReplacementWhenTheNumberChangesHandsDuringTheRead() throws IOException {
+            var event = createEvent("merge", "merged", false);
+            setupRepository();
+            when(mergeRequestProcessor.storedVersion(any(), eq(5), eq(999555L)))
+                    .thenReturn(Optional.of(new GitLabMergeRequestProcessor.StoredVersion("abc123", null)))
+                    .thenReturn(Optional.empty());
+            when(readinessReader.read(eq(1L), anyString(), eq(5))).thenReturn(facts());
+
+            handler.onMessage(mockMessage(event));
+
+            verify(readinessReader).read(eq(1L), anyString(), eq(5));
+            verifyNoInteractions(readiness);
+            verify(mergeRequestProcessor, never()).offerMerge(any(), anyInt(), any());
+        }
+
+        @Test
         void shouldNotReadTheMergeRequestAfterItClosed() throws IOException {
             GitLabMergeRequestEventDTO event = createEvent("close", "closed", false);
             setupRepository();

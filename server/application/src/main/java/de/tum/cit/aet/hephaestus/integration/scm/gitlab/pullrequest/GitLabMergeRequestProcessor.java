@@ -116,11 +116,11 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
      * holds another merge request than the webhook's {@code nativeId}: nothing the webhook asks GitLab about then
      * belongs to the stored one ({@link GitLabItemIdentity}).
      */
-    @Transactional(readOnly = true)
+    @Transactional
     public Optional<StoredVersion> storedVersion(Repository repository, int iid, long nativeId) {
         return pullRequestRepository
-                .findByRepositoryIdAndNumber(repository.getId(), iid)
-                .filter(pr -> pr.getNativeId() == nativeId)
+                .findForUpdateByRepositoryIdAndNumber(repository.getId(), iid)
+                .filter(pr -> pr.getDeletedAt() == null && pr.getNativeId() == nativeId)
                 .map(pr -> new StoredVersion(pr.getHeadRefOid(), pr.getUpdatedAt()));
     }
 
@@ -614,6 +614,10 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
         long repositoryId = repository.getId();
         Optional<PullRequest> existingOpt =
                 pullRequestRepository.findForUpdateByRepositoryIdAndNumber(repositoryId, mrNumber);
+        if (existingOpt.isPresent()
+                && GitLabItemIdentity.retireIfReplaced(issueRepository, existingOpt.get(), providerId, nativeId)) {
+            existingOpt = Optional.empty();
+        }
         // Identity before version: a read of another merge request is never compared with this one, nor fills its
         // facts.
         if (existingOpt.isPresent()

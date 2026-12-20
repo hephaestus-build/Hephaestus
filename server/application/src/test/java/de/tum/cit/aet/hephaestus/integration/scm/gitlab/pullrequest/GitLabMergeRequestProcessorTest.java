@@ -1025,7 +1025,7 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
 
         @Test
         void shouldGiveAHookAboutAnotherMergeRequestNoStoredVersion() {
-            when(pullRequestRepository.findByRepositoryIdAndNumber(REPO_ID, MR_IID))
+            when(pullRequestRepository.findForUpdateByRepositoryIdAndNumber(REPO_ID, MR_IID))
                     .thenReturn(Optional.of(anotherMergeRequest("2024-01-15T10:00:00Z")));
 
             assertThat(processor.storedVersion(testRepo, MR_IID, RAW_MR_ID)).isEmpty();

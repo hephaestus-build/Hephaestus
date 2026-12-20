@@ -44,8 +44,7 @@ import tools.jackson.databind.node.ObjectNode;
 /**
  * GitLab lets an admin create an issue at the number of a deleted one. The mirror still holds the deleted item's row,
  * tombstoned by the deletion sweep or still live until it runs, with the feedback, events and references of the deleted
- * item. A new item at that number is refused and stays unstored, so nothing about the deleted item comes to describe
- * other work (#6210). Storing the new item on its own row is still open there.
+ * item. Only a sync can give the number of a tombstoned item to a new row (#6210).
  */
 @Tag("integration")
 class GitLabIidReuseIntegrationTest extends BaseIntegrationTest {
@@ -119,10 +118,9 @@ class GitLabIidReuseIntegrationTest extends BaseIntegrationTest {
     class Issues {
 
         @ParameterizedTest
-        @CsvSource({"false, 86400", "true, 86400", "false, 0", "true, 0", "false, -60", "true, -60"})
-        void shouldLeaveTheStoredIssueAloneWhenASyncReadsAnotherIssueAtItsNumber(
-                boolean tombstoned, long secondsNewer) {
-            Row before = storeIssueA(tombstoned);
+        @ValueSource(longs = {86400, 0, -60})
+        void shouldLeaveALiveIssueAloneWhenASyncReadsAnotherIssueAtItsNumber(long secondsNewer) {
+            Row before = storeIssueA(false);
 
             var result = issues.processFromSync(
                     issueSync(ITEM_B, "The new issue", CREATED.plusSeconds(secondsNewer)), syncContext());
@@ -131,6 +129,54 @@ class GitLabIidReuseIntegrationTest extends BaseIntegrationTest {
             assertUnchanged("ISSUE", before);
             assertThat(events.inRepository(ScmDomainEvent.IssueEvent.class, repository.getId()))
                     .isEmpty();
+        }
+
+        @ParameterizedTest
+        @ValueSource(longs = {86400, 0, -60})
+        void shouldKeepTheOriginalIssueWhenAnotherTakesItsNumber(long secondsNewer) throws IOException {
+            Row original = storeIssueA(true);
+            long itemId = recordItem("scm.issue", original);
+            var replacement = issueSync(ITEM_B, "The new issue", CREATED.plusSeconds(secondsNewer));
+
+            var result = issues.processFromSync(replacement, syncContext());
+
+            assertThat(result).isInstanceOf(GitLabItemWrite.Stored.class);
+            Row current = assertReplacement("ISSUE", original, "The new issue");
+            assertItemSource(itemId, original);
+            issues.processFromSync(replacement, syncContext());
+            assertThat(issues.processUpdated(
+                            issueHook("update", ITEM_A, CREATED.plusSeconds(90000)), webhookContext("update")))
+                    .isNull();
+            assertThat(row("ISSUE")).isEqualTo(current);
+
+            issueRepository.tombstoneIssuesByRepositoryIdAndNumbers(repository.getId(), List.of(IID), Instant.now());
+            assertThat(issues.processFromSync(issueSync(ITEM_A, TITLE_A, CREATED.plusSeconds(90000)), syncContext()))
+                    .isInstanceOf(GitLabItemWrite.HeldByAnother.class);
+            assertThat(row("ISSUE").id()).isEqualTo(current.id());
+            assertThat(row("ISSUE").deletedAt()).isNotNull();
+            assertRetired("ISSUE", original);
+        }
+
+        @Test
+        void shouldRollBackRetirementWithTheReplacement() {
+            Row original = storeIssueA(true);
+            transactionTemplate.executeWithoutResult(status -> {
+                var result = issues.processFromSync(issueSync(ITEM_B, "The new issue", CREATED), syncContext());
+                assertThat(result).isInstanceOf(GitLabItemWrite.Stored.class);
+                assertReplacement("ISSUE", original, "The new issue");
+                status.setRollbackOnly();
+            });
+            assertUnchanged("ISSUE", original);
+        }
+
+        @Test
+        void shouldNotTreatConfidentialityAsProofOfDeletion() {
+            storeIssueA(false);
+            issues.processFromSync(confidentialSync(ITEM_A, CREATED.plusSeconds(60)), syncContext());
+            Row hidden = row("ISSUE");
+            assertThat(issues.processFromSync(issueSync(ITEM_B, "Another", CREATED.plusSeconds(120)), syncContext()))
+                    .isInstanceOf(GitLabItemWrite.HeldByAnother.class);
+            assertUnchanged("ISSUE", hidden);
         }
 
         @ParameterizedTest
@@ -376,10 +422,9 @@ class GitLabIidReuseIntegrationTest extends BaseIntegrationTest {
     class MergeRequests {
 
         @ParameterizedTest
-        @CsvSource({"false, 86400", "true, 86400", "false, 0", "true, 0", "false, -60", "true, -60"})
-        void shouldLeaveTheStoredMergeRequestAloneWhenASyncReadsAnotherAtItsNumber(
-                boolean tombstoned, long secondsNewer) {
-            Row before = storeMergeRequestA(tombstoned);
+        @ValueSource(longs = {86400, 0, -60})
+        void shouldLeaveALiveMergeRequestAloneWhenASyncReadsAnotherAtItsNumber(long secondsNewer) {
+            Row before = storeMergeRequestA(false);
 
             var result = mergeRequests.processFromSync(
                     mergeRequestSync(ITEM_B, "The new merge request", CREATED.plusSeconds(secondsNewer)),
@@ -433,13 +478,38 @@ class GitLabIidReuseIntegrationTest extends BaseIntegrationTest {
                     .isEmpty();
         }
 
+        @ParameterizedTest
+        @ValueSource(longs = {86400, 0, -60})
+        void shouldKeepTheOriginalMergeRequestWhenAnotherTakesItsNumber(long secondsNewer) throws IOException {
+            Row original = storeMergeRequestA(true);
+            long itemId = recordItem("scm.pull_request", original);
+            var replacement = mergeRequestSync(ITEM_B, "Another merge request", CREATED.plusSeconds(secondsNewer));
+            assertThat(mergeRequests.processFromSync(replacement, syncContext()))
+                    .isInstanceOf(GitLabItemWrite.Stored.class);
+            Row current = assertReplacement("PULL_REQUEST", original, "Another merge request");
+            assertItemSource(itemId, original);
+            mergeRequests.processFromSync(replacement, syncContext());
+            assertThat(mergeRequests.processClosed(
+                            mergeRequestHook("close", ITEM_A, CREATED.plusSeconds(90000)), webhookContext("close")))
+                    .isNull();
+            assertThat(row("PULL_REQUEST")).isEqualTo(current);
+            assertThat(mergeRequests.storedVersion(repository, IID, ITEM_A)).isEmpty();
+            assertThat(mergeRequests.storedVersion(repository, IID, ITEM_B)).isPresent();
+
+            issueRepository.tombstonePullRequestsByRepositoryIdAndNumbers(
+                    repository.getId(), List.of(IID), Instant.now());
+            assertThat(mergeRequests.processFromSync(
+                            mergeRequestSync(ITEM_A, TITLE_A, CREATED.plusSeconds(90000)), syncContext()))
+                    .isInstanceOf(GitLabItemWrite.HeldByAnother.class);
+            assertThat(row("PULL_REQUEST").id()).isEqualTo(current.id());
+            assertThat(row("PULL_REQUEST").deletedAt()).isNotNull();
+            assertRetired("PULL_REQUEST", original);
+        }
+
         @Test
         void shouldReviveTheTombstonedMergeRequestWhenTheSameOneIsReadAgain() {
             Row before = storeMergeRequestA(true);
             var replacement = mergeRequestSync(ITEM_B, "Another merge request", CREATED.plusSeconds(120));
-            assertThat(mergeRequests.processFromSync(replacement, syncContext()))
-                    .isInstanceOf(GitLabItemWrite.HeldByAnother.class);
-            assertUnchanged("PULL_REQUEST", before);
 
             var result = mergeRequests.processFromSync(
                     mergeRequestSync(ITEM_A, TITLE_A, CREATED.plusSeconds(60)), syncContext());
@@ -508,14 +578,49 @@ class GitLabIidReuseIntegrationTest extends BaseIntegrationTest {
                 .isZero();
     }
 
-    /** The one row of {@code type} at {@link #IID}. */
+    private long recordItem(String kind, Row original) {
+        return Objects.requireNonNull(jdbc.queryForObject(
+                "INSERT INTO item(workspace_id,kind,source_id,created_at) VALUES (?,?,?,now()) RETURNING id",
+                Long.class,
+                workspace.getId(),
+                kind,
+                original.id()));
+    }
+
+    private void assertItemSource(long itemId, Row original) {
+        assertThat(jdbc.queryForObject(
+                        "SELECT source_id FROM item WHERE workspace_id = ? AND id = ?",
+                        Long.class,
+                        workspace.getId(),
+                        itemId))
+                .isEqualTo(original.id());
+    }
+
+    private Row assertReplacement(String type, Row original, String newTitle) {
+        assertRetired(type, original);
+        Row current = row(type);
+        assertThat(current.id()).isNotEqualTo(original.id());
+        assertThat(current).isEqualTo(new Row(current.id(), ITEM_B, newTitle, null));
+        return current;
+    }
+
+    private void assertRetired(String type, Row original) {
+        assertThat(original.deletedAt()).isNotNull();
+        assertThat(readRow(type, true)).isEqualTo(original);
+    }
+
     private Row row(String type) {
+        return readRow(type, false);
+    }
+
+    private Row readRow(String type, boolean retired) {
         List<Map<String, @Nullable Object>> rows = jdbc.queryForList(
                 "SELECT id, native_id, title, deleted_at FROM issue"
-                        + " WHERE repository_id = ? AND issue_type = ? AND number = ?",
+                        + " WHERE repository_id = ? AND issue_type = ? AND number = ? AND retired = ?",
                 repository.getId(),
                 type,
-                IID);
+                IID,
+                retired);
         assertThat(rows).as("one %s row at number %s", type, IID).hasSize(1);
         Map<String, @Nullable Object> row = rows.get(0);
         return new Row(

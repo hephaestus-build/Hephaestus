@@ -2,6 +2,7 @@ query GetMergeRequestCommits($fullPath: ID!, $iid: String!, $first: Int!, $after
     project(fullPath: $fullPath) {
         mergeRequests(iids: [$iid], first: 1) {
             nodes {
+                id
                 iid
                 commitsWithoutMergeCommits(first: $first, after: $after) {
                     pageInfo {

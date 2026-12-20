@@ -203,18 +203,14 @@ public class GitLabPullRequestReviewThreadProcessor {
      */
     @Transactional
     public boolean applyDiscussionRead(
-            Repository repository,
-            int iid,
-            Instant requestedAt,
-            List<ThreadData> read,
-            IdentityProvider provider,
-            Long scopeId) {
+            Repository repository, int iid, long nativeId, Instant requestedAt, List<ThreadData> read, Long scopeId) {
         PullRequest pr = pullRequestRepository
                 .findForUpdateByRepositoryIdAndNumber(repository.getId(), iid)
                 .orElse(null);
-        if (pr == null) {
+        if (pr == null || pr.getDeletedAt() != null || pr.getNativeId() != nativeId) {
             return false;
         }
+        IdentityProvider provider = pr.getProvider();
         Instant recorded = pr.getDiscussionsObservedAt();
         if (recorded != null && !requestedAt.isAfter(recorded)) {
             log.debug("Skipped discussion read: reason=notNewer, pullRequestId={}", pr.getId());

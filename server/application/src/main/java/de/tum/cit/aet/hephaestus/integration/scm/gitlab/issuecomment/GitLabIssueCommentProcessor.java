@@ -165,9 +165,7 @@ public class GitLabIssueCommentProcessor extends BaseGitLabProcessor {
     void recordInternalNote(Issue parent, ProcessingContext context) {
         issueRepository.recordUnstoredNote(
                 Objects.requireNonNull(context.scopeId()),
-                parent.requireRepository().getId(),
-                parent.getNumber(),
-                parent instanceof PullRequest ? PullRequest.class : Issue.class,
+                Objects.requireNonNull(parent.getId()),
                 Issue.UnstoredNotes.INTERNAL);
     }
 

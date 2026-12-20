@@ -224,15 +224,17 @@ public class GitLabCommitMergeRequestLinker {
 
                 for (Map<String, Object> mrNode : nodes) {
                     Integer iid = extractIid(mrNode);
-                    if (iid == null) continue;
+                    if (iid == null || !(mrNode.get("id") instanceof String globalId)) continue;
 
                     try {
+                        long nativeId = GitLabSyncConstants.extractNumericId(globalId);
                         List<CommitNode> commitNodes = extractCommitNodes(mrNode);
                         if (hasMoreCommits(mrNode)) {
                             List<CommitNode> tail = fetchRemainingCommits(
                                     scopeId,
                                     projectPath,
                                     iid,
+                                    globalId,
                                     extractNestedEndCursor(mrNode),
                                     safeProjectPath + "!" + iid);
                             if (tail == null) {
@@ -249,7 +251,8 @@ public class GitLabCommitMergeRequestLinker {
                         int inserted = 0;
                         if (!shas.isEmpty()) {
                             inserted = whileActive(
-                                    read, () -> commitRepository.linkPullRequestToCommits(repositoryId, iid, shas));
+                                    read,
+                                    () -> commitRepository.linkPullRequestToCommits(repositoryId, nativeId, shas));
                             totalLinks += inserted;
                         }
 
@@ -260,8 +263,8 @@ public class GitLabCommitMergeRequestLinker {
                         // that only have a merge commit, and for squashed MRs where
                         // the squash commit is the only association.
                         if (inserted == 0 && isTerminalState(mrNode)) {
-                            List<CommitNode> fallbackNodes =
-                                    fetchAllCommitsFallback(scopeId, projectPath, iid, safeProjectPath + "!" + iid);
+                            List<CommitNode> fallbackNodes = fetchAllCommitsFallback(
+                                    scopeId, projectPath, iid, globalId, safeProjectPath + "!" + iid);
                             if (fallbackNodes != null && !fallbackNodes.isEmpty()) {
                                 List<String> fallbackShas = new ArrayList<>(fallbackNodes.size());
                                 for (CommitNode node : fallbackNodes) {
@@ -270,7 +273,7 @@ public class GitLabCommitMergeRequestLinker {
                                 int fallbackInserted = whileActive(
                                         read,
                                         () -> commitRepository.linkPullRequestToCommits(
-                                                repositoryId, iid, fallbackShas));
+                                                repositoryId, nativeId, fallbackShas));
                                 totalLinks += fallbackInserted;
                                 if (fallbackInserted == 0) {
                                     log.debug(
@@ -445,7 +448,8 @@ public class GitLabCommitMergeRequestLinker {
      */
     @SuppressWarnings("unchecked")
     @Nullable
-    private List<CommitNode> fetchAllCommitsFallback(Long scopeId, String projectPath, int iid, String context) {
+    private List<CommitNode> fetchAllCommitsFallback(
+            Long scopeId, String projectPath, int iid, String globalId, String context) {
         List<CommitNode> collected = new ArrayList<>();
         String cursor = null;
         String previousCursor = null;
@@ -481,7 +485,9 @@ public class GitLabCommitMergeRequestLinker {
                                 .field("project.mergeRequests.nodes")
                                 .toEntityList(Map.class);
 
-                if (mrNodes == null || mrNodes.isEmpty()) break;
+                if (mrNodes == null
+                        || mrNodes.isEmpty()
+                        || !globalId.equals(mrNodes.get(0).get("id"))) return null;
 
                 Map<String, Object> commitsMap =
                         (Map<String, Object>) mrNodes.get(0).get("commits");
@@ -529,7 +535,7 @@ public class GitLabCommitMergeRequestLinker {
     @SuppressWarnings("unchecked")
     @Nullable
     private List<CommitNode> fetchRemainingCommits(
-            Long scopeId, String projectPath, int iid, @Nullable String afterCursor, String context) {
+            Long scopeId, String projectPath, int iid, String globalId, @Nullable String afterCursor, String context) {
         if (afterCursor == null) return new ArrayList<>();
 
         List<CommitNode> remaining = new ArrayList<>();
@@ -567,7 +573,9 @@ public class GitLabCommitMergeRequestLinker {
                                 .field("project.mergeRequests.nodes")
                                 .toEntityList(Map.class);
 
-                if (mrNodes == null || mrNodes.isEmpty()) break;
+                if (mrNodes == null
+                        || mrNodes.isEmpty()
+                        || !globalId.equals(mrNodes.get(0).get("id"))) return null;
 
                 Map<String, Object> commitsMap =
                         (Map<String, Object>) mrNodes.get(0).get("commitsWithoutMergeCommits");

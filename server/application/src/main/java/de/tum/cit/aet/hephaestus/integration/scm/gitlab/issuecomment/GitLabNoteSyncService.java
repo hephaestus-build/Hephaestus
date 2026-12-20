@@ -157,6 +157,11 @@ public class GitLabNoteSyncService {
                 if (response == null
                         || !response.getErrors().isEmpty()
                         || !responseHandler.isWholePage(response, notesFieldPath)) break;
+                if (!("gid://gitlab/Issue/" + parent.getNativeId())
+                        .equals(response.field("project.issue.id").getValue())) {
+                    log.warn("Skipped issue notes: reason=unverifiedParent, context={}", safeContext);
+                    break;
+                }
                 graphQlClientProvider.recordSuccess();
 
                 if (page == 0) {
@@ -246,9 +251,7 @@ public class GitLabNoteSyncService {
                             parent.getDiscussionUnstoredNotes()));
         } else if (unstored != UnstoredNotes.NONE) {
             admission.runWrite(
-                    read,
-                    () -> issues.recordUnstoredNote(
-                            scopeId, read.repositoryId(), parent.getNumber(), Issue.class, unstored));
+                    read, () -> issues.recordUnstoredNote(scopeId, Objects.requireNonNull(parent.getId()), unstored));
         }
 
         if (reportedTotalCount >= 0 && totalSynced + totalSkipped < reportedTotalCount) {
