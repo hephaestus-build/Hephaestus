@@ -23,7 +23,24 @@ class MentorPersonalCalls implements PersonalModelCalls {
     @Override
     public ReviewModelCalls.Answer ask(
             PersonalAttemptCredential credential, Instant deadline, ReviewModelCalls.Prompt prompt, boolean lean) {
-        return MentorReviewCalls.answer(calls.askPersonal(
-                new RunModelCalls.PersonalCall(credential, deadline, MentorReviewCalls.prompt(prompt), lean)));
+        return answer(calls.askPersonal(new RunModelCalls.PersonalCall(credential, deadline, prompt(prompt), lean)));
+    }
+
+    /** The prompt as the gateway takes it; a review's call sends the same shape. */
+    static RunModelCalls.Prompt prompt(ReviewModelCalls.Prompt prompt) {
+        return new RunModelCalls.Prompt(
+                prompt.system(), prompt.input(), prompt.toolName(), prompt.toolDescription(), prompt.toolParameters());
+    }
+
+    /** The gateway's answer as the mentor reads it. */
+    static ReviewModelCalls.Answer answer(RunModelCalls.Answer answer) {
+        return switch (answer) {
+            case RunModelCalls.Answer.Called(String arguments, String model) ->
+                new ReviewModelCalls.Answer.Called(arguments, model);
+            case RunModelCalls.Answer.NoCall() -> new ReviewModelCalls.Answer.NoCall();
+            case RunModelCalls.Answer.Cut() -> new ReviewModelCalls.Answer.Cut();
+            case RunModelCalls.Answer.Refused(String reason, boolean ended) ->
+                new ReviewModelCalls.Answer.Refused(reason, ended);
+        };
     }
 }

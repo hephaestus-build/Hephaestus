@@ -46,8 +46,7 @@ class ModelCallBoundaryArchTest extends HephaestusArchitectureTest {
      * A mentor attempt has no run: its lease owns its call. A review's call is sent inside its dispatch fence, and a
      * person's own question only after its dispatch grant holds the call's bound.
      */
-    private static final String MENTOR_REVIEW_CALLS =
-            "de.tum.cit.aet.hephaestus.aimodels.proxy.RunModelCallsAdapter";
+    private static final String MENTOR_REVIEW_CALLS = "de.tum.cit.aet.hephaestus.aimodels.proxy.RunModelCallsAdapter";
 
     /** No other JVM caller can make a model call on its own routing, including report drafting. */
     static final ArchRule ONLY_PROBES_ENTER_WITHOUT_A_RUN = noClasses()
