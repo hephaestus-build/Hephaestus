@@ -178,7 +178,7 @@ Domain modules own kind, version, role and evidence meaning.
 Provider adapters own APIs, roster sync, capture and external writes.
 Core imports neither provider persistence nor an SCM diff shape.
 
-Integration modules are [open](https://docs.spring.io/spring-modulith/reference/fundamentals.html#modules.open).
+All twelve verticals are closed. Only five integration modules remain [open](https://docs.spring.io/spring-modulith/reference/fundamentals.html#modules.open).
 Modulith verification therefore does not enforce their persistence encapsulation.
 The architecture tests enforce the core, domain and provider boundary.
 [Workspace context](./workspace-context) owns tenant enforcement.
@@ -192,9 +192,7 @@ It also hosts its own runs: `mentor.agent` holds its run kinds, gateway routes a
 
 Operations and the provider adapters may depend on the Mentor.
 An adapter calls a port such as `mentor::spi`. The `integration.core` module supplies neutral interfaces.
-AI Models and Reviews are closed. Neither depends on the Mentor.
-
-No other module may depend on the Mentor, so `practices` never does.
+No other module may depend on the Mentor. `ModulithVerificationTest` checks every module's declaration.
 The Mentor never depends on Operations or on a provider adapter.
 
 These tests apply the module rules:
