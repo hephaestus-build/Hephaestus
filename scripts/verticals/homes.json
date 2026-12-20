@@ -391,6 +391,7 @@
 		"workspaces.practices.spi": "workspaces.spi"
 	},
 	"types": {
+		"agentruns.run.ActionPurgeContributor": "delivery.adapter",
 		"config.ApplicationProperties": "platform.web",
 		"config.CacheConfig": "platform.cache",
 		"config.CorsProperties": "platform.web",

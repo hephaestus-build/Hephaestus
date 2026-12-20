@@ -139,6 +139,11 @@ void test("Work describes item capabilities and Workspaces keeps the repository 
 	}
 });
 
+void test("Delivery purges the outbox and Agent Runs purges the runs", () => {
+	assert.equal(home("agentruns/run/ActionPurgeContributor"), "delivery/adapter");
+	assert.equal(home("agentruns/run/AgentRunPurgeContributor"), "agentruns/run");
+});
+
 void test("the most specific home places a class, with test overrides and no descent from a type", () => {
 	assert.equal(home("core/auth/User"), "accounts/auth");
 	assert.equal(home("architecture/User", "test"), "architecture");
