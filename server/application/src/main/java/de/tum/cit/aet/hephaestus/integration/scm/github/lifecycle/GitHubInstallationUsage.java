@@ -18,7 +18,7 @@ class GitHubInstallationUsage {
     static final String PROVIDER_UNINSTALLED = "PROVIDER_UNINSTALLED";
 
     private final WorkspaceSummaryQuery workspaces;
-    private final ConnectionQueries connections;
+    private final ConnectionQueries.SourceRemoval connections;
 
     Optional<Long> workspaceForRemoval(long installationId) {
         return workspaces

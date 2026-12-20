@@ -28,7 +28,9 @@ public interface ConnectionQueries {
     Optional<ConnectionView> findReferenced(IntegrationRef ref);
 
     /** A delivery may resume its own removal until a newer source takes over. */
-    boolean endsWorkspaceSource(IntegrationRef ref, String eventType, String correlationId);
+    interface SourceRemoval {
+        boolean endsWorkspaceSource(IntegrationRef ref, String eventType, String correlationId);
+    }
 
     record ConnectionSnapshot(long id, long version, ConnectionConfig config) {}
 

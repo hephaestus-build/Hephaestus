@@ -18,7 +18,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
-public class ConnectionQuery implements ConnectionQueries, IdentityProviderLookup.WorkspaceSources {
+public class ConnectionQuery
+        implements ConnectionQueries, ConnectionQueries.SourceRemoval, IdentityProviderLookup.WorkspaceSources {
     private final ConnectionRepository connections;
     private final ConnectionAuditRepository audit;
 

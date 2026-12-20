@@ -61,7 +61,7 @@ class GitHubInstallationLifecyclePurgeTest extends BaseUnitTest {
     private ConnectionService connectionService;
 
     @Mock
-    private ConnectionQueries queries;
+    private ConnectionQueries.SourceRemoval queries;
 
     @Mock
     private Connection connection;
