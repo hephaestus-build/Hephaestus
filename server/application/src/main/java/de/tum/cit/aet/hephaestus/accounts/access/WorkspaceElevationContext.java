@@ -5,7 +5,9 @@ import org.jspecify.annotations.Nullable;
 /**
  * The workspace, if any, that the current request reached through instance-admin elevation rather
  * than through membership. {@code WorkspaceContextFilter} sets it on the elevated branch and clears
- * it in the same {@code finally} block that clears the workspace context.
+ * it in the same {@code finally} block that clears the workspace context. A route that only an
+ * instance admin may call, such as the appointment of a workspace owner, sets it too: its change
+ * rests on that authority even when the instance admin is also a member.
  *
  * <p>Both audit ledgers read the answer from here rather than taking it from their callers, so a
  * producer can neither forget the flag nor claim one it did not earn — the reasoning

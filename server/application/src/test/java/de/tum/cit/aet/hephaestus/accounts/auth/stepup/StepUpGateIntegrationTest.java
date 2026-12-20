@@ -377,6 +377,36 @@ class StepUpGateIntegrationTest extends RealAuthIntegrationTest {
     }
 
     @Test
+    void aStaleInstanceAdminIsAskedToConfirmAccessBeforeAppointingAnOwnerAndNothingChanges() {
+        Workspace workspace = workspace("stale-owner-appointment");
+        Account admin = persistAdmin("Stale Admin Abe");
+        Account member = persistUser("Member Max");
+        join(workspace, member, Membership.WorkspaceRole.MEMBER);
+
+        webTestClient
+                .post()
+                .uri("/workspaces/stale-owner-appointment/members/owner")
+                .headers(h -> h.setBearerAuth(tokenFor(admin, staleSignIn())))
+                .bodyValue(Map.of("accountId", String.valueOf(member.getId())))
+                .exchange()
+                .expectStatus()
+                .isForbidden()
+                .expectBody()
+                .jsonPath("$.type")
+                .isEqualTo(ProblemType.STEP_UP_REQUIRED.uri().toString());
+
+        assertThat(role(workspace, member)).isEqualTo(Membership.WorkspaceRole.MEMBER);
+        assertThat(authEventRepository.findByAccountSince(
+                        persistedId(admin.getId()), Instant.now().minusSeconds(60)))
+                .filteredOn(event -> event.getEventType() == AuthEvent.EventType.WORKSPACE_OWNER_CHANGE)
+                .singleElement()
+                .satisfies(event -> {
+                    assertThat(event.getResult()).isEqualTo(AuthEvent.Result.FAILURE);
+                    assertThat(event.getFailureReason()).isEqualTo(StepUpRequiredException.CODE);
+                });
+    }
+
+    @Test
     void aStaleOwnerCanNeitherDemoteNorRemoveAnotherOwner() {
         Workspace workspace = workspace("stale-owner-demote");
         Account owner = persistUser("Stale Owner Otto");

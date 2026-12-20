@@ -12348,6 +12348,13 @@ paths:
         schema:
           type: string
           exclusiveMinimum: 0
+      - description: Only current members whose account is active
+        in: query
+        name: active
+        required: false
+        schema:
+          type: boolean
+          default: false
       - description: Zero-based page index (0..N)
         in: query
         name: page
@@ -12518,6 +12525,66 @@ paths:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
       summary: Get your workspace membership
+      tags:
+      - membership
+  /workspaces/{workspaceSlug}/members/owner:
+    post:
+      description: "For an instance admin. Makes a current member with an active account\
+        \ the workspace's owner, where an erasure or an account deletion removed the\
+        \ last owner."
+      operationId: appointWorkspaceOwner
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AppointOwnerRequest"
+        required: true
+      responses:
+        "204":
+          description: The member is the workspace's owner
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The account is not a current member of the workspace, or its\
+            \ account is not active"
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The caller has not signed in recently (problem type step-up-required),\
+            \ or is not an instance admin"
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The workspace has an owner
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Appoint the owner of a workspace that has none
       tags:
       - membership
   /workspaces/{workspaceSlug}/members/{accountId}:
@@ -22342,6 +22409,10 @@ components:
           format: date-time
         displayName:
           type: string
+        hasOwner:
+          type: boolean
+          description: Whether the workspace has a current owner. An instance admin
+            appoints one where it has none
         id:
           type: integer
           format: int64
@@ -22362,6 +22433,7 @@ components:
       - accountLogin
       - createdAt
       - displayName
+      - hasOwner
       - id
       - status
       - workspaceSlug
@@ -22449,6 +22521,16 @@ components:
           type: string
         merged:
           type: boolean
+    AppointOwnerRequest:
+      type: object
+      description: The current member who becomes the owner of a workspace that has
+        none.
+      properties:
+        accountId:
+          type: string
+          pattern: "^[1-9][0-9]*$"
+      required:
+      - accountId
     AskTeamQuestionRequest:
       type: object
       description: A member's question to Hephaestus about a team review. The team

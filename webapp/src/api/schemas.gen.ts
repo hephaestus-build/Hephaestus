@@ -677,6 +677,11 @@ export const AdminWorkspaceViewSchema = {
 		displayName: {
 			type: "string",
 		},
+		hasOwner: {
+			type: "boolean",
+			description:
+				"Whether the workspace has a current owner. An instance admin appoints one where it has none",
+		},
 		id: {
 			type: "integer",
 			format: "int64",
@@ -699,7 +704,15 @@ export const AdminWorkspaceViewSchema = {
 			type: "string",
 		},
 	},
-	required: ["accountLogin", "createdAt", "displayName", "id", "status", "workspaceSlug"],
+	required: [
+		"accountLogin",
+		"createdAt",
+		"displayName",
+		"hasOwner",
+		"id",
+		"status",
+		"workspaceSlug",
+	],
 } as const;
 
 export const AiChoiceSchema = {
@@ -805,6 +818,18 @@ export const AppliesWhenClauseSchema = {
 			type: "boolean",
 		},
 	},
+} as const;
+
+export const AppointOwnerRequestSchema = {
+	type: "object",
+	description: "The current member who becomes the owner of a workspace that has none.",
+	properties: {
+		accountId: {
+			type: "string",
+			pattern: "^[1-9][0-9]*$",
+		},
+	},
+	required: ["accountId"],
 } as const;
 
 export const AskTeamQuestionRequestSchema = {
