@@ -125,8 +125,6 @@ function ProviderForm({ editing, pending, onCreate, onUpdate, onCancel }: Provid
 	const providerTypes = PROVIDER_TYPE_ITEMS.filter((item) => item.value !== "FIGMA" || isEdit);
 	const isOutline = type === "OUTLINE";
 	const isOidc = type === "OIDC";
-	// The issuer keys every identity that the provider signed in, so the server refuses to change it.
-	const baseUrlLocked = isEdit && isOidc;
 	const initialIdentifierClaim = editing?.identifierClaim ?? "";
 
 	const redirectUri =
@@ -143,7 +141,7 @@ function ProviderForm({ editing, pending, onCreate, onUpdate, onCancel }: Provid
 		if (isEdit) {
 			const body: UpdateLoginProviderRequest = {
 				displayName,
-				baseUrl: needsBaseUrl && !baseUrlLocked ? baseUrl.trim() || undefined : undefined,
+				baseUrl: undefined,
 				clientId: clientId.trim() || undefined,
 				clientSecret: clientSecret.trim() || undefined,
 				scopes,
@@ -263,13 +261,13 @@ function ProviderForm({ editing, pending, onCreate, onUpdate, onCancel }: Provid
 							value={baseUrl}
 							onChange={(e) => setBaseUrl(e.target.value)}
 							placeholder={baseUrlPlaceholder(type)}
-							disabled={baseUrlLocked}
+							disabled={isEdit}
 							required={!isEdit}
 						/>
 						<FieldDescription>
 							{isOidc
 								? "HTTPS only. The issuer that the provider’s discovery document names. You cannot change it after you create the provider."
-								: "HTTPS only. GitHub and Slack are always at a fixed host, so this field applies to self-hosted GitLab and Outline instances."}
+								: "Use the HTTPS address of the instance. You cannot change it after you create the provider."}
 						</FieldDescription>
 						<FieldError match="patternMismatch">Enter an HTTPS URL.</FieldError>
 					</Field>

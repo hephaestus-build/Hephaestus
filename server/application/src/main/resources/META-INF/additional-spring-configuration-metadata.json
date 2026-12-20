@@ -239,7 +239,7 @@
       "name": "hephaestus.auth.login-providers.gitlab.base-url",
       "type": "java.lang.String",
       "sourceType": "de.tum.cit.aet.hephaestus.accounts.core.auth.AuthProperties",
-      "description": "Origin of the GitLab instance for sign-in, such as https://gitlab.example.com. It seeds the gitlab login provider at startup only when that provider does not exist yet. Later changes go through Instance administration, Login providers."
+      "description": "Origin of the GitLab instance for sign-in, such as https://gitlab.example.com. It seeds the gitlab login provider at startup only when that provider does not exist yet. The address of a saved provider cannot change. For another address, add a login provider with a new registration ID."
     },
     {
       "name": "hephaestus.auth.login-providers.slack.client-id",
@@ -311,7 +311,7 @@
       "name": "hephaestus.auth.login-providers.outline.base-url",
       "type": "java.lang.String",
       "sourceType": "de.tum.cit.aet.hephaestus.accounts.core.auth.AuthProperties",
-      "description": "Origin of the Outline instance for account linking, such as https://wiki.example.com. Required when the client ID is set. It seeds the outline login provider at startup only when that provider does not exist yet. Later changes go through Instance administration, Login providers."
+      "description": "Origin of the Outline instance for account linking, such as https://wiki.example.com. Required when the client ID is set. It seeds the outline login provider at startup only when that provider does not exist yet. The address of a saved provider cannot change. For another address, add a login provider with a new registration ID."
     },
     {
       "name": "hephaestus.features.flags.page-experience-metrics",
