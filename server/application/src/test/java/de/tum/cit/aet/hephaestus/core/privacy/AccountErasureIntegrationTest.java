@@ -405,19 +405,8 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         var stores =
                 registry.stores().stream().map(PersonDataContributor::store).toList();
         String previousStore = stores.get(stores.indexOf("feedback") - 1);
-        var shipping = mock(PrivacyJournalShipping.class);
-        when(shipping.erasurePending(requestId))
-                .thenAnswer(ignored -> Boolean.TRUE.equals(jdbc.queryForObject(
-                        "SELECT jsonb_exists(completed_json::jsonb, ?) FROM person_data_request WHERE id=?",
-                        Boolean.class,
-                        previousStore,
-                        requestId)));
-        erasure(shipping, beans.getBean(AccountDeletion.class)).run(requestId);
-
-        var paused = personData.get(requestId).request();
-        assertThat(paused.getState()).isEqualTo(PersonDataRequest.State.ERASING);
+        var paused = pauseAfterStore(requestId, previousStore);
         assertThat(PersonDataStoreReceipt.counts(mapper, paused.getCompletedJson()))
-                .containsKey(previousStore)
                 .doesNotContainKey("feedback");
         assertThat(freshAccountExport(developer))
                 .contains(keptWords, withdrawn.getId().toString())
@@ -430,6 +419,72 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(freshAccountExport(developer))
                 .contains(keptWords)
                 .doesNotContain(withdrawnWords, withdrawn.getId().toString());
+    }
+
+    private PersonDataRequest pauseAfterStore(UUID requestId, String store) {
+        var shipping = mock(PrivacyJournalShipping.class);
+        when(shipping.erasurePending(requestId))
+                .thenAnswer(ignored -> Boolean.TRUE.equals(jdbc.queryForObject(
+                        "SELECT jsonb_exists(completed_json::jsonb, ?) FROM person_data_request WHERE id=?",
+                        Boolean.class,
+                        store,
+                        requestId)));
+        erasure(shipping, beans.getBean(AccountDeletion.class)).run(requestId);
+
+        var paused = personData.get(requestId).request();
+        assertThat(paused.getState()).isEqualTo(PersonDataRequest.State.ERASING);
+        assertThat(PersonDataStoreReceipt.counts(mapper, paused.getCompletedJson()))
+                .containsKey(store);
+        return paused;
+    }
+
+    @Test
+    void shouldFinishAnApprovedErasureWhenTheAdministratorLosesTheRoleBetweenPasses() {
+        var administrator = new Account("Administrator");
+        administrator.setAppRole(Account.AppRole.APP_ADMIN);
+        long adminId =
+                Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
+        long personId = Objects.requireNonNull(
+                accounts.saveAndFlush(new Account("Person")).getId());
+        var id = personData.preview(adminId, personId, List.of()).request().getId();
+        personData.requestErasure(id, adminId, false, false);
+        pauseAfterStore(id, registry.stores().getFirst().store());
+
+        assertThat(jdbc.update("UPDATE account SET app_role='USER' WHERE id=?", adminId))
+                .isOne();
+        personData.run(id);
+
+        var completed = personData.get(id).request();
+        assertThat(completed.getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
+        assertThat(completed.getAdministratorAccountId()).isEqualTo(adminId);
+        assertThat(accounts.findById(personId).orElseThrow().getStatus()).isEqualTo(Account.Status.DELETED);
+    }
+
+    @Test
+    void shouldFinishErasingProviderIdentitiesWhenTheAdministratorIsErasedBetweenPasses() {
+        var administrator = new Account("Administrator");
+        administrator.setAppRole(Account.AppRole.APP_ADMIN);
+        long adminId =
+                Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
+        var provider = providers.saveAndFlush(
+                new IdentityProvider(IdentityProviderType.GITLAB, "https://erasure.example.test"));
+        users.saveAndFlush(TestUserFactory.createUser(42L, "target", provider));
+        var identity = new PersonIdentity(Objects.requireNonNull(provider.getId()), "42", null);
+        var id = personData.preview(adminId, null, List.of(identity)).request().getId();
+        personData.requestErasure(id, adminId, false, false);
+        var paused = pauseAfterStore(id, registry.stores().getFirst().store());
+        assertThat(personData.scope(paused).accountId()).isNull();
+
+        personData.eraseForAccount(adminId);
+        assertThat(personData.get(id).request().getAdministratorAccountId()).isNull();
+        personData.run(id);
+
+        var completed = personData.get(id).request();
+        assertThat(completed.getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
+        assertThat(PersonDataStoreReceipt.read(mapper, completed.getCompletedJson())
+                        .values())
+                .allSatisfy(
+                        receipt -> assertThat(receipt.administratorAccountId()).isNull());
     }
 
     /** A direct purge marks the account through Accounts once, in the transaction that admits its erasure. */

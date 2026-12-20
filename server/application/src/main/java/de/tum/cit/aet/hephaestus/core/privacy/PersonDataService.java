@@ -158,7 +158,8 @@ public class PersonDataService implements AccountErasure {
     }
 
     /**
-     * Starts the erasure of a previewed person. The administrator resolves the external copies that the preview lists:
+     * Only an active instance admin can approve a preview or resume a failed erasure. Later steps keep that approval
+     * even if the administrator loses the role or the account. The administrator resolves the listed external copies:
      * all removed, or at least one not confirmed gone. The journal records which, so that recovery replays what really
      * happened. A resolution is one of the two, never both.
      */
@@ -210,7 +211,8 @@ public class PersonDataService implements AccountErasure {
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT, "Another instance admin must authorize this erasure.");
         hold.acquire(person);
-        requireActiveAdministratorAndLockAccount(administratorId, person.accountId());
+        if (!lockAccountsAndReadEligibility(administratorId, person.accountId()))
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "An active instance admin must authorize erasure.");
         PersonDataRequest r = requests.lock(id).orElseThrow(() -> notFound());
         if (r.getState() == PersonDataRequest.State.COMPLETE || r.getState() == PersonDataRequest.State.ERASING) {
             shipping.pendingErasureReply(id);
@@ -297,17 +299,15 @@ public class PersonDataService implements AccountErasure {
 
     private record ErasureAdmission(String state, @Nullable String scopeJson) {}
 
-    private void requireActiveAdministratorAndLockAccount(long administratorId, @Nullable Long personAccountId) {
-        // Lock both accounts in one order. Concurrent requests must not erase each other's
-        // administrators after both have accepted a token validated before either erasure.
+    private boolean lockAccountsAndReadEligibility(long administratorId, @Nullable Long personAccountId) {
+        // Lock in id order. Two administrators with valid tokens must not authorize each other's erasure concurrently.
         List<Boolean> eligible = jdbc.query(
                 "SELECT id,(status='ACTIVE' AND app_role='APP_ADMIN') FROM account WHERE id"
                         + " IN (?,?) ORDER BY id FOR NO KEY UPDATE",
                 (rs, row) -> rs.getLong(1) == administratorId && rs.getBoolean(2),
                 administratorId,
                 Objects.requireNonNullElse(personAccountId, -1L));
-        if (!eligible.contains(true))
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "An active instance admin must authorize erasure.");
+        return eligible.contains(true);
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
@@ -878,11 +878,12 @@ public class PersonDataService implements AccountErasure {
         var actor = actors.getFirst();
         var person = mapper.readValue(Objects.requireNonNull(actor.scopeJson()), PersonScope.class);
         if (actor.administratorAccountId() != null) {
-            requireActiveAdministratorAndLockAccount(actor.administratorAccountId(), person.accountId());
-        } else {
-            long accountId = Objects.requireNonNull(person.accountId());
+            // A step needs the same locks as approval, but keeps the approval it already has.
+            lockAccountsAndReadEligibility(actor.administratorAccountId(), person.accountId());
+        } else if (person.accountId() != null) {
+            // Erasing the administrator clears the reference too. Only a person with an account can self-delete.
             var accountStatus = jdbc.queryForObject(
-                    "SELECT status FROM account WHERE id=? FOR NO KEY UPDATE", String.class, accountId);
+                    "SELECT status FROM account WHERE id=? FOR NO KEY UPDATE", String.class, person.accountId());
             if (!"DELETING".equals(accountStatus) && !"DELETED".equals(accountStatus))
                 throw new IllegalStateException("Account deletion admission is no longer valid");
         }

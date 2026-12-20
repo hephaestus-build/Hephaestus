@@ -545,22 +545,31 @@ class MentorRetractWaitIntegrationTest extends AbstractWorkspaceIntegrationTest 
         assertState(request, "ERASING", "MENTOR_RETRACT");
     }
 
-    /** Row 25: the starting administrator loses access mid-wait; the pass fails as for any erasure, and keeps the post. */
+    /** Row 25: blocking the approving administrator neither settles the retract nor revokes the approval. */
     @Test
-    void shouldFailTheWaitWhenTheAdministratorLosesAccessAndKeepThePost() {
+    void shouldWaitForTheRetractAndFinishWhenTheApprovingAdministratorIsBlocked() {
         UUID answer = deliveredAnswer();
         UUID request = erase();
+        assertState(request, "ERASING", "MENTOR_RETRACT");
         UUID retract = retractOf(answer);
         endAction(retract);
-        owner.update("UPDATE account SET status = 'BLOCKED' WHERE id = ?", administrator);
+        assertThat(owner.update("UPDATE account SET status = 'BLOCKED' WHERE id = ?", administrator))
+                .isOne();
 
         personData.run(request);
 
-        assertThat(owner.queryForObject("SELECT state FROM person_data_request WHERE id = ?", String.class, request))
-                .isEqualTo("FAILED");
-        assertThat(record(request, answer)).containsEntry("resolved_at", null);
+        assertState(request, "ERASING", "MENTOR_RETRACT");
+        assertThat(record(request, answer)).containsEntry("resolved_at", null).containsEntry("outcome", null);
         assertThat(count("SELECT count(*) FROM mentor_effect WHERE id IN (?, ?)", answer, retract))
                 .isEqualTo(2);
+
+        settle(retract, "DELIVERED", null);
+        personData.run(request);
+
+        assertState(request, "COMPLETE", null);
+        assertThat(count("SELECT count(*) FROM mentor_effect WHERE id IN (?, ?)", answer, retract))
+                .isZero();
+        assertThat(records(request)).isEmpty();
     }
 
     /** Row 26: a person named by identities alone has no mentor posts to wait for, and the store reads nothing. */
