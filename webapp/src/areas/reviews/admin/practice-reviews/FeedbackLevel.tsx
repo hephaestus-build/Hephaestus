@@ -14,8 +14,6 @@ import { FeedbackChecks } from "@/areas/reviews/practice-trace/FeedbackChecks";
 import {
 	DELIVERY_STATE_DEFS,
 	deliveryOutcome,
-	isPartialDelivery,
-	partialDeliveryDescription,
 	withdrawalMark,
 } from "@/areas/reviews/vocabulary/delivery-state-defs";
 import {
@@ -50,6 +48,10 @@ import {
 	FEEDBACK_COPY_STATE_DEFS,
 	isPartialPackage,
 } from "@/components/practice-vocabulary/feedback-copy-defs";
+import {
+	isPartialDelivery,
+	partialDeliveryDescription,
+} from "@/components/practice-vocabulary/own-delivery-state-defs";
 import { Button } from "@/components/ui/button";
 import {
 	CodeBlock,

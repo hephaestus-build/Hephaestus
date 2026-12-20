@@ -1,8 +1,5 @@
 import {
 	BotMessageSquareIcon,
-	CircleAlertIcon,
-	CircleCheckIcon,
-	CircleHelpIcon,
 	ClipboardCheckIcon,
 	ClockIcon,
 	EyeOffIcon,
@@ -20,6 +17,10 @@ import {
 } from "@/components/common/status-def";
 
 import type { ReviewFeedback } from "@/api/types.gen";
+import {
+	isPartialDelivery,
+	OWN_DELIVERY_STATE_DEFS,
+} from "@/components/practice-vocabulary/own-delivery-state-defs";
 
 import { FEEDBACK_DECISION_DEFS } from "./feedback-decision-defs";
 
@@ -37,24 +38,6 @@ export type DeliveryFacts = Pick<
 	"destination" | "state" | "stopReason" | "withdrawn" | "deliveredAt"
 >;
 
-// The developer's own feedback leaves out a missing delivery time; the admin's review feedback sends null.
-type PartialFacts = Pick<ReviewFeedback, "destination" | "state"> & { deliveredAt?: Date | null };
-
-/** Part of the feedback is on the work, while another copy failed or is not confirmed yet. */
-export function isPartialDelivery(feedback: PartialFacts): boolean {
-	return (
-		feedback.destination === "ON_WORK" &&
-		(feedback.state === "UNCONFIRMED" || feedback.state === "FAILED") &&
-		feedback.deliveredAt != null
-	);
-}
-
-export function partialDeliveryDescription(feedback: PartialFacts): string {
-	return feedback.state === "FAILED"
-		? "Part of this feedback appeared on the work. Another part failed to post."
-		: "Part of this feedback appeared on the work. The rest is not confirmed yet.";
-}
-
 export const DELIVERY_STATE_DEFS = {
 	AWAITING_APPROVAL: {
 		label: "Awaiting approval",
@@ -70,16 +53,10 @@ export const DELIVERY_STATE_DEFS = {
 		description:
 			"Composed, and waiting for the moment that delivers it. That moment differs by destination.",
 	},
-	DELIVERED: {
-		label: "Delivered",
-		icon: CircleCheckIcon,
-		badgeVariant: "success",
-		description: "It reached the developer at its destination.",
-	},
+	DELIVERED: OWN_DELIVERY_STATE_DEFS.DELIVERED,
 	UNCONFIRMED: {
+		...OWN_DELIVERY_STATE_DEFS.UNCONFIRMED,
 		label: "Delivery unconfirmed",
-		icon: CircleHelpIcon,
-		badgeVariant: "outline",
 		description:
 			"It may have appeared, but that was never confirmed, so it does not count as delivered.",
 	},
@@ -102,9 +79,8 @@ export const DELIVERY_STATE_DEFS = {
 		description: "A later piece of feedback about the same work took its place.",
 	},
 	FAILED: {
+		...OWN_DELIVERY_STATE_DEFS.FAILED,
 		label: "Failed to deliver",
-		icon: CircleAlertIcon,
-		badgeVariant: "destructive",
 		description: "Sending was attempted and did not succeed.",
 	},
 } satisfies StatusDefs<string>;
@@ -172,11 +148,7 @@ export function deliveryOutcome(feedback: DeliveryFacts): StatusDef {
 	const { destination, state, stopReason } = feedback;
 	// Withdrawn, it keeps this outcome and gains the withdrawal mark, as delivered feedback does.
 	if (isPartialDelivery(feedback)) {
-		return {
-			...definitionFor(DELIVERY_STATE_DEFS, state),
-			label: "Partly delivered",
-			description: partialDeliveryDescription(feedback),
-		};
+		return definitionFor(OWN_DELIVERY_STATE_DEFS, state);
 	}
 	if (feedback.withdrawn && state === "READY") {
 		return WITHDRAWN_READY;

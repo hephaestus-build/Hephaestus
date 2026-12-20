@@ -1,10 +1,6 @@
 import { useState } from "react";
 
 import type { FeedbackResponseRequest, OwnFeedbackRef } from "@/api/types.gen";
-import {
-	isPartialDelivery,
-	partialDeliveryDescription,
-} from "@/areas/reviews/vocabulary/delivery-state-defs";
 import { InlineLink } from "@/components/common/InlineLink";
 import { ResponseButton, toneOf } from "@/components/common/ResponseButton";
 import { ResponseCommentBand } from "@/components/common/ResponseCommentBand";
@@ -20,6 +16,10 @@ import {
 	UNKNOWN_USEFULNESS_DEF,
 	FEEDBACK_USEFULNESS_DEFS,
 } from "@/components/practice-vocabulary/feedback-usefulness-defs";
+import {
+	isPartialDelivery,
+	partialDeliveryDescription,
+} from "@/components/practice-vocabulary/own-delivery-state-defs";
 import { Button } from "@/components/ui/button";
 import { ToggleGroup } from "@/components/ui/toggle-group";
 import { formatShortDay } from "@/lib/dates";
