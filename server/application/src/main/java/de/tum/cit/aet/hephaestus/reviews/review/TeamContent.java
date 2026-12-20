@@ -11,9 +11,11 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import org.springframework.http.HttpStatus;
+import org.springframework.modulith.NamedInterface;
 import org.springframework.web.server.ResponseStatusException;
 
 /** The team audience and version state used by shared reads. */
+@NamedInterface(name = "review", propagate = false)
 public final class TeamContent {
     public static final TeamContent NONE = new TeamContent(Set.of(), Set.of());
     private static final String NO_ENDED_REVIEWS = "{}";

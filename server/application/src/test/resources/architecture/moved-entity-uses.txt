@@ -191,9 +191,6 @@ de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackSupersession -> de.tum.cit.aet
 de.tum.cit.aet.hephaestus.mentor.feedback.NoteCitations -> de.tum.cit.aet.hephaestus.reviews.review.model.Review x2
 de.tum.cit.aet.hephaestus.mentor.feedback.thread.FeedbackThreadEvidence -> de.tum.cit.aet.hephaestus.reviews.review.model.Review x1
 
-# Reviews owns reviews.review.model.ReviewItem. Pass its id or a value instead of the row.
-de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopiedIdentities -> de.tum.cit.aet.hephaestus.reviews.review.model.ReviewItem x4
-
 # Work owns work.scm.domain.issue.Issue. Pass its id or a value instead of the row.
 de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackTargetResolver -> de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue x13
 

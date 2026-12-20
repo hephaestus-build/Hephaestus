@@ -2,12 +2,14 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.platform.web.LabelDTO;
 import de.tum.cit.aet.hephaestus.platform.web.MentoringCopy;
+import org.springframework.modulith.NamedInterface;
 
 /**
  * Why a review request cannot start, worded once for every surface. A client reads the label code; the text is the
  * fallback. A refusal about a person's AI choice has its own code only for that person: anyone else reads
  * {@link #NO_PRACTICE} or {@link #CANNOT_TRY}, because the choice is private (ADR 0125 decision 1).
  */
+@NamedInterface(name = "review", propagate = false)
 public enum ReviewRefusal {
     ADDRESS_UNKNOWN,
     TRIAL_KIND_UNREADABLE,

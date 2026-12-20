@@ -5,12 +5,15 @@ import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
+import org.springframework.modulith.NamedInterface;
 import org.springframework.web.ErrorResponseException;
 
 /** A request stopped before any review rows were written. */
+@NamedInterface(name = "review", propagate = false)
 public final class ReviewRequestRejected extends ErrorResponseException {
     private static final long serialVersionUID = 1L;
 
+    @NamedInterface(name = "review", propagate = false)
     public enum Reason {
         REQUEST_CONFLICT,
         REF_UNSUPPORTED,
