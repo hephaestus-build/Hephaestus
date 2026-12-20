@@ -105,7 +105,8 @@ Option 7.
 10. **1.x adds** isolated evaluation, shadow evaluation and instance quality signals. They are additions to this module. The steward and period locks are 1.0, in ADR 0149.
 11. **A dataset reveals only its safe fields.**
     - A release follows the disclosure rule of ADR 0125 (proposed in #4863). The definer function enforces it before the first byte.
-    - Facts about a whole review require every developer's consent and must meet ADR 0125 decision 14.
+    - Figures for a whole review require every developer's consent and must meet ADR 0125 decision 14.
+      Schema 3 omits those figures. A participant's sequence can include review dates, status and practice outcomes.
       Schema 3 gives all reviews the same limitation, `REVIEW_FIGURES_AND_SUBJECTS_EXCLUDED`.
       The label depends on no developer's choice.
       A withdrawal therefore requires no removal for this label.

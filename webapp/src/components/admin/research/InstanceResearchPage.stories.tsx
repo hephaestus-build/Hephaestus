@@ -136,6 +136,26 @@ export const ReleaseFailed = meta.story({
 	},
 });
 
+export const ConsentChanged = meta.story({
+	args: {
+		release: {
+			pending: false,
+			completed: 0,
+			onRelease: fn(),
+			error: {
+				status: 409,
+				type: "about:blank",
+				detail: "Research consent changed while the dataset was built. Nothing was released.",
+			},
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("No dataset was exported")).toBeVisible();
+		await expect(canvas.getByText(/Research consent changed/u)).toBeVisible();
+		await expect(canvas.queryByText(/Check open datasets before you export again/u)).toBeNull();
+	},
+});
+
 export const OverlappingDays = meta.story({
 	args: {
 		release: {

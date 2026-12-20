@@ -239,33 +239,42 @@ describe("research datasets route", () => {
 		expect(revoked).toStrictEqual(["blob:research-1"]);
 	});
 
-	it("asks for unused days when a release overlaps an earlier export", async () => {
-		serveResearch({ organization: "TUM AET", open: [] });
-		server.use(
-			http.post("*/admin/research-disclosures", () =>
-				HttpResponse.json(
-					{
-						type: problemType("research-window-overlap"),
-						status: 409,
-						detail: "An earlier export includes one or more of these days.",
-					},
-					{ status: 409 },
+	it.each([
+		{
+			reason: "overlap",
+			type: problemType("research-window-overlap"),
+			detail: "An earlier export includes one or more of these days.",
+			message: /Choose days that no earlier export/u,
+		},
+		{
+			reason: "a change in consent",
+			type: "about:blank",
+			detail: "Research consent changed while the dataset was built. Nothing was released.",
+			message: /Research consent changed/u,
+		},
+	])(
+		"shows a refusal for $reason without suggesting a file was recorded",
+		async ({ type, detail, message }) => {
+			serveResearch({ organization: "TUM AET", open: [] });
+			server.use(
+				http.post("*/admin/research-disclosures", () =>
+					HttpResponse.json({ type, status: 409, detail }, { status: 409 }),
 				),
-			),
-		);
-		const { downloads } = captureDownloads();
-		const user = userEvent.setup();
-		renderRouteAt("/admin/research");
-		await screen.findByText("TUM AET", undefined, ROUTE_RENDER_WAIT);
-		await fillRelease(user);
-		await user.click(
-			screen.getByRole("checkbox", { name: /I give this file only to the research team/u }),
-		);
-		await user.click(screen.getByRole("button", { name: "Export and download" }));
-		await screen.findByText(/Choose days that no earlier export/u);
-		expect(screen.queryByText(/Check open datasets before you export again/u)).toBeNull();
-		expect(downloads).toStrictEqual([]);
-	});
+			);
+			const { downloads } = captureDownloads();
+			const user = userEvent.setup();
+			renderRouteAt("/admin/research");
+			await screen.findByText("TUM AET", undefined, ROUTE_RENDER_WAIT);
+			await fillRelease(user);
+			await user.click(
+				screen.getByRole("checkbox", { name: /I give this file only to the research team/u }),
+			);
+			await user.click(screen.getByRole("button", { name: "Export and download" }));
+			await screen.findByText(message);
+			expect(screen.queryByText(/Check open datasets before you export again/u)).toBeNull();
+			expect(downloads).toStrictEqual([]);
+		},
+	);
 
 	it("never retries a failed release and points to the open datasets instead", async () => {
 		serveResearch({ organization: "TUM AET", open: [] });

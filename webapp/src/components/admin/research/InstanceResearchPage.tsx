@@ -22,7 +22,7 @@ import {
 	SelectValue,
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
-import { isProblemType, problemDetailOf } from "@/lib/problem-detail";
+import { isProblemType, problemDetailOf, problemStatusOf } from "@/lib/problem-detail";
 import { lastDayBefore, type ResearchReleaseReceipt } from "@/lib/research-release";
 import { hasText } from "@/lib/text";
 
@@ -181,6 +181,9 @@ function ReleaseError({ error }: { error: unknown }) {
 				</AlertDescription>
 			</Alert>
 		);
+	}
+	if (problemStatusOf(error) === 409) {
+		return <QueryErrorAlert error={error} title="No dataset was exported" />;
 	}
 	if (isProblemType(error, "research-too-few-participants")) {
 		return (
