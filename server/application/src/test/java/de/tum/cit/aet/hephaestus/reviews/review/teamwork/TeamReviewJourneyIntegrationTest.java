@@ -25,6 +25,7 @@ import java.util.function.Supplier;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -45,9 +46,9 @@ import org.springframework.test.web.reactive.server.WebTestClient;
  * as it was, deny everyone else, and withdraw the first version. Only the sandbox container and the model's judgement
  * are stubs. It runs once for each capture that #5411 names, FigJam and Apollon.
  *
- * <p>No journey runs to its end yet. The test holds the step that each capture stops at and the answer that the product
- * gives there, so the pull request that adds the capability moves that capture forward. The last one removes the
- * expectation and runs the journey as an ordinary test.
+ * <p>FigJam runs the whole journey. For each other capture, the test holds the step that it stops at and the answer
+ * that the product gives there, so the pull request that adds the capability moves that capture forward. The last one
+ * removes the expectation and runs the journey as an ordinary test.
  */
 @TestPropertySource(properties = "hephaestus.auth.dev-login-enabled=true")
 // The agent runtime without a cluster, as ReviewEndToEndIntegrationTest builds it; the sandbox is the runner stub.
@@ -86,8 +87,6 @@ class TeamReviewJourneyIntegrationTest extends RealAuthIntegrationTest {
     /** The first step that the product cannot do for each capture, and what its failure says. */
     static Stream<Arguments> firstMissingSteps() {
         return Stream.of(
-                // Nobody outside the team reads the review, but no driver call withdraws a version yet.
-                Arguments.of(Captures.figma(), Step.A_WITHDRAWN_VERSION_SERVES_NOTHING, "This step has no code yet"),
                 // The only editor that submits is the Figma plugin, and it captures no model.
                 Arguments.of(
                         Captures.apollon(),
@@ -154,6 +153,11 @@ class TeamReviewJourneyIntegrationTest extends RealAuthIntegrationTest {
     @AfterEach
     void clearContext() {
         WorkspaceContextHolder.clearContext();
+    }
+
+    @Test
+    void figmaRunsTheWholeJourney() {
+        journey(Captures.figma());
     }
 
     @ParameterizedTest(name = "{0} stops at {1}")
@@ -223,11 +227,13 @@ class TeamReviewJourneyIntegrationTest extends RealAuthIntegrationTest {
         });
         step(Step.A_WITHDRAWN_VERSION_SERVES_NOTHING, () -> {
             product.withdraw(first, version1);
+            // A member still finds the version, with nothing of it, and its review reads as evidence no longer
+            // available.
             assertThat(product.served(first, version1))
-                    .isEqualTo(new TeamReviewDriver.Served(200, "EVIDENCE_UNAVAILABLE", "WITHDRAWN", List.of()));
+                    .isEqualTo(new TeamReviewDriver.Served(200, HttpStatus.GONE.value(), List.of()));
             for (var person : List.of(outsider, second)) {
                 assertThat(product.served(person, version1))
-                        .isEqualTo(new TeamReviewDriver.Served(404, null, null, List.of()));
+                        .isEqualTo(new TeamReviewDriver.Served(404, 404, List.of()));
             }
             return sealed;
         });
