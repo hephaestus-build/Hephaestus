@@ -802,9 +802,8 @@ class TeamQuestionAnswerIntegrationTest extends BaseIntegrationTest {
             var admission = fence.send(
                     call.attemptId(),
                     call.leaseEpoch(),
-                    ModelCatalog.WORKSPACE,
-                    MODEL,
-                    CONNECTION,
+                    call.route(),
+                    call.prompt().session(),
                     sent::incrementAndGet);
             if (admission != MentorDispatchFence.Admission.SENT) {
                 return new Answer.Refused(ReviewCallRefusals.GUARD_REFUSAL, true);

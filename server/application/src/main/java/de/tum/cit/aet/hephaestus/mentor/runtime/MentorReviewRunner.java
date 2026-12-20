@@ -4,6 +4,8 @@ import de.tum.cit.aet.hephaestus.mentor.metrics.MentorCount;
 import de.tum.cit.aet.hephaestus.mentor.metrics.MentorCounts;
 import de.tum.cit.aet.hephaestus.mentor.metrics.MentorMetrics;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttempt.WorkClass;
+import de.tum.cit.aet.hephaestus.mentor.runtime.ReviewSessions.Refused;
+import de.tum.cit.aet.hephaestus.mentor.runtime.ReviewSessions.Step;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackDraft;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.mentor.spi.FrozenRoute;
@@ -56,17 +58,24 @@ import org.springframework.transaction.support.TransactionTemplate;
  * contact.
  *
  * <p>Each step runs in its own transaction and the runner holds none: the claim, the prepare, the work-place read, the
- * model call, the check and the commit. A caller that held one while the model answers could hold the person's fences
+ * model calls, the checks and the commit. A caller that held one while the model answers could hold the person's fences
  * for minutes and deadlock with an erasure.
  *
  * <p>The work outcome is the one code that the commit records: {@code SUBMITTED} when preparation took the checked
  * feedback, {@code NOTHING_TO_SAY} when the composer withheld every result (its withheld drafts are still submitted)
  * or when the developer answered every point it could raise (its quiet drafts are submitted, and no model is
- * called), or the reason it stayed silent. Advice is not written in this layer, and no check-in is agreed, so the
- * contact outcome is {@code NO_CHECK_IN}. A call that the gateway refused for good, such as a spent budget, ends the
- * attempt at once with its refusal. A call that it could not make for a passing reason commits nothing: the lease
- * lapses, and a later claim tries the attempt again until its claims run out. An answer that the output limit cut is
- * asked once more with a lean call; when that one is cut too, the outcome is {@code OUTPUT_LIMIT}.
+ * called), or the reason it stayed silent. No check-in is agreed, so the contact outcome is {@code NO_CHECK_IN}.
+ *
+ * <p>A person's attempt then decides that person's practice page, from their own results and earlier page feedback. It
+ * runs after the work call, and nothing of it reaches the work call. Its code is the advice outcome, on the same terms,
+ * or {@code NOT_RUN} when the person has no unmet practice in the review. A work place has no person, so no page.
+ *
+ * <p>An answer that the output limit cut is asked once more with a lean call; when that one is cut too, the outcome is
+ * {@code OUTPUT_LIMIT}. A work call that the gateway refused for good, such as a spent budget, ends the attempt at once
+ * with its refusal. One that it could not make for a passing reason commits nothing: the lease lapses, and a later claim
+ * tries the attempt again until its claims run out. A refused page call ends the attempt only for a reason that concerns
+ * the whole attempt. Any other refusal commits the work, and the page's refusal as its outcome
+ * ({@link ReviewCallRefusals#leavesTheWork}).
  *
  * <p>Each request that one of its transactions settles counts its work outcome ({@link MentorMetrics#REVIEW_OUTCOME}):
  * the decision's code, or {@code NOT_RUN} for a request that failed.
@@ -77,8 +86,14 @@ import org.springframework.transaction.support.TransactionTemplate;
 class MentorReviewRunner {
     private static final Logger log = LoggerFactory.getLogger(MentorReviewRunner.class);
 
-    /** How long a claim holds an attempt: the work-place read, the model call and the check fit in it. */
+    /** How long a claim holds an attempt: both reads, the model calls and their checks fit in it. */
     static final Duration LEASE = Duration.ofMinutes(10);
+
+    /**
+     * The end of the lease that the page's call leaves free, so a page call that runs out of time still leaves the
+     * attempt the time to commit the work's checked feedback.
+     */
+    static final Duration COMMIT_MARGIN = Duration.ofMinutes(1);
 
     /** At most this many owners' review attempts run at once on one replica. */
     static final int SLOTS = 4;
@@ -88,7 +103,7 @@ class MentorReviewRunner {
     private final MentorReviewIntakePass intake;
     private final TransactionTemplate transactions;
     private final WorkPlaceCompositions workPlaces;
-    private final ReviewModelCalls calls;
+    private final ReviewSessions sessions;
     private final OnWorkFeedback onWork;
     private final MentorReviewProperties properties;
     private final MeterRegistry meters;
@@ -109,7 +124,7 @@ class MentorReviewRunner {
             MentorReviewIntakePass intake,
             TransactionTemplate transactions,
             WorkPlaceCompositions workPlaces,
-            ReviewModelCalls calls,
+            ReviewSessions sessions,
             OnWorkFeedback onWork,
             MentorReviewProperties properties,
             MeterRegistry meters,
@@ -121,7 +136,7 @@ class MentorReviewRunner {
         this.intake = intake;
         this.transactions = transactions;
         this.workPlaces = workPlaces;
-        this.calls = calls;
+        this.sessions = sessions;
         this.onWork = onWork;
         this.properties = properties;
         this.meters = meters;
@@ -282,80 +297,92 @@ class MentorReviewRunner {
         if (!(prepared instanceof PrepareResult.Prepared(FrozenRoute route, var ignored))) return null;
         @Nullable SealedReviewRef review = lease.sealed().get().orElse(null);
         if (review == null) return decide(lease, ReviewOutcome.HANDOFF_EXPIRED);
+        // A newer review of the same work speaks for it and for the page now, so this one makes no paid call (V6).
+        if (superseded(review)) return decide(lease, ReviewOutcome.SUPERSEDED);
         WorkPlaceCompositions.@Nullable Session session =
                 workPlaces.prompt(review).orElse(null);
-        if (session == null) return decide(lease, withoutHandoff(review));
-        // A newer review of the same work speaks for it now, so this one makes no paid call (V6), open or quiet.
-        if (superseded(review)) return decide(lease, ReviewOutcome.SUPERSEDED);
-        return switch (session) {
+        var work = switch (session) {
+            // No handoff leaves only the work silent: the page reads the person's own results, which a review with no
+            // copy on the work, such as one in a workspace whose work copy is off, still has.
+            case null -> Step.of(withoutHandoff(review));
             case WorkPlaceCompositions.Session.Quiet(List<FeedbackDraft> drafts) ->
-                submit(lease, ReviewOutcome.NOTHING_TO_SAY, drafts);
+                new Step(ReviewOutcome.NOTHING_TO_SAY, drafts, null);
             case WorkPlaceCompositions.Session.Open(WorkPlaceCompositions.Prompt prompt) ->
-                call(lease, route, review, prompt);
+                sessions.ask(
+                        call(lease, lease.leasedUntil(), route, review, prompt),
+                        arguments ->
+                                workPlaces.call(PlaceKind.WORK_PLACE, review, prompt, prompt.toolName(), arguments),
+                        MentorReviewRunner::silent);
         };
-    }
-
-    /** The model call of an open session, then the check of its answer. */
-    private @Nullable CommitResult call(
-            Work lease, FrozenRoute route, SealedReviewRef review, WorkPlaceCompositions.Prompt prompt) {
-        var call = modelCall(lease, route, review, prompt, false);
-        var answer = calls.ask(call);
-        if (answer instanceof ReviewModelCalls.Answer.Cut) {
-            // A reasoning model that spent the output limit on its reasoning would spend it again on the same
-            // prompt, so the second call is lean. The limit itself never grows.
-            call = modelCall(lease, route, review, prompt, true);
-            answer = calls.ask(call);
-        }
-        return switch (answer) {
+        return switch (work) {
             // After a passing refusal the lease lapses, and a later claim calls again.
-            case ReviewModelCalls.Answer.Refused refused ->
+            case Refused(ReviewModelCalls.Call call, ReviewModelCalls.Answer.Refused refused) ->
                 refusals.end(call, refused, outcome -> commit(lease, outcome));
-            case ReviewModelCalls.Answer.NoCall _ -> decide(lease, ReviewOutcome.ANSWER_INVALID);
-            case ReviewModelCalls.Answer.Cut _ -> decide(lease, ReviewOutcome.OUTPUT_LIMIT);
-            case ReviewModelCalls.Answer.Called(String arguments, String model) ->
-                switch (workPlaces.call(PlaceKind.WORK_PLACE, review, prompt, prompt.toolName(), arguments)) {
-                    case WorkPlaceCompositions.Check.Refused refused -> checkRefused(lease, review, refused.reason());
-                    case WorkPlaceCompositions.Check.Checked(String ignoredDraftId, List<FeedbackDraft> drafts) ->
-                        drafts.isEmpty()
-                                ? decide(lease, ReviewOutcome.NOTHING_TO_SAY)
-                                : submit(
-                                        lease,
-                                        silent(drafts) ? ReviewOutcome.NOTHING_TO_SAY : ReviewOutcome.SUBMITTED,
-                                        drafts.stream()
-                                                .map(draft -> composedBy(draft, model))
-                                                .toList());
-                };
+            case Step decided ->
+                lease.scope() instanceof ReviewScope.Personal(long account)
+                        ? page(lease, account, route, review, decided, session != null)
+                        : submit(lease, review, decided, null);
         };
-    }
-
-    private static ReviewModelCalls.Call modelCall(
-            Work lease, FrozenRoute route, SealedReviewRef review, WorkPlaceCompositions.Prompt prompt, boolean lean) {
-        return new ReviewModelCalls.Call(
-                lease.attemptId(), lease.leaseEpoch(), lease.leasedUntil(), lease.scope(), route, review, prompt, lean);
     }
 
     /**
-     * Commits the work outcome {@code SUBMITTED} with the feedback; preparation admits it inside the commit. A refused
-     * package rolls that commit back, and the refusal is committed as the work outcome instead (V21).
+     * The person's practice page ({@link ReviewSessions#page}), then the commit of both.
+     *
+     * @param placed whether the work place had a session, so there is a decision about the work to keep
      */
-    private CommitResult submit(Work lease, ReviewOutcome work, List<FeedbackDraft> drafts) {
+    private @Nullable CommitResult page(
+            Work lease, long account, FrozenRoute route, SealedReviewRef review, Step work, boolean placed) {
+        // With nothing to keep, the page's call may use the whole lease.
+        Instant deadline = placed ? lease.leasedUntil().minus(COMMIT_MARGIN) : lease.leasedUntil();
+        return switch (sessions.page(review, account, prompt -> call(lease, deadline, route, review, prompt))) {
+            case null -> submit(lease, review, work, null);
+            case Step decided -> submit(lease, review, work, decided);
+            case Refused(ReviewModelCalls.Call call, ReviewModelCalls.Answer.Refused refused) ->
+                placed && ReviewCallRefusals.leavesTheWork(call.scope(), refused)
+                        ? refusals.page(call, refused, outcome -> submit(lease, review, work, Step.of(outcome)))
+                        : refusals.end(call, refused, outcome -> commit(lease, outcome));
+        };
+    }
+
+    private static ReviewModelCalls.Call call(
+            Work lease, Instant deadline, FrozenRoute route, SealedReviewRef review, ReviewModelCalls.Prompt prompt) {
+        return new ReviewModelCalls.Call(
+                lease.attemptId(), lease.leaseEpoch(), deadline, lease.scope(), route, review, prompt, false);
+    }
+
+    /**
+     * Commits both outcomes with their feedback; preparation admits each inside the commit. A refused package rolls that
+     * commit back, and the refusal is committed as its outcome instead, with the other's feedback kept (V21).
+     */
+    private CommitResult submit(Work lease, SealedReviewRef review, Step work, @Nullable Step page) {
+        CommitResult result;
         try {
-            return commit(lease, new Outcome.Reviewed(decision(lease, work), drafts));
-        } catch (OnWorkFeedback.Refused refused) {
-            return decide(
+            result = commit(
                     lease,
-                    switch (refused.reason()) {
-                        case NOT_SEALED -> ReviewOutcome.NOT_ENABLED;
-                        case SUPERSEDED -> ReviewOutcome.SUPERSEDED;
-                        case RECIPIENT_UNAVAILABLE -> ReviewOutcome.OWNER_UNAVAILABLE;
-                        case OTHER_CONTENT -> ReviewOutcome.DIGEST_CONFLICT;
-                        case NOT_PUBLISHABLE -> ReviewOutcome.GATE_REFUSED;
-                    });
+                    new Outcome.Reviewed(
+                            decision(lease, work, page), work.drafts(), page == null ? List.of() : page.drafts()));
+        } catch (ReviewKindRules.PageRefused refused) {
+            return submit(lease, review, work, Step.of(refusal(refused.reason())));
+        } catch (OnWorkFeedback.Refused refused) {
+            return submit(lease, review, Step.of(refusal(refused.reason())), page);
         }
+        if (work.refusal() != null) checkRefused(lease, review, work.refusal(), result);
+        if (page != null && page.refusal() != null) pageCheckRefused(lease, review, page.refusal(), result);
+        return result;
+    }
+
+    private static ReviewOutcome refusal(OnWorkFeedback.Reason reason) {
+        return switch (reason) {
+            case NOT_SEALED -> ReviewOutcome.NOT_ENABLED;
+            case SUPERSEDED -> ReviewOutcome.SUPERSEDED;
+            case RECIPIENT_UNAVAILABLE -> ReviewOutcome.OWNER_UNAVAILABLE;
+            case OTHER_CONTENT -> ReviewOutcome.DIGEST_CONFLICT;
+            case NOT_PUBLISHABLE -> ReviewOutcome.GATE_REFUSED;
+        };
     }
 
     private CommitResult decide(Work lease, ReviewOutcome work) {
-        return commit(lease, new Outcome.Reviewed(decision(lease, work)));
+        return commit(lease, new Outcome.Reviewed(decision(lease, Step.of(work), null)));
     }
 
     /**
@@ -364,11 +391,37 @@ class MentorReviewRunner {
      * a newer claim holds the attempt.
      * What the step said can quote the model's answer, so it is not logged.
      */
-    private CommitResult checkRefused(Work lease, SealedReviewRef review, CheckRefusal reason) {
-        var result = commit(lease, new Outcome.Reviewed(decision(lease, ReviewOutcome.CHECK_REFUSED, reason)));
-        boolean stored =
-                result instanceof CommitResult.Settled settled && settled.end() == MentorAttempt.EndReason.ANSWERED;
+    private void checkRefused(Work lease, SealedReviewRef review, CheckRefusal reason, CommitResult result) {
+        boolean stored = answered(result);
         if (stored) counts.checkRefused(reason);
+        logCheckRefused(
+                lease,
+                review,
+                reason,
+                result,
+                stored
+                        ? "The work place refused the mentor's answer; the request records why"
+                        : "The work place refused the mentor's answer; the commit did not record it");
+    }
+
+    /** A refused page answer: the request stores {@code CHECK_REFUSED} without the step, so only the line names it. */
+    private void pageCheckRefused(Work lease, SealedReviewRef review, CheckRefusal reason, CommitResult result) {
+        logCheckRefused(
+                lease,
+                review,
+                reason,
+                result,
+                answered(result)
+                        ? "The practice page refused the mentor's answer; the request records the refusal"
+                        : "The practice page refused the mentor's answer; the commit did not record it");
+    }
+
+    private static boolean answered(CommitResult result) {
+        return result instanceof CommitResult.Settled settled && settled.end() == MentorAttempt.EndReason.ANSWERED;
+    }
+
+    private static void logCheckRefused(
+            Work lease, SealedReviewRef review, CheckRefusal reason, CommitResult result, String message) {
         log.atWarn()
                 .addKeyValue("event.name", "mentor.review.check_refused")
                 .addKeyValue("workspace.id", review.workspaceId())
@@ -381,11 +434,7 @@ class MentorReviewRunner {
                         result instanceof CommitResult.Settled settled
                                 ? settled.end().name()
                                 : "NONE")
-                .log(
-                        stored
-                                ? "The work place refused the mentor's answer; the request records why"
-                                : "The work place refused the mentor's answer; the commit did not record it");
-        return result;
+                .log(message);
     }
 
     /** The commit, counted when it settled the request: a fenced or stale attempt settled nothing. */
@@ -395,7 +444,7 @@ class MentorReviewRunner {
                 && end != MentorAttempt.EndReason.FENCED
                 && end != MentorAttempt.EndReason.VERSION_STALE) {
             @Nullable
-            ReviewOutcome work = outcome instanceof Outcome.Reviewed(ReviewDecision decision, var ignored)
+            ReviewOutcome work = outcome instanceof Outcome.Reviewed(ReviewDecision decision, var _, var _)
                             && state == MentorRequest.State.ANSWERED
                     ? decision.work()
                     : null;
@@ -409,17 +458,18 @@ class MentorReviewRunner {
     }
 
     /**
-     * The work outcome; advice is not run in this layer, and no check-in is agreed. A work place has no advice and no
-     * contact, so its decision names the work outcome alone.
+     * The outcomes of one attempt; no check-in is agreed. A work place has no page and no contact, so its decision names
+     * the work outcome alone.
      */
-    private static ReviewDecision decision(Work lease, ReviewOutcome work) {
-        return decision(lease, work, null);
-    }
-
-    private static ReviewDecision decision(Work lease, ReviewOutcome work, @Nullable CheckRefusal refusal) {
+    private static ReviewDecision decision(Work lease, Step work, @Nullable Step page) {
         return lease.scope() instanceof ReviewScope.WorkPlace
-                ? new ReviewDecision(work, null, null, null, refusal)
-                : new ReviewDecision(work, null, ReviewOutcome.NO_CHECK_IN, null, refusal);
+                ? new ReviewDecision(work.outcome(), null, null, null, work.refusal())
+                : new ReviewDecision(
+                        work.outcome(),
+                        page == null ? null : page.outcome(),
+                        ReviewOutcome.NO_CHECK_IN,
+                        null,
+                        work.refusal());
     }
 
     /**
@@ -430,28 +480,6 @@ class MentorReviewRunner {
         return drafts.stream()
                 .allMatch(draft -> draft.state() == FeedbackState.WITHHELD
                         && draft.stopReason() == FeedbackStopReason.COMPOSER_WITHHELD);
-    }
-
-    /** The draft builder names the sealed job's model; the words are the mentor's model's. */
-    private static FeedbackDraft composedBy(FeedbackDraft draft, String model) {
-        return new FeedbackDraft(
-                draft.id(),
-                draft.workspaceId(),
-                draft.reviewId(),
-                draft.itemId(),
-                draft.developerId(),
-                draft.destination(),
-                draft.state(),
-                draft.stopReason(),
-                draft.body(),
-                draft.basis(),
-                draft.copies(),
-                draft.checks(),
-                draft.composition(),
-                draft.page(),
-                model,
-                draft.copiedPeople(),
-                draft.edit());
     }
 
     /**

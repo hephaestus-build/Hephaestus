@@ -308,6 +308,18 @@ public class EvidenceReceipts {
         return !isSuppressed(identities, controls);
     }
 
+    /**
+     * The attempt whose capture the results that {@code sealedAttempt} sealed were read under: that attempt's own, or,
+     * when its seal captured nothing itself, the latest earlier attempt that did. A work-place handoff names the same
+     * attempt as its capture. Empty when no attempt up to it captured.
+     */
+    public Optional<Integer> captureAttempt(UUID jobId, long workspaceId, int sealedAttempt) {
+        return Optional.ofNullable(jdbc.queryForObject("""
+                SELECT max(CAST(payload->>'attempt' AS integer)) FROM person_evidence_copy
+                WHERE job_id=? AND workspace_id=? AND CAST(payload->>'attempt' AS integer) <= ?
+                """, Integer.class, jobId, workspaceId, sealedAttempt));
+    }
+
     /** A durable original receipt can vouch for retained inputs, whichever server wrote them. */
     public boolean vouchesForOriginalCopy(UUID copyId, UUID jobId, long workspaceId, int attempt) {
         return vouchingReceipt(jdbc, copyId, jobId, workspaceId, attempt) != null;

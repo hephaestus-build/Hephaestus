@@ -480,7 +480,7 @@ public class MentorTeamAttempts {
             ReviewDecision decision = !answered
                     ? null
                     : switch (outcome) {
-                        case Outcome.Reviewed(ReviewDecision d, var ignored) -> d;
+                        case Outcome.Reviewed(ReviewDecision d, var _, var _) -> d;
                         // The seal writes the team's guidance before it settles, so the request records what
                         // became of it.
                         case Outcome.TeamReviewed reviewed

@@ -50,6 +50,12 @@ public class AdmittedResultProjectionService {
         return publicEligibility.answeredProblems(job, admitted, asOf);
     }
 
+    /** {@link #answeredProblems(ReviewJob, List, Instant)} of the review {@code reviewId}. */
+    public Set<UUID> answeredProblems(
+            long workspaceId, UUID reviewId, List<AdmittedResultSnapshot> admitted, Instant asOf) {
+        return publicEligibility.answeredProblems(workspaceId, reviewId, admitted, asOf);
+    }
+
     public List<AdmittedResultDTO> results(ReviewJob job, List<AdmittedResultSnapshot> admitted) {
         var pinned = assignments.load(job).stream()
                 .collect(Collectors.toMap(a -> a.practice().practiceId(), Function.identity()));
@@ -134,6 +140,12 @@ public class AdmittedResultProjectionService {
 
     public Map<ComposedFeedback.Anchor, FeedbackAnchor> anchors(ReviewJob job, List<AdmittedResultSnapshot> rows) {
         return anchors(rows, inlineAnchors.placement(job));
+    }
+
+    /** The anchors that the retained composition basis of the job {@code jobId} permits. */
+    public Map<ComposedFeedback.Anchor, FeedbackAnchor> anchors(
+            long workspaceId, UUID jobId, List<AdmittedResultSnapshot> rows) {
+        return anchors(rows, inlineAnchors.placement(workspaceId, jobId));
     }
 
     /**

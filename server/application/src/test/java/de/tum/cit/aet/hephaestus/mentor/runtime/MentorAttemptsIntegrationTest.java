@@ -2177,7 +2177,13 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
 
     /** A person's question as the Mentor asks it: one tool for the answer. */
     private record Question(String system, String input, String toolName, String toolDescription, String toolParameters)
-            implements ReviewModelCalls.Prompt {}
+            implements ReviewModelCalls.Prompt {
+        /** A person's question is no session of a review, and the personal call never reads one. */
+        @Override
+        public ReviewModelCalls.Session session() {
+            throw new UnsupportedOperationException("A person's question has no review session");
+        }
+    }
 
     private long personalCalls(AttemptLease lease) {
         return Objects.requireNonNull(owner.queryForObject(

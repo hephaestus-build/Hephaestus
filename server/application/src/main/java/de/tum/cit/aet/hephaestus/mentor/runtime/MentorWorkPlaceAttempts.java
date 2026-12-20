@@ -269,7 +269,7 @@ public class MentorWorkPlaceAttempts {
         if (settled != null) {
             MentorRequest.@Nullable EndReason reason = end.reason();
             @Nullable
-            ReviewDecision decision = outcome instanceof Outcome.Reviewed(ReviewDecision reviewed, var ignored)
+            ReviewDecision decision = outcome instanceof Outcome.Reviewed(ReviewDecision reviewed, var _, var _)
                             && end.attempt() == MentorAttempt.EndReason.ANSWERED
                     ? reviewed
                     : null;

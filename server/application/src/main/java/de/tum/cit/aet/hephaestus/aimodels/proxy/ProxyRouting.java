@@ -23,6 +23,8 @@ import org.jspecify.annotations.Nullable;
  *     null} for a conversation turn, whose calls its turn ceiling bounds instead
  * @param outputLimit the output limit {@code L} of the call's frozen model ({@link #outputLimitOf}, {@link
  *     OutputLimit}). {@code null} when the model froze neither limit
+ * @param part the part of its attempt's work that the call sends ({@link CallAttempt#part()}). {@code null} for a caller
+ *     whose calls have no parts
  */
 public record ProxyRouting(
         String principalDescription,
@@ -34,7 +36,8 @@ public record ProxyRouting(
         @Nullable Long workspaceId,
         BilledAttempt attempt,
         @Nullable Instant workDeadline,
-        @Nullable Long outputLimit) {
+        @Nullable Long outputLimit,
+        @Nullable String part) {
     /** The instance model in the run context. The proxy refuses a model setting that changed after that context. */
     public static final String DRAFT_MODEL_HEADER = "X-Draft-Model";
 
@@ -43,6 +46,32 @@ public record ProxyRouting(
             throw new IllegalArgumentException("A job route needs its attempt's work deadline");
         if (outputLimit != null && outputLimit <= 0)
             throw new IllegalArgumentException("An output limit must be positive");
+    }
+
+    /** The route of a call whose attempt's work has no parts. */
+    public ProxyRouting(
+            String principalDescription,
+            String apiProtocol,
+            String baseUrl,
+            @Nullable UsageFundingSource connectionScope,
+            @Nullable Long connectionId,
+            @Nullable Long modelId,
+            @Nullable Long workspaceId,
+            BilledAttempt attempt,
+            @Nullable Instant workDeadline,
+            @Nullable Long outputLimit) {
+        this(
+                principalDescription,
+                apiProtocol,
+                baseUrl,
+                connectionScope,
+                connectionId,
+                modelId,
+                workspaceId,
+                attempt,
+                workDeadline,
+                outputLimit,
+                null);
     }
 
     /**
@@ -84,7 +113,7 @@ public record ProxyRouting(
         };
         return source == null
                 ? null
-                : new CallAttempt(source, attempt.sourceId(), attempt.number(), attempt.runId(), workspace);
+                : new CallAttempt(source, attempt.sourceId(), attempt.number(), attempt.runId(), workspace, part);
     }
 
     /** The model that the call goes to. */

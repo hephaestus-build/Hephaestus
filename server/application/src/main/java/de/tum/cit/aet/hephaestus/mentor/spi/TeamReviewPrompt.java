@@ -8,6 +8,11 @@ public record TeamReviewPrompt(
         String system, String input, String toolName, String toolDescription, String toolParameters)
         implements ReviewModelCalls.Prompt {
     @Override
+    public ReviewModelCalls.Session session() {
+        return ReviewModelCalls.Session.TEAM;
+    }
+
+    @Override
     public String toString() {
         return "TeamReviewPrompt[toolName=" + toolName + "]";
     }
