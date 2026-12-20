@@ -41,9 +41,9 @@ import { expectNoPageOverflow, expectOverlayFollowsTrigger } from "@/stories/ref
  * (Reflow). UI SDK renders each popup in place on the browser's top layer, placed against the
  * viewport, so an open popup does not widen the document. Tooltips, popovers, hover cards and menus
  * reach the viewport's width in this app (a tooltip's own `max-w-xs` is the narrowest viewport
- * exactly, and the others are handed `w-80` or a label carrying somebody's name). `Select` and
- * `Combobox` size their popup from the anchor. All six are covered, so a change to how a popup is
- * placed shows up here.
+ * exactly, and the others are handed `w-80` or a label carrying somebody's name). `Select`, with or
+ * without a search field, sizes its popup from the anchor. All six are covered, so a change to how a
+ * popup is placed shows up here.
  *
  * Each story renders its overlay at the widest shape the app asks for and *opens* it before
  * measuring: the closed state never overflowed, which is exactly why this shipped.

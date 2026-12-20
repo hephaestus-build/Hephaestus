@@ -25,7 +25,7 @@ type Styled<P> = Omit<P, "className"> & { className?: string };
  * **Use it** for a select with more options than a reader scans at a glance, like a filter of
  * practices or repositories, and with `multiple` for a filter that takes several.
  * **Not for** a few options: use `Select` alone. Not for free text that need not match an option:
- * use `Combobox`.
+ * use `Input`.
  *
  * Do: put `SelectClear` beside the trigger, where Tab reaches it. Don't: put a control inside the
  * list: Tab from the field closes the list.
