@@ -3,10 +3,6 @@ import { definitionFor } from "@/components/common/status-def";
 
 import { cn } from "cn";
 import type { OwnFeedbackRef } from "@/api/types.gen";
-import {
-	isPartialDelivery,
-	partialDeliveryDescription,
-} from "@/areas/reviews/vocabulary/delivery-state-defs";
 import { InlineLink } from "@/components/common/InlineLink";
 import { StatusBadge } from "@/components/common/StatusBadge";
 import { useNow } from "@/components/common/use-now";
@@ -16,6 +12,10 @@ import {
 	UNKNOWN_USEFULNESS_DEF,
 	FEEDBACK_USEFULNESS_DEFS,
 } from "@/components/practice-vocabulary/feedback-usefulness-defs";
+import {
+	isPartialDelivery,
+	partialDeliveryDescription,
+} from "@/components/practice-vocabulary/own-delivery-state-defs";
 import { formatDayTime } from "@/lib/dates";
 import { hasText } from "@/lib/text";
 

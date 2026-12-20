@@ -10,7 +10,7 @@ import type {
 	ReviewSummary,
 } from "@/api/types.gen";
 import { itemTrace } from "@/areas/reviews/practice-trace/fixtures";
-import { isPartialDelivery } from "@/areas/reviews/vocabulary/delivery-state-defs";
+import { isPartialDelivery } from "@/components/practice-vocabulary/own-delivery-state-defs";
 import { hasText } from "@/lib/text";
 import { mockPracticeDefinitionOptions } from "@/mocks/fixtures/practice";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
