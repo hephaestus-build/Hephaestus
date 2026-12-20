@@ -3,6 +3,8 @@ package de.tum.cit.aet.hephaestus.aimodels.agent.config;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tum.cit.aet.hephaestus.agentruns.run.personal.PersonalModelAdmission;
+import de.tum.cit.aet.hephaestus.agentruns.run.personal.PersonalReadiness;
 import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.DataHandlingFacts;
 import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.LlmConnectionRepository;
 import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.LlmDataOperator;
@@ -15,8 +17,6 @@ import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.LlmModelService;
 import de.tum.cit.aet.hephaestus.aimodels.agent.catalog.PricingMode;
 import de.tum.cit.aet.hephaestus.core.EntityTagPrecondition;
 import de.tum.cit.aet.hephaestus.core.exception.ProblemType;
-import de.tum.cit.aet.hephaestus.mentor.spi.PersonalModelAdmission;
-import de.tum.cit.aet.hephaestus.mentor.spi.PersonalReadiness;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
