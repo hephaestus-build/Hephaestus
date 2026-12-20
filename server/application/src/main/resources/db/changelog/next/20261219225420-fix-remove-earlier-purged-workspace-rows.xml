@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
     <changeSet id="1797720860277-1" author="hephaestus">
-        <preConditions onFail="HALT" onError="HALT" onFailMessage="Check the schema and each retained reference to a purged workspace before cleanup.">
+        <preConditions onFail="HALT" onError="HALT" onFailMessage="Check the schema before cleaning up previously removed workspaces.">
             <columnExists tableName="workspace" columnName="id"/>
             <columnExists tableName="workspace" columnName="status"/>
             <columnExists tableName="connection_audit" columnName="workspace_id"/>
@@ -36,24 +36,62 @@
             <columnExists tableName="item" columnName="id"/>
             <columnExists tableName="workspace_practice_repository" columnName="repository_item_id"/>
             <columnExists tableName="project_team_repository" columnName="repository_item_id"/>
-            <sqlCheck expectedResult="0"><![CDATA[
-SELECT count(*) FROM workspace w WHERE w.status = 'PURGED' AND (
-    EXISTS (SELECT FROM config_audit_event a JOIN mcp_client_grant g ON g.id = a.mcp_client_grant_id WHERE g.workspace_id = w.id)
- OR EXISTS (SELECT FROM mentor_effect e JOIN agent_action a ON a.id = e.action_id WHERE a.workspace_id = w.id)
- OR EXISTS (SELECT FROM llm_usage_event u JOIN agent_action a ON a.id = u.action_id WHERE a.workspace_id = w.id)
- OR EXISTS (SELECT FROM workspace_practice_repository r JOIN item i ON i.id = r.repository_item_id WHERE i.workspace_id = w.id)
- OR EXISTS (SELECT FROM project_team_repository r JOIN item i ON i.id = r.repository_item_id WHERE i.workspace_id = w.id)
- OR EXISTS (SELECT FROM growth_point WHERE workspace_id = w.id AND work_ref IS NOT NULL)
- OR EXISTS (SELECT FROM feedback WHERE workspace_id = w.id AND item_id IS NOT NULL)
- OR EXISTS (SELECT FROM result WHERE workspace_id = w.id AND item_id IS NOT NULL)
- OR EXISTS (SELECT FROM review WHERE workspace_id = w.id AND (item_id IS NOT NULL OR event_id IS NOT NULL))
- OR EXISTS (SELECT FROM review_item WHERE workspace_id = w.id AND item_id IS NOT NULL)
- OR EXISTS (SELECT FROM review_batch WHERE workspace_id = w.id AND cursor_item_id IS NOT NULL)
- OR EXISTS (SELECT FROM review_batch_target WHERE workspace_id = w.id AND item_id IS NOT NULL)
-)
-            ]]></sqlCheck>
         </preConditions>
         <comment>Earlier workspace removals left connection and sync history, consent events, copy counters, grants, actions and work items with their events. A purged workspace never runs cleanup again. Stop before changing a reference in a record that must stay, even if its foreign key would allow the deletion.</comment>
+        <sql splitStatements="false"><![CDATA[
+DO $counts$
+DECLARE
+    entry record;
+BEGIN
+    FOR entry IN
+        WITH purged AS (SELECT id FROM workspace WHERE status = 'PURGED')
+        SELECT 'connection_audit' AS store, count(*) AS rows_to_delete FROM connection_audit WHERE workspace_id IN (SELECT id FROM purged)
+        UNION ALL
+        SELECT 'connection_activity' AS store, count(*) AS rows_to_delete FROM connection_activity WHERE workspace_id IN (SELECT id FROM purged)
+        UNION ALL
+        SELECT 'sync_job' AS store, count(*) AS rows_to_delete FROM sync_job WHERE workspace_id IN (SELECT id FROM purged)
+        UNION ALL
+        SELECT 'slack_channel_consent_event' AS store, count(*) AS rows_to_delete FROM slack_channel_consent_event WHERE workspace_id IN (SELECT id FROM purged)
+        UNION ALL
+        SELECT 'work_copy_generation' AS store, count(*) AS rows_to_delete FROM work_copy_generation WHERE workspace_id IN (SELECT id FROM purged)
+        UNION ALL
+        SELECT 'mcp_client_grant' AS store, count(*) AS rows_to_delete FROM mcp_client_grant WHERE workspace_id IN (SELECT id FROM purged)
+        UNION ALL
+        SELECT 'agent_action' AS store, count(*) AS rows_to_delete FROM agent_action WHERE workspace_id IN (SELECT id FROM purged)
+        UNION ALL
+        SELECT 'item_event' AS store, count(*) AS rows_to_delete FROM item_event WHERE workspace_id IN (SELECT id FROM purged)
+        UNION ALL
+        SELECT 'item' AS store, count(*) AS rows_to_delete FROM item WHERE workspace_id IN (SELECT id FROM purged)
+    LOOP
+        RAISE INFO 'Workspace cleanup preflight: % rows=%', entry.store, entry.rows_to_delete;
+    END LOOP;
+END
+$counts$;
+        ]]></sql>
+        <sql splitStatements="false"><![CDATA[
+DO $guard$
+BEGIN
+    IF EXISTS (
+        SELECT 1 FROM workspace w WHERE w.status = 'PURGED' AND (
+            EXISTS (SELECT FROM config_audit_event a JOIN mcp_client_grant g ON g.id = a.mcp_client_grant_id WHERE g.workspace_id = w.id)
+         OR EXISTS (SELECT FROM mentor_effect e JOIN agent_action a ON a.id = e.action_id WHERE a.workspace_id = w.id)
+         OR EXISTS (SELECT FROM llm_usage_event u JOIN agent_action a ON a.id = u.action_id WHERE a.workspace_id = w.id)
+         OR EXISTS (SELECT FROM workspace_practice_repository r JOIN item i ON i.id = r.repository_item_id WHERE i.workspace_id = w.id)
+         OR EXISTS (SELECT FROM project_team_repository r JOIN item i ON i.id = r.repository_item_id WHERE i.workspace_id = w.id)
+         OR EXISTS (SELECT FROM growth_point WHERE workspace_id = w.id AND work_ref IS NOT NULL)
+         OR EXISTS (SELECT FROM feedback WHERE workspace_id = w.id AND item_id IS NOT NULL)
+         OR EXISTS (SELECT FROM result WHERE workspace_id = w.id AND item_id IS NOT NULL)
+         OR EXISTS (SELECT FROM review WHERE workspace_id = w.id AND (item_id IS NOT NULL OR event_id IS NOT NULL))
+         OR EXISTS (SELECT FROM review_item WHERE workspace_id = w.id AND item_id IS NOT NULL)
+         OR EXISTS (SELECT FROM review_batch WHERE workspace_id = w.id AND cursor_item_id IS NOT NULL)
+         OR EXISTS (SELECT FROM review_batch_target WHERE workspace_id = w.id AND item_id IS NOT NULL)
+        )
+    ) THEN
+        RAISE EXCEPTION 'Workspace cleanup stopped because a retained reference still needs a grant, action, work item or event.';
+    END IF;
+END
+$guard$;
+        ]]></sql>
         <sql><![CDATA[
 DELETE FROM connection_audit WHERE workspace_id IN (SELECT id FROM workspace WHERE status = 'PURGED');
 DELETE FROM connection_activity WHERE workspace_id IN (SELECT id FROM workspace WHERE status = 'PURGED');

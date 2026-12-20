@@ -6,19 +6,34 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer.TestDatabase;
 import java.sql.DriverManager;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import liquibase.Liquibase;
+import liquibase.Scope;
 import liquibase.database.DatabaseFactory;
 import liquibase.database.jvm.JdbcConnection;
 import liquibase.exception.LiquibaseException;
 import liquibase.resource.ClassLoaderResourceAccessor;
+import liquibase.ui.ConsoleUIService;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 @Tag("database")
 class PurgedWorkspaceHistoryMigrationTest {
     private static final String CHANGELOG = "-fix-remove-earlier-purged-workspace-rows.xml";
+
+    private static final List<String> STORES = List.of(
+            "connection_audit",
+            "connection_activity",
+            "sync_job",
+            "slack_channel_consent_event",
+            "work_copy_generation",
+            "agent_action",
+            "mcp_client_grant",
+            "item_event",
+            "item");
 
     @Test
     void shouldDeleteOnlyHistoryOfAlreadyPurgedWorkspaces() throws Exception {
@@ -30,7 +45,12 @@ class PurgedWorkspaceHistoryMigrationTest {
                         new ClassLoaderResourceAccessor(),
                         DatabaseFactory.getInstance()
                                 .findCorrectDatabaseImplementation(new JdbcConnection(connection)))) {
-            PracticeMigrationFixture.upgradeOnly(liquibase, "prod", CHANGELOG);
+            List<String> counts = new ArrayList<>();
+            upgrade(liquibase, counts);
+            assertThat(counts)
+                    .containsExactlyInAnyOrderElementsOf(STORES.stream()
+                            .map(table -> table + " rows=" + ("item".equals(table) ? 2 : 1))
+                            .toList());
             assertHistory(owner, "12", "13");
             assertThat(PracticeMigrationFixture.column(owner, "SELECT workspace_id::text FROM connection ORDER BY id"))
                     .containsExactly("11", "12", "13");
@@ -93,24 +113,30 @@ class PurgedWorkspaceHistoryMigrationTest {
                         new ClassLoaderResourceAccessor(),
                         DatabaseFactory.getInstance()
                                 .findCorrectDatabaseImplementation(new JdbcConnection(connection)))) {
-            assertThatThrownBy(() -> PracticeMigrationFixture.upgradeOnly(liquibase, "prod", CHANGELOG))
+            List<String> counts = new ArrayList<>();
+            assertThatThrownBy(() -> upgrade(liquibase, counts))
                     .isInstanceOf(LiquibaseException.class)
                     .hasStackTraceContaining("retained reference");
+            assertThat(counts).hasSameSizeAs(STORES).contains("connection_audit rows=1", "mcp_client_grant rows=1");
         }
         assertHistory(owner, "11", "12", "13");
     }
 
+    private static void upgrade(Liquibase liquibase, List<String> counts) throws Exception {
+        var output = new ConsoleUIService() {
+            @Override
+            public void sendMessage(String message) {
+                String prefix = "Workspace cleanup preflight: ";
+                if (message.startsWith(prefix)) counts.add(message.substring(prefix.length()));
+            }
+        };
+        Scope.child(
+                Map.of(Scope.Attr.ui.name(), output),
+                () -> PracticeMigrationFixture.upgradeOnly(liquibase, "prod", CHANGELOG));
+    }
+
     private static void assertHistory(TestDatabase owner, String... expected) {
-        for (String table : List.of(
-                "connection_audit",
-                "connection_activity",
-                "sync_job",
-                "slack_channel_consent_event",
-                "work_copy_generation",
-                "agent_action",
-                "mcp_client_grant",
-                "item_event",
-                "item")) {
+        for (String table : STORES) {
             assertThat(PracticeMigrationFixture.column(
                             owner,
                             "SELECT DISTINCT workspace_id::text FROM " + table
