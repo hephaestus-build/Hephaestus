@@ -6,6 +6,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { Button } from "~/components/common/Button";
 import { ExternalLink } from "~/components/common/ExternalLink";
 import { Notice } from "~/components/common/Notice";
+import { isolatedList } from "~/lib/isolate-text";
 import type { SiteAccessEntry } from "~/shared/rpc";
 
 export type SiteAccessState =
@@ -60,7 +61,7 @@ function SiteRow({
 				<div className="flex min-w-0 flex-1 basis-40 flex-col">
 					<p className="text-sm font-medium break-all">{host(entry.origin)}</p>
 					<p className="text-xs text-muted-foreground">
-						{provider} · used by {entry.workspaces.join(", ")}
+						{provider} · used by {isolatedList(entry.workspaces)}
 					</p>
 				</div>
 				<div className="flex items-center gap-2">

@@ -6,6 +6,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { Button } from "~/components/common/Button";
 import { Notice } from "~/components/common/Notice";
+import { isolated } from "~/lib/isolate-text";
 import type { SignInOption, SignInOptions } from "~/shared/rpc";
 
 export type SignInOptionsState =
@@ -165,7 +166,7 @@ export function SignInPanel({
 							onClick={() => onSignIn(option.registrationId)}
 						>
 							{pendingId === option.registrationId ? <Spinner /> : <ProviderIcon option={option} />}
-							Sign in with {option.displayName}
+							Sign in with {isolated(option.displayName)}
 						</Button>
 					))}
 				</div>

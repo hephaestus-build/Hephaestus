@@ -27,7 +27,9 @@ const meta = preview.meta({
 
 export const Default = meta.story({
 	play: async ({ canvas, userEvent, args }) => {
-		await userEvent.click(canvas.getByRole("button", { name: "Sign in with LRZ GitLab" }));
+		await userEvent.click(
+			canvas.getByRole("button", { name: "Sign in with \u2068LRZ GitLab\u2069" }),
+		);
 		await expect(args.onSignIn).toHaveBeenCalledWith("gitlab-lrz");
 		await expect(
 			canvas.getByText(/until you close Chrome or 7 days pass, whichever comes first/u),
@@ -48,8 +50,12 @@ export const DevelopmentSignIn = meta.story({
 export const Pending = meta.story({
 	args: { attempt: { status: "pending", registrationId: "github" } },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("button", { name: "Sign in with GitHub" })).toBeDisabled();
-		await expect(canvas.getByRole("button", { name: "Sign in with LRZ GitLab" })).toBeDisabled();
+		await expect(
+			canvas.getByRole("button", { name: "Sign in with \u2068GitHub\u2069" }),
+		).toBeDisabled();
+		await expect(
+			canvas.getByRole("button", { name: "Sign in with \u2068LRZ GitLab\u2069" }),
+		).toBeDisabled();
 	},
 });
 
@@ -59,7 +65,9 @@ export const Cancelled = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("status")).toHaveTextContent(/canceled and nothing changed/u);
 		await expect(canvas.queryByRole("alert")).toBeNull();
-		await expect(canvas.getByRole("button", { name: "Sign in with GitHub" })).toBeEnabled();
+		await expect(
+			canvas.getByRole("button", { name: "Sign in with \u2068GitHub\u2069" }),
+		).toBeEnabled();
 	},
 });
 
@@ -69,7 +77,9 @@ export const SignInFailed = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("alert")).toHaveTextContent(/could not finish signing you in/u);
-		await expect(canvas.getByRole("button", { name: "Sign in with GitHub" })).toBeEnabled();
+		await expect(
+			canvas.getByRole("button", { name: "Sign in with \u2068GitHub\u2069" }),
+		).toBeEnabled();
 	},
 });
 

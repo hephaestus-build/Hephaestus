@@ -155,7 +155,7 @@ export const Opened = meta.story({
 		// Where each comment is, is the link to it; the provider's page shows it, never this report.
 		await expect(links.map((link) => link.textContent)).toStrictEqual([
 			"Summary comment",
-			"src/login/LoginScreen.tsx:12–18",
+			"\u2068src/login/LoginScreen.tsx\u2069:12–18",
 		]);
 		for (const link of links) {
 			await expect(link).toHaveAttribute("target", "_top");
@@ -165,11 +165,11 @@ export const Opened = meta.story({
 		}
 		await expect(within(comments).getByText(/no link recorded/u)).toBeVisible();
 		await expect(within(comments).getAllByRole("listitem")[0]).toHaveTextContent(
-			/^Summary commentDescriptive merge request, Small, focused changes · \d+ min\. ago$/u,
+			/^Summary comment\u2068Descriptive merge request\u2069, \u2068Small, focused changes\u2069 · \d+ min\. ago$/u,
 		);
 		// Posted while the rest of its feedback failed: no practice is claimed for it.
 		await expect(within(comments).getAllByRole("listitem")[2]).toHaveTextContent(
-			/^src\/login\/login\.css:4 · no link recordedFeedback · \d+ min\. ago$/u,
+			/^\u2068src\/login\/login\.css\u2069:4 · no link recordedFeedback · \d+ min\. ago$/u,
 		);
 		const results = canvas.getByRole("region", { name: "Your observations" });
 		await expect(resultRows(results)).toHaveLength(5);
@@ -198,7 +198,7 @@ export const OnTheChanges = meta.story({
 	play: async ({ canvas }) => {
 		const comments = within(canvas.getByRole("list", { name: "Comments for you" }));
 		const items = comments.getAllByRole("listitem");
-		await expect(items[0]).toHaveTextContent("src/login/LoginScreen.tsx:12–18");
+		await expect(items[0]).toHaveTextContent("\u2068src/login/LoginScreen.tsx\u2069:12–18");
 		await expect(items.at(-1)).toHaveTextContent("Summary comment");
 	},
 });
@@ -598,10 +598,10 @@ export const WorkspaceNotAsked = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { expanded: true })).toHaveAccessibleName(
-			/Could not ask Research group/u,
+			/Could not ask \u2068Research group\u2069/u,
 		);
 		await expect(
-			canvas.getByText("We could not ask Research group about this work."),
+			canvas.getByText("We could not ask \u2068Research group\u2069 about this work."),
 		).toBeVisible();
 	},
 });
@@ -620,7 +620,7 @@ export const ChosenWorkspaceNotAsked = meta.story({
 	},
 	play: async ({ canvas, args }) => {
 		await expect(
-			canvas.getByText("We could not ask Research group about this work."),
+			canvas.getByText("We could not ask \u2068Research group\u2069 about this work."),
 		).toBeVisible();
 		await userEvent.click(canvas.getByRole("radio", { name: "Intro Course 2026" }));
 		await expect(args.onChooseWorkspace).toHaveBeenCalledWith("intro-course");

@@ -62,7 +62,7 @@ export const Default = meta.story({
 		const links = canvas.getAllByRole("link");
 		await expect(links.map((link) => link.textContent)).toStrictEqual([
 			"Summary",
-			"LoginScreen.tsx:12–18",
+			"\u2068LoginScreen.tsx\u2069:12–18",
 		]);
 		for (const link of links) {
 			await expect(link).toHaveAttribute("target", "_top");
@@ -240,7 +240,9 @@ export const WorkspaceNotAsked = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("status")).toHaveTextContent(/Could not ask Research group/u);
+		await expect(canvas.getByRole("status")).toHaveTextContent(
+			/Could not ask \u2068Research group\u2069/u,
+		);
 	},
 });
 
