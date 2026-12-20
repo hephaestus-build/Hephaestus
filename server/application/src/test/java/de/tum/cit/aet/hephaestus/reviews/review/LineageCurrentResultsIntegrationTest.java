@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackBasisRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackQueryRepository;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.PracticeQuestion;
+import de.tum.cit.aet.hephaestus.practices.PracticeReviewDigest;
 import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.practices.spi.PracticeLevel;
 import de.tum.cit.aet.hephaestus.reviews.adapter.ResultAccountAbsorptionContributor;
@@ -88,6 +89,9 @@ class LineageCurrentResultsIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     PracticeVersionService versions;
+
+    @Autowired
+    PracticeReviewDigest reviewDigests;
 
     @Autowired
     FeedbackQueryRepository feedbackQueries;
@@ -349,12 +353,14 @@ class LineageCurrentResultsIntegrationTest extends BaseIntegrationTest {
                 CapturedTextProbe.NONE);
     }
 
+    /** As {@code ReuseCandidateQuery} asks: a result of any version that shares the current version's review key. */
     private Optional<Result> reuse(UUID reviewId, @Nullable String itemVersion) {
+        long current = Objects.requireNonNull(s.practice().getCurrentVersion().getId());
         return results.findReuseCandidate(
                 ws,
                 reviewId,
                 practice(),
-                List.of(Objects.requireNonNull(s.practice().getCurrentVersion().getId())),
+                reviewDigests.keysOf(ws, List.of(practice())).alike(List.of(current)),
                 item(),
                 Objects.requireNonNull(itemVersion),
                 developer);
