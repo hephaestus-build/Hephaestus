@@ -2,7 +2,7 @@
 	"accepted": [
 		{
 			"load": "src/routes/_authenticated/admin.models.tsx?tsr-split=component",
-			"gzipBytes": 122944,
+			"gzipBytes": 124366,
 			"acceptedBy": "branch feat/admin-sets-personal-ai",
 			"reason": "The models page gets the card where an admin sets the models and budgets of personal conversations. The growth is that card and its form state, and only this admin page loads it."
 		}
