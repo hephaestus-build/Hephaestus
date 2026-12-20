@@ -70,7 +70,7 @@ export const Default = meta.story({
 		const rows = within(canvas.getByRole("list", { name: "Versions" })).getAllByRole("listitem");
 		const [notRequested, running, failed, ended, finished] = rows;
 		await expect(
-			canvas.getByRole("link", { name: /^Journey map, version 5, submitted /u }),
+			canvas.getByRole("link", { name: /^\u2068Journey map\u2069, version 5, submitted /u }),
 		).toBeVisible();
 		await expect(notRequested).toHaveTextContent("No review requested");
 		await expect(running).toHaveTextContent("Running");

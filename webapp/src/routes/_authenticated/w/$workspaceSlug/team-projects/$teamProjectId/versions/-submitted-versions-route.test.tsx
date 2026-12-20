@@ -95,7 +95,7 @@ function review(
 }
 
 /** The name of a row and of its button: the number alone does not say which board the version is of. */
-const named = (number: number, work = "Journey map, version") =>
+const named = (number: number, work = "\u2068Journey map\u2069, version") =>
 	`${work} ${number}, submitted ${formatDateTime(new Date(`2026-12-0${number}T09:00:00Z`))}`;
 
 const untitled = (versionId: string, itemId: number, submittedAt: string) =>
