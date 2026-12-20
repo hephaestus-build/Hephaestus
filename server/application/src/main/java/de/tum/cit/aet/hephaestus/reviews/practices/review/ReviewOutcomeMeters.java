@@ -12,7 +12,6 @@ import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewStopReason;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.util.Locale;
-import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -24,12 +23,6 @@ import org.springframework.stereotype.Component;
 class ReviewOutcomeMeters {
 
     private static final Logger log = LoggerFactory.getLogger(ReviewOutcomeMeters.class);
-
-    /**
-     * A recorded withholding reason is a code constant, but no single enum holds them all. A value of any other shape
-     * counts as {@code other}, so stored text never becomes a label.
-     */
-    private static final Pattern CONSTANT = Pattern.compile("[A-Za-z][A-Za-z_]{0,47}");
 
     private final MeterRegistry registry;
     private final ReviewItemRepository memberships;
@@ -100,7 +93,7 @@ class ReviewOutcomeMeters {
                             "state",
                             label(item.getState()),
                             "reason",
-                            reason(item.getReason()))
+                            PracticeMetrics.constantLabel(item.getReason()))
                     .increment((double) item.getItems()));
         });
     }
@@ -114,11 +107,6 @@ class ReviewOutcomeMeters {
                 label(status.name()),
                 "reason",
                 reason == null ? "none" : label(reason.name()));
-    }
-
-    static String reason(@Nullable String recorded) {
-        if (recorded == null) return "none";
-        return CONSTANT.matcher(recorded).matches() ? label(recorded) : "other";
     }
 
     private static String label(String name) {

@@ -101,6 +101,14 @@ final class CapturedEvidence {
                                 || !available.limitations().isEmpty()));
     }
 
+    /** The limitation codes that the capture of {@code kind} names, none for a source that it does not hold. */
+    List<String> limitations(SourceKind kind) {
+        for (var source : manifest.sources())
+            if (source.kind().equals(kind) && source.state() instanceof SourceCaptureState.Available available)
+                return available.limitations();
+        return List.of();
+    }
+
     /**
      * The kinds of content that are all that the capture of {@code kind} left out, or null when it left out anything
      * else, nothing, or names no code. A collector that names a code names one for each thing it left out, so a capture

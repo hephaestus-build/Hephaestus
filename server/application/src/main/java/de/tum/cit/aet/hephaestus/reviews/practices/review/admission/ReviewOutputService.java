@@ -151,7 +151,7 @@ public class ReviewOutputService {
             if (verified != null) admitted.add(result(assignment, verified));
             else {
                 var first = assessed.refusals().getFirst();
-                refusals.add(new WithheldAssignment(assignment, first.reason(), first.message()));
+                refusals.add(new WithheldAssignment(assignment, first.reason(), first.message(), assessed.gap()));
             }
         }
         var retainedManifest = resolvedManifest;
@@ -219,8 +219,14 @@ public class ReviewOutputService {
     /** One reason that admission refuses a result, with what a reader or a correction needs to know. */
     public record Refused(CandidateRefusal reason, String message) {}
 
-    /** What admission makes of one parsed result: the verified result, or its refusals with the first decisive. */
-    private record Assessed(@Nullable Candidate admitted, List<Refused> refusals) {}
+    /**
+     * What admission makes of one parsed result: the verified result, or its refusals with the first decisive and the
+     * source gap behind that first one, if it has one.
+     */
+    private record Assessed(
+            @Nullable Candidate admitted,
+            List<Refused> refusals,
+            @Nullable SourceGap gap) {}
 
     private static Map<String, ReviewAssignmentSnapshot> pinned(
             List<ReviewAssignmentSnapshot> assignments,
@@ -272,10 +278,12 @@ public class ReviewOutputService {
                     List.of(new Refused(
                             CandidateRefusal.COVERAGE_INCONSISTENT,
                             "A scan MET needs complete host coverage and a complete read of its assigned"
-                                    + " pinned file")));
+                                    + " pinned file")),
+                    null);
         }
         var refusals = new ArrayList<Refused>();
         Candidate verified = null;
+        SourceGap gap = null;
         try {
             verified = verifier.verifyCandidate(files, assignment, kind, candidate, captured);
             // After the verifier, so every cited source is one the catalog knows.
@@ -294,10 +302,11 @@ public class ReviewOutputService {
                         reads);
         } catch (CandidateEvidenceVerifier.Unverified refusal) {
             refusals.add(new Refused(refusal.refusal(), Objects.requireNonNull(refusal.getMessage())));
+            gap = refusal.gap();
         }
         var incomplete = incompleteCapture(candidate, captured);
         if (incomplete != null) refusals.add(new Refused(CandidateRefusal.MET_ON_INCOMPLETE_CAPTURE, incomplete));
-        return new Assessed(refusals.isEmpty() ? verified : null, List.copyOf(refusals));
+        return new Assessed(refusals.isEmpty() ? verified : null, List.copyOf(refusals), gap);
     }
 
     /**
@@ -450,13 +459,13 @@ public class ReviewOutputService {
                     inapplicability != null && inapplicability.consulted().contains(kind);
             // Only a declared read can bound the claim here, even if the session could read the source through Git.
             var unread = warranted || !declared.contains(kind) ? null : captured.unreadOnly(kind);
-            if (unread == null)
+            if (unread == null) {
+                var gap = new SourceGap(kind, captured.limitations(kind), declared.contains(kind));
                 throw new CandidateEvidenceVerifier.Unverified(
-                        CandidateRefusal.SOURCE_UNAVAILABLE,
-                        restsOn(kind, consulted, cited)
-                                + ", but its capture left part of it out, so it cannot show that"
-                                + " something is absent",
-                        null);
+                        restsOn(kind, consulted, cited) + ", but its capture left part of it out" + gap.named()
+                                + ", so it cannot show that something is absent",
+                        gap);
+            }
             bounded.put(kind, unread);
         }
         for (var entry : bounded.entrySet()) {
@@ -496,11 +505,14 @@ public class ReviewOutputService {
             requireSearchFor(candidate, asCaptured, claim, named != null);
             return;
         }
-        if (searchable.stream().noneMatch(captured::capturedWhole))
+        if (searchable.stream().noneMatch(captured::capturedWhole)) {
+            var checkout = searchable.getFirst();
+            var gap = new SourceGap(checkout, captured.limitations(checkout), declared.contains(checkout));
             throw new CandidateEvidenceVerifier.Unverified(
-                    CandidateRefusal.SOURCE_UNAVAILABLE,
-                    claim + ", but the capture does not hold the whole checkout, so no search can show that",
-                    null);
+                    claim + ", but the capture does not hold the whole checkout" + gap.named()
+                            + ", so no search can show that",
+                    gap);
+        }
         if (!searches.isEmpty())
             throw new CandidateEvidenceVerifier.Unverified(
                     CandidateRefusal.COVERAGE_INCONSISTENT,
@@ -601,7 +613,16 @@ public class ReviewOutputService {
                                         && text.sha256().equals(receipt.contentDigest())));
     }
 
-    public record WithheldAssignment(ReviewAssignmentSnapshot assignment, CandidateRefusal reason, String message) {}
+    /** One withheld result, with the source gap that withheld it when a capture left part of a source out. */
+    public record WithheldAssignment(
+            ReviewAssignmentSnapshot assignment,
+            CandidateRefusal reason,
+            String message,
+            @Nullable SourceGap gap) {
+        WithheldAssignment(ReviewAssignmentSnapshot assignment, CandidateRefusal reason, String message) {
+            this(assignment, reason, message, null);
+        }
+    }
 
     private ResultCandidate result(ReviewAssignmentSnapshot assignment, Candidate candidate) {
         var problems = new ArrayList<ProblemCandidate>();

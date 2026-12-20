@@ -40,6 +40,8 @@ import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJobAssignments;
 import de.tum.cit.aet.hephaestus.reviews.agent.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.reviews.agent.proxy.dto.AdmissionRequestDTO;
 import de.tum.cit.aet.hephaestus.reviews.integration.core.spi.CandidateRefusal;
+import de.tum.cit.aet.hephaestus.reviews.practices.metrics.PracticeMetrics;
+import de.tum.cit.aet.hephaestus.reviews.practices.metrics.SourceGapMeters;
 import de.tum.cit.aet.hephaestus.reviews.practices.review.admission.candidate.Candidate;
 import de.tum.cit.aet.hephaestus.reviews.practices.review.admission.candidate.CandidateParser;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.AdmissionReceipt;
@@ -55,6 +57,8 @@ import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewAssignmentId;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewAssignmentSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewAssignmentStore;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewKind;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewOrigin;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.WithheldItem;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -75,6 +79,7 @@ import de.tum.cit.aet.hephaestus.work.integration.core.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.integration.core.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.integration.docs.item.DocumentItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.integration.submission.adapter.TeamBoardDescriptor;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.io.IOException;
 import java.time.Clock;
 import java.time.Instant;
@@ -93,6 +98,8 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ArrayNode;
@@ -120,11 +127,13 @@ class ReviewOutputServiceTest extends BaseUnitTest {
             new PullRequestReviewItemDescriptor(),
             new RepositoryItemDescriptor(),
             new TeamBoardDescriptor()));
+    private final SimpleMeterRegistry meters = new SimpleMeterRegistry();
     private final ReviewJobOutput service = new ReviewJobOutput(
             assignments,
             files,
             mapper,
-            new ReviewOutputService(verifier, results, mapper, catalogs, membership, items));
+            new ReviewOutputService(verifier, results, mapper, catalogs, membership, items),
+            new SourceGapMeters(meters));
 
     @BeforeEach
     void setup() {
@@ -691,6 +700,7 @@ class ReviewOutputServiceTest extends BaseUnitTest {
                 CandidateRefusal.SOURCE_UNAVAILABLE,
                 "The result names " + DIFF.value() + " as consulted, but its capture left part of it out, "
                         + "so it cannot show that something is absent");
+        assertThat(gapsOf(DIFF)).containsExactly("none");
     }
 
     @ParameterizedTest
@@ -931,15 +941,27 @@ class ReviewOutputServiceTest extends BaseUnitTest {
 
     @Test
     void shouldWithholdAResultThatNamesAsConsultedASourceWhoseCaptureNamesAGap() {
-        pr50Capture(SourceCompleteness.COMPLETE, List.of("SOMETHING_LEFT_OUT"));
+        pr50Capture(SourceCompleteness.COMPLETE, List.of("SOMETHING_LEFT_OUT", "FILE_TOO_LARGE"));
 
         prepare(job, pr50ErrorHandling(List.of(searched(PR50_HEAD)), UnaryOperator.identity()))
                 .record(job);
 
         assertWithheld(
                 CandidateRefusal.SOURCE_UNAVAILABLE,
-                "The result names " + DIFF.value() + " as consulted, but its capture left part of it out, "
-                        + "so it cannot show that something is absent");
+                "The result names " + DIFF.value() + " as consulted, but its capture left part of it out"
+                        + " (SOMETHING_LEFT_OUT, FILE_TOO_LARGE), so it cannot show that something is absent");
+        assertThat(gapsOf(DIFF)).containsExactlyInAnyOrder("something_left_out", "file_too_large");
+    }
+
+    /** A code that is no constant can hold stored text, so it must not become a label. */
+    @Test
+    void shouldCountAGapUnderOtherWhenItsCodeIsNoConstant() {
+        pr50Capture(SourceCompleteness.COMPLETE, List.of("src/secret.txt"));
+
+        prepare(job, pr50ErrorHandling(List.of(searched(PR50_HEAD)), UnaryOperator.identity()))
+                .record(job);
+
+        assertThat(gapsOf(DIFF)).containsExactly("other");
     }
 
     @Test
@@ -951,7 +973,9 @@ class ReviewOutputServiceTest extends BaseUnitTest {
 
         assertWithheld(
                 CandidateRefusal.SOURCE_UNAVAILABLE,
-                NAMED + ", but the capture does not hold the whole checkout, so no search can show that");
+                NAMED + ", but the capture does not hold the whole checkout (submodule_excluded),"
+                        + " so no search can show that");
+        assertThat(gapsOf(TREE)).containsExactly("submodule_excluded");
     }
 
     @Test
@@ -1742,9 +1766,77 @@ class ReviewOutputServiceTest extends BaseUnitTest {
                         null));
         captureOfSources(kind, recordOf(kind), List.of("RETAINED_BODY_UNKNOWN"), diff, List.of());
 
-        prepare(job, missingPlan(diff, false)).record(job);
+        var request = missingPlan(diff, false);
+        var prepared = prepare(job, request);
+        assertThat(meters.find(PracticeMetrics.RESULT_SOURCE_GAPS).counters()).isEmpty();
+        prepared.record(job);
 
         assertWithheldAs(CandidateRefusal.SOURCE_UNAVAILABLE, "scm.pull-request.core");
+        assertThat(meters.get(PracticeMetrics.RESULT_SOURCE_GAPS)
+                        .tags(
+                                "item",
+                                kind.value(),
+                                "source",
+                                "scm.pull-request.core",
+                                "gap",
+                                "retained_body_unknown",
+                                "declared",
+                                "false")
+                        .counter()
+                        .count())
+                .isEqualTo(1);
+    }
+
+    @Test
+    void shouldCountNoGapWhenTheAttemptRollsBack() {
+        pr50Capture(SourceCompleteness.COMPLETE, List.of("CHANGED_FILE_NOT_CAPTURED"));
+        var prepared = prepare(job, pr50ErrorHandling(List.of(searched(PR50_HEAD)), UnaryOperator.identity()));
+
+        TransactionSynchronizationManager.initSynchronization();
+        try {
+            prepared.record(job);
+            assertWithheldAs(CandidateRefusal.SOURCE_UNAVAILABLE, "CHANGED_FILE_NOT_CAPTURED");
+            assertThat(gapsOf(DIFF)).isEmpty();
+            TransactionSynchronizationManager.getSynchronizations()
+                    .forEach(sync -> sync.afterCompletion(TransactionSynchronization.STATUS_ROLLED_BACK));
+            assertThat(gapsOf(DIFF)).isEmpty();
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
+    }
+
+    /** A trial runs for the team that writes a practice, so a result it withholds costs nobody feedback. */
+    @Test
+    void shouldNotCountTheGapOfATrial() {
+        pr50Capture(SourceCompleteness.COMPLETE, List.of("CHANGED_FILE_NOT_CAPTURED"));
+        var review = RuntimeReviewTestData.review(ReviewKind.ITEM, RuntimeReviewTestData.assignment(5L, null));
+        when(assignments.review(job))
+                .thenReturn(new ReviewSnapshot(
+                        review.id(),
+                        review.workspaceId(),
+                        review.item(),
+                        review.kind(),
+                        review.version(),
+                        ReviewOrigin.TRIAL,
+                        review.rolloutRevision(),
+                        review.practices()));
+
+        prepare(job, pr50ErrorHandling(List.of(searched(PR50_HEAD)), UnaryOperator.identity()))
+                .record(job);
+
+        assertWithheldAs(CandidateRefusal.SOURCE_UNAVAILABLE, "CHANGED_FILE_NOT_CAPTURED");
+        assertThat(gapsOf(DIFF)).isEmpty();
+    }
+
+    /** The gap labels counted for one source, each of them once. */
+    private List<String> gapsOf(SourceKind source) {
+        var counters = meters.find(PracticeMetrics.RESULT_SOURCE_GAPS)
+                .tag("source", source.value())
+                .counters();
+        assertThat(counters).allSatisfy(counter -> assertThat(counter.count()).isEqualTo(1));
+        return counters.stream()
+                .map(counter -> Objects.requireNonNull(counter.getId().getTag("gap")))
+                .toList();
     }
 
     private SourceKind recordOf(ItemKind kind) {
