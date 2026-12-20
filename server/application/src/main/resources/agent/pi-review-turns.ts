@@ -11,7 +11,10 @@ export interface Work {
 	inputTokens: number;
 }
 
-/** Calls kept for recording: a refused submission needs a second call to correct it. */
+/**
+ * Calls kept for recording: a refused submission needs one call to read what the refusal names and one to submit again,
+ * and one call is to spare.
+ */
 export const RECORD_CALL_RESERVE = 4;
 
 /**
@@ -30,6 +33,24 @@ export function shouldRecordNow(
 		budget.modelCalls - used.modelCalls <= RECORD_CALL_RESERVE ||
 		budget.outputTokens - used.outputTokens <= Math.max(0, unrecorded) * tokensPerProblem ||
 		budget.inputTokens - used.inputTokens <= 2 * lastPromptTokens
+	);
+}
+
+/**
+ * Whether a turn that must record can still read once after a refusal: the submission that follows needs a call, the
+ * output tokens to write what is owed, and input tokens left when the read call reads its whole prompt anew.
+ */
+export function canReadBeforeSubmitting(
+	used: Work,
+	budget: Work,
+	unrecorded: number,
+	tokensPerProblem: number,
+	lastPromptTokens: number,
+): boolean {
+	return (
+		budget.modelCalls - used.modelCalls >= 2 &&
+		budget.outputTokens - used.outputTokens > Math.max(1, unrecorded) * tokensPerProblem &&
+		budget.inputTokens - used.inputTokens > lastPromptTokens
 	);
 }
 
@@ -59,6 +80,38 @@ export const CALLS_LEFT = "Model calls left for this practice:";
 export function callsLeftText(calls: number, budget: Work): string | null {
 	const left = budget.modelCalls - calls;
 	return calls === 0 || left <= 0 ? null : `${CALLS_LEFT} ${left} of ${budget.modelCalls}.`;
+}
+
+/** The tools that write a result. Once a turn must record, it gets no other. */
+const RECORDING_TOOLS: ReadonlySet<string> = new Set([
+	"submit_result",
+	"upsert_problem",
+	"remove_problem",
+	"read_problem",
+]);
+
+/**
+ * The outcome that submit_result takes for a review that ends without a result because its budget did. It is no result
+ * outcome: the review's practice is not reached, and nothing is recorded for it.
+ */
+export const NO_RESULT = "NOT_REACHED";
+
+/** What a turn that must record does with what it read and what it did not. */
+export const RECORD_WHAT_WAS_READ =
+	"Submit what the inspected evidence supports for this session's practice with submit_result. " +
+	"Submit NOT_MET with each problem that you confirmed, and name in evidence.openQuestions what you did not read that " +
+	"the criterion depends on. Submit another outcome only when what you read decides it. When you confirmed no problem " +
+	`and what you did not read could change the outcome, submit ${NO_RESULT}: the review then ends without a result. ` +
+	"What you did not read is never a reason for COULD_NOT_DETERMINE.";
+
+/**
+ * Why a tool call is refused while the turn must record, or undefined. The host holds every model to this: not every
+ * provider can require a tool, and a model that may still read can spend its last calls on reading and record nothing.
+ */
+export function refusedWhileRecording(toolName: string, recordOnly: boolean): string | undefined {
+	return recordOnly && !RECORDING_TOOLS.has(toolName)
+		? `This review must write its result now, so ${toolName} did not run. ${RECORD_WHAT_WAS_READ}`
+		: undefined;
 }
 
 export function missingSlugs(all: readonly string[], observed: readonly string[]): string[] {
