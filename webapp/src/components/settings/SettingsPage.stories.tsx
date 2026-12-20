@@ -208,6 +208,7 @@ export const EmailNotConfigured = meta.story({
 				preferences: {
 					...emailReady.preferences,
 					productFeedbackUpdates: false,
+					workspaceAlerts: false,
 					deliveryConfigured: false,
 				},
 			},
